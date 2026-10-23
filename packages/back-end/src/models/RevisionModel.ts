@@ -16,10 +16,18 @@ import {
   reviewCycleSupersededMessage,
   standingReviews,
   statusFromStandingVerdicts,
+  withReviewerKeys,
 } from "shared/enterprise";
 import uniqid from "uniqid";
-import { ACTIVE_DRAFT_STATUSES, ActiveDraftStatus } from "shared/validators";
+import {
+  ACTIVE_DRAFT_STATUSES,
+  ActiveDraftStatus,
+  RequestedReviewer,
+  ReviewAnchor,
+  ReviewerInput,
+} from "shared/validators";
 import type { CreateProps, UpdateProps } from "shared/types/base-model";
+import { buildRequestedReviewers } from "back-end/src/reviews/requestedReviewers";
 import {
   DISARMED_BY_EDIT,
   editDisarmsDraft,
@@ -30,6 +38,7 @@ import {
   type CasAuthority,
 } from "back-end/src/models/casLoop";
 import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
+import { assertAnchorFor } from "back-end/src/notifications/anchors";
 import { Context, MakeModelClass } from "back-end/src/models/BaseModel";
 import {
   ArmAcknowledgments,
@@ -37,6 +46,7 @@ import {
 } from "back-end/src/services/armGuards";
 import { getAdapter } from "back-end/src/revisions/index";
 import { ConflictError } from "back-end/src/util/errors";
+import { logger } from "back-end/src/util/logger";
 import {
   canCommentOnRevision,
   canTouchRevision,
@@ -209,6 +219,16 @@ const BaseClass = MakeModelClass({
       },
       unique: true,
     },
+    // Review inbox: "me or my teams" across open revisions. Mirrors
+    // FeatureRevisionModel.
+    {
+      fields: {
+        organization: 1,
+        reviewerKeys: 1,
+        status: 1,
+      },
+    },
+    { fields: { organization: 1, status: 1, reviewRequestedAt: 1 } },
     // Sparse: only scheduled revisions carry scheduledPublishAt, so the
     // cross-org due-poller scans a tiny set. Mirrors FeatureRevisionModel.
     {
@@ -986,6 +1006,7 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt,
       lockEdits,
       lockOthers,
+      reviewers = [],
     }: {
       autoPublishOnApproval?: boolean;
       armAcknowledgments?: ArmAcknowledgments;
@@ -998,6 +1019,8 @@ export class RevisionModel extends BaseClass {
       scheduledPublishAt?: Date | null;
       lockEdits?: boolean;
       lockOthers?: boolean;
+      // Manual asks; policy teams are expanded from the row on every attempt.
+      reviewers?: ReviewerInput[];
     } = {},
   ) {
     const dated = (scheduledPublishAt ?? null) !== null;
@@ -1034,6 +1057,7 @@ export class RevisionModel extends BaseClass {
           "reviewCycle",
           // Read by the full advance proof's pure-revert arm.
           "revertedFrom",
+          "requestedReviewers",
         ],
         async (existing) => {
           await assertCasAuthority(authority, existing);
@@ -1049,9 +1073,26 @@ export class RevisionModel extends BaseClass {
               "Only draft or changes-requested revisions can be submitted for review",
             );
           }
+          const reviewCycle = this.nextReviewCycle(existing);
+          const now = new Date();
           return {
             status: "pending-review",
-            reviewCycle: this.nextReviewCycle(existing),
+            reviewCycle,
+            ...withReviewerKeys(
+              buildRequestedReviewers({
+                context: this.context,
+                previous: existing.requestedReviewers,
+                policyRules:
+                  getAdapter(
+                    existing.target.type,
+                  ).reviewRequirementForRevision?.(this.context, existing)
+                    ?.rules ?? [],
+                manual: reviewers,
+                now,
+              }),
+            ),
+            reviewRequestedAt: now,
+            lastActivityAt: now,
             // Submitting (or re-submitting from changes-requested) starts a fresh
             // review cycle — demote any prior verdicts.
             reviews: this.staleVerdicts(existing.reviews),
@@ -1180,6 +1221,7 @@ export class RevisionModel extends BaseClass {
     authority: CasAuthority<Revision>,
     // Review cycle the caller formed this verdict against.
     expectedReviewCycle?: number,
+    anchor?: ReviewAnchor | null,
   ) {
     const actionMap: Record<
       ReviewDecision,
@@ -1197,6 +1239,7 @@ export class RevisionModel extends BaseClass {
       userId,
       decision,
       ...(comment ? { comment } : {}),
+      ...(anchor ? { anchor } : {}),
       dateCreated: new Date(),
     };
     const activityEntry: ActivityLogEntry = {
@@ -1226,6 +1269,7 @@ export class RevisionModel extends BaseClass {
         "reviewCycle",
       ],
       async (existing) => {
+        assertAnchorFor(anchor, existing.target.type);
         if (isComment) this.assertCanWriteCommentOn(existing);
         else await assertCasAuthority(authority, existing);
         // Pin verdicts to the caller's cycle; comments are cycle-independent.
@@ -1304,6 +1348,9 @@ export class RevisionModel extends BaseClass {
     );
     if (!updated) throw new Error("Revision not found");
 
+    this.touchActivity(updated.id).catch((e) =>
+      logger.error(e, "Error recording review activity"),
+    );
     return updated;
   }
 
@@ -1314,6 +1361,64 @@ export class RevisionModel extends BaseClass {
   // longer active. Emits a "reopened" entry, which `addReview` uses as the
   // cycle-start marker (so any straggler verdicts are correctly treated as
   // pre-cycle history).
+  // Open revisions that ask me or my teams, plus my own; read-filtered.
+  // `keys` are reviewer keys ("user:<id>", "team:<id>"), same as features.
+  async getReviewInbox(keys: string[], userId: string) {
+    return this._find(
+      {
+        status: { $in: [...ACTIVE_DRAFT_STATUSES] },
+        $or: [{ reviewerKeys: { $in: keys } }, { authorId: userId }],
+      } as Parameters<typeof this._find>[0],
+      { sort: { dateUpdated: -1 }, limit: 500 },
+    );
+  }
+
+  // Hydration only: existence regardless of read access, which the caller
+  // decides from the live entity.
+  async dangerousGetByIdsForHydration(ids: string[]): Promise<Revision[]> {
+    if (!ids.length) return [];
+    return this._find(
+      { id: { $in: ids } },
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  // Bookkeeping only: no audit entry and no dateUpdated, so no CAS guard moves.
+  async touchActivity(id: string): Promise<void> {
+    await this._dangerousGetCollection().updateOne(
+      { organization: this.context.org.id, id },
+      { $set: { lastActivityAt: new Date() } },
+    );
+  }
+
+  // Guarded on the list it read, so concurrent edits cannot drop each other.
+  async setRequestedReviewers(
+    id: string,
+    compute: (existing: Revision) => RequestedReviewer[] | null,
+    authority: CasAuthority<Revision>,
+  ) {
+    return this.updateWithCas(
+      id,
+      ["requestedReviewers", "status", "target"],
+      async (existing) => {
+        await assertCasAuthority(authority, existing);
+        if (
+          !(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(
+            existing.status,
+          )
+        ) {
+          throw new Error("Reviewers can only change on an open revision");
+        }
+        const next = compute(existing);
+        if (next === null) return null;
+        return {
+          ...withReviewerKeys(next),
+          lastActivityAt: new Date(),
+        } as UpdateProps<Revision>;
+      },
+    );
+  }
+
   async recallReview(
     id: string,
     userId: string,
@@ -1343,6 +1448,8 @@ export class RevisionModel extends BaseClass {
           status: "draft",
           reviews: [],
           reviewCycle: this.nextReviewCycle(existing),
+          reviewRequestedAt: null,
+          lastActivityAt: new Date(),
           // Recall restarts the lifecycle, so the whole schedule goes with it — in
           // THIS write, not a follow-up that could erase a concurrent re-arm.
           ...CLEARED_SCHEDULE,
@@ -1503,6 +1610,7 @@ export class RevisionModel extends BaseClass {
     userId: string,
     comment: string,
     authority: CasAuthority<Revision>,
+    anchor?: ReviewAnchor | null,
   ) {
     const updated = await this.updateWithCas(
       id,
@@ -1515,6 +1623,7 @@ export class RevisionModel extends BaseClass {
             "Cannot edit a comment on a merged or discarded revision",
           );
         }
+        assertAnchorFor(anchor, existing.target.type);
         const idx = existing.reviews.findIndex((r) => r.id === reviewId);
         if (idx < 0) throw new Error("Comment not found");
         const entry = existing.reviews[idx];
@@ -1526,7 +1635,14 @@ export class RevisionModel extends BaseClass {
           throw new Error("You can only edit your own comment");
         }
         const newReviews = [...existing.reviews];
-        newReviews[idx] = { ...entry, comment };
+        // undefined keeps the anchor, null clears it.
+        const { anchor: prior, ...rest } = entry;
+        const nextAnchor = anchor === undefined ? prior : (anchor ?? undefined);
+        newReviews[idx] = {
+          ...rest,
+          comment,
+          ...(nextAnchor ? { anchor: nextAnchor } : {}),
+        };
         return { reviews: newReviews } as UpdateProps<Revision>;
       },
       { dangerouslyBypassCanUpdate: true },

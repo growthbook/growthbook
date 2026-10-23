@@ -26,6 +26,8 @@ import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { isCloud } from "@/services/env";
 import SlackAppSetup from "@/components/SlackIntegrations/SlackAppSetup";
+import SlackNotificationsAppSection from "@/components/SlackIntegrations/SlackNotificationsAppSection";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -173,6 +175,7 @@ function AddChannelModal({
 
 const SlackWorkspacePage: NextPage = () => {
   const navigationGuard = useSlackNavigationGuard();
+  const notificationCenter = useNotificationCenter();
   const permissionsUtils = usePermissionsUtil();
   const canManageIntegrations = permissionsUtils.canManageIntegrations();
   const router = useRouter();
@@ -677,6 +680,7 @@ const SlackWorkspacePage: NextPage = () => {
             ))}
           </Flex>
         )}
+        {notificationCenter && <SlackNotificationsAppSection />}
         <SlackIntegrationsListViewContainer key={orgId} />
       </Flex>
     </Box>

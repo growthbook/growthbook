@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { NotificationEventName } from "shared/types/events/base-types";
-import { zodNotificationEventNamesEnum } from "./events";
+import { EventName } from "shared/types/events/base-types";
+import { zodEventNamesEnum } from "./events";
 import { notificationSettingsSchema } from "./notification-card";
 import { webhookTimeoutSecondsValidator } from "./webhooks";
 
@@ -36,7 +36,7 @@ export const isEventWebhookWildcard = (val: string) =>
 
 // A concrete event name or a wildcard subscription pattern (e.g. "feature.*").
 // Widens to string; runtime validation is enforced by the Zod schema.
-export type NotificationEventNameOrWildcard = NotificationEventName | string;
+export type EventNameOrWildcard = EventName | string;
 
 // Returns all wildcard patterns that could match an event name.
 // e.g. "feature.revision.discarded" → ["feature.*", "feature.revision.*"]
@@ -53,8 +53,7 @@ const eventNameOrWildcard = z
   .string()
   .refine(
     (val: string) =>
-      zodNotificationEventNamesEnum.includes(val as never) ||
-      isEventWebhookWildcard(val),
+      zodEventNamesEnum.includes(val as never) || isEventWebhookWildcard(val),
     {
       message: `Must be a valid event name or wildcard pattern (e.g., "feature.*", "feature.revision.*")`,
     },
@@ -131,7 +130,7 @@ export type SlackNotificationSettingsBody = z.infer<
 
 export const slackNotificationPreviewBodySchema = z
   .object({
-    eventName: z.enum(zodNotificationEventNamesEnum),
+    eventName: z.enum(zodEventNamesEnum),
     notificationSettings: notificationSettingsSchema,
   })
   .strict();

@@ -69,6 +69,9 @@ export function getApiHost(): string {
 export function isCloud(): boolean {
   return env.cloud;
 }
+export function isDevEnvironment(): boolean {
+  return env.environment !== "production";
+}
 export function isLocalhost(): boolean {
   return getAppOrigin().startsWith("http://localhost:");
 }

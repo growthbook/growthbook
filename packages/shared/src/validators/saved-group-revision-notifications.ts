@@ -8,6 +8,7 @@ import {
 } from "./revision-publish-failed";
 import {
   revisionWebhookReference,
+  revisionReviewFields,
   revisionWebhookReview,
   webhookProposedChanges,
 } from "./revision-webhook-reference";
@@ -73,7 +74,7 @@ export type SavedGroupRevisionRecalledPayload = z.infer<
 >;
 
 export const savedGroupRevisionReviewRetractedPayload =
-  savedGroupRevisionWebhookPayload;
+  savedGroupRevisionWebhookPayload.extend(revisionReviewFields.retracted);
 export type SavedGroupRevisionReviewRetractedPayload = z.infer<
   typeof savedGroupRevisionReviewRetractedPayload
 >;
@@ -96,20 +97,28 @@ export type SavedGroupRevisionUpdatedPayload = z.infer<
 >;
 
 export const savedGroupRevisionApprovedPayload =
-  savedGroupRevisionWebhookPayload.extend(revisionWebhookReview).strict();
+  savedGroupRevisionWebhookPayload
+    .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
+    .strict();
 export type SavedGroupRevisionApprovedPayload = z.infer<
   typeof savedGroupRevisionApprovedPayload
 >;
 
 export const savedGroupRevisionChangesRequestedPayload =
-  savedGroupRevisionWebhookPayload.extend(revisionWebhookReview).strict();
+  savedGroupRevisionWebhookPayload
+    .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
+    .strict();
 export type SavedGroupRevisionChangesRequestedPayload = z.infer<
   typeof savedGroupRevisionChangesRequestedPayload
 >;
 
 export const savedGroupRevisionCommentedPayload =
   savedGroupRevisionWebhookPayload
-    .extend({ ...revisionWebhookReview, reviewComment: z.string() })
+    .extend({
+      ...revisionWebhookReview,
+      reviewComment: z.string(),
+      ...revisionReviewFields.comment,
+    })
     .strict();
 export type SavedGroupRevisionCommentedPayload = z.infer<
   typeof savedGroupRevisionCommentedPayload
@@ -134,4 +143,29 @@ export const savedGroupRevisionPublishFailedPayload =
     .strict();
 export type SavedGroupRevisionPublishFailedPayload = z.infer<
   typeof savedGroupRevisionPublishFailedPayload
+>;
+
+// Notification-only: never delivered to webhooks or Slack.
+export const savedGroupRevisionReviewersChangedPayload =
+  savedGroupRevisionWebhookPayload
+    .extend(revisionReviewFields.reviewersChanged)
+    .strict();
+export type SavedGroupRevisionReviewersChangedPayload = z.infer<
+  typeof savedGroupRevisionReviewersChangedPayload
+>;
+
+export const savedGroupRevisionCommentEditedPayload =
+  savedGroupRevisionWebhookPayload
+    .extend(revisionReviewFields.commentEdited)
+    .strict();
+export type SavedGroupRevisionCommentEditedPayload = z.infer<
+  typeof savedGroupRevisionCommentEditedPayload
+>;
+
+export const savedGroupRevisionCommentDeletedPayload =
+  savedGroupRevisionWebhookPayload
+    .extend(revisionReviewFields.commentDeleted)
+    .strict();
+export type SavedGroupRevisionCommentDeletedPayload = z.infer<
+  typeof savedGroupRevisionCommentDeletedPayload
 >;

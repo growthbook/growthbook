@@ -34,6 +34,7 @@ import { initRampScheduleHooks } from "back-end/src/services/rampSchedule";
 import addSlackAssistantJobs from "back-end/src/jobs/slackAssistantJobs";
 import { EventNotifier } from "back-end/src/events/notifiers/EventNotifier";
 import { EventWebHookNotifier } from "back-end/src/events/handlers/webhooks/EventWebHookNotifier";
+import { defineNotificationJobs } from "back-end/src/notifications";
 
 export async function queueInit() {
   const agenda = getAgendaInstance();
@@ -79,6 +80,7 @@ export async function queueInit() {
   // events right away instead of waiting until it creates an event of its own.
   EventNotifier.defineJob(agenda);
   EventWebHookNotifier.defineJob(agenda);
+  defineNotificationJobs(agenda);
 
   if (CRON_ENABLED) {
     await agenda.start();

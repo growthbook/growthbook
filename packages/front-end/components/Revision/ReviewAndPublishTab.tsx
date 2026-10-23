@@ -228,6 +228,8 @@ export interface ReviewAndPublishTabProps<T> {
   onRevert?: (revision: Revision) => void;
   onCompareRevisions?: () => void;
   mutate: () => void | Promise<void>;
+  // Only the publish actions, for hosts that render people, status and diff.
+  actionsOnly?: boolean;
 }
 
 // The generic "Review & Publish" tab for RevisionModel-backed entities
@@ -239,6 +241,7 @@ export default function ReviewAndPublishTab<T>(
   props: ReviewAndPublishTabProps<T>,
 ) {
   if (!props.revision) {
+    if (props.actionsOnly) return null;
     return (
       <Box pt="4">
         <Callout status="info">
@@ -280,6 +283,7 @@ function ReviewAndPublishRevision<T>({
   onRevert,
   onCompareRevisions,
   mutate,
+  actionsOnly = false,
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
   const { apiCall } = useAuth();
   const { users, userId, getUserDisplay, organization, hasCommercialFeature } =
@@ -1381,12 +1385,16 @@ function ReviewAndPublishRevision<T>({
   // ── Active-draft actions column ──
   const draftActionsColumn = (
     <Box
-      className="appbox"
-      style={{ position: "sticky", top: 90, overflow: "hidden" }}
+      className={actionsOnly ? undefined : "appbox"}
+      style={
+        actionsOnly
+          ? undefined
+          : { position: "sticky", top: 90, overflow: "hidden" }
+      }
     >
-      {actionsColumnHeader}
-      <Box p="4">
-        {peopleSection}
+      {!actionsOnly && actionsColumnHeader}
+      <Box p={actionsOnly ? "0" : "4"}>
+        {!actionsOnly && peopleSection}
 
         {/* Right under the Reviewers status. The waiting phase is suppressed
             when the publish section renders below — "waiting for a reviewer"
@@ -1420,13 +1428,13 @@ function ReviewAndPublishRevision<T>({
 
         {/* Mirrors every child's render condition — an empty box still draws
             its margin. */}
-        {((canReview && requiresApproval && !adminPublish) ||
+        {((canReview && requiresApproval && !adminPublish && !actionsOnly) ||
           (state.hasSubmit && state.submitAction === "request-review") ||
           publishSectionHasContent) && (
           <Box mt={showApprovalBand ? "0" : "6"}>
             {/* Submit review — reviewer action, opens the comment/decision
               popover */}
-            {canReview && requiresApproval && !adminPublish && (
+            {canReview && requiresApproval && !adminPublish && !actionsOnly && (
               <Flex direction="column" gap="3" mb="4">
                 <ReviewCommentPopover
                   onSubmit={submitReviewDecision}
@@ -1680,7 +1688,7 @@ function ReviewAndPublishRevision<T>({
   );
 
   return (
-    <Box pt="4">
+    <Box pt={actionsOnly ? "0" : "4"}>
       {showFixConflicts && mergeResult && !mergeResult.success && (
         <FixRevisionConflictsModal
           revision={revision}
@@ -1725,23 +1733,33 @@ function ReviewAndPublishRevision<T>({
         </ModalStandard>
       )}
 
-      {reviewHeader}
-      <Flex gap="5" align="start" direction={{ initial: "column", md: "row" }}>
-        <Box
-          width={{ initial: "100%", md: "auto" }}
-          flexGrow={{ initial: "0", md: "1" }}
-          style={{ minWidth: 0 }}
-        >
-          {leftColumn}
-        </Box>
-        <Box
-          width={{ initial: "100%", md: "360px" }}
-          minWidth={{ initial: "0", md: "360px" }}
-          flexShrink="0"
-        >
-          {isActiveDraft ? draftActionsColumn : readonlyActionsColumn}
-        </Box>
-      </Flex>
+      {actionsOnly ? (
+        isActiveDraft && draftActionsColumn
+      ) : (
+        <>
+          {reviewHeader}
+          <Flex
+            gap="5"
+            align="start"
+            direction={{ initial: "column", md: "row" }}
+          >
+            <Box
+              width={{ initial: "100%", md: "auto" }}
+              flexGrow={{ initial: "0", md: "1" }}
+              style={{ minWidth: 0 }}
+            >
+              {leftColumn}
+            </Box>
+            <Box
+              width={{ initial: "100%", md: "360px" }}
+              minWidth={{ initial: "0", md: "360px" }}
+              flexShrink="0"
+            >
+              {isActiveDraft ? draftActionsColumn : readonlyActionsColumn}
+            </Box>
+          </Flex>
+        </>
+      )}
     </Box>
   );
 }

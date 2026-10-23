@@ -1,11 +1,11 @@
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { escapeInlineMarkdown } from "back-end/src/services/notificationCards/markdown";
 import { buildAlertMessage } from "./alertMessage";
 import type { SlackMessage } from "./slack-event-handler-utils";
 
 type SdkConnectionAlert = Extract<
-  NotificationEvent,
+  EventEnvelope,
   { event: "sdkConnection.payloadSize.warning" }
 >;
 

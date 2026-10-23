@@ -1,8 +1,16 @@
 import { z } from "zod";
 import { createBaseSchemaWithPrimaryKey } from "./base-model";
 
+// GrowthBot is "assistant"; the separate notifications app is "notifications".
+export const slackConnectionPurposes = ["assistant", "notifications"] as const;
+export const slackConnectionPurposeSchema = z.enum(slackConnectionPurposes);
+export type SlackConnectionPurpose = z.infer<
+  typeof slackConnectionPurposeSchema
+>;
+
 export const slackWorkspaceConnectionSchema = createBaseSchemaWithPrimaryKey({
   teamId: z.string().min(1),
+  purpose: slackConnectionPurposeSchema,
 }).safeExtend({
   encryptedBotAccessToken: z.string().min(1),
   appId: z.string().optional(),
@@ -14,6 +22,8 @@ export const slackWorkspaceConnectionSchema = createBaseSchemaWithPrimaryKey({
   scope: z.string().optional(),
   isEnterpriseInstall: z.boolean().optional(),
   assistantEnabled: z.boolean().optional(),
+  // GrowthBook user who last installed the app.
+  installedByUserId: z.string().optional(),
 });
 
 export type SlackWorkspaceConnectionInterface = z.infer<

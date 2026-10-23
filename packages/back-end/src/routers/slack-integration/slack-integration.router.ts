@@ -3,7 +3,7 @@ import {
   slackLinkBodySchema,
   slackAccountLinkSchema,
   slackNotificationSettingsBodySchema,
-  zodNotificationEventNamesEnum,
+  zodEventNamesEnum,
 } from "shared/validators";
 import express from "express";
 import { z } from "zod";
@@ -29,6 +29,41 @@ router.post(
     body: slackNotificationPreviewBodySchema,
   }),
   slackIntegrationController.postSlackTest,
+);
+
+router.get(
+  "/notifications",
+  slackIntegrationController.getSlackNotificationsApp,
+);
+router.post(
+  "/notifications/connect",
+  validateRequestMiddleware({
+    body: z.object({ teamId: z.string().optional() }).strict(),
+  }),
+  slackIntegrationController.postSlackNotificationsConnect,
+);
+router.post(
+  "/notifications/oauth-callback",
+  validateRequestMiddleware({
+    body: z
+      .object({ code: z.string().min(1), state: z.string().min(1) })
+      .strict(),
+  }),
+  slackIntegrationController.postSlackNotificationsOAuthCallback,
+);
+router.post(
+  "/notifications/oauth-install",
+  validateRequestMiddleware({
+    body: z.object({ code: z.string().min(1) }).strict(),
+  }),
+  slackIntegrationController.postSlackNotificationsOAuthInstall,
+);
+router.delete(
+  "/notifications/:teamId",
+  validateRequestMiddleware({
+    params: z.object({ teamId: z.string().min(1) }).strict(),
+  }),
+  slackIntegrationController.deleteSlackNotificationsConnection,
 );
 
 router.get("/", slackIntegrationController.getSlackIntegrations);
@@ -176,7 +211,7 @@ router.post(
         description: z.string(),
         projects: z.array(z.string()),
         environments: z.array(z.string()),
-        events: z.array(z.enum(zodNotificationEventNamesEnum)),
+        events: z.array(z.enum(zodEventNamesEnum)),
         tags: z.array(z.string()),
         slackAppId: z.string(),
         slackSigningKey: z.string(),
@@ -204,7 +239,7 @@ router.put(
         description: z.string(),
         projects: z.array(z.string()),
         environments: z.array(z.string()),
-        events: z.array(z.enum(zodNotificationEventNamesEnum)),
+        events: z.array(z.enum(zodEventNamesEnum)),
         tags: z.array(z.string()),
         slackAppId: z.string(),
         slackSigningKey: z.string(),

@@ -4,25 +4,27 @@ import omit from "lodash/omit";
 import mongoose from "mongoose";
 import { isEqual } from "lodash";
 import {
-  NotificationEventResource,
-  NotificationEvents,
+  EventResource,
+  EventRegistry,
   ResourceEvents,
-  NotificationEventPayloadSchemaType,
-  NotificationEventPayloadDataType,
-  NotificationEventPayloadExtraAttributes,
-  NotificationEventPayload,
+  EventPayloadSchemaType,
+  EventPayloadDataType,
+  EventPayloadExtraAttributes,
+  EventPayload,
 } from "shared/types/events/base-types";
 import {
-  zodNotificationEventNamesEnum,
-  zodNotificationEventResources,
+  zodEventNamesEnum,
+  zodEventResources,
   eventData,
 } from "shared/validators";
+import { notificationOnlyEventNames } from "shared/events";
 import { EventInterface, BaseEventInterface } from "shared/types/events/event";
 import { DiffResult } from "shared/types/events/diff";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
 import { logger } from "back-end/src/util/logger";
 import { ReqContext } from "back-end/types/request";
 import { EventNotifier } from "back-end/src/events/notifiers/EventNotifier";
+import { hasEventListener } from "back-end/src/events/listeners";
 
 const API_VERSION = "2024-07-31" as const;
 const MODEL_VERSION = 1 as const;
@@ -41,7 +43,7 @@ const eventSchema = new mongoose.Schema({
   object: {
     type: String,
     required: true,
-    enum: zodNotificationEventResources,
+    enum: zodEventResources,
   },
   objectId: {
     type: String,
@@ -50,7 +52,7 @@ const eventSchema = new mongoose.Schema({
   event: {
     type: String,
     required: true,
-    enum: zodNotificationEventNamesEnum,
+    enum: zodEventNamesEnum,
   },
   version: {
     type: Number,
@@ -78,7 +80,7 @@ const eventSchema = new mongoose.Schema({
         return result.success;
       },
       message:
-        "Data is invalid. Must be of type NotificationEventPayload<NotificationEventName, NotificationEventResource, any>",
+        "Data is invalid. Must be of type EventPayload<EventName, EventResource, any>",
     },
   },
 });
@@ -106,7 +108,7 @@ export const EventModel = mongoose.model<BaseEventInterface<unknown, unknown>>(
 );
 
 export const createEventWithPayload = async <
-  Resource extends NotificationEventResource,
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
 >({
   payload,
@@ -114,13 +116,11 @@ export const createEventWithPayload = async <
   objectId,
   notify = true,
 }: {
-  payload: Omit<
-    NotificationEventPayload<Resource, Event>,
-    "api_version" | "created"
-  >;
+  payload: Omit<EventPayload<Resource, Event>, "api_version" | "created">;
   organizationId: string;
   objectId?: string;
-  // Save event history even when webhook and legacy Slack dispatch is skipped.
+  // False saves the event without delivering it to webhooks or Slack.
+  // Registered event listeners still see it.
   notify?: boolean;
 }) => {
   // Set once saved, so a failed dispatch still reports the event as created
@@ -140,12 +140,14 @@ export const createEventWithPayload = async <
     });
 
     const event = toInterface(doc) as BaseEventInterface<
-      NotificationEventPayload<Resource, Event>,
+      EventPayload<Resource, Event>,
       typeof MODEL_VERSION
     >;
     savedEventId = event.id;
 
-    if (notify) await new EventNotifier(event.id).perform();
+    if (notify || hasEventListener(payload.event)) {
+      await new EventNotifier(event.id, undefined, notify).perform();
+    }
 
     // Returned so callers that record having announced something can tell a
     // swallowed failure from a delivered event.
@@ -159,47 +161,40 @@ export const createEventWithPayload = async <
 // createEvent can handle creating the diff
 
 export type CreateEventData<
-  Resource extends NotificationEventResource,
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
-  Payload = NotificationEventPayloadSchemaType<Resource, Event>,
-> = NotificationEvents[Resource][Event] extends {
+  Payload = EventPayloadSchemaType<Resource, Event>,
+> = EventRegistry[Resource][Event] extends {
   isDiff: true;
 }
   ? {
       object: Payload;
       previous_object: Payload;
       changes?: DiffResult;
-    } & NotificationEventPayloadExtraAttributes<Resource, Event>
-  : { object: Payload } & NotificationEventPayloadExtraAttributes<
-      Resource,
-      Event
-    >;
+    } & EventPayloadExtraAttributes<Resource, Event>
+  : { object: Payload } & EventPayloadExtraAttributes<Resource, Event>;
 
 export const hasPreviousObject = <
-  Resource extends NotificationEventResource,
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
-  Payload = NotificationEventPayloadSchemaType<Resource, Event>,
+  Payload = EventPayloadSchemaType<Resource, Event>,
 >(
   data: CreateEventData<Resource, Event, Payload>,
 ): data is {
   object: Payload;
   previous_object: Payload;
-} & NotificationEventPayloadExtraAttributes<Resource, Event> =>
+} & EventPayloadExtraAttributes<Resource, Event> =>
   Object.keys(data).includes("previous_object");
 
 const diffData = <
-  Resource extends NotificationEventResource,
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
-  Payload = NotificationEventPayloadSchemaType<Resource, Event>,
+  Payload = EventPayloadSchemaType<Resource, Event>,
 >(
   data: CreateEventData<Resource, Event, Payload>,
-): NotificationEventPayloadDataType<Resource, Event, Payload> => {
+): EventPayloadDataType<Resource, Event, Payload> => {
   if (!hasPreviousObject(data))
-    return data as unknown as NotificationEventPayloadDataType<
-      Resource,
-      Event,
-      Payload
-    >;
+    return data as unknown as EventPayloadDataType<Resource, Event, Payload>;
 
   const { object, previous_object, changes, ...remainingData } = data as {
     object: Record<string, unknown>;
@@ -225,13 +220,13 @@ const diffData = <
       {},
     ),
     changes,
-  } as unknown as NotificationEventPayloadDataType<Resource, Event, Payload>;
+  } as unknown as EventPayloadDataType<Resource, Event, Payload>;
 };
 
 export type CreateEventParams<
-  Resource extends NotificationEventResource,
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
-  Payload = NotificationEventPayloadSchemaType<Resource, Event>,
+  Payload = EventPayloadSchemaType<Resource, Event>,
 > = {
   context: ReqContext;
   object: Resource;
@@ -246,7 +241,7 @@ export type CreateEventParams<
 };
 
 export const createEvent = async <
-  Resource extends NotificationEventResource,
+  Resource extends EventResource,
   Event extends ResourceEvents<Resource>,
 >({
   context,
@@ -298,6 +293,19 @@ export const getEventForOrganization = async (
 ): Promise<EventInterface | null> => {
   const doc = await EventModel.findOne({ id: eventId, organizationId });
   return !doc ? null : (toInterface(doc) as EventInterface);
+};
+
+// One query for many events, e.g. the events notification rows point at.
+export const getEventsByIds = async (
+  organizationId: string,
+  ids: string[],
+): Promise<EventInterface[]> => {
+  if (!ids.length) return [];
+  const docs = await EventModel.find({
+    organizationId,
+    id: { $in: [...new Set(ids)] },
+  });
+  return docs.map(toInterface) as EventInterface[];
 };
 
 /**
@@ -352,9 +360,15 @@ const applyFiltersToQuery = (
     organizationId: string;
     event?: unknown;
     dateCreated?: unknown;
-  } = { organizationId };
+  } = {
+    organizationId,
+    event: { $nin: notificationOnlyEventNames },
+  };
   if (filters.eventTypes && filters.eventTypes.length > 0) {
-    query["event"] = { $in: filters.eventTypes };
+    query["event"] = {
+      $in: filters.eventTypes,
+      $nin: notificationOnlyEventNames,
+    };
   }
   if (filters.from && filters.to) {
     query["dateCreated"] = {
@@ -374,7 +388,10 @@ const applyFiltersToQuery = (
  * Stream all events for an organization, newest first, as plain objects
  */
 export const getEventsCursorForOrganization = (organizationId: string) =>
-  EventModel.find({ organizationId }, { _id: 0, __v: 0 })
+  EventModel.find(
+    { organizationId, event: { $nin: notificationOnlyEventNames } },
+    { _id: 0, __v: 0 },
+  )
     .sort([["dateCreated", -1]])
     .lean<EventInterface>()
     .cursor();

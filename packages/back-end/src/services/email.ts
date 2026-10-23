@@ -313,3 +313,23 @@ export async function sendOwnerEmailChangeEmail(
     text: `The owner for ${organization} on GrowthBook has been changed to ${newOwner} by ${email}`,
   });
 }
+
+export async function sendNotificationEmail({
+  to,
+  title,
+  body,
+  url,
+}: {
+  to: string;
+  title: string;
+  body: string | null;
+  url: string | null;
+}) {
+  const html = nunjucks.render("notification.jinja", { title, body, url });
+  await sendMail({
+    html,
+    subject: title,
+    to,
+    text: [title, body, url].filter(Boolean).join("\n\n"),
+  });
+}

@@ -1,0 +1,60 @@
+import express from "express";
+import { z } from "zod";
+import { reviewerRefSchema } from "shared/validators";
+import { inboxLanes } from "back-end/src/reviews/inbox";
+import { wrapController } from "back-end/src/routers/wrapController";
+import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
+import * as rawReviewsController from "./reviews.controller";
+
+const router = express.Router();
+
+const reviewsController = wrapController(rawReviewsController);
+
+const reviewerList = z.array(reviewerRefSchema).max(50);
+
+const reviewersPatchBody = z
+  .object({
+    add: reviewerList.optional(),
+    remove: reviewerList.optional(),
+    reRequest: reviewerList.optional(),
+    allowNonApprovers: z.boolean().optional(),
+  })
+  .strict()
+  .refine((b) => !!(b.add?.length || b.remove?.length || b.reRequest?.length), {
+    message: "Add, remove or re-request at least one reviewer",
+  });
+
+const refParams = z
+  .object({ engine: z.enum(["feature", "generic"]), ref: z.string().min(1) })
+  .strict();
+
+router.get(
+  "/inbox",
+  validateRequestMiddleware({
+    query: z
+      .object({
+        lane: z.enum(inboxLanes).optional(),
+        group: z.enum(["none", "parent"]).optional(),
+        cursor: z.string().max(500).optional(),
+      })
+      .strict(),
+  }),
+  reviewsController.getInboxRoute,
+);
+
+router.get(
+  "/:engine/:ref",
+  validateRequestMiddleware({ params: refParams }),
+  reviewsController.getReviewView,
+);
+
+router.patch(
+  "/:engine/:ref/reviewers",
+  validateRequestMiddleware({
+    params: refParams,
+    body: reviewersPatchBody,
+  }),
+  reviewsController.patchReviewers,
+);
+
+export { router as reviewsRouter };

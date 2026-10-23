@@ -48,6 +48,8 @@ import { usePayloadSizeNotices } from "@/components/Features/SDKConnections/Payl
 import AccountPlanBadge from "@/components/Layout/AccountPlanBadge";
 import { useOpenRevisionCount } from "@/hooks/useRevisions";
 import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
+import NotificationBell from "@/components/Notifications/NotificationBell";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import styles from "./TopNav.module.scss";
 import { usePageHead } from "./PageHead";
 
@@ -92,6 +94,7 @@ const TopNav: FC<{
     organizations.push({ id: organization.id, name: organization.name });
   }
 
+  const notificationCenter = useNotificationCenter();
   const { setTheme, preferredTheme } = useAppearanceUITheme();
   const [orgDropdownOpen, setOrgDropdownOpen] = useState(false);
 
@@ -245,7 +248,7 @@ const TopNav: FC<{
         className={styles.dropdownItemIconColor}
         onClick={() => {
           setDropdownOpen(false);
-          router.push("/approval-requests");
+          router.push(notificationCenter ? "/reviews" : "/approval-requests");
         }}
       >
         <div className="align-middle d-flex align-items-center">
@@ -513,6 +516,7 @@ const TopNav: FC<{
               <PiSparkle size={18} />
             </button>
           )}
+          <NotificationBell />
           <DropdownMenu
             variant="solid"
             open={dropdownOpen}
@@ -556,6 +560,16 @@ const TopNav: FC<{
             >
               My Slack links
             </DropdownMenuItem>
+            {notificationCenter && (
+              <DropdownMenuItem
+                onClick={() => {
+                  setDropdownOpen(false);
+                  router.push("/account/notifications");
+                }}
+              >
+                Notifications
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             {renderChangePassword()}
             {renderLogoutDropDown()}

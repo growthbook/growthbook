@@ -5,6 +5,7 @@ import {
   FEATURE_KEY_PATTERN,
 } from "shared/constants";
 import { eventUser } from "./event-user";
+import { reviewRequestFields } from "./review-requests";
 import {
   featurePrerequisite,
   namespaceValue,
@@ -475,6 +476,7 @@ const minimalFeatureRevisionInterface = z
     // Lets the flag page load a draft together with its base, without first
     // loading the draft to find out which base that is.
     baseVersion: z.number().optional(),
+    ...reviewRequestFields,
   })
   .strict();
 

@@ -2,6 +2,7 @@ import { useRouter } from "next/router";
 import { useEffect, useRef, useState } from "react";
 import { FeatureEvalDiagnosticsQueryResponseRows } from "shared/types/integrations";
 import { ACTIVE_DRAFT_STATUSES } from "shared/validators";
+import { Box } from "@radix-ui/themes";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import PageHead from "@/components/Layout/PageHead";
 import FeaturesHeader from "@/components/Features/FeaturesHeader";
@@ -12,6 +13,8 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import { FeatureUsageProvider } from "@/components/Features/FeatureUsageGraph";
 import FeatureTest from "@/components/Features/FeatureTest";
 import ReviewAndPublish from "@/components/Reviews/Feature/ReviewAndPublish";
+import ReviewHandoff from "@/components/ReviewRequests/ReviewHandoff";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import EditTagsForm from "@/components/Tags/EditTagsForm";
@@ -36,6 +39,7 @@ export type FeatureTab = (typeof featureTabs)[number];
 
 export default function FeaturePage() {
   const router = useRouter();
+  const notificationCenter = useNotificationCenter();
   const orgSettings = useOrgSettings();
   const { fid } = router.query;
   const [editProjectModal, setEditProjectModal] = useState(false);
@@ -160,6 +164,30 @@ export default function FeaturePage() {
     revision.status,
   );
   const viewingLive = revision.version === feature.version;
+  const reviewAndPublish = (
+    <ReviewAndPublish
+      feature={baseFeature}
+      revisions={data.revisions}
+      revisionList={data.revisionList || []}
+      version={version ?? baseFeature.version}
+      setVersion={setVersion}
+      experiments={experiments}
+      rampSchedules={rampSchedules}
+      mutate={refreshData}
+      onPublish={() => {
+        setTimeout(() => {
+          if (liveVersionRef.current !== null) {
+            setVersion(liveVersionRef.current);
+          }
+        }, 300);
+      }}
+      onCompareRevisions={
+        (data.revisionList?.length ?? 0) >= 2
+          ? () => setCompareRevisionsOpen(true)
+          : undefined
+      }
+    />
+  );
 
   return (
     <FeatureRevisionsContext.Provider
@@ -221,30 +249,19 @@ export default function FeaturePage() {
           />
         )}
 
-        {tab === "review" && (
-          <ReviewAndPublish
-            feature={baseFeature}
-            revisions={data.revisions}
-            revisionList={data.revisionList || []}
-            version={version ?? baseFeature.version}
-            setVersion={setVersion}
-            experiments={experiments}
-            rampSchedules={rampSchedules}
-            mutate={refreshData}
-            onPublish={() => {
-              setTimeout(() => {
-                if (liveVersionRef.current !== null) {
-                  setVersion(liveVersionRef.current);
-                }
-              }, 300);
-            }}
-            onCompareRevisions={
-              (data.revisionList?.length ?? 0) >= 2
-                ? () => setCompareRevisionsOpen(true)
-                : undefined
-            }
-          />
-        )}
+        {tab === "review" &&
+          (notificationCenter && viewingDraft ? (
+            <Box className="contents container-fluid pagecontents">
+              <ReviewHandoff
+                engine="feature"
+                refKey={`${baseFeature.id}:${revision.version}`}
+                status={revision.status}
+                requestFlow={reviewAndPublish}
+              />
+            </Box>
+          ) : (
+            reviewAndPublish
+          ))}
 
         {tab === "test" && (
           <FeatureTest

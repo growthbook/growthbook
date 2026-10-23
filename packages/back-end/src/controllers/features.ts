@@ -83,6 +83,8 @@ import {
   RevisionRampUpdateAction,
   SafeRolloutInterface,
   SafeRolloutRule,
+  reviewerInputListSchema,
+  reviewAnchorSchema,
 } from "shared/validators";
 import { FeatureUsageLookback } from "shared/types/integrations";
 import {
@@ -114,6 +116,7 @@ import {
 } from "shared/types/feature-rule";
 import { getValidDate } from "shared/dates";
 import type { GroupMap } from "shared/types/saved-group";
+import { prepareFeatureReviewRequest } from "back-end/src/reviews/featureReviewRequest";
 import { canWriteArchiveIntoDraft } from "back-end/src/revisions/landAuthority";
 import { isArmedWithAuthorizedPublisher } from "back-end/src/revisions/approveAndPublish";
 import {
@@ -224,8 +227,10 @@ import {
   auditDetailsUpdate,
 } from "back-end/src/services/audit";
 import {
+  deleteFeatureRevisionComment,
   dispatchFeatureRevisionEvent,
   dispatchRevisionReviewEvent,
+  editFeatureRevisionComment,
   getPublishedRevisionForEvents,
   recordRevisionUpdate,
 } from "back-end/src/services/featureRevisionEvents";
@@ -1347,6 +1352,8 @@ export async function postFeatureRequestReview(
       scheduledPublishAt?: string | null;
       scheduledPublishLockEdits?: boolean;
       scheduledPublishLockOthers?: boolean;
+      reviewers?: unknown;
+      allowNonApprovers?: boolean;
     },
     { id: string; version: string }
   >,
@@ -1361,6 +1368,7 @@ export async function postFeatureRequestReview(
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
   } = req.body;
+  const reviewers = reviewerInputListSchema.parse(req.body.reviewers ?? []);
   const feature = await getFeature(context, id);
   if (!feature) {
     throw new Error("Could not find feature");
@@ -1396,6 +1404,14 @@ export async function postFeatureRequestReview(
     context.permissions.throwPermissionError();
   }
 
+  const requestedReviewers = await prepareFeatureReviewRequest({
+    context,
+    feature,
+    revision,
+    reviewers,
+    allowNonApprovers: !!req.body.allowNonApprovers,
+  });
+
   await markRevisionAsReviewRequested(
     context,
     revision,
@@ -1406,6 +1422,7 @@ export async function postFeatureRequestReview(
       scheduledPublishAt: scheduledDate,
       scheduledPublishLockEdits,
       scheduledPublishLockOthers,
+      requestedReviewers,
     },
   );
 
@@ -1464,6 +1481,7 @@ export async function postFeatureReviewOrComment(
     {
       comment: string;
       review?: ReviewSubmittedType;
+      anchor?: unknown;
     },
     { id: string; version: string }
   >,
@@ -1472,6 +1490,10 @@ export async function postFeatureReviewOrComment(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const { comment, review = "Comment" } = req.body;
+  const anchor = reviewAnchorSchema
+    .nullable()
+    .optional()
+    .parse(req.body.anchor);
   const feature = await getFeature(context, id);
   if (!feature) {
     throw new Error("Could not find feature");
@@ -1578,7 +1600,7 @@ export async function postFeatureReviewOrComment(
   ) {
     throw new Error("Can only review if review is requested");
   }
-  const { applied } = await submitReviewAndComments(
+  const { applied, logId } = await submitReviewAndComments(
     context,
     revision,
     res.locals.eventAudit,
@@ -1588,6 +1610,7 @@ export async function postFeatureReviewOrComment(
     // can detect when the approval has gone stale.
     feature.version,
     blockSelfApproval,
+    anchor,
   );
   if (!applied) {
     // The verdict did not persist: a concurrent recall, discard or publish moved
@@ -1614,6 +1637,7 @@ export async function postFeatureReviewOrComment(
     finalRevision,
     review,
     comment,
+    { id: logId, anchor },
   );
 
   if (review === "Approved") {
@@ -1894,7 +1918,7 @@ export async function postFeatureApproveAndPublish(
     }
   }
 
-  const { applied } = await submitReviewAndComments(
+  const { applied, logId } = await submitReviewAndComments(
     context,
     revision,
     res.locals.eventAudit,
@@ -1927,6 +1951,7 @@ export async function postFeatureApproveAndPublish(
     finalApproved,
     "Approved",
     comment,
+    { id: logId },
   );
 
   if (armedApproval) {
@@ -2091,7 +2116,11 @@ export async function postFeatureUndoReview(
     revision,
     user: res.locals.eventAudit,
   });
-  const newStatus = await undoReview(context, revision, res.locals.eventAudit);
+  const { status: newStatus, previousDecision } = await undoReview(
+    context,
+    revision,
+    res.locals.eventAudit,
+  );
 
   const afterUndo =
     (await getRevision({
@@ -2109,6 +2138,7 @@ export async function postFeatureUndoReview(
     afterUndo,
     "revision.reviewRetracted",
     {},
+    { review: { verb: "reviewRetracted", previousDecision } },
   );
 
   // Undoing a "changes-requested" verdict can flip the revision to "approved"
@@ -2126,7 +2156,7 @@ export async function postFeatureUndoReview(
 // review requests, and other audit-trail entries are immutable.
 export async function putFeatureRevisionLogComment(
   req: AuthRequest<
-    { comment: string },
+    { comment: string; anchor?: unknown },
     { id: string; version: string; logId: string }
   >,
   res: Response,
@@ -2134,14 +2164,20 @@ export async function putFeatureRevisionLogComment(
   const context = getContextFromReq(req);
   const { id, version, logId } = req.params;
   const { comment } = req.body;
+  const anchor = reviewAnchorSchema
+    .nullable()
+    .optional()
+    .parse(req.body.anchor);
   if (!comment?.trim()) {
     throw new Error("Comment cannot be empty");
   }
   const feature = await getFeature(context, id);
   if (!feature) throw new Error("Could not find feature");
-  await context.models.featureRevisionLogs.updateCommentText(logId, comment, {
-    featureId: feature.id,
+  await editFeatureRevisionComment(context, feature, {
+    logId,
     version: parseInt(version),
+    comment,
+    anchor,
   });
   res.status(200).json({ status: 200 });
 }
@@ -2160,8 +2196,8 @@ export async function deleteFeatureRevisionLogEntry(
   const { id, version, logId } = req.params;
   const feature = await getFeature(context, id);
   if (!feature) throw new Error("Could not find feature");
-  await context.models.featureRevisionLogs.deleteOwnedEntry(logId, {
-    featureId: feature.id,
+  await deleteFeatureRevisionComment(context, feature, {
+    logId,
     version: parseInt(version),
   });
   res.status(200).json({ status: 200 });

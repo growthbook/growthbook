@@ -10,6 +10,7 @@ import {
 import {
   keyedEntityReference,
   revisionWebhookReference,
+  revisionReviewFields,
   revisionWebhookReview,
   webhookProposedChanges,
 } from "./revision-webhook-reference";
@@ -68,7 +69,7 @@ export type ConstantRevisionRecalledPayload = z.infer<
 >;
 
 export const constantRevisionReviewRetractedPayload =
-  constantRevisionWebhookPayload;
+  constantRevisionWebhookPayload.extend(revisionReviewFields.retracted);
 export type ConstantRevisionReviewRetractedPayload = z.infer<
   typeof constantRevisionReviewRetractedPayload
 >;
@@ -91,20 +92,26 @@ export type ConstantRevisionUpdatedPayload = z.infer<
 >;
 
 export const constantRevisionApprovedPayload = constantRevisionWebhookPayload
-  .extend(revisionWebhookReview)
+  .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
   .strict();
 export type ConstantRevisionApprovedPayload = z.infer<
   typeof constantRevisionApprovedPayload
 >;
 
 export const constantRevisionChangesRequestedPayload =
-  constantRevisionWebhookPayload.extend(revisionWebhookReview).strict();
+  constantRevisionWebhookPayload
+    .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
+    .strict();
 export type ConstantRevisionChangesRequestedPayload = z.infer<
   typeof constantRevisionChangesRequestedPayload
 >;
 
 export const constantRevisionCommentedPayload = constantRevisionWebhookPayload
-  .extend({ ...revisionWebhookReview, reviewComment: z.string() })
+  .extend({
+    ...revisionWebhookReview,
+    reviewComment: z.string(),
+    ...revisionReviewFields.comment,
+  })
   .strict();
 export type ConstantRevisionCommentedPayload = z.infer<
   typeof constantRevisionCommentedPayload
@@ -126,4 +133,29 @@ export const constantRevisionPublishFailedPayload =
     .strict();
 export type ConstantRevisionPublishFailedPayload = z.infer<
   typeof constantRevisionPublishFailedPayload
+>;
+
+// Notification-only: never delivered to webhooks or Slack.
+export const constantRevisionReviewersChangedPayload =
+  constantRevisionWebhookPayload
+    .extend(revisionReviewFields.reviewersChanged)
+    .strict();
+export type ConstantRevisionReviewersChangedPayload = z.infer<
+  typeof constantRevisionReviewersChangedPayload
+>;
+
+export const constantRevisionCommentEditedPayload =
+  constantRevisionWebhookPayload
+    .extend(revisionReviewFields.commentEdited)
+    .strict();
+export type ConstantRevisionCommentEditedPayload = z.infer<
+  typeof constantRevisionCommentEditedPayload
+>;
+
+export const constantRevisionCommentDeletedPayload =
+  constantRevisionWebhookPayload
+    .extend(revisionReviewFields.commentDeleted)
+    .strict();
+export type ConstantRevisionCommentDeletedPayload = z.infer<
+  typeof constantRevisionCommentDeletedPayload
 >;

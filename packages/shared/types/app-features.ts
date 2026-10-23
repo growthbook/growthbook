@@ -35,6 +35,7 @@ export type AppFeatures = {
   "proxy-cloud": boolean;
   "slack-integration": boolean;
   "slack-workspace-ui": boolean;
+  "notification-center": boolean;
   "new-experiment-modal": boolean;
   "visual-editor-ui": boolean;
   "proxy-cloud-sse": boolean;

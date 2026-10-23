@@ -4,7 +4,7 @@ import {
   holdoutNewLinkageNotificationPayload,
   holdoutStatusChangedNotificationPayload,
 } from "shared/validators";
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 import type { Context } from "back-end/src/models/BaseModel";
 import { createEvent } from "back-end/src/models/EventModel";
 import {
@@ -45,7 +45,7 @@ it("announces creation with the holdout ID, scope, and Slack link", async () => 
     holdoutCreatedNotificationPayload.safeParse(event.data.object).success,
   ).toBe(true);
   const message = await getSlackMessageForNotificationEvent(
-    { event: "holdout.created", data: event.data } as NotificationEvent,
+    { event: "holdout.created", data: event.data } as EventEnvelope,
     "event",
   );
   expect(message?.text).toBe(`${holdout.name} - Holdout Created.`);
@@ -89,7 +89,7 @@ it("reports only newly linked items, with holdout scope and a Slack holdout link
     {
       event: "holdout.config.newLinkage",
       data: event.data,
-    } as NotificationEvent,
+    } as EventEnvelope,
     "event",
   );
   expect(message?.text).toContain(
@@ -145,7 +145,7 @@ it.each([
       .success,
   ).toBe(true);
   const message = await getSlackMessageForNotificationEvent(
-    { event: "holdout.status.changed", data: event.data } as NotificationEvent,
+    { event: "holdout.status.changed", data: event.data } as EventEnvelope,
     "event",
   );
   expect(message?.text).toContain(

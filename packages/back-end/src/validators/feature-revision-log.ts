@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { baseSchema, eventUser } from "shared/validators";
+import { baseSchema, eventUser, reviewAnchorSchema } from "shared/validators";
 
 export const featureRevisionLog = z
   .object({
@@ -9,6 +9,8 @@ export const featureRevisionLog = z
     action: z.string(),
     subject: z.string(),
     value: z.string(),
+    // Places a comment on a rule card (or a snapshot path).
+    anchor: reviewAnchorSchema.optional(),
   })
   .strict();
 

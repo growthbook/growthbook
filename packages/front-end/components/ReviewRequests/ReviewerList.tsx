@@ -1,0 +1,280 @@
+import { useState } from "react";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiArrowClockwise, PiPlus, PiUsers, PiX } from "react-icons/pi";
+import {
+  reviewerKey,
+  reviewerRef,
+  type PreviousVerdict,
+  type ReviewersPatch,
+} from "shared/enterprise";
+import type { ReviewerRef } from "shared/validators";
+import { useUser } from "@/services/UserContext";
+import { useAuth } from "@/services/auth";
+import UserAvatar from "@/components/Avatar/UserAvatar";
+import type { ReviewRequestView } from "@/components/Notifications/types";
+import { Popover } from "@/ui/Popover";
+import { TextField } from "@/ui/TextField";
+import Badge from "@/ui/Badge";
+import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
+import Tooltip from "@/ui/Tooltip";
+import { REVIEWER_STATE, reRequestRef, reviewApiPath } from "./utils";
+
+type Candidate = {
+  type: "user" | "team";
+  id: string;
+  name: string;
+  sub: string;
+};
+
+const PREVIOUSLY: Record<PreviousVerdict, string> = {
+  approved: "Previously approved",
+  changes: "Previously requested changes",
+};
+
+function candidateRef(c: Candidate): ReviewerRef {
+  return c.type === "user"
+    ? { type: "user", userId: c.id }
+    : { type: "team", teamId: c.id };
+}
+
+export function PersonRow({
+  name,
+  team,
+  hint,
+  children,
+}: {
+  name: string;
+  team?: boolean;
+  hint?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <Flex align="center" gap="2" style={{ minHeight: 28 }}>
+      {team ? (
+        <Flex
+          align="center"
+          justify="center"
+          style={{
+            width: 20,
+            height: 20,
+            borderRadius: 4,
+            background: "var(--violet-a3)",
+            color: "var(--violet-11)",
+            flex: "none",
+          }}
+        >
+          <PiUsers size={12} />
+        </Flex>
+      ) : (
+        <UserAvatar name={name} size="sm" variant="soft" />
+      )}
+      <Box flexGrow="1" minWidth="0">
+        <Text size="sm" truncate>
+          {name || "Unknown"}
+        </Text>
+        {hint && (
+          <Text as="div" size="sm" color="text-low" truncate>
+            {hint}
+          </Text>
+        )}
+      </Box>
+      {children}
+    </Flex>
+  );
+}
+
+export default function ReviewerList({
+  view,
+  mutate,
+}: {
+  view: ReviewRequestView;
+  mutate: () => Promise<unknown>;
+}) {
+  const { apiCall } = useAuth();
+  const { users, teams } = useUser();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const base = reviewApiPath(view.engine, view.ref);
+  const editable =
+    view.permissions.canManageAsks &&
+    ["draft", "pending-review", "approved", "changes-requested"].includes(
+      view.status,
+    );
+  // A draft has no review round to ask again for.
+  const canReRequest = editable && view.status !== "draft";
+
+  const taken = new Set(
+    view.reviewers
+      .filter((r) => r.kind === "ask" || r.state !== "stale")
+      .map((r) => reviewerKey(r)),
+  );
+  const candidates: Candidate[] = [
+    ...(teams ?? []).map((t) => ({
+      type: "team" as const,
+      id: t.id,
+      name: t.name,
+      sub: `Team · ${t.members?.length ?? 0} people`,
+    })),
+    ...[...users.values()].map((u) => ({
+      type: "user" as const,
+      id: u.id,
+      name: u.name || u.email,
+      sub: u.email,
+    })),
+  ].filter(
+    (c) =>
+      !taken.has(reviewerKey(candidateRef(c))) &&
+      c.id !== view.author?.id &&
+      `${c.name} ${c.sub}`.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+
+  const patchReviewers = (patch: ReviewersPatch) =>
+    apiCall(`${base}/reviewers`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
+    });
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    try {
+      await fn();
+      await mutate();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  return (
+    <Box>
+      <Flex align="center" justify="between" mb="1">
+        <Text size="sm" color="text-mid">
+          Reviewers
+        </Text>
+        {editable && (
+          <Popover
+            open={open}
+            onOpenChange={setOpen}
+            side="bottom"
+            align="end"
+            showArrow={false}
+            contentStyle={{ padding: 8, width: 280 }}
+            trigger={
+              <IconButton
+                variant="ghost"
+                color="gray"
+                size="1"
+                aria-label="Request review"
+              >
+                <PiPlus />
+              </IconButton>
+            }
+            content={
+              <Box>
+                <TextField
+                  autoFocus
+                  placeholder="Request a person or team…"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+                <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
+                  {candidates.slice(0, 20).map((c) => (
+                    <Box
+                      key={`${c.type}:${c.id}`}
+                      px="2"
+                      py="1"
+                      style={{ cursor: "pointer", borderRadius: 4 }}
+                      onClick={() =>
+                        run(async () => {
+                          await patchReviewers({ add: [candidateRef(c)] });
+                          setOpen(false);
+                          setQuery("");
+                        })
+                      }
+                    >
+                      <Text as="div" size="sm">
+                        {c.name}
+                      </Text>
+                      <Text as="div" size="sm" color="text-low">
+                        {c.sub}
+                      </Text>
+                    </Box>
+                  ))}
+                  {candidates.length === 0 && (
+                    <Box p="2">
+                      <Text size="sm" color="text-low">
+                        No matches
+                      </Text>
+                    </Box>
+                  )}
+                </Box>
+              </Box>
+            }
+          />
+        )}
+      </Flex>
+      {view.reviewers.length === 0 ? (
+        <Text size="sm" color="text-low">
+          No reviewers yet.
+        </Text>
+      ) : (
+        view.reviewers.map((r) => {
+          const state = REVIEWER_STATE[r.state];
+          const again = canReRequest ? reRequestRef(r) : null;
+          return (
+            <PersonRow
+              key={`${r.kind}:${reviewerKey(r)}`}
+              name={r.name}
+              team={r.type === "team"}
+              hint={r.previousState ? PREVIOUSLY[r.previousState] : undefined}
+            >
+              {r.requiredByPolicy && (
+                <Badge label="Required" color="gray" size="xs" />
+              )}
+              <Badge label={state.label} color={state.color} size="xs" />
+              {again && (
+                <Tooltip content="Request review again">
+                  <IconButton
+                    variant="ghost"
+                    color="gray"
+                    size="1"
+                    aria-label={`Request review again from ${
+                      again.type === "team"
+                        ? (teams?.find((t) => t.id === again.teamId)?.name ??
+                          "their team")
+                        : r.name
+                    }`}
+                    onClick={() =>
+                      run(() => patchReviewers({ reRequest: [again] }))
+                    }
+                  >
+                    <PiArrowClockwise />
+                  </IconButton>
+                </Tooltip>
+              )}
+              {editable && r.kind === "ask" && !r.requiredByPolicy && (
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label={`Remove ${r.name}`}
+                  onClick={() =>
+                    run(() => patchReviewers({ remove: [reviewerRef(r)] }))
+                  }
+                >
+                  <PiX />
+                </IconButton>
+              )}
+            </PersonRow>
+          );
+        })
+      )}
+      {error && (
+        <HelperText status="error" mt="1">
+          {error}
+        </HelperText>
+      )}
+    </Box>
+  );
+}

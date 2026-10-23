@@ -1,5 +1,5 @@
 import { sdkConnectionPayloadSizeNotificationPayload } from "shared/validators";
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 import type { SDKConnectionInterface } from "shared/types/sdk-connection";
 import type { ReqContext } from "back-end/types/request";
 import { createEvent } from "back-end/src/models/EventModel";
@@ -113,7 +113,7 @@ it("announces a rise once, by event, Slack, and email to admins", async () => {
     {
       event: "sdkConnection.payloadSize.warning",
       data: event.data,
-    } as NotificationEvent,
+    } as EventEnvelope,
     "event",
   );
   expect(message?.text).toContain("Web app - Payload Over Size Limit.");

@@ -1,7 +1,7 @@
 import intersection from "lodash/intersection";
 import {
-  NotificationEvent,
-  LegacyNotificationEvent,
+  EventEnvelope,
+  LegacyEventEnvelope,
 } from "shared/types/events/notification-events";
 
 export type FilterDataForNotificationEvent = {
@@ -10,7 +10,7 @@ export type FilterDataForNotificationEvent = {
 };
 
 export const getFilterDataForNotificationEvent = (
-  event: NotificationEvent | LegacyNotificationEvent,
+  event: EventEnvelope | LegacyEventEnvelope,
 ): FilterDataForNotificationEvent | null => {
   return {
     tags: event.tags || [],
@@ -25,7 +25,7 @@ export const filterEventForEnvironments = ({
   event,
   environments,
 }: {
-  event: Pick<NotificationEvent | LegacyNotificationEvent, "environments">;
+  event: Pick<EventEnvelope | LegacyEventEnvelope, "environments">;
   environments: string[];
 }): boolean => {
   // if the environments are not specified, notify for all environments

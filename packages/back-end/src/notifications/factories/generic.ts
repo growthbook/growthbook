@@ -1,0 +1,99 @@
+import {
+  revisionTargetType,
+  teamMembersLookup,
+  verdictsFromRevisionReviews,
+  type RevisionTargetType,
+} from "shared/enterprise";
+import type { NotificationEntity } from "shared/validators";
+import { getAdapter } from "back-end/src/revisions";
+import { fulfilledTeamIds } from "back-end/src/notifications/definitions/reviews.shared";
+import { registerFactory } from "back-end/src/notifications/registry";
+import { refKey } from "back-end/src/notifications/entities";
+import { anchorParam } from "back-end/src/notifications/anchors";
+import type { EntityFactory, Hydrated } from "back-end/src/notifications/types";
+
+type GenericEntity = Extract<NotificationEntity, { revisionId?: string }>;
+
+const ENTITY_ROUTES: Record<RevisionTargetType, string> = {
+  "saved-group": "/saved-groups",
+  constant: "/constants",
+  config: "/configs",
+};
+
+function entityName(entity: Record<string, unknown>, fallback: string) {
+  for (const field of ["groupName", "name", "key"]) {
+    const value = entity[field];
+    if (typeof value === "string" && value) return value;
+  }
+  return fallback;
+}
+
+// Generic engine entities (Saved Groups, Constants, Configs). Names and read
+// access come from the live entity through the adapter registry; a ref with a
+// revisionId also loads that revision.
+export function genericFactory(
+  type: RevisionTargetType,
+): EntityFactory<GenericEntity> {
+  return {
+    type,
+    route: (ref, anchor) =>
+      ref.revisionId === undefined
+        ? `${ENTITY_ROUTES[type]}/${encodeURIComponent(ref.id)}`
+        : `/reviews/generic/${encodeURIComponent(ref.revisionId)}${anchorParam(anchor)}`,
+    loadMany: async (ctx, refs) => {
+      const ids = [...new Set(refs.map((r) => r.id))];
+      const revisionIds = [
+        ...new Set(
+          refs.flatMap((r) =>
+            r.revisionId === undefined ? [] : [r.revisionId],
+          ),
+        ),
+      ];
+      const model = getAdapter(type).getModel(ctx);
+      const [entities, revisions] = await Promise.all([
+        model ? model.getReadScopesByIds(ids) : Promise.resolve([]),
+        ctx.models.revisions.dangerousGetByIdsForHydration(revisionIds),
+      ]);
+      const readable = new Map(
+        entities.map((e) => [String(e.id), e as Record<string, unknown>]),
+      );
+      const byId = new Map(revisions.map((r) => [r.id, r]));
+      const membersOf = teamMembersLookup(ctx.org);
+      return new Map<string, Hydrated>(
+        refs.map((ref) => {
+          const entity = readable.get(ref.id);
+          const name = entity ? entityName(entity, ref.id) : "";
+          if (ref.revisionId === undefined) {
+            // Read-filtered, so an entity the viewer cannot read looks deleted.
+            return [refKey(ref), { name, exists: !!entity, canView: !!entity }];
+          }
+          const revision = byId.get(ref.revisionId);
+          if (
+            !revision ||
+            revision.target.type !== type ||
+            revision.target.id !== ref.id
+          ) {
+            return [refKey(ref), { name: "", exists: false, canView: false }];
+          }
+          return [
+            refKey(ref),
+            {
+              name,
+              ...(entity && revision.title ? { title: revision.title } : {}),
+              status: revision.status,
+              fulfilledTeams: fulfilledTeamIds(
+                revision.requestedReviewers,
+                verdictsFromRevisionReviews(revision.reviews),
+                membersOf,
+              ),
+              exists: true,
+              canView: !!entity,
+            },
+          ];
+        }),
+      );
+    },
+  };
+}
+
+revisionTargetType.forEach((type) => registerFactory(genericFactory(type)));

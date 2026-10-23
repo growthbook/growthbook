@@ -1,0 +1,154 @@
+import type { NotificationInterface } from "shared/validators";
+import { foldKey, type FoldFields } from "back-end/src/notifications/entities";
+import { kindOf } from "back-end/src/notifications/registry";
+
+export const BADGE_LIMIT = 100;
+export const BADGE_TTL_MS = 30_000;
+
+type PairRow = Pick<
+  NotificationInterface,
+  "recipient" | "type" | "entity" | "commentId" | "open"
+>;
+// With the person who acted, read from the row's event.
+type VisibleRow = PairRow & { actorId: string | null };
+type PairFields = Omit<PairRow, "recipient">;
+
+const liveAsk = (row: PairFields) => kindOf(row.type) === "action" && row.open;
+
+// An open team ask pairs only with an open ask of mine on the same fold key,
+// so a personal row from an earlier cycle never hides a later cycle's team
+// ask. Anything else pairs on the fold key alone, keeping history single.
+export function teamPairToken(row: PairFields) {
+  return liveAsk(row) ? `open|${foldKey(row)}` : foldKey(row);
+}
+
+export function directPairTokens(row: PairFields) {
+  const key = foldKey(row);
+  return liveAsk(row) ? [key, `open|${key}`] : [key];
+}
+
+function ownTokens(rows: PairRow[]): Set<string> {
+  return new Set(
+    rows.filter((r) => r.recipient.type === "user").flatMap(directPairTokens),
+  );
+}
+
+// When I was named and my team was asked too, I see only my own row.
+// `pairedDirect` carries pair tokens of my own rows that are not in `rows`
+// (another page), so the collapse does not depend on where a page breaks.
+export function collapseTeamRows<T extends PairRow>(
+  rows: T[],
+  pairedDirect: Iterable<string> = [],
+): T[] {
+  const direct = new Set([...pairedDirect, ...ownTokens(rows)]);
+  return rows.filter(
+    (r) => r.recipient.type === "user" || !direct.has(teamPairToken(r)),
+  );
+}
+
+// Team rows whose user pair may sit on another page.
+export function unpairedTeamRows(rows: PairRow[]): FoldFields[] {
+  const own = ownTokens(rows);
+  return rows.filter(
+    (r) => r.recipient.type === "team" && !own.has(teamPairToken(r)),
+  );
+}
+
+// Pair tokens of my own rows found off the page.
+export function pairTokens(rows: PairFields[]): string[] {
+  return [...new Set(rows.flatMap(directPairTokens))];
+}
+
+export function isUnread(
+  row: Pick<NotificationInterface, "readBy">,
+  userId: string,
+): boolean {
+  return !row.readBy.includes(userId);
+}
+
+const COMMENTED = "reviews.commented";
+const MENTION = "mentions.created";
+
+// Comments my team's comment rows came from, to look up my mentions for.
+export function teamCommentIds(
+  rows: Pick<NotificationInterface, "recipient" | "type" | "commentId">[],
+): string[] {
+  return [
+    ...new Set(
+      rows.flatMap((r) =>
+        r.recipient.type === "team" && r.type === COMMENTED && r.commentId
+          ? [r.commentId]
+          : [],
+      ),
+    ),
+  ];
+}
+
+// A comment that mentioned me reaches me as the mention; my team's copy of
+// the same comment is hidden.
+export function hideMentionedComments<
+  T extends Pick<NotificationInterface, "recipient" | "type" | "commentId">,
+>(rows: T[], mentionedCommentIds: Iterable<string> = []): T[] {
+  const mentioned = new Set(mentionedCommentIds);
+  for (const r of rows) {
+    if (r.recipient.type === "user" && r.type === MENTION && r.commentId) {
+      mentioned.add(r.commentId);
+    }
+  }
+  return rows.filter(
+    (r) =>
+      r.recipient.type !== "team" ||
+      r.type !== COMMENTED ||
+      !r.commentId ||
+      !mentioned.has(r.commentId),
+  );
+}
+
+// Shared rows also reach whoever caused them; I am never told about my own
+// action, and a direct row hides the team copy.
+export function visibleRows<T extends VisibleRow>(
+  rows: T[],
+  userId: string,
+  pairedDirect: Iterable<string> = [],
+): T[] {
+  return collapseTeamRows(
+    rows.filter((r) => r.recipient.type === "user" || r.actorId !== userId),
+    pairedDirect,
+  );
+}
+
+// Open asks I can see, read or not. Reading a row never lowers the count;
+// answering the ask (or the draft closing) does.
+export function badgeCount(
+  rows: VisibleRow[],
+  userId: string,
+  pairedDirect: Iterable<string> = [],
+): number {
+  return visibleRows(rows, userId, pairedDirect).filter(liveAsk).length;
+}
+
+type CacheEntry = { at: number; count: number };
+const badgeCache = new Map<string, CacheEntry>();
+
+export function badgeCacheKey(org: string, userId: string) {
+  return `${org}:${userId}`;
+}
+
+export function getCachedBadge(key: string, now = Date.now()): number | null {
+  const entry = badgeCache.get(key);
+  if (!entry || now - entry.at > BADGE_TTL_MS) return null;
+  return entry.count;
+}
+
+export function setCachedBadge(key: string, count: number, now = Date.now()) {
+  badgeCache.set(key, { at: now, count });
+  if (badgeCache.size > 50_000) {
+    for (const [k, v] of badgeCache) {
+      if (now - v.at > BADGE_TTL_MS) badgeCache.delete(k);
+    }
+  }
+}
+
+export function invalidateBadge(key: string) {
+  badgeCache.delete(key);
+}

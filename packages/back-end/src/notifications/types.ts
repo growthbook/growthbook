@@ -1,0 +1,149 @@
+import type {
+  ChannelId,
+  NotificationEntity,
+  NotificationInterface,
+  NotificationKind,
+  NotificationRecipient,
+  NotificationType,
+  ReviewAnchor,
+  ReviewerRef,
+} from "shared/validators";
+import type { EventName } from "shared/types/events/base-types";
+import type { EventUser } from "shared/types/events/event-types";
+import type { Context } from "back-end/src/models/BaseModel";
+import type { ReviewEventVerb } from "back-end/src/notifications/define";
+
+// A revision event as definitions see it: the stored event's payload, validated
+// against the event registry and read into one shape for every resource.
+export type RevisionEvent = {
+  id: string;
+  name: EventName;
+  verb: ReviewEventVerb;
+  actor: EventUser;
+  // The person behind the actor, when there is one.
+  actorId: string | null;
+  entity: NotificationEntity;
+  authorId: string | null;
+  contributorIds: string[];
+  // Every live ask on the draft when the event was emitted.
+  requestedReviewers: ReviewerRef[];
+  // reviewersChanged only.
+  added: ReviewerRef[];
+  removed: ReviewerRef[];
+  reRequested: ReviewerRef[];
+  // Requested teams a verdict (or the withdrawn verdict) answered.
+  fulfilledTeamIds: string[];
+  commentId: string | null;
+  anchor: ReviewAnchor | null;
+  // Everyone the comment @mentions.
+  mentioned: ReviewerRef[];
+  // The comment, verdict note or request note, as written at the time.
+  reviewComment: string | null;
+  // The comment's text before an edit.
+  previousComment: string | null;
+};
+
+// Which of a definition's open rows a rule reaches: every row on the event's
+// entity, the asks of whoever gave or withdrew a verdict (and the teams it
+// answered), the asks the event removed, or the rows from the event's comment.
+export type RowMatch = "entity" | "reviewer" | "removed" | "comment";
+
+export type EventRule<M extends RowMatch = RowMatch> = {
+  events: EventName[];
+  match: M;
+};
+
+// Anything a factory hydrates: a notification entity, or a person or team.
+export type EntityRef =
+  | NotificationEntity
+  | { type: "user" | "team" | "api_key" | "system"; id: string };
+
+export type Hydrated = {
+  name: string;
+  // The revision's title, when the ref names a revision.
+  title?: string;
+  status?: string;
+  // Teams whose live review ask on this entity a member has fulfilled.
+  fulfilledTeams?: string[];
+  exists: boolean;
+  canView: boolean;
+};
+
+// The sentence a title is built from, so a client can emphasise the actor and
+// the object without parsing the rendered text.
+export type SentenceParts = {
+  actorName: string | null;
+  verb: string;
+  objectName: string;
+  title: string | null;
+  // Words after the object, e.g. "again".
+  suffix?: string;
+};
+
+export type Rendered = {
+  title: string;
+  body?: string;
+  icon: string;
+  sentence?: SentenceParts;
+  // The event's comment, clipped, with mention tokens kept for each channel.
+  detail: string | null;
+};
+
+// What is true now, loaded live, next to the row's event.
+export type RenderView = {
+  recipient: NotificationRecipient;
+  actor: Hydrated | null;
+  // The recipient team, for team rows.
+  team: Hydrated | null;
+};
+
+// Declarative: maps events to rows. No database reads, no domain rules.
+export interface NotificationDefinition {
+  type: NotificationType;
+  kind: NotificationKind;
+  // Events that write this definition's rows.
+  on: EventName[];
+  recipients(event: RevisionEvent): NotificationRecipient[];
+  // Rows key on the event's comment: one row per comment, not per entity.
+  perComment?: boolean;
+  // Settle this definition's open rows.
+  closesOn?: EventRule[];
+  // Reopen the reviewer's latest settled row, when the entity still wants it.
+  reopensOn?: EventRule<"reviewer">[];
+  // Point the comment's rows at this event, so they show its text.
+  updatesOn?: EventRule<"comment">[];
+  // Delete the rows that came from the comment.
+  removesOn?: EventRule<"comment">[];
+  // A null event is one that could not be loaded: render without detail.
+  render(
+    event: RevisionEvent | null,
+    entity: Hydrated,
+    view: RenderView,
+  ): Rendered;
+  // Push channels on when the user has no matching rule. In-app is always on.
+  defaults: Partial<Record<ChannelId, boolean>>;
+}
+
+// One per entity type. Loads entities, and the revision a ref names, in one
+// batched pass per type.
+export interface EntityFactory<R extends EntityRef = EntityRef> {
+  type: R["type"];
+  // Keyed by refKey(ref).
+  loadMany(ctx: Context, refs: R[]): Promise<Map<string, Hydrated>>;
+  // The only place a URL is built. Relative to APP_ORIGIN.
+  route(ref: R, anchor?: ReviewAnchor | null): string | null;
+}
+
+export interface Channel {
+  id: ChannelId;
+  isAvailable(ctx: Context, userId: string): Promise<boolean>;
+  deliver(
+    ctx: Context,
+    args: {
+      row: NotificationInterface;
+      userId: string;
+      rendered: Rendered;
+      url: string | null;
+    },
+  ): Promise<void>;
+}

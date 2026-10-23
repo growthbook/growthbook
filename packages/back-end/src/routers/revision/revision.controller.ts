@@ -1,6 +1,7 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
 import { proposedProjectScope } from "shared/util";
 import type { Response } from "express";
+import type { ReviewAnchor, ReviewerInput } from "shared/validators";
 import {
   Revision,
   RevisionTargetType,
@@ -10,9 +11,14 @@ import {
   JsonPatchOperation,
   normalizeProposedChanges,
   isUserBlockedFromApproving,
+  entityProjects,
   REVIEW_CYCLE_STATUSES,
 } from "shared/enterprise";
 import { ACTIVE_DRAFT_STATUSES } from "shared/validators";
+import {
+  reviewerChecks,
+  validateReviewers,
+} from "back-end/src/reviews/requestedReviewers";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { buildRevisionStatusFilter } from "back-end/src/api/revisionValidations";
 import {
@@ -34,6 +40,10 @@ import { isRevisionDiverged } from "back-end/src/revisions/util";
 // Generic, entity-agnostic revision webhook dispatch. The adapter is looked up
 // by revision.target.type, so adding a new approval type needs no changes here.
 import { getRevisionWebhookAdapter } from "back-end/src/events/revisionWebhookAdapters";
+import {
+  commentTextChanged,
+  standingDecision,
+} from "back-end/src/events/reviewSnapshots";
 import {
   approveRevision,
   assertCanPublishRevision,
@@ -470,6 +480,8 @@ type PostSubmitRequest = AuthRequest<
     scheduledPublishAt?: string | null;
     scheduledPublishLockEdits?: boolean;
     scheduledPublishLockOthers?: boolean;
+    reviewers?: ReviewerInput[];
+    allowNonApprovers?: boolean;
   },
   { id: string }
 >;
@@ -497,6 +509,8 @@ export const postSubmit = async (
     scheduledPublishAt,
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
+    reviewers = [],
+    allowNonApprovers,
   } = req.body;
 
   const revisionModel = context.models.revisions;
@@ -521,6 +535,15 @@ export const postSubmit = async (
   if (!(await canAdvanceRevision(context, existingRevision))) {
     context.permissions.throwPermissionError();
   }
+
+  validateReviewers(reviewers, {
+    ...reviewerChecks(
+      context,
+      existingRevision.target.type,
+      entityProjects(existingRevision.target.snapshot),
+    ),
+    allowNonApprovers: !!allowNonApprovers,
+  });
 
   const liveEntity = await loadLiveEntityForRevision(context, existingRevision);
   const enableAutoPublish =
@@ -582,6 +605,7 @@ export const postSubmit = async (
       scheduledPublishAt: parsedSchedule,
       lockEdits: scheduledPublishLockEdits,
       lockOthers: scheduledPublishLockOthers,
+      reviewers,
     },
   );
 
@@ -612,6 +636,7 @@ type PostReviewRequest = AuthRequest<
     decision: ReviewDecision;
     comment: string;
     skipAutoPublish?: boolean;
+    anchor?: ReviewAnchor | null;
   },
   { id: string }
 >;
@@ -716,6 +741,7 @@ export const postReview = async (
     reviewAuthorityOnRow(context),
     // The cycle THIS caller read — see addReview.
     existingRevision.reviewCycle ?? 0,
+    req.body.anchor,
   );
 
   await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
@@ -1637,7 +1663,10 @@ export const postUndoReview = async (
   await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
     context,
     revision,
-    { type: "reviewRetracted" },
+    {
+      type: "reviewRetracted",
+      previousDecision: standingDecision(existingRevision, userId),
+    },
   );
 
   // Retracting a request-changes can flip the revision back to approved; if it's
@@ -1665,7 +1694,7 @@ export const postUndoReview = async (
 // region PUT /revision/:id/comment/:reviewId
 
 type PutCommentRequest = AuthRequest<
-  { comment: string },
+  { comment: string; anchor?: ReviewAnchor | null },
   { id: string; reviewId: string }
 >;
 
@@ -1715,7 +1744,30 @@ export const putComment = async (
       authorizedByFlow:
         "assertCanWriteCommentOn re-checks the row inside the CAS",
     },
+    req.body.anchor,
   );
+
+  const before = existingRevision.reviews.find((r) => r.id === reviewId);
+  const after = revision.reviews.find((r) => r.id === reviewId);
+  if (before && after) {
+    const previous = {
+      id: reviewId,
+      body: before.comment ?? "",
+      anchor: before.anchor ?? null,
+    };
+    const edited = {
+      id: reviewId,
+      body: after.comment ?? "",
+      anchor: after.anchor ?? null,
+    };
+    if (commentTextChanged(previous, edited)) {
+      await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
+        context,
+        revision,
+        { type: "commentEdited", before: previous, after: edited },
+      );
+    }
+  }
 
   res.status(200).json({ status: 200, revision });
 };
@@ -1767,6 +1819,22 @@ export const deleteComment = async (
     authorizedByFlow:
       "assertCanWriteCommentOn re-checks the row inside the CAS",
   });
+
+  const deleted = existingRevision.reviews.find((r) => r.id === reviewId);
+  if (deleted) {
+    await getRevisionWebhookAdapter(revision.target.type)?.dispatch(
+      context,
+      revision,
+      {
+        type: "commentDeleted",
+        comment: {
+          id: reviewId,
+          body: deleted.comment ?? "",
+          anchor: deleted.anchor ?? null,
+        },
+      },
+    );
+  }
 
   res.status(200).json({ status: 200, revision });
 };

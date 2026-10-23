@@ -1,5 +1,5 @@
-import { publicNotificationEventNames } from "shared/notifications";
-import { NotificationEventNameOrWildcard } from "shared/validators";
+import { publicEventNames } from "shared/events";
+import { EventNameOrWildcard } from "shared/validators";
 import { DEFAULT_MAX_WEBHOOK_TIMEOUT_SECONDS } from "shared/constants";
 import React, { ReactNode, useMemo } from "react";
 import clsx from "clsx";
@@ -35,7 +35,7 @@ export type EventWebHookEditParams = {
   name: string;
   url: string;
   enabled: boolean;
-  events: NotificationEventNameOrWildcard[];
+  events: EventNameOrWildcard[];
   tags: string[];
   environments: string[];
   projects: string[];
@@ -62,7 +62,7 @@ export const timeoutError = (n?: number | null) => {
   return undefined;
 };
 
-export const notificationEventNames = publicNotificationEventNames;
+export const eventNames = publicEventNames;
 
 // Build grouped options with wildcards for "select all in group"
 // Only supports two levels: "{1}.*" and "{1}.{2}.*"
@@ -70,7 +70,7 @@ const buildGroupedEventOptions = () => {
   // Organize: { "feature": { "revision": [...events], "rampSchedule": [...events] } }
   const groups: Record<string, Record<string, string[]>> = {};
 
-  for (const eventName of notificationEventNames) {
+  for (const eventName of eventNames) {
     const parts = eventName.split(".");
     const level1 = parts[0]; // "feature", "experiment", etc.
     const level2 = parts[1]; // "revision", "rampSchedule", "created", etc.

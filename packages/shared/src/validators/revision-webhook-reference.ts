@@ -3,6 +3,7 @@
 
 import { z } from "zod";
 import { actorIdField, apiEventUser } from "./event-user";
+import { reviewAnchorSchema, reviewerRefSchema } from "./review-requests";
 import { revisionScheduleResponseFields } from "./shared";
 
 const dateTime = z.string().meta({ format: "date-time" });
@@ -24,6 +25,10 @@ export const revisionWebhookReference = z.object({
   dateUpdated: dateTime,
   authorId: actorIdField,
   author: apiEventUser.optional(),
+  requestedReviewers: z
+    .array(reviewerRefSchema)
+    .describe("Every member and team asked to review, as it stands now")
+    .optional(),
   ...revisionScheduleResponseFields,
 });
 
@@ -43,3 +48,64 @@ export const keyedEntityReference = z.object({
   key: z.string(),
   name: z.string(),
 });
+
+// Review facts an event adds to its revision payload, by event. Ids only: the
+// event's `user` already records who acted, by name.
+const mentionFields = {
+  mentionedUserIds: z
+    .array(z.string())
+    .describe("Members the comment @mentions")
+    .optional(),
+  mentionedTeamIds: z
+    .array(z.string())
+    .describe("Teams the comment @mentions")
+    .optional(),
+};
+const commentLocation = {
+  commentId: z.string().describe("The review comment's ID").optional(),
+  anchor: reviewAnchorSchema
+    .nullable()
+    .describe("Where in the draft the comment points")
+    .optional(),
+};
+const fulfilledTeamIds = z
+  .array(z.string())
+  .describe("Requested teams the reviewer is on, whose ask this answers")
+  .optional();
+
+const reviewerList = (description: string) =>
+  z.array(reviewerRefSchema).describe(description);
+
+export const revisionReviewFields = {
+  // commented; with `fulfilledTeamIds`, approved and changesRequested.
+  comment: { ...commentLocation, ...mentionFields },
+  verdict: { ...commentLocation, ...mentionFields, fulfilledTeamIds },
+  retracted: {
+    previousDecision: z
+      .enum(["approve", "request-changes"])
+      .nullable()
+      .describe("The verdict withdrawn")
+      .optional(),
+    fulfilledTeamIds,
+  },
+  reviewersChanged: {
+    added: reviewerList("Members and teams newly asked to review"),
+    removed: reviewerList("Members and teams no longer asked to review"),
+    reRequested: reviewerList(
+      "Members and teams who already reviewed, asked to review again",
+    ),
+  },
+  commentEdited: {
+    ...commentLocation,
+    ...mentionFields,
+    previousComment: z.string().describe("The comment's text before the edit"),
+    reviewComment: z.string().describe("The comment's new text"),
+  },
+  commentDeleted: {
+    ...commentLocation,
+    ...mentionFields,
+    reviewComment: z
+      .string()
+      .describe("The comment's text when it was deleted"),
+  },
+};

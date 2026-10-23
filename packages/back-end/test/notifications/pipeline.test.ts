@@ -1,0 +1,402 @@
+import { toRecipient } from "shared/validators";
+import {
+  buildRows,
+  duplicateKeyOpIndexes,
+  normalizeRecipients,
+  planSends,
+  pushChannelsFor,
+  reopenRecipients,
+  rowsToReopen,
+  ruleFilter,
+} from "back-end/src/notifications/pipeline";
+import { foldOps } from "back-end/src/models/NotificationModel";
+import {
+  entityFilter,
+  foldFilter,
+  foldKey,
+  refKey,
+} from "back-end/src/notifications/entities";
+import { getDefinition } from "back-end/src/notifications/registry";
+import "back-end/src/notifications/definitions";
+import type { NotificationDefinition } from "back-end/src/notifications/types";
+import {
+  ORG,
+  ana,
+  dashboardUser,
+  entity,
+  ev,
+  guy,
+  platform,
+  priya,
+  row,
+} from "./fixtures";
+
+function def(type: string): NotificationDefinition {
+  const d = getDefinition(type);
+  if (!d) throw new Error(`missing ${type}`);
+  return d;
+}
+
+const where = {
+  type: "reviews.requested",
+  "entity.type": "feature",
+  "entity.id": "feat_x",
+  "entity.version": 5,
+};
+
+describe("normalizeRecipients", () => {
+  it("removes the actor and names each recipient once, in stored field order", () => {
+    const out = normalizeRecipients(
+      [priya, guy, { userId: "u_guy", type: "user" } as typeof guy, platform],
+      "u_priya",
+    );
+    expect(out).toEqual([guy, platform]);
+    expect(Object.keys(out[0])).toEqual(["type", "userId"]);
+  });
+
+  it("never expands a team into its members", () => {
+    expect(normalizeRecipients([platform], null)).toEqual([platform]);
+  });
+});
+
+describe("buildRows", () => {
+  it("stores ids only: recipient, type, entity, comment and event", () => {
+    const e = ev("commented", { commentId: "c1", mentioned: [ana] });
+    expect(buildRows(e, def("mentions.created"))).toEqual([
+      {
+        recipient: ana,
+        type: "mentions.created",
+        entity,
+        commentId: "c1",
+        eventId: e.id,
+      },
+    ]);
+  });
+
+  it("keys only comment-following types on the comment", () => {
+    const e = ev("reviewRequested", { commentId: "c1" });
+    expect(buildRows(e, def("reviews.requested"))[0].commentId).toBe(null);
+  });
+});
+
+describe("foldOps", () => {
+  it("upserts on the open fold row; a fold takes the latest event and empties readBy", () => {
+    const now = new Date("2026-10-22T10:00:00Z");
+    const [op] = foldOps(
+      ORG,
+      [
+        {
+          recipient: {
+            teamId: "team_platform",
+            type: "team",
+          } as typeof platform,
+          type: "reviews.requested",
+          entity: {
+            version: 5,
+            id: "feat_x",
+            type: "feature",
+          } as typeof entity,
+          commentId: null,
+          eventId: "event-9",
+        },
+      ],
+      now,
+      () => "ntf_new",
+    );
+    expect(op).toEqual({
+      updateOne: {
+        filter: {
+          organization: ORG,
+          recipient: platform,
+          type: "reviews.requested",
+          entity,
+          commentId: null,
+          open: true,
+        },
+        update: {
+          $set: {
+            eventId: "event-9",
+            readBy: [],
+            dateCreated: now,
+            dateUpdated: now,
+          },
+          $setOnInsert: { id: "ntf_new", resolvedAt: null },
+        },
+        upsert: true,
+      },
+    });
+    // The filter's embedded documents become the inserted row: fixed order.
+    const filter = (op as { updateOne: { filter: Record<string, object> } })
+      .updateOne.filter;
+    expect(Object.keys(filter.recipient)).toEqual(["type", "teamId"]);
+    expect(Object.keys(filter.entity)).toEqual(["type", "id", "version"]);
+  });
+
+  it("finds the ops that lost a concurrent insert race", () => {
+    expect(
+      duplicateKeyOpIndexes({
+        writeErrors: [
+          { code: 11000, index: 2 },
+          { err: { code: 11000, index: 0 } },
+          { code: 121, index: 1 },
+        ],
+      }),
+    ).toEqual([2, 0]);
+    expect(duplicateKeyOpIndexes(new Error("x"))).toEqual([]);
+  });
+});
+
+describe("ruleFilter", () => {
+  const requested = def("reviews.requested");
+
+  it("reaches every row of the type on the entity", () => {
+    expect(ruleFilter(requested, ev("published"), "entity")).toEqual(where);
+  });
+
+  it("reaches the reviewer's ask and the teams their verdict fulfilled", () => {
+    const e = ev("approved", {
+      actor: dashboardUser("u_guy"),
+      actorId: "u_guy",
+      fulfilledTeamIds: ["team_platform"],
+    });
+    expect(ruleFilter(requested, e, "reviewer")).toEqual({
+      ...where,
+      recipient: { $in: [guy, platform] },
+    });
+    // A key acting as itself answers nobody's ask.
+    expect(
+      ruleFilter(requested, ev("approved", { actorId: null }), "reviewer"),
+    ).toBe(null);
+  });
+
+  it("reaches the asks the event removed", () => {
+    const e = ev("reviewersChanged", { removed: [platform], added: [ana] });
+    expect(ruleFilter(requested, e, "removed")).toEqual({
+      ...where,
+      recipient: { $in: [platform] },
+    });
+    expect(ruleFilter(requested, ev("reviewersChanged"), "removed")).toBe(null);
+  });
+
+  it("reaches the rows that came from the event's comment", () => {
+    const commented = def("reviews.commented");
+    expect(
+      ruleFilter(
+        commented,
+        ev("commentDeleted", { commentId: "c1" }),
+        "comment",
+      ),
+    ).toEqual({ ...where, type: "reviews.commented", commentId: "c1" });
+    expect(ruleFilter(commented, ev("commentDeleted"), "comment")).toBe(null);
+  });
+});
+
+describe("reopen", () => {
+  const live = {
+    name: "feat_x",
+    exists: true,
+    canView: true,
+    status: "pending-review",
+    fulfilledTeams: ["team_platform"],
+  };
+
+  it("keeps the user and the teams no verdict still satisfies", () => {
+    const data = { type: "team" as const, teamId: "team_data" };
+    expect(reopenRecipients([guy, platform, data], live)).toEqual([guy, data]);
+  });
+
+  it("reopens nothing on a closed or missing draft", () => {
+    expect(reopenRecipients([guy], { ...live, status: "published" })).toEqual(
+      [],
+    );
+    expect(reopenRecipients([guy], undefined)).toEqual([]);
+  });
+
+  it("reopens each recipient's latest settled ask, unless one is open", () => {
+    const at = (h: number) => new Date(`2026-10-22T0${h}:00:00Z`);
+    const rows = [
+      row({ id: "old", open: false, resolvedAt: at(2), dateCreated: at(1) }),
+      row({ id: "new", open: false, resolvedAt: at(4), dateCreated: at(3) }),
+      row({ id: "t_open", recipient: platform }),
+      row({
+        id: "t_old",
+        recipient: platform,
+        open: false,
+        resolvedAt: at(2),
+      }),
+    ];
+    expect(rowsToReopen(rows, [guy, platform, ana])).toEqual(["new"]);
+  });
+});
+
+describe("entities", () => {
+  it("filters on the variant field, null when the entity names no revision", () => {
+    expect(
+      entityFilter({ type: "config", id: "cfg_1", revisionId: "rev_2" }),
+    ).toEqual({
+      "entity.type": "config",
+      "entity.id": "cfg_1",
+      "entity.revisionId": "rev_2",
+    });
+    expect(entityFilter({ type: "feature", id: "f" })).toEqual({
+      "entity.type": "feature",
+      "entity.id": "f",
+      "entity.version": null,
+    });
+  });
+
+  it("keys refs and fold keys by type, id, revision and comment", () => {
+    expect(refKey(entity)).toBe("feature:feat_x@5");
+    expect(refKey({ type: "user", id: "u_1" })).toBe("user:u_1");
+    expect(foldKey(row({ commentId: "c1" }))).toBe(
+      "reviews.requested|feature:feat_x@5|c1",
+    );
+    expect(foldFilter([row(), row({ id: "dup" })])).toEqual({
+      $or: [{ ...where, commentId: null }],
+    });
+  });
+});
+
+describe("push channel resolution", () => {
+  const none = { typeChannels: [], muted: [], teamAsks: [] };
+  const base = {
+    defaults: { "slack-dm": true, email: false, "in-app": true },
+    type: "reviews.requested",
+    entity,
+    orgEnabled: {},
+  };
+
+  it("pushes nothing for a muted entity, whatever else is set", () => {
+    const settings = {
+      typeChannels: [
+        { type: "reviews.requested" as const, channels: ["email" as const] },
+      ],
+      muted: [{ type: "feature" as const, id: "feat_x" }],
+      teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
+    };
+    expect(pushChannelsFor({ ...base, settings })).toEqual([]);
+    expect(pushChannelsFor({ ...base, settings, viaTeamId: "team_a" })).toEqual(
+      [],
+    );
+    expect(
+      pushChannelsFor({
+        ...base,
+        settings: { ...none, muted: [{ type: "saved-group", id: "feat_x" }] },
+      }),
+    ).toEqual(["slack-dm"]);
+  });
+
+  it("uses the team's opt-in for an ask that came through a team", () => {
+    const settings = {
+      ...none,
+      typeChannels: [
+        { type: "reviews.requested" as const, channels: ["email" as const] },
+      ],
+      teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
+    };
+    expect(pushChannelsFor({ ...base, settings, viaTeamId: "team_a" })).toEqual(
+      ["slack-dm"],
+    );
+    // No opt-in for this team: nothing, not the type's choice.
+    expect(pushChannelsFor({ ...base, settings, viaTeamId: "team_b" })).toEqual(
+      [],
+    );
+  });
+
+  it("uses the type's channels for a direct ask, then the defaults", () => {
+    expect(
+      pushChannelsFor({
+        ...base,
+        settings: {
+          ...none,
+          typeChannels: [
+            { type: "reviews.requested", channels: ["email"] },
+            { type: "reviews.verdict", channels: [] },
+          ],
+        },
+      }),
+    ).toEqual(["email"]);
+    expect(
+      pushChannelsFor({
+        ...base,
+        type: "reviews.verdict",
+        settings: {
+          ...none,
+          typeChannels: [{ type: "reviews.verdict", channels: [] }],
+        },
+      }),
+    ).toEqual([]);
+    expect(pushChannelsFor({ ...base, settings: none })).toEqual(["slack-dm"]);
+  });
+
+  it("filters every step by the org's and the user's switches", () => {
+    const settings = {
+      ...none,
+      typeChannels: [
+        {
+          type: "reviews.requested" as const,
+          channels: ["slack-dm" as const, "email" as const],
+        },
+      ],
+      teamAsks: [
+        {
+          teamId: "team_a",
+          channels: ["slack-dm" as const, "email" as const],
+        },
+      ],
+    };
+    expect(
+      pushChannelsFor({ ...base, settings, orgEnabled: { email: false } }),
+    ).toEqual(["slack-dm"]);
+    expect(
+      pushChannelsFor({
+        ...base,
+        settings: {
+          ...settings,
+          channelsEnabled: { email: true, "slack-dm": false },
+        },
+        viaTeamId: "team_a",
+      }),
+    ).toEqual(["email"]);
+  });
+});
+
+describe("planSends", () => {
+  it("plans one send per (row, user, channel) and never for the actor", () => {
+    const plans = planSends({
+      rows: [
+        row({ id: "ntf_u", recipient: guy }),
+        row({
+          id: "ntf_t",
+          recipient: toRecipient({ type: "team", teamId: "team_a" }),
+        }),
+      ],
+      def: def("reviews.requested"),
+      settingsByUser: new Map([
+        [
+          "u_sam",
+          {
+            typeChannels: [],
+            muted: [],
+            teamAsks: [{ teamId: "team_a", channels: ["email"] }],
+          },
+        ],
+        [
+          "u_priya",
+          {
+            typeChannels: [],
+            muted: [],
+            teamAsks: [{ teamId: "team_a", channels: ["email"] }],
+          },
+        ],
+      ]),
+      teamOptIns: new Map([["team_a", ["u_sam", "u_priya"]]]),
+      orgEnabled: {},
+      actorUserId: "u_priya",
+    });
+    expect(plans).toEqual([
+      { rowId: "ntf_u", userId: "u_guy", channel: "slack-dm" },
+      { rowId: "ntf_t", userId: "u_sam", channel: "email" },
+    ]);
+  });
+});

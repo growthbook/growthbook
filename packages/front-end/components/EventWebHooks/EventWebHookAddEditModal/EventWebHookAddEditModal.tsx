@@ -25,7 +25,7 @@ import {
   eventWebHookEventOptions,
   formatWebhookEventOptionLabel,
   EventWebHookModalMode,
-  notificationEventNames,
+  eventNames,
   WebhookIcon,
   timeoutError,
   timeoutSecondsFromInput,
@@ -556,7 +556,7 @@ export const EventWebHookAddEditModal: FC<EventWebHookAddEditModalProps> = ({
             .string()
             .refine(
               (val) =>
-                (notificationEventNames as string[]).includes(val) ||
+                (eventNames as string[]).includes(val) ||
                 isEventWebhookWildcard(val),
             ),
         )

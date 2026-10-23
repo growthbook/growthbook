@@ -1,8 +1,5 @@
 import React, { FC, useState } from "react";
-import {
-  EventInterface,
-  NotificationEventName,
-} from "shared/types/events/event";
+import { EventInterface, EventName } from "shared/types/events/event";
 import { FaDownload, FaSort, FaSortDown, FaSortUp } from "react-icons/fa";
 import useApi from "@/hooks/useApi";
 import { useDownloadDataExport } from "@/hooks/useDownloadDataExport";
@@ -13,7 +10,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Pagination from "@/components/Pagination";
 import { EventsTableRow } from "@/components/Events/EventsPage/EventsTableRow";
 import SelectField from "@/components/Forms/SelectField";
-import { notificationEventNames } from "@/components/EventWebHooks/utils";
+import { eventNames } from "@/components/EventWebHooks/utils";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Button from "@/ui/Button";
 import DatePicker from "@/components/DatePicker";
@@ -176,7 +173,7 @@ export const EventsPage: FC<EventsPageProps> = ({
 export const EventsPageContainer = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [perPage, setPerPage] = useState(30);
-  const [eventType, setEventType] = useState<NotificationEventName[]>([]);
+  const [eventType, setEventType] = useState<EventName[]>([]);
   const [fromDate, setFromDate] = useState<Date | undefined>();
   const [toDate, setToDate] = useState<Date | undefined>();
   const [sort, setSort] = useState<{ field: string; dir: number }>({
@@ -212,7 +209,7 @@ export const EventsPageContainer = () => {
   const enableExports = hasCommercialFeature("audit-logging");
 
   const hasFilters = eventType.length > 0 || !!fromDate || !!toDate;
-  const eventTypeOptions = notificationEventNames.map((name) => ({
+  const eventTypeOptions = eventNames.map((name) => ({
     label: name,
     value: name,
   }));
@@ -227,7 +224,7 @@ export const EventsPageContainer = () => {
           sort={false}
           options={eventTypeOptions}
           onChange={(value: string[]) => {
-            setEventType(value as NotificationEventName[]);
+            setEventType(value as EventName[]);
           }}
         />
       </div>

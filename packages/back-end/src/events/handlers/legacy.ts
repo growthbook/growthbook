@@ -1,11 +1,11 @@
 import {
-  NotificationEvent,
-  LegacyNotificationEvent,
+  EventEnvelope,
+  LegacyEventEnvelope,
 } from "shared/types/events/notification-events";
 
 export const getLegacyMessageForNotificationEvent = (
-  event: NotificationEvent,
-): LegacyNotificationEvent | undefined => {
+  event: EventEnvelope,
+): LegacyEventEnvelope | undefined => {
   const { user, projects, tags, environments, containsSecrets } = event;
 
   const attributes = { user, projects, tags, environments, containsSecrets };

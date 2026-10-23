@@ -6,6 +6,8 @@ import { slackEventHandler } from "back-end/src/events/handlers/slack/slackEvent
 import { getEvent } from "back-end/src/models/EventModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { Context } from "back-end/src/models/BaseModel";
+import { getEventListeners } from "back-end/src/events/listeners";
+import { logger } from "back-end/src/util/logger";
 
 let jobDefined = false;
 
@@ -15,6 +17,9 @@ interface Notifier {
 
 interface EventNotificationData extends JobAttributesData {
   eventId: string;
+  // False for an event saved with notify: false. Webhooks and Slack skip it;
+  // registered listeners still run.
+  deliver?: boolean;
 }
 
 export interface NotificationEventHandler {
@@ -27,6 +32,7 @@ export class EventNotifier implements Notifier {
   constructor(
     eventId: string,
     private agenda: Agenda = getAgendaInstance(),
+    private deliver: boolean = true,
   ) {
     this.eventId = eventId;
     EventNotifier.defineJob(this.agenda);
@@ -45,10 +51,8 @@ export class EventNotifier implements Notifier {
     jobDefined = true;
   }
 
-  private static async jobHandler(
-    job: Job<EventNotificationData>,
-  ): Promise<void> {
-    const { eventId } = job.attrs.data;
+  static async jobHandler(job: Job<EventNotificationData>): Promise<void> {
+    const { eventId, deliver = true } = job.attrs.data;
 
     const event = await getEvent(eventId);
     if (!event) {
@@ -58,13 +62,26 @@ export class EventNotifier implements Notifier {
 
     const context = await getContextForAgendaJobByOrgId(event.organizationId);
 
-    webHooksEventHandler(event, context);
-    slackEventHandler(event, context);
+    if (deliver) {
+      webHooksEventHandler(event, context);
+      slackEventHandler(event, context);
+    }
+    for (const listener of getEventListeners(event.data.event)) {
+      try {
+        await listener.handle(event, context);
+      } catch (e) {
+        logger.error(
+          { err: e, eventId, listener: listener.name },
+          "Event listener failed to handle event",
+        );
+      }
+    }
   }
 
   async perform() {
     const job = this.agenda.create<EventNotificationData>("eventCreated", {
       eventId: this.eventId,
+      ...(this.deliver ? {} : { deliver: false }),
     });
     job.unique({ "data.eventId": this.eventId });
     job.schedule(new Date());

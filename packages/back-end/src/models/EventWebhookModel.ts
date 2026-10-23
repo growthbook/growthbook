@@ -4,9 +4,9 @@ import omit from "lodash/omit";
 import md5 from "md5";
 import mongoose from "mongoose";
 import intersection from "lodash/intersection";
-import { NotificationEventName } from "shared/types/events/base-types";
+import { EventName } from "shared/types/events/base-types";
 import {
-  zodNotificationEventNamesEnum,
+  zodEventNamesEnum,
   eventWebHookPayloadTypes,
   eventWebHookMethods,
   notificationSettingsSchema,
@@ -15,6 +15,7 @@ import {
   NotificationFilters,
   NotificationDelivery,
 } from "shared/validators";
+import { isNotificationOnlyEvent } from "shared/events";
 import { EventWebHookInterface } from "shared/types/event-webhook";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
 import { logger } from "back-end/src/util/logger";
@@ -137,7 +138,7 @@ const eventWebHookSchema = new mongoose.Schema({
               .string()
               .refine(
                 (val) =>
-                  zodNotificationEventNamesEnum.includes(val as never) ||
+                  zodEventNamesEnum.includes(val as never) ||
                   isEventWebhookWildcard(val),
               ),
           )
@@ -503,11 +504,13 @@ export const getAllEventWebHooksForEvent = async ({
   projects,
 }: {
   organizationId: string;
-  eventName: NotificationEventName;
+  eventName: EventName;
   enabled: boolean;
   tags: string[];
   projects: string[];
 }): Promise<EventWebHookInterface[]> => {
+  // Covers wildcards and Slack-app channels, which are event webhooks too.
+  if (isNotificationOnlyEvent(eventName)) return [];
   const allDocs = await EventWebHookModel.find({
     organizationId,
     events: { $in: [eventName, ...getWildcardPatternsForEvent(eventName)] },

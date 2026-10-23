@@ -5,7 +5,7 @@ import { TagInterface } from "shared/types/tag";
 import { isEventWebhookWildcard } from "shared/validators";
 import {
   eventWebHookEventOptions,
-  notificationEventNames,
+  eventNames,
 } from "@/components/EventWebHooks/utils";
 import {
   SlackIntegrationEditParams,
@@ -65,8 +65,7 @@ export const SlackIntegrationAddEditModal: FC<
           .string()
           .refine(
             (val) =>
-              notificationEventNames.includes(val as never) ||
-              isEventWebhookWildcard(val),
+              eventNames.includes(val as never) || isEventWebhookWildcard(val),
           ),
       ),
       tags: z.array(z.string()),

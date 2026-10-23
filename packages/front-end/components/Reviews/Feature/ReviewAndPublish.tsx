@@ -180,6 +180,9 @@ export interface Props {
   onCompareRevisions?: () => void;
   experiments?: ExperimentInterfaceStringDates[];
   rampSchedules?: RampScheduleInterface[];
+  // Only the publish actions (merge, approval, schedule, experiments, bypass)
+  // for hosts that render the people, status and diff themselves.
+  actionsOnly?: boolean;
 }
 
 // The feature-page "Review & Publish" tab. Consolidates the former DraftModal
@@ -201,6 +204,7 @@ export default function ReviewAndPublish({
   onCompareRevisions,
   experiments: experimentsList,
   rampSchedules,
+  actionsOnly = false,
 }: Props) {
   const allEnvironments = useEnvironments();
   const environments = filterEnvironmentsByFeature(allEnvironments, feature);
@@ -1287,9 +1291,14 @@ export default function ReviewAndPublish({
     }
   };
 
-  const pageWrapper = (children: React.ReactNode) => (
-    <Box className="contents container-fluid pagecontents pt-4">{children}</Box>
-  );
+  const pageWrapper = (children: React.ReactNode) =>
+    actionsOnly ? (
+      <>{children}</>
+    ) : (
+      <Box className="contents container-fluid pagecontents pt-4">
+        {children}
+      </Box>
+    );
 
   // After a reviewer chooses "Submit and Publish", advance to the pre-launch
   // checklist when linked experiments require it; otherwise run publish once
@@ -1311,6 +1320,7 @@ export default function ReviewAndPublish({
 
   // The selected version doesn't exist yet (still loading) or ?v= is invalid.
   if (!revision) {
+    if (actionsOnly) return null;
     return pageWrapper(
       <Callout status="info">
         Select a revision from the dropdown above to review.
@@ -1501,6 +1511,7 @@ export default function ReviewAndPublish({
   // status-appropriate primary action instead of the review/publish flow:
   // "Roll back" (live), "Revert to this revision" (previously published), or
   // "Reopen as draft" (discarded).
+  if (!isActiveDraft && actionsOnly) return null;
   if (!isActiveDraft) {
     const revertTarget = isLive
       ? previousPublishedRevision
@@ -2576,104 +2587,112 @@ export default function ReviewAndPublish({
   const statusColor = revisionStatusColor(revision.status);
   const actionsColumn = (
     <Box
-      className="appbox"
-      style={{ position: "sticky", top: 90, overflow: "hidden" }}
+      className={actionsOnly ? undefined : "appbox"}
+      style={
+        actionsOnly
+          ? undefined
+          : { position: "sticky", top: 90, overflow: "hidden" }
+      }
     >
       {/* Status header – colored tint matching the revision badge */}
-      <Flex
-        align="center"
-        px="4"
-        style={{
-          background: `var(--${statusColor}-a3)`,
-          borderBottom: "1px solid var(--gray-a4)",
-          minHeight: 40,
-        }}
-      >
+      {!actionsOnly && (
         <Flex
           align="center"
-          gap="2"
-          style={{ color: `var(--${statusColor}-11)` }}
+          px="4"
+          style={{
+            background: `var(--${statusColor}-a3)`,
+            borderBottom: "1px solid var(--gray-a4)",
+            minHeight: 40,
+          }}
         >
-          {revisionStatusIcon(revision.status) && (
-            <Box style={{ fontSize: 18, lineHeight: 1, display: "flex" }}>
-              {revisionStatusIcon(revision.status)}
+          <Flex
+            align="center"
+            gap="2"
+            style={{ color: `var(--${statusColor}-11)` }}
+          >
+            {revisionStatusIcon(revision.status) && (
+              <Box style={{ fontSize: 18, lineHeight: 1, display: "flex" }}>
+                {revisionStatusIcon(revision.status)}
+              </Box>
+            )}
+            <Heading as="h4" size="sm">
+              <span style={{ color: `var(--${statusColor}-11)` }}>
+                {revisionStatusLabel(revision.status)}
+              </span>
+            </Heading>
+          </Flex>
+
+          {(state.canRecallReview ||
+            state.canUndoReview ||
+            canDiscardDraft) && (
+            <Box ml="auto" style={{ marginRight: -6 }}>
+              <DropdownMenu
+                trigger={
+                  <IconButton
+                    variant="ghost"
+                    color="gray"
+                    radius="full"
+                    size="2"
+                    highContrast
+                    style={{ margin: 0 }}
+                  >
+                    <BsThreeDotsVertical size={16} />
+                  </IconButton>
+                }
+                open={actionsDropdownOpen}
+                onOpenChange={setActionsDropdownOpen}
+                menuPlacement="end"
+                variant="soft"
+              >
+                <DropdownMenuGroup>
+                  {state.canRecallReview && (
+                    <DropdownMenuItem
+                      disabled={secondaryLoading !== null}
+                      onClick={() => {
+                        setActionsDropdownOpen(false);
+                        doRecallReview();
+                      }}
+                    >
+                      Return to draft state
+                    </DropdownMenuItem>
+                  )}
+                  {state.canUndoReview && (
+                    <DropdownMenuItem
+                      disabled={secondaryLoading !== null}
+                      onClick={() => {
+                        setActionsDropdownOpen(false);
+                        doUndoReview();
+                      }}
+                    >
+                      Retract review
+                    </DropdownMenuItem>
+                  )}
+                  {canDiscardDraft && (
+                    <DropdownMenuItem
+                      color="red"
+                      disabled={secondaryLoading !== null}
+                      onClick={() => {
+                        setActionsDropdownOpen(false);
+                        setConfirmDiscard(true);
+                      }}
+                    >
+                      Discard draft
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
+              </DropdownMenu>
             </Box>
           )}
-          <Heading as="h4" size="sm">
-            <span style={{ color: `var(--${statusColor}-11)` }}>
-              {revisionStatusLabel(revision.status)}
-            </span>
-          </Heading>
         </Flex>
+      )}
 
-        {(state.canRecallReview || state.canUndoReview || canDiscardDraft) && (
-          <Box ml="auto" style={{ marginRight: -6 }}>
-            <DropdownMenu
-              trigger={
-                <IconButton
-                  variant="ghost"
-                  color="gray"
-                  radius="full"
-                  size="2"
-                  highContrast
-                  style={{ margin: 0 }}
-                >
-                  <BsThreeDotsVertical size={16} />
-                </IconButton>
-              }
-              open={actionsDropdownOpen}
-              onOpenChange={setActionsDropdownOpen}
-              menuPlacement="end"
-              variant="soft"
-            >
-              <DropdownMenuGroup>
-                {state.canRecallReview && (
-                  <DropdownMenuItem
-                    disabled={secondaryLoading !== null}
-                    onClick={() => {
-                      setActionsDropdownOpen(false);
-                      doRecallReview();
-                    }}
-                  >
-                    Return to draft state
-                  </DropdownMenuItem>
-                )}
-                {state.canUndoReview && (
-                  <DropdownMenuItem
-                    disabled={secondaryLoading !== null}
-                    onClick={() => {
-                      setActionsDropdownOpen(false);
-                      doUndoReview();
-                    }}
-                  >
-                    Retract review
-                  </DropdownMenuItem>
-                )}
-                {canDiscardDraft && (
-                  <DropdownMenuItem
-                    color="red"
-                    disabled={secondaryLoading !== null}
-                    onClick={() => {
-                      setActionsDropdownOpen(false);
-                      setConfirmDiscard(true);
-                    }}
-                  >
-                    Discard draft
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuGroup>
-            </DropdownMenu>
-          </Box>
-        )}
-      </Flex>
-
-      <Box p="4">
+      <Box p={actionsOnly ? "0" : "4"}>
         {/* ── People: contributors first, reviewers (when required) just
             beneath. Both render compactly — avatar + name on top, email
             below — so long emails wrap naturally instead of overflowing
             the narrow actions column. ── */}
-        {generatedByRow}
-        {contributorIds.length > 0 && (
+        {!actionsOnly && generatedByRow}
+        {!actionsOnly && contributorIds.length > 0 && (
           <Box mb="3">
             <Text size="md" weight="medium" color="text-high" as="div" mb="2">
               Contributors
@@ -2686,7 +2705,8 @@ export default function ReviewAndPublish({
           </Box>
         )}
 
-        {requireReviews &&
+        {!actionsOnly &&
+          requireReviews &&
           (reviewers.length > 0 || revision.status === "pending-review") && (
             <Box mb="3">
               <Text size="md" weight="medium" color="text-high" as="div" mb="2">
@@ -2761,7 +2781,7 @@ export default function ReviewAndPublish({
           (showAutoPublishReadonly &&
             !!revision &&
             (!scheduledPending || !armingRendersBelow)) ||
-          (canReview && !adminPublish) ||
+          (canReview && !adminPublish && !actionsOnly) ||
           (!showPublishSection &&
             !!revision &&
             !!governance &&
@@ -2814,7 +2834,7 @@ export default function ReviewAndPublish({
               ))}
 
             {/* Submit review — reviewer action, opens the comment/decision popover */}
-            {canReview && !adminPublish && (
+            {canReview && !adminPublish && !actionsOnly && (
               <Flex direction="column" gap="3">
                 <ReviewCommentPopover
                   submitUrl={`/feature/${feature.id}/${revision.version}/submit-review`}
@@ -3330,6 +3350,17 @@ export default function ReviewAndPublish({
       </Box>
     </Box>
   );
+
+  if (actionsOnly) {
+    return (
+      <>
+        {conflictModal}
+        {discardConfirmModal}
+        {experimentsStep && changesColumn}
+        {actionsColumn}
+      </>
+    );
+  }
 
   return pageWrapper(
     <>

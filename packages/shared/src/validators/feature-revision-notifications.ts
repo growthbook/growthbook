@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { featureRevisionWebhookPayload } from "./feature-webhook-schemas";
-import { revisionWebhookReview } from "./revision-webhook-reference";
+import {
+  revisionReviewFields,
+  revisionWebhookReview,
+} from "./revision-webhook-reference";
 import {
   bulkPublishIdField,
   revisionPublishFailedExtension,
@@ -49,19 +52,27 @@ export type FeatureRevisionReviewRequestedPayload = z.infer<
 >;
 
 export const featureRevisionReviewApprovedPayload =
-  featureRevisionWebhookPayload.extend(revisionWebhookReview).strict();
+  featureRevisionWebhookPayload
+    .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
+    .strict();
 export type FeatureRevisionReviewApprovedPayload = z.infer<
   typeof featureRevisionReviewApprovedPayload
 >;
 
 export const featureRevisionChangesRequestedPayload =
-  featureRevisionWebhookPayload.extend(revisionWebhookReview).strict();
+  featureRevisionWebhookPayload
+    .extend({ ...revisionWebhookReview, ...revisionReviewFields.verdict })
+    .strict();
 export type FeatureRevisionChangesRequestedPayload = z.infer<
   typeof featureRevisionChangesRequestedPayload
 >;
 
 export const featureRevisionCommentedPayload = featureRevisionWebhookPayload
-  .extend({ ...revisionWebhookReview, reviewComment: z.string() })
+  .extend({
+    ...revisionWebhookReview,
+    reviewComment: z.string(),
+    ...revisionReviewFields.comment,
+  })
   .strict();
 export type FeatureRevisionCommentedPayload = z.infer<
   typeof featureRevisionCommentedPayload
@@ -86,7 +97,7 @@ export type FeatureRevisionRecalledPayload = z.infer<
 >;
 
 export const featureRevisionReviewRetractedPayload =
-  featureRevisionWebhookPayload.strict();
+  featureRevisionWebhookPayload.extend(revisionReviewFields.retracted).strict();
 export type FeatureRevisionReviewRetractedPayload = z.infer<
   typeof featureRevisionReviewRetractedPayload
 >;
@@ -126,4 +137,28 @@ export const featureRevisionPublishFailedPayload = featureRevisionWebhookPayload
   .strict();
 export type FeatureRevisionPublishFailedPayload = z.infer<
   typeof featureRevisionPublishFailedPayload
+>;
+
+// Notification-only: never delivered to webhooks or Slack.
+export const featureRevisionReviewersChangedPayload =
+  featureRevisionWebhookPayload
+    .extend(revisionReviewFields.reviewersChanged)
+    .strict();
+export type FeatureRevisionReviewersChangedPayload = z.infer<
+  typeof featureRevisionReviewersChangedPayload
+>;
+
+export const featureRevisionCommentEditedPayload = featureRevisionWebhookPayload
+  .extend(revisionReviewFields.commentEdited)
+  .strict();
+export type FeatureRevisionCommentEditedPayload = z.infer<
+  typeof featureRevisionCommentEditedPayload
+>;
+
+export const featureRevisionCommentDeletedPayload =
+  featureRevisionWebhookPayload
+    .extend(revisionReviewFields.commentDeleted)
+    .strict();
+export type FeatureRevisionCommentDeletedPayload = z.infer<
+  typeof featureRevisionCommentDeletedPayload
 >;
