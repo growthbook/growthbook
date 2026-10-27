@@ -157,6 +157,18 @@ export function getSnapshotAnalysis(
   );
 }
 
+/**
+ * The latest timestamp a snapshot reads any data through: its end date when
+ * that is a cutoff, otherwise null (conversion windows may run past it).
+ */
+export function getSnapshotCutoffDate(
+  settings: Partial<
+    Pick<ExperimentSnapshotSettings, "endDate" | "endDateIsCutoff">
+  >,
+): Date | null {
+  return settings.endDateIsCutoff ? (settings.endDate ?? null) : null;
+}
+
 export function findAnalysisComputeFailure(
   analysis: ExperimentSnapshotAnalysis | SafeRolloutSnapshotAnalysis | null,
 ): { metricId: string; errorMessage: string | null } | null {
@@ -486,6 +498,35 @@ export function ruleProjectScope(rule: {
   // project, never "all". Only the legacy state (no scope fields) falls back to all.
   if (rule.allProjects !== false && rule.projects == null) return null;
   return Array.isArray(rule.projects) ? rule.projects : [];
+}
+
+export type FeatureRuleScope = {
+  allEnvironments?: boolean;
+  environments?: string[];
+  allProjects?: boolean;
+  projects?: string[];
+};
+
+// Applies in every environment and every project.
+export function isUnscopedRule(rule: FeatureRuleScope): boolean {
+  if (!rule || typeof rule !== "object") return false;
+  const allEnvironments =
+    !!rule.allEnvironments || rule.environments === undefined;
+  return allEnvironments && ruleProjectScope(rule) === null;
+}
+
+// Unscoped rules a write adds, or ones it widens from a narrower scope.
+export function getNewlyUnscopedRules<
+  T extends FeatureRuleScope & { id: string },
+>(rules: T[], previousRules: T[]): T[] {
+  const previous = new Map(
+    previousRules.filter((rule) => rule.id).map((rule) => [rule.id, rule]),
+  );
+  return rules.filter((rule) => {
+    if (!isUnscopedRule(rule)) return false;
+    const before = previous.get(rule.id);
+    return !before || !isUnscopedRule(before);
+  });
 }
 
 // Effective delivery Projects for a rule. Unlike attribute discovery, an

@@ -2,6 +2,7 @@ import { getDelayWindowHours, getUserIdTypes } from "shared/experiments";
 import type { DataSourceInterface } from "shared/types/datasource";
 import type { ExperimentUnitsQueryParams } from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
+import { getSnapshotCutoffDate } from "shared/util";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 
 import { getConversionWindowClause } from "back-end/src/integrations/sql/clauses/conversion-window-clause";
@@ -84,6 +85,19 @@ export function getExperimentUnitsQuery(
     unitsSettings.attributionModel === "lookbackOverride";
 
   const contextualBanditCfg = getContextualBanditUnitsSqlConfig(unitsSettings);
+
+  const isContextualBandit = !!unitsSettings.banditSettings?.contextualBandit;
+
+  // Contextual bandits attribute each user to their first exposure (one unit per
+  // user), so multi-variation users are never bucketed as '__multiple__'.
+  const variationValuePerUnit =
+    isContextualBandit || unitsSettings.banditSettings?.useFirstExposure
+      ? getFirstVariationValuePerUnit(dialect)
+      : dialect.ifElse(
+          "count(distinct e.variation) > 1",
+          "'__multiple__'",
+          "max(e.variation)",
+        );
 
   const {
     contextualExposureSelectCols,
@@ -190,6 +204,7 @@ export function getExperimentUnitsQuery(
               [activationMetric],
               unitsSettings.endDate,
               overrideConversionWindows,
+              getSnapshotCutoffDate(unitsSettings),
             ),
             experimentId: unitsSettings.experimentId,
             phase: unitsSettings.phase,
@@ -231,16 +246,7 @@ export function getExperimentUnitsQuery(
       -- One row per user
       SELECT
         e.${baseIdType} AS ${baseIdType}
-        , ${
-          !!unitsSettings.banditSettings?.useFirstExposure &&
-          unitsSettings.banditSettings
-            ? getFirstVariationValuePerUnit(dialect)
-            : dialect.ifElse(
-                "count(distinct e.variation) > 1",
-                "'__multiple__'",
-                "max(e.variation)",
-              )
-        } AS variation
+        , ${variationValuePerUnit} AS variation
         , MIN(${timestampColumn}) AS first_exposure_timestamp
         ${unitDimensions
           .map(
