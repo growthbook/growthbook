@@ -224,8 +224,6 @@ export const SLACK_NOTIFICATIONS_CLIENT_ID =
   process.env.SLACK_NOTIFICATIONS_CLIENT_ID || "";
 export const SLACK_NOTIFICATIONS_CLIENT_SECRET =
   process.env.SLACK_NOTIFICATIONS_CLIENT_SECRET || "";
-export const SLACK_NOTIFICATIONS_SIGNING_SECRET =
-  process.env.SLACK_NOTIFICATIONS_SIGNING_SECRET || "";
 
 // Internal-only: incoming webhook URL for forwarding NPS survey responses to
 // GrowthBook's own Slack. Only set on GrowthBook Cloud — self-hosted and Cloud
