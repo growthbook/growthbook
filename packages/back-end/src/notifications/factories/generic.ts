@@ -80,6 +80,9 @@ export function genericFactory(
             {
               name,
               ...(entity && revision.title ? { title: revision.title } : {}),
+              ...(revision.version !== undefined
+                ? { version: revision.version }
+                : {}),
               status: revision.status,
               fulfilledTeams: fulfilledTeamIds(
                 revision.requestedReviewers,

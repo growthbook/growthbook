@@ -8,6 +8,8 @@ import { getCollection } from "back-end/src/util/mongo.util";
 import { handleRevisionEvent } from "back-end/src/notifications/eventHandler";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import { loadRowEvents, renderRow } from "back-end/src/notifications/hydrate";
+import { route } from "back-end/src/notifications/pipeline";
+import { getDefinition } from "back-end/src/notifications/registry";
 import {
   ORG,
   ana,
@@ -327,4 +329,102 @@ test("an edited comment shows the old text until the edit event folds in", async
   // A row whose event is gone renders without detail.
   await getCollection("events").deleteMany({});
   expect(await detailFor()).toBe(null);
+});
+
+// Stored at a fixed time, so replays can be ordered.
+const at = (event: EventInterface, minutesAgo: number) => ({
+  ...event,
+  dateCreated: new Date(Date.now() - minutesAgo * 60_000),
+});
+const replay = (event: EventInterface) =>
+  handleRevisionEvent(context, toRevisionEvent(event)!);
+
+test("replaying an older event after a newer fold changes nothing", async () => {
+  const older = await emit(at(requested(), 10));
+  const newer = await emit(at(requested(), 5));
+  await getCollection("notifications").updateMany(
+    {},
+    { $set: { readBy: ["u_guy"] } },
+  );
+  const before = await rows();
+  const sent = await sends();
+  expect(before.every((r) => r.eventId === newer.id)).toBe(true);
+
+  await replay(older);
+  expect(await rows()).toEqual(before);
+  expect(await sends()).toBe(sent);
+});
+
+test("replaying an older event after a newer fold was read and closed adds nothing", async () => {
+  const verdict = (note: string, minutesAgo: number) =>
+    at(
+      storedEvent(
+        "approved",
+        featurePayload({ reviewer: reviewer("u_guy"), reviewComment: note }),
+        { actor: "u_guy" },
+      ),
+      minutesAgo,
+    );
+  const older = await emit(verdict("first", 10));
+  await emit(verdict("second", 5));
+  const [author] = await context.models.notifications.dangerousFind({
+    type: "reviews.verdict",
+  });
+  // Reading their own info row closes it.
+  await context.models.notifications.markRead(author.id, ["reviews.verdict"]);
+  expect(await find("u_priya", "reviews.verdict")).toMatchObject({
+    open: false,
+  });
+  const before = await rows();
+  const sent = await sends();
+
+  await replay(older);
+  expect(await rows()).toEqual(before);
+  expect(await sends()).toBe(sent);
+});
+
+test("one push per person, channel and event, whichever row it lands on", async () => {
+  const event = await emit(requested());
+  const sent = await sends();
+  expect(sent).toBeGreaterThan(0);
+  const def = getDefinition("reviews.requested")!;
+  const asks = await context.models.notifications.dangerousFind({
+    type: "reviews.requested",
+  });
+  await route(
+    context,
+    def,
+    toRevisionEvent(event)!,
+    asks.map((r) => ({ ...r, id: `${r.id}_other` })),
+  );
+  expect(await sends()).toBe(sent);
+});
+
+test("an edit that mentions a commenter's recipient replaces their comment row", async () => {
+  await emit(commented("u_guy", "Looks fine"));
+  expect(await find("u_priya", "reviews.commented")).toMatchObject({
+    commentId: "c1",
+  });
+
+  await emit(
+    storedEvent(
+      "commentEdited",
+      featurePayload({
+        commentId: "c1",
+        mentionedUserIds: ["u_priya"],
+        previousComment: "Looks fine",
+        reviewComment: "Looks fine [@Priya](mention:user/u_priya)",
+      }),
+      { actor: "u_guy" },
+    ),
+  );
+  expect(await find("u_priya", "reviews.commented")).toBe(null);
+  expect(await find("u_priya", "mentions.created")).toMatchObject({
+    commentId: "c1",
+    open: true,
+  });
+  // Everyone else keeps their comment row.
+  expect(await find("team_platform", "reviews.commented")).toMatchObject({
+    commentId: "c1",
+  });
 });

@@ -18,6 +18,7 @@ import {
   foldFilter,
   type FoldFields,
 } from "back-end/src/notifications/entities";
+import { invalidateOrgBadges } from "back-end/src/notifications/center";
 import { MakeModelClass } from "./BaseModel";
 
 export const NOTIFICATION_FOLD_INDEX = "ntf_open_fold";
@@ -73,41 +74,64 @@ export type NotificationCursor = { dateCreated: Date; id: string };
 export type RowDraft = Pick<
   NotificationInterface,
   "recipient" | "type" | "entity" | "commentId" | "eventId"
->;
+> & { eventDate: Date };
 
-// One upsert per draft on its open fold row: insert, or fold into the open row.
-// The latest event wins, dateCreated moves so the row floats, and readBy
-// empties so it is unread again for everyone. Recipient and entity are rebuilt
-// in their fixed field order, since the filter's equality fields become the
-// inserted document.
+// Matches rows whose event is not newer than `date`, and rows from before
+// eventDate was stored.
+export const notNewerThan = (date: Date) => ({
+  eventDate: { $not: { $gt: date } },
+});
+
+// Two ops per draft on its open fold row. The first inserts the row when there
+// is none open; the second folds a different, not newer event into the open
+// row, so a replayed older event never moves a row back. A fold makes the row
+// float (dateCreated) and empties readBy so it is unread again for everyone.
+// Recipient and entity are rebuilt in their fixed field order, since the
+// filter's equality fields become the inserted document. Op 2i inserts draft i.
 export function foldOps(
   organization: string,
   drafts: RowDraft[],
   now: Date,
   newId: () => string = () => uniqid("ntf_"),
 ): AnyBulkWriteOperation<Document>[] {
-  return drafts.map((d) => ({
-    updateOne: {
-      filter: {
-        organization,
-        recipient: toRecipient(d.recipient),
-        type: d.type,
-        entity: toEntity(d.entity),
-        commentId: d.commentId,
-        open: true,
-      },
-      update: {
-        $set: {
-          eventId: d.eventId,
-          readBy: [],
-          dateCreated: now,
-          dateUpdated: now,
+  return drafts.flatMap((d) => {
+    const key = {
+      organization,
+      recipient: toRecipient(d.recipient),
+      type: d.type,
+      entity: toEntity(d.entity),
+      commentId: d.commentId,
+      open: true,
+    };
+    const written = {
+      eventId: d.eventId,
+      eventDate: d.eventDate,
+      readBy: [],
+      dateCreated: now,
+      dateUpdated: now,
+    };
+    return [
+      {
+        updateOne: {
+          filter: key,
+          update: {
+            $setOnInsert: { id: newId(), resolvedAt: null, ...written },
+          },
+          upsert: true,
         },
-        $setOnInsert: { id: newId(), resolvedAt: null },
       },
-      upsert: true,
-    },
-  }));
+      {
+        updateOne: {
+          filter: {
+            ...key,
+            eventId: { $ne: d.eventId },
+            ...notNewerThan(d.eventDate),
+          },
+          update: { $set: written },
+        },
+      },
+    ];
+  });
 }
 
 // Rows are written only by the notification pipeline; the API reads them.
@@ -324,13 +348,19 @@ export class NotificationModel extends BaseClass {
     );
   }
 
+  // Every pipeline write can change someone's badge.
+  private changed(n: number): number {
+    if (n > 0) invalidateOrgBadges(this.context.org.id);
+    return n;
+  }
+
   // Pipeline-only writers. No user is behind them, so no permission checks.
   public async dangerousClose(filter: Filter<Document>, now: Date) {
     const res = await this._dangerousGetCollection().updateMany(
       { ...filter, organization: this.context.org.id, open: true },
       { $set: { open: false, resolvedAt: now, dateUpdated: now } },
     );
-    return res.modifiedCount;
+    return this.changed(res.modifiedCount);
   }
 
   // The read-time settle: open rows of these types whose reason has ended.
@@ -340,16 +370,21 @@ export class NotificationModel extends BaseClass {
   }
 
   // Points rows at a newer event, e.g. the edit of the comment they show.
+  // Rows already at a newer event keep it.
   public async dangerousPointAt(
     filter: Filter<Document>,
-    eventId: string,
+    event: { id: string; date: Date },
     now: Date,
   ) {
     const res = await this._dangerousGetCollection().updateMany(
-      { ...filter, organization: this.context.org.id },
-      { $set: { eventId, dateUpdated: now } },
+      {
+        ...filter,
+        ...notNewerThan(event.date),
+        organization: this.context.org.id,
+      },
+      { $set: { eventId: event.id, eventDate: event.date, dateUpdated: now } },
     );
-    return res.modifiedCount;
+    return this.changed(res.modifiedCount);
   }
 
   public async dangerousRemove(filter: Filter<Document>) {
@@ -357,7 +392,7 @@ export class NotificationModel extends BaseClass {
       ...filter,
       organization: this.context.org.id,
     });
-    return res.deletedCount;
+    return this.changed(res.deletedCount);
   }
 
   // Reopens settled rows by id. A recipient who holds an open row again keeps
@@ -375,7 +410,7 @@ export class NotificationModel extends BaseClass {
         if ((e as { code?: unknown }).code !== 11000) throw e;
       }
     }
-    return reopened;
+    return this.changed(reopened);
   }
 
   // Every row this event wrote or last pointed at.
@@ -385,15 +420,19 @@ export class NotificationModel extends BaseClass {
     return this.dangerousFind({ eventId });
   }
 
-  // Inserts or folds the drafts. Returns the driver's result so callers can
-  // tell inserts from folds.
+  // Inserts or folds the drafts (see foldOps). Returns the driver's result so
+  // callers can tell inserts from folds.
   public async dangerousFold(drafts: RowDraft[], now: Date): Promise<unknown> {
     if (!drafts.length) return null;
-    return await dbSafeBulkWrite(
-      this._dangerousGetCollection(),
-      foldOps(this.context.org.id, drafts, now),
-      { ordered: false },
-    );
+    try {
+      return await dbSafeBulkWrite(
+        this._dangerousGetCollection(),
+        foldOps(this.context.org.id, drafts, now),
+        { ordered: false },
+      );
+    } finally {
+      this.changed(1);
+    }
   }
 
   public async dangerousFind(

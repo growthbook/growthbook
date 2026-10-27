@@ -28,6 +28,7 @@ export function ev(
 ): RevisionEvent {
   return {
     id: nextEventId(),
+    date: new Date(),
     name: `feature.revision.${verb}`,
     verb,
     actor: dashboardUser("u_priya"),

@@ -142,6 +142,7 @@ describe("toRevisionEvent", () => {
     );
     expect(toRevisionEvent(stored)).toEqual({
       id: stored.id,
+      date: stored.dateCreated,
       name: "feature.revision.approved",
       verb: "approved",
       actor: dashboardUser("u_guy"),
@@ -305,6 +306,7 @@ describe.each<{
       }),
     rows: ["mentions.created user:u_priya #c1"],
     rules: [
+      "remove reviews.commented by mentioned",
       "update mentions.created by comment",
       "update reviews.commented by comment",
     ],

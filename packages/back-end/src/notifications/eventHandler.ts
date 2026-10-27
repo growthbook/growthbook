@@ -39,7 +39,7 @@ export async function handleRevisionEvent(
   const defs = getDefinitions();
   await applyRules(ctx, defs, event, now);
   for (const def of defs.filter((d) => d.on.includes(event.name))) {
-    const rows = await persist(ctx, buildRows(event, def), event.id, now);
+    const rows = await persist(ctx, buildRows(event, def), event, now);
     await route(ctx, def, event, rows);
   }
 }

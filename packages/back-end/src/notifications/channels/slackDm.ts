@@ -12,7 +12,15 @@ import {
 } from "back-end/src/services/slack/slackWebApi";
 import { isSlackNotificationsConfigured } from "back-end/src/services/slackNotificationsApp";
 import { registerChannel } from "back-end/src/notifications/registry";
-import type { Channel, Rendered } from "back-end/src/notifications/types";
+import type {
+  Channel,
+  Rendered,
+  RowContext,
+} from "back-end/src/notifications/types";
+import {
+  contextLine,
+  headline,
+} from "back-end/src/notifications/definitions/reviews.shared";
 import {
   escapeMrkdwn,
   parseMentions,
@@ -66,17 +74,22 @@ const quote = (text: string) =>
     .map((line) => `> ${line}`)
     .join("\n");
 
-// detail is already mrkdwn (see slackDetail).
+// The bold sentence, the quoted comment, a Review button, then a muted
+// "<flag> · <draft title> · v4" line. detail is already mrkdwn (see slackDetail).
 export function slackBlocks(
   rendered: Rendered,
   detail: string | null,
   url: string | null,
+  context: RowContext | null = null,
 ) {
   const body = rendered.body ? escapeMrkdwn(rendered.body) : null;
+  const where = context
+    ? contextLine([context.name, context.title, context.version])
+    : null;
   return [
     {
       type: "section",
-      text: { type: "mrkdwn", text: `*${escapeMrkdwn(rendered.title)}*` },
+      text: { type: "mrkdwn", text: `*${escapeMrkdwn(headline(rendered))}*` },
     },
     ...(body || detail
       ? [
@@ -93,10 +106,18 @@ export function slackBlocks(
             elements: [
               {
                 type: "button",
-                text: { type: "plain_text", text: "Open in GrowthBook" },
+                text: { type: "plain_text", text: "Review" },
                 url,
               },
             ],
+          },
+        ]
+      : []),
+    ...(where
+      ? [
+          {
+            type: "context",
+            elements: [{ type: "mrkdwn", text: escapeMrkdwn(where) }],
           },
         ]
       : []),
@@ -273,7 +294,7 @@ export const slackDmChannel: Channel = {
   id: "slack-dm",
   isAvailable: async (ctx, userId) =>
     (await resolveTarget(ctx, userId)).target !== null,
-  deliver: async (ctx, { userId, rendered, url }) => {
+  deliver: async (ctx, { userId, rendered, url, context }) => {
     const { target, connections } = await resolveTarget(ctx, userId);
     if (!target) return;
     const connection = connections.find((c) => c.teamId === target.teamId);
@@ -303,8 +324,8 @@ export const slackDmChannel: Channel = {
       const result = await postSlackMessageResult({
         token,
         channel,
-        text: rendered.title,
-        blocks: slackBlocks(rendered, detail, url),
+        text: headline(rendered),
+        blocks: slackBlocks(rendered, detail, url, context),
       });
       if (!result.ok) {
         throw new Error(`Slack DM failed: ${result.error ?? "unknown error"}`);

@@ -21,7 +21,6 @@ import { settleLazily } from "back-end/src/notifications/readSettle";
 import { plainDetail } from "back-end/src/notifications/mentions";
 import {
   BADGE_LIMIT,
-  badgeCacheKey,
   badgeCount,
   getCachedBadge,
   hideMentionedComments,
@@ -101,7 +100,12 @@ export async function getNotifications(
   res.status(200).json({
     status: 200,
     notifications: items.map(({ row, event }) => {
-      const { rendered, path, actor } = renderRow(row, event, hydrated);
+      const {
+        rendered,
+        path,
+        actor,
+        context: draft,
+      } = renderRow(row, event, hydrated);
       const resolved = settled.has(row.id);
       return {
         id: row.id,
@@ -123,6 +127,7 @@ export async function getNotifications(
         icon: rendered.icon,
         url: absoluteUrl(path),
         state: hydrated.get(refKey(row.entity))?.status ?? null,
+        context: draft ? { title: draft.title, version: draft.version } : null,
       };
     }),
     nextCursor:
@@ -134,8 +139,7 @@ export async function getNotifications(
 
 export async function getBadge(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
-  const key = badgeCacheKey(context.org.id, context.userId);
-  const cached = getCachedBadge(key);
+  const cached = getCachedBadge(context.org.id, context.userId);
   if (cached !== null) {
     return res.status(200).json({
       status: 200,
@@ -154,7 +158,7 @@ export async function getBadge(req: AuthRequest, res: Response) {
     context.userId,
     pairTokens(paired),
   );
-  setCachedBadge(key, count);
+  setCachedBadge(context.org.id, context.userId, count);
   res.status(200).json({ status: 200, count, capped: count >= BADGE_LIMIT });
 }
 
@@ -166,7 +170,7 @@ export async function postRead(
   const row = await context.models.notifications.getById(req.params.id);
   if (!row) throw new NotFoundError("Could not find notification");
   await context.models.notifications.markRead(row.id, typesOfKind("info"));
-  invalidateBadge(badgeCacheKey(context.org.id, context.userId));
+  invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200 });
 }
 
@@ -176,7 +180,7 @@ export async function postReadAll(req: AuthRequest, res: Response) {
     new Date(),
     typesOfKind("info"),
   );
-  invalidateBadge(badgeCacheKey(context.org.id, context.userId));
+  invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200 });
 }
 

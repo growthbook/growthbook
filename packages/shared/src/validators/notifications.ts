@@ -119,6 +119,9 @@ export const notificationSchema = z
     commentId: z.string().nullable(),
     // The event that last wrote the row.
     eventId: z.string(),
+    // When that event happened. An older event never folds over a newer one.
+    // Absent on rows written before it was stored.
+    eventDate: z.date().optional(),
     open: z.boolean(),
     resolvedAt: z.date().nullable(),
     // Users who have read the row since it last changed; emptied on each fold.

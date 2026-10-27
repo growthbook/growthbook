@@ -24,6 +24,11 @@ export const reviewCommented = defineNotification({
     );
   },
   ...followsComment,
+  // Mentioned by an edit: the mention supersedes this row, as on first posting.
+  removesOn: [
+    ...followsComment.removesOn,
+    { events: revisionEvents(["commentEdited"]), match: "mentioned" },
+  ],
   render: (e, entity, { actor }) =>
     said({
       actor: actorName(actor),

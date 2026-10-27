@@ -41,6 +41,20 @@ export function sentenceText(s: SentenceParts): string {
   return s.suffix ? `${titled} ${s.suffix}` : titled;
 }
 
+// The sentence without the draft title, for channels that show the title on
+// a context line of its own.
+export function headline(rendered: Rendered): string {
+  return rendered.sentence
+    ? sentenceText({ ...rendered.sentence, title: null })
+    : rendered.title;
+}
+
+// "<parts> · <joined> · <like this>", skipping empty parts.
+export function contextLine(parts: (string | null)[]): string | null {
+  const shown = parts.filter((p): p is string => !!p);
+  return shown.length ? shown.join(" · ") : null;
+}
+
 function entityTitle(entity: Hydrated): string | null {
   return entity.exists && entity.canView ? (entity.title ?? null) : null;
 }

@@ -25,7 +25,8 @@ import {
   postSlackMessageResult,
 } from "back-end/src/services/slack/slackWebApi";
 import "back-end/src/notifications/definitions";
-import { ev, guy, platform, row } from "./fixtures";
+import { rowContext } from "back-end/src/notifications/hydrate";
+import { entity, ev, guy, platform, row } from "./fixtures";
 
 jest.mock("back-end/src/models/UserModel", () => ({
   getUserById: jest.fn(),
@@ -160,9 +161,13 @@ describe("channel rendering", () => {
     const rendered = render(type, e, recipient);
     expect(rendered.title).toBe(title);
     const blocks = slackBlocks(rendered, null, "https://app/x");
+    // The draft title moves to the context line.
     expect(blocks[0]).toEqual({
       type: "section",
-      text: { type: "mrkdwn", text: `*${title}*` },
+      text: {
+        type: "mrkdwn",
+        text: `*${title.replace(" (Raise rollout)", "")}*`,
+      },
     });
     expect(blocks[blocks.length - 1]).toMatchObject({ type: "actions" });
   });
@@ -221,6 +226,82 @@ const ctx = {
   },
 } as unknown as Context;
 
+describe("row context", () => {
+  it("names the draft by its live title and version", () => {
+    expect(rowContext(entity, feature)).toEqual({
+      name: "checkout-flow",
+      title: "Raise rollout",
+      version: "v5",
+    });
+    expect(
+      rowContext(
+        { type: "saved-group", id: "grp_1", revisionId: "rev_1" },
+        { name: "Beta", version: 3, exists: true, canView: true },
+      ),
+    ).toEqual({ name: "Beta", title: null, version: "v3" });
+    expect(
+      rowContext(
+        { type: "constant", id: "c_1", revisionId: "rev_1" },
+        { name: "Limit", exists: true, canView: true },
+      ),
+    ).toEqual({ name: "Limit", title: null, version: null });
+  });
+
+  it("is null for a draft the recipient cannot see", () => {
+    expect(rowContext(entity, { ...feature, canView: false })).toBe(null);
+    expect(rowContext(entity, { ...feature, exists: false })).toBe(null);
+  });
+});
+
+const context = {
+  name: "checkout-flow",
+  title: "Raise rollout",
+  version: "v5",
+};
+
+describe("slack layout", () => {
+  it("bold sentence, quoted comment, Review button, muted draft line", () => {
+    const rendered = render("reviews.requested", ev("reviewRequested"));
+    expect(
+      slackBlocks(rendered, "Can <@U_ANA> check?", "https://app/r", context),
+    ).toEqual([
+      {
+        type: "section",
+        text: {
+          type: "mrkdwn",
+          text: "*Priya asked you to review checkout-flow*",
+        },
+      },
+      {
+        type: "section",
+        text: { type: "mrkdwn", text: "> Can <@U_ANA> check?" },
+      },
+      {
+        type: "actions",
+        elements: [
+          {
+            type: "button",
+            text: { type: "plain_text", text: "Review" },
+            url: "https://app/r",
+          },
+        ],
+      },
+      {
+        type: "context",
+        elements: [
+          { type: "mrkdwn", text: "checkout-flow · Raise rollout · v5" },
+        ],
+      },
+    ]);
+  });
+
+  it("drops the draft line when there is nothing to show", () => {
+    const rendered = render("reviews.requested", ev("reviewRequested"));
+    const types = slackBlocks(rendered, null, null, null).map((b) => b.type);
+    expect(types).toEqual(["section"]);
+  });
+});
+
 describe("channel delivery", () => {
   beforeEach(() => jest.clearAllMocks());
 
@@ -241,10 +322,12 @@ describe("channel delivery", () => {
       userId: "u_guy",
       rendered,
       url: "https://app/x",
+      context,
     });
     expect(sendNotificationEmail).toHaveBeenCalledWith({
       to: "guy@example.com",
-      title: "Priya mentioned you on checkout-flow (Raise rollout)",
+      title: "Priya mentioned you on checkout-flow",
+      context: "Raise rollout · v5",
       body: "Can @Ana check this?\nSecond line",
       url: "https://app/x",
     });
@@ -273,15 +356,17 @@ describe("channel delivery", () => {
       userId: "u_guy",
       rendered,
       url: "https://app/x",
+      context,
     });
     expect(openSlackDirectMessage).toHaveBeenCalledWith({
       token: "xoxb-test",
       slackUserId: "U_GUY",
     });
     const args = jest.mocked(postSlackMessageResult).mock.calls[0][0];
-    expect(args.text).toBe(
-      "Priya asked you to review checkout-flow (Raise rollout) again",
-    );
+    expect(args.text).toBe("Priya asked you to review checkout-flow again");
     expect(JSON.stringify(args.blocks)).toContain("<@U_ANA>");
+    expect(JSON.stringify(args.blocks)).toContain(
+      "checkout-flow · Raise rollout · v5",
+    );
   });
 });

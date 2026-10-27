@@ -13,7 +13,10 @@ import { getAgendaInstance } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
 import { getFactory, kindOf } from "back-end/src/notifications/registry";
 import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
-import { TERMINAL_STATUSES } from "back-end/src/notifications/definitions/reviews.shared";
+import {
+  TERMINAL_STATUSES,
+  newlyMentioned,
+} from "back-end/src/notifications/definitions/reviews.shared";
 import {
   entityFilter,
   foldFilter,
@@ -58,6 +61,7 @@ export function buildRows(
       entity: event.entity,
       commentId: def.perComment ? event.commentId : null,
       eventId: event.id,
+      eventDate: event.date,
     }),
   );
 }
@@ -79,7 +83,9 @@ export function reviewerRecipients(
 }
 
 function recipientsFor(event: RevisionEvent, match: RowMatch): ReviewerRef[] {
-  return match === "removed" ? event.removed : reviewerRecipients(event);
+  if (match === "removed") return event.removed;
+  if (match === "mentioned") return newlyMentioned(event);
+  return reviewerRecipients(event);
 }
 
 // The rows of a definition an event reaches, or null when it reaches none.
@@ -93,9 +99,14 @@ export function ruleFilter(
   if (match === "comment") {
     return event.commentId ? { ...base, commentId: event.commentId } : null;
   }
+  if (match === "mentioned" && !event.commentId) return null;
   const refs = recipientsFor(event, match);
   return refs.length
-    ? { ...base, recipient: { $in: refs.map(toRecipient) } }
+    ? {
+        ...base,
+        ...(match === "mentioned" ? { commentId: event.commentId } : {}),
+        recipient: { $in: refs.map(toRecipient) },
+      }
     : null;
 }
 
@@ -121,7 +132,7 @@ export async function applyRules(
     }
     for (const rule of hits(def.updatesOn)) {
       const filter = ruleFilter(def, event, rule.match);
-      if (filter) await model.dangerousPointAt(filter, event.id, now);
+      if (filter) await model.dangerousPointAt(filter, event, now);
     }
     for (const rule of hits(def.reopensOn)) {
       const recipients = recipientsFor(event, rule.match);
@@ -223,50 +234,77 @@ const draftKey = (
   r: Pick<RowDraft, "recipient" | "type" | "entity" | "commentId">,
 ) => `${recipientKey(r.recipient)}|${foldKey(r)}`;
 
+// Drafts in foldOps' op order: op 2i inserts draft i, op 2i+1 folds it.
+const draftOfOp = (opIndex: number) => Math.floor(opIndex / 2);
+
 // Writes or folds the drafts in one bulk write, then returns the open rows
 // this event wrote. A row this event already wrote is skipped, so a retried
-// event writes nothing twice and only re-routes.
+// event writes nothing twice and only re-routes. An event older than the one
+// a row already shows changes nothing: the fold is guarded on eventDate, and
+// a row closed after a newer event is not opened again by an older one.
 export async function persist(
   ctx: Context,
   drafts: RowDraft[],
-  eventId: string,
+  event: Pick<RevisionEvent, "id" | "date">,
   now: Date = new Date(),
 ): Promise<NotificationInterface[]> {
   if (!drafts.length) return [];
   const model = ctx.models.notifications;
   const done = new Set(
-    (await model.dangerousFindEventRows(eventId)).map(draftKey),
+    (await model.dangerousFindEventRows(event.id)).map(draftKey),
   );
-  const fresh = drafts.filter((d) => !done.has(draftKey(d)));
+  const pending = drafts.filter((d) => !done.has(draftKey(d)));
+  const superseded = pending.length
+    ? new Set(
+        (
+          await model.dangerousFind({
+            open: false,
+            eventDate: { $gt: event.date },
+            ...foldFilter(pending),
+          })
+        ).map(draftKey),
+      )
+    : new Set<string>();
+  const fresh = pending.filter((d) => !superseded.has(draftKey(d)));
+  let inserted: Set<number> = new Set();
   if (fresh.length) {
-    let inserted: Set<number> | null;
     try {
-      inserted = upsertedIndexes(await model.dangerousFold(fresh, now));
+      inserted =
+        upsertedIndexes(await model.dangerousFold(fresh, now)) ?? inserted;
     } catch (e) {
       const lost = duplicateKeyOpIndexes(e);
       if (!lost.length) throw e;
-      inserted = upsertedIndexes((e as { result?: unknown }).result);
+      inserted =
+        upsertedIndexes((e as { result?: unknown }).result) ?? inserted;
       // A concurrent writer inserted the open row first; the retry folds into it.
       await model.dangerousFold(
-        lost.map((i) => fresh[i]),
+        [...new Set(lost.map(draftOfOp))].map((i) => fresh[i]),
         now,
-      );
-      lost.forEach((i) => inserted?.delete(i));
-    }
-    if (inserted) {
-      fresh.forEach((d, i) =>
-        countRow(
-          d.type,
-          kindOf(d.type),
-          inserted.has(i) ? "created" : "folded",
-        ),
       );
     }
   }
+  const created = new Set(
+    [...inserted].map((op) => draftKey(fresh[draftOfOp(op)])),
+  );
+  const freshKeys = new Set(fresh.map(draftKey));
   const wanted = new Set(drafts.map(draftKey));
-  return (
-    await model.dangerousFind({ open: true, eventId, ...foldFilter(drafts) })
+  const rows = (
+    await model.dangerousFind({
+      open: true,
+      eventId: event.id,
+      ...foldFilter(drafts),
+    })
   ).filter((r) => wanted.has(draftKey(r)));
+  rows
+    .filter((r) => freshKeys.has(draftKey(r)))
+    .forEach((r) =>
+      countRow(
+        r.type,
+        kindOf(r.type),
+        created.has(draftKey(r)) ? "created" : "folded",
+      ),
+    );
+  return rows;
 }
 
 type ChannelSwitches = Partial<Record<ChannelId, boolean>>;
@@ -441,12 +479,12 @@ export async function route(
             attempt: 0,
           },
         );
-        // Keyed on the event too, so a re-request folded into an ask still pushes,
-        // and a retried event never pushes twice.
+        // One push per person, channel and event: a re-request folded into an
+        // ask still pushes, and a retried or replayed event never pushes twice,
+        // whichever row it lands on.
         job.unique(
           {
             "data.organization": ctx.org.id,
-            "data.rowId": plan.rowId,
             "data.userId": plan.userId,
             "data.channel": plan.channel,
             "data.eventId": event.id,

@@ -17,6 +17,8 @@ import type { ReviewEventVerb } from "back-end/src/notifications/define";
 // against the event registry and read into one shape for every resource.
 export type RevisionEvent = {
   id: string;
+  // When the event was stored; orders events for folding.
+  date: Date;
   name: EventName;
   verb: ReviewEventVerb;
   actor: EventUser;
@@ -45,8 +47,14 @@ export type RevisionEvent = {
 
 // Which of a definition's open rows a rule reaches: every row on the event's
 // entity, the asks of whoever gave or withdrew a verdict (and the teams it
-// answered), the asks the event removed, or the rows from the event's comment.
-export type RowMatch = "entity" | "reviewer" | "removed" | "comment";
+// answered), the asks the event removed, the rows from the event's comment, or
+// the rows from the event's comment for whoever it newly mentions.
+export type RowMatch =
+  | "entity"
+  | "reviewer"
+  | "removed"
+  | "comment"
+  | "mentioned";
 
 export type EventRule<M extends RowMatch = RowMatch> = {
   events: EventName[];
@@ -62,11 +70,23 @@ export type Hydrated = {
   name: string;
   // The revision's title, when the ref names a revision.
   title?: string;
+  // The generic revision's version number, when it has one.
+  version?: number;
   status?: string;
   // Teams whose live review ask on this entity a member has fulfilled.
   fulfilledTeams?: string[];
   exists: boolean;
   canView: boolean;
+};
+
+// Which draft a row is about, as the bell and push channels show it beside
+// the sentence. Null when the recipient cannot see the draft.
+export type RowContext = {
+  // The entity's name, e.g. the Feature Flag key.
+  name: string;
+  title: string | null;
+  // "v4".
+  version: string | null;
 };
 
 // The sentence a title is built from, so a client can emphasise the actor and
@@ -113,7 +133,7 @@ export interface NotificationDefinition {
   // Point the comment's rows at this event, so they show its text.
   updatesOn?: EventRule<"comment">[];
   // Delete the rows that came from the comment.
-  removesOn?: EventRule<"comment">[];
+  removesOn?: EventRule<"comment" | "mentioned">[];
   // A null event is one that could not be loaded: render without detail.
   render(
     event: RevisionEvent | null,
@@ -144,6 +164,7 @@ export interface Channel {
       userId: string;
       rendered: Rendered;
       url: string | null;
+      context: RowContext | null;
     },
   ): Promise<void>;
 }

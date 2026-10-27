@@ -69,6 +69,7 @@ describe("buildRows", () => {
         entity,
         commentId: "c1",
         eventId: e.id,
+        eventDate: e.date,
       },
     ]);
   });
@@ -80,9 +81,10 @@ describe("buildRows", () => {
 });
 
 describe("foldOps", () => {
-  it("upserts on the open fold row; a fold takes the latest event and empties readBy", () => {
+  it("inserts when no row is open, else folds a different, not newer event", () => {
     const now = new Date("2026-10-22T10:00:00Z");
-    const [op] = foldOps(
+    const eventDate = new Date("2026-10-22T09:59:00Z");
+    const [insert, fold] = foldOps(
       ORG,
       [
         {
@@ -98,35 +100,48 @@ describe("foldOps", () => {
           } as typeof entity,
           commentId: null,
           eventId: "event-9",
+          eventDate,
         },
       ],
       now,
       () => "ntf_new",
     );
-    expect(op).toEqual({
+    const key = {
+      organization: ORG,
+      recipient: platform,
+      type: "reviews.requested",
+      entity,
+      commentId: null,
+      open: true,
+    };
+    const written = {
+      eventId: "event-9",
+      eventDate,
+      readBy: [],
+      dateCreated: now,
+      dateUpdated: now,
+    };
+    expect(insert).toEqual({
       updateOne: {
-        filter: {
-          organization: ORG,
-          recipient: platform,
-          type: "reviews.requested",
-          entity,
-          commentId: null,
-          open: true,
-        },
+        filter: key,
         update: {
-          $set: {
-            eventId: "event-9",
-            readBy: [],
-            dateCreated: now,
-            dateUpdated: now,
-          },
-          $setOnInsert: { id: "ntf_new", resolvedAt: null },
+          $setOnInsert: { id: "ntf_new", resolvedAt: null, ...written },
         },
         upsert: true,
       },
     });
+    expect(fold).toEqual({
+      updateOne: {
+        filter: {
+          ...key,
+          eventId: { $ne: "event-9" },
+          eventDate: { $not: { $gt: eventDate } },
+        },
+        update: { $set: written },
+      },
+    });
     // The filter's embedded documents become the inserted row: fixed order.
-    const filter = (op as { updateOne: { filter: Record<string, object> } })
+    const filter = (insert as { updateOne: { filter: Record<string, object> } })
       .updateOne.filter;
     expect(Object.keys(filter.recipient)).toEqual(["type", "teamId"]);
     expect(Object.keys(filter.entity)).toEqual(["type", "id", "version"]);

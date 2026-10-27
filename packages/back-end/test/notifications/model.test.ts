@@ -13,7 +13,11 @@ import {
   type RowDraft,
 } from "back-end/src/models/NotificationModel";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { isUnread } from "back-end/src/notifications/center";
+import {
+  getCachedBadge,
+  isUnread,
+  setCachedBadge,
+} from "back-end/src/notifications/center";
 import { ORG, entity, guy, platform, row, sam } from "./fixtures";
 
 let mongo: MongoMemoryServer;
@@ -67,12 +71,14 @@ async function insert(
 const draft = (
   recipient: NotificationRecipient,
   eventId: string,
+  eventDate: Date = new Date(),
 ): RowDraft => ({
   recipient,
   type: "reviews.requested",
   entity,
   commentId: null,
   eventId,
+  eventDate,
 });
 
 beforeAll(async () => {
@@ -291,4 +297,68 @@ test("reopen leaves a recipient's newer open row standing", async () => {
   await model.dangerousRemove({ id: "ntf_new" });
   expect(await model.dangerousReopen(["ntf_old"], new Date())).toBe(1);
   expect(await doc("ntf_old")).toMatchObject({ open: true, resolvedAt: null });
+});
+
+test("an older event never folds over the event a row shows", async () => {
+  const model = notificationsFor("u_guy");
+  const older = new Date(Date.now() - 60_000);
+  const newer = new Date(Date.now() - 30_000);
+  await model.dangerousFold([draft(guy, "event-new", newer)], newer);
+  await model.markRead((await collection().findOne({}))?.id ?? "", INFO);
+  const before = await collection().findOne({});
+
+  await model.dangerousFold([draft(guy, "event-old", older)], new Date());
+  expect(await collection().find({}).toArray()).toEqual([before]);
+
+  // A comment edit points rows at itself only when it is not older either.
+  await model.dangerousPointAt(
+    { id: before?.id },
+    { id: "event-old", date: older },
+    new Date(),
+  );
+  expect(await doc(before?.id ?? "")).toMatchObject({ eventId: "event-new" });
+});
+
+test("every pipeline write drops the org's cached badges", async () => {
+  const model = notificationsFor("u_guy");
+  const cached = () => [
+    getCachedBadge(ORG, "u_guy"),
+    getCachedBadge(ORG, "u_sam"),
+    getCachedBadge("org_other", "u_guy"),
+  ];
+  const seed = () => {
+    setCachedBadge(ORG, "u_guy", 1);
+    setCachedBadge(ORG, "u_sam", 2);
+    setCachedBadge("org_other", "u_guy", 3);
+  };
+
+  seed();
+  await model.dangerousFold([draft(platform, "event-1")], new Date());
+  expect(cached()).toEqual([null, null, 3]);
+  const id = (await collection().findOne({}))?.id ?? "";
+
+  seed();
+  await model.dangerousClose({ id }, new Date());
+  expect(cached()).toEqual([null, null, 3]);
+
+  seed();
+  await model.dangerousReopen([id], new Date());
+  expect(cached()).toEqual([null, null, 3]);
+
+  seed();
+  await model.dangerousPointAt(
+    { id },
+    { id: "event-2", date: new Date() },
+    new Date(),
+  );
+  expect(cached()).toEqual([null, null, 3]);
+
+  seed();
+  await model.dangerousRemove({ id });
+  expect(cached()).toEqual([null, null, 3]);
+
+  // A write that changes nothing keeps the cache.
+  seed();
+  await model.dangerousClose({ id: "ntf_missing" }, new Date());
+  expect(cached()).toEqual([1, 2, 3]);
 });

@@ -6,6 +6,10 @@ import {
 import { registerChannel } from "back-end/src/notifications/registry";
 import type { Channel } from "back-end/src/notifications/types";
 import { plainDetail } from "back-end/src/notifications/mentions";
+import {
+  contextLine,
+  headline,
+} from "back-end/src/notifications/definitions/reviews.shared";
 
 // One message per row. Digests would be a scheduler over queued sends.
 export const emailChannel: Channel = {
@@ -15,12 +19,13 @@ export const emailChannel: Channel = {
     const user = await getUserById(userId);
     return !!user?.verified && !!user.email;
   },
-  deliver: async (ctx, { userId, rendered, url }) => {
+  deliver: async (ctx, { userId, rendered, url, context }) => {
     const user = await getUserById(userId);
     if (!user?.email) return;
     await sendNotificationEmail({
       to: user.email,
-      title: rendered.title,
+      title: headline(rendered),
+      context: context ? contextLine([context.title, context.version]) : null,
       body: rendered.body ?? plainDetail(rendered.detail),
       url,
     });

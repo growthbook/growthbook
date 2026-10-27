@@ -317,19 +317,34 @@ export async function sendOwnerEmailChangeEmail(
 export async function sendNotificationEmail({
   to,
   title,
+  context,
   body,
   url,
 }: {
   to: string;
   title: string;
+  // "<draft title> · v4", shown muted under the title.
+  context: string | null;
   body: string | null;
   url: string | null;
 }) {
-  const html = nunjucks.render("notification.jinja", { title, body, url });
+  const settingsUrl =
+    APP_ORIGIN +
+    (APP_ORIGIN.endsWith("/") ? "" : "/") +
+    "account/notifications";
+  const html = nunjucks.render("notification.jinja", {
+    title,
+    context,
+    body,
+    url,
+    settingsUrl,
+  });
   await sendMail({
     html,
     subject: title,
     to,
-    text: [title, body, url].filter(Boolean).join("\n\n"),
+    text: [title, context, body, url, `Notification settings: ${settingsUrl}`]
+      .filter(Boolean)
+      .join("\n\n"),
   });
 }

@@ -128,27 +128,45 @@ export function badgeCount(
 }
 
 type CacheEntry = { at: number; count: number };
-const badgeCache = new Map<string, CacheEntry>();
+// org -> user -> count. Kept per org so one write can drop the whole org.
+const badgeCache = new Map<string, Map<string, CacheEntry>>();
+const MAX_PER_ORG = 50_000;
 
-export function badgeCacheKey(org: string, userId: string) {
-  return `${org}:${userId}`;
-}
-
-export function getCachedBadge(key: string, now = Date.now()): number | null {
-  const entry = badgeCache.get(key);
+export function getCachedBadge(
+  org: string,
+  userId: string,
+  now = Date.now(),
+): number | null {
+  const entry = badgeCache.get(org)?.get(userId);
   if (!entry || now - entry.at > BADGE_TTL_MS) return null;
   return entry.count;
 }
 
-export function setCachedBadge(key: string, count: number, now = Date.now()) {
-  badgeCache.set(key, { at: now, count });
-  if (badgeCache.size > 50_000) {
-    for (const [k, v] of badgeCache) {
-      if (now - v.at > BADGE_TTL_MS) badgeCache.delete(k);
+export function setCachedBadge(
+  org: string,
+  userId: string,
+  count: number,
+  now = Date.now(),
+) {
+  const users = badgeCache.get(org) ?? new Map<string, CacheEntry>();
+  badgeCache.set(org, users);
+  users.set(userId, { at: now, count });
+  if (users.size > MAX_PER_ORG) {
+    for (const [k, v] of users) {
+      if (now - v.at > BADGE_TTL_MS) users.delete(k);
     }
   }
 }
 
-export function invalidateBadge(key: string) {
-  badgeCache.delete(key);
+export function invalidateBadge(org: string, userId: string) {
+  badgeCache.get(org)?.delete(userId);
+}
+
+// Any row write can change the badge of the user, or of every member of the
+// team, it is for; dropping the org's entries covers both. The cache is per
+// process: the write invalidates only the process that handled the event
+// (which may not be the one serving the badge), so other processes catch up
+// within BADGE_TTL_MS.
+export function invalidateOrgBadges(org: string) {
+  badgeCache.delete(org);
 }

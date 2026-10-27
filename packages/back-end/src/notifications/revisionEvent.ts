@@ -112,6 +112,7 @@ export function toRevisionEvent(event: EventInterface): RevisionEvent | null {
   const authorId = d.author ? (d.author.id ?? null) : d.authorId || null;
   return {
     id: event.id,
+    date: new Date(event.dateCreated),
     name,
     verb,
     actor: event.data.user,

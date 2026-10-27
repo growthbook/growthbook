@@ -78,12 +78,13 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
     const event =
       (await loadRowEvents(userCtx, [row])).get(row.eventId) ?? null;
     const hydrated = await hydrateRefs(userCtx, rowRefs(row, event));
-    const { rendered, path } = renderRow(row, event, hydrated);
+    const { rendered, path, context } = renderRow(row, event, hydrated);
     await channel.deliver(userCtx, {
       row,
       userId,
       rendered,
       url: absoluteUrl(path),
+      context,
     });
     recordSend(organization, row.type, channelId, "sent");
   } catch (e) {

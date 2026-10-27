@@ -15,6 +15,7 @@ import type {
   Hydrated,
   Rendered,
   RevisionEvent,
+  RowContext,
 } from "back-end/src/notifications/types";
 import { refKey } from "back-end/src/notifications/entities";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
@@ -123,10 +124,26 @@ export function absoluteUrl(path: string | null): string | null {
   return `${APP_ORIGIN}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 
+// The draft a row is about, from the live entity: its title and version.
+export function rowContext(
+  ref: NotificationInterface["entity"],
+  entity: Hydrated,
+): RowContext | null {
+  if (!entity.exists || !entity.canView) return null;
+  const version =
+    ref.type === "feature" ? (ref.version ?? null) : (entity.version ?? null);
+  return {
+    name: entity.name,
+    title: entity.title ?? null,
+    version: version === null ? null : `v${version}`,
+  };
+}
+
 export type RenderedRow = {
   rendered: Rendered;
   path: string | null;
   entity: Hydrated;
+  context: RowContext | null;
   // As a client shows it: a name, never more than the factory exposed.
   actor: (NotificationActor & { name: string }) | null;
 };
@@ -159,6 +176,7 @@ export function renderRow(
     rendered,
     path,
     entity,
+    context: rowContext(row.entity, entity),
     actor: actorId ? { ...actorId, name: actor?.name ?? "" } : null,
   };
 }
