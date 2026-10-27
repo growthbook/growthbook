@@ -1,5 +1,5 @@
 import type { ReviewViewReviewer } from "@/components/Notifications/types";
-import { reRequestRef } from "@/components/ReviewRequests/utils";
+import { compactAge, reRequestRef } from "@/components/ReviewRequests/utils";
 
 const reviewer = (
   over: Partial<
@@ -54,5 +54,32 @@ describe("reRequestRef", () => {
         requiredByPolicy: false,
       }),
     ).toBeNull();
+  });
+});
+
+describe("compactAge", () => {
+  const now = Date.parse("2026-10-27T12:00:00Z");
+  const ago = (ms: number) => new Date(now - ms);
+  const MIN = 60_000;
+  const HOUR = 60 * MIN;
+  const DAY = 24 * HOUR;
+
+  it("says now for under a minute, and for a clock that runs ahead", () => {
+    expect(compactAge(ago(0), now)).toBe("now");
+    expect(compactAge(ago(59_000), now)).toBe("now");
+    expect(compactAge(ago(-5 * MIN), now)).toBe("now");
+  });
+
+  it("uses one unit with no suffix", () => {
+    expect(compactAge(ago(5 * MIN), now)).toBe("5m");
+    expect(compactAge(ago(2 * HOUR + 59 * MIN), now)).toBe("2h");
+    expect(compactAge(ago(4 * DAY), now)).toBe("4d");
+    expect(compactAge(ago(6 * DAY + 23 * HOUR), now)).toBe("6d");
+    expect(compactAge(ago(7 * DAY), now)).toBe("1w");
+    expect(compactAge(ago(400 * DAY), now)).toBe("1y");
+  });
+
+  it("takes an ISO string", () => {
+    expect(compactAge("2026-10-27T07:00:00Z", now)).toBe("5h");
   });
 });

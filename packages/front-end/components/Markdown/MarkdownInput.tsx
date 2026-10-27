@@ -75,6 +75,8 @@ const MarkdownInput: FC<{
   trackingSource?: string;
   // "@" picks an org member or team and writes a mention token.
   mentions?: boolean;
+  // For narrow panels: small Write/Preview tabs and a one-line upload hint.
+  compact?: boolean;
 }> = ({
   value,
   setValue,
@@ -97,6 +99,7 @@ const MarkdownInput: FC<{
   onAISuggestionReceived,
   trackingSource,
   mentions = false,
+  compact = false,
 }) => {
   const { aiEnabled, aiAgreedTo } = useAISettings();
   const [activeControlledTab, setActiveControlledTab] = useState<
@@ -260,7 +263,7 @@ const MarkdownInput: FC<{
       >
         {!hidePreview && (
           <Flex align="center" justify="between">
-            <TabsList>
+            <TabsList size={compact ? "sm" : "md"}>
               <TabsTrigger value="write">Write</TabsTrigger>
               <TabsTrigger value="preview" disabled={!value}>
                 Preview
@@ -335,6 +338,7 @@ const MarkdownInput: FC<{
                   <Flex
                     align="center"
                     justify="between"
+                    gap={compact ? "2" : undefined}
                     px="2"
                     py="1"
                     mb="2"
@@ -353,6 +357,14 @@ const MarkdownInput: FC<{
                       style={{
                         fontSize: "var(--font-size-1)",
                         color: "var(--gray-11)",
+                        ...(compact
+                          ? {
+                              minWidth: 0,
+                              whiteSpace: "nowrap",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                            }
+                          : {}),
                       }}
                     >
                       Upload images by dragging &amp; dropping or clicking here

@@ -1,8 +1,7 @@
 import { useState } from "react";
 import router from "next/router";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { PiCaretLeft, PiCaretRight } from "react-icons/pi";
-import { formatShortAgo } from "shared/dates";
+import { PiCaretLeft, PiCaretRight, PiChatCircleDots } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useUser } from "@/services/UserContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -14,14 +13,17 @@ import type {
   InboxResponse,
 } from "@/components/Notifications/types";
 import {
+  compactAge,
   entityNoun,
   firstName,
   reviewPath,
 } from "@/components/ReviewRequests/utils";
+import styles from "@/components/ReviewRequests/ReviewsList.module.scss";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
+import Frame from "@/ui/Frame";
 import { TextField } from "@/ui/TextField";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import Table, {
@@ -46,6 +48,14 @@ const SECTIONS: Record<Top, { lane: InboxLane; label: string }[]> = {
   ],
 };
 
+function HeaderLabel({ children }: { children: string }) {
+  return (
+    <Text size="sm" weight="medium" color="text-mid">
+      {children}
+    </Text>
+  );
+}
+
 function CountBadge({ n }: { n: number }) {
   return <Badge label={String(n)} color="gray" size="xs" ml="1" />;
 }
@@ -58,10 +68,10 @@ function Environments({ ids }: { ids: string[] }) {
   return (
     <Flex gap="1" wrap="wrap" title={ids.join(", ")}>
       {shown.map((id) => (
-        <Badge key={id} label={id} color="gray" size="xs" />
+        <Badge key={id} label={id} color="gray" />
       ))}
       {ids.length > shown.length && (
-        <Badge label={`+${ids.length - shown.length}`} color="gray" size="xs" />
+        <Badge label={`+${ids.length - shown.length}`} color="gray" />
       )}
     </Flex>
   );
@@ -171,7 +181,7 @@ export default function ReviewsPage() {
           value={lane}
           onValueChange={(v) => changeLane({ [top]: v as InboxLane })}
         >
-          <TabsList size="sm">
+          <TabsList>
             {SECTIONS[top].map((s) => (
               <TabsTrigger key={s.lane} value={s.lane}>
                 {s.label}
@@ -182,132 +192,163 @@ export default function ReviewsPage() {
         </Tabs>
       </Box>
 
-      <Flex align="center" gap="3" mb="3">
-        <Box style={{ width: 300 }}>
-          <TextField
-            type="search"
-            placeholder="Search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-        </Box>
-      </Flex>
+      <Frame px="0" py="0" mb="0" className={styles.card}>
+        <Flex align="center" gap="3" px="3" py="3" className={styles.toolbar}>
+          <Box style={{ width: 300 }}>
+            <TextField
+              type="search"
+              placeholder="Search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </Box>
+        </Flex>
 
-      {error ? (
-        <Callout status="error">{error.message}</Callout>
-      ) : !data ? (
-        <LoadingSpinner />
-      ) : (
-        <>
-          <Table variant="list" stickyHeader roundedCorners>
-            <TableHeader>
-              <TableRow>
-                <TableColumnHeader style={{ width: "34%" }}>
-                  Request
-                </TableColumnHeader>
-                <TableColumnHeader>Requested by</TableColumnHeader>
-                <TableColumnHeader>Environments</TableColumnHeader>
-                <TableColumnHeader style={{ width: 90, textAlign: "right" }}>
-                  Comments
-                </TableColumnHeader>
-                <TableColumnHeader style={{ width: 70, textAlign: "right" }}>
-                  Age
-                </TableColumnHeader>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item) => (
-                <TableRow
-                  key={`${item.engine}:${item.ref}`}
-                  style={{ height: 52, cursor: "pointer" }}
-                  onClick={() => router.push(reviewPath(item.engine, item.ref))}
-                >
-                  <TableCell style={{ verticalAlign: "middle" }}>
-                    <Text as="div" weight="medium" truncate>
-                      {item.title || item.name}
-                    </Text>
-                    {item.title && (
-                      <Text as="div" size="sm" color="text-mid" truncate>
-                        {item.engine === "generic"
-                          ? `${entityNoun(item.parent?.type)} · `
-                          : ""}
-                        {item.name}
-                      </Text>
-                    )}
-                  </TableCell>
-                  <TableCell style={{ verticalAlign: "middle" }}>
-                    <Flex align="center" gap="2">
-                      <UserAvatar
-                        name={item.author?.name}
-                        size="sm"
-                        variant="soft"
-                      />
-                      <Text truncate>{requestedBy(item, myTeamIds)}</Text>
-                    </Flex>
-                  </TableCell>
-                  <TableCell style={{ verticalAlign: "middle" }}>
-                    <Environments ids={item.environments} />
-                  </TableCell>
-                  <TableCell
-                    style={{ verticalAlign: "middle", textAlign: "right" }}
-                  >
-                    {item.commentCount > 0 ? (
-                      item.commentCount
-                    ) : (
-                      <Text color="text-low">—</Text>
-                    )}
-                  </TableCell>
-                  <TableCell
-                    style={{ verticalAlign: "middle", textAlign: "right" }}
-                    title={new Date(
-                      item.reviewRequestedAt ?? item.lastActivityAt,
-                    ).toLocaleString()}
-                  >
-                    {formatShortAgo(
-                      new Date(item.reviewRequestedAt ?? item.lastActivityAt),
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-              {items.length === 0 && (
+        {error ? (
+          <Box p="3">
+            <Callout status="error">{error.message}</Callout>
+          </Box>
+        ) : !data ? (
+          <Box p="3">
+            <LoadingSpinner />
+          </Box>
+        ) : (
+          <>
+            <Table className={styles.table}>
+              <TableHeader>
                 <TableRow>
-                  <TableCell colSpan={5} style={{ textAlign: "center" }}>
-                    <Text color="text-mid">Nothing here right now.</Text>
-                  </TableCell>
+                  <TableColumnHeader style={{ width: "34%" }}>
+                    <HeaderLabel>Request</HeaderLabel>
+                  </TableColumnHeader>
+                  <TableColumnHeader>
+                    <HeaderLabel>Requested by</HeaderLabel>
+                  </TableColumnHeader>
+                  <TableColumnHeader>
+                    <HeaderLabel>Environments</HeaderLabel>
+                  </TableColumnHeader>
+                  <TableColumnHeader style={{ width: 90, textAlign: "right" }}>
+                    <HeaderLabel>Comments</HeaderLabel>
+                  </TableColumnHeader>
+                  <TableColumnHeader style={{ width: 70, textAlign: "right" }}>
+                    <HeaderLabel>Age</HeaderLabel>
+                  </TableColumnHeader>
                 </TableRow>
-              )}
-            </TableBody>
-          </Table>
-          {(cursors.length > 0 || data.nextCursor) && (
-            <Flex align="center" justify="end" gap="2" py="3">
-              <IconButton
-                variant="ghost"
-                color="gray"
-                aria-label="Previous page"
-                disabled={cursors.length === 0}
-                onClick={() => setCursors((c) => c.slice(0, -1))}
+              </TableHeader>
+              <TableBody>
+                {items.map((item) => (
+                  <TableRow
+                    key={`${item.engine}:${item.ref}`}
+                    style={{ height: 52, cursor: "pointer" }}
+                    onClick={() =>
+                      router.push(reviewPath(item.engine, item.ref))
+                    }
+                  >
+                    <TableCell py="2" style={{ verticalAlign: "middle" }}>
+                      <Text as="div" weight="medium" truncate>
+                        {item.title || item.name}
+                      </Text>
+                      {item.title && (
+                        <Text as="div" size="sm" color="text-mid" truncate>
+                          {item.engine === "generic"
+                            ? `${entityNoun(item.parent?.type)} · `
+                            : ""}
+                          {item.name}
+                        </Text>
+                      )}
+                    </TableCell>
+                    <TableCell py="2" style={{ verticalAlign: "middle" }}>
+                      <Flex align="center" gap="2">
+                        <UserAvatar
+                          name={item.author?.name}
+                          size="sm"
+                          variant="soft"
+                        />
+                        <Text truncate>{requestedBy(item, myTeamIds)}</Text>
+                      </Flex>
+                    </TableCell>
+                    <TableCell py="2" style={{ verticalAlign: "middle" }}>
+                      <Environments ids={item.environments} />
+                    </TableCell>
+                    <TableCell
+                      py="2"
+                      style={{ verticalAlign: "middle", textAlign: "right" }}
+                    >
+                      {item.commentCount > 0 && (
+                        <Flex align="center" justify="end" gap="1">
+                          <PiChatCircleDots
+                            size={16}
+                            color="var(--gray-11)"
+                            aria-hidden
+                          />
+                          <Text>{item.commentCount}</Text>
+                        </Flex>
+                      )}
+                    </TableCell>
+                    <TableCell
+                      py="2"
+                      style={{
+                        verticalAlign: "middle",
+                        textAlign: "right",
+                        whiteSpace: "nowrap",
+                        fontVariantNumeric: "tabular-nums",
+                      }}
+                      title={new Date(
+                        item.reviewRequestedAt ?? item.lastActivityAt,
+                      ).toLocaleString()}
+                    >
+                      {compactAge(
+                        item.reviewRequestedAt ?? item.lastActivityAt,
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {items.length === 0 && (
+                  <TableRow>
+                    <TableCell colSpan={5} style={{ textAlign: "center" }}>
+                      <Text color="text-mid">Nothing here right now.</Text>
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+            {(cursors.length > 0 || data.nextCursor) && (
+              <Flex
+                align="center"
+                justify="end"
+                gap="2"
+                px="3"
+                py="3"
+                className={styles.pager}
               >
-                <PiCaretLeft />
-              </IconButton>
-              <Text size="sm" color="text-mid">
-                Page {cursors.length + 1}
-              </Text>
-              <IconButton
-                variant="ghost"
-                color="gray"
-                aria-label="Next page"
-                disabled={!data.nextCursor}
-                onClick={() => {
-                  const next = data.nextCursor;
-                  if (next) setCursors((c) => [...c, next]);
-                }}
-              >
-                <PiCaretRight />
-              </IconButton>
-            </Flex>
-          )}
-        </>
-      )}
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  aria-label="Previous page"
+                  disabled={cursors.length === 0}
+                  onClick={() => setCursors((c) => c.slice(0, -1))}
+                >
+                  <PiCaretLeft />
+                </IconButton>
+                <Text size="sm" color="text-mid">
+                  Page {cursors.length + 1}
+                </Text>
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  aria-label="Next page"
+                  disabled={!data.nextCursor}
+                  onClick={() => {
+                    const next = data.nextCursor;
+                    if (next) setCursors((c) => [...c, next]);
+                  }}
+                >
+                  <PiCaretRight />
+                </IconButton>
+              </Flex>
+            )}
+          </>
+        )}
+      </Frame>
     </Box>
   );
 }

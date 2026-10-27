@@ -103,3 +103,21 @@ export function reRequestRef(r: ReviewViewReviewer): ReviewerRef | null {
   }
   return r.viaTeamId ? { type: "team", teamId: r.viaTeamId } : reviewerRef(r);
 }
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const DAY = 24 * HOUR;
+
+// "now", "5m", "2h", "4d", "3w", "1y": fits a narrow column without wrapping.
+export function compactAge(
+  date: string | Date,
+  now: number = Date.now(),
+): string {
+  const ms = Math.max(0, now - new Date(date).getTime());
+  if (ms < MINUTE) return "now";
+  if (ms < HOUR) return `${Math.floor(ms / MINUTE)}m`;
+  if (ms < DAY) return `${Math.floor(ms / HOUR)}h`;
+  if (ms < 7 * DAY) return `${Math.floor(ms / DAY)}d`;
+  if (ms < 365 * DAY) return `${Math.floor(ms / (7 * DAY))}w`;
+  return `${Math.floor(ms / (365 * DAY))}y`;
+}

@@ -2486,6 +2486,9 @@ export default function ReviewAndPublish({
   // step block or the publish section. When neither shows, the read-only card
   // falls back to the summary block above.
   const armingRendersBelow = isStepAction || showPublishSection;
+  // In actionsOnly the host draws the section heading and divider, so the
+  // publish section only needs its own divider below the approval band.
+  const publishDivider = !actionsOnly || showApprovalBand;
 
   // Hard merge conflicts no longer short-circuit the page: keep the
   // two-column layout so reviewers can still see draft-vs-live changes
@@ -2797,7 +2800,7 @@ export default function ReviewAndPublish({
           showPublishSection ||
           !!submitError ||
           !!secondaryError) && (
-          <Box mt={showApprovalBand ? "0" : "6"}>
+          <Box mt={showApprovalBand || actionsOnly ? "0" : "6"}>
             {/* The poller gave up on this draft's scheduled publish (cleared on
               cancel/re-arm). Shown to every viewer — matches the generic
               ScheduledPublishControl notice. */}
@@ -3140,9 +3143,13 @@ export default function ReviewAndPublish({
                   unless an admin can bypass — then Request Review stands alone. */}
                   {showPublishSection && (
                     <Box
-                      mt="4"
-                      pt="4"
-                      style={{ borderTop: "1px solid var(--gray-a5)" }}
+                      mt={publishDivider ? "4" : undefined}
+                      pt={publishDivider ? "4" : undefined}
+                      style={
+                        publishDivider
+                          ? { borderTop: "1px solid var(--gray-a5)" }
+                          : undefined
+                      }
                     >
                       {/* Post-approval gates — the band above covers
                         pre-approval. Shown regardless of publish authority:

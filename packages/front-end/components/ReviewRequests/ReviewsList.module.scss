@@ -1,0 +1,21 @@
+.card {
+  overflow: hidden;
+}
+
+.toolbar {
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+.table {
+  :global(.rt-TableBody .rt-TableRow:hover .rt-TableCell) {
+    background-color: var(--accent-a2);
+  }
+
+  :global(.rt-TableBody .rt-TableRow:last-child) {
+    --table-row-box-shadow: none;
+  }
+}
+
+.pager {
+  border-top: 1px solid var(--gray-a4);
+}

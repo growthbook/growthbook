@@ -190,6 +190,14 @@ function ChannelRow({
 
 const CHANNEL_COL = { width: 96, textAlign: "center" as const };
 
+function HeaderLabel({ children }: { children: string }) {
+  return (
+    <Text size="sm" weight="medium" color="text-mid">
+      {children}
+    </Text>
+  );
+}
+
 function Cell({
   value,
   disabled,
@@ -202,7 +210,7 @@ function Cell({
   label: string;
 }) {
   return (
-    <TableCell style={{ ...CHANNEL_COL, verticalAlign: "middle" }}>
+    <TableCell py="2" style={{ ...CHANNEL_COL, verticalAlign: "middle" }}>
       <Flex justify="center" aria-label={label}>
         <Checkbox
           value={value}
@@ -437,21 +445,23 @@ export default function NotificationSettingsPage() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableColumnHeader>Notify me about</TableColumnHeader>
-                        <TableColumnHeader style={CHANNEL_COL}>
-                          In app
+                        <TableColumnHeader>
+                          <HeaderLabel>Notify me about</HeaderLabel>
                         </TableColumnHeader>
                         <TableColumnHeader style={CHANNEL_COL}>
-                          Email
+                          <HeaderLabel>In app</HeaderLabel>
                         </TableColumnHeader>
                         <TableColumnHeader style={CHANNEL_COL}>
-                          Slack
+                          <HeaderLabel>Email</HeaderLabel>
+                        </TableColumnHeader>
+                        <TableColumnHeader style={CHANNEL_COL}>
+                          <HeaderLabel>Slack</HeaderLabel>
                         </TableColumnHeader>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       <TableRow style={{ background: "var(--gray-2)" }}>
-                        <TableCell>
+                        <TableCell py="2">
                           <Text weight="semibold">
                             All review notifications
                           </Text>
@@ -482,7 +492,7 @@ export default function NotificationSettingsPage() {
                           }));
                         return (
                           <TableRow key={row.id}>
-                            <TableCell>
+                            <TableCell py="2">
                               <Text as="div">{row.name}</Text>
                               {row.when && (
                                 <Text as="div" size="sm" color="text-mid">
@@ -528,16 +538,18 @@ export default function NotificationSettingsPage() {
                       <TableHeader>
                         <TableRow>
                           <TableColumnHeader>
-                            Requests sent to a team you are on
+                            <HeaderLabel>
+                              Requests sent to a team you are on
+                            </HeaderLabel>
                           </TableColumnHeader>
                           <TableColumnHeader style={CHANNEL_COL}>
-                            In app
+                            <HeaderLabel>In app</HeaderLabel>
                           </TableColumnHeader>
                           <TableColumnHeader style={CHANNEL_COL}>
-                            Email
+                            <HeaderLabel>Email</HeaderLabel>
                           </TableColumnHeader>
                           <TableColumnHeader style={CHANNEL_COL}>
-                            Slack
+                            <HeaderLabel>Slack</HeaderLabel>
                           </TableColumnHeader>
                         </TableRow>
                       </TableHeader>
@@ -557,7 +569,7 @@ export default function NotificationSettingsPage() {
                             }));
                           return (
                             <TableRow key={team.id}>
-                              <TableCell>
+                              <TableCell py="2">
                                 <Flex align="center" gap="2">
                                   <Flex
                                     align="center"
@@ -574,9 +586,11 @@ export default function NotificationSettingsPage() {
                                   >
                                     {team.name.charAt(0)}
                                   </Flex>
-                                  <Text>{team.name}</Text>
-                                  <Text size="sm" color="text-mid">
-                                    · {team.members?.length ?? 0} members
+                                  <Text>
+                                    {team.name}{" "}
+                                    <Text size="sm" color="text-mid">
+                                      · {team.members?.length ?? 0} members
+                                    </Text>
                                   </Text>
                                 </Flex>
                               </TableCell>

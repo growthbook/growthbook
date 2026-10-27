@@ -214,6 +214,7 @@ function CommentsTab({
             placeholder="Leave a comment…"
             showButtons={false}
             mentions
+            compact
           />
           <Flex justify="end" gap="2" mt="2">
             <Button variant="ghost" onClick={() => setText("")}>

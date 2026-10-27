@@ -3,7 +3,6 @@ import clsx from "clsx";
 import router from "next/router";
 import { Box } from "@radix-ui/themes";
 import { PiBell } from "react-icons/pi";
-import { formatShortAgo } from "shared/dates";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { Popover } from "@/ui/Popover";
@@ -11,6 +10,7 @@ import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { mentionsToPlainText } from "@/components/Markdown/mentions";
+import { compactAge } from "@/components/ReviewRequests/utils";
 import type {
   BadgeResponse,
   NotificationRow,
@@ -25,8 +25,9 @@ function isOpenAsk(n: NotificationRow) {
   return n.kind === "action" && n.open;
 }
 
+// The draft is closed, or the ask was resolved.
 function isSettled(n: NotificationRow) {
-  return !n.open && (!!n.resolvedAt || TERMINAL.has(n.state ?? ""));
+  return TERMINAL.has(n.state ?? "") || (!n.open && !!n.resolvedAt);
 }
 
 function pathOf(url: string | null): string | null {
@@ -92,9 +93,7 @@ function Row({
           </Text>
         )}
       </span>
-      <span className={styles.when}>
-        {formatShortAgo(new Date(n.dateCreated))}
-      </span>
+      <span className={styles.when}>{compactAge(n.dateCreated)}</span>
       <span
         className={styles.unread}
         style={{ visibility: n.unread ? "visible" : "hidden" }}
