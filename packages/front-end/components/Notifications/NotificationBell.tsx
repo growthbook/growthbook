@@ -10,6 +10,7 @@ import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import { mentionsToPlainText } from "@/components/Markdown/mentions";
 import type {
   BadgeResponse,
   NotificationRow,
@@ -61,6 +62,9 @@ function Row({
   onOpen: (n: NotificationRow) => void;
 }) {
   const initial = (n.actor?.name || n.title || "?").charAt(0).toUpperCase();
+  const context = [n.context?.title, n.context?.version]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <button
       type="button"
@@ -77,9 +81,14 @@ function Row({
       </span>
       <span className={styles.title}>
         <Sentence n={n} />
+        {context && (
+          <Text as="div" size="sm" color="text-disabled" truncate>
+            {context}
+          </Text>
+        )}
         {n.detail && (
           <Text as="div" size="sm" color="text-low" truncate>
-            {n.detail}
+            {mentionsToPlainText(n.detail)}
           </Text>
         )}
       </span>

@@ -1,0 +1,51 @@
+.dropdown:global(.rta__autocomplete) {
+  margin-top: 22px;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 4px;
+  border-radius: var(--radius-3);
+  background: var(--color-panel-solid);
+  box-shadow: var(--shadow-5);
+}
+
+.list:global(.rta__list) {
+  border: none;
+}
+
+.list :global(.rta__item) {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+}
+
+.list :global(.rta__entity) {
+  display: block;
+  padding: 0 8px;
+  line-height: 32px;
+  background: transparent;
+}
+
+.list :global(.rta__item--selected) {
+  background: var(--accent-9);
+  color: var(--accent-contrast);
+
+  .row,
+  .row :global(.rt-Text) {
+    color: var(--accent-contrast);
+  }
+}
+
+.row {
+  height: 32px;
+  min-width: 0;
+}
+
+.team {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+  color: var(--gray-11);
+}

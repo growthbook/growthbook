@@ -213,6 +213,7 @@ function CommentsTab({
             setValue={setText}
             placeholder="Leave a comment…"
             showButtons={false}
+            mentions
           />
           <Flex justify="end" gap="2" mt="2">
             <Button variant="ghost" onClick={() => setText("")}>

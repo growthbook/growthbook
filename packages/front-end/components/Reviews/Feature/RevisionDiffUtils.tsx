@@ -598,6 +598,7 @@ function DiffCommentCell({
           <Box style={{ width: 560 }}>
             <CommentComposer
               placeholder="Comment on this line…"
+              mentions
               initialValue={`${formatDiffRef(refObj, getSnapshot())}\n\n`}
               autofocus
               autofocusAtEnd

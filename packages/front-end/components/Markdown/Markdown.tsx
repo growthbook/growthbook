@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import AuthorizedImage from "@/components/AuthorizedImage";
 import MarkdownCodeBlock from "@/components/SyntaxHighlighting/MarkdownCodeBlock";
 import styles from "./Markdown.module.scss";
+import { isMentionHref } from "./mentions";
 
 const imageCache = {};
 
@@ -49,6 +50,9 @@ const Markdown: FC<MarkdownProps> = ({
     () => ({
       a: ({ ...props }) => {
         const href = props.href ?? "";
+        if (isMentionHref(href)) {
+          return <span className={styles.mention}>{props.children}</span>;
+        }
         const internalHref = resolveInternalHref?.(href) ?? null;
         if (internalHref !== null) {
           return <Link href={internalHref}>{props.children}</Link>;
@@ -84,6 +88,7 @@ const Markdown: FC<MarkdownProps> = ({
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         urlTransform={(url) => {
+          if (isMentionHref(url)) return url;
           // even though we're on 9.0.0, the URL sanitization in our version is
           // messing up & in urls. This code come from the latest version of react-markdown
           const safeProtocol = /^(https?|ircs?|mailto|xmpp)$/i;

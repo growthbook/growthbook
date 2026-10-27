@@ -27,6 +27,8 @@ export type NotificationRow = {
   target: NotificationEntity;
   anchor: ReviewAnchor | null;
   detail: string | null;
+  // The draft's title and version, e.g. "Raise rollout to 50%" and "v4".
+  context?: { title: string | null; version: string | null } | null;
   open: boolean;
   resolvedAt: string | null;
   unread: boolean;

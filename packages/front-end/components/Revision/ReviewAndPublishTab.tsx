@@ -61,6 +61,7 @@ import EventUser from "@/components/Avatar/EventUser";
 import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import ApprovalStatusBand from "@/components/Reviews/ApprovalStatusBand";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
@@ -282,10 +283,14 @@ function ReviewAndPublishRevision<T>({
   onReopen,
   onRevert,
   onCompareRevisions,
-  mutate,
+  mutate: mutateRevision,
   actionsOnly = false,
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
   const { apiCall } = useAuth();
+  const refreshNotifications = useRefreshNotifications();
+  const mutate = useCallback(async () => {
+    await Promise.all([mutateRevision(), refreshNotifications()]);
+  }, [mutateRevision, refreshNotifications]);
   const { users, userId, getUserDisplay, organization, hasCommercialFeature } =
     useUser();
   const nameFor = (id: string) => users.get(id)?.name;
@@ -760,6 +765,7 @@ function ReviewAndPublishRevision<T>({
     setSubmitting(true);
     try {
       await onPublish(revision.id);
+      void refreshNotifications();
     } catch (e) {
       failSubmit(e, "Failed to publish");
     } finally {
@@ -1140,6 +1146,7 @@ function ReviewAndPublishRevision<T>({
               <CommentComposer
                 placeholder="Leave a comment…"
                 onSubmit={submitComment}
+                mentions
               />
             </Box>
           </Flex>
@@ -1711,6 +1718,7 @@ function ReviewAndPublishRevision<T>({
           close={() => setConfirmDiscard(false)}
           submit={async () => {
             await onDiscard(revision.id);
+            void refreshNotifications();
           }}
         >
           Are you sure you want to discard this draft? This action cannot be

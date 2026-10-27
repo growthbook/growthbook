@@ -1,4 +1,3 @@
-import { useSWRConfig } from "swr";
 import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
 import type { FeatureInterface } from "shared/types/feature";
@@ -34,19 +33,6 @@ type FeaturePageResponse = {
   rampSchedules: RampScheduleInterface[];
 };
 
-// Published views refresh the bell too: the asks it counts settle on publish.
-function useRefreshAll(refreshView: () => Promise<void>) {
-  const { mutate } = useSWRConfig();
-  const { orgId } = useAuth();
-  return async () => {
-    await Promise.all([
-      refreshView(),
-      mutate(`${orgId}::/notifications/badge`),
-      mutate(`${orgId}::/notifications`),
-    ]);
-  };
-}
-
 function FeaturePublish({
   view,
   refreshView,
@@ -59,12 +45,11 @@ function FeaturePublish({
   const { data, error, mutate } = useApi<FeaturePageResponse>(
     `/feature/${encodeURIComponent(featureId)}?v=${version}`,
   );
-  const refreshAll = useRefreshAll(refreshView);
   if (error) return <Callout status="error">{error.message}</Callout>;
   if (!data) return <LoadingSpinner />;
   if (!data.feature) return null;
   const refresh = async () => {
-    await Promise.all([mutate(), refreshAll()]);
+    await Promise.all([mutate(), refreshView()]);
   };
   return (
     <ReviewAndPublish
@@ -121,7 +106,6 @@ function GenericPublish<T>({
   >(entity.path, {
     shouldRun: () => !!view.parent?.key,
   });
-  const refreshAll = useRefreshAll(refreshView);
   const currentState = current ? entity.pick(current) : undefined;
   if (!revision || !list || !currentState) return <LoadingSpinner />;
 
@@ -130,7 +114,7 @@ function GenericPublish<T>({
       mutateRevision(),
       mutateList(),
       mutateEntity(),
-      refreshAll(),
+      refreshView(),
     ]);
   };
   const p = view.permissions;

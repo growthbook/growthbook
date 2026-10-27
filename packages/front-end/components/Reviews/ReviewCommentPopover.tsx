@@ -8,6 +8,7 @@ import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
 import MarkdownInput from "@/components/Markdown/MarkdownInput";
 import { useAuth } from "@/services/auth";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 
 type ReviewDecision = "Comment" | "Requested Changes" | "Approved";
 
@@ -118,6 +119,7 @@ export default function ReviewCommentPopover({
   storageKey,
 }: Props) {
   const { apiCall } = useAuth();
+  const refreshNotifications = useRefreshNotifications();
   const [open, setOpen] = useState(false);
   const [comment, setComment] = useState<string>(
     () => (storageKey ? readReviewDraft(storageKey)?.comment : "") ?? "",
@@ -197,6 +199,7 @@ export default function ReviewCommentPopover({
       }
       clearDraft();
       setOpen(false);
+      void refreshNotifications();
       onSuccess({ publish });
     } catch (e) {
       setError((e as Error).message || "Something went wrong");
@@ -216,6 +219,7 @@ export default function ReviewCommentPopover({
         setValue={setComment}
         placeholder="Leave a comment…"
         showButtons={false}
+        mentions
       />
 
       <Box mt="5">

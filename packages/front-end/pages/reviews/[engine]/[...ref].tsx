@@ -21,6 +21,7 @@ import Markdown from "@/components/Markdown/Markdown";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import EditRevisionDescriptionModal from "@/components/Reviews/EditRevisionDescriptionModal";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import type {
   InboxResponse,
   ReviewEngine,
@@ -176,6 +177,7 @@ function ReviewPage({
   );
   const { data: inbox } = useApi<InboxResponse>("/reviews/inbox");
   const endpoints = reviewEndpoints(engine, refKey);
+  const refreshNotifications = useRefreshNotifications();
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [editDescription, setEditDescription] = useState(false);
@@ -199,7 +201,7 @@ function ReviewPage({
   };
 
   const refresh = async () => {
-    await mutate();
+    await Promise.all([mutate(), refreshNotifications()]);
   };
 
   if (error) {

@@ -18,6 +18,7 @@ export interface CommentComposerProps {
   // should type after.
   autofocusAtEnd?: boolean;
   onCancel?: () => void;
+  mentions?: boolean;
 }
 
 /**
@@ -34,6 +35,7 @@ export default function CommentComposer({
   autofocus,
   autofocusAtEnd,
   onCancel,
+  mentions,
 }: CommentComposerProps) {
   const [value, setValue] = useState(initialValue);
   const [loading, setLoading] = useState(false);
@@ -67,6 +69,7 @@ export default function CommentComposer({
         onCancel={onCancel}
         error={error || ""}
         placeholder={placeholder}
+        mentions={mentions}
       />
     </form>
   );

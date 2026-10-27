@@ -3,6 +3,7 @@ import {
   FC,
   HTMLAttributes,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -27,6 +28,13 @@ import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import track from "@/services/track";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import Markdown from "./Markdown";
+import MentionItem from "./MentionItem";
+import {
+  filterMentionCandidates,
+  mentionToken,
+  type MentionCandidate,
+} from "./mentions";
+import mentionStyles from "./MentionItem.module.scss";
 
 const Item = ({ entity: { name, char } }) => <div>{`${name}: ${char}`}</div>;
 const Loading = () => <div>Loading</div>;
@@ -65,6 +73,8 @@ const MarkdownInput: FC<{
   maxRows?: number;
   onAISuggestionReceived?: (result: string) => void;
   trackingSource?: string;
+  // "@" picks an org member or team and writes a mention token.
+  mentions?: boolean;
 }> = ({
   value,
   setValue,
@@ -86,6 +96,7 @@ const MarkdownInput: FC<{
   maxRows = 6,
   onAISuggestionReceived,
   trackingSource,
+  mentions = false,
 }) => {
   const { aiEnabled, aiAgreedTo } = useAISettings();
   const [activeControlledTab, setActiveControlledTab] = useState<
@@ -98,7 +109,25 @@ const MarkdownInput: FC<{
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(externalError || "");
   const [revertValue, setRevertValue] = useState<string | null>(null);
-  const { hasCommercialFeature } = useUser();
+  const { hasCommercialFeature, users, teams } = useUser();
+  const mentionCandidates = useMemo<MentionCandidate[]>(
+    () =>
+      mentions
+        ? [
+            ...[...users.values()].map((u) => ({
+              type: "user" as const,
+              id: u.id,
+              name: u.name || u.email,
+            })),
+            ...(teams ?? []).map((t) => ({
+              type: "team" as const,
+              id: t.id,
+              name: t.name,
+            })),
+          ]
+        : [],
+    [mentions, users, teams],
+  );
   const hasAISuggestions = hasCommercialFeature("ai-suggestions");
   const { blockFileUploads } = useOrgSettings();
 
@@ -276,7 +305,27 @@ const MarkdownInput: FC<{
                     component: Item,
                     output: (item) => item.char,
                   },
+                  ...(mentions
+                    ? {
+                        "@": {
+                          allowWhitespace: true,
+                          dataProvider: (token: string) =>
+                            filterMentionCandidates(mentionCandidates, token),
+                          component: MentionItem,
+                          output: (item: MentionCandidate) => ({
+                            text: mentionToken(item),
+                            caretPosition: "next",
+                          }),
+                        },
+                      }
+                    : {}),
                 }}
+                {...(mentions
+                  ? {
+                      dropdownClassName: mentionStyles.dropdown,
+                      listClassName: mentionStyles.list,
+                    }
+                  : {})}
               />
 
               {uploading && <LoadingOverlay />}

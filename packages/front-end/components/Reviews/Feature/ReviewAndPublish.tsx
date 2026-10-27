@@ -142,6 +142,7 @@ import HelperText from "@/ui/HelperText";
 import PermissionBlocker from "@/ui/PermissionBlocker";
 import Metadata from "@/ui/Metadata";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
+import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import ApprovalStatusBand from "@/components/Reviews/ApprovalStatusBand";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import {
@@ -198,7 +199,7 @@ export default function ReviewAndPublish({
   setVersion,
   revisions,
   revisionList,
-  mutate,
+  mutate: mutateFeature,
   onClose,
   onPublish,
   onCompareRevisions,
@@ -220,6 +221,10 @@ export default function ReviewAndPublish({
     { project: feature.project },
   );
   const { apiCall } = useAuth();
+  const refreshNotifications = useRefreshNotifications();
+  const mutate = useCallback(async () => {
+    await Promise.all([mutateFeature(), refreshNotifications()]);
+  }, [mutateFeature, refreshNotifications]);
   const user = getCurrentUser();
   const {
     users,
@@ -1442,6 +1447,7 @@ export default function ReviewAndPublish({
               </Flex>
               <CommentComposer
                 placeholder="Leave a comment…"
+                mentions
                 onSubmit={async (comment) => {
                   await apiCall(
                     `/feature/${feature.id}/${revision.version}/comment`,
