@@ -171,7 +171,10 @@ import {
   queueSDKPayloadRefresh,
   refreshSDKPayloadCache,
 } from "back-end/src/services/features";
-import { findServingSDKConnections } from "back-end/src/models/SdkConnectionModel";
+import {
+  deleteLegacySDKConnectionByKey,
+  findServingSDKConnections,
+} from "back-end/src/models/SdkConnectionModel";
 import {
   getAutoExperimentAccess,
   getAutoExperimentSettingsUpdate,
@@ -2275,6 +2278,8 @@ export async function deleteApiKey(
     id || undefined,
     key || undefined,
   );
+  if (!deleted.secret)
+    await deleteLegacySDKConnectionByKey(context, deleted.key);
 
   await req.audit({
     event: "apiKey.delete",
