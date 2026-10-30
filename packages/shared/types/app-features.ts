@@ -15,7 +15,6 @@ export type AppFeatures = {
   "ai-suggestions-temperature": number;
   "ai-visual-editor-callout": boolean;
   "andy-test-saved-groups": boolean;
-  "api-key-hash-plaintext-secrets": boolean;
   "apply-saved-group-id-list-size-limit": boolean;
   bandits: boolean;
   banner1: boolean;
