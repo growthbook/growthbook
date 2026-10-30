@@ -53,6 +53,7 @@ import {
   getBackendFeatureValue,
   getTrustedOrgAttributes,
 } from "back-end/src/services/growthbook";
+import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import {
   generateEncryptionKey,
   generateSigningKey,
@@ -728,6 +729,10 @@ export async function deleteSDKConnectionModel(
     organization: context.org.id,
     id: sdkConnection.id,
   });
+  // A move that failed partway leaves the old key behind, still serving.
+  if (sdkConnection.languages.includes("legacy")) {
+    await ApiKeyModel.dangerousDeleteLegacySdkKey(sdkConnection.key);
+  }
 
   await audit.logDelete(context, sdkConnection);
 }
