@@ -8,6 +8,7 @@ import {
   useBasicTypeaheadTriggerMatch,
 } from "@lexical/react/LexicalTypeaheadMenuPlugin";
 import { $createTextNode, TextNode } from "lexical";
+import { Theme } from "@radix-ui/themes";
 import { useUser } from "@/services/UserContext";
 import MentionItem from "@/components/Markdown/MentionItem";
 import {
@@ -196,13 +197,16 @@ export default function RichTextEditorMentions() {
       ) =>
         anchorElementRef.current && options.length
           ? createPortal(
-              <MentionMenu
-                anchor={anchorElementRef.current}
-                options={options}
-                selectedIndex={selectedIndex}
-                onHighlight={setHighlightedIndex}
-                onPick={selectOptionAndCleanUp}
-              />,
+              // Lexical mounts the menu on document.body, outside the app's theme root.
+              <Theme hasBackground={false}>
+                <MentionMenu
+                  anchor={anchorElementRef.current}
+                  options={options}
+                  selectedIndex={selectedIndex}
+                  onHighlight={setHighlightedIndex}
+                  onPick={selectOptionAndCleanUp}
+                />
+              </Theme>,
               anchorElementRef.current,
             )
           : null
