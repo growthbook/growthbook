@@ -58,7 +58,7 @@ import {
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionSummaryCard from "@/components/Revision/RevisionSummaryCard";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { ReviewTabGate } from "@/components/ReviewRequests/ReviewHandoff";
+import { useReviewHandoff } from "@/components/ReviewRequests/useReviewHandoff";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
@@ -183,6 +183,14 @@ export default function ConstantDetailPage(): React.ReactElement {
     mutateRevisions,
   } = useConstantRevision(constant?.id, mutate, constant);
 
+  const reviewHandoff = useReviewHandoff({
+    engine: "generic",
+    refKey: selectedRevision?.id ?? null,
+    status: selectedRevision?.status ?? null,
+    onReviewTab: tab === "review",
+    leaveReviewTab: () => setTab("overview"),
+  });
+
   // ── Page-level tabs: Overview | Review & Publish, driven by the URL hash.
   // The hash may carry a sub-tab after a comma (`#review,changes`); only the
   // first segment selects the page tab — the review tab reads the rest.
@@ -195,6 +203,10 @@ export default function ConstantDetailPage(): React.ReactElement {
     }
   }, [router.asPath]);
   const setTabAndScroll = (newTab: ConstantTab) => {
+    if (newTab === "review" && reviewHandoff) {
+      void router.push(reviewHandoff);
+      return;
+    }
     setTab(newTab);
     router.replace(
       { pathname: router.pathname, query: router.query, hash: newTab },
@@ -652,106 +664,102 @@ export default function ConstantDetailPage(): React.ReactElement {
           </>
         )}
 
-        {tab === "review" && (
-          <ReviewTabGate revision={selectedRevision ?? null}>
-            <ReviewAndPublishTab<ConstantInterface>
-              revision={selectedRevision ?? displayRevision ?? null}
-              allRevisions={allRevisions}
-              currentState={constant}
-              diffConfig={REVISION_CONSTANT_DIFF_CONFIG}
-              entityName={constant.name}
-              entityNoun="Constant"
-              requiresApproval={selectedRevisionRequiresApproval}
-              reviewRules={reviewRule ? [reviewRule] : []}
-              canEditEntity={permissionsUtil.canRevisionAction(
-                "constant",
-                "draft",
-                constant,
-                NO_ENVIRONMENT_BINDING,
-              )}
-              canRevertEntity={canRevertEntity}
-              canLandRevertEntity={canRevertLandingEntity}
-              canDeleteEntity={permissionsUtil.canRevisionAction(
-                "constant",
-                "delete",
-                constant,
-                NO_ENVIRONMENT_BINDING,
-              )}
-              // Landing an archive takes the constant out of service in every
-              // environment, which is the footprint the publish endpoint demands.
-              canLandArchiveEntity={canLandArchiveToggle(
-                permissionsUtil,
-                "constant",
-                constant,
-                // Narrowed to the constant's projects, like the server's
-                // `archiveServeFootprint` — raw org envs over-demanded.
-                archiveFootprintForControl({ environments, entity: constant }),
-              )}
-              holdsLandingDestination={holdsRevisionDestination(
-                permissionsUtil,
-                "constant",
-                "publish",
-                selectedRevision ?? displayRevision ?? null,
-                constant,
-                publishEnvironments,
-              )}
-              canCommentOnEntity={canCommentOnRevisionEntity(
-                permissionsUtil,
-                "constant",
-                selectedRevision ?? displayRevision ?? null,
-                constant,
-              )}
-              canReviewEntity={canReviewRevisionEntity(
-                permissionsUtil,
-                "constant",
-                selectedRevision ?? displayRevision ?? null,
-                constant,
-                publishEnvironments,
-              )}
-              canManageDraftsEntity={permissionsUtil.canRevisionAction(
-                "constant",
-                "draft",
-                constant,
-              )}
-              canPublishEntity={canPublishRevisionEntity(
-                permissionsUtil,
-                "constant",
-                selectedRevision ?? displayRevision ?? null,
-                constant,
-                publishEnvironments,
-              )}
-              // The basis the CANCEL arm actually uses: the adapter's
-              // `canPublishRevision(snapshot)` = the entity's OWN scoped
-              // environments, with no destination term and no archive-flip
-              // widening. Passing the revision-derived footprint dropped the
-              // destination term but kept the widening, so an env-limited
-              // publisher on an archive-flipping revision still lost the Cancel
-              // button for a schedule the endpoint would let them withdraw.
-              canPublishEntityCoarse={permissionsUtil.canRevisionAction(
-                "constant",
-                "publish",
-                constant,
-                constantPublishEnvironments(),
-              )}
-              canBypassApproval={canBypassApproval}
-              selectRevision={selectRevision}
-              onPublish={handlePublish}
-              onDiscard={handleDiscard}
-              onReopen={handleReopen}
-              onRevert={(rev) => {
-                setRevisionToRevert(rev);
-                setConfirmRevert(true);
-              }}
-              onCompareRevisions={
-                allRevisions.length >= 2
-                  ? () => setCompareOpen(true)
-                  : undefined
-              }
-              mutate={async () => {
-                await Promise.all([mutateRevisions(), mutate()]);
-              }}
-            />
-          </ReviewTabGate>
+        {tab === "review" && !reviewHandoff && (
+          <ReviewAndPublishTab<ConstantInterface>
+            revision={selectedRevision ?? displayRevision ?? null}
+            allRevisions={allRevisions}
+            currentState={constant}
+            diffConfig={REVISION_CONSTANT_DIFF_CONFIG}
+            entityName={constant.name}
+            entityNoun="Constant"
+            requiresApproval={selectedRevisionRequiresApproval}
+            reviewRules={reviewRule ? [reviewRule] : []}
+            canEditEntity={permissionsUtil.canRevisionAction(
+              "constant",
+              "draft",
+              constant,
+              NO_ENVIRONMENT_BINDING,
+            )}
+            canRevertEntity={canRevertEntity}
+            canLandRevertEntity={canRevertLandingEntity}
+            canDeleteEntity={permissionsUtil.canRevisionAction(
+              "constant",
+              "delete",
+              constant,
+              NO_ENVIRONMENT_BINDING,
+            )}
+            // Landing an archive takes the constant out of service in every
+            // environment, which is the footprint the publish endpoint demands.
+            canLandArchiveEntity={canLandArchiveToggle(
+              permissionsUtil,
+              "constant",
+              constant,
+              // Narrowed to the constant's projects, like the server's
+              // `archiveServeFootprint` — raw org envs over-demanded.
+              archiveFootprintForControl({ environments, entity: constant }),
+            )}
+            holdsLandingDestination={holdsRevisionDestination(
+              permissionsUtil,
+              "constant",
+              "publish",
+              selectedRevision ?? displayRevision ?? null,
+              constant,
+              publishEnvironments,
+            )}
+            canCommentOnEntity={canCommentOnRevisionEntity(
+              permissionsUtil,
+              "constant",
+              selectedRevision ?? displayRevision ?? null,
+              constant,
+            )}
+            canReviewEntity={canReviewRevisionEntity(
+              permissionsUtil,
+              "constant",
+              selectedRevision ?? displayRevision ?? null,
+              constant,
+              publishEnvironments,
+            )}
+            canManageDraftsEntity={permissionsUtil.canRevisionAction(
+              "constant",
+              "draft",
+              constant,
+            )}
+            canPublishEntity={canPublishRevisionEntity(
+              permissionsUtil,
+              "constant",
+              selectedRevision ?? displayRevision ?? null,
+              constant,
+              publishEnvironments,
+            )}
+            // The basis the CANCEL arm actually uses: the adapter's
+            // `canPublishRevision(snapshot)` = the entity's OWN scoped
+            // environments, with no destination term and no archive-flip
+            // widening. Passing the revision-derived footprint dropped the
+            // destination term but kept the widening, so an env-limited
+            // publisher on an archive-flipping revision still lost the Cancel
+            // button for a schedule the endpoint would let them withdraw.
+            canPublishEntityCoarse={permissionsUtil.canRevisionAction(
+              "constant",
+              "publish",
+              constant,
+              constantPublishEnvironments(),
+            )}
+            canBypassApproval={canBypassApproval}
+            selectRevision={selectRevision}
+            onPublish={handlePublish}
+            onDiscard={handleDiscard}
+            onReopen={handleReopen}
+            onRevert={(rev) => {
+              setRevisionToRevert(rev);
+              setConfirmRevert(true);
+            }}
+            onCompareRevisions={
+              allRevisions.length >= 2 ? () => setCompareOpen(true) : undefined
+            }
+            mutate={async () => {
+              await Promise.all([mutateRevisions(), mutate()]);
+            }}
+          />
         )}
       </div>
 

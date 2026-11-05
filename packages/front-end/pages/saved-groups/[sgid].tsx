@@ -75,7 +75,7 @@ import {
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { ReviewTabGate } from "@/components/ReviewRequests/ReviewHandoff";
+import { useReviewHandoff } from "@/components/ReviewRequests/useReviewHandoff";
 import SavedGroupRevertModal from "@/components/Revision/SavedGroupRevertModal";
 import RevisionSummaryCard from "@/components/Revision/RevisionSummaryCard";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
@@ -212,6 +212,14 @@ export default function EditSavedGroupPage() {
     userOpenFlow: userOpenRevision,
   } = revisionState;
 
+  const reviewHandoff = useReviewHandoff({
+    engine: "generic",
+    refKey: selectedRevision?.id ?? null,
+    status: selectedRevision?.status ?? null,
+    onReviewTab: tab === "review",
+    leaveReviewTab: () => setTab("overview"),
+  });
+
   // ── Page-level tabs: Overview | Review & Publish, driven by the URL hash.
   // The hash may carry a sub-tab after a comma (`#review,changes`); only the
   // first segment selects the page tab — the review tab reads the rest.
@@ -224,6 +232,10 @@ export default function EditSavedGroupPage() {
     }
   }, [router.asPath]);
   const setTabAndScroll = (newTab: SavedGroupTab) => {
+    if (newTab === "review" && reviewHandoff) {
+      void router.push(reviewHandoff);
+      return;
+    }
     setTab(newTab);
     router.replace(
       { pathname: router.pathname, query: router.query, hash: newTab },
@@ -1207,107 +1219,105 @@ export default function EditSavedGroupPage() {
             </TabsList>
           </Tabs>
         </Box>
-        {tab === "review" && (
-          <ReviewTabGate revision={selectedRevision ?? null}>
-            <ReviewAndPublishTab<SavedGroupInterface>
-              // When viewing "live" (no explicit selection) fall back to the
-              // live revision — the latest merged one — so the tab renders its
-              // read-only Live view (Live badge + Roll back) instead of the
-              // "select a revision" empty state, matching the feature flow.
-              revision={selectedRevision ?? displayRevision ?? null}
-              allRevisions={allRevisions}
-              currentState={savedGroup}
-              diffConfig={REVISION_SAVED_GROUP_DIFF_CONFIG}
-              entityName={savedGroup.groupName}
-              entityNoun="Saved Group"
-              // Defer to the per-revision gate so metadata-only revisions skip
-              // the review dance when `requireMetadataReview` is off (matching
-              // the server-side rule in the saved-group adapter).
-              requiresApproval={selectedRevisionRequiresApproval}
-              reviewRules={approvalFlowRules}
-              canEditEntity={permissionsUtil.canRevisionAction(
-                "saved-group",
-                "draft",
-                savedGroup,
-                NO_ENVIRONMENT_BINDING,
-              )}
-              canRevertEntity={permissionsUtil.canRevisionAction(
-                "saved-group",
-                "revert",
-                savedGroup,
-              )}
-              canDeleteEntity={permissionsUtil.canRevisionAction(
-                "saved-group",
-                "delete",
-                savedGroup,
-              )}
-              holdsLandingDestination={holdsRevisionDestination(
-                permissionsUtil,
-                "saved-group",
-                "publish",
-                selectedRevision ?? displayRevision ?? null,
-                savedGroup,
-                NO_ENVIRONMENT_BINDING,
-              )}
-              canCommentOnEntity={canCommentOnRevisionEntity(
-                permissionsUtil,
-                "saved-group",
-                selectedRevision ?? displayRevision ?? null,
-                savedGroup,
-              )}
-              canReviewEntity={canReviewRevisionEntity(
-                permissionsUtil,
-                "saved-group",
-                selectedRevision ?? displayRevision ?? null,
-                savedGroup,
-                NO_ENVIRONMENT_BINDING,
-              )}
-              canManageDraftsEntity={permissionsUtil.canRevisionAction(
-                "saved-group",
-                "draft",
-                savedGroup,
-              )}
-              canPublishEntity={canPublishRevisionEntity(
-                permissionsUtil,
-                "saved-group",
-                selectedRevision ?? displayRevision ?? null,
-                savedGroup,
-                // Saved Groups are not partitioned by environment, so the check is
-                // deliberately unbound rather than scoped to an empty list.
-                NO_ENVIRONMENT_BINDING,
-              )}
-              // The basis the CANCEL arm actually uses: the adapter's
-              // canPublishRevision(snapshot) = the entity's OWN scoped
-              // environments, with no destination term and no archive-flip
-              // widening. Dropping only the destination term left the widening,
-              // so an env-limited publisher on an archive-flipping revision
-              // still lost the Cancel button for a schedule the endpoint would
-              // let them withdraw.
-              canPublishEntityCoarse={permissionsUtil.canRevisionAction(
-                "saved-group",
-                "publish",
-                savedGroup,
-                NO_ENVIRONMENT_BINDING,
-              )}
-              canBypassApproval={!!canAdminPublish}
-              selectRevision={selectFlow}
-              onPublish={handlePublish}
-              onDiscard={handleDiscard}
-              onReopen={handleReopen}
-              onRevert={(rev) => {
-                setRevisionToRevert(rev);
-                setConfirmRevert(true);
-              }}
-              onCompareRevisions={
-                allRevisions.length >= 2
-                  ? () => setCompareRevisionsModalOpen(true)
-                  : undefined
-              }
-              mutate={async () => {
-                await Promise.all([mutateRevisions(), mutate()]);
-              }}
-            />
-          </ReviewTabGate>
+        {tab === "review" && !reviewHandoff && (
+          <ReviewAndPublishTab<SavedGroupInterface>
+            // When viewing "live" (no explicit selection) fall back to the
+            // live revision — the latest merged one — so the tab renders its
+            // read-only Live view (Live badge + Roll back) instead of the
+            // "select a revision" empty state, matching the feature flow.
+            revision={selectedRevision ?? displayRevision ?? null}
+            allRevisions={allRevisions}
+            currentState={savedGroup}
+            diffConfig={REVISION_SAVED_GROUP_DIFF_CONFIG}
+            entityName={savedGroup.groupName}
+            entityNoun="Saved Group"
+            // Defer to the per-revision gate so metadata-only revisions skip
+            // the review dance when `requireMetadataReview` is off (matching
+            // the server-side rule in the saved-group adapter).
+            requiresApproval={selectedRevisionRequiresApproval}
+            reviewRules={approvalFlowRules}
+            canEditEntity={permissionsUtil.canRevisionAction(
+              "saved-group",
+              "draft",
+              savedGroup,
+              NO_ENVIRONMENT_BINDING,
+            )}
+            canRevertEntity={permissionsUtil.canRevisionAction(
+              "saved-group",
+              "revert",
+              savedGroup,
+            )}
+            canDeleteEntity={permissionsUtil.canRevisionAction(
+              "saved-group",
+              "delete",
+              savedGroup,
+            )}
+            holdsLandingDestination={holdsRevisionDestination(
+              permissionsUtil,
+              "saved-group",
+              "publish",
+              selectedRevision ?? displayRevision ?? null,
+              savedGroup,
+              NO_ENVIRONMENT_BINDING,
+            )}
+            canCommentOnEntity={canCommentOnRevisionEntity(
+              permissionsUtil,
+              "saved-group",
+              selectedRevision ?? displayRevision ?? null,
+              savedGroup,
+            )}
+            canReviewEntity={canReviewRevisionEntity(
+              permissionsUtil,
+              "saved-group",
+              selectedRevision ?? displayRevision ?? null,
+              savedGroup,
+              NO_ENVIRONMENT_BINDING,
+            )}
+            canManageDraftsEntity={permissionsUtil.canRevisionAction(
+              "saved-group",
+              "draft",
+              savedGroup,
+            )}
+            canPublishEntity={canPublishRevisionEntity(
+              permissionsUtil,
+              "saved-group",
+              selectedRevision ?? displayRevision ?? null,
+              savedGroup,
+              // Saved Groups are not partitioned by environment, so the check is
+              // deliberately unbound rather than scoped to an empty list.
+              NO_ENVIRONMENT_BINDING,
+            )}
+            // The basis the CANCEL arm actually uses: the adapter's
+            // canPublishRevision(snapshot) = the entity's OWN scoped
+            // environments, with no destination term and no archive-flip
+            // widening. Dropping only the destination term left the widening,
+            // so an env-limited publisher on an archive-flipping revision
+            // still lost the Cancel button for a schedule the endpoint would
+            // let them withdraw.
+            canPublishEntityCoarse={permissionsUtil.canRevisionAction(
+              "saved-group",
+              "publish",
+              savedGroup,
+              NO_ENVIRONMENT_BINDING,
+            )}
+            canBypassApproval={!!canAdminPublish}
+            selectRevision={selectFlow}
+            onPublish={handlePublish}
+            onDiscard={handleDiscard}
+            onReopen={handleReopen}
+            onRevert={(rev) => {
+              setRevisionToRevert(rev);
+              setConfirmRevert(true);
+            }}
+            onCompareRevisions={
+              allRevisions.length >= 2
+                ? () => setCompareRevisionsModalOpen(true)
+                : undefined
+            }
+            mutate={async () => {
+              await Promise.all([mutateRevisions(), mutate()]);
+            }}
+          />
         )}
         {tab === "overview" && (
           <>

@@ -95,7 +95,7 @@ import {
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionSummaryCard from "@/components/Revision/RevisionSummaryCard";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { ReviewTabGate } from "@/components/ReviewRequests/ReviewHandoff";
+import { useReviewHandoff } from "@/components/ReviewRequests/useReviewHandoff";
 import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import EditRevisionDescriptionModal from "@/components/Reviews/EditRevisionDescriptionModal";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
@@ -361,6 +361,10 @@ export default function ConfigDetailPage(): React.ReactElement {
     }
   }, [router.asPath]);
   const setTabAndScroll = (newTab: "overview" | "validation" | "review") => {
+    if (newTab === "review" && reviewHandoff) {
+      void router.push(reviewHandoff);
+      return;
+    }
     setTab(newTab);
     router.replace(
       { pathname: router.pathname, query: router.query, hash: newTab },
@@ -397,6 +401,14 @@ export default function ConfigDetailPage(): React.ReactElement {
     handleReopen,
     mutateRevisions,
   } = useConstantRevision(config?.id, mutate, config, "config");
+
+  const reviewHandoff = useReviewHandoff({
+    engine: "generic",
+    refKey: selectedRevision?.id ?? null,
+    status: selectedRevision?.status ?? null,
+    onReviewTab: tab === "review",
+    leaveReviewTab: () => setTab("overview"),
+  });
 
   // With no draft selected, fall back to the live (most-recently-merged) revision
   // so the review tab renders its read-only Live view instead of the "select a
@@ -2203,115 +2215,113 @@ export default function ConfigDetailPage(): React.ReactElement {
               </>
             )}
 
-            {tab === "review" && (
-              <ReviewTabGate revision={selectedRevision ?? null}>
-                <ReviewAndPublishTab<ConfigInterface>
-                  revision={selectedRevision ?? displayRevision ?? null}
-                  allRevisions={allRevisions}
-                  currentState={config}
-                  diffConfig={REVISION_CONFIG_DIFF_CONFIG}
-                  entityName={config.name}
-                  entityNoun="Config"
-                  requiresApproval={selectedRevisionRequiresApproval}
-                  reviewRules={reviewRule ? [reviewRule] : []}
-                  canEditEntity={canDraft}
-                  canRevertEntity={canRevertEntity}
-                  canLandRevertEntity={canRevertLandingEntity}
-                  // Project-scoped, matching the adapter's `canDeleteEntity` and the
-                  // Constant page: this gates whether a narrow atom may SUBMIT a
-                  // pure-archive draft, which changes nothing live. Scoped to serving
-                  // environments it hid the control from a role that could propose the
-                  // archive perfectly well. Landing it is the env-scoped question, and
-                  // `canLandArchiveEntity` below is what asks it.
-                  canDeleteEntity={permissionsUtil.canRevisionAction(
-                    "config",
-                    "delete",
-                    config,
-                    NO_ENVIRONMENT_BINDING,
-                  )}
-                  // A base Config names no environments, so its scoped footprint is
-                  // empty and SKIPS the environment check — but archiving one takes
-                  // it out of service everywhere, which is what the endpoint asks.
-                  canLandArchiveEntity={canLandArchiveToggle(
-                    permissionsUtil,
-                    "config",
-                    config,
-                    archiveFootprintForControl({
-                      environments,
-                      entity: config,
-                      scoped: configPublishEnvironments(config),
-                    }),
-                  )}
-                  holdsLandingDestination={holdsRevisionDestination(
-                    permissionsUtil,
-                    "config",
-                    "publish",
-                    selectedRevision ?? displayRevision ?? null,
-                    config,
-                    configPublishEnvironments(config),
-                  )}
-                  canCommentOnEntity={canCommentOnRevisionEntity(
-                    permissionsUtil,
-                    "config",
-                    selectedRevision ?? displayRevision ?? null,
-                    config,
-                  )}
-                  canReviewEntity={canReviewRevisionEntity(
-                    permissionsUtil,
-                    "config",
-                    selectedRevision ?? displayRevision ?? null,
-                    config,
-                    revisionPublishEnvironments,
-                  )}
-                  canManageDraftsEntity={permissionsUtil.canRevisionAction(
-                    "config",
-                    "draft",
-                    config,
-                  )}
-                  canPublishEntity={canPublishRevisionEntity(
-                    permissionsUtil,
-                    "config",
-                    selectedRevision ?? displayRevision ?? null,
-                    config,
-                    revisionPublishEnvironments,
-                  )}
-                  // The basis the CANCEL arm actually uses: the adapter's
-                  // `canPublishRevision(snapshot)` = the entity's OWN scoped
-                  // environments, with no destination term and no archive-flip
-                  // widening. Passing the revision-derived footprint dropped the
-                  // destination term but kept the widening, so an env-limited
-                  // publisher on an archive-flipping revision still lost the Cancel
-                  // button for a schedule the endpoint would let them withdraw.
-                  canPublishEntityCoarse={permissionsUtil.canRevisionAction(
-                    "config",
-                    "publish",
-                    config,
-                    configPublishEnvironments(config),
-                  )}
-                  canBypassApproval={canBypassApproval}
-                  publishBlockedReason={
-                    config.lock
-                      ? `Locked at v${config.lock.version}. Unlock to publish.`
-                      : undefined
-                  }
-                  selectRevision={selectRevision}
-                  onPublish={handlePublish}
-                  onDiscard={handleDiscard}
-                  onReopen={handleReopen}
-                  onRevert={(rev) => {
-                    setRevisionToRevert(rev);
-                    setConfirmRevert(true);
-                  }}
-                  onCompareRevisions={
-                    allRevisions.length >= 2
-                      ? () => setCompareOpen(true)
-                      : undefined
-                  }
-                  mutate={async () => {
-                    await Promise.all([mutateRevisions(), mutate()]);
-                  }}
-                />
-              </ReviewTabGate>
+            {tab === "review" && !reviewHandoff && (
+              <ReviewAndPublishTab<ConfigInterface>
+                revision={selectedRevision ?? displayRevision ?? null}
+                allRevisions={allRevisions}
+                currentState={config}
+                diffConfig={REVISION_CONFIG_DIFF_CONFIG}
+                entityName={config.name}
+                entityNoun="Config"
+                requiresApproval={selectedRevisionRequiresApproval}
+                reviewRules={reviewRule ? [reviewRule] : []}
+                canEditEntity={canDraft}
+                canRevertEntity={canRevertEntity}
+                canLandRevertEntity={canRevertLandingEntity}
+                // Project-scoped, matching the adapter's `canDeleteEntity` and the
+                // Constant page: this gates whether a narrow atom may SUBMIT a
+                // pure-archive draft, which changes nothing live. Scoped to serving
+                // environments it hid the control from a role that could propose the
+                // archive perfectly well. Landing it is the env-scoped question, and
+                // `canLandArchiveEntity` below is what asks it.
+                canDeleteEntity={permissionsUtil.canRevisionAction(
+                  "config",
+                  "delete",
+                  config,
+                  NO_ENVIRONMENT_BINDING,
+                )}
+                // A base Config names no environments, so its scoped footprint is
+                // empty and SKIPS the environment check — but archiving one takes
+                // it out of service everywhere, which is what the endpoint asks.
+                canLandArchiveEntity={canLandArchiveToggle(
+                  permissionsUtil,
+                  "config",
+                  config,
+                  archiveFootprintForControl({
+                    environments,
+                    entity: config,
+                    scoped: configPublishEnvironments(config),
+                  }),
+                )}
+                holdsLandingDestination={holdsRevisionDestination(
+                  permissionsUtil,
+                  "config",
+                  "publish",
+                  selectedRevision ?? displayRevision ?? null,
+                  config,
+                  configPublishEnvironments(config),
+                )}
+                canCommentOnEntity={canCommentOnRevisionEntity(
+                  permissionsUtil,
+                  "config",
+                  selectedRevision ?? displayRevision ?? null,
+                  config,
+                )}
+                canReviewEntity={canReviewRevisionEntity(
+                  permissionsUtil,
+                  "config",
+                  selectedRevision ?? displayRevision ?? null,
+                  config,
+                  revisionPublishEnvironments,
+                )}
+                canManageDraftsEntity={permissionsUtil.canRevisionAction(
+                  "config",
+                  "draft",
+                  config,
+                )}
+                canPublishEntity={canPublishRevisionEntity(
+                  permissionsUtil,
+                  "config",
+                  selectedRevision ?? displayRevision ?? null,
+                  config,
+                  revisionPublishEnvironments,
+                )}
+                // The basis the CANCEL arm actually uses: the adapter's
+                // `canPublishRevision(snapshot)` = the entity's OWN scoped
+                // environments, with no destination term and no archive-flip
+                // widening. Passing the revision-derived footprint dropped the
+                // destination term but kept the widening, so an env-limited
+                // publisher on an archive-flipping revision still lost the Cancel
+                // button for a schedule the endpoint would let them withdraw.
+                canPublishEntityCoarse={permissionsUtil.canRevisionAction(
+                  "config",
+                  "publish",
+                  config,
+                  configPublishEnvironments(config),
+                )}
+                canBypassApproval={canBypassApproval}
+                publishBlockedReason={
+                  config.lock
+                    ? `Locked at v${config.lock.version}. Unlock to publish.`
+                    : undefined
+                }
+                selectRevision={selectRevision}
+                onPublish={handlePublish}
+                onDiscard={handleDiscard}
+                onReopen={handleReopen}
+                onRevert={(rev) => {
+                  setRevisionToRevert(rev);
+                  setConfirmRevert(true);
+                }}
+                onCompareRevisions={
+                  allRevisions.length >= 2
+                    ? () => setCompareOpen(true)
+                    : undefined
+                }
+                mutate={async () => {
+                  await Promise.all([mutateRevisions(), mutate()]);
+                }}
+              />
             )}
           </Box>
         </Flex>

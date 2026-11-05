@@ -34,6 +34,16 @@
   .row :global(.rt-Text) {
     color: var(--accent-contrast);
   }
+
+  .team,
+  .row :global(.rt-AvatarRoot) {
+    background: var(--white-a4);
+    color: var(--accent-contrast);
+  }
+
+  .row :global(.rt-AvatarFallback) {
+    color: var(--accent-contrast);
+  }
 }
 
 .row {

@@ -77,6 +77,15 @@ function Environments({ ids }: { ids: string[] }) {
   );
 }
 
+// Feature Flags: the flag key under a draft title. Other entities: their type,
+// plus the name when a draft title is shown above it.
+function subline(item: InboxItem): string | null {
+  const titled = !!item.title && item.title !== item.name;
+  if (item.engine !== "generic") return titled ? item.name : null;
+  const noun = entityNoun(item.parent?.type);
+  return titled ? `${noun} · ${item.name}` : noun;
+}
+
 function requestedBy(item: InboxItem, myTeamIds: Set<string>): string {
   const who = firstName(item.author?.name);
   switch (item.lane) {
@@ -247,12 +256,9 @@ export default function ReviewsPage() {
                       <Text as="div" weight="medium" truncate>
                         {item.title || item.name}
                       </Text>
-                      {item.title && (
+                      {subline(item) && (
                         <Text as="div" size="sm" color="text-mid" truncate>
-                          {item.engine === "generic"
-                            ? `${entityNoun(item.parent?.type)} · `
-                            : ""}
-                          {item.name}
+                          {subline(item)}
                         </Text>
                       )}
                     </TableCell>

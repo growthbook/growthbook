@@ -29,6 +29,7 @@ import track from "@/services/track";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import Markdown from "./Markdown";
 import MentionItem from "./MentionItem";
+import { useClampedAutocomplete } from "./useClampedAutocomplete";
 import {
   filterMentionCandidates,
   mentionToken,
@@ -131,6 +132,7 @@ const MarkdownInput: FC<{
         : [],
     [mentions, users, teams],
   );
+  useClampedAutocomplete(textareaRef, mentions, activeControlledTab);
   const hasAISuggestions = hasCommercialFeature("ai-suggestions");
   const { blockFileUploads } = useOrgSettings();
 
