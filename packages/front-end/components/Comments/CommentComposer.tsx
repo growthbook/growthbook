@@ -1,6 +1,9 @@
 import { useState } from "react";
+import { Flex } from "@radix-ui/themes";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import MarkdownInput from "@/components/Markdown/MarkdownInput";
+import RichTextEditor, { RichTextHeight } from "@/ui/RichTextEditor";
+import Button from "@/ui/Button";
+import HelperText from "@/ui/HelperText";
 
 export interface CommentComposerProps {
   /**
@@ -19,14 +22,14 @@ export interface CommentComposerProps {
   autofocusAtEnd?: boolean;
   onCancel?: () => void;
   mentions?: boolean;
+  /** Resting height; the editor grows with the text up to `maxHeight`. */
+  height?: RichTextHeight;
+  maxHeight?: RichTextHeight;
+  /** For narrow surfaces: small buttons. */
+  compact?: boolean;
 }
 
-/**
- * Shared markdown comment composer used by `DiscussionThread` (via
- * `CommentForm`) and `ReviewAndPublish`. Wraps `MarkdownInput` in a form
- * with internal value/loading/error state. The caller only needs to
- * provide the network call via `onSubmit`.
- */
+// Owns value/loading/error state; the caller only supplies the network call.
 export default function CommentComposer({
   onSubmit,
   cta = "Comment",
@@ -36,16 +39,21 @@ export default function CommentComposer({
   autofocusAtEnd,
   onCancel,
   mentions,
+  height = "sm",
+  maxHeight,
+  compact = false,
 }: CommentComposerProps) {
+  const buttonSize = compact ? "sm" : "md";
   const [value, setValue] = useState(initialValue);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (loading || value.trim().length < 1) return;
+        if (loading || uploading || value.trim().length < 1) return;
         setLoading(true);
         setError(null);
         try {
@@ -59,18 +67,48 @@ export default function CommentComposer({
       }}
     >
       {loading && <LoadingOverlay />}
-      <MarkdownInput
+      <RichTextEditor
         value={value}
-        setValue={setValue}
-        autofocus={autofocus}
-        autofocusAtEnd={autofocusAtEnd}
-        cta={cta}
-        ctaDisabled={value.trim().length < 1}
-        onCancel={onCancel}
-        error={error || ""}
+        onChange={setValue}
         placeholder={placeholder}
+        size="sm"
+        height={height}
+        autoGrow={!!maxHeight}
+        maxHeight={maxHeight}
+        autoFocus={autofocus}
+        autoFocusAtEnd={autofocusAtEnd}
+        simpleToolbar
+        collapsibleToolbar
+        onUploadingChange={setUploading}
         mentions={mentions}
       />
+      {/* Left aligned: the bottom-right corner belongs to the help launcher. */}
+      <Flex align="center" mt="3" gap="2">
+        {cta ? (
+          <Button
+            type="submit"
+            size={buttonSize}
+            disabled={uploading || value.trim().length < 1}
+          >
+            {cta}
+          </Button>
+        ) : null}
+        {onCancel ? (
+          <Button
+            variant="ghost"
+            color="gray"
+            size={buttonSize}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+        ) : null}
+        {error ? (
+          <HelperText status="error" size="sm">
+            {error}
+          </HelperText>
+        ) : null}
+      </Flex>
     </form>
   );
 }

@@ -1,0 +1,33 @@
+.menu {
+  position: absolute;
+  top: 22px;
+  z-index: 1000;
+  min-width: 240px;
+  max-width: 320px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: var(--radius-3);
+  background: var(--color-panel-solid);
+  box-shadow: var(--shadow-5);
+}
+
+.item {
+  padding: 0 8px;
+  border-radius: var(--radius-2);
+  cursor: pointer;
+}
+
+.selected {
+  background: var(--accent-9);
+
+  &,
+  :global(.rt-Text),
+  :global(.rt-AvatarFallback) {
+    color: var(--accent-contrast);
+  }
+
+  :global(.rt-AvatarRoot) {
+    background: var(--white-a4);
+  }
+}
