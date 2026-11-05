@@ -41,6 +41,32 @@ function candidateRef(c: Candidate): ReviewerRef {
     : { type: "team", teamId: c.id };
 }
 
+export function PersonAvatar({
+  name,
+  team = false,
+}: {
+  name: string;
+  team?: boolean;
+}) {
+  if (!team) return <UserAvatar name={name} size="sm" variant="soft" />;
+  return (
+    <Flex
+      align="center"
+      justify="center"
+      style={{
+        width: 20,
+        height: 20,
+        borderRadius: 4,
+        background: "var(--violet-a3)",
+        color: "var(--violet-11)",
+        flex: "none",
+      }}
+    >
+      <PiUsers size={12} />
+    </Flex>
+  );
+}
+
 export function PersonRow({
   name,
   team,
@@ -63,24 +89,7 @@ export function PersonRow({
       className={className}
       style={{ minHeight: 28 }}
     >
-      {team ? (
-        <Flex
-          align="center"
-          justify="center"
-          style={{
-            width: 20,
-            height: 20,
-            borderRadius: 4,
-            background: "var(--violet-a3)",
-            color: "var(--violet-11)",
-            flex: "none",
-          }}
-        >
-          <PiUsers size={12} />
-        </Flex>
-      ) : (
-        <UserAvatar name={name} size="sm" variant="soft" />
-      )}
+      <PersonAvatar name={name} team={team} />
       <Box flexGrow="1" minWidth="0">
         <Text as="div" size="sm" truncate>
           {name || "Unknown"}

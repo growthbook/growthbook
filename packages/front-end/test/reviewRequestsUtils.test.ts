@@ -4,11 +4,14 @@ import type {
   ReviewViewReviewer,
 } from "@/components/Notifications/types";
 import {
+  commentThreads,
   compactAge,
   joinNames,
-  leadingActivity,
   reRequestRef,
+  reviewCounts,
+  reviewRows,
   reviewTodoSummary,
+  threadHas,
   type ReviewRequestEvent,
 } from "@/components/ReviewRequests/utils";
 
@@ -180,67 +183,184 @@ describe("reviewTodoSummary", () => {
   });
 });
 
-describe("leadingActivity", () => {
-  const request: ReviewRequestEvent = {
-    id: "r1",
-    userId: "u_alice",
-    name: "Alice",
-    comment: "Please look",
-    date: "2026-11-05T08:00:00Z",
+const comment = (
+  id: string,
+  author: string,
+  decision: ReviewComment["decision"],
+  dateCreated: string,
+  over: Partial<ReviewComment> = {},
+): ReviewComment => ({
+  id,
+  author: { id: `u_${author}`, name: author },
+  text: "Some text",
+  dateCreated,
+  anchor: null,
+  decision,
+  anchorMissing: false,
+  ...over,
+});
+
+const team: ReviewViewReviewer = {
+  type: "team",
+  teamId: "team_platform",
+  kind: "ask",
+  name: "Platform",
+  state: "awaiting",
+  previousState: null,
+  viaTeamId: null,
+  canApprove: false,
+  requiredByPolicy: false,
+};
+
+describe("reviewRows", () => {
+  const view = {
+    reviewers: [
+      team,
+      asked("Dave", "u_Dave", "approved"),
+      asked("Carol", "u_Carol", "approved"),
+      asked("Bob", "u_Bob", "changes"),
+    ],
+    verdicts: [
+      verdict("Dave", "approved", "2026-11-05T07:00:00Z"),
+      verdict("Carol", "approved", "2026-11-05T08:00:00Z"),
+      verdict("Bob", "changes-requested", "2026-11-05T09:00:00Z"),
+    ],
+    comments: [
+      comment("c1", "Carol", "approve", "2026-11-05T08:00:00Z"),
+      comment("c2", "Bob", "request-changes", "2026-11-05T09:00:00Z"),
+      comment("c3", "Dave", "approve", "2026-11-05T07:00:00Z", { text: "" }),
+      comment("c4", "Dave", "comment", "2026-11-05T07:30:00Z"),
+    ],
   };
-  const comment = (
-    id: string,
-    decision: ReviewComment["decision"],
-    dateCreated: string,
-  ): ReviewComment => ({
-    id,
-    author: { id: `u_${id}`, name: id },
-    text: "",
-    dateCreated,
-    anchor: null,
-    decision,
-    anchorMissing: false,
-  });
-  const approval = comment("carol", "approve", "2026-11-05T09:00:00Z");
-  const changes = comment("bob", "request-changes", "2026-11-05T10:00:00Z");
 
-  it("leads with the request when your review is asked for", () => {
-    expect(
-      leadingActivity(
-        {
-          status: "pending-review",
-          reviewers: [asked("Bob", "u_bob", "awaiting")],
-          comments: [approval],
-        },
-        [request],
-        "u_bob",
-      ),
-    ).toEqual({ kind: "request", event: request });
+  it("sorts changes requested, approved, then awaiting, newest first", () => {
+    expect(reviewRows(view).map((r) => [r.name, r.state])).toEqual([
+      ["Bob", "changes"],
+      ["Carol", "approved"],
+      ["Dave", "approved"],
+      ["Platform", "awaiting"],
+    ]);
   });
 
-  it("leads with the verdict that set the status", () => {
-    expect(
-      leadingActivity(
-        {
-          status: "changes-requested",
-          reviewers: [],
-          comments: [changes, comment("x", "comment", "2026-11-05T11:00:00Z")],
-        },
-        [request],
-        "u_alice",
-      ),
-    ).toEqual({ kind: "verdict", comment: changes });
+  it("links the verdict's own comment, not a plain one or an empty one", () => {
+    const byName = Object.fromEntries(reviewRows(view).map((r) => [r.name, r]));
+    expect(byName.Bob.commentId).toBe("c2");
+    expect(byName.Carol.commentId).toBe("c1");
+    expect(byName.Dave.commentId).toBeNull();
+    expect(byName.Platform).toMatchObject({
+      team: true,
+      date: null,
+      commentId: null,
+    });
   });
 
-  it("otherwise leads with whatever came last", () => {
-    const view = { status: "pending-review", reviewers: [], comments: [] };
-    expect(leadingActivity(view, [request], "u_alice")).toEqual({
-      kind: "request",
-      event: request,
+  it("ignores a comment from an earlier verdict", () => {
+    const rows = reviewRows({
+      reviewers: [asked("Bob", "u_Bob", "approved")],
+      verdicts: [verdict("Bob", "approved", "2026-11-05T12:00:00Z")],
+      comments: [comment("old", "Bob", "approve", "2026-11-04T12:00:00Z")],
+    });
+    expect(rows[0].commentId).toBeNull();
+  });
+
+  it("counts approvals and change requests among those asked", () => {
+    expect(reviewCounts(reviewRows(view))).toEqual({
+      asked: 4,
+      approved: 2,
+      changes: 1,
     });
     expect(
-      leadingActivity({ ...view, comments: [approval] }, [request], "u_alice"),
-    ).toEqual({ kind: "verdict", comment: approval });
-    expect(leadingActivity(view, [], "u_alice")).toBeNull();
+      reviewCounts(
+        reviewRows({
+          reviewers: [asked("Bob", "u_Bob", "stale"), team],
+          verdicts: [],
+          comments: [],
+        }),
+      ),
+    ).toEqual({ asked: 1, approved: 0, changes: 0 });
+  });
+});
+
+describe("commentThreads", () => {
+  const request: ReviewRequestEvent = {
+    id: "req",
+    userId: "u_Alice",
+    name: "Alice",
+    comment: "",
+    date: "2026-11-05T06:00:00Z",
+  };
+  const changes = comment(
+    "v1",
+    "Bob",
+    "request-changes",
+    "2026-11-05T09:00:00Z",
+  );
+  const reply = comment("r1", "Alice", "comment", "2026-11-05T09:30:00Z", {
+    anchor: { type: "comment", id: "v1" },
+  });
+  const replyToReply = comment("r2", "Bob", "comment", "2026-11-05T09:40:00Z", {
+    anchor: { type: "comment", id: "r1" },
+  });
+  const ruleComment = comment("p1", "Dave", "comment", "2026-11-05T08:00:00Z", {
+    anchor: { type: "rule", env: "production", ruleId: "fr_1" },
+  });
+  const view = {
+    comments: [changes, reply, replyToReply, ruleComment],
+    verdicts: [
+      verdict("Bob", "changes-requested", "2026-11-05T09:00:00Z"),
+      verdict("Carol", "approved", "2026-11-05T07:00:00Z"),
+    ],
+  };
+  const shape = (filter: "all" | "reviews" | "comments") =>
+    commentThreads({ view, requests: [request], filter }).map((i) =>
+      i.kind === "comment"
+        ? [i.comment.id, i.replies.map((r) => r.id)]
+        : [i.event.id],
+    );
+
+  it("nests replies under the first comment, oldest first, items newest first", () => {
+    expect(shape("all")).toEqual([
+      ["v1", ["r1", "r2"]],
+      ["p1", []],
+      ["verdict:u_Carol:2026-11-05T07:00:00Z", []],
+      ["req"],
+    ]);
+  });
+
+  it("shows a verdict without a comment once, as its own line", () => {
+    const items = commentThreads({ view, requests: [], filter: "reviews" });
+    const carol = items.find(
+      (i) => i.kind === "comment" && i.comment.author?.name === "Carol",
+    );
+    expect(carol).toMatchObject({
+      comment: { decision: "approve", text: "" },
+    });
+    expect(items).toHaveLength(2);
+  });
+
+  it("filters to verdicts or to plain comments, keeping replies", () => {
+    expect(shape("reviews")).toEqual([
+      ["v1", ["r1", "r2"]],
+      ["verdict:u_Carol:2026-11-05T07:00:00Z", []],
+    ]);
+    expect(shape("comments")).toEqual([["p1", []]]);
+  });
+
+  it("narrows to an anchor without the request lines", () => {
+    const items = commentThreads({
+      view,
+      requests: [request],
+      filter: "all",
+      matches: (c) => c.anchor?.type === "rule",
+    });
+    expect(items.map((i) => i.kind === "comment" && i.comment.id)).toEqual([
+      "p1",
+    ]);
+  });
+
+  it("finds the thread that shows a reply", () => {
+    const [first] = commentThreads({ view, requests: [], filter: "all" });
+    expect(threadHas(first, "r2")).toBe(true);
+    expect(threadHas(first, "p1")).toBe(false);
   });
 });

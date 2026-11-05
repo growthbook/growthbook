@@ -40,9 +40,12 @@ import ReviewChanges, {
   ReviewChangesCopyAs,
 } from "@/components/ReviewRequests/ReviewChanges";
 import ReviewRail, {
+  type CommentFocus,
   type RailTab,
 } from "@/components/ReviewRequests/ReviewRail";
-import VerdictStrip from "@/components/ReviewRequests/VerdictStrip";
+import ReviewsTable, {
+  ReviewSummary,
+} from "@/components/ReviewRequests/ReviewsSection";
 import { useReviewRequests } from "@/components/ReviewRequests/useReviewActivity";
 import {
   reviewEndpoints,
@@ -51,8 +54,8 @@ import {
 import {
   entityNoun,
   entityRoute,
-  leadingActivity,
   reviewApiPath,
+  reviewRows,
   reviewPath,
   statusColor,
   statusLabel,
@@ -101,15 +104,17 @@ function Section({
   title,
   aside,
   action,
+  target,
   children,
 }: {
   title: string;
   aside?: string;
   action?: React.ReactNode;
+  target?: string;
   children: React.ReactNode;
 }) {
   return (
-    <Box mb="6">
+    <Box mb="6" data-review-target={target}>
       <Flex align="center" gap="2" mb="3" style={{ minHeight: 28 }}>
         <Heading as="h3" size="md" weight="semibold">
           {title}
@@ -279,12 +284,21 @@ function ReviewContent({
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [editDescription, setEditDescription] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [composerFocus, setComposerFocus] = useState(0);
   const anchor = parseAnchor(
     typeof router.query.anchor === "string" ? router.query.anchor : null,
   );
+  // A comment deep link: ?comment=<id>, ?anchor=comment:<id> or #comment-<id>.
+  const [focus, setFocus] = useState<CommentFocus | null>(() => {
+    const id =
+      typeof router.query.comment === "string"
+        ? router.query.comment
+        : anchor?.type === "comment"
+          ? anchor.id
+          : null;
+    return id ? { id, nonce: 1 } : null;
+  });
   const [railTab, setRailTab] = useState<RailTab>(
-    anchor ? "comments" : "request",
+    anchor || focus ? "comments" : "request",
   );
   const setAnchor = (next: ReviewAnchor | null) => {
     const query = omit(router.query, "anchor");
@@ -323,6 +337,17 @@ function ReviewContent({
     setPanelShown(true);
     setRailTab("comments");
   };
+  const openComment = (id: string) => {
+    showComments();
+    setFocus((prev) => ({ id, nonce: (prev?.nonce ?? 0) + 1 }));
+  };
+  useEffect(() => {
+    const hash = window.location.hash.match(/^#comment-(.+)$/);
+    if (hash) openComment(decodeURIComponent(hash[1]));
+    else if (focus) showComments();
+    // On arrival only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const noun = entityNoun(
     view.parent?.type ?? (engine === "feature" ? "feature" : undefined),
@@ -350,7 +375,7 @@ function ReviewContent({
     view.reviewers.some(
       (r) => r.type === "user" && r.userId === userId && r.state === "awaiting",
     );
-  const leading = leadingActivity(view, requests, userId);
+  const rows = reviewRows(view);
   const lastActivity = [
     index >= 0 ? items[index].lastActivityAt : null,
     view.opened,
@@ -613,22 +638,15 @@ function ReviewContent({
             anchor={anchor}
             clearAnchor={() => setAnchor(null)}
             requests={requests}
-            composerFocus={composerFocus}
+            focus={focus}
           />
         }
       >
         <Box px="5" pt="5" pb="6">
-          {leading && (
-            <VerdictStrip
-              activity={leading}
-              view={view}
-              userId={userId}
-              onReply={() => {
-                showComments();
-                setComposerFocus((n) => n + 1);
-              }}
-              onViewInComments={showComments}
-            />
+          {rows.length > 0 && (
+            <Section title="Reviews" action={<ReviewSummary rows={rows} />}>
+              <ReviewsTable rows={rows} onOpenComment={openComment} />
+            </Section>
           )}
           <Section
             title="Description"
@@ -655,6 +673,7 @@ function ReviewContent({
           </Section>
           <Section
             title="Changes"
+            target="changes"
             aside={
               view.versions.base !== null && view.versions.draft !== null
                 ? `v${view.versions.base} → v${view.versions.draft}`

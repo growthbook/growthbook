@@ -197,48 +197,210 @@ export type ReviewRequestEvent = {
   date: string;
 };
 
-export type ReviewActivity =
-  | { kind: "request"; event: ReviewRequestEvent }
-  | { kind: "verdict"; comment: ReviewComment };
+const time = (date: string | null | undefined) =>
+  date ? new Date(date).getTime() : 0;
 
-const time = (date: string) => new Date(date).getTime();
+// One row of the Reviews section, in the side panel's reviewer order of
+// truth: `view.reviewers`.
+export type ReviewRow = {
+  key: string;
+  name: string;
+  team: boolean;
+  state: ReviewerState;
+  date: string | null;
+  // The comment left with the reviewer's current verdict, if any.
+  commentId: string | null;
+};
 
-// What the top of the page leads with: a review requested of you, else the
-// verdict that set the status, else the latest request or verdict.
-export function leadingActivity(
-  view: Pick<ReviewRequestView, "status" | "reviewers" | "comments">,
-  requests: ReviewRequestEvent[],
-  userId: string | undefined,
-): ReviewActivity | null {
-  const latestRequest = [...requests]
-    .sort((a, b) => time(b.date) - time(a.date))
-    .at(0);
-  const verdicts = view.comments
-    .filter((c) => c.decision !== "comment")
-    .sort((a, b) => time(b.dateCreated) - time(a.dateCreated));
-  const askedOfMe = view.reviewers.some(
-    (r) => r.type === "user" && r.userId === userId && r.state === "awaiting",
+const ROW_ORDER: Record<ReviewerState, number> = {
+  changes: 0,
+  approved: 1,
+  awaiting: 2,
+  stale: 3,
+  "not-reviewed": 4,
+};
+
+const VERDICT_DECISION = {
+  approved: "approve",
+  changes: "request-changes",
+} as const;
+
+// Changes requested, then approved, then awaiting; newest first within each.
+export function reviewRows(
+  view: Pick<ReviewRequestView, "reviewers" | "verdicts" | "comments">,
+): ReviewRow[] {
+  return view.reviewers
+    .map((r): ReviewRow => {
+      const userId = r.type === "user" ? r.userId : null;
+      const verdict =
+        r.kind === "user" && userId
+          ? view.verdicts
+              .filter((v) => v.userId === userId)
+              .sort(
+                (a, b) =>
+                  Number(a.stale) - Number(b.stale) ||
+                  time(b.dateCreated) - time(a.dateCreated),
+              )
+              .at(0)
+          : undefined;
+      const date = verdict?.dateCreated ?? null;
+      let commentId: string | null = null;
+      if (userId && (r.state === "approved" || r.state === "changes")) {
+        // The verdict's own comment: their latest verdict, said with it.
+        const latest = view.comments
+          .filter((c) => c.author?.id === userId && c.decision !== "comment")
+          .sort((a, b) => time(b.dateCreated) - time(a.dateCreated))
+          .at(0);
+        const sameRound =
+          !latest || !date || time(latest.dateCreated) >= time(date) - 60_000;
+        if (
+          latest &&
+          sameRound &&
+          latest.decision === VERDICT_DECISION[r.state] &&
+          latest.text.trim()
+        ) {
+          commentId = latest.id;
+        }
+      }
+      return {
+        key: `${r.kind}:${r.type === "team" ? `team:${r.teamId}` : `user:${r.userId}`}`,
+        name: r.name,
+        team: r.type === "team",
+        state: r.state,
+        date,
+        commentId,
+      };
+    })
+    .sort(
+      (a, b) =>
+        ROW_ORDER[a.state] - ROW_ORDER[b.state] || time(b.date) - time(a.date),
+    );
+}
+
+export type ReviewCounts = {
+  asked: number;
+  approved: number;
+  changes: number;
+};
+
+export function reviewCounts(rows: ReviewRow[]): ReviewCounts {
+  const live = rows.filter(
+    (r) =>
+      r.state === "approved" || r.state === "changes" || r.state === "awaiting",
   );
-  if (latestRequest && askedOfMe) {
-    return { kind: "request", event: latestRequest };
-  }
-  const settling =
-    view.status === "changes-requested"
-      ? "request-changes"
-      : view.status === "approved"
-        ? "approve"
-        : null;
-  const settled = settling
-    ? verdicts.find((c) => c.decision === settling)
-    : undefined;
-  if (settled) return { kind: "verdict", comment: settled };
-  const latestVerdict = verdicts.at(0);
-  if (
-    latestVerdict &&
-    (!latestRequest ||
-      time(latestVerdict.dateCreated) > time(latestRequest.date))
-  ) {
-    return { kind: "verdict", comment: latestVerdict };
-  }
-  return latestRequest ? { kind: "request", event: latestRequest } : null;
+  return {
+    asked: live.length,
+    approved: live.filter((r) => r.state === "approved").length,
+    changes: live.filter((r) => r.state === "changes").length,
+  };
+}
+
+export type CommentFilter = "all" | "reviews" | "comments";
+
+export type ThreadItem =
+  | {
+      kind: "comment";
+      date: string;
+      comment: ReviewComment;
+      replies: ReviewComment[];
+    }
+  | { kind: "request"; date: string; event: ReviewRequestEvent };
+
+// A verdict without a comment isn't a comment on the generic engine; it
+// still belongs in the timeline as a single line.
+function verdictLines(
+  view: Pick<ReviewRequestView, "verdicts" | "comments">,
+): ReviewComment[] {
+  return view.verdicts.flatMap((v): ReviewComment[] => {
+    const decision =
+      v.decision === "approved" ? "approve" : ("request-changes" as const);
+    const said = view.comments.some(
+      (c) =>
+        c.author?.id === v.userId &&
+        c.decision === decision &&
+        Math.abs(time(c.dateCreated) - time(v.dateCreated)) < 60_000,
+    );
+    if (said || !v.dateCreated) return [];
+    return [
+      {
+        id: `verdict:${v.userId}:${v.dateCreated}`,
+        author: { id: v.userId, name: v.name },
+        text: "",
+        dateCreated: v.dateCreated,
+        anchor: null,
+        decision,
+        anchorMissing: false,
+      },
+    ];
+  });
+}
+
+// The Comments tab: verdicts carry their comment, replies nest under the
+// comment they answer, newest first. `matches` narrows the top level to an
+// anchor (e.g. one rule's comments), keeping their replies.
+export function commentThreads({
+  view,
+  requests,
+  filter,
+  matches,
+}: {
+  view: Pick<ReviewRequestView, "verdicts" | "comments">;
+  requests: ReviewRequestEvent[];
+  filter: CommentFilter;
+  matches?: (c: ReviewComment) => boolean;
+}): ThreadItem[] {
+  const all = [...view.comments, ...verdictLines(view)];
+  const byId = new Map(all.map((c) => [c.id, c]));
+  // Replies to replies thread under the first comment.
+  const rootOf = (c: ReviewComment): ReviewComment => {
+    const seen = new Set<string>();
+    let at = c;
+    while (at.anchor?.type === "comment" && !seen.has(at.id)) {
+      seen.add(at.id);
+      const parent = byId.get(at.anchor.id);
+      if (!parent) break;
+      at = parent;
+    }
+    return at;
+  };
+  const replies = new Map<string, ReviewComment[]>();
+  const roots: ReviewComment[] = [];
+  all.forEach((c) => {
+    const root = rootOf(c);
+    if (root.id === c.id) roots.push(c);
+    else replies.set(root.id, [...(replies.get(root.id) ?? []), c]);
+  });
+  const keep = (c: ReviewComment) =>
+    (!matches || matches(c)) &&
+    (filter === "all" ||
+      (filter === "reviews"
+        ? c.decision !== "comment"
+        : c.decision === "comment"));
+  const items: ThreadItem[] = [
+    ...roots.filter(keep).map((c) => ({
+      kind: "comment" as const,
+      date: c.dateCreated,
+      comment: c,
+      replies: (replies.get(c.id) ?? []).sort(
+        (a, b) => time(a.dateCreated) - time(b.dateCreated),
+      ),
+    })),
+    ...(filter === "all" && !matches
+      ? requests.map((e) => ({
+          kind: "request" as const,
+          date: e.date,
+          event: e,
+        }))
+      : []),
+  ];
+  return items.sort((a, b) => time(b.date) - time(a.date));
+}
+
+// Where a deep link lands: the thread item that shows the comment.
+export function threadHas(item: ThreadItem, commentId: string): boolean {
+  return (
+    item.kind === "comment" &&
+    (item.comment.id === commentId ||
+      item.replies.some((r) => r.id === commentId))
+  );
 }

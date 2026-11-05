@@ -200,6 +200,7 @@ function FeatureChanges({
         <EnvCard
           key={env}
           name={env}
+          target={`env:${env}`}
           changed={changed}
           count={`${count} rule${count === 1 ? "" : "s"}`}
         >
@@ -236,7 +237,7 @@ function FeatureChanges({
   return (
     <>
       {defaultValue && (
-        <EnvCard name="Default value" changed>
+        <EnvCard name="Default value" target="field:defaultValue" changed>
           <PairHead versions={versions} />
           <Pair
             left={

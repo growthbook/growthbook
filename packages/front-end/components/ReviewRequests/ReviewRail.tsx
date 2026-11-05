@@ -1,4 +1,4 @@
-import { ReactNode } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { date, formatShortAgo } from "shared/dates";
 import type { ReviewAnchor } from "shared/validators";
@@ -13,6 +13,7 @@ import type {
 } from "@/components/Notifications/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import ScrollArea from "@/ui/ScrollArea";
+import SegmentedControl from "@/ui/SegmentedControl";
 import Metadata from "@/ui/Metadata";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
@@ -21,12 +22,19 @@ import Badge from "@/ui/Badge";
 import ReviewerList, { PersonRow } from "./ReviewerList";
 import type { ReviewEndpoints } from "./useReviewTarget";
 import ReviewPublishPanel from "./ReviewPublishPanel";
+import { ReviewStateBadge } from "./ReviewsSection";
+import { RULE_TYPE_LABEL } from "./RuleCards";
+import { commentDomId, flashComment, revealInChanges } from "./highlight";
 import {
+  commentThreads,
   entityNoun,
   entityRoute,
   joinNames,
   reviewTodoSummary,
+  threadHas,
+  type CommentFilter,
   type ReviewRequestEvent,
+  type ThreadItem,
 } from "./utils";
 
 const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
@@ -162,16 +170,16 @@ function ObjectTab({ view }: { view: ReviewRequestView }) {
   );
 }
 
-const DECISION_LABEL = {
+const DECISION_STATE = {
   comment: null,
-  approve: { label: "Approved", color: "green" },
-  "request-changes": { label: "Changes requested", color: "red" },
+  approve: "approved",
+  "request-changes": "changes",
 } as const;
 
-function matchesAnchor(c: ReviewComment, anchor: ReviewAnchor): boolean {
+type Narrowing = Exclude<ReviewAnchor, { type: "comment" }>;
+
+function matchesAnchor(c: ReviewComment, anchor: Narrowing): boolean {
   switch (anchor.type) {
-    case "comment":
-      return c.id === anchor.id;
     case "rule":
       // A rule can span environments; its comments are about the rule.
       return c.anchor?.type === "rule" && c.anchor.ruleId === anchor.ruleId;
@@ -182,49 +190,159 @@ function matchesAnchor(c: ReviewComment, anchor: ReviewAnchor): boolean {
   }
 }
 
-type TimelineItem =
-  | { kind: "comment"; date: string; comment: ReviewComment }
-  | { kind: "request"; date: string; event: ReviewRequestEvent };
+function anchorLabel(
+  c: ReviewComment,
+  changes: ReviewRequestView["changes"],
+): string | null {
+  const anchor = c.anchor;
+  if (!anchor || anchor.type === "comment") return null;
+  if (anchor.type === "field") return anchor.field;
+  if (anchor.type === "path") return anchor.path || "/";
+  if (c.anchorMissing) return `${anchor.env} · Removed rule`;
+  const change = changes.rules.find((r) => r.ruleId === anchor.ruleId);
+  const rule: unknown = change?.after ?? change?.before;
+  let title = "Rule";
+  if (rule && typeof rule === "object") {
+    const description = "description" in rule ? rule.description : null;
+    const type = "type" in rule ? rule.type : null;
+    if (typeof description === "string" && description.trim()) {
+      title = description.trim();
+    } else {
+      title =
+        Object.entries(RULE_TYPE_LABEL).find(([k]) => k === type)?.[1] ?? title;
+    }
+  }
+  return `${anchor.env} · ${title}`;
+}
 
-function CommentItem({ comment: c }: { comment: ReviewComment }) {
-  const decision = DECISION_LABEL[c.decision];
+function CommentHeader({
+  comment: c,
+  reply = false,
+}: {
+  comment: ReviewComment;
+  reply?: boolean;
+}) {
+  const state = DECISION_STATE[c.decision];
+  const ago = formatShortAgo(new Date(c.dateCreated));
   return (
-    <Flex gap="2" align="start">
+    <Flex align="center" gap="2" wrap="wrap" style={{ minHeight: 24 }}>
+      <Text size="sm" weight="semibold">
+        {c.author?.name || "Unknown"}
+      </Text>
+      {state && <ReviewStateBadge state={state} size="xs" />}
+      <Text size="sm" color="text-low">
+        {state || reply ? ago : `commented ${ago}`}
+      </Text>
+    </Flex>
+  );
+}
+
+function CommentCard({
+  comment: c,
+  label,
+}: {
+  comment: ReviewComment;
+  label: string | null;
+}) {
+  return (
+    <Box
+      data-comment-card=""
+      mt="1"
+      px="3"
+      py="2"
+      style={{
+        background: "var(--color-panel-solid)",
+        border: "1px solid var(--gray-a5)",
+        borderRadius: "var(--radius-3)",
+      }}
+    >
+      {label && (
+        <Box mb="1">
+          <Badge label={label} color="gray" size="xs" radius="small" />
+        </Box>
+      )}
+      <Markdown>{c.text}</Markdown>
+    </Box>
+  );
+}
+
+function CommentThread({
+  item,
+  view,
+  canReply,
+  onReply,
+}: {
+  item: Extract<ThreadItem, { kind: "comment" }>;
+  view: ReviewRequestView;
+  canReply: boolean;
+  onReply: (parentId: string, text: string) => Promise<void>;
+}) {
+  const [replying, setReplying] = useState(false);
+  const c = item.comment;
+  const label = anchorLabel(c, view.changes);
+  const anchor = c.anchor;
+  const showable =
+    anchor && anchor.type !== "comment" && !c.anchorMissing ? anchor : null;
+  // A verdict without a comment is one line: nothing to reply to.
+  const replyable = canReply && !!c.text;
+  return (
+    <Flex gap="2" align="start" id={commentDomId(c.id)}>
       <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
       <Box flexGrow="1" minWidth="0">
-        <Flex align="center" gap="2" wrap="wrap" style={{ minHeight: 24 }}>
-          <Text size="sm" weight="semibold">
-            {c.author?.name || "Unknown"}
-          </Text>
-          {decision && (
-            <Badge label={decision.label} color={decision.color} size="xs" />
-          )}
-          {c.anchor?.type === "rule" && (
-            <Badge
-              label={
-                c.anchorMissing ? "Removed rule" : `Rule ${c.anchor.ruleId}`
-              }
-              color="gray"
-              size="xs"
-            />
-          )}
-          <Text size="sm" color="text-low">
-            {formatShortAgo(new Date(c.dateCreated))}
-          </Text>
-        </Flex>
-        {c.text && (
-          <Box
-            mt="1"
-            px="3"
-            py="2"
-            style={{
-              background: "var(--color-panel-solid)",
-              border: "1px solid var(--gray-a5)",
-              borderRadius: "var(--radius-3)",
-            }}
+        <CommentHeader comment={c} />
+        {c.text && <CommentCard comment={c} label={label} />}
+        {(replyable || showable) && (
+          <Flex gap="3" mt="1">
+            {replyable && (
+              <Link size="sm" weight="medium" onClick={() => setReplying(true)}>
+                Reply
+              </Link>
+            )}
+            {showable && (
+              <Link
+                size="sm"
+                weight="medium"
+                onClick={() => revealInChanges(showable)}
+              >
+                Show in Changes
+              </Link>
+            )}
+          </Flex>
+        )}
+        {(item.replies.length > 0 || replying) && (
+          <Flex
+            direction="column"
+            gap="3"
+            mt="2"
+            pl="3"
+            style={{ borderLeft: "2px solid var(--gray-a4)" }}
           >
-            <Markdown>{c.text}</Markdown>
-          </Box>
+            {item.replies.map((r) => (
+              <Box key={r.id} id={commentDomId(r.id)}>
+                <CommentHeader comment={r} reply />
+                {r.text && (
+                  <CommentCard
+                    comment={r}
+                    label={anchorLabel(r, view.changes)}
+                  />
+                )}
+              </Box>
+            ))}
+            {replying && (
+              <CommentComposer
+                autofocus
+                mentions
+                compact
+                cta="Reply"
+                placeholder="Reply…"
+                onCancel={() => setReplying(false)}
+                onSubmit={async (text) => {
+                  await onReply(c.id, text);
+                  setReplying(false);
+                }}
+              />
+            )}
+          </Flex>
         )}
       </Box>
     </Flex>
@@ -261,6 +379,14 @@ function RequestItem({
   );
 }
 
+const FILTERS: { value: CommentFilter; label: string }[] = [
+  { value: "all", label: "All" },
+  { value: "reviews", label: "Reviews" },
+  { value: "comments", label: "Comments" },
+];
+
+export type CommentFocus = { id: string; nonce: number };
+
 function CommentsTab({
   view,
   endpoints,
@@ -268,7 +394,7 @@ function CommentsTab({
   anchor,
   clearAnchor,
   requests,
-  composerFocus,
+  focus,
 }: {
   view: ReviewRequestView;
   endpoints: ReviewEndpoints;
@@ -276,34 +402,59 @@ function CommentsTab({
   anchor: ReviewAnchor | null;
   clearAnchor: () => void;
   requests: ReviewRequestEvent[];
-  composerFocus: number;
+  focus: CommentFocus | null;
 }) {
   const { apiCall } = useAuth();
+  const [filter, setFilter] = useState<CommentFilter>("all");
+  const narrowing: Narrowing | null =
+    anchor && anchor.type !== "comment" ? anchor : null;
   const asked = view.reviewers.map((r) => r.name);
-  const items: TimelineItem[] = [
-    ...view.comments
-      .filter((c) => !anchor || matchesAnchor(c, anchor))
-      .map((c) => ({
-        kind: "comment" as const,
-        date: c.dateCreated,
-        comment: c,
-      })),
-    ...(anchor
-      ? []
-      : requests.map((e) => ({
-          kind: "request" as const,
-          date: e.date,
-          event: e,
-        }))),
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  const items = commentThreads({
+    view,
+    requests,
+    filter,
+    matches: narrowing ? (c) => matchesAnchor(c, narrowing) : undefined,
+  });
+
+  // A deep link lands once: widen the list if it hides the comment, then
+  // scroll to it and outline it.
+  const landed = useRef<number | null>(null);
+  const focusShown = !!focus && items.some((i) => threadHas(i, focus.id));
+  const narrowed = !!narrowing;
+  useEffect(() => {
+    if (!focus || landed.current === focus.nonce) return;
+    if (!focusShown) {
+      if (filter !== "all") setFilter("all");
+      else if (narrowed) clearAnchor();
+      return;
+    }
+    landed.current = focus.nonce;
+    // After the panel and tab have laid out; a later render mustn't cancel it.
+    window.setTimeout(() => flashComment(focus.id), 150);
+  }, [focus, focusShown, filter, narrowed, clearAnchor]);
+
+  const post = async (text: string, commentAnchor: ReviewAnchor | null) => {
+    await apiCall(endpoints.commentUrl, {
+      method: "POST",
+      body: endpoints.commentBody(text, commentAnchor),
+    });
+    await mutate();
+  };
+
   return (
     <Box px="5" py="4">
-      {anchor && (
+      <SegmentedControl
+        size="sm"
+        aria-label="Show"
+        value={filter}
+        setValue={setFilter}
+        options={FILTERS}
+        mb="3"
+      />
+      {narrowing && (
         <Flex align="center" gap="2" mb="3">
           <Text size="sm" color="text-mid">
-            {anchor.type === "comment"
-              ? "Linked comment"
-              : `Comments on this ${anchor.type}`}
+            Comments on this {narrowing.type}
           </Text>
           <Box ml="auto">
             <Button variant="ghost" size="sm" onClick={clearAnchor}>
@@ -315,27 +466,16 @@ function CommentsTab({
       {view.permissions.canComment && (
         <Box mb="5">
           <CommentComposer
-            key={composerFocus}
-            autofocus={composerFocus > 0}
             mentions
             compact
             placeholder="Leave a comment…"
-            onSubmit={async (text) => {
-              await apiCall(endpoints.commentUrl, {
-                method: "POST",
-                body: endpoints.commentBody(
-                  text,
-                  anchor && anchor.type !== "comment" ? anchor : null,
-                ),
-              });
-              await mutate();
-            }}
+            onSubmit={(text) => post(text, narrowing)}
           />
         </Box>
       )}
       {items.length === 0 ? (
         <Text size="sm" color="text-low">
-          No comments yet.
+          {filter === "reviews" ? "No reviews yet." : "No comments yet."}
         </Text>
       ) : (
         <Box position="relative">
@@ -353,7 +493,15 @@ function CommentsTab({
           <Flex direction="column" gap="4" position="relative">
             {items.map((item) =>
               item.kind === "comment" ? (
-                <CommentItem key={item.comment.id} comment={item.comment} />
+                <CommentThread
+                  key={item.comment.id}
+                  item={item}
+                  view={view}
+                  canReply={view.permissions.canComment}
+                  onReply={(parentId, text) =>
+                    post(text, { type: "comment", id: parentId })
+                  }
+                />
               ) : (
                 <RequestItem
                   key={item.event.id}
@@ -383,7 +531,7 @@ export default function ReviewRail(props: {
   anchor: ReviewAnchor | null;
   clearAnchor: () => void;
   requests: ReviewRequestEvent[];
-  composerFocus: number;
+  focus: CommentFocus | null;
 }) {
   const { tab, setTab, view } = props;
   const noun = entityNoun(view.parent?.type);
@@ -443,7 +591,7 @@ export default function ReviewRail(props: {
             anchor={props.anchor}
             clearAnchor={props.clearAnchor}
             requests={props.requests}
-            composerFocus={props.composerFocus}
+            focus={props.focus}
           />
         </TabsContent>
       </ScrollArea>

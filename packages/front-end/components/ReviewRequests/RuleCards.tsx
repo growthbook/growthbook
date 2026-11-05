@@ -442,7 +442,7 @@ function ServeRows({
   }
 }
 
-const TYPE_LABEL: Record<FeatureRule["type"], string> = {
+export const RULE_TYPE_LABEL: Record<FeatureRule["type"], string> = {
   force: "Force rule",
   rollout: "Percentage rollout",
   experiment: "Experiment",
@@ -452,7 +452,7 @@ const TYPE_LABEL: Record<FeatureRule["type"], string> = {
 };
 
 export function ruleTitle(rule: FeatureRule): string {
-  return rule.description?.trim() || TYPE_LABEL[rule.type] || rule.type;
+  return rule.description?.trim() || RULE_TYPE_LABEL[rule.type] || rule.type;
 }
 
 const STATUS_PILL: Partial<
@@ -504,6 +504,7 @@ export function CardShell({
   status,
   side,
   anchored,
+  ruleId,
   aside,
   children,
 }: {
@@ -512,6 +513,8 @@ export function CardShell({
   status: RuleStatus;
   side: "before" | "after";
   anchored?: boolean;
+  // Lets a rule comment's "Show in Changes" find this card.
+  ruleId?: string;
   aside?: ReactNode;
   children: ReactNode;
 }) {
@@ -526,6 +529,7 @@ export function CardShell({
         status === "removed" && styles.ruleRemoved,
         anchored && styles.ruleAnchored,
       )}
+      data-review-rule={ruleId}
     >
       <div className={styles.ruleHead}>
         {no !== undefined && no !== null && (
@@ -569,6 +573,7 @@ function RuleCard({
       status={status}
       side={side}
       anchored={anchored}
+      ruleId={side === "after" ? rule.id : undefined}
       aside={
         <>
           {rule.enabled === false && (
@@ -749,15 +754,21 @@ export function EnvCard({
   name,
   changed,
   count,
+  target,
   children,
 }: {
   name: string;
   changed: boolean;
   count?: string;
+  // What a comment anchor scrolls to, e.g. "env:production".
+  target?: string;
   children: ReactNode;
 }) {
   return (
-    <div className={clsx(styles.envCard, !changed && styles.envCardSame)}>
+    <div
+      className={clsx(styles.envCard, !changed && styles.envCardSame)}
+      data-review-target={target}
+    >
       <div className={styles.envHead}>
         {name}
         <Badge

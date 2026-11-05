@@ -60,7 +60,12 @@ export function reviewEndpoints(
       body: (description) => JSON.stringify({ description }),
     },
     commentUrl: `${base}/review`,
-    commentBody: (comment) => JSON.stringify({ decision: "comment", comment }),
+    commentBody: (comment, anchor) =>
+      JSON.stringify({
+        decision: "comment",
+        comment,
+        ...(anchor ? { anchor } : {}),
+      }),
     discard: `${base}/close`,
   };
 }
