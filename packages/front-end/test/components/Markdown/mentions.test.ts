@@ -1,9 +1,14 @@
 import {
   filterMentionCandidates,
   isMentionHref,
+  memberMentionHint,
+  mentionFromMatch,
+  MENTION_TOKEN_IMPORT,
+  MENTION_TOKEN_TYPED,
   mentionToken,
   mentionsToPlainText,
   parseMentionHref,
+  teamMentionHint,
   type MentionCandidate,
 } from "@/components/Markdown/mentions";
 
@@ -102,5 +107,38 @@ describe("filterMentionCandidates", () => {
 
   it("returns nothing when nothing matches", () => {
     expect(names("zzz")).toEqual([]);
+  });
+});
+
+describe("mention token parsing", () => {
+  it("reads a token back as the mention that wrote it", () => {
+    const mention = { type: "team" as const, id: "t-1", name: "Ops EU" };
+    const m = `cc ${mentionToken(mention)} please`.match(MENTION_TOKEN_IMPORT);
+    expect(m?.index).toBe(3);
+    expect(mentionFromMatch(m as RegExpMatchArray)).toEqual(mention);
+  });
+
+  it("only converts a typed token that ends the text", () => {
+    expect(
+      "[@Bob](mention:user/u_bob)".match(MENTION_TOKEN_TYPED),
+    ).toBeTruthy();
+    expect(
+      "[@Bob](mention:user/u_bob) x".match(MENTION_TOKEN_TYPED),
+    ).toBeNull();
+  });
+
+  it("ignores ordinary links", () => {
+    expect("[@Bob](https://x.y)".match(MENTION_TOKEN_IMPORT)).toBeNull();
+  });
+});
+
+describe("mention hints", () => {
+  it("shows the part of an email before the domain", () => {
+    expect(memberMentionHint("bob@example.com")).toBe("bob@");
+    expect(memberMentionHint("no-at-sign")).toBe("no-at-sign");
+  });
+
+  it("counts a team's members", () => {
+    expect(teamMentionHint(4)).toBe("team · 4");
   });
 });

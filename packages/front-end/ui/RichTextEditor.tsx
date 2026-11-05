@@ -66,6 +66,7 @@ import {
 } from "./RichTextEditorImageNode";
 import RichTextEditorToolbar from "./RichTextEditorToolbar";
 import RichTextEditorMentions from "./RichTextEditorMentions";
+import { MentionNode, MENTION_TRANSFORMER } from "./RichTextEditorMentionNode";
 import { $insertTextSelected } from "./RichTextEditorLinkEditor";
 import { AUTO_LINK_TRANSFORMER, URL_MATCHERS } from "./RichTextEditorAutoLink";
 import { hasMarkdownFormatting } from "./richTextFormatting";
@@ -127,11 +128,13 @@ const NODES = [
   CodeNode,
   CodeHighlightNode,
   ImageNode,
+  MentionNode,
 ];
 
-// Images first: their `![...]` would otherwise match as a link.
+// Images and mentions first: they would otherwise match as links.
 const MARKDOWN_TRANSFORMERS = [
   IMAGE_TRANSFORMER,
+  MENTION_TRANSFORMER,
   AUTO_LINK_TRANSFORMER,
   ...TRANSFORMERS,
 ];

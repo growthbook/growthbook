@@ -2,15 +2,48 @@
 // the back-end parses to notify whoever is mentioned in a review comment.
 export type MentionType = "user" | "team";
 
-export type MentionCandidate = { type: MentionType; id: string; name: string };
+export type MentionCandidate = {
+  type: MentionType;
+  id: string;
+  name: string;
+  // Muted text after the name in the picker: an email prefix or a team size.
+  hint?: string;
+};
+
+export type Mention = Pick<MentionCandidate, "type" | "id" | "name">;
 
 const MENTION_ID = /^[A-Za-z0-9_-]+$/;
 const MENTION_HREF = /^mention:(user|team)\/([A-Za-z0-9_-]+)$/;
 const MENTION_TOKEN = /\[(@[^\]]*)\]\(mention:(user|team)\/([A-Za-z0-9_-]+)\)/g;
+// One token anywhere in a string, for the editor's markdown import.
+export const MENTION_TOKEN_IMPORT = new RegExp(MENTION_TOKEN.source);
+// One token ending the string, for the editor's as-you-type conversion.
+export const MENTION_TOKEN_TYPED = new RegExp(`${MENTION_TOKEN.source}$`);
 
-export function mentionToken({ type, id, name }: MentionCandidate): string {
-  const label = name.replace(/[[\]]/g, "").trim();
-  return `[@${label}](mention:${type}/${id})`;
+export function mentionLabel(name: string): string {
+  return name.replace(/[[\]]/g, "").trim();
+}
+
+export function mentionToken({ type, id, name }: Mention): string {
+  return `[@${mentionLabel(name)}](mention:${type}/${id})`;
+}
+
+// The capture groups of a MENTION_TOKEN_* match as a mention.
+export function mentionFromMatch(match: RegExpMatchArray): Mention {
+  return {
+    name: match[1].replace(/^@/, ""),
+    type: match[2] as MentionType,
+    id: match[3],
+  };
+}
+
+export function memberMentionHint(email: string): string {
+  const at = email.indexOf("@");
+  return at > 0 ? email.slice(0, at + 1) : email;
+}
+
+export function teamMentionHint(memberCount: number): string {
+  return `team · ${memberCount}`;
 }
 
 export function isMentionHref(href: string): boolean {

@@ -1,7 +1,6 @@
-import { useMemo, useState } from "react";
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import clsx from "clsx";
-import { $createLinkNode } from "@lexical/link";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { MenuOption } from "@lexical/react/LexicalMenuOption";
 import {
@@ -13,9 +12,15 @@ import { useUser } from "@/services/UserContext";
 import MentionItem from "@/components/Markdown/MentionItem";
 import {
   filterMentionCandidates,
+  memberMentionHint,
+  teamMentionHint,
   type MentionCandidate,
 } from "@/components/Markdown/mentions";
+import { $createMentionNode } from "./RichTextEditorMentionNode";
 import styles from "./RichTextEditorMentions.module.scss";
+
+const GUTTER = 8;
+const CARET_GAP = 4;
 
 class MentionOption extends MenuOption {
   candidate: MentionCandidate;
@@ -25,8 +30,107 @@ class MentionOption extends MenuOption {
   }
 }
 
-// "@" picks an org member or team and inserts a link to `mention:<type>/<id>`,
-// which exports as the `[@Name](mention:user/u_123)` token the back-end parses.
+// Lexical puts the anchor at the "@" but only keeps the menu inside the
+// editor's right edge. This holds it under the caret and inside the editor,
+// or the viewport when the editor is narrower than the menu, and flips it
+// above the caret when there is no room below.
+function useClampedMenu(
+  menuRef: React.RefObject<HTMLUListElement | null>,
+  anchor: HTMLElement,
+  root: HTMLElement | null,
+) {
+  useLayoutEffect(() => {
+    const place = () => {
+      const menu = menuRef.current;
+      if (!menu || !root) return;
+      const origin = anchor.getBoundingClientRect();
+      const selection = window.getSelection();
+      const caret =
+        selection && selection.rangeCount
+          ? selection.getRangeAt(0).getBoundingClientRect()
+          : null;
+      const caretTop = caret?.height ? caret.top : origin.top;
+      const caretBottom = caret?.height ? caret.bottom : origin.bottom;
+
+      const { width, height } = menu.getBoundingClientRect();
+      const bounds = root.getBoundingClientRect();
+      let x = Math.max(
+        Math.min(origin.left, bounds.right - width),
+        bounds.left,
+      );
+      x = Math.max(Math.min(x, window.innerWidth - GUTTER - width), GUTTER);
+
+      const below = caretBottom + CARET_GAP;
+      const y =
+        below + height > window.innerHeight - GUTTER &&
+        caretTop - CARET_GAP - height >= GUTTER
+          ? caretTop - CARET_GAP - height
+          : below;
+
+      menu.style.left = `${Math.round(x - origin.left)}px`;
+      menu.style.top = `${Math.round(y - origin.top)}px`;
+    };
+    place();
+    // Lexical moves the anchor as the query changes.
+    const observer = new MutationObserver(place);
+    observer.observe(anchor, { attributes: true, attributeFilter: ["style"] });
+    window.addEventListener("resize", place);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  });
+}
+
+function MentionMenu({
+  anchor,
+  options,
+  selectedIndex,
+  onHighlight,
+  onPick,
+}: {
+  anchor: HTMLElement;
+  options: MentionOption[];
+  selectedIndex: number | null;
+  onHighlight: (index: number) => void;
+  onPick: (option: MentionOption) => void;
+}) {
+  const [editor] = useLexicalComposerContext();
+  const menuRef = useRef<HTMLUListElement>(null);
+  useClampedMenu(menuRef, anchor, editor.getRootElement());
+
+  return (
+    <ul ref={menuRef} className={styles.menu} role="presentation">
+      {options.map((option, i) => (
+        <Fragment key={option.key}>
+          {i > 0 && option.candidate.type !== options[i - 1].candidate.type ? (
+            <li role="separator" className={styles.separator} />
+          ) : null}
+          <li
+            ref={(el) => option.setRefElement(el)}
+            role="option"
+            aria-selected={selectedIndex === i}
+            className={clsx(
+              styles.item,
+              selectedIndex === i && styles.selected,
+            )}
+            onMouseEnter={() => onHighlight(i)}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => onPick(option)}
+          >
+            <MentionItem
+              entity={option.candidate}
+              highlighted={selectedIndex === i}
+            />
+          </li>
+        </Fragment>
+      ))}
+    </ul>
+  );
+}
+
+// "@" picks an org member or team and inserts a MentionNode, which exports as
+// the `[@Name](mention:user/u_123)` token the back-end parses.
 export default function RichTextEditorMentions() {
   const [editor] = useLexicalComposerContext();
   const { users, teams } = useUser();
@@ -38,11 +142,13 @@ export default function RichTextEditorMentions() {
         type: "user" as const,
         id: u.id,
         name: u.name || u.email,
+        hint: u.name ? memberMentionHint(u.email) : undefined,
       })),
       ...(teams ?? []).map((t) => ({
         type: "team" as const,
         id: t.id,
         name: t.name,
+        hint: teamMentionHint(t.members?.length ?? 0),
       })),
     ],
     [users, teams],
@@ -69,12 +175,10 @@ export default function RichTextEditorMentions() {
     closeMenu: () => void,
   ) => {
     editor.update(() => {
-      const { type, id, name } = option.candidate;
-      const link = $createLinkNode(`mention:${type}/${id}`);
-      link.append($createTextNode(`@${name.replace(/[[\]]/g, "").trim()}`));
-      if (nodeToReplace) nodeToReplace.replace(link);
+      const mention = $createMentionNode(option.candidate);
+      if (nodeToReplace) nodeToReplace.replace(mention);
       const space = $createTextNode(" ");
-      link.insertAfter(space);
+      mention.insertAfter(space);
       space.select();
       closeMenu();
     });
@@ -92,25 +196,13 @@ export default function RichTextEditorMentions() {
       ) =>
         anchorElementRef.current && options.length
           ? createPortal(
-              <ul className={styles.menu} role="listbox">
-                {options.map((option, i) => (
-                  <li
-                    key={option.key}
-                    ref={(el) => option.setRefElement(el)}
-                    role="option"
-                    aria-selected={selectedIndex === i}
-                    className={clsx(
-                      styles.item,
-                      selectedIndex === i && styles.selected,
-                    )}
-                    onMouseEnter={() => setHighlightedIndex(i)}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onClick={() => selectOptionAndCleanUp(option)}
-                  >
-                    <MentionItem entity={option.candidate} />
-                  </li>
-                ))}
-              </ul>,
+              <MentionMenu
+                anchor={anchorElementRef.current}
+                options={options}
+                selectedIndex={selectedIndex}
+                onHighlight={setHighlightedIndex}
+                onPick={selectOptionAndCleanUp}
+              />,
               anchorElementRef.current,
             )
           : null

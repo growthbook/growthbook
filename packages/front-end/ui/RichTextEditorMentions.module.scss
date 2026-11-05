@@ -1,12 +1,15 @@
+// Lexical positions the anchor; useClampedMenu sets top and left.
 .menu {
   position: absolute;
-  top: 22px;
+  top: 0;
+  left: 0;
   z-index: 1000;
-  min-width: 240px;
-  max-width: 320px;
+  width: 260px;
+  max-width: calc(100vw - 16px);
   margin: 0;
   padding: 4px;
   list-style: none;
+  border: 1px solid var(--gray-a5);
   border-radius: var(--radius-3);
   background: var(--color-panel-solid);
   box-shadow: var(--shadow-5);
@@ -19,15 +22,40 @@
 }
 
 .selected {
-  background: var(--accent-9);
+  background: var(--violet-3);
+}
 
-  &,
-  :global(.rt-Text),
-  :global(.rt-AvatarFallback) {
-    color: var(--accent-contrast);
-  }
+.separator {
+  height: 1px;
+  margin: 4px 2px;
+  background: var(--gray-a4);
+}
 
-  :global(.rt-AvatarRoot) {
-    background: var(--white-a4);
-  }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 5px 0 3px;
+  border-radius: var(--radius-1);
+  background: var(--violet-3);
+  box-shadow: inset 0 0 0 1px var(--violet-5);
+  color: var(--violet-11);
+  font-weight: 500;
+  line-height: 20px;
+  vertical-align: baseline;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.chipTeam {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-1);
+  background: var(--violet-a4);
+  color: var(--violet-11);
 }
