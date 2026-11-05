@@ -36,7 +36,6 @@ NAMES = {
     "dave": "Dave Reviewer",
 }
 TIMEOUT = float(os.environ.get("HARNESS_TIMEOUT", "60"))
-BADGE_TIMEOUT = 50  # the badge is cached for 30s per user
 VERBOSE = False
 
 
@@ -334,9 +333,8 @@ class Harness:
         if row_id:
             self.api(user, "POST", f"/notifications/{row_id}/read")
             return self.badge(user)
-        # Nothing to read: wait the cache out.
-        first = self.badge(user)
-        return wait_until(lambda: (lambda c: c if c != first else None)(self.badge(user)), "badge cache", timeout=BADGE_TIMEOUT, interval=2)
+        # Nothing to read: every notification write already clears the org's badge cache.
+        return self.badge(user)
 
     def inbox(self, user):
         return self.api(user, "GET", "/reviews/inbox")["items"]
