@@ -62,7 +62,9 @@ import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
-import ApprovalStatusBand from "@/components/Reviews/ApprovalStatusBand";
+import ApprovalStatusBand, {
+  type ReviewTodoSummary,
+} from "@/components/Reviews/ApprovalStatusBand";
 import DivergenceNotice from "@/components/Reviews/DivergenceNotice";
 import { useApprovalCoverage } from "@/components/Reviews/useApprovalCoverage";
 import {
@@ -234,6 +236,9 @@ export interface ReviewAndPublishTabProps<T> {
   mutate: () => void | Promise<void>;
   // Only the publish actions, for hosts that render people, status and diff.
   actionsOnly?: boolean;
+  // With actionsOnly: the review and conflict notices as to-do rows, the
+  // review row worded from this summary.
+  reviewTodo?: ReviewTodoSummary | null;
 }
 
 // The generic "Review & Publish" tab for RevisionModel-backed entities
@@ -289,6 +294,7 @@ function ReviewAndPublishRevision<T>({
   onCompareRevisions,
   mutate: mutateRevision,
   actionsOnly = false,
+  reviewTodo = null,
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
   const { apiCall } = useAuth();
   const refreshNotifications = useRefreshNotifications();
@@ -924,6 +930,21 @@ function ReviewAndPublishRevision<T>({
     isActiveDraft &&
     (revision.status !== "approved" || approvalGateUnmet);
 
+  // The publish section's own post-approval gate (see below).
+  const publishGated =
+    requiresApproval &&
+    !adminPublish &&
+    state.submitAction === "publish" &&
+    (!requiredTeams.satisfied || hasUncoveredApproval);
+  // As a to-do list, an approval that clears every gate is a done row.
+  const showApprovedTodo =
+    !!reviewTodo &&
+    requiresApproval &&
+    isActiveDraft &&
+    revision.status === "approved" &&
+    !showApprovalBand &&
+    !publishGated;
+
   // Whether the publish section below has anything to show. Each term mirrors
   // one child's own condition; without this the divider rendered around an
   // empty box.
@@ -1420,9 +1441,13 @@ function ReviewAndPublishRevision<T>({
         {/* Right under the Reviewers status. The waiting phase is suppressed
             when the publish section renders below — "waiting for a reviewer"
             next to a working Publish button reads as a contradiction. */}
+        {showApprovedTodo && (
+          <ApprovalStatusBand phase="approved" unmet={[]} todo={reviewTodo} />
+        )}
         {showApprovalBand && (
-          <Box mt="4">
+          <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
+              todo={reviewTodo}
               phase={
                 revision.status === "approved"
                   ? "gated"
@@ -1452,7 +1477,7 @@ function ReviewAndPublishRevision<T>({
         {((canReview && requiresApproval && !adminPublish && !actionsOnly) ||
           (state.hasSubmit && state.submitAction === "request-review") ||
           publishSectionHasContent) && (
-          <Box mt={showApprovalBand ? "0" : "6"}>
+          <Box mt={showApprovalBand || reviewTodo ? "0" : "6"}>
             {/* Submit review — reviewer action, opens the comment/decision
               popover */}
             {canReview && requiresApproval && !adminPublish && !actionsOnly && (
@@ -1524,36 +1549,37 @@ function ReviewAndPublishRevision<T>({
               nothing (e.g. a deleter on a pure-archive draft pending review). */}
             {publishSectionHasContent && (
               <Box
-                mt="4"
-                pt="4"
-                style={{ borderTop: "1px solid var(--gray-a5)" }}
+                mt={reviewTodo ? "0" : "4"}
+                pt={reviewTodo ? "0" : "4"}
+                style={
+                  reviewTodo
+                    ? undefined
+                    : { borderTop: "1px solid var(--gray-a5)" }
+                }
               >
                 {/* Post-approval gates — the band above covers pre-approval.
                   Shown regardless of publish authority: what gates the draft is
                   worth knowing even to someone who can't publish it. Hidden
                   while the admin bypass is checked — "blocked" next to an
                   enabled Publish button reads as a contradiction. */}
-                {requiresApproval &&
-                  !adminPublish &&
-                  state.submitAction === "publish" &&
-                  (!requiredTeams.satisfied || hasUncoveredApproval) && (
-                    <Box mb="4">
-                      <ApprovalStatusBand
-                        phase="gated"
-                        footprint={reviewFootprint}
-                        unmet={
-                          requiredTeams.satisfied ? [] : requiredTeams.unmet
-                        }
-                        coverageMessage={coverageBlockMessage}
-                      />
-                    </Box>
-                  )}
+                {publishGated && (
+                  <Box mb={reviewTodo ? "0" : "4"}>
+                    <ApprovalStatusBand
+                      todo={reviewTodo}
+                      phase="gated"
+                      footprint={reviewFootprint}
+                      unmet={requiredTeams.satisfied ? [] : requiredTeams.unmet}
+                      coverageMessage={coverageBlockMessage}
+                    />
+                  </Box>
+                )}
 
                 {/* Conflict / divergence / stale-approval banners — shared with the
                 feature flow so the revision tab reads identically. */}
                 {(governance.divergence !== "current" || staleApproval) && (
                   <Box mb="3">
                     <DivergenceNotice
+                      todo={!!reviewTodo}
                       governance={governance}
                       liveVersion={liveVersion}
                       baseVersion={liveVersion}
@@ -1628,6 +1654,18 @@ function ReviewAndPublishRevision<T>({
                     />
                   </Box>
                 )}
+
+                {/* As a to-do list, the list ends in Publish even before
+                  anything allows it. */}
+                {reviewTodo &&
+                  !publishBlockedReason &&
+                  state.submitAction !== "publish" &&
+                  state.submitAction !== "request-review" &&
+                  !adminBypassAvailable && (
+                    <Button disabled style={{ width: "100%" }}>
+                      Publish
+                    </Button>
+                  )}
 
                 {!publishBlockedReason &&
                   (state.submitAction === "publish" ||

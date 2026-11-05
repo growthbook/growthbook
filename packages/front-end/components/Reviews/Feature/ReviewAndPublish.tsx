@@ -158,7 +158,9 @@ import PermissionBlocker from "@/ui/PermissionBlocker";
 import Metadata from "@/ui/Metadata";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
-import ApprovalStatusBand from "@/components/Reviews/ApprovalStatusBand";
+import ApprovalStatusBand, {
+  type ReviewTodoSummary,
+} from "@/components/Reviews/ApprovalStatusBand";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import {
   DropdownMenu,
@@ -205,6 +207,9 @@ export interface Props {
   // Only the publish actions (merge, approval, schedule, experiments, bypass)
   // for hosts that render the people, status and diff themselves.
   actionsOnly?: boolean;
+  // With actionsOnly: the review and conflict notices as to-do rows, the
+  // review row worded from this summary.
+  reviewTodo?: ReviewTodoSummary | null;
 }
 
 // The feature-page "Review & Publish" tab. Consolidates the former DraftModal
@@ -227,6 +232,7 @@ export default function ReviewAndPublish({
   experiments: experimentsList,
   rampSchedules,
   actionsOnly = false,
+  reviewTodo = null,
 }: Props) {
   const allEnvironments = useEnvironments();
   const environments = filterEnvironmentsByFeature(allEnvironments, feature);
@@ -2598,7 +2604,22 @@ export default function ReviewAndPublish({
   const armingRendersBelow = isStepAction || showPublishSection;
   // In actionsOnly the host draws the section heading and divider, so the
   // publish section only needs its own divider below the approval band.
-  const publishDivider = !actionsOnly || showApprovalBand;
+  const publishDivider = (!actionsOnly || showApprovalBand) && !reviewTodo;
+  // The publish section's own post-approval gate (see below).
+  const publishGated =
+    requireReviews &&
+    !adminPublish &&
+    onPublishPath &&
+    (!requiredTeams.satisfied ||
+      !requiredProjects.satisfied ||
+      hasUncoveredApproval);
+  // As a to-do list, an approval that clears every gate is a done row.
+  const showApprovedTodo =
+    !!reviewTodo &&
+    requireReviews &&
+    revision?.status === "approved" &&
+    !showApprovalBand &&
+    !publishGated;
 
   // Hard merge conflicts no longer short-circuit the page: keep the
   // two-column layout so reviewers can still see draft-vs-live changes
@@ -2869,9 +2890,13 @@ export default function ReviewAndPublish({
             when the admin-bypass publish section renders below — "waiting for
             a reviewer" next to a working Publish button reads as a
             contradiction. */}
+        {showApprovedTodo && (
+          <ApprovalStatusBand phase="approved" unmet={[]} todo={reviewTodo} />
+        )}
         {showApprovalBand && (
-          <Box mt="4">
+          <Box mt={reviewTodo ? "0" : "4"}>
             <ApprovalStatusBand
+              todo={reviewTodo}
               phase={
                 revision.status === "approved"
                   ? "gated"
@@ -2909,6 +2934,7 @@ export default function ReviewAndPublish({
               governance.staleApproval)) ||
           isStepAction ||
           showPublishSection ||
+          !!reviewTodo ||
           !!submitError ||
           !!secondaryError ||
           !!armedPublishNotice) && (
@@ -3033,8 +3059,9 @@ export default function ReviewAndPublish({
               governance &&
               (governance.divergence !== "current" ||
                 governance.staleApproval) && (
-                <Box mt="4">
+                <Box mt={reviewTodo ? "0" : "4"}>
                   <DivergenceNotice
+                    todo={!!reviewTodo}
                     governance={governance}
                     liveVersion={feature.version}
                     baseVersion={revision.baseVersion}
@@ -3277,6 +3304,14 @@ export default function ReviewAndPublish({
                     </Box>
                   )}
 
+                  {/* As a to-do list, the list ends in Publish even before
+                  anything allows it. */}
+                  {reviewTodo && !showPublishSection && !isStepAction && (
+                    <Button disabled style={{ width: "100%" }}>
+                      Publish
+                    </Button>
+                  )}
+
                   {/* Publish section: divider, optional admin bypass, the
                   primary publish button. Hidden for not-yet-approved drafts
                   unless an admin can bypass — then Request Review stands alone. */}
@@ -3296,31 +3331,26 @@ export default function ReviewAndPublish({
                         who can't publish it. Hidden while the admin bypass is
                         checked — "blocked" next to an enabled Publish button
                         reads as a contradiction. */}
-                      {requireReviews &&
-                        !adminPublish &&
-                        onPublishPath &&
-                        (!requiredTeams.satisfied ||
-                          !requiredProjects.satisfied ||
-                          hasUncoveredApproval) && (
-                          <Box mb="4">
-                            <ApprovalStatusBand
-                              phase="gated"
-                              footprint={reviewFootprint}
-                              unmet={
-                                requiredTeams.satisfied
-                                  ? []
-                                  : requiredTeams.unmet
-                              }
-                              unmetProjects={requiredProjects.unmet}
-                              coverageMessage={coverageBlockMessage}
-                            />
-                          </Box>
-                        )}
+                      {publishGated && (
+                        <Box mb={reviewTodo ? "0" : "4"}>
+                          <ApprovalStatusBand
+                            todo={reviewTodo}
+                            phase="gated"
+                            footprint={reviewFootprint}
+                            unmet={
+                              requiredTeams.satisfied ? [] : requiredTeams.unmet
+                            }
+                            unmetProjects={requiredProjects.unmet}
+                            coverageMessage={coverageBlockMessage}
+                          />
+                        </Box>
+                      )}
 
                       {/* Divergence/rebase notice renders above the publish button
                     so users consider rebasing before reaching for Publish. */}
                       {governance && (
                         <DivergenceNotice
+                          todo={!!reviewTodo}
                           governance={governance}
                           liveVersion={feature.version}
                           baseVersion={revision.baseVersion}

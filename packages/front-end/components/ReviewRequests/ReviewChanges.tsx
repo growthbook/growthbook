@@ -1,5 +1,5 @@
 import { ReactNode, useMemo } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { SavedGroupInterface } from "shared/types/saved-group";
@@ -394,30 +394,38 @@ function GenericChanges({
   );
 }
 
+// Copies the changes as text or markdown; nothing when there are none.
+export function ReviewChangesCopyAs({
+  view,
+  entityName,
+  entityNoun,
+}: Pick<Props, "view" | "entityName" | "entityNoun">) {
+  const diffs = changeSetDiffs(view.changes).filter((d) => d.a !== d.b);
+  if (!diffs.length) return null;
+  return (
+    <CopyAsButton
+      entityName={entityName}
+      entityNoun={entityNoun.toLowerCase()}
+      diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
+      formattedChanges={
+        <FormattedChanges
+          diffs={diffs.map((d) => ({
+            title: d.label,
+            a: d.a,
+            b: d.b,
+            customRender: null,
+          }))}
+        />
+      }
+    />
+  );
+}
+
+// The host puts ReviewChangesCopyAs beside its heading.
 export default function ReviewChanges(props: Props) {
   const { view, entityName, entityNoun } = props;
-  const diffs = changeSetDiffs(view.changes).filter((d) => d.a !== d.b);
   return (
     <Box>
-      {diffs.length > 0 && (
-        <Flex justify="end" mb="2">
-          <CopyAsButton
-            entityName={entityName}
-            entityNoun={entityNoun.toLowerCase()}
-            diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
-            formattedChanges={
-              <FormattedChanges
-                diffs={diffs.map((d) => ({
-                  title: d.label,
-                  a: d.a,
-                  b: d.b,
-                  customRender: null,
-                }))}
-              />
-            }
-          />
-        </Flex>
-      )}
       {view.engine === "feature" ? (
         <>
           <FeatureChanges {...props} />

@@ -1,0 +1,52 @@
+@import "../../styles/hover-highlight";
+
+.row {
+  @include hover-highlight;
+  position: relative;
+}
+
+// While your review is asked for, your own row stands out.
+.mine {
+  background: var(--amber-a3);
+  box-shadow: inset 0 0 0 1px var(--amber-a5);
+
+  &:hover {
+    background: var(--amber-a4);
+  }
+}
+
+// The row's actions take the state pill's place on hover or focus. They stay
+// in the tab order while hidden, so a keyboard reaches them and they show.
+.actions {
+  position: absolute;
+  top: 50%;
+  right: var(--space-2);
+  transform: translateY(-50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.row:hover .actions,
+.row:focus-within .actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.hasActions:hover .state,
+.hasActions:focus-within .state {
+  visibility: hidden;
+}
+
+// Nothing to hover on a touch screen, so the actions simply show.
+@media (hover: none) {
+  .actions {
+    position: static;
+    transform: none;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .row .state {
+    visibility: visible;
+  }
+}

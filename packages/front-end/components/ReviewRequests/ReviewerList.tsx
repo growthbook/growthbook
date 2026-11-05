@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
+import clsx from "clsx";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiArrowClockwise, PiPlus, PiUsers, PiX } from "react-icons/pi";
 import {
@@ -18,7 +19,9 @@ import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
+import { PanelSection } from "@/components/Experiment/TabbedPage/ExperimentDetailsPanel";
 import { REVIEWER_STATE, reRequestRef, reviewApiPath } from "./utils";
+import styles from "./ReviewerList.module.scss";
 
 type Candidate = {
   type: "user" | "team";
@@ -42,15 +45,24 @@ export function PersonRow({
   name,
   team,
   hint,
+  you = false,
+  className,
   children,
 }: {
   name: string;
   team?: boolean;
   hint?: string;
-  children?: React.ReactNode;
+  you?: boolean;
+  className?: string;
+  children?: ReactNode;
 }) {
   return (
-    <Flex align="center" gap="2" style={{ minHeight: 28 }}>
+    <Flex
+      align="center"
+      gap="2"
+      className={className}
+      style={{ minHeight: 28 }}
+    >
       {team ? (
         <Flex
           align="center"
@@ -70,8 +82,9 @@ export function PersonRow({
         <UserAvatar name={name} size="sm" variant="soft" />
       )}
       <Box flexGrow="1" minWidth="0">
-        <Text size="sm" truncate>
+        <Text as="div" size="sm" truncate>
           {name || "Unknown"}
+          {you && <Text color="text-low"> (you)</Text>}
         </Text>
         {hint && (
           <Text as="div" size="sm" color="text-low" truncate>
@@ -84,6 +97,7 @@ export function PersonRow({
   );
 }
 
+// The side panel's Reviewers section: add in its header, then a row a person.
 export default function ReviewerList({
   view,
   mutate,
@@ -92,7 +106,7 @@ export default function ReviewerList({
   mutate: () => Promise<unknown>;
 }) {
   const { apiCall } = useAuth();
-  const { users, teams } = useUser();
+  const { users, teams, userId } = useUser();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -146,135 +160,154 @@ export default function ReviewerList({
     }
   };
 
-  return (
-    <Box>
-      <Flex align="center" justify="between" mb="1">
-        <Text size="sm" color="text-mid">
-          Reviewers
-        </Text>
-        {editable && (
-          <Popover
-            open={open}
-            onOpenChange={setOpen}
-            side="bottom"
-            align="end"
-            showArrow={false}
-            contentStyle={{ padding: 8, width: 280 }}
-            trigger={
-              <IconButton
-                variant="ghost"
-                color="gray"
-                size="1"
-                aria-label="Request review"
-              >
-                <PiPlus />
-              </IconButton>
-            }
-            content={
-              <Box>
-                <TextField
-                  autoFocus
-                  placeholder="Request a person or team…"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                />
-                <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
-                  {candidates.slice(0, 20).map((c) => (
-                    <Box
-                      key={`${c.type}:${c.id}`}
-                      px="2"
-                      py="1"
-                      style={{ cursor: "pointer", borderRadius: 4 }}
-                      onClick={() =>
-                        run(async () => {
-                          await patchReviewers({ add: [candidateRef(c)] });
-                          setOpen(false);
-                          setQuery("");
-                        })
-                      }
-                    >
-                      <Text as="div" size="sm">
-                        {c.name}
-                      </Text>
-                      <Text as="div" size="sm" color="text-low">
-                        {c.sub}
-                      </Text>
-                    </Box>
-                  ))}
-                  {candidates.length === 0 && (
-                    <Box p="2">
-                      <Text size="sm" color="text-low">
-                        No matches
-                      </Text>
-                    </Box>
-                  )}
-                </Box>
-              </Box>
-            }
+  const add = editable ? (
+    <Popover
+      open={open}
+      onOpenChange={setOpen}
+      side="bottom"
+      align="end"
+      showArrow={false}
+      contentStyle={{ padding: 8, width: 280 }}
+      trigger={
+        <IconButton
+          variant="ghost"
+          color="violet"
+          size="1"
+          radius="full"
+          aria-label="Request review"
+          style={{ margin: 0 }}
+        >
+          <PiPlus />
+        </IconButton>
+      }
+      content={
+        <Box>
+          <TextField
+            autoFocus
+            placeholder="Request a person or team…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
           />
+          <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
+            {candidates.slice(0, 20).map((c) => (
+              <Box
+                key={`${c.type}:${c.id}`}
+                px="2"
+                py="1"
+                style={{ cursor: "pointer", borderRadius: 4 }}
+                onClick={() =>
+                  run(async () => {
+                    await patchReviewers({ add: [candidateRef(c)] });
+                    setOpen(false);
+                    setQuery("");
+                  })
+                }
+              >
+                <Text as="div" size="sm">
+                  {c.name}
+                </Text>
+                <Text as="div" size="sm" color="text-low">
+                  {c.sub}
+                </Text>
+              </Box>
+            ))}
+            {candidates.length === 0 && (
+              <Box p="2">
+                <Text size="sm" color="text-low">
+                  No matches
+                </Text>
+              </Box>
+            )}
+          </Box>
+        </Box>
+      }
+    />
+  ) : null;
+
+  return (
+    <PanelSection title="Reviewers" action={add}>
+      <Flex direction="column" gap="3">
+        {view.reviewers.length === 0 ? (
+          <Text size="sm" color="text-low">
+            No reviewers yet.
+          </Text>
+        ) : (
+          view.reviewers.map((r) => {
+            const state = REVIEWER_STATE[r.state];
+            const again = canReRequest ? reRequestRef(r) : null;
+            const removable =
+              editable && r.kind === "ask" && !r.requiredByPolicy;
+            const you = r.type === "user" && r.userId === userId;
+            return (
+              <PersonRow
+                key={`${r.kind}:${reviewerKey(r)}`}
+                name={r.name}
+                team={r.type === "team"}
+                you={you}
+                hint={r.previousState ? PREVIOUSLY[r.previousState] : undefined}
+                className={clsx(
+                  styles.row,
+                  (again || removable) && styles.hasActions,
+                  you && r.state === "awaiting" && styles.mine,
+                )}
+              >
+                <Flex align="center" gap="1" className={styles.state}>
+                  {r.requiredByPolicy && (
+                    <Badge label="Required" color="gray" size="xs" />
+                  )}
+                  <Badge label={state.label} color={state.color} size="xs" />
+                </Flex>
+                {(again || removable) && (
+                  <Flex align="center" gap="1" className={styles.actions}>
+                    {again && (
+                      <Tooltip content="Re-request review">
+                        <IconButton
+                          variant="ghost"
+                          color="violet"
+                          size="1"
+                          radius="full"
+                          style={{ margin: 0 }}
+                          aria-label={`Re-request review from ${
+                            again.type === "team"
+                              ? (teams?.find((t) => t.id === again.teamId)
+                                  ?.name ?? "their team")
+                              : r.name
+                          }`}
+                          onClick={() =>
+                            run(() => patchReviewers({ reRequest: [again] }))
+                          }
+                        >
+                          <PiArrowClockwise />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {removable && (
+                      <Tooltip content="Remove">
+                        <IconButton
+                          variant="ghost"
+                          color="gray"
+                          size="1"
+                          radius="full"
+                          style={{ margin: 0 }}
+                          aria-label={`Remove ${r.name}`}
+                          onClick={() =>
+                            run(() =>
+                              patchReviewers({ remove: [reviewerRef(r)] }),
+                            )
+                          }
+                        >
+                          <PiX />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                  </Flex>
+                )}
+              </PersonRow>
+            );
+          })
         )}
+        {error && <HelperText status="error">{error}</HelperText>}
       </Flex>
-      {view.reviewers.length === 0 ? (
-        <Text size="sm" color="text-low">
-          No reviewers yet.
-        </Text>
-      ) : (
-        view.reviewers.map((r) => {
-          const state = REVIEWER_STATE[r.state];
-          const again = canReRequest ? reRequestRef(r) : null;
-          return (
-            <PersonRow
-              key={`${r.kind}:${reviewerKey(r)}`}
-              name={r.name}
-              team={r.type === "team"}
-              hint={r.previousState ? PREVIOUSLY[r.previousState] : undefined}
-            >
-              {r.requiredByPolicy && (
-                <Badge label="Required" color="gray" size="xs" />
-              )}
-              <Badge label={state.label} color={state.color} size="xs" />
-              {again && (
-                <Tooltip content="Request review again">
-                  <IconButton
-                    variant="ghost"
-                    color="gray"
-                    size="1"
-                    aria-label={`Request review again from ${
-                      again.type === "team"
-                        ? (teams?.find((t) => t.id === again.teamId)?.name ??
-                          "their team")
-                        : r.name
-                    }`}
-                    onClick={() =>
-                      run(() => patchReviewers({ reRequest: [again] }))
-                    }
-                  >
-                    <PiArrowClockwise />
-                  </IconButton>
-                </Tooltip>
-              )}
-              {editable && r.kind === "ask" && !r.requiredByPolicy && (
-                <IconButton
-                  variant="ghost"
-                  color="gray"
-                  size="1"
-                  aria-label={`Remove ${r.name}`}
-                  onClick={() =>
-                    run(() => patchReviewers({ remove: [reviewerRef(r)] }))
-                  }
-                >
-                  <PiX />
-                </IconButton>
-              )}
-            </PersonRow>
-          );
-        })
-      )}
-      {error && (
-        <HelperText status="error" mt="1">
-          {error}
-        </HelperText>
-      )}
-    </Box>
+    </PanelSection>
   );
 }

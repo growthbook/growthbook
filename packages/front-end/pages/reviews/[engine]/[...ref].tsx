@@ -1,21 +1,30 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import omit from "lodash/omit";
-import { Box, Flex, Grid, IconButton } from "@radix-ui/themes";
+import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import {
   PiCaretDown,
   PiCaretLeft,
   PiCaretRight,
-  PiDotsThreeVertical,
   PiPencilSimple,
 } from "react-icons/pi";
-import { formatShortAgo } from "shared/dates";
+import { date, formatShortAgo } from "shared/dates";
 import { encodeAnchor, parseAnchor } from "shared/enterprise";
 import type { ReviewAnchor } from "shared/validators";
 import useApi from "@/hooks/useApi";
+import { useLocalStorage } from "@/hooks/useLocalStorage";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import PageHead from "@/components/Layout/PageHead";
+import {
+  NARROW_LAYOUT_BREAKPOINT_PX,
+  TABS_HEADER_HEIGHT_PX,
+} from "@/components/Layout/constants";
+import CollapsiblePanelLayout, {
+  DetailsPanelToggle,
+  PANEL_WIDTH_PX,
+} from "@/components/CollapsiblePanelLayout";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Markdown from "@/components/Markdown/Markdown";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
@@ -27,14 +36,22 @@ import type {
   ReviewEngine,
   ReviewRequestView,
 } from "@/components/Notifications/types";
-import ReviewChanges from "@/components/ReviewRequests/ReviewChanges";
+import ReviewChanges, {
+  ReviewChangesCopyAs,
+} from "@/components/ReviewRequests/ReviewChanges";
 import ReviewRail, {
   type RailTab,
 } from "@/components/ReviewRequests/ReviewRail";
-import { reviewEndpoints } from "@/components/ReviewRequests/useReviewTarget";
+import VerdictStrip from "@/components/ReviewRequests/VerdictStrip";
+import { useReviewRequests } from "@/components/ReviewRequests/useReviewActivity";
+import {
+  reviewEndpoints,
+  type ReviewEndpoints,
+} from "@/components/ReviewRequests/useReviewTarget";
 import {
   entityNoun,
   entityRoute,
+  leadingActivity,
   reviewApiPath,
   reviewPath,
   statusColor,
@@ -47,7 +64,11 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import { TextField } from "@/ui/TextField";
-import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "@/ui/DropdownMenu";
 import Table, { TableBody, TableCell, TableRow } from "@/ui/Table";
 
 const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
@@ -69,43 +90,67 @@ function parseRoute(
   return null;
 }
 
+// Beside the title, centred on its line.
+const titleInline = {
+  verticalAlign: "top",
+  height: "var(--heading-line-height-7)",
+  lineHeight: 0,
+} as const;
+
 function Section({
   title,
   aside,
+  action,
   children,
 }: {
   title: string;
   aside?: string;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
-    <Box mb="5" pb="5" style={{ borderBottom: "1px solid var(--gray-a4)" }}>
-      <Flex align="baseline" gap="2" mb="2">
-        <Heading as="h3" size="xs" weight="semibold">
+    <Box mb="6">
+      <Flex align="center" gap="2" mb="3" style={{ minHeight: 28 }}>
+        <Heading as="h3" size="md" weight="semibold">
           {title}
         </Heading>
         {aside && (
-          <Text size="sm" color="text-mid">
+          <Text size="md" color="text-low">
             {aside}
           </Text>
         )}
+        {action && <Box ml="auto">{action}</Box>}
       </Flex>
       {children}
     </Box>
   );
 }
 
-function publishedLine(live: ReviewRequestView["liveNow"]): string {
+function publishedLine(live: ReviewRequestView["liveNow"]) {
   const when = live.datePublished ?? live.dateUpdated;
-  return [
-    live.version !== null ? `Published v${live.version}` : "Published",
-    live.publishedBy?.name ? `by ${live.publishedBy.name}` : null,
-    when ? formatShortAgo(new Date(when)) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return (
+    <>
+      Published
+      {live.version !== null && (
+        <>
+          {" "}
+          <Text weight="semibold" color="text-high">
+            v{live.version}
+          </Text>
+        </>
+      )}
+      {[
+        live.publishedBy?.name ? `by ${live.publishedBy.name}` : null,
+        when ? formatShortAgo(new Date(when)) : null,
+      ]
+        .filter(Boolean)
+        .map((part) => ` · ${part}`)
+        .join("")}
+    </>
+  );
 }
 
+// What's live, as a compact reference card under the changes.
 function LiveNow({ view }: { view: ReviewRequestView }) {
   const live = view.liveNow;
   if (live.version === null && !live.summary && !live.dateUpdated) {
@@ -116,50 +161,67 @@ function LiveNow({ view }: { view: ReviewRequestView }) {
     );
   }
   return (
-    <Flex direction="column" gap="2">
-      <Text size="sm" color="text-mid">
-        {publishedLine(live)}
-      </Text>
-      {live.defaultValue !== null && (
-        <Flex align="center" gap="2">
-          <Text size="sm" color="text-mid">
-            Default value
-          </Text>
-          <Text size="sm" mono>
-            {live.defaultValue}
-          </Text>
-        </Flex>
-      )}
-      {live.summary && <Text size="sm">{live.summary}</Text>}
-      {live.environments.length > 0 && (
-        <Table variant="surface" size="sm">
-          <TableBody>
-            {live.environments.map((env) => (
-              <TableRow key={env.id}>
-                <TableCell style={{ width: 160 }}>
-                  <Text size="sm" weight="medium">
-                    {env.id}
-                  </Text>
-                </TableCell>
-                <TableCell style={{ width: 70 }}>
-                  <Badge
-                    label={env.enabled ? "On" : "Off"}
-                    color={env.enabled ? "green" : "gray"}
-                    size="xs"
-                  />
-                </TableCell>
-                <TableCell>
+    <Table variant="surface" size="sm">
+      <TableBody>
+        <TableRow style={{ background: "var(--gray-a2)" }}>
+          <TableCell colSpan={3}>
+            <Flex align="center" gap="4" wrap="wrap">
+              <Text size="sm" color="text-mid">
+                {publishedLine(live)}
+              </Text>
+              {live.defaultValue !== null && (
+                <Flex align="center" gap="2">
                   <Text size="sm" color="text-mid">
-                    {env.rules}
+                    Default value
                   </Text>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </Flex>
+                  <Text size="sm" mono>
+                    {live.defaultValue}
+                  </Text>
+                </Flex>
+              )}
+              {live.summary && (
+                <Text size="sm" color="text-mid">
+                  {live.summary}
+                </Text>
+              )}
+            </Flex>
+          </TableCell>
+        </TableRow>
+        {live.environments.map((env) => (
+          <TableRow key={env.id}>
+            <TableCell style={{ width: 160 }}>
+              <Text size="sm" weight="medium">
+                {env.id}
+              </Text>
+            </TableCell>
+            <TableCell style={{ width: 70 }}>
+              <Badge
+                label={env.enabled ? "On" : "Off"}
+                color={env.enabled ? "green" : "gray"}
+                size="xs"
+              />
+            </TableCell>
+            <TableCell>
+              <Text size="sm" color="text-mid">
+                {env.rules}
+              </Text>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
+}
+
+// "draft v23 based on v22", or "draft v4 · live is v5" once live has moved on.
+function draftLine(view: ReviewRequestView): string {
+  const { draft, base } = view.versions;
+  const live = view.versions.live ?? view.liveNow.version;
+  const name = `draft v${draft ?? "?"}`;
+  if (base !== null && (live === null || base === live)) {
+    return `${name} based on v${base}`;
+  }
+  return live !== null ? `${name} · live is v${live}` : name;
 }
 
 function ReviewPage({
@@ -169,19 +231,55 @@ function ReviewPage({
   engine: ReviewEngine;
   refKey: string;
 }) {
-  const router = useRouter();
-  const { apiCall } = useAuth();
-  const { userId } = useUser();
   const { data, error, mutate } = useApi<{ review: ReviewRequestView }>(
     reviewApiPath(engine, refKey),
   );
-  const { data: inbox } = useApi<InboxResponse>("/reviews/inbox");
-  const endpoints = reviewEndpoints(engine, refKey);
   const refreshNotifications = useRefreshNotifications();
+  const refresh = async () => {
+    await Promise.all([mutate(), refreshNotifications()]);
+  };
+  if (error) {
+    return (
+      <Box p="5">
+        <Callout status="error">{error.message}</Callout>
+      </Box>
+    );
+  }
+  if (!data) return <LoadingSpinner />;
+  return (
+    <ReviewContent
+      view={data.review}
+      engine={engine}
+      refKey={refKey}
+      endpoints={reviewEndpoints(engine, refKey)}
+      refresh={refresh}
+    />
+  );
+}
+
+function ReviewContent({
+  view,
+  engine,
+  refKey,
+  endpoints,
+  refresh,
+}: {
+  view: ReviewRequestView;
+  engine: ReviewEngine;
+  refKey: string;
+  endpoints: ReviewEndpoints;
+  refresh: () => Promise<void>;
+}) {
+  const router = useRouter();
+  const { apiCall } = useAuth();
+  const { userId } = useUser();
+  const { data: inbox } = useApi<InboxResponse>("/reviews/inbox");
+  const requests = useReviewRequests(view);
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
   const [editDescription, setEditDescription] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [composerFocus, setComposerFocus] = useState(0);
   const anchor = parseAnchor(
     typeof router.query.anchor === "string" ? router.query.anchor : null,
   );
@@ -200,19 +298,31 @@ function ReviewPage({
     );
   };
 
-  const refresh = async () => {
-    await Promise.all([mutate(), refreshNotifications()]);
+  // As on the experiment page: the open state is remembered; narrow, the
+  // panel opens only on request, over the content.
+  const [panelOpen, setPanelOpen] = useLocalStorage(
+    "review-details-panel-open",
+    true,
+  );
+  const [panelWidth, setPanelWidth] = useLocalStorage(
+    "review-details-panel-width",
+    PANEL_WIDTH_PX,
+  );
+  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
+  const [openWhileNarrow, setOpenWhileNarrow] = useState(false);
+  useEffect(() => setOpenWhileNarrow(false), [narrow]);
+  const [panelShown, setPanelShown]: [boolean, (open: boolean) => void] = narrow
+    ? [openWhileNarrow, setOpenWhileNarrow]
+    : [panelOpen, setPanelOpen];
+  // The toggle is a fresh start: a width dragged out earlier is forgotten.
+  const togglePanel = (open: boolean) => {
+    setPanelWidth(PANEL_WIDTH_PX);
+    setPanelShown(open);
   };
-
-  if (error) {
-    return (
-      <Box p="5">
-        <Callout status="error">{error.message}</Callout>
-      </Box>
-    );
-  }
-  if (!data) return <LoadingSpinner />;
-  const view = data.review;
+  const showComments = () => {
+    setPanelShown(true);
+    setRailTab("comments");
+  };
 
   const noun = entityNoun(
     view.parent?.type ?? (engine === "feature" ? "feature" : undefined),
@@ -232,6 +342,25 @@ function ReviewPage({
   const canRecall =
     view.permissions.canManageAsks && IN_REVIEW.includes(view.status);
   const canDiscard = view.permissions.canManageAsks && active;
+  // Review leads for whoever it's asked of; for everyone else it's secondary.
+  const lane = index >= 0 ? items[index].lane : null;
+  const reviewAskedOfMe =
+    lane === "need" ||
+    lane === "again" ||
+    view.reviewers.some(
+      (r) => r.type === "user" && r.userId === userId && r.state === "awaiting",
+    );
+  const leading = leadingActivity(view, requests, userId);
+  const lastActivity = [
+    index >= 0 ? items[index].lastActivityAt : null,
+    view.opened,
+    ...view.comments.map((c) => c.dateCreated),
+    ...requests.map((r) => r.date),
+  ]
+    .filter((d): d is string => !!d)
+    .sort((a, b) => new Date(b).getTime() - new Date(a).getTime())
+    .at(0);
+
   const post = (url: string, body?: string) => async () => {
     setActionError(null);
     try {
@@ -254,7 +383,11 @@ function ReviewPage({
   };
 
   return (
-    <Box className="pagecontents" px="5" pt="4" pb="6">
+    <Box
+      mx="auto"
+      width="100%"
+      style={{ maxWidth: "var(--page-content-max-width)" }}
+    >
       <PageHead
         breadcrumb={[
           { display: "Reviews", href: "/reviews" },
@@ -265,172 +398,259 @@ function ReviewPage({
           { display: `Revision ${view.versions.draft ?? ""}`.trim() },
         ]}
       />
-      <Flex align="center" gap="2" mb="4" wrap="wrap">
-        {editingTitle !== null ? (
-          <Box style={{ minWidth: 320 }}>
-            <TextField
-              autoFocus
-              size="lg"
-              value={editingTitle}
-              onChange={(e) => setEditingTitle(e.target.value)}
-              onBlur={saveTitle}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") saveTitle();
-                if (e.key === "Escape") setEditingTitle(null);
-              }}
-            />
-          </Box>
-        ) : (
-          <Flex align="center" gap="1" minWidth="0">
-            <Heading as="h1" size="xl">
-              {title}
-            </Heading>
-            {view.permissions.canManageAsks && active && (
-              <IconButton
-                variant="ghost"
-                color="gray"
-                size="1"
-                aria-label="Edit title"
-                onClick={() => setEditingTitle(title)}
-              >
-                <PiPencilSimple />
-              </IconButton>
-            )}
-          </Flex>
-        )}
-        <Badge
-          label={statusLabel(view.status)}
-          color={statusColor(view.status)}
-        />
-        <Flex align="center" gap="2" ml="auto">
-          {index >= 0 && (
-            <Flex align="center" gap="1">
-              <IconButton
-                variant="ghost"
-                color="gray"
-                aria-label="Previous review"
-                disabled={index === 0}
-                onClick={() => go(-1)}
-              >
-                <PiCaretLeft />
-              </IconButton>
-              <Text size="sm" color="text-mid">
-                {index + 1} of {items.length}
-              </Text>
-              <IconButton
-                variant="ghost"
-                color="gray"
-                aria-label="Next review"
-                disabled={index === items.length - 1}
-                onClick={() => go(1)}
-              >
-                <PiCaretRight />
-              </IconButton>
-            </Flex>
-          )}
-          {IN_REVIEW.includes(view.status) &&
-            (view.permissions.canReview || view.permissions.canComment) && (
-              <ReviewCommentPopover
-                submitUrl={endpoints.submitUrl}
-                onSubmit={
-                  engine === "generic"
-                    ? async (decision, comment) => {
-                        await apiCall(`${endpoints.base}/review`, {
-                          method: "POST",
-                          body: JSON.stringify({ decision, comment }),
-                        });
-                      }
-                    : undefined
-                }
-                isBlockedContributor={!view.permissions.canReview}
-                storageKey={`review-draft:${engine}:${refKey}`}
-                onSuccess={() => refresh()}
-                trigger={
-                  <Button icon={<PiCaretDown />} iconPosition="right">
-                    Review
-                  </Button>
-                }
+      <Box px="5" pt="4">
+        <Flex align="start" justify="between" gap="5">
+          {editingTitle !== null ? (
+            <Box style={{ minWidth: 320 }}>
+              <TextField
+                autoFocus
+                size="lg"
+                value={editingTitle}
+                onChange={(e) => setEditingTitle(e.target.value)}
+                onBlur={saveTitle}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") saveTitle();
+                  if (e.key === "Escape") setEditingTitle(null);
+                }}
               />
-            )}
-          {(canRecall || myVerdict || canDiscard) && (
-            <DropdownMenu
-              menuPlacement="end"
-              trigger={
-                <IconButton variant="ghost" color="gray" aria-label="More">
-                  <PiDotsThreeVertical />
-                </IconButton>
-              }
-            >
-              {canRecall && (
-                <DropdownMenuItem
-                  onClick={post(`${endpoints.base}/recall-review`)}
-                >
-                  Return to draft state
-                </DropdownMenuItem>
-              )}
-              {myVerdict && (
-                <DropdownMenuItem
-                  onClick={post(`${endpoints.base}/undo-review`)}
-                >
-                  Retract review
-                </DropdownMenuItem>
-              )}
-              {canDiscard && (
-                <DropdownMenuItem
-                  color="red"
-                  confirmation={{
-                    confirmationTitle: "Discard draft?",
-                    cta: "Discard",
-                    ctaColor: "red",
-                    submit: post(
-                      endpoints.discard,
-                      engine === "generic" ? "{}" : undefined,
-                    ),
-                  }}
-                >
-                  Discard draft
-                </DropdownMenuItem>
-              )}
-            </DropdownMenu>
-          )}
-        </Flex>
-      </Flex>
-      {actionError && (
-        <HelperText status="error" mb="3">
-          {actionError}
-        </HelperText>
-      )}
-
-      <Grid columns={{ initial: "1", md: "minmax(0, 1fr) 340px" }} gap="6">
-        <Box minWidth="0">
-          <Section title="Description">
-            <Flex align="start" gap="1">
-              <Box flexGrow="1" minWidth="0">
-                {view.description ? (
-                  <Markdown>{view.description}</Markdown>
-                ) : (
-                  <Text color="text-low">No description</Text>
+            </Box>
+          ) : (
+            // Raised so the title's x-height centres on the buttons' text.
+            <Box mt="-3px" minWidth="0">
+              <Heading
+                as="h1"
+                size="2xl"
+                weight="medium"
+                color="text-high"
+                overflowWrap="anywhere"
+              >
+                {title}
+                {view.permissions.canManageAsks && active && (
+                  <>
+                    {/* Keeps the pencil on the title's last line. */}
+                    {"\u2060"}
+                    <Flex
+                      as="span"
+                      display="inline-flex"
+                      align="center"
+                      style={titleInline}
+                    >
+                      <IconButton
+                        variant="ghost"
+                        color="violet"
+                        radius="full"
+                        size="1"
+                        ml="2"
+                        aria-label="Edit title"
+                        onClick={() => setEditingTitle(title)}
+                      >
+                        <PiPencilSimple size={16} />
+                      </IconButton>
+                    </Flex>
+                  </>
                 )}
-              </Box>
-              {view.permissions.canManageAsks && active && (
+                <Flex
+                  as="span"
+                  display="inline-flex"
+                  align="center"
+                  style={titleInline}
+                >
+                  <Box as="span" ml="3" position="relative" top="2px">
+                    <Badge
+                      label={statusLabel(view.status)}
+                      color={statusColor(view.status)}
+                      variant="solid"
+                      radius="full"
+                    />
+                  </Box>
+                </Flex>
+              </Heading>
+            </Box>
+          )}
+          <Flex
+            align="center"
+            gap="4"
+            flexShrink="0"
+            minHeight="var(--space-6)"
+          >
+            {index >= 0 && (
+              <Flex align="center" gap="2">
                 <IconButton
                   variant="ghost"
                   color="gray"
                   size="1"
+                  aria-label="Previous review"
+                  disabled={index === 0}
+                  onClick={() => go(-1)}
+                >
+                  <PiCaretLeft />
+                </IconButton>
+                <Text size="sm" color="text-mid">
+                  {index + 1} of {items.length}
+                </Text>
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label="Next review"
+                  disabled={index === items.length - 1}
+                  onClick={() => go(1)}
+                >
+                  <PiCaretRight />
+                </IconButton>
+              </Flex>
+            )}
+            {IN_REVIEW.includes(view.status) &&
+              (view.permissions.canReview || view.permissions.canComment) && (
+                <ReviewCommentPopover
+                  submitUrl={endpoints.submitUrl}
+                  onSubmit={
+                    engine === "generic"
+                      ? async (decision, comment) => {
+                          await apiCall(`${endpoints.base}/review`, {
+                            method: "POST",
+                            body: JSON.stringify({ decision, comment }),
+                          });
+                        }
+                      : undefined
+                  }
+                  isBlockedContributor={!view.permissions.canReview}
+                  storageKey={`review-draft:${engine}:${refKey}`}
+                  onSuccess={() => refresh()}
+                  trigger={
+                    <Button
+                      variant={reviewAskedOfMe ? "solid" : "outline"}
+                      icon={<PiCaretDown />}
+                      iconPosition="right"
+                    >
+                      Review
+                    </Button>
+                  }
+                />
+              )}
+            {(canRecall || myVerdict || canDiscard) && (
+              <DropdownMenu
+                menuPlacement="end"
+                trigger={<MoreMenuTrigger label="More actions" size="lg" />}
+              >
+                {canRecall && (
+                  <DropdownMenuItem
+                    onClick={post(`${endpoints.base}/recall-review`)}
+                  >
+                    Return to draft state
+                  </DropdownMenuItem>
+                )}
+                {myVerdict && (
+                  <DropdownMenuItem
+                    onClick={post(`${endpoints.base}/undo-review`)}
+                  >
+                    Retract review
+                  </DropdownMenuItem>
+                )}
+                {canDiscard && (
+                  <DropdownMenuItem
+                    color="red"
+                    confirmation={{
+                      confirmationTitle: "Discard draft?",
+                      cta: "Discard",
+                      ctaColor: "red",
+                      submit: post(
+                        endpoints.discard,
+                        engine === "generic" ? "{}" : undefined,
+                      ),
+                    }}
+                  >
+                    Discard draft
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenu>
+            )}
+          </Flex>
+        </Flex>
+        <Flex align="center" justify="between" gap="4" wrap="wrap" py="3">
+          <Text color="text-mid">
+            {noun}{" "}
+            <Text weight="semibold" color="text-high">
+              {view.parent?.name || view.name}
+            </Text>{" "}
+            · {draftLine(view)}
+          </Text>
+          <Flex align="center">
+            <Text color="text-mid">
+              {[
+                view.opened ? `Opened ${date(view.opened)}` : null,
+                lastActivity
+                  ? `Updated ${formatShortAgo(new Date(lastActivity))}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </Text>
+            <DetailsPanelToggle open={panelShown} setOpen={togglePanel} />
+          </Flex>
+        </Flex>
+        {actionError && (
+          <HelperText status="error" mb="3">
+            {actionError}
+          </HelperText>
+        )}
+      </Box>
+      <Separator size="4" />
+
+      <CollapsiblePanelLayout
+        open={panelShown}
+        top={TABS_HEADER_HEIGHT_PX}
+        width={panelWidth}
+        onWidthChange={setPanelWidth}
+        onCollapse={() => setPanelShown(false)}
+        panel={
+          <ReviewRail
+            view={view}
+            endpoints={endpoints}
+            mutate={refresh}
+            tab={railTab}
+            setTab={setRailTab}
+            anchor={anchor}
+            clearAnchor={() => setAnchor(null)}
+            requests={requests}
+            composerFocus={composerFocus}
+          />
+        }
+      >
+        <Box px="5" pt="5" pb="6">
+          {leading && (
+            <VerdictStrip
+              activity={leading}
+              view={view}
+              userId={userId}
+              onReply={() => {
+                showComments();
+                setComposerFocus((n) => n + 1);
+              }}
+              onViewInComments={showComments}
+            />
+          )}
+          <Section
+            title="Description"
+            action={
+              view.permissions.canManageAsks && active ? (
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  radius="full"
                   aria-label="Edit description"
                   onClick={() => setEditDescription(true)}
                 >
                   <PiPencilSimple />
                 </IconButton>
-              )}
-            </Flex>
-          </Section>
-          <Section title="Live now">
-            <LiveNow view={view} />
-            {view.divergence && (
-              <Callout status="warning" size="sm" mt="2">
-                Live changed after this draft was created.
-              </Callout>
+              ) : undefined
+            }
+          >
+            {view.description ? (
+              <Markdown>{view.description}</Markdown>
+            ) : (
+              <Text color="text-low">No description</Text>
             )}
           </Section>
           <Section
@@ -440,6 +660,13 @@ function ReviewPage({
                 ? `v${view.versions.base} → v${view.versions.draft}`
                 : undefined
             }
+            action={
+              <ReviewChangesCopyAs
+                view={view}
+                entityName={view.parent?.name || view.name}
+                entityNoun={noun}
+              />
+            }
           >
             <ReviewChanges
               view={view}
@@ -448,26 +675,20 @@ function ReviewPage({
               anchor={anchor}
               onComment={(next) => {
                 setAnchor(next);
-                setRailTab("comments");
+                showComments();
               }}
             />
           </Section>
+          <Section title="Live now">
+            {view.divergence && (
+              <Callout status="warning" size="sm" mb="3">
+                Live changed after this draft was created.
+              </Callout>
+            )}
+            <LiveNow view={view} />
+          </Section>
         </Box>
-        <Box
-          pl={{ initial: "0", md: "5" }}
-          style={{ borderLeft: "1px solid var(--gray-a5)" }}
-        >
-          <ReviewRail
-            view={view}
-            endpoints={endpoints}
-            mutate={refresh}
-            tab={railTab}
-            setTab={setRailTab}
-            anchor={anchor}
-            clearAnchor={() => setAnchor(null)}
-          />
-        </Box>
-      </Grid>
+      </CollapsiblePanelLayout>
 
       {editDescription && (
         <EditRevisionDescriptionModal

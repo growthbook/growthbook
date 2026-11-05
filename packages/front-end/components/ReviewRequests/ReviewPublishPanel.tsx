@@ -22,6 +22,7 @@ import {
   REVISION_CONSTANT_DIFF_CONFIG,
 } from "@/components/Constants/ConstantDiffRenders";
 import type { ReviewRequestView } from "@/components/Notifications/types";
+import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import Callout from "@/ui/Callout";
 import { splitFeatureRef } from "./utils";
 
@@ -36,9 +37,11 @@ type FeaturePageResponse = {
 function FeaturePublish({
   view,
   refreshView,
+  reviewTodo,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
+  reviewTodo: ReviewTodoSummary;
 }) {
   const router = useRouter();
   const { featureId, version } = splitFeatureRef(view.ref);
@@ -54,6 +57,7 @@ function FeaturePublish({
   return (
     <ReviewAndPublish
       actionsOnly
+      reviewTodo={reviewTodo}
       feature={data.feature}
       revisions={data.revisions}
       revisionList={data.revisionList ?? []}
@@ -83,10 +87,12 @@ function GenericPublish<T>({
   view,
   entity,
   refreshView,
+  reviewTodo,
 }: {
   view: ReviewRequestView;
   entity: EntitySource<T>;
   refreshView: () => Promise<void>;
+  reviewTodo: ReviewTodoSummary;
 }) {
   const { apiCall } = useAuth();
   const { data: rev, mutate: mutateRevision } = useApi<{
@@ -121,6 +127,7 @@ function GenericPublish<T>({
   return (
     <ReviewAndPublishTab<T>
       actionsOnly
+      reviewTodo={reviewTodo}
       revision={revision}
       allRevisions={list.revisions}
       currentState={currentState}
@@ -157,12 +164,20 @@ function GenericPublish<T>({
 export default function ReviewPublishPanel({
   view,
   refreshView,
+  reviewTodo,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
+  reviewTodo: ReviewTodoSummary;
 }) {
   if (view.engine === "feature") {
-    return <FeaturePublish view={view} refreshView={refreshView} />;
+    return (
+      <FeaturePublish
+        view={view}
+        refreshView={refreshView}
+        reviewTodo={reviewTodo}
+      />
+    );
   }
   if (!view.parent) return null;
   const key = encodeURIComponent(view.parent.key);
@@ -172,6 +187,7 @@ export default function ReviewPublishPanel({
         <GenericPublish<SavedGroupInterface>
           view={view}
           refreshView={refreshView}
+          reviewTodo={reviewTodo}
           entity={{
             path: `/saved-groups/${key}`,
             pick: (d) => d.savedGroup as SavedGroupInterface | undefined,
@@ -185,6 +201,7 @@ export default function ReviewPublishPanel({
         <GenericPublish<ConstantInterface>
           view={view}
           refreshView={refreshView}
+          reviewTodo={reviewTodo}
           entity={{
             path: `/constants/${key}`,
             pick: (d) => d.constant as ConstantInterface | undefined,
@@ -198,6 +215,7 @@ export default function ReviewPublishPanel({
         <GenericPublish<ConfigInterface>
           view={view}
           refreshView={refreshView}
+          reviewTodo={reviewTodo}
           entity={{
             path: `/configs/${key}/resolved`,
             pick: (d) => d.config as ConfigInterface | undefined,
