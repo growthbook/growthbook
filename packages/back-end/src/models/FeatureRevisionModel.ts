@@ -1565,7 +1565,11 @@ export function computeRevisionUpdate(
         revision.status === "changes-requested"
       )
     ) {
-      throw new Error("Can only update draft revisions");
+      throw new Error(
+        revision.status === "pending-parent"
+          ? "This revision is held by a ramp schedule, so it can't be edited."
+          : "This draft was already published or discarded, so it can no longer be edited.",
+      );
     }
     // Reset changes-requested back to pending-review whenever any content changes.
     if (revision.status === "changes-requested") {
@@ -1752,12 +1756,18 @@ export async function updateRevision(
     editResetsApproval(context, feature, revision, normalizedChanges);
 
   // Track contributors by identity, and the key behind an edit in either mode,
-  // via atomic $addToSet.
+  // via atomic $addToSet, sent only for new values: FerretDB 2.x duplicates the
+  // field on a no-op $addToSet beside $set.
   const contributorId = eventUserIdentity(log.user);
   const editorKey = log.user?.type === "api_key" ? log.user.apiKey : "";
   const addToSet = {
-    ...(contributorId != null ? { contributors: contributorId } : {}),
-    ...(editorKey ? { editorKeys: editorKey } : {}),
+    ...(contributorId !== null &&
+    !revision.contributors?.includes(contributorId)
+      ? { contributors: contributorId }
+      : {}),
+    ...(editorKey && !revision.editorKeys?.includes(editorKey)
+      ? { editorKeys: editorKey }
+      : {}),
   };
   const unset = {
     ...(clearRevertedFrom ? { revertedFrom: 1 } : {}),
@@ -3194,9 +3204,9 @@ export async function submitReviewAndComments(
     }
   }
 
-  // Fire and forget - no route that submits the review and comments expects the log to be there immediately
+  // Awaited: callers read the entry (e.g. to edit a comment) once this returns.
   const logId = context.models.featureRevisionLogs.newId();
-  context.models.featureRevisionLogs
+  await context.models.featureRevisionLogs
     .create({
       id: logId,
       featureId: revision.featureId,
