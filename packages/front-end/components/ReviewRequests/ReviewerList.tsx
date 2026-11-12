@@ -19,7 +19,7 @@ import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
-import { PanelSection } from "@/components/Experiment/TabbedPage/ExperimentDetailsPanel";
+import { PanelSection } from "@/components/DetailsPanel";
 import { REVIEWER_STATE, reRequestRef, reviewApiPath } from "./utils";
 import styles from "./ReviewerList.module.scss";
 

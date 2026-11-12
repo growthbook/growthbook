@@ -6,7 +6,7 @@ import { useAuth } from "@/services/auth";
 import Markdown from "@/components/Markdown/Markdown";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
-import { PanelSection } from "@/components/Experiment/TabbedPage/ExperimentDetailsPanel";
+import { PanelSection } from "@/components/DetailsPanel";
 import type {
   ReviewComment,
   ReviewRequestView,
