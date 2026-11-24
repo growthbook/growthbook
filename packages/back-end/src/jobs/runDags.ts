@@ -133,6 +133,7 @@ async function getStatesByTargetId(
 // A DAG older than this is closed as it stands, so one that can never finish
 // stops being read on every sweep.
 const DAG_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+const DAG_CLOSE_WITHOUT_TICK_GRACE_MS = 60 * 60 * 1000;
 
 export function getActions(
   dag: Pick<DagInterface, "nodes" | "dateCreated">,
@@ -161,12 +162,22 @@ export function getActions(
 // ponytail: every active DAG and its snapshots' statuses are read each minute.
 // A DAG whose queued node can never start stays active until DAG_MAX_AGE_MS,
 // unless its experiment is updated first. Lower the cap if that list grows.
-async function sweepDags() {
+export async function sweepDags() {
   const dags = await DagModel.dangerousFindAllActive();
   const states = await getStatesByTargetId(dags.flatMap((dag) => dag.nodes));
   const now = new Date();
 
   for (const dag of dags) {
+    // A tick closes its own DAG at the cap; one still active well past it has
+    // a tick that cannot run (for example its organization was deleted), so
+    // it is closed here without one.
+    if (
+      now.getTime() - dag.dateCreated.getTime() >
+      DAG_MAX_AGE_MS + DAG_CLOSE_WITHOUT_TICK_GRACE_MS
+    ) {
+      await DagModel.dangerousMarkDone(dag.id);
+      continue;
+    }
     if (!getActions(dag, states, now).length) continue;
     const job = getAgendaInstance().create(RUN_DAG_TICK, {
       organization: dag.organization,

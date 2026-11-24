@@ -1,10 +1,12 @@
-import { DagNode } from "shared/validators";
+import { DagInterface, DagNode } from "shared/validators";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
   getActions,
   getExperimentSnapshotNodeState,
   runDagTick,
+  sweepDags,
 } from "back-end/src/jobs/runDags";
+import { DagModel } from "back-end/src/models/DagModel";
 import { DagNodeState } from "back-end/src/services/dags";
 import {
   createExperimentSnapshotModel,
@@ -15,10 +17,22 @@ import {
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
+import { getAgendaInstance } from "back-end/src/services/queueing";
 import { SNAPSHOT_INTERRUPTED_ERROR } from "back-end/src/services/snapshotCancellation";
 
 jest.mock("back-end/src/services/organizations", () => ({
   getContextForAgendaJobByOrgId: jest.fn(),
+}));
+
+jest.mock("back-end/src/services/queueing", () => ({
+  getAgendaInstance: jest.fn(),
+}));
+
+jest.mock("back-end/src/models/DagModel", () => ({
+  DagModel: {
+    dangerousFindAllActive: jest.fn(),
+    dangerousMarkDone: jest.fn(),
+  },
 }));
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
@@ -128,6 +142,70 @@ describe("getActions", () => {
     expect(
       getActions({ nodes, dateCreated: minutesAgo(49 * 60) }, states, now),
     ).toEqual([{ type: "drop", nodeId: "a" }, { type: "done" }]);
+  });
+});
+
+describe("sweepDags", () => {
+  const save = jest.fn();
+  const create = jest.fn(() => ({
+    unique: jest.fn(),
+    schedule: jest.fn(),
+    save,
+  }));
+  const dagCreatedHoursAgo = (hours: number) =>
+    ({
+      id: "dag_1",
+      organization: "org_1",
+      status: "active",
+      dateCreated: new Date(Date.now() - hours * 60 * 60 * 1000),
+      nodes: [
+        {
+          id: "a",
+          dependsOn: [],
+          type: "experiment-snapshot",
+          targetId: "snp_a",
+          previousTargetIds: [],
+          maxAttempts: 1,
+        },
+      ],
+    }) as DagInterface;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getAgendaInstance).mockReturnValue({
+      create,
+    } as unknown as ReturnType<typeof getAgendaInstance>);
+    jest
+      .mocked(dangerousFindSnapshotStatusesByIds)
+      .mockResolvedValue([
+        snapshot({ id: "snp_a", status: "queued", runStarted: null }),
+      ]);
+  });
+
+  it("closes a DAG over an hour past the cap without scheduling a tick", async () => {
+    jest
+      .mocked(DagModel.dangerousFindAllActive)
+      .mockResolvedValue([dagCreatedHoursAgo(49.5)]);
+
+    await sweepDags();
+
+    expect(DagModel.dangerousMarkDone).toHaveBeenCalledWith("dag_1");
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it("still schedules a tick for a DAG just past the cap", async () => {
+    jest
+      .mocked(DagModel.dangerousFindAllActive)
+      .mockResolvedValue([dagCreatedHoursAgo(48.5)]);
+
+    await sweepDags();
+
+    expect(DagModel.dangerousMarkDone).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledWith("runDagTick", {
+      organization: "org_1",
+      dagId: "dag_1",
+    });
+    expect(save).toHaveBeenCalled();
   });
 });
 
