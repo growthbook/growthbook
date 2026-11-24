@@ -1,4 +1,5 @@
 import { DagInterface, DagNode } from "shared/validators";
+import { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
   getActions,
@@ -7,21 +8,36 @@ import {
   sweepDags,
 } from "back-end/src/jobs/runDags";
 import { DagModel } from "back-end/src/models/DagModel";
+import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { DagNodeState } from "back-end/src/services/dags";
 import {
   createExperimentSnapshotModel,
   dangerousFindSnapshotStatusesByIds,
   deleteQueuedSnapshots,
+  errorQueuedSnapshot,
   findSnapshotsByIds,
   getQueuedRetryOfSnapshot,
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
+import { startQueuedBreakdown } from "back-end/src/services/experiments";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { SNAPSHOT_INTERRUPTED_ERROR } from "back-end/src/services/snapshotCancellation";
+import {
+  QueuedSnapshotSupersededError,
+  SnapshotInProgressError,
+} from "back-end/src/util/errors";
 
 jest.mock("back-end/src/services/organizations", () => ({
   getContextForAgendaJobByOrgId: jest.fn(),
+}));
+
+jest.mock("back-end/src/services/experiments", () => ({
+  startQueuedBreakdown: jest.fn(),
+}));
+
+jest.mock("back-end/src/models/ExperimentModel", () => ({
+  getExperimentById: jest.fn(),
 }));
 
 jest.mock("back-end/src/services/queueing", () => ({
@@ -39,6 +55,7 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   createExperimentSnapshotModel: jest.fn(),
   dangerousFindSnapshotStatusesByIds: jest.fn(),
   deleteQueuedSnapshots: jest.fn(),
+  errorQueuedSnapshot: jest.fn(),
   findSnapshotsByIds: jest.fn(),
   getQueuedRetryOfSnapshot: jest.fn(),
 }));
@@ -329,6 +346,104 @@ describe("runDagTick", () => {
       expect(replaceNodeTarget.mock.invocationCallOrder[0]).toBeLessThan(
         jest.mocked(createExperimentSnapshotModel).mock.invocationCallOrder[0],
       );
+    });
+  });
+
+  describe("starting a queued node", () => {
+    beforeEach(() => {
+      jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
+        models: {
+          dags: {
+            getById: async () => ({
+              id: "dag_1",
+              status: "active",
+              dateCreated: new Date(),
+              nodes: [
+                {
+                  id: "main",
+                  dependsOn: [],
+                  type: "experiment-snapshot",
+                  targetId: "snp_main",
+                  previousTargetIds: [],
+                  maxAttempts: 1,
+                },
+                {
+                  id: "a",
+                  dependsOn: ["main"],
+                  type: "experiment-snapshot",
+                  targetId: "snp_a",
+                  previousTargetIds: [],
+                  maxAttempts: 3,
+                },
+              ],
+            }),
+            markDone,
+          },
+        },
+      } as unknown as Awaited<
+        ReturnType<typeof getContextForAgendaJobByOrgId>
+      >);
+      jest
+        .mocked(dangerousFindSnapshotStatusesByIds)
+        .mockResolvedValue([
+          snapshot({ id: "snp_main", status: "success" }),
+          snapshot({ id: "snp_a", status: "queued", runStarted: null }),
+        ]);
+      jest.mocked(findSnapshotsByIds).mockResolvedValue([
+        {
+          id: "snp_a",
+          experiment: "exp_1",
+          status: "queued",
+          runnerKind: "incremental-exploratory",
+        } as ExperimentSnapshotInterface,
+      ]);
+      jest
+        .mocked(getExperimentById)
+        .mockResolvedValue({ id: "exp_1" } as ExperimentInterface);
+    });
+
+    it("leaves the snapshot queued when the lock is refused", async () => {
+      jest
+        .mocked(startQueuedBreakdown)
+        .mockRejectedValue(new SnapshotInProgressError("snp_main"));
+
+      await tick();
+
+      expect(startQueuedBreakdown).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queued: expect.objectContaining({ id: "snp_a" }),
+        }),
+      );
+      expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
+      expect(errorQueuedSnapshot).not.toHaveBeenCalled();
+    });
+
+    it("deletes a snapshot whose tables a newer update rebuilt", async () => {
+      jest
+        .mocked(startQueuedBreakdown)
+        .mockRejectedValue(new QueuedSnapshotSupersededError("Superseded"));
+
+      await tick();
+
+      expect(deleteQueuedSnapshots).toHaveBeenCalledWith(expect.anything(), {
+        ids: ["snp_a"],
+      });
+      expect(errorQueuedSnapshot).not.toHaveBeenCalled();
+    });
+
+    it("records any other failure on the queued snapshot", async () => {
+      jest
+        .mocked(startQueuedBreakdown)
+        .mockRejectedValue(new Error("Could not load data source"));
+
+      await tick();
+
+      expect(errorQueuedSnapshot).toHaveBeenCalledWith(
+        expect.anything(),
+        "snp_a",
+        "Could not load data source",
+      );
+      expect(deleteQueuedSnapshots).not.toHaveBeenCalled();
     });
   });
 });
