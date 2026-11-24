@@ -229,7 +229,8 @@ export default function SnapshotProvider({
       snapshotType,
     }),
     // The Update button polls while queries are running. A snapshot with none
-    // yet has nothing for it to poll on.
+    // yet has nothing for it to poll on. Kept inline: SWR reads it again only
+    // on a render, which is what starts the polling once a snapshot is queued.
     { refreshInterval: (d) => (isAwaitingQueries(d?.latest) ? 10000 : 0) },
   );
 
