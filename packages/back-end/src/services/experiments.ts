@@ -1998,7 +1998,7 @@ function shouldIncrementalThrowErrorInsteadOfFallback(
     case "manual-dashboard":
     case "schedule":
     case "update-dashboards":
-    case "conditional":
+    case "dag":
       return false;
     default: {
       triggeredBy satisfies never;
@@ -2592,7 +2592,7 @@ async function createQueuedBreakdowns({
       experiment,
       context,
       type: "exploratory",
-      triggeredBy: "conditional",
+      triggeredBy: "dag",
       phaseIndex: phase,
       useCache: true,
       defaultAnalysisSettings,

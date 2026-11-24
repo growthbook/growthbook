@@ -161,7 +161,7 @@ export type SnapshotTriggeredBy =
   | "manual-dashboard"
   | "update-dashboards"
   // Queued by an Overall Results update and started by the DAG job
-  | "conditional";
+  | "dag";
 
 export interface ExperimentSnapshotAnalysis {
   // Stable per snapshot-analysis key used to identify the chunked row data

@@ -681,7 +681,7 @@ describe("snapshot lifecycle", () => {
         ]);
         expect(created[1]).toMatchObject({
           type: "exploratory",
-          triggeredBy: "conditional",
+          triggeredBy: "dag",
           runnerKind: "incremental-exploratory",
           sourceSnapshotId: plan.snapshot.id,
           runStarted: null,

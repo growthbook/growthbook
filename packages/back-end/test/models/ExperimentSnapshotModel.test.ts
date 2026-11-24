@@ -3420,7 +3420,7 @@ describe("getQueuedRetryOfSnapshot", () => {
       ...snapshotFactory.build({
         status: "error",
         type: "exploratory",
-        triggeredBy: "conditional",
+        triggeredBy: "dag",
       }),
       dimension: "dim_a",
       runnerKind: "incremental-exploratory",
@@ -3454,7 +3454,7 @@ describe("getQueuedRetryOfSnapshot", () => {
       sourceSnapshotEndDate: failed.sourceSnapshotEndDate,
       settings: failed.settings,
       type: "exploratory",
-      triggeredBy: "conditional",
+      triggeredBy: "dag",
       report: "rep_1",
       runnerKind: "incremental-exploratory",
       status: "queued",
