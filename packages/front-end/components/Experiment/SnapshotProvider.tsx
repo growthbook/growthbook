@@ -1,10 +1,4 @@
-import React, {
-  useState,
-  ReactNode,
-  useContext,
-  useCallback,
-  useEffect,
-} from "react";
+import React, { useState, ReactNode, useContext, useCallback } from "react";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
   SnapshotType,
@@ -20,6 +14,10 @@ import {
 import { getSnapshotAnalysis } from "shared/util";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
+import {
+  getQueryStatus,
+  QueryStatusData,
+} from "@/components/Queries/RunQueriesButton";
 import {
   useCoherentLatest,
   useRefetchHeavyOnStatusSuccess,
@@ -82,6 +80,32 @@ const snapshotContext = React.createContext<{
 
 export const SNAPSHOT_QUEUED_MESSAGE =
   "Queued: this analysis will start when the Overall Results update finishes.";
+
+type SnapshotRunState = Pick<
+  SnapshotStatusSummary,
+  "status" | "queries" | "error"
+>;
+
+// A snapshot with no queries to follow yet: still queued, or started but has
+// not saved them.
+export function isAwaitingQueries(
+  latest: SnapshotRunState | null | undefined,
+): boolean {
+  return (
+    latest?.status === "queued" ||
+    (latest?.status === "running" && !latest.queries.length)
+  );
+}
+
+// The status the results page shows for a snapshot. Its queries alone read as
+// "succeeded" while it has none yet.
+export function getSnapshotQueryStatus(
+  latest: SnapshotRunState | null | undefined,
+): QueryStatusData {
+  if (latest?.status === "queued") return { status: "queued" };
+  if (isAwaitingQueries(latest)) return { status: "running" };
+  return getQueryStatus(latest?.queries || [], latest?.error);
+}
 
 export function getSnapshotSummaryPath({
   experimentId,
@@ -204,6 +228,9 @@ export default function SnapshotProvider({
       dimension,
       snapshotType,
     }),
+    // The Update button polls while queries are running. A snapshot with none
+    // yet has nothing for it to poll on.
+    { refreshInterval: (d) => (isAwaitingQueries(d?.latest) ? 10000 : 0) },
   );
 
   const mutate = useCallback(
@@ -218,16 +245,6 @@ export default function SnapshotProvider({
   );
 
   const statusLatest = statusData?.latest ?? undefined;
-  // The Update button polls while queries are running. A queued snapshot, or
-  // one that started but has not saved its queries yet, has none to poll on.
-  const awaitingQueries =
-    statusLatest?.status === "queued" ||
-    (statusLatest?.status === "running" && !statusLatest.queries.length);
-  useEffect(() => {
-    if (!awaitingQueries) return;
-    const timer = window.setInterval(() => void mutateStatus(), 10000);
-    return () => window.clearInterval(timer);
-  }, [awaitingQueries, mutateStatus]);
   const snapshotId = data?.snapshot?.id;
   const heavyCaughtUp = heavyReflectsStatus(statusLatest, snapshotId);
   useRefetchHeavyOnStatusSuccess(

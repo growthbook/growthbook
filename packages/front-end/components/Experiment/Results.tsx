@@ -28,8 +28,8 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import useConfidenceLevels from "@/hooks/useConfidenceLevels";
 import usePValueThreshold from "@/hooks/usePValueThreshold";
 import { useAuth } from "@/services/auth";
-import { getQueryStatus } from "@/components/Queries/RunQueriesButton";
 import {
+  getSnapshotQueryStatus,
   SNAPSHOT_QUEUED_MESSAGE,
   useSnapshot,
 } from "@/components/Experiment/SnapshotProvider";
@@ -142,10 +142,8 @@ const Results: FC<{
   // here so the children stay decoupled from the option name.
   const mutateInPlace = () => mutate({ inPlace: true });
 
-  const queryStatusData = getQueryStatus(latest?.queries || [], latest?.error);
+  const queryStatusData = getSnapshotQueryStatus(latest);
   const { status } = queryStatusData;
-  // A queued snapshot has no queries yet, which would read as "succeeded"
-  const isQueued = latest?.status === "queued";
 
   const queryStrings = latest?.queries?.map((q) => q.query) || [];
 
@@ -318,7 +316,7 @@ const Results: FC<{
         </Callout>
       ) : null}
 
-      {isQueued && hasMetrics && (
+      {status === "queued" && hasMetrics && (
         <Callout status="info" contentAlign="center" mx="3" my="3">
           {SNAPSHOT_QUEUED_MESSAGE}
         </Callout>
@@ -327,7 +325,7 @@ const Results: FC<{
       {(!hasData || !hasValidStatsEngine) &&
         status !== "failed" && // failed is handled above
         status !== "running" &&
-        !isQueued &&
+        status !== "queued" &&
         !snapshot?.unknownVariations?.length &&
         hasMetrics &&
         !dimensionNeedsOverallResultsFirst &&
