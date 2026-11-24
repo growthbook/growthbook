@@ -220,7 +220,7 @@ import {
   findSnapshotById,
   getLatestSnapshotMultipleExperiments,
   getLatestSuccessfulSnapshot,
-  hasQueuedSnapshot,
+  findQueuedSnapshotId,
   startQueuedSnapshot,
   updateSnapshot,
   updateSnapshotAnalysis,
@@ -2652,14 +2652,14 @@ export async function createSnapshotFromPlan({
   if (
     plan.snapshot.dimension &&
     plan.snapshot.triggeredBy !== "update-dashboards" &&
-    plan.snapshot.triggeredBy !== "manual-dashboard" &&
-    (await hasQueuedSnapshot(context, {
+    plan.snapshot.triggeredBy !== "manual-dashboard"
+  ) {
+    const queuedId = await findQueuedSnapshotId(context, {
       experiment: experiment.id,
       phase: plan.snapshot.phase,
       dimension: plan.snapshot.dimension,
-    }))
-  ) {
-    throw new SnapshotInProgressError(null);
+    });
+    if (queuedId) throw new SnapshotInProgressError(queuedId);
   }
 
   const lockRole = await acquireIncrementalRefreshLock({

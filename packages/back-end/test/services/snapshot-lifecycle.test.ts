@@ -19,7 +19,7 @@ import {
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import {
   createExperimentSnapshotModel,
-  hasQueuedSnapshot,
+  findQueuedSnapshotId,
   startQueuedSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
@@ -43,7 +43,7 @@ jest.mock("back-end/src/models/ExperimentModel", () => ({
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   createExperimentSnapshotModel: jest.fn(),
   deleteQueuedSnapshots: jest.fn(),
-  hasQueuedSnapshot: jest.fn(),
+  findQueuedSnapshotId: jest.fn(),
   startQueuedSnapshot: jest.fn(),
   updateSnapshot: jest.fn(),
 }));
@@ -121,8 +121,8 @@ const createExperimentSnapshotModelMock =
   createExperimentSnapshotModel as jest.MockedFunction<
     typeof createExperimentSnapshotModel
   >;
-const hasQueuedSnapshotMock = hasQueuedSnapshot as jest.MockedFunction<
-  typeof hasQueuedSnapshot
+const findQueuedSnapshotIdMock = findQueuedSnapshotId as jest.MockedFunction<
+  typeof findQueuedSnapshotId
 >;
 const startQueuedSnapshotMock = startQueuedSnapshot as jest.MockedFunction<
   typeof startQueuedSnapshot
@@ -298,7 +298,7 @@ describe("snapshot lifecycle", () => {
     createExperimentSnapshotModelMock.mockImplementation(
       async ({ data }) => data as ExperimentSnapshotInterface,
     );
-    hasQueuedSnapshotMock.mockResolvedValue(false);
+    findQueuedSnapshotIdMock.mockResolvedValue(null);
     resolvePrecomputedUnitDimensionsMock.mockImplementation(
       async ({ dimensionIds }) => ({
         dimensions: dimensionIds.map((id) => ({ id }) as DimensionInterface),
@@ -775,7 +775,7 @@ describe("snapshot lifecycle", () => {
 
       it("refuses a run of a breakdown that is already queued", async () => {
         const context = makeContext();
-        hasQueuedSnapshotMock.mockResolvedValue(true);
+        findQueuedSnapshotIdMock.mockResolvedValue("snp_queued");
 
         await expect(
           createSnapshotFromPlan({
@@ -784,14 +784,17 @@ describe("snapshot lifecycle", () => {
             }),
             ...args(context),
           }),
-        ).rejects.toThrow(SnapshotInProgressError);
+        ).rejects.toMatchObject({
+          code: "snapshot_in_progress",
+          details: { snapshotId: "snp_queued" },
+        });
 
         expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
       });
 
       it("lets a dashboard run a breakdown that is already queued", async () => {
         const context = makeContext();
-        hasQueuedSnapshotMock.mockResolvedValue(true);
+        findQueuedSnapshotIdMock.mockResolvedValue("snp_queued");
 
         for (const triggeredBy of [
           "update-dashboards",
@@ -965,6 +968,10 @@ describe("snapshot lifecycle", () => {
         });
         const plan = refreshPlan();
         plan.snapshot.dateCreated = new Date("2025-02-01T03:00:00.000Z");
+        const baseDateCreated = new Date("2025-01-31T20:00:00.000Z");
+        if (plan.snapshot.updateScope) {
+          plan.snapshot.updateScope.base.dateCreated = baseDateCreated;
+        }
 
         await createSnapshotFromPlan({
           plan,
@@ -988,7 +995,7 @@ describe("snapshot lifecycle", () => {
         for (const breakdown of queued) {
           expect(breakdown).toMatchObject({
             sourceSnapshotId: plan.snapshot.id,
-            sourceSnapshotDateCreated: cutoff,
+            sourceSnapshotDateCreated: baseDateCreated,
             sourceSnapshotEndDate: cutoff,
             settings: { endDate: cutoff, endDateIsCutoff: true },
           });

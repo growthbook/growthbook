@@ -1245,22 +1245,25 @@ export async function deleteQueuedSnapshots(
   });
 }
 
-export async function hasQueuedSnapshot(
+export async function findQueuedSnapshotId(
   context: Context,
   {
     experiment,
     phase,
     dimension,
   }: { experiment: string; phase: number; dimension: string },
-): Promise<boolean> {
-  const found = await ExperimentSnapshotModel.exists({
-    organization: context.org.id,
-    experiment,
-    phase,
-    dimension,
-    status: "queued",
-  });
-  return found !== null;
+): Promise<string | null> {
+  const found = await ExperimentSnapshotModel.findOne(
+    {
+      organization: context.org.id,
+      experiment,
+      phase,
+      dimension,
+      status: "queued",
+    },
+    { id: 1 },
+  );
+  return found?.id ?? null;
 }
 
 // What a retry does with each field of the failed snapshot. A field added
