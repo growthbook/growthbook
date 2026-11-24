@@ -936,6 +936,47 @@ describe("snapshot lifecycle", () => {
           }),
         );
       });
+
+      it("queues every pre-computed breakdown in full, dated as the results it adds metrics to", async () => {
+        const context = makeContext();
+        Object.assign(context.models.incrementalRefresh, {
+          getLockedBySnapshotId: jest.fn().mockResolvedValue({
+            unitsTableFullName: "t_units",
+            materializedBySnapshotId: "snp_base",
+          }),
+        });
+        const plan = refreshPlan();
+        plan.snapshot.dateCreated = new Date("2025-02-01T03:00:00.000Z");
+
+        await createSnapshotFromPlan({
+          plan,
+          context,
+          experiment: makeExperiment({
+            precomputedUnitDimensionIds: ["dim_a", "dim_b"],
+          }),
+          metricMap: new Map<string, ExperimentMetricInterface>(),
+          factTableMap: new Map() as FactTableMap,
+        });
+
+        const [update, ...queued] =
+          createExperimentSnapshotModelMock.mock.calls.map(
+            ([{ data }]) => data,
+          );
+        expect(update.updateScope?.kind).toBe("new_metrics");
+        expect(queued.map((s) => [s.dimension, s.status])).toEqual([
+          ["dim_a", "queued"],
+          ["dim_b", "queued"],
+        ]);
+        for (const breakdown of queued) {
+          expect(breakdown).toMatchObject({
+            sourceSnapshotId: plan.snapshot.id,
+            sourceSnapshotDateCreated: cutoff,
+            sourceSnapshotEndDate: cutoff,
+            settings: { endDate: cutoff, endDateIsCutoff: true },
+          });
+          expect(breakdown.updateScope).toBeUndefined();
+        }
+      });
     });
 
     it("does not release lock on failure for non-incremental plans", async () => {
