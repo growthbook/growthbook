@@ -93514,8 +93514,8 @@ components:
         snapshotId:
           type: string
           description: >-
-            The running update's snapshot. Poll it until it finishes. Absent
-            when it isn't known
+            The snapshot of the running update, or of the queued breakdown. Poll
+            it until it finishes. Absent when it isn't known
       additionalProperties: false
     ApiErrorNewMetricsUpdateUnavailableDetails:
       type: object
