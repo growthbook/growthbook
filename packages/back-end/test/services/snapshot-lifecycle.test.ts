@@ -19,7 +19,6 @@ import {
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
 import {
   createExperimentSnapshotModel,
-  deleteQueuedSnapshots,
   hasQueuedSnapshot,
   startQueuedSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -122,9 +121,6 @@ const createExperimentSnapshotModelMock =
   createExperimentSnapshotModel as jest.MockedFunction<
     typeof createExperimentSnapshotModel
   >;
-const deleteQueuedSnapshotsMock = deleteQueuedSnapshots as jest.MockedFunction<
-  typeof deleteQueuedSnapshots
->;
 const hasQueuedSnapshotMock = hasQueuedSnapshot as jest.MockedFunction<
   typeof hasQueuedSnapshot
 >;
@@ -739,7 +735,7 @@ describe("snapshot lifecycle", () => {
         });
       });
 
-      it("still runs the Overall Results update when queueing fails, leaving nothing queued", async () => {
+      it("still runs the Overall Results update when the DAG cannot be stored, queueing nothing", async () => {
         const context = makeContext();
         (context.models.dags.create as jest.Mock).mockRejectedValue(
           new Error("Mongo unavailable"),
@@ -748,10 +744,32 @@ describe("snapshot lifecycle", () => {
 
         await createSnapshotFromPlan({ plan, ...args(context) });
 
-        expect(deleteQueuedSnapshotsMock).toHaveBeenLastCalledWith(context, {
-          experiment: "exp_123",
-          phase: 0,
+        expect(
+          createExperimentSnapshotModelMock.mock.calls.map(
+            ([{ data }]) => data.status,
+          ),
+        ).toEqual(["running"]);
+        expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("stores the DAG before the snapshots it starts, and runs the update if storing one fails", async () => {
+        const context = makeContext();
+        createExperimentSnapshotModelMock
+          .mockImplementationOnce(
+            async ({ data }) => data as ExperimentSnapshotInterface,
+          )
+          .mockRejectedValueOnce(new Error("Mongo unavailable"));
+
+        await createSnapshotFromPlan({
+          plan: makePlan({ runnerKind: "incremental-update" }),
+          ...args(context),
         });
+
+        expect(
+          (context.models.dags.create as jest.Mock).mock.invocationCallOrder[0],
+        ).toBeLessThan(
+          createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
+        );
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
       });
 

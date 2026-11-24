@@ -2579,6 +2579,7 @@ async function createQueuedBreakdowns({
       maxAttempts: 1,
     },
   ];
+  const breakdowns: PlannedExperimentSnapshot["snapshot"][] = [];
   for (const dimensionId of dimensionIds) {
     // Copied rather than derived again: a breakdown may only read the tables
     // if it hashes to the same settings as the run that built them, and
@@ -2604,10 +2605,7 @@ async function createQueuedBreakdowns({
       cutoff: getSnapshotCutoffDate(plan.snapshot.settings),
       plannedSourceSnapshot: plan.snapshot,
     });
-    await createExperimentSnapshotModel({
-      context,
-      data: { ...snapshot, status: "queued", runStarted: null },
-    });
+    breakdowns.push(snapshot);
     nodes.push({
       id: dimensionId,
       dependsOn: ["main"],
@@ -2617,7 +2615,15 @@ async function createQueuedBreakdowns({
       maxAttempts: 3,
     });
   }
+  // Stored before the snapshots it starts, so a queued snapshot always has a
+  // DAG that will start or drop it.
   await context.models.dags.create({ status: "active", nodes });
+  for (const snapshot of breakdowns) {
+    await createExperimentSnapshotModel({
+      context,
+      data: { ...snapshot, status: "queued", runStarted: null },
+    });
+  }
 }
 
 export async function createSnapshotFromPlan({
@@ -2720,7 +2726,7 @@ export async function createSnapshotFromPlan({
 
     if (lockRole === "writer") {
       // Breakdowns are extra: the Overall Results update goes ahead without
-      // them, and nothing is left queued with no DAG to start it.
+      // them.
       await createQueuedBreakdowns({
         plan,
         context,
@@ -2728,15 +2734,11 @@ export async function createSnapshotFromPlan({
         datasource,
         metricMap,
         factTableMap,
-      }).catch(async (e) => {
+      }).catch((e) => {
         logger.error(
           { err: e, experimentId: experiment.id, snapshotId: snapshot.id },
           "Failed to queue the breakdowns of an Overall Results update",
         );
-        await deleteQueuedSnapshots(context, {
-          experiment: experiment.id,
-          phase: plan.snapshot.phase,
-        });
       });
     }
 
