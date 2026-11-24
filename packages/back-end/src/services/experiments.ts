@@ -2724,7 +2724,12 @@ export async function createSnapshotFromPlan({
     });
     isRunning = true;
 
-    if (lockRole === "writer") {
+    // Breakdowns read the tables that an Overall Results update on the
+    // Incremental Pipeline builds, so that update is what queues them.
+    const queuesBreakdowns =
+      plan.snapshot.runnerKind === "incremental-full" ||
+      plan.snapshot.runnerKind === "incremental-update";
+    if (queuesBreakdowns) {
       // Breakdowns are extra: the Overall Results update goes ahead without
       // them.
       await createQueuedBreakdowns({
