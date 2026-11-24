@@ -1,6 +1,7 @@
 import type { Queries, QueryRunnerFailureCause } from "shared/types/query";
 import mongoose, { FilterQuery, PipelineStage } from "mongoose";
 import omit from "lodash/omit";
+import pick from "lodash/pick";
 import isEqual from "lodash/isEqual";
 import {
   snapshotSatisfiesBlock,
@@ -33,6 +34,7 @@ import type { ExperimentSnapshotReportInterface } from "shared/types/report";
 import { notifySnapshotUpdateFailure } from "back-end/src/services/experimentSnapshotNotifications";
 import { logger } from "back-end/src/util/logger";
 import { migrateSnapshot } from "back-end/src/util/migrations";
+import { generateId } from "back-end/src/util/uuid";
 import { notifyExperimentChange } from "back-end/src/services/experimentNotifications";
 import { updateExperimentAnalysisSummary } from "back-end/src/services/experiments";
 import { updateExperimentTimeSeries } from "back-end/src/services/experimentTimeSeries";
@@ -1259,6 +1261,68 @@ export async function hasQueuedSnapshot(
     status: "queued",
   });
   return found !== null;
+}
+
+// What a retry does with each field of the failed snapshot. A field added
+// without a rule fails to compile, and only "keep" fields are carried over.
+const RETRY_FIELD_RULES: Record<
+  keyof ExperimentSnapshotInterface,
+  "keep" | "reset"
+> = {
+  id: "reset",
+  organization: "keep",
+  experiment: "keep",
+  phase: "keep",
+  dimension: "keep",
+  error: "reset",
+  dateCreated: "reset",
+  sourceSnapshotId: "keep",
+  sourceSnapshotDateCreated: "keep",
+  sourceSnapshotEndDate: "keep",
+  runStarted: "reset",
+  status: "reset",
+  settings: "keep",
+  type: "keep",
+  triggeredBy: "keep",
+  report: "keep",
+  runnerKind: "keep",
+  updateScope: "keep",
+  queries: "reset",
+  unknownVariations: "reset",
+  multipleExposures: "reset",
+  analyses: "reset",
+  hasChunkedAnalyses: "reset",
+  chunkedAnalysesMeta: "reset",
+  banditResult: "reset",
+  health: "reset",
+};
+
+const RETRY_KEPT_FIELDS = (
+  Object.keys(RETRY_FIELD_RULES) as (keyof ExperimentSnapshotInterface)[]
+).filter((field) => RETRY_FIELD_RULES[field] === "keep");
+
+/** A new queued attempt, under a new ID, of a failed snapshot's plan. */
+export function getQueuedRetryOfSnapshot(
+  failed: ExperimentSnapshotInterface,
+): ExperimentSnapshotInterface {
+  const now = new Date();
+  return {
+    ...pick(failed, RETRY_KEPT_FIELDS),
+    id: generateId("snp_"),
+    status: "queued",
+    runStarted: null,
+    dateCreated: now,
+    error: "",
+    queries: [],
+    unknownVariations: [],
+    multipleExposures: 0,
+    analyses: failed.analyses.map((analysis) => ({
+      ...omit(analysis, "error"),
+      dateCreated: now,
+      status: "running",
+      results: [],
+    })),
+  };
 }
 
 export type SnapshotRunStatus = {

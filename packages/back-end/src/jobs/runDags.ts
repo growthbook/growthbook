@@ -1,5 +1,4 @@
 import Agenda, { Job } from "agenda";
-import omit from "lodash/omit";
 import { DagInterface, DagNode } from "shared/validators";
 import { DagModel } from "back-end/src/models/DagModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -10,6 +9,7 @@ import {
   errorQueuedSnapshot,
   errorSnapshotIfStillRunning,
   findSnapshotsByIds,
+  getQueuedRetryOfSnapshot,
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { INCREMENTAL_LOCK_STALE_MS } from "back-end/src/models/IncrementalRefreshModel";
@@ -32,7 +32,6 @@ import {
   QueuedSnapshotSupersededError,
 } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
-import { generateId } from "back-end/src/util/uuid";
 
 const QUEUE_DAG_TICKS = "queueDagTicks";
 const RUN_DAG_TICK = "runDagTick";
@@ -299,34 +298,12 @@ async function retryExperimentSnapshotNode(
   const [failed] = await findSnapshotsByIds(context, [node.targetId]);
   if (!failed) return;
 
-  const copy = await createExperimentSnapshotModel({
-    context,
-    data: {
-      ...omit(failed, [
-        "hasChunkedAnalyses",
-        "chunkedAnalysesMeta",
-        "health",
-        "banditResult",
-      ]),
-      id: generateId("snp_"),
-      status: "queued",
-      runStarted: null,
-      dateCreated: new Date(),
-      error: "",
-      queries: [],
-      unknownVariations: [],
-      multipleExposures: 0,
-      analyses: failed.analyses.map((analysis) => ({
-        ...omit(analysis, "error"),
-        dateCreated: new Date(),
-        status: "running",
-        results: [],
-      })),
-    },
-  });
-
-  // Another tick already retried this attempt
-  if (!(await context.models.dags.replaceNodeTarget(dag.id, node, copy.id))) {
-    await deleteQueuedSnapshots(context, { ids: [copy.id] });
+  const retry = getQueuedRetryOfSnapshot(failed);
+  // The node points at the new attempt before it is stored, so a queued
+  // snapshot always has a DAG that will start or drop it.
+  if (!(await context.models.dags.replaceNodeTarget(dag.id, node, retry.id))) {
+    // Another tick already retried this attempt
+    return;
   }
+  await createExperimentSnapshotModel({ context, data: retry });
 }

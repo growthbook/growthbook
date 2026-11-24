@@ -1,4 +1,5 @@
 import { DagNode } from "shared/validators";
+import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
   getActions,
   getExperimentSnapshotNodeState,
@@ -6,8 +7,11 @@ import {
 } from "back-end/src/jobs/runDags";
 import { DagNodeState } from "back-end/src/services/dags";
 import {
+  createExperimentSnapshotModel,
   dangerousFindSnapshotStatusesByIds,
   deleteQueuedSnapshots,
+  findSnapshotsByIds,
+  getQueuedRetryOfSnapshot,
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
@@ -18,8 +22,11 @@ jest.mock("back-end/src/services/organizations", () => ({
 }));
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
+  createExperimentSnapshotModel: jest.fn(),
   dangerousFindSnapshotStatusesByIds: jest.fn(),
   deleteQueuedSnapshots: jest.fn(),
+  findSnapshotsByIds: jest.fn(),
+  getQueuedRetryOfSnapshot: jest.fn(),
 }));
 
 const now = new Date("2026-01-01T12:00:00Z");
@@ -176,5 +183,74 @@ describe("runDagTick", () => {
     await tick();
 
     expect(markDone).not.toHaveBeenCalled();
+  });
+
+  describe("retrying a failed node", () => {
+    const replaceNodeTarget = jest.fn();
+    const retry = { id: "snp_retry" } as ExperimentSnapshotInterface;
+
+    beforeEach(() => {
+      jest.mocked(getContextForAgendaJobByOrgId).mockResolvedValue({
+        models: {
+          dags: {
+            getById: async () => ({
+              id: "dag_1",
+              status: "active",
+              dateCreated: new Date(),
+              nodes: [
+                {
+                  id: "a",
+                  dependsOn: [],
+                  type: "experiment-snapshot",
+                  targetId: "snp_a",
+                  previousTargetIds: [],
+                  maxAttempts: 3,
+                },
+              ],
+            }),
+            markDone,
+            replaceNodeTarget,
+          },
+        },
+      } as unknown as Awaited<
+        ReturnType<typeof getContextForAgendaJobByOrgId>
+      >);
+      jest
+        .mocked(dangerousFindSnapshotStatusesByIds)
+        .mockResolvedValue([
+          snapshot({ id: "snp_a", status: "error", error: "Query timed out" }),
+        ]);
+      jest
+        .mocked(findSnapshotsByIds)
+        .mockResolvedValue([{ id: "snp_a" } as ExperimentSnapshotInterface]);
+      jest.mocked(getQueuedRetryOfSnapshot).mockReturnValue(retry);
+    });
+
+    it("stores no retry when another tick already repointed the node", async () => {
+      replaceNodeTarget.mockResolvedValue(false);
+
+      await tick();
+
+      expect(replaceNodeTarget).toHaveBeenCalledWith(
+        "dag_1",
+        expect.objectContaining({ id: "a", targetId: "snp_a" }),
+        "snp_retry",
+      );
+      expect(createExperimentSnapshotModel).not.toHaveBeenCalled();
+    });
+
+    it("repoints the node at the retry before storing it", async () => {
+      replaceNodeTarget.mockResolvedValue(true);
+
+      await tick();
+
+      expect(createExperimentSnapshotModel).toHaveBeenCalledWith({
+        context: expect.anything(),
+        data: retry,
+      });
+      expect(replaceNodeTarget.mock.invocationCallOrder[0]).toBeLessThan(
+        jest.mocked(createExperimentSnapshotModel).mock.invocationCallOrder[0],
+      );
+    });
   });
 });
