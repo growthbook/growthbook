@@ -4,6 +4,7 @@ import { z } from "zod";
 import { isEqual } from "lodash";
 import uniq from "lodash/uniq";
 import cloneDeep from "lodash/cloneDeep";
+import md5 from "md5";
 import {
   DEFAULT_LOOKBACK_OVERRIDE_VALUE_UNIT,
   DEFAULT_LOSE_RISK_THRESHOLD,
@@ -25,6 +26,7 @@ import {
   mergeResultHasChanges,
   draftHasChangesOutsideTargetRef,
   DRAFT_REVISION_STATUSES,
+  entityTrackingKey,
   findAnalysisComputeFailure,
   generateVariationId,
   getAffectedEnvsForExperiment,
@@ -60,6 +62,12 @@ import {
   needsPercentileCapSubquery,
   expandMetricGroups,
   ExperimentMetricInterface,
+  AdjustmentImpactArgs,
+  DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
+  getAdjustmentImpactSummaries,
+  MetricResults,
+  parseAdjustmentImpactSettings,
+  SupplementalField,
   getAllMetricIdsFromExperiment,
   getClusterExperimentMetricEligibility,
   getClusterSubUnit,
@@ -80,8 +88,6 @@ import {
   parseDimensionId,
   parseFunnelStepMetricId,
   parseSliceMetricId,
-  setAdjustedCIs,
-  setAdjustedPValuesOnResults,
   getAllVariations,
   getLatestPhaseVariations,
   getPhaseVariations,
@@ -91,6 +97,10 @@ import {
   withScheduledBy,
   isExperimentResultsUpdateDisabled,
   EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE,
+  getSnapshotDataAsOfDate,
+  getSnapshotSideEffects,
+  getNewMetricsUpdate,
+  getResultsDateEnd,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -138,6 +148,7 @@ import {
   SnapshotType,
   SnapshotBanditSettings,
   DimensionForSnapshot,
+  SnapshotMetric,
 } from "shared/types/experiment-snapshot";
 import { Condition, MetricInterface, Operator } from "shared/types/metric";
 import {
@@ -167,7 +178,7 @@ import {
   ExperimentReportAnalysisSettings,
   MetricSnapshotSettings,
 } from "shared/types/report";
-import { StatsEngine } from "shared/types/stats";
+import { PValueCorrection, StatsEngine } from "shared/types/stats";
 import {
   ContextualBanditRefRule,
   ExperimentRefRule,
@@ -223,6 +234,11 @@ import {
 } from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+  trackEventForContext,
+} from "back-end/src/services/growthbook";
 import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { assessRevisionApprovalForAutoPublish } from "back-end/src/services/experiment-feature";
 import {
@@ -231,6 +247,7 @@ import {
 } from "back-end/src/services/featurePublishGates";
 import { LegacyMetricAnalysisQueryRunner } from "back-end/src/queryRunners/LegacyMetricAnalysisQueryRunner";
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
+import { generateExperimentResultQuerySql } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
 import { getQueryMap } from "back-end/src/queryRunners/QueryRunner";
 import {
   FactTableMap,
@@ -269,10 +286,10 @@ import {
 import {
   getErrorMessage,
   BadRequestError,
-  ConcurrentIncrementalRefreshError,
   ExperimentIncrementalPipelineRequiresFullRefreshError,
   QueuedSnapshotSupersededError,
   InvalidTrackingKeyError,
+  SnapshotInProgressError,
   SoftWarningError,
 } from "back-end/src/util/errors";
 import { assertScheduledStartAllows } from "back-end/src/services/experimentChanges/scheduledStartLock";
@@ -286,7 +303,12 @@ import {
 import { ExperimentUpdateExecutionLogger } from "back-end/src/services/experimentUpdateExecutionLogger";
 import { PAYLOAD_AFFECTING_EXPERIMENT_FIELDS } from "back-end/src/services/experimentPayloadFields";
 import { getScheduledAnalysisEndDate } from "back-end/src/services/scheduledAnalysisEndDate";
+import {
+  assertIncrementalNewMetricsUpdateBase,
+  planNewMetricsUpdate,
+} from "back-end/src/services/experimentResults/plan/newMetricsUpdate";
 import { interruptIncrementalReaders } from "back-end/src/services/snapshotCancellation";
+import type { ResolvedUpdateScope } from "back-end/src/services/experimentResults/plan/updateScope";
 import { isStandaloneBreakdownSnapshot } from "back-end/src/queryRunners/unitDimensionQueryNaming";
 import { getMetricForSnapshot } from "./reports";
 import {
@@ -514,6 +536,7 @@ export function getDefaultExperimentAnalysisSettings({
   postStratificationEnabled,
   dimension,
   pValueThreshold,
+  pValueCorrection,
   metricGroups = [],
 }: {
   statsEngine: StatsEngine;
@@ -523,6 +546,7 @@ export function getDefaultExperimentAnalysisSettings({
   postStratificationEnabled?: boolean;
   dimension?: string;
   pValueThreshold?: number;
+  pValueCorrection?: PValueCorrection;
   metricGroups?: MetricGroupInterface[];
 }): ExperimentSnapshotAnalysisSettings {
   const hasRegressionAdjustmentFeature = organization
@@ -563,6 +587,14 @@ export function getDefaultExperimentAnalysisSettings({
       pValueThreshold ??
       organization.settings?.pValueThreshold ??
       DEFAULT_P_VALUE_THRESHOLD,
+    // Always explicit: an analysis with no value here predates stored
+    // corrections and gets one computed when it is read.
+    pValueCorrection:
+      statsEngine !== "frequentist"
+        ? null
+        : pValueCorrection !== undefined
+          ? pValueCorrection
+          : (organization.settings?.pValueCorrection ?? null),
     numGoalMetrics: expandMetricGroups(
       experiment.goalMetrics ?? [],
       metricGroups,
@@ -593,6 +625,7 @@ export function getAdditionalExperimentAnalysisSettings(
     differenceType: "absolute",
     statsEngine: "frequentist",
     sequentialTesting: false,
+    pValueCorrection: null,
     useCovariateAsResponse: true,
   });
 
@@ -1070,6 +1103,7 @@ export function getSnapshotSettings({
     coverage: phase.coverage ?? 1,
     banditSettings,
     ...(cutoff && !phase.dateEnded ? { endDateIsCutoff: true } : {}),
+    plannedAt: currentDate,
   };
 }
 
@@ -1908,9 +1942,9 @@ async function planSnapshotQueryRunner({
       ...prerequisites,
       analysisType: fullRefresh
         ? "main-fullRefresh"
-        : snapshotType === "standard"
-          ? "main-update"
-          : "exploratory",
+        : snapshotType !== "standard"
+          ? "exploratory"
+          : "main-update",
     });
     return {
       ...decision,
@@ -2215,10 +2249,11 @@ export async function planSnapshot({
         : null);
     if (sourceSnapshot) {
       data.sourceSnapshotId = sourceSnapshot.id;
-      data.sourceSnapshotDateCreated = sourceSnapshot.dateCreated;
+      const sourceDataAsOf = getSnapshotDataAsOfDate(sourceSnapshot);
+      data.sourceSnapshotDateCreated = sourceDataAsOf;
       // The source's data ends at its cutoff, otherwise at its run time.
       const sourceCutoff = getSnapshotCutoffDate(sourceSnapshot.settings);
-      data.sourceSnapshotEndDate = sourceCutoff ?? sourceSnapshot.dateCreated;
+      data.sourceSnapshotEndDate = sourceCutoff ?? sourceDataAsOf;
       // The tables hold nothing past the source's cutoff, so daily rates and
       // lookback windows must be sized from it too, not from now.
       if (sourceCutoff && !snapshotSettingsArgs.cutoff) {
@@ -2318,8 +2353,15 @@ async function acquireIncrementalRefreshLock({
         })
       : await context.models.incrementalRefresh.acquireLock(lockParams);
   if (!acquired) {
-    throw new ConcurrentIncrementalRefreshError(
-      "There is already an update in progress for this experiment.",
+    const state =
+      await context.models.incrementalRefresh.getByExperimentIdAndPhase(
+        experiment.id,
+        snapshot.phase,
+      );
+    const holder = state?.currentExecutionSnapshotId ?? null;
+    // A phase deletion holds the lock under a token that is no snapshot.
+    throw new SnapshotInProgressError(
+      holder?.startsWith("snp_") ? holder : null,
     );
   }
   return lockRole;
@@ -2413,11 +2455,13 @@ async function startSnapshotQueryRunner({
     ).startAnalysis({
       ...analysisProps,
       experimentId: experiment.id,
-      incrementalRefreshStartTime: getIncrementalMetricScanEnd(
-        experiment.phases[planned.phase],
-        planned.settings,
-      ),
-      fullRefresh: runnerKind === "incremental-full",
+      incrementalRefreshStartTime: getNewMetricsUpdate(planned)
+        ? planned.settings.endDate
+        : getIncrementalMetricScanEnd(
+            experiment.phases[planned.phase],
+            planned.settings,
+          ),
+      mode: { kind: runnerKind === "incremental-full" ? "full" : "update" },
     });
   } else if (runnerKind === "incremental-exploratory") {
     await (
@@ -2609,9 +2653,7 @@ export async function createSnapshotFromPlan({
       dimension: plan.snapshot.dimension,
     }))
   ) {
-    throw new ConcurrentIncrementalRefreshError(
-      "This breakdown is already queued and will run when the Overall Results update finishes.",
-    );
+    throw new SnapshotInProgressError(null);
   }
 
   const lockRole = await acquireIncrementalRefreshLock({
@@ -2625,7 +2667,17 @@ export async function createSnapshotFromPlan({
   let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
+  const newMetricsUpdate = getNewMetricsUpdate(plan.snapshot);
+  const sideEffects = getSnapshotSideEffects(plan.snapshot);
   try {
+    if (newMetricsUpdate && lockRole !== null) {
+      await assertIncrementalNewMetricsUpdateBase({
+        context,
+        snapshot: plan.snapshot,
+        newMetricsUpdate,
+      });
+    }
+
     if (lockRole === "writer") {
       await interruptIncrementalReaders(
         context,
@@ -2634,7 +2686,7 @@ export async function createSnapshotFromPlan({
       );
     }
 
-    let scheduleNextSnapshot = true;
+    let scheduleNextSnapshot = sideEffects.advanceUpdateSchedule;
     if (
       experiment.type === "multi-armed-bandit" &&
       plan.snapshot.type !== "standard"
@@ -2714,6 +2766,7 @@ export async function createSnapshotFromPlan({
     const runningSnapshot = queryRunner.model;
     // Whenever the standard snapshot for an experiment is refreshed, also refresh the associated dashboards in the background
     if (
+      sideEffects.refreshDashboards &&
       runningSnapshot.type === "standard" &&
       runningSnapshot.triggeredBy !== "manual-dashboard"
     ) {
@@ -3342,6 +3395,7 @@ export async function createExperimentSnapshot({
   type,
   reweight,
   bypassResultsUpdateDisabled,
+  updateScope,
 }: {
   context: ReqContext;
   experiment: ExperimentInterface;
@@ -3353,6 +3407,7 @@ export async function createExperimentSnapshot({
   type?: SnapshotType;
   reweight?: boolean;
   bypassResultsUpdateDisabled?: boolean;
+  updateScope?: ResolvedUpdateScope;
 }): Promise<{
   snapshot: ExperimentSnapshotInterface;
   queryRunner: ExperimentSnapshotQueryRunner;
@@ -3368,6 +3423,7 @@ export async function createExperimentSnapshot({
     type,
     reweight,
     bypassResultsUpdateDisabled,
+    updateScope,
   });
 
   return createExperimentSnapshotFromPlan({
@@ -3422,6 +3478,7 @@ export async function planExperimentSnapshot({
   reweight,
   throwIfRequiresFullRefresh,
   bypassResultsUpdateDisabled,
+  updateScope = { kind: "all_metrics" },
 }: {
   context: ReqContext;
   experiment: ExperimentInterface;
@@ -3435,6 +3492,7 @@ export async function planExperimentSnapshot({
   throwIfRequiresFullRefresh?: boolean;
   // Skip the org "disable updating results for stopped experiments" setting.
   bypassResultsUpdateDisabled?: boolean;
+  updateScope?: ResolvedUpdateScope;
 }): Promise<PlannedExperimentSnapshot> {
   if (
     !bypassResultsUpdateDisabled &&
@@ -3532,10 +3590,11 @@ export async function planExperimentSnapshot({
     postStratificationEnabled,
     dimension,
     pValueThreshold: settings.pValueThreshold.value,
+    pValueCorrection: settings.pValueCorrection.value,
     metricGroups,
   });
 
-  const plan = await planSnapshot({
+  const planSnapshotArgs = {
     experiment,
     context,
     phaseIndex: phase,
@@ -3550,8 +3609,42 @@ export async function planExperimentSnapshot({
     type: snapshotType,
     triggeredBy: triggeredBy ?? "manual",
     throwIfRequiresFullRefresh,
-  });
-  return plan;
+  };
+  if (updateScope.kind === "new_metrics") {
+    const integration = getSourceIntegrationObject(context, datasource, true);
+    return planNewMetricsUpdate({
+      context,
+      experiment,
+      datasource,
+      phase,
+      dimension,
+      useCache,
+      metricGroups,
+      statsEngine,
+      pValueThreshold: settings.pValueThreshold.value,
+      metricMap,
+      factTableMap,
+      planSnapshotAt: (cutoff) => planSnapshot({ ...planSnapshotArgs, cutoff }),
+      generateResultQuerySql: ({ settings, queryParentId, scope }) =>
+        generateExperimentResultQuerySql(
+          context,
+          {
+            snapshotType: "standard",
+            snapshotSettings: settings,
+            variationNames: getLatestPhaseVariations(experiment).map(
+              (v) => v.name,
+            ),
+            metricMap,
+            factTableMap,
+            queryParentId,
+            experimentQueryMetadata: null,
+          },
+          integration,
+          scope,
+        ),
+    });
+  }
+  return planSnapshot(planSnapshotArgs);
 }
 
 export type SnapshotAnalysisParams = {
@@ -4237,15 +4330,12 @@ export function toSnapshotApiInterface(
 
   return {
     id: snapshot.id,
-    dateUpdated: snapshot.dateCreated.toISOString(),
+    dateUpdated: getSnapshotDataAsOfDate(snapshot).toISOString(),
     experimentId: snapshot.experiment,
     phase: snapshot.phase + "",
     dimension: dimension,
     dateStart: phase?.dateStarted?.toISOString() || "",
-    dateEnd:
-      phase?.dateEnded?.toISOString() ||
-      snapshot.runStarted?.toISOString() ||
-      "",
+    dateEnd: getResultsDateEnd(snapshot, phase)?.toISOString() ?? "",
     settings: {
       datasourceId: experiment.datasource || "",
       /**
@@ -6857,6 +6947,15 @@ export async function getExperimentAnalysisSummary({
         context,
         analysis: relativeAnalysis,
         experiment,
+        // Telemetry only, so it runs after the results status has been returned.
+        onComputed: (inputs) =>
+          setImmediate(() =>
+            trackAdjustmentImpact({
+              context,
+              experimentId: experiment.id,
+              ...inputs,
+            }),
+          ),
       });
 
       if (resultsStatus) {
@@ -6902,22 +7001,114 @@ function getLatestPhaseVariationId(
   return i + "";
 }
 
+// The results the status was computed from, and their settings.
+type ResultsStatusInputs = {
+  variations: { metrics: Record<string, SnapshotMetric> }[];
+  metricMap: Map<string, ExperimentMetricInterface>;
+} & Pick<
+  AdjustmentImpactArgs,
+  | "metricDefaults"
+  | "statsEngine"
+  | "differenceType"
+  | "ciUpper"
+  | "ciLower"
+  | "pValueThreshold"
+>;
+
+// One event per results update: how many metrics each adjustment (CUPED,
+// post-stratification, capping, Bayesian prior) would alert on.
+function trackAdjustmentImpact({
+  context,
+  experimentId,
+  variations,
+  metricMap,
+  ...analysisSettings
+}: ResultsStatusInputs & { context: ReqContext; experimentId: string }) {
+  try {
+    // The settings are under test, randomized by experiment. The id is hashed
+    // like other entity ids in events, and sent with the event so that it
+    // joins to the exposure.
+    const experimentAttributes = {
+      experiment_id_hashed: md5(
+        entityTrackingKey(context.org.id, experimentId),
+      ),
+    };
+    // The fallback is the new settings, so an install that cannot reach the
+    // CDN still gets them.
+    const settings = parseAdjustmentImpactSettings(
+      getBackendFeatureValue(
+        "experiment-impact-setting",
+        DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
+        { ...getTrustedOrgAttributes(context.org), ...experimentAttributes },
+      ),
+    );
+
+    // Slice and funnel-step ids are not in the metric map, so they are skipped.
+    const toMetricResults = (metricId: string): MetricResults | null => {
+      const metric = metricMap.get(metricId);
+      if (!metric) return null;
+      const stats = variations.map((variation) => variation.metrics[metricId]);
+      if (!stats.every(isDefined)) return null;
+      return { metric, variations: stats };
+    };
+
+    const summaries = getAdjustmentImpactSummaries({
+      ...analysisSettings,
+      metrics: Object.keys(variations[0]?.metrics ?? {})
+        .map(toMetricResults)
+        .filter(isDefined),
+      baselineIndex: 0,
+      settings,
+    });
+    const numFlagged = (field: SupplementalField) =>
+      summaries.filter((summary) =>
+        summary.some(
+          (impact) => impact.field === field && impact.effectSize === "large",
+        ),
+      ).length;
+
+    trackEventForContext(
+      context,
+      "Experiment Adjustment Impact",
+      {
+        numMetrics: summaries.length,
+        numPostStratificationFlagged: numFlagged("unstratified"),
+        numCupedFlagged: numFlagged("cupedUnadjusted"),
+        numPriorFlagged: numFlagged("flatPrior"),
+        numCappingFlagged: numFlagged("uncapped"),
+      },
+      experimentAttributes,
+    );
+  } catch (e) {
+    logger.warn(e, "Failed to track adjustment impact");
+  }
+}
+
 export async function computeResultsStatus({
   context,
   analysis,
   experiment,
+  onComputed,
 }: {
   context: ReqContext;
   analysis: ExperimentSnapshotAnalysis | SafeRolloutSnapshotAnalysis;
   experiment: ExperimentInterface | SafeRolloutInterface;
+  onComputed?: (inputs: ResultsStatusInputs) => void;
 }): Promise<ExperimentAnalysisSummaryResultsStatus | undefined> {
   const statsEngine = analysis.settings.statsEngine;
   const projectId =
     "project" in experiment && typeof experiment.project === "string"
       ? experiment.project
       : undefined;
-  const { ciUpper, ciLower, pValueCorrection, pValueThreshold } =
-    await getSignificanceSettingsForProject(context, projectId);
+  const significance = await getSignificanceSettingsForProject(
+    context,
+    projectId,
+  );
+  const { ciUpper, ciLower } = significance;
+  // The threshold the analysis ran at, so that the status only changes when
+  // the results do.
+  const pValueThreshold =
+    analysis.settings.pValueThreshold ?? significance.pValueThreshold;
   const metricDefaults = getMetricDefaultsForOrg(context);
   const metricMap = await getMetricMap(context);
   const metricGroups = await context.models.metricGroups.getAll();
@@ -6931,16 +7122,26 @@ export async function computeResultsStatus({
       ? expandMetricGroups(experiment.guardrailMetrics, metricGroups)
       : expandMetricGroups(experiment.guardrailMetricIds, metricGroups);
 
-  const results = cloneDeep(analysis.results);
-
-  // modifies results in place
-  setAdjustedPValuesOnResults(results, expandedGoalMetrics, pValueCorrection);
-  setAdjustedCIs(results, pValueThreshold);
-
-  const variations = results[0]?.variations;
+  const variations = analysis.results[0]?.variations;
   if (!variations || !variations.length) {
     return;
   }
+
+  const differenceType =
+    "differenceType" in analysis.settings
+      ? analysis.settings.differenceType
+      : "relative";
+
+  onComputed?.({
+    variations,
+    metricMap,
+    metricDefaults,
+    statsEngine,
+    differenceType,
+    ciUpper,
+    ciLower,
+    pValueThreshold,
+  });
 
   const variationStatuses: ExperimentAnalysisSummaryVariationStatus[] = [];
   const baselineVariation = variations[0];
@@ -6972,10 +7173,7 @@ export async function computeResultsStatus({
           ciUpper,
           pValueThreshold,
           statsEngine: statsEngine,
-          differenceType:
-            "differenceType" in analysis.settings
-              ? analysis.settings.differenceType
-              : "relative",
+          differenceType,
         });
 
         if (goalMetric) {

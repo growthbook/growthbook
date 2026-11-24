@@ -27,7 +27,7 @@ import {
   SNAPSHOT_INTERRUPTED_ERROR,
 } from "back-end/src/services/snapshotCancellation";
 import {
-  ConcurrentIncrementalRefreshError,
+  SnapshotInProgressError,
   getErrorMessage,
   QueuedSnapshotSupersededError,
 } from "back-end/src/util/errors";
@@ -276,7 +276,7 @@ async function startQueuedExperimentSnapshotNode(
     });
   } catch (e) {
     // The lock was refused: it stays queued for the next sweep, at no cost
-    if (e instanceof ConcurrentIncrementalRefreshError) return;
+    if (e instanceof SnapshotInProgressError) return;
     if (e instanceof QueuedSnapshotSupersededError) {
       await deleteQueuedSnapshots(context, { ids: [snapshotId] });
       return;
