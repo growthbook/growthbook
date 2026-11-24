@@ -1245,6 +1245,16 @@ export async function deleteQueuedSnapshots(
   });
 }
 
+/** Cross-tenant delete for the DAG job's sweep. */
+export async function dangerousDeleteQueuedSnapshotsByIds(
+  ids: string[],
+): Promise<void> {
+  await ExperimentSnapshotModel.deleteMany({
+    id: { $in: ids },
+    status: "queued",
+  });
+}
+
 export async function findQueuedSnapshotId(
   context: Context,
   {

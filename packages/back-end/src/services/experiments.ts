@@ -2615,8 +2615,8 @@ async function createQueuedBreakdowns({
       maxAttempts: 3,
     });
   }
-  // Stored before the snapshots it starts, so a queued snapshot always has a
-  // DAG that will start or drop it.
+  // Stored before the snapshots it starts, so a failure between the two never
+  // leaves a queued snapshot that no DAG will start.
   await context.models.dags.create({ status: "active", nodes });
   for (const snapshot of breakdowns) {
     await createExperimentSnapshotModel({

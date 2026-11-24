@@ -12,6 +12,7 @@ import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { DagNodeState } from "back-end/src/services/dags";
 import {
   createExperimentSnapshotModel,
+  dangerousDeleteQueuedSnapshotsByIds,
   dangerousFindSnapshotStatusesByIds,
   deleteQueuedSnapshots,
   errorQueuedSnapshot,
@@ -53,6 +54,7 @@ jest.mock("back-end/src/models/DagModel", () => ({
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   createExperimentSnapshotModel: jest.fn(),
+  dangerousDeleteQueuedSnapshotsByIds: jest.fn(),
   dangerousFindSnapshotStatusesByIds: jest.fn(),
   deleteQueuedSnapshots: jest.fn(),
   errorQueuedSnapshot: jest.fn(),
@@ -199,13 +201,14 @@ describe("sweepDags", () => {
       ]);
   });
 
-  it("closes a DAG over an hour past the cap without scheduling a tick", async () => {
+  it("closes a DAG over an hour past the cap, with what it left queued, without scheduling a tick", async () => {
     jest
       .mocked(DagModel.dangerousFindAllActive)
       .mockResolvedValue([dagCreatedHoursAgo(49.5)]);
 
     await sweepDags();
 
+    expect(dangerousDeleteQueuedSnapshotsByIds).toHaveBeenCalledWith(["snp_a"]);
     expect(DagModel.dangerousMarkDone).toHaveBeenCalledWith("dag_1");
     expect(create).not.toHaveBeenCalled();
   });

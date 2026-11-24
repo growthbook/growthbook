@@ -4,6 +4,7 @@ import { DagModel } from "back-end/src/models/DagModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
   createExperimentSnapshotModel,
+  dangerousDeleteQueuedSnapshotsByIds,
   dangerousFindSnapshotStatusesByIds,
   deleteQueuedSnapshots,
   errorQueuedSnapshot,
@@ -168,13 +169,16 @@ export async function sweepDags() {
   const now = new Date();
 
   for (const dag of dags) {
-    // A tick closes its own DAG at the cap; one still active well past it has
-    // a tick that cannot run (for example its organization was deleted), so
+    // A tick closes its own DAG at the cap. One still active well past it has
+    // a tick that cannot do so (for example its organization was deleted), so
     // it is closed here without one.
     if (
       now.getTime() - dag.dateCreated.getTime() >
       DAG_MAX_AGE_MS + DAG_CLOSE_WITHOUT_TICK_GRACE_MS
     ) {
+      await dangerousDeleteQueuedSnapshotsByIds(
+        dag.nodes.map((node) => node.targetId),
+      );
       await DagModel.dangerousMarkDone(dag.id);
       continue;
     }
@@ -310,8 +314,8 @@ async function retryExperimentSnapshotNode(
   if (!failed) return;
 
   const retry = getQueuedRetryOfSnapshot(failed);
-  // The node points at the new attempt before it is stored, so a queued
-  // snapshot always has a DAG that will start or drop it.
+  // The node points at the new attempt before it is stored, so a failure
+  // between the two never leaves a queued snapshot that no DAG will start.
   if (!(await context.models.dags.replaceNodeTarget(dag.id, node, retry.id))) {
     // Another tick already retried this attempt
     return;
