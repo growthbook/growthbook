@@ -137,6 +137,7 @@ export const updateExperiment = createApiRequestHandler(
     defaultDashboardId: payload.defaultDashboardId,
     isClusterExperiment:
       payload.isClusterExperiment && !experiment.isClusterExperiment,
+    isSwitchback: payload.isSwitchback && !experiment.isSwitchback,
   });
 
   // validate datasource only if updating

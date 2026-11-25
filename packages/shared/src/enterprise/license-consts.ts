@@ -91,6 +91,7 @@ export type CommercialFeature =
   | "contextual-bandits"
   | "interleaving"
   | "cluster-experiments"
+  | "switchback-experiments"
   | "human-in-the-loop";
 
 export type CommercialFeaturesMap = Record<AccountPlan, Set<CommercialFeature>>;
@@ -259,6 +260,7 @@ const commercialFeaturesPro: CommercialFeature[] = [
   "precomputed-dimensions",
   "product-analytics-dashboards",
   "cluster-experiments",
+  "switchback-experiments",
 ];
 
 const commercialFeaturesProSso: CommercialFeature[] = [

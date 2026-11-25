@@ -174,6 +174,7 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
       metricOverrides: fields.metricOverrides,
       defaultDashboardId: fields.defaultDashboardId,
       isClusterExperiment: fields.isClusterExperiment,
+      isSwitchback: fields.isSwitchback,
     });
 
     const datasource = fields.datasourceId
