@@ -1397,6 +1397,28 @@ export function getClusterExperimentMetricEligibility(
   return { allowed: true, level };
 }
 
+type SwitchbackMetricEligibility =
+  | { allowed: true }
+  | { allowed: false; reason: string };
+
+export function getSwitchbackMetricEligibility(
+  metric: ExperimentMetricDefinition,
+): SwitchbackMetricEligibility {
+  //currently cluster and switchback experiments support the same metrics.
+  const eligibility = getClusterExperimentMetricEligibility(metric, {
+    clusterSubUnitIdentifier: undefined,
+    getFactTable: () => undefined,
+  });
+  if (!eligibility.allowed) {
+    return {
+      allowed: false,
+      reason:
+        "Switchback experiments support only non-quantile Fact Metrics of type proportion, retention, mean, compound, or ratio.",
+    };
+  }
+  return { allowed: true };
+}
+
 /**
  * LEGACY funnel metric: a non-fact metric whose (binomial) denominator metric
  * gates the numerator (denominator chaining). This is NOT the new fact-metric

@@ -70,6 +70,7 @@ import {
   SupplementalField,
   getAllMetricIdsFromExperiment,
   getClusterExperimentMetricEligibility,
+  getSwitchbackMetricEligibility,
   getClusterSubUnit,
   ClusterMetricAnalysisLevel,
   getAllExpandedMetricIdsFromExperiment,
@@ -5171,6 +5172,81 @@ export async function assertValidClusterExperimentConfig({
     factTableMap: resolvedFactTableMap,
     datasource,
   });
+}
+
+export type SwitchbackPhaseWeights = {
+  variationWeights?: number[];
+  trafficSplit?: { weight: number }[];
+};
+
+export async function assertValidSwitchbackExperimentConfig({
+  context,
+  isSwitchback,
+  variationCount,
+  phases,
+  goalMetrics,
+  secondaryMetrics,
+  guardrailMetrics,
+  activationMetric,
+  metricMap,
+  metricGroups,
+}: {
+  context: ReqContext | ApiReqContext;
+  isSwitchback?: boolean | null;
+  variationCount: number;
+  phases: SwitchbackPhaseWeights[];
+  goalMetrics?: string[];
+  secondaryMetrics?: string[];
+  guardrailMetrics?: string[];
+  activationMetric?: string | null;
+  metricMap?: Map<string, ExperimentMetricInterface>;
+  metricGroups?: MetricGroupInterface[];
+}): Promise<void> {
+  if (!isSwitchback) return;
+
+  if (variationCount !== 2) {
+    throw new Error("Switchback experiments must have exactly 2 variations.");
+  }
+
+  for (const phase of phases) {
+    const weights =
+      phase.variationWeights ?? phase.trafficSplit?.map((t) => t.weight);
+    // Unspecified weights default to equal downstream, so only reject weights
+    // that are explicitly set and not a 50/50 split.
+    if (
+      weights &&
+      (weights.length !== 2 || Math.abs(weights[0] - weights[1]) > 1e-6)
+    ) {
+      throw new Error(
+        "Switchback experiments require equal variation weights (50/50) in every phase.",
+      );
+    }
+  }
+
+  if (activationMetric) {
+    throw new Error(
+      "Activation metrics aren't supported for switchback experiments.",
+    );
+  }
+
+  const resolvedMetricMap = metricMap ?? (await getMetricMap(context));
+  const resolvedMetricGroups =
+    metricGroups ?? (await context.models.metricGroups.getAll());
+
+  const metricIds = getAllMetricIdsFromExperiment(
+    { goalMetrics, secondaryMetrics, guardrailMetrics },
+    false,
+    resolvedMetricGroups,
+  );
+  for (const id of metricIds) {
+    const metric = resolvedMetricMap.get(id);
+    // Existence/datasource are validated separately; only check known metrics.
+    if (!metric) continue;
+    const eligibility = getSwitchbackMetricEligibility(metric);
+    if (!eligibility.allowed) {
+      throw new Error(`Metric "${metric.name || id}": ${eligibility.reason}`);
+    }
+  }
 }
 
 export function postExperimentApiPayloadToInterface(

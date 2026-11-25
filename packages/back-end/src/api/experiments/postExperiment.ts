@@ -18,6 +18,7 @@ import {
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
   assertValidClusterExperimentConfig,
+  assertValidSwitchbackExperimentConfig,
   assertExperimentKeyFormat,
   getExperimentAttributeScopeProjects,
   postExperimentApiPayloadToInterface,
@@ -343,6 +344,19 @@ export const postExperiment = createApiRequestHandler(postExperimentValidator)(
       wrapIdentifierError: templateId
         ? (message) => `Template "${templateId}": ${message}`
         : undefined,
+    });
+
+    await assertValidSwitchbackExperimentConfig({
+      context: req.context,
+      isSwitchback: payload.isSwitchback,
+      variationCount: payload.variations.length,
+      phases: payload.phases ?? [],
+      goalMetrics: payload.metrics,
+      secondaryMetrics: payload.secondaryMetrics,
+      guardrailMetrics: payload.guardrailMetrics,
+      activationMetric: payload.activationMetric,
+      metricMap: map,
+      metricGroups,
     });
 
     if (payload.variations) {

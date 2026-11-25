@@ -10,8 +10,10 @@ import {
 } from "shared/util";
 import {
   CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
+  SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE,
   ExperimentInterfaceExcludingHoldouts,
   isUnsupportedClusterBanditCombination,
+  isUnsupportedSwitchbackCombination,
   updateExperimentValidator,
   postExperimentArchiveValidator,
 } from "shared/validators";
@@ -28,6 +30,7 @@ import {
   assertCanPublishPendingFeatureDrafts,
   assertCanRunExperimentChanges,
   assertValidClusterExperimentConfig,
+  assertValidSwitchbackExperimentConfig,
   assertCanRunExperimentInAffectedEnvironments,
   assertExperimentKeyFormat,
   normalizeStatusUpdateScheduleChanges,
@@ -211,6 +214,15 @@ export const updateExperiment = createApiRequestHandler(
   ) {
     throw new Error(CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE);
   }
+  const effectiveIsSwitchback = payload.isSwitchback ?? experiment.isSwitchback;
+  if (
+    isUnsupportedSwitchbackCombination({
+      type: effectiveType,
+      isSwitchback: effectiveIsSwitchback,
+    })
+  ) {
+    throw new Error(SWITCHBACK_COMBINATION_NOT_SUPPORTED_MESSAGE);
+  }
   if (
     req.body.trackingKey !== undefined &&
     req.body.trackingKey !== experiment.trackingKey
@@ -387,6 +399,29 @@ export const updateExperiment = createApiRequestHandler(
       guardrailMetrics: experiment.guardrailMetrics,
       activationMetric: experiment.activationMetric,
     },
+    metricMap: map,
+    metricGroups,
+  });
+
+  await assertValidSwitchbackExperimentConfig({
+    context: req.context,
+    isSwitchback: effectiveIsSwitchback,
+    variationCount: (payload.variations ?? experiment.variations).length,
+    phases: payload.phases ?? experiment.phases,
+    goalMetrics:
+      payload.metrics ?? datasourceDrops.goalMetrics ?? experiment.goalMetrics,
+    secondaryMetrics:
+      payload.secondaryMetrics ??
+      datasourceDrops.secondaryMetrics ??
+      experiment.secondaryMetrics,
+    guardrailMetrics:
+      payload.guardrailMetrics ??
+      datasourceDrops.guardrailMetrics ??
+      experiment.guardrailMetrics,
+    activationMetric:
+      payload.activationMetric ??
+      datasourceDrops.activationMetric ??
+      experiment.activationMetric,
     metricMap: map,
     metricGroups,
   });
