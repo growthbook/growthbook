@@ -400,8 +400,6 @@ const experimentSchema = new mongoose.Schema({
   switchbackBurnInUnit: String,
   switchbackBurnOutValue: Number,
   switchbackBurnOutUnit: String,
-  switchbackConversionWindowValue: Number,
-  switchbackConversionWindowUnit: String,
   customFields: {},
   templateId: String,
   shareLevel: String,

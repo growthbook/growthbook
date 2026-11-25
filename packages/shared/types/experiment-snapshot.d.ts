@@ -194,6 +194,17 @@ export interface SnapshotBanditSettings {
   periodWeighting?: boolean;
 }
 
+export interface SnapshotSwitchbackSettings {
+  /** Length of a constant-assignment period, in hours. */
+  periodHours: number;
+  /** Burn-in trimmed from the start of each period, in hours. */
+  burnInHours: number;
+  /** Burn-out trimmed from the end of each period, in hours. */
+  burnOutHours: number;
+  /** Whether randomization/clustering is at the cluster (region) or user level. */
+  randomizationUnit: "cluster" | "user";
+}
+
 export interface ExperimentSnapshotSettings {
   dimensions: DimensionForSnapshot[];
   /** Always-computed unit dimensions gathered in 1 pass and split into per-dimension analyses. */
@@ -225,6 +236,7 @@ export interface ExperimentSnapshotSettings {
   variations: SnapshotSettingsVariation[];
   coverage?: number;
   banditSettings?: SnapshotBanditSettings;
+  switchbackSettings?: SnapshotSwitchbackSettings;
   // A running phase analyzed through a scheduled update's cutoff: nothing after
   // endDate is read, conversions included. Otherwise conversion windows extend
   // past endDate.

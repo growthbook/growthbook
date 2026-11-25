@@ -71,6 +71,7 @@ import {
   getAllMetricIdsFromExperiment,
   getClusterExperimentMetricEligibility,
   getSwitchbackMetricEligibility,
+  getSwitchbackScheduleHours,
   getClusterSubUnit,
   ClusterMetricAnalysisLevel,
   getAllExpandedMetricIdsFromExperiment,
@@ -147,6 +148,7 @@ import {
   SnapshotTriggeredBy,
   SnapshotType,
   SnapshotBanditSettings,
+  SnapshotSwitchbackSettings,
   DimensionForSnapshot,
   SnapshotMetric,
 } from "shared/types/experiment-snapshot";
@@ -308,7 +310,7 @@ import {
 import { interruptIncrementalReaders } from "back-end/src/services/snapshotCancellation";
 import type { ResolvedUpdateScope } from "back-end/src/services/experimentResults/plan/updateScope";
 import { isStandaloneBreakdownSnapshot } from "back-end/src/queryRunners/unitDimensionQueryNaming";
-import { getMetricForSnapshot } from "./reports";
+import { getForcedWindowSettings, getMetricForSnapshot } from "./reports";
 import {
   getIntegrationFromDatasourceId,
   getSourceIntegrationObject,
@@ -987,10 +989,7 @@ export function getSnapshotSettings({
         metricOverrides: experiment.metricOverrides,
         decisionFrameworkSettings: experiment.decisionFrameworkSettings,
         phaseLookbackWindow,
-        banditConversionWindowValue:
-          experiment.banditConversionWindowValue ?? undefined,
-        banditConversionWindowUnit:
-          experiment.banditConversionWindowUnit ?? undefined,
+        forcedWindowSettings: getForcedWindowSettings(experiment),
       }),
     )
     .filter(isDefined);
@@ -1066,6 +1065,19 @@ export function getSnapshotSettings({
         }
       : undefined;
 
+  const switchbackSchedule = experiment.isSwitchback
+    ? getSwitchbackScheduleHours(experiment)
+    : null;
+  const switchbackSettings: SnapshotSwitchbackSettings | undefined =
+    switchbackSchedule
+      ? {
+          periodHours: switchbackSchedule.periodHours,
+          burnInHours: switchbackSchedule.burnInHours,
+          burnOutHours: switchbackSchedule.burnOutHours,
+          randomizationUnit: clusterSubUnitIdentifier ? "cluster" : "user",
+        }
+      : undefined;
+
   return {
     activationMetric: experiment.activationMetric || null,
     attributionModel: experiment.attributionModel || "firstExposure",
@@ -1100,6 +1112,7 @@ export function getSnapshotSettings({
     })),
     coverage: phase.coverage ?? 1,
     banditSettings,
+    switchbackSettings,
     ...(cutoff && !phase.dateEnded ? { endDateIsCutoff: true } : {}),
     plannedAt: currentDate,
   };
@@ -5366,18 +5379,6 @@ export function postExperimentApiPayloadToInterface(
     ...(payload.switchbackBurnOutUnit !== undefined
       ? { switchbackBurnOutUnit: payload.switchbackBurnOutUnit }
       : {}),
-    ...(payload.switchbackConversionWindowValue !== undefined
-      ? {
-          switchbackConversionWindowValue:
-            payload.switchbackConversionWindowValue,
-        }
-      : {}),
-    ...(payload.switchbackConversionWindowUnit !== undefined
-      ? {
-          switchbackConversionWindowUnit:
-            payload.switchbackConversionWindowUnit,
-        }
-      : {}),
     name: payload.name || "",
     type: payload.type || "standard",
     phases,
@@ -5775,18 +5776,6 @@ export function updateExperimentApiPayloadToInterface(
       : {}),
     ...(payload.switchbackBurnOutUnit !== undefined
       ? { switchbackBurnOutUnit: payload.switchbackBurnOutUnit }
-      : {}),
-    ...(payload.switchbackConversionWindowValue !== undefined
-      ? {
-          switchbackConversionWindowValue:
-            payload.switchbackConversionWindowValue,
-        }
-      : {}),
-    ...(payload.switchbackConversionWindowUnit !== undefined
-      ? {
-          switchbackConversionWindowUnit:
-            payload.switchbackConversionWindowUnit,
-        }
       : {}),
     ...(hashAttribute ? { hashAttribute } : {}),
     ...(hashVersion ? { hashVersion } : {}),

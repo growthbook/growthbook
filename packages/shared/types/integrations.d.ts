@@ -13,6 +13,7 @@ import {
   MetricForSnapshot,
   SnapshotBanditSettings,
   SnapshotSettingsVariation,
+  SnapshotSwitchbackSettings,
 } from "shared/types/experiment-snapshot";
 import { MetricInterface, MetricType } from "shared/types/metric";
 import { QueryStatistics } from "shared/types/query";
@@ -375,6 +376,7 @@ export interface ExperimentUnitsQuerySettings {
   customFields?: Record<string, unknown>;
   variations: SnapshotSettingsVariation[];
   banditSettings?: SnapshotBanditSettings;
+  switchbackSettings?: SnapshotSwitchbackSettings;
   metricSettings: MetricForSnapshot[];
 }
 

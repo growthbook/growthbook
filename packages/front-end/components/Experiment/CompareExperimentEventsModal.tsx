@@ -209,8 +209,6 @@ const EXPERIMENT_SECTION_KEYS: Record<
   switchbackBurnInValue: "analysis",
   switchbackBurnOutUnit: "analysis",
   switchbackBurnOutValue: "analysis",
-  switchbackConversionWindowUnit: "analysis",
-  switchbackConversionWindowValue: "analysis",
 
   // — Metadata —
   name: "metadata",

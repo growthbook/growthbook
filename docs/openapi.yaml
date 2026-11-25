@@ -16135,11 +16135,12 @@ paths:
                   type: boolean
                   description: >-
                     Run as a switchback experiment: assignment switches between
-                    two variations on a fixed time period.   Requires exactly 2
+                    two variations on a fixed time period. Requires exactly 2
                     equal-weight variations and cannot be combined with Bandit
-                    or Holdout types. Configure the
-                    period/burn-in/burn-out/conversion window with the
-                    switchback* fields.
+                    or Holdout types. Configure the period/burn-in/burn-out with
+                    the switchback* fields. Switchbacks don't use conversion
+                    windows (attribution is bounded by the period and
+                    burn-in/burn-out).
                 trackingKey:
                   type: string
                   description: >-
@@ -16596,19 +16597,6 @@ paths:
                   enum:
                     - days
                     - hours
-                switchbackConversionWindowValue:
-                  type: number
-                  description: >-
-                    Experiment-wide conversion window applied to all metrics,
-                    overriding each metric's own conversion window (metric-level
-                    conversion windows are disabled for switchbacks). When
-                    unset, the full active period is used. Must be <= the
-                    period.
-                switchbackConversionWindowUnit:
-                  type: string
-                  enum:
-                    - days
-                    - hours
                 postStratificationEnabled:
                   anyOf:
                     - type: boolean
@@ -16992,9 +16980,10 @@ paths:
                     Run as a switchback experiment: assignment switches between
                     the two variations on a fixed time period. Requires exactly
                     2 equal-weight variations and cannot be combined with Bandit
-                    or Holdout types. Configure the
-                    period/burn-in/burn-out/conversion window with the
-                    switchback* fields.
+                    or Holdout types. Configure the period/burn-in/burn-out with
+                    the switchback* fields. Switchbacks don't use conversion
+                    windows (attribution is bounded by the period and
+                    burn-in/burn-out).
                 trackingKey:
                   type: string
                   description: >-
@@ -17476,19 +17465,6 @@ paths:
                     Duration at the end of each period to ignore in the analysis
                     (i.e., the carryover). Must be <= 25% of the period.
                 switchbackBurnOutUnit:
-                  type: string
-                  enum:
-                    - days
-                    - hours
-                switchbackConversionWindowValue:
-                  type: number
-                  description: >-
-                    Experiment-wide conversion window applied to all metrics,
-                    overriding each metric's own conversion window (metric-level
-                    conversion windows are disabled for switchbacks). When
-                    unset, the full active period is used. Must be <= the
-                    period.
-                switchbackConversionWindowUnit:
                   type: string
                   enum:
                     - days

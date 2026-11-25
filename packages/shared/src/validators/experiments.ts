@@ -261,10 +261,6 @@ export function isUnsupportedSwitchbackCombination({
   );
 }
 
-// Validate the switchback schedule: the period must be positive, burn-in/out
-// each <= 25% of the period and together shorter than it, and the conversion
-// window (if set) no longer than the period. Returns a list of human-readable
-// errors.
 export function getSwitchbackScheduleErrors(settings: {
   switchbackScheduleValue?: number | null;
   switchbackScheduleUnit?: "hours" | "days" | null;
@@ -272,8 +268,6 @@ export function getSwitchbackScheduleErrors(settings: {
   switchbackBurnInUnit?: "hours" | "days" | null;
   switchbackBurnOutValue?: number | null;
   switchbackBurnOutUnit?: "hours" | "days" | null;
-  switchbackConversionWindowValue?: number | null;
-  switchbackConversionWindowUnit?: "hours" | "days" | null;
 }): string[] {
   const errors: string[] = [];
   const period =
@@ -309,16 +303,6 @@ export function getSwitchbackScheduleErrors(settings: {
     errors.push("Switchback burn-out must be <= 25% of the period.");
   if (burnIn + burnOut >= period)
     errors.push("Burn-in plus burn-out must be shorter than the period.");
-  const convWindow =
-    settings.switchbackConversionWindowValue != null &&
-    settings.switchbackConversionWindowUnit
-      ? scheduleValueToHours(
-          settings.switchbackConversionWindowValue,
-          settings.switchbackConversionWindowUnit,
-        )
-      : null;
-  if (convWindow != null && convWindow > period)
-    errors.push("Switchback conversion window must be <= the period.");
   return errors;
 }
 
@@ -719,11 +703,6 @@ export const experimentInterface = z
     switchbackBurnInUnit: z.enum(["hours", "days"]).optional(),
     switchbackBurnOutValue: z.number().optional(),
     switchbackBurnOutUnit: z.enum(["hours", "days"]).optional(),
-    switchbackConversionWindowValue: z.number().optional().nullable(),
-    switchbackConversionWindowUnit: z
-      .enum(["hours", "days"])
-      .optional()
-      .nullable(),
     customFields: z.record(z.string(), z.any()).optional(),
     templateId: z.string().optional(),
     shareLevel: z.enum(["public", "organization"]).optional(),
@@ -1937,7 +1916,7 @@ const postExperimentBody = z
     isSwitchback: z
       .boolean()
       .describe(
-        "Run as a switchback experiment: assignment switches between two variations on a fixed time period.   Requires exactly 2 equal-weight variations and cannot be combined with Bandit or Holdout types. Configure the period/burn-in/burn-out/conversion window with the switchback* fields.",
+        "Run as a switchback experiment: assignment switches between two variations on a fixed time period. Requires exactly 2 equal-weight variations and cannot be combined with Bandit or Holdout types. Configure the period/burn-in/burn-out with the switchback* fields. Switchbacks don't use conversion windows (attribution is bounded by the period and burn-in/burn-out).",
       )
       .optional(),
     trackingKey: z.string().describe(EXPERIMENT_TRACKING_KEY_DESCRIPTION),
@@ -2055,13 +2034,6 @@ const postExperimentBody = z
       )
       .optional(),
     switchbackBurnOutUnit: z.enum(["days", "hours"]).optional(),
-    switchbackConversionWindowValue: z
-      .number()
-      .describe(
-        "Experiment-wide conversion window applied to all metrics, overriding each metric's own conversion window (metric-level conversion windows are disabled for switchbacks). When unset, the full active period is used. Must be <= the period.",
-      )
-      .optional(),
-    switchbackConversionWindowUnit: z.enum(["days", "hours"]).optional(),
     postStratificationEnabled: z
       .union([
         z.boolean().describe("When null, the organization default is used."),
@@ -2162,7 +2134,7 @@ const updateExperimentBody = z
     isSwitchback: z
       .boolean()
       .describe(
-        "Run as a switchback experiment: assignment switches between the two variations on a fixed time period. Requires exactly 2 equal-weight variations and cannot be combined with Bandit or Holdout types. Configure the period/burn-in/burn-out/conversion window with the switchback* fields.",
+        "Run as a switchback experiment: assignment switches between the two variations on a fixed time period. Requires exactly 2 equal-weight variations and cannot be combined with Bandit or Holdout types. Configure the period/burn-in/burn-out with the switchback* fields. Switchbacks don't use conversion windows (attribution is bounded by the period and burn-in/burn-out).",
       )
       .optional(),
     trackingKey: z
@@ -2359,13 +2331,6 @@ const updateExperimentBody = z
       )
       .optional(),
     switchbackBurnOutUnit: z.enum(["days", "hours"]).optional(),
-    switchbackConversionWindowValue: z
-      .number()
-      .describe(
-        "Experiment-wide conversion window applied to all metrics, overriding each metric's own conversion window (metric-level conversion windows are disabled for switchbacks). When unset, the full active period is used. Must be <= the period.",
-      )
-      .optional(),
-    switchbackConversionWindowUnit: z.enum(["days", "hours"]).optional(),
     postStratificationEnabled: z
       .union([
         z.boolean().describe("When null, the organization default is used."),

@@ -161,14 +161,7 @@ export function getSnapshotSettingsFromReportArgs(
           settingsForSnapshotMetrics: args.settingsForSnapshotMetrics,
           metricOverrides: args.metricOverrides,
           decisionFrameworkSettings: args.decisionFrameworkSettings,
-          ...(experiment?.type === "multi-armed-bandit"
-            ? {
-                banditConversionWindowValue:
-                  experiment.banditConversionWindowValue ?? undefined,
-                banditConversionWindowUnit:
-                  experiment.banditConversionWindowUnit ?? undefined,
-              }
-            : {}),
+          forcedWindowSettings: getForcedWindowSettings(experiment),
         }),
       )
       .filter(isDefined),
@@ -221,17 +214,10 @@ function generateWindowSettings(
   metric: ExperimentMetricInterface,
   overrides?: MetricOverride,
   phaseLookbackWindow?: { value: number; unit: ConversionWindowUnit },
-  banditConversionWindowValue?: number,
-  banditConversionWindowUnit?: "hours" | "days",
+  forcedWindowSettings?: MetricWindowSettings,
 ): MetricWindowSettings {
-  if (banditConversionWindowValue && banditConversionWindowUnit) {
-    return {
-      type: "conversion",
-      delayValue: 0,
-      delayUnit: "hours",
-      windowValue: banditConversionWindowValue,
-      windowUnit: banditConversionWindowUnit,
-    };
+  if (forcedWindowSettings) {
+    return forcedWindowSettings;
   }
   if (phaseLookbackWindow) {
     // Convert metric window value to hours if it's a lookback window. Ignore if it's a conversion window.
@@ -303,6 +289,44 @@ function generateWindowSettings(
   };
 }
 
+export function getForcedWindowSettings(
+  experiment?: Pick<
+    ExperimentInterface,
+    | "type"
+    | "banditConversionWindowValue"
+    | "banditConversionWindowUnit"
+    | "isSwitchback"
+  > | null,
+): MetricWindowSettings | undefined {
+  if (!experiment) return undefined;
+
+  if (experiment.isSwitchback) {
+    return {
+      type: "",
+      delayValue: 0,
+      delayUnit: "hours",
+      windowValue: 0,
+      windowUnit: "hours",
+    };
+  }
+
+  if (
+    experiment.type === "multi-armed-bandit" &&
+    experiment.banditConversionWindowValue &&
+    experiment.banditConversionWindowUnit
+  ) {
+    return {
+      type: "conversion",
+      delayValue: 0,
+      delayUnit: "hours",
+      windowValue: experiment.banditConversionWindowValue,
+      windowUnit: experiment.banditConversionWindowUnit,
+    };
+  }
+
+  return undefined;
+}
+
 export function getMetricForSnapshot({
   id,
   metricMap,
@@ -310,8 +334,7 @@ export function getMetricForSnapshot({
   metricOverrides,
   decisionFrameworkSettings,
   phaseLookbackWindow,
-  banditConversionWindowValue,
-  banditConversionWindowUnit,
+  forcedWindowSettings,
 }: {
   id: string | null | undefined;
   metricMap: Map<string, ExperimentMetricInterface>;
@@ -319,8 +342,7 @@ export function getMetricForSnapshot({
   metricOverrides?: MetricOverride[];
   decisionFrameworkSettings: ExperimentDecisionFrameworkSettings;
   phaseLookbackWindow?: { value: number; unit: ConversionWindowUnit };
-  banditConversionWindowValue?: number;
-  banditConversionWindowUnit?: "hours" | "days";
+  forcedWindowSettings?: MetricWindowSettings;
 }): MetricForSnapshot | null {
   if (!id) return null;
   const metric = metricMap.get(id);
@@ -354,8 +376,7 @@ export function getMetricForSnapshot({
         metric,
         overrides,
         phaseLookbackWindow,
-        banditConversionWindowValue,
-        banditConversionWindowUnit,
+        forcedWindowSettings,
       ),
       properPrior: metricSnapshotSettings?.properPrior ?? false,
       properPriorMean: metricSnapshotSettings?.properPriorMean ?? 0,
@@ -726,14 +747,7 @@ export function getReportSnapshotSettings({
         metricOverrides: report.experimentAnalysisSettings.metricOverrides,
         decisionFrameworkSettings:
           report.experimentAnalysisSettings.decisionFrameworkSettings,
-        ...(experiment?.type === "multi-armed-bandit"
-          ? {
-              banditConversionWindowValue:
-                experiment.banditConversionWindowValue ?? undefined,
-              banditConversionWindowUnit:
-                experiment.banditConversionWindowUnit ?? undefined,
-            }
-          : {}),
+        forcedWindowSettings: getForcedWindowSettings(experiment),
         phaseLookbackWindow,
       }),
     )

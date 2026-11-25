@@ -69,7 +69,7 @@ import {
   StringMatchFn,
   TemplateVariables,
 } from "shared/types/sql";
-import { stringToBoolean } from "../util";
+import { scheduleValueToHours, stringToBoolean } from "../util";
 import { DEFAULT_IDENTIFIER_QUOTE, replaceSqlIdentifiers } from "../sql";
 import {
   getCappingTailState,
@@ -1417,6 +1417,49 @@ export function getSwitchbackMetricEligibility(
     };
   }
   return { allowed: true };
+}
+
+export type SwitchbackScheduleHours = {
+  periodHours: number;
+  burnInHours: number;
+  burnOutHours: number;
+  /** period minus burn-in and burn-out; always > 0 when non-null. */
+  activePeriodHours: number;
+};
+
+export function getSwitchbackScheduleHours(settings: {
+  switchbackScheduleValue?: number;
+  switchbackScheduleUnit?: "hours" | "days";
+  switchbackBurnInValue?: number;
+  switchbackBurnInUnit?: "hours" | "days";
+  switchbackBurnOutValue?: number;
+  switchbackBurnOutUnit?: "hours" | "days";
+}): SwitchbackScheduleHours | null {
+  const periodHours = scheduleValueToHours(
+    settings.switchbackScheduleValue ?? 0,
+    settings.switchbackScheduleUnit ?? "hours",
+  );
+  if (!(periodHours > 0)) return null;
+
+  const burnInHours = scheduleValueToHours(
+    settings.switchbackBurnInValue ?? 0,
+    settings.switchbackBurnInUnit ?? "hours",
+  );
+  const burnOutHours = scheduleValueToHours(
+    settings.switchbackBurnOutValue ?? 0,
+    settings.switchbackBurnOutUnit ?? "hours",
+  );
+  const activePeriodHours = Math.max(
+    0,
+    periodHours - burnInHours - burnOutHours,
+  );
+
+  return {
+    periodHours,
+    burnInHours,
+    burnOutHours,
+    activePeriodHours,
+  };
 }
 
 /**

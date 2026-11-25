@@ -26,6 +26,7 @@ export function buildUnitsQuerySettingsFromSnapshot(
     customFields: settings.customFields,
     variations: settings.variations,
     banditSettings: settings.banditSettings,
+    switchbackSettings: settings.switchbackSettings,
     metricSettings: settings.metricSettings,
   };
 }
