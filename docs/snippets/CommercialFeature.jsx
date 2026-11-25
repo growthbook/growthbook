@@ -280,6 +280,10 @@ export const CommercialFeature = ({ feature, description }) => {
       plan: "pro",
       displayName: "Sticky Bucketing",
     },
+    "switchback-experiments": {
+      plan: "pro",
+      displayName: "Switchback Experiments",
+    },
     teams: {
       plan: "enterprise",
       displayName: "Teams",
