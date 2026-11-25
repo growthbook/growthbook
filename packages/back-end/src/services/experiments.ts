@@ -3758,6 +3758,9 @@ export async function toExperimentApiInterface(
       ...(experiment.isClusterExperiment !== undefined
         ? { isClusterExperiment: experiment.isClusterExperiment }
         : {}),
+      ...(experiment.isSwitchback !== undefined
+        ? { isSwitchback: experiment.isSwitchback }
+        : {}),
       ...(experiment.clusterSubUnitIdentifier
         ? { clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier }
         : {}),
@@ -5266,6 +5269,39 @@ export function postExperimentApiPayloadToInterface(
     ...(payload.clusterSubUnitIdentifier !== undefined
       ? { clusterSubUnitIdentifier: payload.clusterSubUnitIdentifier }
       : {}),
+    ...(payload.isSwitchback !== undefined
+      ? { isSwitchback: payload.isSwitchback }
+      : {}),
+    ...(payload.switchbackScheduleValue !== undefined
+      ? { switchbackScheduleValue: payload.switchbackScheduleValue }
+      : {}),
+    ...(payload.switchbackScheduleUnit !== undefined
+      ? { switchbackScheduleUnit: payload.switchbackScheduleUnit }
+      : {}),
+    ...(payload.switchbackBurnInValue !== undefined
+      ? { switchbackBurnInValue: payload.switchbackBurnInValue }
+      : {}),
+    ...(payload.switchbackBurnInUnit !== undefined
+      ? { switchbackBurnInUnit: payload.switchbackBurnInUnit }
+      : {}),
+    ...(payload.switchbackBurnOutValue !== undefined
+      ? { switchbackBurnOutValue: payload.switchbackBurnOutValue }
+      : {}),
+    ...(payload.switchbackBurnOutUnit !== undefined
+      ? { switchbackBurnOutUnit: payload.switchbackBurnOutUnit }
+      : {}),
+    ...(payload.switchbackConversionWindowValue !== undefined
+      ? {
+          switchbackConversionWindowValue:
+            payload.switchbackConversionWindowValue,
+        }
+      : {}),
+    ...(payload.switchbackConversionWindowUnit !== undefined
+      ? {
+          switchbackConversionWindowUnit:
+            payload.switchbackConversionWindowUnit,
+        }
+      : {}),
     name: payload.name || "",
     type: payload.type || "standard",
     phases,
@@ -5642,6 +5678,39 @@ export function updateExperimentApiPayloadToInterface(
     ...(isClusterExperiment !== undefined ? { isClusterExperiment } : {}),
     ...(clusterSubUnitIdentifier !== undefined
       ? { clusterSubUnitIdentifier }
+      : {}),
+    ...(payload.isSwitchback !== undefined
+      ? { isSwitchback: payload.isSwitchback }
+      : {}),
+    ...(payload.switchbackScheduleValue !== undefined
+      ? { switchbackScheduleValue: payload.switchbackScheduleValue }
+      : {}),
+    ...(payload.switchbackScheduleUnit !== undefined
+      ? { switchbackScheduleUnit: payload.switchbackScheduleUnit }
+      : {}),
+    ...(payload.switchbackBurnInValue !== undefined
+      ? { switchbackBurnInValue: payload.switchbackBurnInValue }
+      : {}),
+    ...(payload.switchbackBurnInUnit !== undefined
+      ? { switchbackBurnInUnit: payload.switchbackBurnInUnit }
+      : {}),
+    ...(payload.switchbackBurnOutValue !== undefined
+      ? { switchbackBurnOutValue: payload.switchbackBurnOutValue }
+      : {}),
+    ...(payload.switchbackBurnOutUnit !== undefined
+      ? { switchbackBurnOutUnit: payload.switchbackBurnOutUnit }
+      : {}),
+    ...(payload.switchbackConversionWindowValue !== undefined
+      ? {
+          switchbackConversionWindowValue:
+            payload.switchbackConversionWindowValue,
+        }
+      : {}),
+    ...(payload.switchbackConversionWindowUnit !== undefined
+      ? {
+          switchbackConversionWindowUnit:
+            payload.switchbackConversionWindowUnit,
+        }
       : {}),
     ...(hashAttribute ? { hashAttribute } : {}),
     ...(hashVersion ? { hashVersion } : {}),
