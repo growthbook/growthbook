@@ -122,6 +122,7 @@ const FIELD_LABELS: Record<keyof ExperimentChangesFields, string> = {
   exposureQueryId: "assignment query",
   exposureQueryIdentifierType: "identifier type",
   isClusterExperiment: "cluster experiment",
+  isSwitchback: "switchback experiment",
   clusterSubUnitIdentifier: "subunit identifier type",
   goalMetrics: "goal metrics",
   secondaryMetrics: "secondary metrics",

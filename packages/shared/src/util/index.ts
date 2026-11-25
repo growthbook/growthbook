@@ -768,6 +768,13 @@ export function stringToBoolean(
   return defaultValue;
 }
 
+export function scheduleValueToHours(
+  value: number,
+  unit: "hours" | "days",
+): number {
+  return unit === "days" ? value * 24 : value;
+}
+
 export function returnZeroIfNotFinite(x: number): number {
   if (isFinite(x)) {
     return x;

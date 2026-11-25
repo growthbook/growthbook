@@ -16131,6 +16131,15 @@ paths:
                     cluster (e.g. user_id). Required when isClusterExperiment is
                     true; must be declared by the assignment query and differ
                     from its cluster identifier type.
+                isSwitchback:
+                  type: boolean
+                  description: >-
+                    Run as a switchback experiment: assignment switches between
+                    two variations on a fixed time period.   Requires exactly 2
+                    equal-weight variations and cannot be combined with Bandit
+                    or Holdout types. Configure the
+                    period/burn-in/burn-out/conversion window with the
+                    switchback* fields.
                 trackingKey:
                   type: string
                   description: >-
@@ -16559,6 +16568,47 @@ paths:
                   enum:
                     - days
                     - hours
+                switchbackScheduleValue:
+                  type: number
+                  description: Switchback period length. Used with switchbackScheduleUnit.
+                switchbackScheduleUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnInValue:
+                  type: number
+                  description: >-
+                    Duration at the start of each period to discard (carryover).
+                    Must be <= 25% of the period.
+                switchbackBurnInUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnOutValue:
+                  type: number
+                  description: >-
+                    Duration at the end of each period to discard. Must be <=
+                    25% of the period.
+                switchbackBurnOutUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackConversionWindowValue:
+                  type: number
+                  description: >-
+                    Experiment-wide conversion window applied to all metrics,
+                    overriding each metric's own conversion window (metric-level
+                    conversion windows are disabled for switchbacks). When
+                    unset, the full active period is used. Must be <= the
+                    period.
+                switchbackConversionWindowUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
                 postStratificationEnabled:
                   anyOf:
                     - type: boolean
@@ -16936,6 +16986,15 @@ paths:
                     cluster (e.g. user_id). Required when isClusterExperiment is
                     true; must be declared by the assignment query and differ
                     from its cluster identifier type.
+                isSwitchback:
+                  type: boolean
+                  description: >-
+                    Run as a switchback experiment: assignment switches between
+                    the two variations on a fixed time period. Requires exactly
+                    2 equal-weight variations and cannot be combined with Bandit
+                    or Holdout types. Configure the
+                    period/burn-in/burn-out/conversion window with the
+                    switchback* fields.
                 trackingKey:
                   type: string
                   description: >-
@@ -17388,6 +17447,48 @@ paths:
                 banditConversionWindowValue:
                   type: number
                 banditConversionWindowUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackScheduleValue:
+                  type: number
+                  description: Switchback period length. Used with switchbackScheduleUnit.
+                switchbackScheduleUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnInValue:
+                  type: number
+                  description: >-
+                    Duration at the start of each period to ignore in the
+                    analysis (i.e., the carryover). Must be <= 25% of the
+                    period.
+                switchbackBurnInUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackBurnOutValue:
+                  type: number
+                  description: >-
+                    Duration at the end of each period to ignore in the analysis
+                    (i.e., the carryover). Must be <= 25% of the period.
+                switchbackBurnOutUnit:
+                  type: string
+                  enum:
+                    - days
+                    - hours
+                switchbackConversionWindowValue:
+                  type: number
+                  description: >-
+                    Experiment-wide conversion window applied to all metrics,
+                    overriding each metric's own conversion window (metric-level
+                    conversion windows are disabled for switchbacks). When
+                    unset, the full active period is used. Must be <= the
+                    period.
+                switchbackConversionWindowUnit:
                   type: string
                   enum:
                     - days
@@ -75279,6 +75380,11 @@ components:
             Whether this is a cluster-randomized experiment (randomized on the
             assignment query's identifier type, analyzed on
             clusterSubUnitIdentifier).
+        isSwitchback:
+          type: boolean
+          description: >-
+            Whether this is a switchback experiment (the assignment switches
+            between variations on a fixed time period.
         clusterSubUnitIdentifier:
           type: string
           description: >-
