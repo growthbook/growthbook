@@ -1320,8 +1320,11 @@ export class RevisionModel extends BaseClass {
           );
         }
         // Re-checked under CAS: a verdict must not resurrect a revision that was
-        // merged or discarded concurrently with this review.
-        if (existing.status === "merged" || existing.status === "discarded") {
+        // merged or discarded concurrently with this review. Comments stay open.
+        if (
+          !isComment &&
+          (existing.status === "merged" || existing.status === "discarded")
+        ) {
           throw new Error(`Cannot review a ${existing.status} revision`);
         }
         // ...nor one that left the review cycle. Refusing only TERMINAL statuses
@@ -1638,11 +1641,6 @@ export class RevisionModel extends BaseClass {
       async (existing) => {
         await assertCasAuthority(authority, existing);
         this.assertCanWriteCommentOn(existing);
-        if (existing.status === "merged" || existing.status === "discarded") {
-          throw new Error(
-            "Cannot edit a comment on a merged or discarded revision",
-          );
-        }
         assertAnchorFor(anchor, existing.target.type);
         const idx = existing.reviews.findIndex((r) => r.id === reviewId);
         if (idx < 0) throw new Error("Comment not found");
@@ -1684,11 +1682,6 @@ export class RevisionModel extends BaseClass {
       async (existing) => {
         await assertCasAuthority(authority, existing);
         this.assertCanWriteCommentOn(existing);
-        if (existing.status === "merged" || existing.status === "discarded") {
-          throw new Error(
-            "Cannot delete a comment on a merged or discarded revision",
-          );
-        }
         const entry = existing.reviews.find((r) => r.id === reviewId);
         if (!entry) throw new Error("Comment not found");
         if (entry.decision !== "comment") {

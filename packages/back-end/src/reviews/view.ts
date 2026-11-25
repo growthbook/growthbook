@@ -189,6 +189,15 @@ export function placeComments(
   return { comments: placed, counts };
 }
 
+// The server refuses an author's approve or request-changes on both engines.
+export function viewerCanReview(
+  engineCanReview: boolean,
+  authorId: string | null,
+  viewerId: string | null,
+): boolean {
+  return engineCanReview && (authorId === null || authorId !== viewerId);
+}
+
 export async function buildReviewView(
   context: Context,
   target: ReviewTarget,
@@ -244,7 +253,9 @@ export async function buildReviewView(
     title: hydratedTarget?.title ?? null,
     parent: {
       type: target.target.type,
-      key: target.target.id,
+      // What the entity's page and API are addressed by: a Constant's or
+      // Config's key, otherwise the id.
+      key: hydratedTarget?.key ?? target.target.id,
       name: hydratedTarget?.name ?? "",
     },
     versions: engine.versions,
@@ -302,7 +313,11 @@ export async function buildReviewView(
     environments: engine.environments,
     permissions: {
       canManageAsks: target.canManageAsks,
-      canReview: engine.canReview,
+      canReview: viewerCanReview(
+        engine.canReview,
+        target.authorId,
+        context.userId || null,
+      ),
       canComment: engine.canComment,
       canPublish: engine.canPublish,
       canBypassApproval: engine.canBypassApproval,

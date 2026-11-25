@@ -15,7 +15,7 @@ import {
 } from "back-end/src/models/FeatureRevisionModel";
 import { getAdapter } from "back-end/src/revisions";
 import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
-import { getLiveAndBaseRevisionsForFeature } from "back-end/src/services/features";
+import { getLiveRevisionForFeature } from "back-end/src/services/features";
 import { featurePolicyRules } from "back-end/src/reviews/requestedReviewers";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
@@ -174,11 +174,7 @@ export async function policyRequiredTeamIds(
 ): Promise<Set<string>> {
   let rules: { requiredApproverTeams?: string[] }[];
   if (target.engine === "feature") {
-    const { live } = await getLiveAndBaseRevisionsForFeature({
-      context,
-      feature: target.feature,
-      revision: target.revision,
-    });
+    const live = await getLiveRevisionForFeature(context, target.feature);
     rules = featurePolicyRules(context, target.feature, target.revision, live);
   } else {
     rules =

@@ -150,7 +150,7 @@ describe("saveReviewers", () => {
     expect(dispatchFeature).not.toHaveBeenCalled();
   });
 
-  it("refuses re-requesting someone without a verdict this round", async () => {
+  it("refuses re-requesting someone who has not reviewed", async () => {
     const { target, writes } = featureTarget([
       ask({ type: "user", userId: "u_sam" }),
     ]);
@@ -159,7 +159,7 @@ describe("saveReviewers", () => {
         reRequest: [{ type: "user", userId: "u_sam" }],
       }),
     ).rejects.toThrow(
-      "Only a reviewer who already reviewed this round can be asked again: user:u_sam",
+      "Only a reviewer who has already reviewed can be asked again: user:u_sam",
     );
     expect(writes).toHaveLength(0);
     expect(dispatchFeature).not.toHaveBeenCalled();

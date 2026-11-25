@@ -1,9 +1,15 @@
+import type { RevisionFields } from "shared/util";
 import {
   featureChangeSet,
+  featureReviewChangeSet,
   patchChangeSet,
   withRuleCommentCounts,
 } from "back-end/src/reviews/changeSet";
-import { placeComments, RawComment } from "back-end/src/reviews/view";
+import {
+  placeComments,
+  RawComment,
+  viewerCanReview,
+} from "back-end/src/reviews/view";
 import { featureLogComment } from "back-end/src/reviews/adapters/feature";
 
 describe("featureChangeSet", () => {
@@ -60,6 +66,22 @@ describe("featureChangeSet", () => {
     expect(changes.fields.map((f) => f.field)).toEqual(["environmentsEnabled"]);
   });
 
+  it("reads a metadata key stored as null as absent", () => {
+    const changes = featureChangeSet(
+      { metadata: { description: "a", tags: [] }, rules: [] },
+      {
+        metadata: { description: "a", tags: [], neverStale: null },
+        rules: [],
+      },
+    );
+    expect(changes.fields).toEqual([]);
+    const edited = featureChangeSet(
+      { metadata: { description: "a", neverStale: true }, rules: [] },
+      { metadata: { description: "a", neverStale: null }, rules: [] },
+    );
+    expect(edited.fields.map((f) => f.field)).toEqual(["metadata"]);
+  });
+
   it("reports a removed rule", () => {
     const changes = featureChangeSet(
       { rules: [r("r1"), r("r2")] },
@@ -68,6 +90,74 @@ describe("featureChangeSet", () => {
     expect(changes.rules).toEqual([
       expect.objectContaining({ ruleId: "r2", change: "removed" }),
     ]);
+  });
+});
+
+describe("featureReviewChangeSet", () => {
+  const base = {
+    defaultValue: "false",
+    environmentsEnabled: { production: false },
+    rules: [],
+  };
+  const draft = {
+    defaultValue: "true",
+    environmentsEnabled: { production: true },
+    rules: [{ id: "r1", environments: ["production"] }],
+  } as unknown as RevisionFields;
+  // After publishing, live holds exactly what the draft did.
+  const liveAfterPublish = draft;
+
+  it("compares a published draft with its base, not with live", () => {
+    const changes = featureReviewChangeSet(
+      "published",
+      liveAfterPublish,
+      base as unknown as RevisionFields,
+      draft,
+    );
+    expect(changes.fields.map((f) => [f.field, f.before, f.after])).toEqual([
+      ["defaultValue", "false", "true"],
+      ["environmentsEnabled", { production: false }, { production: true }],
+    ]);
+    expect(changes.rules.map((c) => [c.ruleId, c.change])).toEqual([
+      ["r1", "added"],
+    ]);
+  });
+
+  it("compares a discarded draft with its base, whatever is live now", () => {
+    const changes = featureReviewChangeSet(
+      "discarded",
+      liveAfterPublish,
+      base as unknown as RevisionFields,
+      draft,
+    );
+    expect(changes.fields.map((f) => f.field)).toEqual([
+      "defaultValue",
+      "environmentsEnabled",
+    ]);
+    expect(changes.rules.map((c) => [c.ruleId, c.change])).toEqual([
+      ["r1", "added"],
+    ]);
+  });
+
+  it("compares an open draft with live", () => {
+    const changes = featureReviewChangeSet(
+      "pending-review",
+      liveAfterPublish,
+      base as unknown as RevisionFields,
+      draft,
+    );
+    expect(changes.fields).toEqual([]);
+    expect(changes.rules).toEqual([]);
+  });
+
+  it("keeps base fields the published draft did not store", () => {
+    const changes = featureReviewChangeSet(
+      "published",
+      liveAfterPublish,
+      base as unknown as RevisionFields,
+      { defaultValue: "true", rules: [] } as unknown as RevisionFields,
+    );
+    expect(changes.fields.map((f) => f.field)).toEqual(["defaultValue"]);
   });
 });
 
@@ -171,5 +261,17 @@ describe("comment anchors", () => {
         dateCreated: new Date(),
       }),
     ).toBeNull();
+  });
+});
+
+describe("viewerCanReview", () => {
+  it("is false for the request's author", () => {
+    expect(viewerCanReview(true, "u_alice", "u_alice")).toBe(false);
+  });
+
+  it("follows the engine for anyone else", () => {
+    expect(viewerCanReview(true, "u_alice", "u_bob")).toBe(true);
+    expect(viewerCanReview(false, "u_alice", "u_bob")).toBe(false);
+    expect(viewerCanReview(true, null, "u_bob")).toBe(true);
   });
 });

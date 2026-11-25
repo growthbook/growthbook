@@ -1,6 +1,11 @@
 import { reviewerRef, type ReviewerState } from "shared/enterprise";
 import { formatShortAgo } from "shared/dates";
-import type { ReviewerRef } from "shared/validators";
+import {
+  eventUserIdentity,
+  type EventUser,
+  type ReviewerRef,
+} from "shared/validators";
+import type { RevisionLog } from "shared/types/feature-revision";
 import type { RadixColor } from "@/ui/HelperText";
 import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import type {
@@ -16,14 +21,6 @@ export function splitFeatureRef(ref: string): {
 } {
   const i = ref.lastIndexOf(":");
   return { featureId: ref.slice(0, i), version: Number(ref.slice(i + 1)) };
-}
-
-export function reviewPath(engine: ReviewEngine, ref: string): string {
-  if (engine === "feature") {
-    const { featureId, version } = splitFeatureRef(ref);
-    return `/reviews/feature/${encodeURIComponent(featureId)}/${version}`;
-  }
-  return `/reviews/generic/${encodeURIComponent(ref)}`;
 }
 
 export function reviewApiPath(engine: ReviewEngine, ref: string): string {
@@ -46,6 +43,93 @@ export function entityRoute(
 ): string | null {
   if (!parent || !ENTITY[parent.type]) return null;
   return `${ENTITY[parent.type].route}${encodeURIComponent(parent.key)}`;
+}
+
+// A review lives in its entity page's Review & Publish tab, on its revision.
+// Same shape as the server's notification links.
+export function reviewHref(
+  parent: { type: string; key: string } | null,
+  version: number | null,
+  params: { anchor?: string | null; comment?: string | null } = {},
+): string | null {
+  const route = entityRoute(parent);
+  if (!route) return null;
+  const query = [
+    version !== null ? `v=${version}` : null,
+    params.anchor ? `anchor=${encodeURIComponent(params.anchor)}` : null,
+    params.comment ? `comment=${encodeURIComponent(params.comment)}` : null,
+  ].filter((part): part is string => part !== null);
+  return `${route}${query.length ? `?${query.join("&")}` : ""}#review`;
+}
+
+// "Roll back" from the live revision to the one published before it, or
+// "Revert to this revision" from an earlier published one.
+export type RevertChoice<R> = {
+  label: "Roll back" | "Revert to this revision";
+  target: R;
+};
+
+export function revertChoice<R>({
+  isLive,
+  isPublished,
+  self,
+  previousPublished,
+}: {
+  isLive: boolean;
+  isPublished: boolean;
+  self: R;
+  previousPublished: R | null;
+}): RevertChoice<R> | null {
+  if (isLive) {
+    return previousPublished
+      ? { label: "Roll back", target: previousPublished }
+      : null;
+  }
+  return isPublished
+    ? { label: "Revert to this revision", target: self }
+    : null;
+}
+
+// The Feature Flag revision published before the live one: what a roll back
+// restores.
+export function previousPublishedFeatureVersion(
+  revisionList: {
+    version: number;
+    status: string;
+    datePublished?: Date | string | null;
+  }[],
+  liveVersion: number,
+): number | null {
+  const time = (d: Date | string | null | undefined) =>
+    d ? new Date(d).getTime() : 0;
+  const live = revisionList.find((r) => r.version === liveVersion);
+  const livePublishedAt = live?.datePublished
+    ? time(live.datePublished)
+    : Infinity;
+  return (
+    revisionList
+      .filter(
+        (r) =>
+          r.status === "published" &&
+          r.version !== liveVersion &&
+          !!r.datePublished &&
+          time(r.datePublished) < livePublishedAt,
+      )
+      .sort((a, b) => time(b.datePublished) - time(a.datePublished))[0]
+      ?.version ?? null
+  );
+}
+
+// The generic revision that is live: the most recently merged one.
+export function mergedNewestFirst<
+  R extends { status: string; dateUpdated: Date | string },
+>(revisions: R[]): R[] {
+  return revisions
+    .filter((r) => r.status === "merged")
+    .sort(
+      (a, b) =>
+        new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
+    );
 }
 
 export function statusLabel(status: string): string {
@@ -84,12 +168,16 @@ export function statusColor(status: string): RadixColor {
 
 export const REVIEWER_STATE: Record<
   ReviewerState,
-  { label: string; color: RadixColor }
+  { label: string; color: RadixColor; hint?: string }
 > = {
   awaiting: { label: "Awaiting review", color: "amber" },
   approved: { label: "Approved", color: "green" },
   changes: { label: "Changes requested", color: "red" },
-  stale: { label: "Stale", color: "gray" },
+  stale: {
+    label: "Stale",
+    color: "gray",
+    hint: "Reviewed an earlier version of this draft",
+  },
   "not-reviewed": { label: "Not reviewed", color: "gray" },
 };
 
@@ -97,13 +185,58 @@ export function firstName(name: string | undefined): string {
   return (name ?? "").split(" ")[0] || "Someone";
 }
 
-// Who a re-review asks: only someone with a verdict this round. A verdict
-// given under a team ask asks the team again.
-export function reRequestRef(r: ReviewViewReviewer): ReviewerRef | null {
-  if (r.kind !== "user" || (r.state !== "approved" && r.state !== "changes")) {
-    return null;
+// "defaultValue" -> "Default value".
+export function humanizeField(field: string): string {
+  const spaced = field.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+}
+
+const ENV_TOGGLE = "environmentsEnabled.";
+
+// The field a comment on an environment switched on or off is anchored to.
+export function envToggleField(env: string): string {
+  return `${ENV_TOGGLE}${env}`;
+}
+
+// What a comment anchored to a field or a path is about, in words: the field,
+// or the path's last step ("/values" -> "Values").
+export function anchorFieldLabel(
+  anchor: { type: "field"; field: string } | { type: "path"; path: string },
+): string {
+  if (anchor.type === "field") {
+    return anchor.field.startsWith(ENV_TOGGLE)
+      ? `${anchor.field.slice(ENV_TOGGLE.length)} environment`
+      : humanizeField(anchor.field);
   }
+  const last = anchor.path.split("/").filter(Boolean).pop();
+  return last ? humanizeField(last) : "Changes";
+}
+
+// Who a re-review asks: only someone who has reviewed. A verdict given under
+// a team ask asks the team again; one on an earlier version of the draft
+// (stale) asks that person by name.
+export function reRequestRef(r: ReviewViewReviewer): ReviewerRef | null {
+  if (r.kind !== "user") return null;
+  if (r.state === "stale") return reviewerRef(r);
+  if (r.state !== "approved" && r.state !== "changes") return null;
   return r.viaTeamId ? { type: "team", teamId: r.viaTeamId } : reviewerRef(r);
+}
+
+// Changes whenever the request's review state does (status, round, verdicts,
+// what is live) and not on a comment, so a part of the page that keeps its
+// own copy of the draft knows when to refetch it.
+export function reviewStamp(
+  view: Pick<
+    ReviewRequestView,
+    "status" | "reviewCycle" | "versions" | "verdicts"
+  >,
+): string {
+  return [
+    view.status,
+    view.reviewCycle,
+    view.versions.live,
+    ...view.verdicts.map((v) => `${v.userId}:${v.decision}:${v.stale}`),
+  ].join("|");
 }
 
 const MINUTE = 60_000;
@@ -189,113 +322,118 @@ export function reviewTodoSummary(
   return { tone: "draft", detail: null };
 }
 
-export type ReviewRequestEvent = {
+const time = (date: string | null | undefined) =>
+  date ? new Date(date).getTime() : 0;
+
+// A one-line entry in the Comments tab: someone did something to the request.
+export type ReviewEvent = {
   id: string;
   userId: string | null;
   name: string;
+  // What they did, after their name: "published this revision".
+  verb: string;
   comment: string;
   date: string;
 };
 
-const time = (date: string | null | undefined) =>
-  date ? new Date(date).getTime() : 0;
-
-// One row of the Reviews section, in the side panel's reviewer order of
-// truth: `view.reviewers`.
-export type ReviewRow = {
-  key: string;
-  name: string;
-  team: boolean;
-  state: ReviewerState;
-  date: string | null;
-  // The comment left with the reviewer's current verdict, if any.
-  commentId: string | null;
+// Worded as the revision timeline words them. Draft content edits stay in
+// each page's audit history.
+const HISTORY_VERB: Record<string, string> = {
+  "Review Requested": "requested review",
+  publish: "published this revision",
+  "re-publish": "re-published this revision",
+  discard: "discarded this revision",
+  reopen: "reopened this revision as a draft",
+  "Recall Review": "recalled their review request",
+  "schedule publish": "scheduled this revision to publish",
+  "update scheduled publish": "updated the publish schedule",
+  "cancel scheduled publish": "canceled the publish schedule",
+  "Undo Review": "withdrew their review",
 };
 
-const ROW_ORDER: Record<ReviewerState, number> = {
-  changes: 0,
-  approved: 1,
-  awaiting: 2,
-  stale: 3,
-  "not-reviewed": 4,
+const VERDICT_DECISION: Record<string, ReviewComment["decision"]> = {
+  Approved: "approve",
+  "Requested Changes": "request-changes",
 };
 
-const VERDICT_DECISION = {
-  approved: "approve",
-  changes: "request-changes",
-} as const;
+function logComment(value: string): string {
+  try {
+    const parsed: unknown = JSON.parse(value || "{}");
+    if (
+      parsed &&
+      typeof parsed === "object" &&
+      "comment" in parsed &&
+      typeof parsed.comment === "string"
+    ) {
+      return parsed.comment;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
 
-// Changes requested, then approved, then awaiting; newest first within each.
-export function reviewRows(
-  view: Pick<ReviewRequestView, "reviewers" | "verdicts" | "comments">,
-): ReviewRow[] {
-  return view.reviewers
-    .map((r): ReviewRow => {
-      const userId = r.type === "user" ? r.userId : null;
-      const verdict =
-        r.kind === "user" && userId
-          ? view.verdicts
-              .filter((v) => v.userId === userId)
-              .sort(
-                (a, b) =>
-                  Number(a.stale) - Number(b.stale) ||
-                  time(b.dateCreated) - time(a.dateCreated),
-              )
-              .at(0)
-          : undefined;
-      const date = verdict?.dateCreated ?? null;
-      let commentId: string | null = null;
-      if (userId && (r.state === "approved" || r.state === "changes")) {
-        // The verdict's own comment: their latest verdict, said with it.
-        const latest = view.comments
-          .filter((c) => c.author?.id === userId && c.decision !== "comment")
-          .sort((a, b) => time(b.dateCreated) - time(a.dateCreated))
-          .at(0);
-        const sameRound =
-          !latest || !date || time(latest.dateCreated) >= time(date) - 60_000;
-        if (
-          latest &&
-          sameRound &&
-          latest.decision === VERDICT_DECISION[r.state] &&
-          latest.text.trim()
-        ) {
-          commentId = latest.id;
-        }
+export type ReviewHistory = {
+  events: ReviewEvent[];
+  // Verdicts their reviewer withdrew. The generic engine drops them from the
+  // request's comments, so they come back from the log.
+  withdrawn: ReviewComment[];
+};
+
+export const NO_HISTORY: ReviewHistory = { events: [], withdrawn: [] };
+
+// The request's lifecycle from its revision log (the Feature Flag log, or a
+// generic revision's activity in the same shape).
+export function reviewHistory(
+  logs: RevisionLog[],
+  nameOf: (user: EventUser) => string,
+): ReviewHistory {
+  const sorted = logs
+    .map((l, i) => ({ ...l, id: l.id ?? `log-${i}` }))
+    .sort((a, b) => time(String(a.timestamp)) - time(String(b.timestamp)));
+  const events = sorted.flatMap((l): ReviewEvent[] => {
+    const verb = HISTORY_VERB[l.action];
+    if (!verb) return [];
+    return [
+      {
+        id: l.id,
+        userId: eventUserIdentity(l.user ?? null),
+        name: nameOf(l.user ?? null),
+        verb,
+        comment: l.action === "Review Requested" ? logComment(l.value) : "",
+        date: String(l.timestamp),
+      },
+    ];
+  });
+  // A verdict is withdrawn by its reviewer's next Undo Review, unless a new
+  // request or recall, or their own next verdict, comes first.
+  const withdrawn = sorted.flatMap((l, i): ReviewComment[] => {
+    const decision = VERDICT_DECISION[l.action];
+    const uid = eventUserIdentity(l.user ?? null);
+    if (!decision || !uid) return [];
+    for (const next of sorted.slice(i + 1)) {
+      if (next.action === "Review Requested" || next.action === "Recall Review")
+        return [];
+      if (eventUserIdentity(next.user ?? null) !== uid) continue;
+      if (VERDICT_DECISION[next.action]) return [];
+      if (next.action === "Undo Review") {
+        return [
+          {
+            id: l.id,
+            author: { id: uid, name: nameOf(l.user ?? null) },
+            text: "",
+            dateCreated: String(l.timestamp),
+            anchor: null,
+            decision,
+            anchorMissing: false,
+          },
+        ];
       }
-      return {
-        key: `${r.kind}:${r.type === "team" ? `team:${r.teamId}` : `user:${r.userId}`}`,
-        name: r.name,
-        team: r.type === "team",
-        state: r.state,
-        date,
-        commentId,
-      };
-    })
-    .sort(
-      (a, b) =>
-        ROW_ORDER[a.state] - ROW_ORDER[b.state] || time(b.date) - time(a.date),
-    );
+    }
+    return [];
+  });
+  return { events, withdrawn };
 }
-
-export type ReviewCounts = {
-  asked: number;
-  approved: number;
-  changes: number;
-};
-
-export function reviewCounts(rows: ReviewRow[]): ReviewCounts {
-  const live = rows.filter(
-    (r) =>
-      r.state === "approved" || r.state === "changes" || r.state === "awaiting",
-  );
-  return {
-    asked: live.length,
-    approved: live.filter((r) => r.state === "approved").length,
-    changes: live.filter((r) => r.state === "changes").length,
-  };
-}
-
-export type CommentFilter = "all" | "reviews" | "comments";
 
 export type ThreadItem =
   | {
@@ -303,8 +441,9 @@ export type ThreadItem =
       date: string;
       comment: ReviewComment;
       replies: ReviewComment[];
+      withdrawn: boolean;
     }
-  | { kind: "request"; date: string; event: ReviewRequestEvent };
+  | { kind: "event"; date: string; event: ReviewEvent };
 
 // A verdict without a comment isn't a comment on the generic engine; it
 // still belongs in the timeline as a single line.
@@ -336,20 +475,24 @@ function verdictLines(
 }
 
 // The Comments tab: verdicts carry their comment, replies nest under the
-// comment they answer, newest first. `matches` narrows the top level to an
+// comment they answer, lifecycle lines sit between them, newest first. `matches` narrows the top level to an
 // anchor (e.g. one rule's comments), keeping their replies.
 export function commentThreads({
   view,
-  requests,
-  filter,
+  history,
   matches,
 }: {
   view: Pick<ReviewRequestView, "verdicts" | "comments">;
-  requests: ReviewRequestEvent[];
-  filter: CommentFilter;
+  history: ReviewHistory;
   matches?: (c: ReviewComment) => boolean;
 }): ThreadItem[] {
-  const all = [...view.comments, ...verdictLines(view)];
+  const withdrawn = new Set(history.withdrawn.map((c) => c.id));
+  const shown = new Set(view.comments.map((c) => c.id));
+  const all = [
+    ...view.comments,
+    ...verdictLines(view),
+    ...history.withdrawn.filter((c) => !shown.has(c.id)),
+  ];
   const byId = new Map(all.map((c) => [c.id, c]));
   // Replies to replies thread under the first comment.
   const rootOf = (c: ReviewComment): ReviewComment => {
@@ -370,24 +513,21 @@ export function commentThreads({
     if (root.id === c.id) roots.push(c);
     else replies.set(root.id, [...(replies.get(root.id) ?? []), c]);
   });
-  const keep = (c: ReviewComment) =>
-    (!matches || matches(c)) &&
-    (filter === "all" ||
-      (filter === "reviews"
-        ? c.decision !== "comment"
-        : c.decision === "comment"));
   const items: ThreadItem[] = [
-    ...roots.filter(keep).map((c) => ({
-      kind: "comment" as const,
-      date: c.dateCreated,
-      comment: c,
-      replies: (replies.get(c.id) ?? []).sort(
-        (a, b) => time(a.dateCreated) - time(b.dateCreated),
-      ),
-    })),
-    ...(filter === "all" && !matches
-      ? requests.map((e) => ({
-          kind: "request" as const,
+    ...roots
+      .filter((c) => !matches || matches(c))
+      .map((c) => ({
+        kind: "comment" as const,
+        date: c.dateCreated,
+        comment: c,
+        replies: (replies.get(c.id) ?? []).sort(
+          (a, b) => time(a.dateCreated) - time(b.dateCreated),
+        ),
+        withdrawn: withdrawn.has(c.id),
+      })),
+    ...(!matches
+      ? history.events.map((e) => ({
+          kind: "event" as const,
           date: e.date,
           event: e,
         }))

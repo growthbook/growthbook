@@ -18,6 +18,7 @@ import type {
   RowContext,
 } from "back-end/src/notifications/types";
 import { refKey } from "back-end/src/notifications/entities";
+import { rowAnchor } from "back-end/src/notifications/anchors";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import "back-end/src/notifications/factories";
 import "back-end/src/notifications/definitions";
@@ -170,7 +171,7 @@ export function renderRow(
   const factory = getFactory(row.entity.type);
   const path =
     entity.exists && entity.canView && factory
-      ? factory.route(row.entity, event?.anchor ?? null)
+      ? factory.route(row.entity, rowAnchor(event), entity)
       : null;
   return {
     rendered,

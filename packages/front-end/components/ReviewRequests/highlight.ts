@@ -39,6 +39,8 @@ export function revealInChanges(anchor: ReviewAnchor): void {
       find(target(`env:${anchor.env}`));
   } else if (anchor.type === "field") {
     el = find(target(`field:${anchor.field}`));
+  } else if (anchor.type === "path") {
+    el = find(target(`path:${anchor.path}`));
   }
   el ??= find(target("changes"));
   if (el) flashElement(el);

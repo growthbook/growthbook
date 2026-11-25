@@ -1,40 +1,23 @@
-import {
-  eventUserIdentity,
-  eventUserLabel,
-  type EventUser,
-} from "shared/validators";
+import { eventUserLabel, type EventUser } from "shared/validators";
 import type { RevisionLog } from "shared/types/feature-revision";
 import type { Revision } from "shared/enterprise";
 import useApi from "@/hooks/useApi";
 import { useUser } from "@/services/UserContext";
 import type { ReviewRequestView } from "@/components/Notifications/types";
-import { splitFeatureRef, type ReviewRequestEvent } from "./utils";
+import { revisionTimelineLogs } from "@/components/Revision/revisionTimelineLogs";
+import {
+  NO_HISTORY,
+  reviewHistory,
+  splitFeatureRef,
+  type ReviewHistory,
+} from "./utils";
 
-function commentOf(value: string): string {
-  try {
-    const parsed: unknown = JSON.parse(value || "{}");
-    if (
-      parsed &&
-      typeof parsed === "object" &&
-      "comment" in parsed &&
-      typeof parsed.comment === "string"
-    ) {
-      return parsed.comment;
-    }
-  } catch {
-    return "";
-  }
-  return "";
-}
-
-// Review requests come from the logs the publish panel already loads (same
-// keys, so SWR shares the requests); the review view has verdicts only.
-export function useReviewRequests(
-  view: ReviewRequestView,
-): ReviewRequestEvent[] {
+// The request's lifecycle, from the logs the publish panel already loads
+// (same keys, so SWR shares the requests); the review view has verdicts only.
+export function useReviewHistory(view: ReviewRequestView): ReviewHistory {
   const { users } = useUser();
   const nameFor = (id: string) => users.get(id)?.name;
-  const label = (user: EventUser | undefined) =>
+  const label = (user: EventUser) =>
     user ? eventUserLabel(user, { nameFor }) : "";
   const feature = view.engine === "feature" ? splitFeatureRef(view.ref) : null;
   const { data: logData } = useApi<{ log: RevisionLog[] }>(
@@ -46,23 +29,12 @@ export function useReviewRequests(
     { shouldRun: () => view.engine === "generic" },
   );
   if (feature) {
-    return (logData?.log ?? [])
-      .filter((l) => l.action === "Review Requested")
-      .map((l, i) => ({
-        id: l.id ?? `request-${i}`,
-        userId: eventUserIdentity(l.user ?? null),
-        name: label(l.user),
-        comment: commentOf(l.value),
-        date: String(l.timestamp),
-      }));
+    return logData ? reviewHistory(logData.log, label) : NO_HISTORY;
   }
-  return (revData?.revision.activityLog ?? [])
-    .filter((e) => e.action === "review-requested")
-    .map((e) => ({
-      id: e.id,
-      userId: e.userId ?? null,
-      name: label(e.user) || (e.userId ? (nameFor(e.userId) ?? "") : ""),
-      comment: "",
-      date: String(e.dateCreated),
-    }));
+  if (!revData) return NO_HISTORY;
+  const logs = revisionTimelineLogs(revData.revision, (id) => {
+    const u = users.get(id);
+    return { name: u?.name, email: u?.email };
+  });
+  return reviewHistory(logs, label);
 }

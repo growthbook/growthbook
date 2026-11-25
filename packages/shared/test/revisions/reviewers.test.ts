@@ -409,19 +409,90 @@ describe("applyReviewersPatch", () => {
   });
 
   describe("re-review", () => {
-    it("refuses someone with no verdict this round", () => {
-      for (const verdicts of [
-        [],
-        [verdict("u_guy", at("2026-10-19T10:00:00Z"), { stale: true })],
-      ]) {
+    it("refuses someone who has not reviewed", () => {
+      expect(
+        applyReviewersPatch([user("u_guy")], { reRequest: [guy] }, patchOpts()),
+      ).toEqual({ ok: false, error: "not-reviewed", reviewer: guy });
+    });
+
+    describe("after the draft changed and a verdict went stale", () => {
+      const stale = [
+        verdict("u_guy", at("2026-10-19T10:00:00Z"), {
+          decision: "changes-requested",
+          stale: true,
+        }),
+      ];
+      const asked = { requestedByUserId: "u_ana", dateRequested: later };
+
+      it("asks again someone who was asked by name", () => {
+        const out = applyReviewersPatch(
+          [user("u_guy")],
+          { reRequest: [guy] },
+          patchOpts(stale),
+        );
+        expect(out.ok && out.change.reRequested).toEqual([guy]);
+        expect(out.ok && out.list).toEqual([user("u_guy", asked)]);
+      });
+
+      it("asks by name someone who reviewed without being asked", () => {
+        const out = applyReviewersPatch(
+          [team("team_a")],
+          { reRequest: [guy] },
+          patchOpts(stale),
+        );
+        expect(out.ok && out.change.reRequested).toEqual([guy]);
+        expect(out.ok && out.list.map(reviewerKey)).toEqual([
+          "team:team_a",
+          "user:u_guy",
+        ]);
+      });
+
+      it("treats picking them again as asking again", () => {
+        const out = applyReviewersPatch(
+          [user("u_guy")],
+          { add: [guy] },
+          patchOpts(stale),
+        );
+        expect(out.ok && out.change).toEqual({
+          added: [],
+          removed: [],
+          reRequested: [guy],
+        });
+        expect(out.ok && out.list).toEqual([user("u_guy", asked)]);
+      });
+
+      it("drops asking a second time before they answered", () => {
+        const reasked = [user("u_guy", asked)];
+        for (const patch of [{ reRequest: [guy] }, { add: [guy] }]) {
+          const out = applyReviewersPatch(reasked, patch, {
+            ...patchOpts(stale),
+            now: at("2026-10-21T09:00:00Z"),
+          });
+          expect(out.ok && out.change.reRequested).toEqual([]);
+          expect(out.ok && out.list).toEqual(reasked);
+        }
+      });
+
+      it("lists them as stale until asked again, then as awaiting with what they said", () => {
         expect(
-          applyReviewersPatch(
-            [user("u_guy")],
-            { reRequest: [guy] },
-            patchOpts(verdicts),
-          ),
-        ).toEqual({ ok: false, error: "not-reviewed", reviewer: guy });
-      }
+          reviewerEntries({
+            asks: [user("u_guy")],
+            verdicts: stale,
+            membersOf,
+          }).map((e) => [e.kind, e.state]),
+        ).toEqual([["user", "stale"]]);
+        const reasked = [user("u_guy", asked)];
+        expect(
+          reviewerEntries({ asks: reasked, verdicts: stale, membersOf }),
+        ).toEqual([
+          {
+            kind: "ask",
+            state: "awaiting",
+            ask: reasked[0],
+            previousState: "changes",
+          },
+        ]);
+      });
     });
 
     it("re-dates the ask and records who asked", () => {

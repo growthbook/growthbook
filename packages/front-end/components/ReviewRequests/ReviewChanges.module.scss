@@ -1,190 +1,60 @@
-.envCard {
-  border: 1px solid var(--slate-a5);
-  border-radius: 6px;
-  background: var(--color-panel-solid);
-  overflow: hidden;
-  margin-bottom: 12px;
+// Its own width decides whether a pair that can stack does.
+.pairBox {
+  container-type: inline-size;
 }
 
-.envCardSame {
-  background: var(--slate-2);
-}
-
-.envHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 9px 16px;
-  border-bottom: 1px solid var(--slate-a5);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
-  color: var(--slate-12);
-}
-
-.envCardSame .envHead {
-  color: var(--slate-11);
-}
-
-.ruleCount {
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--slate-11);
-}
-
+// Live now beside After publishing.
 .pair {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--space-4);
 }
 
-.pc {
-  padding: 0 16px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
+// Where a rule exists on one side only.
+.ghost {
+  height: 100%;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px dashed var(--gray-a6);
+  border-radius: var(--radius-3);
 }
 
-.pc:first-child {
-  border-right: 1px solid var(--slate-a5);
+// A stacked side's own column heading; beside each other, the pairs share one.
+.stackLabel {
+  display: none;
+  margin-bottom: var(--space-2);
 }
 
-.pairHead .pc {
-  padding-top: 12px;
+// Under 960px a card in each half is under ~470px, which leaves a variations
+// table's value column under ~200px, a third of it its copy buttons' room.
+// The cards then go one above the other, each as wide as on the Feature
+// Flag page.
+@container (max-width: 960px) {
+  .stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stack .stackLabel {
+    display: block;
+  }
+
+  .stack .ghost {
+    height: auto;
+    min-height: 0;
+    padding: var(--space-1) var(--space-3);
+  }
 }
 
-.pairs > .pair:last-child .pc,
-.pairs > .hunkOpen:last-child > .pair:last-child .pc {
-  padding-bottom: 12px;
-}
-
-.colLabel {
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--slate-11);
-  font-weight: 500;
-  margin-bottom: 8px;
-}
-
-.envState {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--slate-12);
-  margin: 2px 0 4px;
-}
-
-.envStateOn {
-  color: var(--green-11);
-}
-
-.envStateOff {
-  color: var(--red-11);
-}
-
-.envMuted {
-  font-size: 12.5px;
-  color: var(--slate-11);
-  margin-bottom: 4px;
-}
-
-.rule {
-  position: relative;
-  flex: 1;
-  border: 1px solid var(--slate-a5);
-  border-radius: 6px;
-  background: var(--color-panel-solid);
-  padding: 10px 12px;
-  margin: 12px 0;
-}
-
-.ruleBefore {
-  background: var(--red-2);
-}
-
-.ruleAfter {
-  background: var(--green-2);
-}
-
-.ruleSame {
-  background: var(--slate-2);
-  border-color: var(--slate-a4);
-  color: var(--slate-11);
-}
-
-.ruleSame .ruleName,
-.ruleSame .kw,
-.ruleSame .chip,
-.ruleSame .mono,
-.ruleSame .boolVal {
-  color: var(--slate-11);
-}
-
-.ruleSame .chip {
-  background: var(--slate-a3);
-}
-
-.ruleRemoved {
-  opacity: 0.85;
-}
-
-.ruleGhost {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  border: 1px dashed var(--slate-a6);
-  border-radius: 6px;
-  margin: 12px 0;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: var(--slate-11);
-}
-
-.ruleAnchored {
+// What a comment link points at.
+.anchored {
   outline: 2px solid var(--violet-a6);
-  outline-offset: 1px;
-}
-
-.ruleHead {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
-  min-width: 0;
-}
-
-.ruleNo {
-  font-size: 11px;
-  font-weight: 500;
-  min-width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  background: var(--slate-3);
-  color: var(--slate-11);
-  display: inline-grid;
-  place-items: center;
-  padding: 0 6px;
-  flex: none;
-}
-
-.ruleName {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--slate-12);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  outline-offset: 2px;
+  border-radius: var(--radius-3);
 }
 
 .commentBtn {
   all: unset;
   cursor: pointer;
-  margin-left: auto;
   height: 20px;
   min-width: 20px;
   padding: 0 5px;
@@ -211,220 +81,4 @@
   background: var(--violet-a3);
   color: var(--violet-11);
   border-color: transparent;
-}
-
-.frow {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  flex-wrap: wrap;
-  font-size: 13px;
-  line-height: 1.5;
-  margin-bottom: 8px;
-}
-
-.frow:last-child {
-  margin-bottom: 0;
-}
-
-.kw {
-  font-weight: 500;
-  font-size: 12px;
-  color: var(--slate-11);
-  letter-spacing: 0.02em;
-  line-height: inherit;
-}
-
-.cstack {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
-
-.crow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.crowAdded {
-  background: var(--green-3);
-  margin: 0 -6px;
-  padding: 3px 6px;
-  border-radius: 4px;
-}
-
-.crowRemoved {
-  background: var(--red-3);
-  margin: 0 -6px;
-  padding: 3px 6px;
-  border-radius: 4px;
-  text-decoration: line-through;
-}
-
-.orGroup {
-  padding-left: 12px;
-  border-left: 2px solid var(--slate-a5);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.chip {
-  display: inline-block;
-  font-size: 12.5px;
-  font-weight: 400;
-  background: var(--slate-3);
-  color: var(--slate-12);
-  padding: 1px 6px;
-  border-radius: 4px;
-  max-width: 300px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chipAttr {
-  color: var(--violet-11);
-}
-
-.chipAdded {
-  background: var(--green-3);
-  color: var(--green-11);
-  font-weight: 500;
-}
-
-.chipRemoved {
-  background: var(--red-3);
-  color: var(--red-11);
-  text-decoration: line-through;
-}
-
-.more {
-  all: unset;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--violet-11);
-}
-
-.boolVal {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-weight: 500;
-  color: var(--slate-12);
-  font-size: 13px;
-}
-
-.boolDot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--slate-8);
-}
-
-.boolDotTrue {
-  background: var(--sky-9);
-}
-
-.ruleSame .boolDotTrue {
-  background: var(--slate-9);
-}
-
-.mono {
-  font-family: var(--code-font-family);
-  font-size: 12px;
-  color: var(--slate-12);
-}
-
-.jsonVal {
-  margin: 0;
-  font-family: var(--code-font-family);
-  font-size: 12px;
-  line-height: 1.5;
-  white-space: pre;
-  max-height: 150px;
-  overflow: auto;
-  color: var(--slate-12);
-  background: transparent;
-  padding: 0;
-  border: 0;
-}
-
-.rolloutBar {
-  display: inline-block;
-  width: 160px;
-  height: 10px;
-  border: 1px solid var(--slate-a5);
-  background: var(--slate-3);
-  border-radius: 6px;
-  overflow: hidden;
-  align-self: center;
-}
-
-.rolloutFill {
-  display: block;
-  height: 100%;
-  background: var(--violet-9);
-}
-
-.noTargeting {
-  color: var(--slate-11);
-  font-style: italic;
-}
-
-.hunk {
-  border-top: 1px solid var(--slate-a4);
-  border-bottom: 1px solid var(--slate-a4);
-  background: var(--violet-a2);
-}
-
-.hunkBtn {
-  all: unset;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px 16px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--slate-11);
-}
-
-.hunkBtn:hover {
-  background: var(--violet-a3);
-}
-
-.hunkDots {
-  font-family: var(--code-font-family);
-  color: var(--slate-10);
-}
-
-.hunkAction {
-  margin-left: auto;
-  color: var(--violet-11);
-}
-
-.hunkOpen > .hunk {
-  margin-top: 4px;
-}
-
-.envSameBtn {
-  all: unset;
-  cursor: pointer;
-  color: var(--slate-11);
-  font-weight: 500;
-  font-size: 13px;
-  margin: 4px 0 12px;
-  display: inline-block;
-}
-
-.envSameBtn:hover {
-  color: var(--violet-11);
 }

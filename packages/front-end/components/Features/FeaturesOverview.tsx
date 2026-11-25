@@ -45,7 +45,6 @@ import {
   MinimalFeatureRevisionInterface,
   RampScheduleInterface,
 } from "shared/validators";
-import { useRouter } from "next/router";
 import EventUser from "@/components/Avatar/EventUser";
 import CoAuthors from "@/components/Reviews/Feature/CoAuthors";
 import Button from "@/ui/Button";
@@ -106,8 +105,6 @@ import {
   PrerequisiteStateResult,
   usePrerequisiteStates,
 } from "@/hooks/usePrerequisiteStates";
-import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
-import { reviewPath } from "@/components/ReviewRequests/utils";
 import PrerequisiteAlerts from "./PrerequisiteAlerts";
 import PrerequisiteModal from "./PrerequisiteModal";
 import FeatureRules from "./FeatureRules";
@@ -233,8 +230,6 @@ export default function FeaturesOverview({
   const settings = useOrgSettings();
   const [edit, setEdit] = useState(false);
   const [showInvalidPrereqs, setShowInvalidPrereqs] = useState(false);
-  const router = useRouter();
-  const reviewsEnabled = useNotificationCenter();
   const [confirmNewDraft, setConfirmNewDraft] = useState(false);
   // Always reflects the current live version — used in async callbacks to avoid
   // stale closure captures when ramp actions auto-publish new revisions.
@@ -624,13 +619,7 @@ export default function FeaturesOverview({
       <Button
         icon={<FaArrowRight />}
         iconPosition="right"
-        onClick={() =>
-          reviewsEnabled && revision
-            ? router.push(
-                reviewPath("feature", `${feature.id}:${revision.version}`),
-              )
-            : setTab("review")
-        }
+        onClick={() => setTab("review")}
         style={{ whiteSpace: "nowrap" as const }}
       >
         Review &amp; Publish

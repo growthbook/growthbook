@@ -1,10 +1,25 @@
-import { ReactNode, useMemo } from "react";
-import { Box } from "@radix-ui/themes";
+import { ReactNode, useMemo, useState } from "react";
+import clsx from "clsx";
+import { Box, Flex } from "@radix-ui/themes";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
+import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { SavedGroupInterface } from "shared/types/saved-group";
-import type { ReviewAnchor } from "shared/validators";
+import type {
+  HoldoutInterface,
+  ReviewAnchor,
+  SafeRolloutInterface,
+} from "shared/validators";
+import { filterEnvironmentsByFeature } from "shared/util";
 import useApi from "@/hooks/useApi";
+import { useEnvironments } from "@/services/features";
+import SectionFrame from "@/components/SectionFrame";
+import ForceSummary from "@/components/Features/ForceSummary";
+import RuleField from "@/components/Features/RuleField";
+import ConditionDisplay from "@/components/Features/ConditionDisplay";
+import { EnvironmentState } from "@/components/Features/EnvironmentStatusCards";
+import { FeaturePageRedesignContext } from "@/components/Features/FeaturePageRedesign";
+import cornerStyles from "@/components/Features/CornerActions.module.scss";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import {
   CopyAsButton,
@@ -17,27 +32,47 @@ import type {
 } from "@/components/Notifications/types";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Text from "@/ui/Text";
+import Badge from "@/ui/Badge";
+import Link from "@/ui/Link";
 import { alignRules, inEnv } from "./ruleDiff";
 import {
-  CardShell,
   CollapsedEnvs,
-  EnvCard,
-  EnvState,
+  CommentButton,
   Pair,
   PairHead,
-  parseTargeting,
   RulePairs,
-  ServeValue,
-  TargetingRows,
-  ValueChips,
+  StatusPill,
+  type RuleSide,
   type Versions,
 } from "./RuleCards";
-import { splitFeatureRef } from "./utils";
+import {
+  envToggleField,
+  humanizeField as humanize,
+  splitFeatureRef,
+} from "./utils";
 import styles from "./ReviewChanges.module.scss";
 
-function humanize(field: string): string {
-  const spaced = field.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
-  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
+type FieldAnchor = Extract<ReviewAnchor, { type: "field" | "path" }>;
+
+// How many comments sit on a field (Feature Flags) or a path (other types).
+function anchoredCount(
+  comments: ReviewRequestView["comments"],
+  anchor: Extract<ReviewAnchor, { type: "field" | "path" }>,
+): number {
+  return comments.filter((c) =>
+    anchor.type === "field"
+      ? c.anchor?.type === "field" && c.anchor.field === anchor.field
+      : c.anchor?.type === "path" && c.anchor.path === anchor.path,
+  ).length;
+}
+
+function sameAnchor(
+  a: ReviewAnchor | null,
+  b: Extract<ReviewAnchor, { type: "field" | "path" }>,
+): boolean {
+  return b.type === "field"
+    ? a?.type === "field" && a.field === b.field
+    : a?.type === "path" && a.path === b.path;
 }
 
 function json(v: unknown): string {
@@ -86,42 +121,87 @@ type Props = {
 
 function versionsOf(view: ReviewRequestView): Versions {
   const published = view.status === "published" || view.status === "merged";
-  const before = published
-    ? view.versions.base
-    : (view.liveNow.version ?? view.versions.live ?? view.versions.base);
+  const discarded = view.status === "discarded";
+  // A closed request shows what it changed from its base, not from live.
+  const before =
+    published || discarded
+      ? view.versions.base
+      : (view.liveNow.version ?? view.versions.live ?? view.versions.base);
   return {
     before: before !== null ? `v${before}` : "live",
     after: view.versions.draft !== null ? `v${view.versions.draft}` : "draft",
-    beforeLabel: published ? "Before" : "Live now",
-    afterLabel: published ? "Published" : "After publishing",
+    beforeLabel: published || discarded ? "Before" : "Live now",
+    afterLabel: published
+      ? "Published"
+      : discarded
+        ? "Proposed"
+        : "After publishing",
   };
 }
 
 // Fields with a dedicated card; anything else falls back to the JSON diff.
 const CARD_FIELDS = new Set(["defaultValue", "environmentsEnabled"]);
 
+const DEFAULT_VALUE = { type: "field", field: "defaultValue" } as const;
+
+// The comment button for a field or path, or nothing for someone who may
+// not comment.
+function commentAside(
+  view: ReviewRequestView,
+  at: FieldAnchor,
+  on: string,
+  onComment: (anchor: ReviewAnchor) => void,
+): ReactNode {
+  if (!view.permissions.canComment) return null;
+  return (
+    <CommentButton
+      on={on}
+      count={anchoredCount(view.comments, at)}
+      onClick={() => onComment(at)}
+    />
+  );
+}
+
 function FieldDiffs({
+  view,
   fields,
   entityName,
   entityNoun,
+  anchorOf,
+  onComment,
 }: {
+  view: ReviewRequestView;
   fields: ChangeSet["fields"];
   entityName: string;
   entityNoun: string;
+  anchorOf: (field: string) => FieldAnchor;
+  onComment: (anchor: ReviewAnchor) => void;
 }) {
   if (!fields.length) return null;
+  const diffs = fields.map((f) => ({
+    item: { label: humanize(f.field), a: json(f.before), b: json(f.after) },
+    at: anchorOf(f.field),
+  }));
+  const byItem = new Map<DiffItem, FieldAnchor>(
+    diffs.map((d) => [d.item, d.at]),
+  );
   return (
     <Box mx="-4" mt="-2">
       <RevisionDiffContent
-        diffs={fields.map((f) => ({
-          label: humanize(f.field),
-          a: json(f.before),
-          b: json(f.after),
-        }))}
+        diffs={diffs.map((d) => d.item)}
         entityName={entityName}
         entityNoun={entityNoun.toLowerCase()}
         formats={["json"]}
         showCopyAs={false}
+        section={(item) => {
+          const at = byItem.get(item);
+          if (!at) return {};
+          return {
+            target:
+              at.type === "field" ? `field:${at.field}` : `path:${at.path}`,
+            action: commentAside(view, at, item.label.toLowerCase(), onComment),
+          };
+        }}
       />
     </Box>
   );
@@ -133,10 +213,14 @@ function FeatureChanges({
   onComment,
 }: Omit<Props, "entityName" | "entityNoun">) {
   const { featureId, version } = splitFeatureRef(view.ref);
-  const { data, error } = useApi<{
+  const { data, error, mutate } = useApi<{
     feature: FeatureInterface | null;
     revisions: FeatureRevisionInterface[];
+    experiments?: ExperimentInterfaceStringDates[];
+    safeRollouts?: SafeRolloutInterface[];
+    holdout?: HoldoutInterface;
   }>(`/feature/${encodeURIComponent(featureId)}?v=${version}`);
+  const allEnvironments = useEnvironments();
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -147,6 +231,14 @@ function FeatureChanges({
     });
     return m;
   }, [view.comments]);
+  const experimentsMap = useMemo(
+    () => new Map((data?.experiments ?? []).map((e) => [e.id, e])),
+    [data?.experiments],
+  );
+  const safeRolloutsMap = useMemo(
+    () => new Map((data?.safeRollouts ?? []).map((r) => [r.id, r])),
+    [data?.safeRollouts],
+  );
 
   if (error) {
     return (
@@ -166,9 +258,10 @@ function FeatureChanges({
     );
   }
 
-  // Once published, live is the draft itself: compare against its base.
+  // Once published, live is the draft itself, and a discarded draft stops
+  // following live: compare both against their base.
   const base =
-    draft.status === "published"
+    draft.status === "published" || draft.status === "discarded"
       ? data.revisions.find((r) => r.version === draft.baseVersion)
       : undefined;
   const beforeRules: FeatureRule[] = base?.rules ?? feature.rules ?? [];
@@ -180,9 +273,38 @@ function FeatureChanges({
     draft.environmentsEnabled?.[env] ?? liveOn(env);
 
   const versions = versionsOf(view);
+  const canComment = view.permissions.canComment;
   const envIds = view.liveNow.environments.length
     ? view.liveNow.environments.map((e) => e.id)
     : Object.keys(feature.environmentSettings ?? {});
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+
+  // Numbered as the Feature Flag page numbers them: by place among all the
+  // flag's rules, after its holdout.
+  const side = (
+    rules: FeatureRule[],
+    defaultValue: string,
+    isDraft: boolean,
+  ): RuleSide => ({
+    feature: { ...feature, defaultValue, rules },
+    no: (id) => {
+      const i = rules.findIndex((r) => r.id === id);
+      return i < 0 ? null : i + (data.holdout ? 2 : 1);
+    },
+    isDraft,
+  });
+  const beforeSide = side(
+    beforeRules,
+    base?.defaultValue ?? feature.defaultValue,
+    false,
+  );
+  const afterSide = side(
+    afterRules,
+    draft.defaultValue ?? feature.defaultValue,
+    view.status !== "published" &&
+      view.status !== "merged" &&
+      view.status !== "discarded",
+  );
 
   const envs = envIds.map((env) => {
     const rows = alignRules(
@@ -191,39 +313,103 @@ function FeatureChanges({
     );
     const before = liveOn(env);
     const after = draftOn(env);
-    const changed = before !== after || rows.some((r) => r.status !== "same");
+    const switched = before !== after;
+    const changed = switched || rows.some((r) => r.status !== "same");
     const count = rows.filter((r) => r.after).length;
+    const toggled: FieldAnchor = {
+      type: "field",
+      field: envToggleField(env),
+    };
     return {
       env,
       changed,
       node: (
-        <EnvCard
-          key={env}
-          name={env}
-          target={`env:${env}`}
-          changed={changed}
-          count={`${count} rule${count === 1 ? "" : "s"}`}
-        >
-          <PairHead versions={versions} />
-          <Pair
-            left={<EnvState on={before} />}
-            right={
-              <EnvState
-                on={after}
-                changed={before !== after}
-                pendingRules={rows.some((r) => r.status !== "same")}
-              />
+        <Box key={env} data-review-target={`env:${env}`}>
+          <SectionFrame
+            title={env}
+            titleAddon={
+              <Flex align="center" gap="3">
+                <Badge
+                  label={changed ? "Changed" : "Not changed"}
+                  color={changed ? "orange" : "gray"}
+                  size="xs"
+                  radius="small"
+                />
+                <Text color="text-low">
+                  {count} rule{count === 1 ? "" : "s"}
+                </Text>
+              </Flex>
             }
-          />
-          <RulePairs
-            rows={rows}
-            valueType={feature.valueType}
-            versions={versions}
-            commentCount={(id) => counts.get(id) ?? 0}
-            onComment={(ruleId) => onComment({ type: "rule", env, ruleId })}
-            anchorRuleId={anchor?.type === "rule" ? anchor.ruleId : null}
-          />
-        </EnvCard>
+          >
+            <Flex direction="column" gap="5">
+              <Flex direction="column" gap="2">
+                <PairHead versions={versions} />
+                <Pair
+                  left={
+                    <RuleField label="Environment" mb="0">
+                      <EnvironmentState enabled={before} />
+                    </RuleField>
+                  }
+                  right={
+                    <Box
+                      data-review-target={`field:${toggled.field}`}
+                      className={clsx(
+                        sameAnchor(anchor, toggled) && styles.anchored,
+                      )}
+                    >
+                      <RuleField label="Environment" mb="0">
+                        <Flex align="center" gap="2">
+                          <EnvironmentState enabled={after} />
+                          {switched && <StatusPill status="changed" />}
+                          {switched &&
+                            commentAside(
+                              view,
+                              toggled,
+                              `${env} switched ${after ? "on" : "off"}`,
+                              onComment,
+                            )}
+                        </Flex>
+                      </RuleField>
+                    </Box>
+                  }
+                />
+                {!after && (
+                  <Pair
+                    left={null}
+                    right={
+                      <Text size="sm" color="text-low">
+                        Users get the default value
+                        {rows.some((r) => r.status !== "same")
+                          ? " · rules below apply once switched on"
+                          : ""}
+                      </Text>
+                    }
+                  />
+                )}
+              </Flex>
+              <RulePairs
+                rows={rows}
+                ctx={{
+                  env,
+                  environments,
+                  experimentsMap,
+                  safeRolloutsMap,
+                  before: beforeSide,
+                  after: afterSide,
+                  mutate: () => void mutate(),
+                }}
+                versions={versions}
+                commentCount={(id) => counts.get(id) ?? 0}
+                onComment={
+                  canComment
+                    ? (ruleId) => onComment({ type: "rule", env, ruleId })
+                    : undefined
+                }
+                anchorRuleId={anchor?.type === "rule" ? anchor.ruleId : null}
+              />
+            </Flex>
+          </SectionFrame>
+        </Box>
       ),
     };
   });
@@ -237,27 +423,48 @@ function FeatureChanges({
   return (
     <>
       {defaultValue && (
-        <EnvCard name="Default value" target="field:defaultValue" changed>
-          <PairHead versions={versions} />
-          <Pair
-            left={
-              <CardShell title="Default value" status="changed" side="before">
-                <ServeRow
-                  value={String(defaultValue.before ?? "")}
-                  valueType={feature.valueType}
-                />
-              </CardShell>
+        <Box
+          data-review-target="field:defaultValue"
+          className={clsx(sameAnchor(anchor, DEFAULT_VALUE) && styles.anchored)}
+        >
+          <SectionFrame
+            title="Default Value"
+            className={cornerStyles.hoverActions}
+            actions={
+              <>
+                <StatusPill status="changed" />
+                {commentAside(
+                  view,
+                  DEFAULT_VALUE,
+                  "the default value",
+                  onComment,
+                )}
+              </>
             }
-            right={
-              <CardShell title="Default value" status="changed" side="after">
-                <ServeRow
-                  value={String(defaultValue.after ?? "")}
-                  valueType={feature.valueType}
-                />
-              </CardShell>
-            }
-          />
-        </EnvCard>
+          >
+            <Flex direction="column" gap="2">
+              <PairHead versions={versions} />
+              <Pair
+                left={
+                  <ForceSummary
+                    label={null}
+                    value={String(defaultValue.before ?? "")}
+                    feature={beforeSide.feature}
+                    isDefault
+                  />
+                }
+                right={
+                  <ForceSummary
+                    label={null}
+                    value={String(defaultValue.after ?? "")}
+                    feature={afterSide.feature}
+                    isDefault
+                  />
+                }
+              />
+            </Flex>
+          </SectionFrame>
+        </Box>
       )}
       {changedEnvs.map((e) => e.node)}
       {!changedEnvs.length && !defaultValue && (
@@ -272,24 +479,57 @@ function FeatureChanges({
   );
 }
 
-function ServeRow({ value, valueType }: { value: string; valueType?: string }) {
-  return (
-    <div className={styles.frow}>
-      <span className={styles.kw}>SERVE</span>
-      <ServeValue value={value} valueType={valueType} />
-    </div>
-  );
-}
-
 function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.map((x) => String(x)) : [];
+}
+
+const VALUE_LIMIT = 3;
+const CHANGED_LIMIT = 8;
+
+// A list's values, those a change adds or removes in its colour.
+function ValueBadges({
+  values,
+  color,
+  limit,
+}: {
+  values: string[];
+  color: "gray" | "green" | "red";
+  limit: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const shown = open ? values : values.slice(0, limit);
+  return (
+    <>
+      {shown.map((v, i) => (
+        <Badge key={i} label={v} color={color} variant="soft" />
+      ))}
+      {values.length > limit && (
+        <Link onClick={() => setOpen(!open)}>
+          {open
+            ? "show less"
+            : `+ ${(values.length - limit).toLocaleString()} more`}
+        </Link>
+      )}
+    </>
+  );
 }
 
 function GenericChanges({
   view,
   entityName,
   entityNoun,
-}: Omit<Props, "anchor" | "onComment">) {
+  anchor,
+  onComment,
+}: Props) {
+  // A card's comments hang off its JSON Pointer in the snapshot.
+  const commentOn = (field: string) => {
+    const at = { type: "path", path: `/${field}` } as const;
+    return {
+      target: `path:${at.path}`,
+      anchored: sameAnchor(anchor, at),
+      aside: commentAside(view, at, "this change", onComment),
+    };
+  };
   const isSavedGroup = view.parent?.type === "saved-group";
   const { data } = useApi<{ savedGroup: SavedGroupInterface }>(
     `/saved-groups/${encodeURIComponent(view.parent?.key ?? "")}`,
@@ -301,6 +541,37 @@ function GenericChanges({
   const condition = view.changes.fields.find((f) => f.field === "condition");
   const rest = view.changes.fields.filter((f) => f.field !== "condition");
 
+  const card = (
+    field: string,
+    title: string,
+    left: ReactNode,
+    right: ReactNode,
+  ) => {
+    const comment = commentOn(field);
+    return (
+      <Box
+        key={field}
+        data-review-target={comment.target}
+        className={clsx(comment.anchored && styles.anchored)}
+      >
+        <SectionFrame
+          title={title}
+          actions={
+            <>
+              <StatusPill status="changed" />
+              {comment.aside}
+            </>
+          }
+        >
+          <Flex direction="column" gap="2">
+            <PairHead versions={versions} />
+            <Pair left={left} right={right} />
+          </Flex>
+        </SectionFrame>
+      </Box>
+    );
+  };
+
   const cards: ReactNode[] = [];
   view.changes.lists.forEach((l) => {
     const removed = strings(l.removed);
@@ -310,71 +581,39 @@ function GenericChanges({
     // Once merged the group already holds the draft's values.
     const live = l.field === "values" && group ? strings(group.values) : [];
     const kept = live.filter((v) => !gone.has(v) && !(merged && fresh.has(v)));
-    const title = group?.attributeKey
-      ? `List · ${group.attributeKey}`
-      : humanize(l.field);
-    const row = (side: "before" | "after") => (
-      <div className={styles.frow}>
-        <span className={styles.kw}>VALUES</span>
-        <div className={styles.crow}>
-          <ValueChips
-            values={[
-              ...kept.map((value) => ({ value, mark: "same" as const })),
-              ...(side === "before" ? removed : added).map((value) => ({
-                value,
-                mark:
-                  side === "before" ? ("removed" as const) : ("added" as const),
-              })),
-            ]}
+    const label = group?.attributeKey ?? humanize(l.field);
+    const values = (side: "before" | "after") => (
+      <RuleField label={label} mb="0">
+        <Flex align="center" gap="2" wrap="wrap">
+          <ValueBadges values={kept} color="gray" limit={VALUE_LIMIT} />
+          <ValueBadges
+            values={side === "before" ? removed : added}
+            color={side === "before" ? "red" : "green"}
+            limit={CHANGED_LIMIT}
           />
           {side === "before" && !kept.length && !removed.length && (
-            <span className={styles.noTargeting}>No values</span>
+            <Text color="text-low">No values</Text>
           )}
-        </div>
-      </div>
+        </Flex>
+      </RuleField>
     );
     cards.push(
-      <EnvCard key={l.field} name={humanize(l.field)} changed>
-        <PairHead versions={versions} />
-        <Pair
-          left={
-            <CardShell title={title} status="changed" side="before">
-              {row("before")}
-            </CardShell>
-          }
-          right={
-            <CardShell title={title} status="changed" side="after">
-              {row("after")}
-            </CardShell>
-          }
-        />
-      </EnvCard>,
+      card(l.field, humanize(l.field), values("before"), values("after")),
     );
   });
 
   if (condition) {
-    const before = parseTargeting({
-      condition: typeof condition.before === "string" ? condition.before : "",
-    });
-    const after = parseTargeting({
-      condition: typeof condition.after === "string" ? condition.after : "",
-    });
+    const text = (v: unknown) => (typeof v === "string" ? v : "");
     cards.push(
-      <EnvCard key="condition" name="Condition" changed>
-        <PairHead versions={versions} />
-        <Pair
-          left={
-            <CardShell title="Condition" status="changed" side="before">
-              <TargetingRows mine={before} other={after} side="before" />
-            </CardShell>
-          }
-          right={
-            <CardShell title="Condition" status="changed" side="after">
-              <TargetingRows mine={after} other={before} side="after" />
-            </CardShell>
-          }
-        />
-      </EnvCard>,
+      card(
+        "condition",
+        "Condition",
+        <ConditionDisplay
+          condition={text(condition.before)}
+          savedGroups={[]}
+        />,
+        <ConditionDisplay condition={text(condition.after)} savedGroups={[]} />,
+      ),
     );
   }
 
@@ -382,9 +621,12 @@ function GenericChanges({
     <>
       {cards}
       <FieldDiffs
+        view={view}
         fields={rest}
         entityName={entityName}
         entityNoun={entityNoun}
+        anchorOf={(field) => ({ type: "path", path: `/${field}` })}
+        onComment={onComment}
       />
       {!cards.length && !rest.length && (
         <Text size="sm" color="text-low">
@@ -425,22 +667,27 @@ export function ReviewChangesCopyAs({
 // The host puts ReviewChangesCopyAs beside its heading.
 export default function ReviewChanges(props: Props) {
   const { view, entityName, entityNoun } = props;
+  // Drawn as the Feature Flag page's redesign draws them, whichever page
+  // hosts it.
   return (
-    <Box>
+    <FeaturePageRedesignContext.Provider value={true}>
       {view.engine === "feature" ? (
         <>
           <FeatureChanges {...props} />
           <FieldDiffs
+            view={view}
             fields={view.changes.fields.filter(
               (f) => !CARD_FIELDS.has(f.field),
             )}
             entityName={entityName}
             entityNoun={entityNoun}
+            anchorOf={(field) => ({ type: "field", field })}
+            onComment={props.onComment}
           />
         </>
       ) : (
         <GenericChanges {...props} />
       )}
-    </Box>
+    </FeaturePageRedesignContext.Provider>
   );
 }

@@ -58,7 +58,8 @@ import {
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionSummaryCard from "@/components/Revision/RevisionSummaryCard";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { useReviewHandoff } from "@/components/ReviewRequests/useReviewHandoff";
+import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
@@ -183,13 +184,8 @@ export default function ConstantDetailPage(): React.ReactElement {
     mutateRevisions,
   } = useConstantRevision(constant?.id, mutate, constant);
 
-  const reviewHandoff = useReviewHandoff({
-    engine: "generic",
-    refKey: selectedRevision?.id ?? null,
-    status: selectedRevision?.status ?? null,
-    onReviewTab: tab === "review",
-    leaveReviewTab: () => setTab("overview"),
-  });
+  // Behind the notification center flag, the tab is the revision's review.
+  const reviewsEnabled = useNotificationCenter();
 
   // ── Page-level tabs: Overview | Review & Publish, driven by the URL hash.
   // The hash may carry a sub-tab after a comma (`#review,changes`); only the
@@ -203,10 +199,6 @@ export default function ConstantDetailPage(): React.ReactElement {
     }
   }, [router.asPath]);
   const setTabAndScroll = (newTab: ConstantTab) => {
-    if (newTab === "review" && reviewHandoff) {
-      void router.push(reviewHandoff);
-      return;
-    }
     setTab(newTab);
     router.replace(
       { pathname: router.pathname, query: router.query, hash: newTab },
@@ -227,6 +219,10 @@ export default function ConstantDetailPage(): React.ReactElement {
           new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
       )[0];
   }, [selectedRevision, allRevisions]);
+  // The synthetic first revision has no review to show.
+  const reviewRevision = selectedRevision ?? displayRevision ?? null;
+  const hostsReview =
+    reviewsEnabled && !!reviewRevision && reviewRevision.id !== "__initial__";
 
   // The environments the pending change actually touches. A base-value change
   // carries no footprint, but a per-environment override does — calling this
@@ -664,7 +660,25 @@ export default function ConstantDetailPage(): React.ReactElement {
           </>
         )}
 
-        {tab === "review" && !reviewHandoff && (
+        {tab === "review" && hostsReview && reviewRevision && (
+          <GenericReviewTab
+            revision={reviewRevision}
+            allRevisions={allRevisions}
+            canRevert={
+              canRevertEntity ||
+              permissionsUtil.canRevisionAction("constant", "draft", constant)
+            }
+            onRevert={(rev) => {
+              setRevisionToRevert(rev);
+              setConfirmRevert(true);
+            }}
+            onCompareRevisions={
+              allRevisions.length >= 2 ? () => setCompareOpen(true) : undefined
+            }
+            onChange={() => Promise.all([mutateRevisions(), mutate()])}
+          />
+        )}
+        {tab === "review" && !hostsReview && (
           <ReviewAndPublishTab<ConstantInterface>
             revision={selectedRevision ?? displayRevision ?? null}
             allRevisions={allRevisions}

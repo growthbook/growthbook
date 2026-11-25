@@ -13,6 +13,8 @@ export type ReviewEndpoints = {
   };
   commentBody: (comment: string, anchor?: ReviewAnchor | null) => string;
   commentUrl: string;
+  // Edit (PUT { comment }) or delete one of your own comments.
+  ownCommentUrl: (id: string) => string;
   discard: string;
 };
 
@@ -43,6 +45,7 @@ export function reviewEndpoints(
           review: "Comment",
           ...(anchor ? { anchor } : {}),
         }),
+      ownCommentUrl: (id) => `${base}/log/${encodeURIComponent(id)}`,
       discard: `${base}/discard`,
     };
   }
@@ -66,6 +69,7 @@ export function reviewEndpoints(
         comment,
         ...(anchor ? { anchor } : {}),
       }),
+    ownCommentUrl: (id) => `${base}/comment/${encodeURIComponent(id)}`,
     discard: `${base}/close`,
   };
 }

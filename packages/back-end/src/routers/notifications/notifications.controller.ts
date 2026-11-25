@@ -31,6 +31,7 @@ import {
   teamCommentIds,
   unpairedTeamRows,
   visibleRows,
+  withOpenAsks,
 } from "back-end/src/notifications/center";
 import { reasonFor } from "back-end/src/notifications/definitions/reviews.shared";
 import { slackStateForUser } from "back-end/src/notifications/channels/slackDm";
@@ -76,10 +77,12 @@ export async function getNotifications(
   const context = getContextFromReq(req);
   const model = context.models.notifications;
   const limit = Math.min(Math.max(Number(req.query.limit) || PAGE, 1), PAGE);
-  const page = await model.getPage({
-    cursor: parseCursor(req.query.cursor),
-    limit,
-  });
+  const cursor = parseCursor(req.query.cursor);
+  const [recent, openAsks] = await Promise.all([
+    model.getPage({ cursor, limit }),
+    model.getOpenRows(typesOfKind("action"), BADGE_LIMIT),
+  ]);
+  const page = withOpenAsks(openAsks, recent, cursor === null);
   const [events, paired, mentioned] = await Promise.all([
     loadRowEvents(context, page),
     model.myRowsLike(unpairedTeamRows(page)),
@@ -96,7 +99,7 @@ export async function getNotifications(
   );
   const settled = settleLazily(context, rows, hydrated);
 
-  const last = page[page.length - 1];
+  const last = recent[recent.length - 1];
   res.status(200).json({
     status: 200,
     notifications: items.map(({ row, event }) => {
@@ -131,7 +134,7 @@ export async function getNotifications(
       };
     }),
     nextCursor:
-      page.length === limit && last
+      recent.length === limit && last
         ? `${last.dateCreated.getTime()}_${last.id}`
         : null,
   });

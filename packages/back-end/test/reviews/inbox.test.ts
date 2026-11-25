@@ -95,6 +95,22 @@ describe("classifyRow", () => {
     }
   });
 
+  it("asks for another look when I am asked again after my verdict", () => {
+    expect(
+      classifyRow({
+        ...base,
+        status: "changes-requested",
+        reviewers: [ask("user", "u_guy")],
+        verdicts: [
+          {
+            ...verdict("u_guy", "changes-requested"),
+            dateCreated: new Date("2026-10-19T10:00:00Z"),
+          },
+        ],
+      }),
+    ).toBe("again");
+  });
+
   it("asks again when my verdict went stale", () => {
     expect(
       classifyRow({

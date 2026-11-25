@@ -96,7 +96,7 @@ export function PersonRow({
           {you && <Text color="text-low"> (you)</Text>}
         </Text>
         {hint && (
-          <Text as="div" size="sm" color="text-low" truncate>
+          <Text as="div" size="sm" color="text-low">
             {hint}
           </Text>
         )}
@@ -256,18 +256,29 @@ export default function ReviewerList({
                 hint={r.previousState ? PREVIOUSLY[r.previousState] : undefined}
                 className={clsx(
                   styles.row,
-                  (again || removable) && styles.hasActions,
                   you && r.state === "awaiting" && styles.mine,
                 )}
               >
-                <Flex align="center" gap="1" className={styles.state}>
+                <Flex align="center" gap="1">
                   {r.requiredByPolicy && (
                     <Badge label="Required" color="gray" size="xs" />
                   )}
-                  <Badge label={state.label} color={state.color} size="xs" />
+                  {state.hint ? (
+                    <Tooltip content={state.hint}>
+                      <span>
+                        <Badge
+                          label={state.label}
+                          color={state.color}
+                          size="xs"
+                        />
+                      </span>
+                    </Tooltip>
+                  ) : (
+                    <Badge label={state.label} color={state.color} size="xs" />
+                  )}
                 </Flex>
                 {(again || removable) && (
-                  <Flex align="center" gap="1" className={styles.actions}>
+                  <Flex align="center" gap="1">
                     {again && (
                       <Tooltip content="Re-request review">
                         <IconButton

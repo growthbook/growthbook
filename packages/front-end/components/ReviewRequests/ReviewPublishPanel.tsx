@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
 import type { FeatureInterface } from "shared/types/feature";
@@ -24,7 +25,18 @@ import {
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import Callout from "@/ui/Callout";
-import { splitFeatureRef } from "./utils";
+import { reviewHref, reviewStamp, splitFeatureRef } from "./utils";
+
+// The section keeps its own copy of the draft. Refetch it when the request
+// changes elsewhere on the page (the menu, the Review popover).
+function useRefetchOnChange(stamp: string, refetch: () => unknown) {
+  const seen = useRef(stamp);
+  useEffect(() => {
+    if (seen.current === stamp) return;
+    seen.current = stamp;
+    void refetch();
+  }, [stamp, refetch]);
+}
 
 type FeaturePageResponse = {
   feature: FeatureInterface | null;
@@ -48,6 +60,7 @@ function FeaturePublish({
   const { data, error, mutate } = useApi<FeaturePageResponse>(
     `/feature/${encodeURIComponent(featureId)}?v=${version}`,
   );
+  useRefetchOnChange(reviewStamp(view), mutate);
   if (error) return <Callout status="error">{error.message}</Callout>;
   if (!data) return <LoadingSpinner />;
   if (!data.feature) return null;
@@ -63,10 +76,8 @@ function FeaturePublish({
       revisionList={data.revisionList ?? []}
       version={version}
       setVersion={(v) => {
-        if (v === version) return;
-        void router.push(
-          `/reviews/feature/${encodeURIComponent(featureId)}/${v}`,
-        );
+        const href = reviewHref({ type: "feature", key: featureId }, v);
+        if (v !== version && href) void router.push(href);
       }}
       experiments={data.experiments}
       rampSchedules={data.rampSchedules}
@@ -88,11 +99,13 @@ function GenericPublish<T>({
   entity,
   refreshView,
   reviewTodo,
+  publishBlockedReason,
 }: {
   view: ReviewRequestView;
   entity: EntitySource<T>;
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
+  publishBlockedReason?: string;
 }) {
   const { apiCall } = useAuth();
   const { data: rev, mutate: mutateRevision } = useApi<{
@@ -113,15 +126,13 @@ function GenericPublish<T>({
     shouldRun: () => !!view.parent?.key,
   });
   const currentState = current ? entity.pick(current) : undefined;
+  const refetch = () =>
+    Promise.all([mutateRevision(), mutateList(), mutateEntity()]);
+  useRefetchOnChange(reviewStamp(view), refetch);
   if (!revision || !list || !currentState) return <LoadingSpinner />;
 
   const refresh = async () => {
-    await Promise.all([
-      mutateRevision(),
-      mutateList(),
-      mutateEntity(),
-      refreshView(),
-    ]);
+    await Promise.all([refetch(), refreshView()]);
   };
   const p = view.permissions;
   return (
@@ -143,6 +154,7 @@ function GenericPublish<T>({
       canPublishEntityCoarse={p.canPublish}
       holdsLandingDestination={p.canPublish}
       canBypassApproval={p.canBypassApproval}
+      publishBlockedReason={publishBlockedReason}
       selectRevision={() => undefined}
       onPublish={async (id) => {
         await apiCall(`/revision/${id}/merge`, { method: "POST" });
@@ -165,10 +177,12 @@ export default function ReviewPublishPanel({
   view,
   refreshView,
   reviewTodo,
+  publishBlockedReason,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
+  publishBlockedReason?: string;
 }) {
   if (view.engine === "feature") {
     return (
@@ -188,6 +202,7 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
+          publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/saved-groups/${key}`,
             pick: (d) => d.savedGroup as SavedGroupInterface | undefined,
@@ -202,6 +217,7 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
+          publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/constants/${key}`,
             pick: (d) => d.constant as ConstantInterface | undefined,
@@ -216,6 +232,7 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
+          publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/configs/${key}/resolved`,
             pick: (d) => d.config as ConfigInterface | undefined,

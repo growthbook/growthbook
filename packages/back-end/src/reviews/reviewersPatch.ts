@@ -60,7 +60,7 @@ const patchErrors = {
   policy: () =>
     "This team is required by the review policy and cannot be removed",
   "not-reviewed": (ref: ReviewerRef) =>
-    `Only a reviewer who already reviewed this round can be asked again: ${reviewerKey(ref)}`,
+    `Only a reviewer who has already reviewed can be asked again: ${reviewerKey(ref)}`,
 };
 
 // Adds, removes and re-requests reviewers in one write, then emits one

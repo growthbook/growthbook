@@ -525,7 +525,7 @@ export default function NotificationSettingsPage() {
                 </Box>
               </Section>
 
-              <Section title="Team review requests">
+              <Section title="Team Review Requests">
                 <Box mt="2" style={{ borderTop: "1px solid var(--gray-a4)" }}>
                   {myTeams.length === 0 ? (
                     <Box px="4" py="4">
@@ -620,7 +620,7 @@ export default function NotificationSettingsPage() {
                 </Box>
               </Section>
 
-              <Section title="Muted features">
+              <Section title="Muted Feature Flags">
                 {state.muted.length === 0 ? (
                   <Box
                     px="4"
@@ -628,7 +628,7 @@ export default function NotificationSettingsPage() {
                     style={{ borderTop: "1px solid var(--gray-a3)" }}
                   >
                     <Text size="sm" color="text-mid">
-                      No muted features
+                      No muted Feature Flags
                     </Text>
                   </Box>
                 ) : (
@@ -670,8 +670,8 @@ export default function NotificationSettingsPage() {
                   <Box style={{ width: 280, maxWidth: "100%" }}>
                     <TextField
                       value={query}
-                      placeholder="Mute a feature…"
-                      aria-label="Search features to mute"
+                      placeholder="Mute a Feature Flag…"
+                      aria-label="Search Feature Flags to mute"
                       autoComplete="off"
                       onChange={(e) => setQuery(e.target.value)}
                       onFocus={() => setPicking(true)}

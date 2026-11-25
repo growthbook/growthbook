@@ -668,10 +668,11 @@ export const postReview = async (
     return res.status(404).json({ message: "Revision not found" });
   }
 
-  // Cannot review merged or discarded revisions
+  // A closed revision takes comments, never a verdict.
   if (
-    existingRevision.status === "merged" ||
-    existingRevision.status === "discarded"
+    decision !== "comment" &&
+    (existingRevision.status === "merged" ||
+      existingRevision.status === "discarded")
   ) {
     return res
       .status(400)

@@ -111,67 +111,82 @@ export function groupUnchanged<T extends { status: RuleStatus }>(
   return out;
 }
 
-export type Clause = { field: string; operator: string; value: string };
-export type ClauseMark = "same" | "added" | "removed" | "changed";
-export type MarkedValue = { value: string; mark: "same" | "added" | "removed" };
-export type MarkedClause<C extends Clause = Clause> = C & {
-  mark: ClauseMark;
-  values: MarkedValue[];
-};
-
-export function splitValues(value: string, multi: boolean): string[] {
-  if (!multi) return value === "" ? [] : [value];
-  return value
-    .split(",")
-    .map((v) => v.trim())
-    .filter((v) => v !== "");
+// "Rule 2", "Rules 2–4" or "Rules 2, 5".
+export function ruleNumbers(numbers: (number | null)[]): string {
+  const nos = numbers.filter((n): n is number => n !== null);
+  if (nos.length === 1) return `Rule ${nos[0]}`;
+  const run = nos.every((n, i) => i === 0 || n === nos[i - 1] + 1);
+  return run && nos.length > 1
+    ? `Rules ${nos[0]}–${nos[nos.length - 1]}`
+    : `Rules ${nos.join(", ")}`;
 }
 
-const key = (c: Clause) => `${c.field}\u0000${c.operator}`;
+// The labels the Feature Flag page shows a rule's fields under.
+const FIELD_LABEL: Record<string, string> = {
+  description: "Title",
+  enabled: "Enabled",
+  condition: "Targeting",
+  savedGroups: "Targeting",
+  prerequisites: "Targeting",
+  value: "Serve",
+  sparse: "Serve",
+  values: "Serve",
+  variations: "Serve",
+  controlValue: "Serve",
+  variationValue: "Serve",
+  coverage: "Rollout",
+  hashAttribute: "Sample by",
+  fallbackAttribute: "Sample by",
+  allProjects: "Projects",
+  projects: "Projects",
+  scheduleRules: "Schedule",
+  trackingKey: "Tracking key",
+  namespace: "Split by",
+};
 
-// Marks one side's AND clauses against the other side's. `side` picks which
-// half of a change shows: the live side shows removals, the draft additions.
-export function markClauses<C extends Clause>(
-  mine: C[],
-  other: Clause[] | null,
-  side: "before" | "after",
-  isMulti: (operator: string) => boolean,
-): MarkedClause<C>[] {
-  const others = new Map((other ?? []).map((c) => [key(c), c]));
-  return mine.map((c) => {
-    const multi = isMulti(c.operator);
-    const vals = splitValues(c.value, multi);
-    if (other === null) {
-      return {
-        ...c,
-        mark: "same",
-        values: vals.map((value) => ({ value, mark: "same" })),
-      };
+// The order a card shows them in.
+const FIELD_ORDER = [
+  "Title",
+  "Enabled",
+  "Projects",
+  "Targeting",
+  "Split by",
+  "Sample by",
+  "Rollout",
+  "Serve",
+  "Tracking key",
+  "Schedule",
+];
+
+// Split by, not Sample by, on an experiment's card.
+const SPLIT_TYPES = ["experiment", "experiment-ref", "contextual-bandit-ref"];
+
+// What differs between two versions of a rule, by the label its card shows
+// it under, in the order the card shows them.
+export function changedRuleFields(
+  before: ScopedRule & Record<string, unknown> & { type?: string },
+  after: ScopedRule & Record<string, unknown> & { type?: string },
+): string[] {
+  const a = body(before) as Record<string, unknown>;
+  const b = body(after) as Record<string, unknown>;
+  const labels = new Set<string>();
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].forEach((key) => {
+    if (key === "id" || isEqual(a[key], b[key])) return;
+    let label = FIELD_LABEL[key] ?? humanize(key);
+    if (label === "Sample by" && SPLIT_TYPES.includes(after.type ?? "")) {
+      label = "Split by";
     }
-    const match = others.get(key(c));
-    if (!match) {
-      return {
-        ...c,
-        mark: side === "after" ? "added" : "removed",
-        values: vals.map((value) => ({ value, mark: "same" })),
-      };
-    }
-    if (match.value === c.value) {
-      return {
-        ...c,
-        mark: "same",
-        values: vals.map((value) => ({ value, mark: "same" })),
-      };
-    }
-    const theirs = new Set(splitValues(match.value, multi));
-    const diffMark = side === "after" ? "added" : "removed";
-    return {
-      ...c,
-      mark: "changed",
-      values: vals.map((value) => ({
-        value,
-        mark: theirs.has(value) ? "same" : diffMark,
-      })),
-    };
+    labels.add(label);
   });
+  return [...labels].sort((x, y) => {
+    const ix = FIELD_ORDER.indexOf(x);
+    const iy = FIELD_ORDER.indexOf(y);
+    const end = FIELD_ORDER.length;
+    return (ix < 0 ? end : ix) - (iy < 0 ? end : iy);
+  });
+}
+
+function humanize(field: string): string {
+  const spaced = field.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
+  return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }

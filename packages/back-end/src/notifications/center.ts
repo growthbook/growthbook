@@ -119,6 +119,19 @@ export function visibleRows<T extends VisibleRow>(
 
 // Open asks I can see, read or not. Reading a row never lowers the count;
 // answering the ask (or the draft closing) does.
+// One page of the bell. The first page leads with every open ask, so a
+// request still waiting on me is never pushed out of sight by newer rows;
+// later pages leave those out, having shown them already.
+export function withOpenAsks<T extends { id: string }>(
+  openAsks: T[],
+  recent: T[],
+  firstPage: boolean,
+): T[] {
+  const open = new Set(openAsks.map((r) => r.id));
+  const rest = recent.filter((r) => !open.has(r.id));
+  return firstPage ? [...openAsks, ...rest] : rest;
+}
+
 export function badgeCount(
   rows: VisibleRow[],
   userId: string,

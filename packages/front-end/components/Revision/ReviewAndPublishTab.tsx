@@ -1550,7 +1550,14 @@ function ReviewAndPublishRevision<T>({
               nothing (e.g. a deleter on a pure-archive draft pending review). */}
             {publishSectionHasContent && (
               <Box
-                mt={reviewTodo ? "0" : "4"}
+                // Without the divider, still clear of a Request Review above.
+                mt={
+                  !reviewTodo
+                    ? "4"
+                    : state.hasSubmit && state.submitAction === "request-review"
+                      ? "3"
+                      : "0"
+                }
                 pt={reviewTodo ? "0" : "4"}
                 style={
                   reviewTodo

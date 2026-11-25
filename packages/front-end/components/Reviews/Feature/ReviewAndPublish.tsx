@@ -170,6 +170,7 @@ import {
   DropdownMenuItem,
 } from "@/ui/DropdownMenu";
 import RevertModal from "@/components/Reviews/Feature/RevertModal";
+import { previousPublishedFeatureVersion } from "@/components/ReviewRequests/utils";
 import {
   checklistReadiness,
   getReviewAndPublishState,
@@ -500,27 +501,10 @@ export default function ReviewAndPublish({
   // The previously-published revision to roll back to when viewing the live
   // one, and the one this draft reverts to. Found in the full list, then
   // loaded, since neither is necessarily among the revisions the page has.
-  const previousPublishedVersion = useMemo(() => {
-    const live = revisionList.find((r) => r.version === feature.version);
-    const livePublishedAt = live?.datePublished
-      ? new Date(live.datePublished).getTime()
-      : Infinity;
-    return (
-      revisionList
-        .filter(
-          (r) =>
-            r.status === "published" &&
-            r.version !== feature.version &&
-            !!r.datePublished &&
-            new Date(r.datePublished).getTime() < livePublishedAt,
-        )
-        .sort((a, b) => {
-          const bt = b.datePublished ? new Date(b.datePublished).getTime() : 0;
-          const at = a.datePublished ? new Date(a.datePublished).getTime() : 0;
-          return bt - at;
-        })[0]?.version ?? null
-    );
-  }, [revisionList, feature.version]);
+  const previousPublishedVersion = useMemo(
+    () => previousPublishedFeatureVersion(revisionList, feature.version),
+    [revisionList, feature.version],
+  );
   const pastRevisions = useFeatureRevisions(feature.id, [
     previousPublishedVersion,
     revision?.revertedFromVersion,
@@ -3309,7 +3293,8 @@ export default function ReviewAndPublish({
                   unless an admin can bypass — then Request Review stands alone. */}
                   {showPublishSection && (
                     <Box
-                      mt={publishDivider ? "4" : undefined}
+                      // Without the divider, still clear of a step action above.
+                      mt={publishDivider ? "4" : isStepAction ? "3" : undefined}
                       pt={publishDivider ? "4" : undefined}
                       style={
                         publishDivider

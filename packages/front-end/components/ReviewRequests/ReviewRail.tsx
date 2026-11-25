@@ -3,6 +3,7 @@ import { Box, Flex, Separator } from "@radix-ui/themes";
 import { date, formatShortAgo } from "shared/dates";
 import type { ReviewAnchor } from "shared/validators";
 import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import Markdown from "@/components/Markdown/Markdown";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
@@ -13,27 +14,29 @@ import type {
 } from "@/components/Notifications/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/ui/Tabs";
 import ScrollArea from "@/ui/ScrollArea";
-import SegmentedControl from "@/ui/SegmentedControl";
 import Metadata from "@/ui/Metadata";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "@/ui/DropdownMenu";
 import ReviewerList, { PersonRow } from "./ReviewerList";
 import type { ReviewEndpoints } from "./useReviewTarget";
 import ReviewPublishPanel from "./ReviewPublishPanel";
-import { ReviewStateBadge } from "./ReviewsSection";
+import { ReviewStateBadge } from "./ReviewStateBadge";
 import { RULE_TYPE_LABEL } from "./RuleCards";
 import { commentDomId, flashComment, revealInChanges } from "./highlight";
 import {
+  anchorFieldLabel,
   commentThreads,
-  entityNoun,
-  entityRoute,
-  joinNames,
   reviewTodoSummary,
   threadHas,
-  type CommentFilter,
-  type ReviewRequestEvent,
+  type ReviewEvent,
+  type ReviewHistory,
   type ThreadItem,
 } from "./utils";
 
@@ -73,9 +76,11 @@ function revisionLine(view: ReviewRequestView): string {
 function RequestTab({
   view,
   mutate,
+  publishBlockedReason,
 }: {
   view: ReviewRequestView;
   mutate: () => Promise<void>;
+  publishBlockedReason?: string;
 }) {
   const active = ACTIVE.includes(view.status);
   return (
@@ -87,6 +92,7 @@ function RequestTab({
               view={view}
               refreshView={mutate}
               reviewTodo={reviewTodoSummary(view)}
+              publishBlockedReason={publishBlockedReason}
             />
           </PanelSection>
           <EdgeSeparator />
@@ -133,43 +139,6 @@ function RequestTab({
   );
 }
 
-function ObjectTab({ view }: { view: ReviewRequestView }) {
-  const href = entityRoute(view.parent);
-  const noun = entityNoun(view.parent?.type);
-  const live = view.liveNow;
-  const published = live.datePublished ?? live.dateUpdated;
-  return (
-    <Flex px="5" py="4" direction="column" gap="4">
-      <PanelSection title={noun}>
-        <Flex direction="column" gap="2">
-          <Text weight="medium">{view.parent?.name || view.name}</Text>
-          {href && <Link href={href}>Open {noun}</Link>}
-        </Flex>
-      </PanelSection>
-      <EdgeSeparator />
-      <PanelSection title="Revisions">
-        <Flex direction="column" gap="3">
-          {live.version !== null && (
-            <Field label={`v${live.version} · live`}>
-              {[
-                live.publishedBy?.name,
-                published ? formatShortAgo(new Date(published)) : null,
-              ]
-                .filter(Boolean)
-                .join(" · ") || "—"}
-            </Field>
-          )}
-          {view.versions.draft !== null && (
-            <Field label={`v${view.versions.draft} · this draft`}>
-              {view.status}
-            </Field>
-          )}
-        </Flex>
-      </PanelSection>
-    </Flex>
-  );
-}
-
 const DECISION_STATE = {
   comment: null,
   approve: "approved",
@@ -196,8 +165,9 @@ function anchorLabel(
 ): string | null {
   const anchor = c.anchor;
   if (!anchor || anchor.type === "comment") return null;
-  if (anchor.type === "field") return anchor.field;
-  if (anchor.type === "path") return anchor.path || "/";
+  if (anchor.type === "field" || anchor.type === "path") {
+    return anchorFieldLabel(anchor);
+  }
   if (c.anchorMissing) return `${anchor.env} · Removed rule`;
   const change = changes.rules.find((r) => r.ruleId === anchor.ruleId);
   const rule: unknown = change?.after ?? change?.before;
@@ -218,21 +188,40 @@ function anchorLabel(
 function CommentHeader({
   comment: c,
   reply = false,
+  withdrawn = false,
+  actions,
 }: {
   comment: ReviewComment;
   reply?: boolean;
+  withdrawn?: boolean;
+  actions?: ReactNode;
 }) {
   const state = DECISION_STATE[c.decision];
   const ago = formatShortAgo(new Date(c.dateCreated));
   return (
-    <Flex align="center" gap="2" wrap="wrap" style={{ minHeight: 24 }}>
-      <Text size="sm" weight="semibold">
-        {c.author?.name || "Unknown"}
-      </Text>
-      {state && <ReviewStateBadge state={state} size="xs" />}
-      <Text size="sm" color="text-low">
-        {state || reply ? ago : `commented ${ago}`}
-      </Text>
+    <Flex align="start" gap="2">
+      <Flex
+        align="center"
+        gap="2"
+        wrap="wrap"
+        flexGrow="1"
+        minWidth="0"
+        style={{ minHeight: 24 }}
+      >
+        <Text size="sm" weight="semibold">
+          {c.author?.name || "Unknown"}
+        </Text>
+        {state && (
+          <ReviewStateBadge state={state} size="xs" muted={withdrawn} />
+        )}
+        {withdrawn && (
+          <Badge label="Retracted" color="gray" variant="solid" size="xs" />
+        )}
+        <Text size="sm" color="text-low">
+          {state || reply ? ago : `commented ${ago}`}
+        </Text>
+      </Flex>
+      {actions && <Box flexShrink="0">{actions}</Box>}
     </Flex>
   );
 }
@@ -266,16 +255,104 @@ function CommentCard({
   );
 }
 
+// Your own comments: edit in place, and delete what is a plain comment.
+type OwnComments = {
+  canEdit: (c: ReviewComment) => boolean;
+  canDelete: (c: ReviewComment) => boolean;
+  onEdit: (id: string, text: string) => Promise<void>;
+  onDelete: (id: string) => Promise<void>;
+};
+
+function CommentEntry({
+  comment: c,
+  label,
+  reply = false,
+  withdrawn = false,
+  own,
+}: {
+  comment: ReviewComment;
+  label: string | null;
+  reply?: boolean;
+  withdrawn?: boolean;
+  own: OwnComments;
+}) {
+  const [editing, setEditing] = useState(false);
+  const canEdit = own.canEdit(c);
+  const canDelete = own.canDelete(c);
+  return (
+    <>
+      <CommentHeader
+        comment={c}
+        reply={reply}
+        withdrawn={withdrawn}
+        actions={
+          !editing && (canEdit || canDelete) ? (
+            <DropdownMenu
+              trigger={
+                <MoreMenuTrigger
+                  label="Comment actions"
+                  size="sm"
+                  style={{ margin: 0 }}
+                />
+              }
+              variant="soft"
+              menuPlacement="end"
+            >
+              {canEdit && (
+                <DropdownMenuItem onClick={() => setEditing(true)}>
+                  Edit
+                </DropdownMenuItem>
+              )}
+              {canDelete && (
+                <DropdownMenuItem
+                  color="red"
+                  confirmation={{
+                    confirmationTitle: "Delete Comment",
+                    cta: "Delete",
+                    submit: () => own.onDelete(c.id),
+                  }}
+                >
+                  Delete
+                </DropdownMenuItem>
+              )}
+            </DropdownMenu>
+          ) : null
+        }
+      />
+      {editing ? (
+        <Box mt="1">
+          <CommentComposer
+            autofocus
+            mentions
+            compact
+            cta="Save"
+            initialValue={c.text}
+            onCancel={() => setEditing(false)}
+            onSubmit={async (text) => {
+              await own.onEdit(c.id, text);
+              setEditing(false);
+            }}
+          />
+        </Box>
+      ) : (
+        c.text && <CommentCard comment={c} label={label} />
+      )}
+    </>
+  );
+}
+
 function CommentThread({
   item,
   view,
   canReply,
   onReply,
+  own,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
   view: ReviewRequestView;
   canReply: boolean;
   onReply: (parentId: string, text: string) => Promise<void>;
+  own: OwnComments;
 }) {
   const [replying, setReplying] = useState(false);
   const c = item.comment;
@@ -289,8 +366,12 @@ function CommentThread({
     <Flex gap="2" align="start" id={commentDomId(c.id)}>
       <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
       <Box flexGrow="1" minWidth="0">
-        <CommentHeader comment={c} />
-        {c.text && <CommentCard comment={c} label={label} />}
+        <CommentEntry
+          comment={c}
+          label={label}
+          withdrawn={item.withdrawn}
+          own={own}
+        />
         {(replyable || showable) && (
           <Flex gap="3" mt="1">
             {replyable && (
@@ -319,13 +400,12 @@ function CommentThread({
           >
             {item.replies.map((r) => (
               <Box key={r.id} id={commentDomId(r.id)}>
-                <CommentHeader comment={r} reply />
-                {r.text && (
-                  <CommentCard
-                    comment={r}
-                    label={anchorLabel(r, view.changes)}
-                  />
-                )}
+                <CommentEntry
+                  comment={r}
+                  label={anchorLabel(r, view.changes)}
+                  reply
+                  own={own}
+                />
               </Box>
             ))}
             {replying && (
@@ -349,25 +429,20 @@ function CommentThread({
   );
 }
 
-function RequestItem({
-  event,
-  asked,
-}: {
-  event: ReviewRequestEvent;
-  asked: string[];
-}) {
+// The log does not record who a request went to, so the line does not say.
+function EventItem({ event }: { event: ReviewEvent }) {
   return (
     <Flex gap="2" align="start">
       <UserAvatar name={event.name} size="sm" variant="soft" />
       <Box flexGrow="1" minWidth="0" pt="1">
         <Text size="sm" color="text-mid">
-          <Text weight="semibold" color="text-high">
+          <Text size="sm" weight="semibold" color="text-high">
             {event.name || "Someone"}
           </Text>{" "}
-          {asked.length
-            ? `requested review from ${joinNames(asked)}`
-            : "requested review"}{" "}
-          · {formatShortAgo(new Date(event.date))}
+          {event.verb}{" "}
+          <Text size="sm" whiteSpace="nowrap">
+            · {formatShortAgo(new Date(event.date))}
+          </Text>
         </Text>
         {event.comment && (
           <Box mt="1">
@@ -379,12 +454,6 @@ function RequestItem({
   );
 }
 
-const FILTERS: { value: CommentFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "reviews", label: "Reviews" },
-  { value: "comments", label: "Comments" },
-];
-
 export type CommentFocus = { id: string; nonce: number };
 
 function CommentsTab({
@@ -393,7 +462,7 @@ function CommentsTab({
   mutate,
   anchor,
   clearAnchor,
-  requests,
+  history,
   focus,
 }: {
   view: ReviewRequestView;
@@ -401,18 +470,16 @@ function CommentsTab({
   mutate: () => Promise<void>;
   anchor: ReviewAnchor | null;
   clearAnchor: () => void;
-  requests: ReviewRequestEvent[];
+  history: ReviewHistory;
   focus: CommentFocus | null;
 }) {
   const { apiCall } = useAuth();
-  const [filter, setFilter] = useState<CommentFilter>("all");
+  const { userId } = useUser();
   const narrowing: Narrowing | null =
     anchor && anchor.type !== "comment" ? anchor : null;
-  const asked = view.reviewers.map((r) => r.name);
   const items = commentThreads({
     view,
-    requests,
-    filter,
+    history,
     matches: narrowing ? (c) => matchesAnchor(c, narrowing) : undefined,
   });
 
@@ -424,14 +491,13 @@ function CommentsTab({
   useEffect(() => {
     if (!focus || landed.current === focus.nonce) return;
     if (!focusShown) {
-      if (filter !== "all") setFilter("all");
-      else if (narrowed) clearAnchor();
+      if (narrowed) clearAnchor();
       return;
     }
     landed.current = focus.nonce;
     // After the panel and tab have laid out; a later render mustn't cancel it.
     window.setTimeout(() => flashComment(focus.id), 150);
-  }, [focus, focusShown, filter, narrowed, clearAnchor]);
+  }, [focus, focusShown, narrowed, clearAnchor]);
 
   const post = async (text: string, commentAnchor: ReviewAnchor | null) => {
     await apiCall(endpoints.commentUrl, {
@@ -441,20 +507,32 @@ function CommentsTab({
     await mutate();
   };
 
+  const mine = (c: ReviewComment) =>
+    view.permissions.canComment && !!c.text && c.author?.id === userId;
+  const own: OwnComments = {
+    canEdit: mine,
+    canDelete: (c) => mine(c) && c.decision === "comment",
+    onEdit: async (id, text) => {
+      await apiCall(endpoints.ownCommentUrl(id), {
+        method: "PUT",
+        body: JSON.stringify({ comment: text }),
+      });
+      await mutate();
+    },
+    onDelete: async (id) => {
+      await apiCall(endpoints.ownCommentUrl(id), { method: "DELETE" });
+      await mutate();
+    },
+  };
+
   return (
     <Box px="5" py="4">
-      <SegmentedControl
-        size="sm"
-        aria-label="Show"
-        value={filter}
-        setValue={setFilter}
-        options={FILTERS}
-        mb="3"
-      />
       {narrowing && (
         <Flex align="center" gap="2" mb="3">
           <Text size="sm" color="text-mid">
-            Comments on this {narrowing.type}
+            {narrowing.type === "rule"
+              ? "Comments on this rule"
+              : `Comments on ${anchorFieldLabel(narrowing).toLowerCase()}`}
           </Text>
           <Box ml="auto">
             <Button variant="ghost" size="sm" onClick={clearAnchor}>
@@ -475,7 +553,7 @@ function CommentsTab({
       )}
       {items.length === 0 ? (
         <Text size="sm" color="text-low">
-          {filter === "reviews" ? "No reviews yet." : "No comments yet."}
+          No comments yet.
         </Text>
       ) : (
         <Box position="relative">
@@ -501,13 +579,10 @@ function CommentsTab({
                   onReply={(parentId, text) =>
                     post(text, { type: "comment", id: parentId })
                   }
+                  own={own}
                 />
               ) : (
-                <RequestItem
-                  key={item.event.id}
-                  event={item.event}
-                  asked={asked}
-                />
+                <EventItem key={item.event.id} event={item.event} />
               ),
             )}
           </Flex>
@@ -517,10 +592,10 @@ function CommentsTab({
   );
 }
 
-export type RailTab = "request" | "object" | "comments";
-const RAIL_TABS: RailTab[] = ["request", "object", "comments"];
+export type RailTab = "request" | "comments";
+const RAIL_TABS: RailTab[] = ["request", "comments"];
 
-// The review page's side panel, laid out as the experiment page's details
+// The review's side panel, laid out as the experiment page's details
 // panel: small tabs over a scrolling column of collapsible sections.
 export default function ReviewRail(props: {
   view: ReviewRequestView;
@@ -530,11 +605,11 @@ export default function ReviewRail(props: {
   setTab: (tab: RailTab) => void;
   anchor: ReviewAnchor | null;
   clearAnchor: () => void;
-  requests: ReviewRequestEvent[];
+  history: ReviewHistory;
   focus: CommentFocus | null;
+  publishBlockedReason?: string;
 }) {
   const { tab, setTab, view } = props;
-  const noun = entityNoun(view.parent?.type);
   const commentCount = view.comments.length;
   return (
     <Tabs
@@ -560,7 +635,6 @@ export default function ReviewRail(props: {
           }}
         >
           <TabsTrigger value="request">Request</TabsTrigger>
-          <TabsTrigger value="object">{noun}</TabsTrigger>
           <TabsTrigger value="comments">
             Comments
             {commentCount > 0 && (
@@ -578,10 +652,11 @@ export default function ReviewRail(props: {
       </Flex>
       <ScrollArea fill style={{ flex: 1, minHeight: 0 }}>
         <TabsContent value="request">
-          <RequestTab view={view} mutate={props.mutate} />
-        </TabsContent>
-        <TabsContent value="object">
-          <ObjectTab view={view} />
+          <RequestTab
+            view={view}
+            mutate={props.mutate}
+            publishBlockedReason={props.publishBlockedReason}
+          />
         </TabsContent>
         <TabsContent value="comments">
           <CommentsTab
@@ -590,7 +665,7 @@ export default function ReviewRail(props: {
             mutate={props.mutate}
             anchor={props.anchor}
             clearAnchor={props.clearAnchor}
-            requests={props.requests}
+            history={props.history}
             focus={props.focus}
           />
         </TabsContent>

@@ -68,6 +68,9 @@ export type EntityRef =
 
 export type Hydrated = {
   name: string;
+  // The entity's own key, when its page and API are addressed by one
+  // (Constants, Configs) rather than by id.
+  key?: string;
   // The revision's title, when the ref names a revision.
   title?: string;
   // The generic revision's version number, when it has one.
@@ -150,8 +153,9 @@ export interface EntityFactory<R extends EntityRef = EntityRef> {
   type: R["type"];
   // Keyed by refKey(ref).
   loadMany(ctx: Context, refs: R[]): Promise<Map<string, Hydrated>>;
-  // The only place a URL is built. Relative to APP_ORIGIN.
-  route(ref: R, anchor?: ReviewAnchor | null): string | null;
+  // The only place a URL is built. Relative to APP_ORIGIN. `entity` is what
+  // loadMany returned for the ref.
+  route(ref: R, anchor?: ReviewAnchor | null, entity?: Hydrated): string | null;
 }
 
 export interface Channel {

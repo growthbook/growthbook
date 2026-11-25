@@ -24,6 +24,21 @@ export type ReviewerVerdict = {
 
 type TeamLookup = (teamId: string) => string[];
 
+const time = (d: Date | string | null | undefined) =>
+  d ? new Date(d).getTime() : 0;
+
+// When a user's latest verdict was given, if every verdict of theirs has gone
+// stale (the draft changed since). Null when they have a current verdict, none
+// at all, or one without a date.
+function staleSince(
+  userId: string,
+  verdicts: ReviewerVerdict[],
+): number | null {
+  const own = verdicts.filter((v) => v.userId === userId);
+  if (!own.length || own.some((v) => !v.stale || !v.dateCreated)) return null;
+  return Math.max(...own.map((v) => time(v.dateCreated)));
+}
+
 // "user:u_1" / "team:team_a".
 export function reviewerKey(ref: ReviewerRef): string {
   return ref.type === "user" ? `user:${ref.userId}` : `team:${ref.teamId}`;
@@ -158,7 +173,13 @@ function previousVerdict(
   membersOf: TeamLookup,
 ): PreviousVerdict | null {
   const state = reviewerState(ask, verdicts, membersOf);
-  return state === "approved" || state === "changes" ? state : null;
+  if (state === "approved" || state === "changes") return state;
+  if (state !== "stale" || ask.type !== "user") return null;
+  // Asked again after their verdict went stale: what they said last.
+  const [latest] = verdicts
+    .filter((v) => v.userId === ask.userId)
+    .sort((a, b) => time(b.dateCreated) - time(a.dateCreated));
+  return latest.decision === "approved" ? "approved" : "changes";
 }
 
 export type ReviewerEntry =
@@ -197,10 +218,14 @@ export function reviewerEntries({
   const open = (a: RequestedReviewer) => !askFulfilled(a, verdicts, membersOf);
   const current = (userId: string) =>
     verdicts.some((v) => v.userId === userId && !v.stale);
+  // Asked again since their verdict, whether it still stands or went stale.
   const reasked = new Set(
-    live.flatMap((a) =>
-      a.type === "user" && current(a.userId) && open(a) ? [a.userId] : [],
-    ),
+    live.flatMap((a) => {
+      if (a.type !== "user" || !open(a)) return [];
+      if (current(a.userId)) return [a.userId];
+      const since = staleSince(a.userId, verdicts);
+      return since !== null && time(a.dateRequested) > since ? [a.userId] : [];
+    }),
   );
   const reviewed = [...new Set(verdicts.map((v) => v.userId))].filter(
     (userId) => !reasked.has(userId),
@@ -329,7 +354,7 @@ export type ReviewersPatchResult =
   | {
       ok: false;
       // conflict: in more than one list; policy: required by the approval
-      // rules; not-reviewed: no verdict this round to ask again about.
+      // rules; not-reviewed: no verdict to ask again about.
       error: "conflict" | "policy" | "not-reviewed";
       reviewer: ReviewerRef;
     };
@@ -386,6 +411,19 @@ export function applyReviewersPatch(
     if (removed < 0) list.push(next);
     else list[removed] = next;
   };
+  const askAgain = (i: number) => {
+    list[i] = {
+      ...list[i],
+      requestedByUserId: opts.requestedByUserId,
+      dateRequested: opts.now,
+    };
+  };
+  // Their verdict went stale and nobody has asked them since.
+  const wentStale = (ref: ReviewerRef, i: number) => {
+    if (ref.type !== "user") return false;
+    const since = staleSince(ref.userId, verdicts);
+    return since !== null && (i < 0 || time(list[i].dateRequested) <= since);
+  };
 
   for (const ref of lists.remove) {
     const i = live(ref);
@@ -398,7 +436,15 @@ export function applyReviewersPatch(
   }
 
   for (const ref of lists.add) {
-    if (live(ref) >= 0) continue;
+    const i = live(ref);
+    if (i >= 0) {
+      // Picking someone whose verdict went stale asks them again.
+      if (wentStale(ref, i)) {
+        askAgain(i);
+        change.reRequested.push(ref);
+      }
+      continue;
+    }
     ask(ref);
     change.added.push(ref);
   }
@@ -406,11 +452,7 @@ export function applyReviewersPatch(
   for (const ref of lists.reRequest) {
     const i = live(ref);
     if (i >= 0 && askFulfilled(list[i], verdicts, membersOf)) {
-      list[i] = {
-        ...list[i],
-        requestedByUserId: opts.requestedByUserId,
-        dateRequested: opts.now,
-      };
+      askAgain(i);
       change.reRequested.push(ref);
       continue;
     }
@@ -423,6 +465,17 @@ export function applyReviewersPatch(
     if (i < 0 && reviewed && ref.type === "user") {
       ask(ref);
       change.reRequested.push(ref);
+      continue;
+    }
+    // Reviewed an earlier version of the draft: ask for a new review.
+    if (wentStale(ref, i)) {
+      if (i >= 0) askAgain(i);
+      else ask(ref);
+      change.reRequested.push(ref);
+      continue;
+    }
+    // Already asked again since their verdict went stale.
+    if (ref.type === "user" && staleSince(ref.userId, verdicts) !== null) {
       continue;
     }
     return { ok: false, error: "not-reviewed", reviewer: ref };

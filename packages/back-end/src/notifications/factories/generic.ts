@@ -9,7 +9,7 @@ import { getAdapter } from "back-end/src/revisions";
 import { fulfilledTeamIds } from "back-end/src/notifications/definitions/reviews.shared";
 import { registerFactory } from "back-end/src/notifications/registry";
 import { refKey } from "back-end/src/notifications/entities";
-import { anchorParam } from "back-end/src/notifications/anchors";
+import { reviewTabPath } from "back-end/src/notifications/anchors";
 import type { EntityFactory, Hydrated } from "back-end/src/notifications/types";
 
 type GenericEntity = Extract<NotificationEntity, { revisionId?: string }>;
@@ -36,10 +36,13 @@ export function genericFactory(
 ): EntityFactory<GenericEntity> {
   return {
     type,
-    route: (ref, anchor) =>
-      ref.revisionId === undefined
-        ? `${ENTITY_ROUTES[type]}/${encodeURIComponent(ref.id)}`
-        : `/reviews/generic/${encodeURIComponent(ref.revisionId)}${anchorParam(anchor)}`,
+    route: (ref, anchor, entity) => {
+      // Constants and Configs are addressed by key.
+      const path = `${ENTITY_ROUTES[type]}/${encodeURIComponent(entity?.key ?? ref.id)}`;
+      return ref.revisionId === undefined
+        ? path
+        : reviewTabPath(path, entity?.version, anchor);
+    },
     loadMany: async (ctx, refs) => {
       const ids = [...new Set(refs.map((r) => r.id))];
       const revisionIds = [
@@ -63,9 +66,16 @@ export function genericFactory(
         refs.map((ref) => {
           const entity = readable.get(ref.id);
           const name = entity ? entityName(entity, ref.id) : "";
+          const key =
+            typeof entity?.key === "string" && entity.key
+              ? { key: entity.key }
+              : {};
           if (ref.revisionId === undefined) {
             // Read-filtered, so an entity the viewer cannot read looks deleted.
-            return [refKey(ref), { name, exists: !!entity, canView: !!entity }];
+            return [
+              refKey(ref),
+              { name, ...key, exists: !!entity, canView: !!entity },
+            ];
           }
           const revision = byId.get(ref.revisionId);
           if (
@@ -79,6 +89,7 @@ export function genericFactory(
             refKey(ref),
             {
               name,
+              ...key,
               ...(entity && revision.title ? { title: revision.title } : {}),
               ...(revision.version !== undefined
                 ? { version: revision.version }

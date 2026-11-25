@@ -84,6 +84,8 @@ export type InboxLane = "need" | "again" | "yours" | "waiting" | "ready";
 export type InboxReviewer = ReviewerRef & {
   name: string;
   state: ReviewerState;
+  // The verdict given before a re-request, while the ask is open again.
+  previousState: PreviousVerdict | null;
 };
 
 // Like GitHub: everyone who reviewed under their own name, then every ask
@@ -91,8 +93,6 @@ export type InboxReviewer = ReviewerRef & {
 export type ReviewViewReviewer = InboxReviewer & {
   // "user": someone who reviewed; "ask": a live ask nobody has fulfilled yet.
   kind: "user" | "ask";
-  // The verdict given before a re-request, while the ask is open again.
-  previousState: PreviousVerdict | null;
   // The team ask the verdict fulfilled, when they weren't asked by name.
   viaTeamId: string | null;
   canApprove: boolean;
@@ -110,6 +110,7 @@ export type InboxItem = {
   name: string;
   title: string | null;
   parent: { type: string; key: string; name: string } | null;
+  version: number | null;
   author: { id: string; name: string } | null;
   reviewers: InboxReviewer[];
   reviewRequestedAt: string | null;

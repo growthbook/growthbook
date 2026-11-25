@@ -79,7 +79,8 @@ import {
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { useReviewHandoff } from "@/components/ReviewRequests/useReviewHandoff";
+import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import SavedGroupRevertModal from "@/components/Revision/SavedGroupRevertModal";
 import RevisionSummaryCard from "@/components/Revision/RevisionSummaryCard";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
@@ -219,13 +220,8 @@ export default function EditSavedGroupPage() {
     userOpenFlow: userOpenRevision,
   } = revisionState;
 
-  const reviewHandoff = useReviewHandoff({
-    engine: "generic",
-    refKey: selectedRevision?.id ?? null,
-    status: selectedRevision?.status ?? null,
-    onReviewTab: tab === "review",
-    leaveReviewTab: () => setTab("overview"),
-  });
+  // Behind the notification center flag, the tab is the revision's review.
+  const reviewsEnabled = useNotificationCenter();
 
   // ── Page-level tabs: Overview | Review & Publish, driven by the URL hash.
   // The hash may carry a sub-tab after a comma (`#review,changes`); only the
@@ -239,10 +235,6 @@ export default function EditSavedGroupPage() {
     }
   }, [router.asPath]);
   const setTabAndScroll = (newTab: SavedGroupTab) => {
-    if (newTab === "review" && reviewHandoff) {
-      void router.push(reviewHandoff);
-      return;
-    }
     setTab(newTab);
     router.replace(
       { pathname: router.pathname, query: router.query, hash: newTab },
@@ -449,6 +441,10 @@ export default function EditSavedGroupPage() {
     () => selectedRevision ?? getLiveRevision(allRevisions),
     [selectedRevision, allRevisions],
   );
+  // The synthetic first revision has no review to show.
+  const reviewRevision = selectedRevision ?? displayRevision ?? null;
+  const hostsReview =
+    reviewsEnabled && !!reviewRevision && reviewRevision.id !== "__initial__";
 
   const revisionNumber = useMemo(
     () =>
@@ -1269,7 +1265,46 @@ export default function EditSavedGroupPage() {
             </TabsList>
           </Tabs>
         </Box>
-        {tab === "review" && !reviewHandoff && (
+        {tab === "review" && hostsReview && reviewRevision && (
+          <GenericReviewTab
+            revision={reviewRevision}
+            allRevisions={allRevisions}
+            canRevert={
+              permissionsUtil.canRevisionAction(
+                "saved-group",
+                "revert",
+                savedGroup,
+              ) ||
+              permissionsUtil.canRevisionAction(
+                "saved-group",
+                "draft",
+                savedGroup,
+              )
+            }
+            revertBlockedReason={
+              remoteLocked ? REMOTE_LOCKED_REASON : undefined
+            }
+            publishBlockedReason={
+              remoteLocked &&
+              !isSavedGroupRevisionArchiveOnly(
+                reviewRevision.target.proposedChanges,
+              )
+                ? REMOTE_LOCKED_REASON
+                : undefined
+            }
+            onRevert={(rev) => {
+              setRevisionToRevert(rev);
+              setConfirmRevert(true);
+            }}
+            onCompareRevisions={
+              allRevisions.length >= 2
+                ? () => setCompareRevisionsModalOpen(true)
+                : undefined
+            }
+            onChange={() => Promise.all([mutateRevisions(), mutate()])}
+          />
+        )}
+        {tab === "review" && !hostsReview && (
           <ReviewAndPublishTab<SavedGroupInterface>
             // When viewing "live" (no explicit selection) fall back to the
             // live revision — the latest merged one — so the tab renders its

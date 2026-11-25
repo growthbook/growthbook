@@ -47,6 +47,45 @@ export function RuleIdLine({ id }: { id: string }) {
   );
 }
 
+// A rule card's header: its title row, anything under it, and its actions.
+export function RuleHeader({
+  title,
+  below,
+  actions,
+  gap = "8",
+}: {
+  title: React.ReactNode;
+  below?: React.ReactNode;
+  actions?: React.ReactNode;
+  // Room kept between the title and the actions, which on the rule list
+  // includes its hover-only Edit and menu.
+  gap?: "3" | "8";
+}) {
+  return (
+    <Flex
+      justify="between"
+      align="start"
+      gap={gap}
+      style={{ maxWidth: "100%" }}
+    >
+      <Box style={{ flex: "0 1 auto", minWidth: 0 }}>
+        <Flex align="center" gap="2" wrap="wrap" className={ruleHeaderRowClass}>
+          {title}
+        </Flex>
+        {below}
+      </Box>
+      <Flex
+        align="center"
+        gap="3"
+        flexShrink="0"
+        className={ruleHeaderRowClass}
+      >
+        {actions}
+      </Flex>
+    </Flex>
+  );
+}
+
 export type RuleCardSideColor =
   | "active"
   | "skipped"

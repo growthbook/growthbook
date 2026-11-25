@@ -1,6 +1,6 @@
 import {
   ANY_REVIEW_FOOTPRINT,
-  buildEffectiveDraft,
+  fillRevisionFromFeature,
   liveRevisionFromFeature,
 } from "shared/util";
 import { verdictsFromFeatureReviews } from "shared/enterprise";
@@ -8,13 +8,16 @@ import { eventUserPersonId, reviewAnchorSchema } from "shared/validators";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { Context } from "back-end/src/models/BaseModel";
-import { getLiveAndBaseRevisionsForFeature } from "back-end/src/services/features";
+import {
+  getLiveAndBaseRevisionsForFeature,
+  getLiveRevisionForFeature,
+} from "back-end/src/services/features";
 import {
   assessRevisionApproval,
   featurePublishEnvironmentIds,
 } from "back-end/src/services/featurePublishGates";
 import { holdsFeaturePublishAuthority } from "back-end/src/revisions/featureDraftAuthority";
-import { featureChangeSet } from "back-end/src/reviews/changeSet";
+import { featureReviewChangeSet } from "back-end/src/reviews/changeSet";
 import {
   featureDraftEnvironments,
   liveEnvironments,
@@ -72,7 +75,13 @@ export async function featureEngineReview(
   revision: FeatureRevisionInterface,
 ): Promise<EngineReview> {
   const [{ live, base }, logs] = await Promise.all([
-    getLiveAndBaseRevisionsForFeature({ context, feature, revision }),
+    // The first revision has nothing before it: it is its own base.
+    revision.baseVersion > 0
+      ? getLiveAndBaseRevisionsForFeature({ context, feature, revision })
+      : getLiveRevisionForFeature(context, feature).then((live) => ({
+          live,
+          base: revision,
+        })),
     context.models.featureRevisionLogs.getAllByFeatureIdAndVersion({
       featureId: feature.id,
       version: revision.version,
@@ -137,9 +146,11 @@ export async function featureEngineReview(
       environments: liveEnvironments(feature, environmentIds),
       summary: null,
     },
-    changes: featureChangeSet(
+    changes: featureReviewChangeSet(
+      revision.status,
       filledLive,
-      buildEffectiveDraft(revision, filledLive),
+      fillRevisionFromFeature(base, feature),
+      revision,
     ),
     ruleIds: (revision.rules ?? []).map((r) => r.id),
     description: revision.comment ?? "",

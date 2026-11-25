@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import router from "next/router";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiChatCircleDots } from "react-icons/pi";
@@ -16,7 +16,7 @@ import {
   compactAge,
   entityNoun,
   firstName,
-  reviewPath,
+  reviewHref,
 } from "@/components/ReviewRequests/utils";
 import styles from "@/components/ReviewRequests/ReviewsList.module.scss";
 import Heading from "@/ui/Heading";
@@ -86,20 +86,39 @@ function subline(item: InboxItem): string | null {
   return titled ? `${noun} · ${item.name}` : noun;
 }
 
-function requestedBy(item: InboxItem, myTeamIds: Set<string>): string {
+function requestedBy(
+  item: InboxItem,
+  userId: string | undefined,
+  myTeamIds: Set<string>,
+): string {
   const who = firstName(item.author?.name);
   switch (item.lane) {
     case "need": {
+      // Asked by name wins over an ask through one of my teams.
+      const direct = item.reviewers.some(
+        (r) =>
+          r.type === "user" && r.state === "awaiting" && r.userId === userId,
+      );
       const team = item.reviewers.find(
         (r) =>
           r.type === "team" &&
           r.state === "awaiting" &&
           myTeamIds.has(r.teamId),
       );
-      return `${who} asked ${team ? team.name : "you"}`;
+      return `${who} asked ${team && !direct ? team.name : "you"}`;
     }
-    case "again":
-      return `${who} edited since your review`;
+    case "again": {
+      // Asked again after my review; otherwise the draft changed since it.
+      const reasked = item.reviewers.some(
+        (r) =>
+          r.state === "awaiting" &&
+          r.previousState !== null &&
+          (r.type === "user" ? r.userId === userId : myTeamIds.has(r.teamId)),
+      );
+      return reasked
+        ? "Asked again after your review"
+        : `${who} edited since your review`;
+    }
     case "yours": {
       const r = item.reviewers.find((r) => r.state === "changes");
       return r ? `${firstName(r.name)} requested changes` : "Draft";
@@ -134,6 +153,12 @@ export default function ReviewsPage() {
     `/reviews/inbox?lane=${lane}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
     { shouldRun: () => enabled },
   );
+  // Each lane loads on its own; the tab counts keep their last values while
+  // the next lane is on its way, rather than dropping to zero.
+  const [counts, setCounts] = useState<InboxResponse["counts"]>({});
+  useEffect(() => {
+    if (data?.counts) setCounts(data.counts);
+  }, [data]);
 
   if (!enabled) {
     return (
@@ -143,8 +168,7 @@ export default function ReviewsPage() {
     );
   }
 
-  const counts = data?.counts ?? {};
-  const count = (l: InboxLane) => counts[l] ?? 0;
+  const count = (l: InboxLane) => (data?.counts ?? counts)[l] ?? 0;
   const topCount = (t: Top) =>
     SECTIONS[t].reduce((sum, s) => sum + count(s.lane), 0);
   const myTeamIds = new Set(
@@ -248,9 +272,10 @@ export default function ReviewsPage() {
                   <TableRow
                     key={`${item.engine}:${item.ref}`}
                     style={{ height: 52, cursor: "pointer" }}
-                    onClick={() =>
-                      router.push(reviewPath(item.engine, item.ref))
-                    }
+                    onClick={() => {
+                      const href = reviewHref(item.parent, item.version);
+                      if (href) void router.push(href);
+                    }}
                   >
                     <TableCell py="2" style={{ verticalAlign: "middle" }}>
                       <Text as="div" weight="medium" truncate>
@@ -269,7 +294,9 @@ export default function ReviewsPage() {
                           size="sm"
                           variant="soft"
                         />
-                        <Text truncate>{requestedBy(item, myTeamIds)}</Text>
+                        <Text truncate>
+                          {requestedBy(item, userId, myTeamIds)}
+                        </Text>
                       </Flex>
                     </TableCell>
                     <TableCell py="2" style={{ verticalAlign: "middle" }}>

@@ -596,9 +596,9 @@ def sc_reviewers_changed(h, s, d):
             "bob's bell says 'again'", bb)
     db_ = [n for n in d.bell_rows("dave") if n["type"] == "reviews.requested" and n["open"]]
     s.check(any("asked you to review" in n["title"] and not n["title"].endswith(" again") for n in db_), "dave's bell has the ask (not 'again')", db_)
-    for u in ["bob", "dave"]:
+    for u, lane in [("bob", "again"), ("dave", "need")]:
         item = d.inbox_item(u)
-        s.check(item is not None and item["lane"] == "need", f"{u}'s inbox lane 'need'", item)
+        s.check(item is not None and item["lane"] == lane, f"{u}'s inbox lane '{lane}'", item)
     rv = {ref_key(r): r for r in d.review()["reviewers"]}
     s.check(f"team:{team}" not in rv, "review view: team removed", list(rv))
     s.check(rv.get(f"user:{bob}", {}).get("state") == "awaiting" and rv.get(f"user:{bob}", {}).get("previousState") == "approved",

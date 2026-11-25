@@ -23,13 +23,10 @@ import {
   PiPencilSimpleFill,
   PiArrowRightBold,
 } from "react-icons/pi";
-import { useRouter } from "next/router";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Frame from "@/ui/Frame";
-import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
-import { reviewPath } from "@/components/ReviewRequests/utils";
 import Callout from "@/ui/Callout";
 import CoAuthorsList from "@/components/Reviews/CoAuthorsList";
 import InlineRevisionDescription from "@/components/Reviews/InlineRevisionDescription";
@@ -92,8 +89,6 @@ export default function RevisionSummaryCard({
   disablePinning = false,
 }: RevisionSummaryCardProps) {
   const { getOwnerDisplay } = useUser();
-  const router = useRouter();
-  const reviewsEnabled = useNotificationCenter();
   const [bannerPinned, setBannerPinned] = useState(false);
   // Pinned once a sentinel above the banner scrolls past the 110px sticky offset
   // (more reliable than getBoundingClientRect). Ref callback so the observer
@@ -319,11 +314,7 @@ export default function RevisionSummaryCard({
         <Button
           icon={<PiArrowRightBold />}
           iconPosition="right"
-          onClick={
-            reviewsEnabled && selectedRevision
-              ? () => router.push(reviewPath("generic", selectedRevision.id))
-              : onReviewPublish
-          }
+          onClick={onReviewPublish}
           style={{ whiteSpace: "nowrap" }}
         >
           Review &amp; Publish

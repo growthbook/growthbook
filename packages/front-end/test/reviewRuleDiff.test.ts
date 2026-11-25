@@ -1,7 +1,8 @@
 import {
   alignRules,
+  changedRuleFields,
   groupUnchanged,
-  markClauses,
+  ruleNumbers,
 } from "@/components/ReviewRequests/ruleDiff";
 
 const r = (id: string, value = "true") => ({
@@ -52,22 +53,48 @@ describe("groupUnchanged", () => {
   });
 });
 
-describe("markClauses", () => {
-  const multi = (op: string) => op === "$in";
-  it("marks added values on the draft side and removed on the live side", () => {
-    const before = [{ field: "country", operator: "$in", value: "US, ES" }];
-    const after = [
-      { field: "country", operator: "$in", value: "US, SE" },
-      { field: "plan", operator: "$eq", value: "pro" },
-    ];
-    const a = markClauses(after, before, "after", multi);
-    expect(a[0].mark).toBe("changed");
-    expect(a[0].values).toEqual([
-      { value: "US", mark: "same" },
-      { value: "SE", mark: "added" },
-    ]);
-    expect(a[1].mark).toBe("added");
-    const b = markClauses(before, after, "before", multi);
-    expect(b[0].values[1]).toEqual({ value: "ES", mark: "removed" });
+describe("changedRuleFields", () => {
+  it("names what differs by the card's labels, in the card's order", () => {
+    expect(
+      changedRuleFields(
+        { id: "a", type: "rollout", value: "a", coverage: 0.3, condition: "" },
+        {
+          id: "a",
+          type: "rollout",
+          value: "b",
+          coverage: 0.5,
+          condition: '{"country":"US"}',
+          savedGroups: [{ match: "any", ids: ["g"] }],
+        },
+      ),
+    ).toEqual(["Targeting", "Rollout", "Serve"]);
+  });
+
+  it("ignores environment scope and calls an experiment's hash Split by", () => {
+    expect(
+      changedRuleFields(
+        { id: "a", type: "experiment", hashAttribute: "id" },
+        {
+          id: "a",
+          type: "experiment",
+          hashAttribute: "deviceId",
+          allEnvironments: true,
+        },
+      ),
+    ).toEqual(["Split by"]);
+  });
+
+  it("names a field it has no label for", () => {
+    expect(
+      changedRuleFields({ id: "a", seed: "x" }, { id: "a", seed: "y" }),
+    ).toEqual(["Seed"]);
+  });
+});
+
+describe("ruleNumbers", () => {
+  it("says one rule, a run, or a list", () => {
+    expect(ruleNumbers([2])).toBe("Rule 2");
+    expect(ruleNumbers([2, 3, 4])).toBe("Rules 2–4");
+    expect(ruleNumbers([2, 5, null])).toBe("Rules 2, 5");
   });
 });

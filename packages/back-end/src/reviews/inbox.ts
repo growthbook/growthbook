@@ -78,7 +78,7 @@ export function classifyRow(input: ClassifyInput): InboxLane | null {
     const own = reviewerState({ type: "user", userId: me }, mine);
     if (own === "stale" && (asked || mine.length)) return "again";
     if (own === "awaiting" && asked) return "need";
-    if ((own === "approved" || own === "changes") && reasked) return "need";
+    if ((own === "approved" || own === "changes") && reasked) return "again";
   }
 
   if (authorId === me) {
@@ -105,6 +105,7 @@ export type InboxItem = {
   name: string;
   title: string | null;
   parent: { type: string; key: string; name: string } | null;
+  version: number | null;
   author: { id: string; name: string } | null;
   reviewers: InboxReviewer[];
   reviewRequestedAt: Date | null;
@@ -120,6 +121,7 @@ type Candidate = Omit<
   | "name"
   | "title"
   | "parent"
+  | "version"
   | "author"
   | "reviewers"
   | "environments"
@@ -311,7 +313,13 @@ export async function getInbox(
         status: c.status,
         name: target.name,
         title: target.title ?? null,
-        parent: { type: c.target.type, key: c.target.id, name: target.name },
+        parent: {
+          type: c.target.type,
+          key: target.key ?? c.target.id,
+          name: target.name,
+        },
+        version:
+          c.engine === "feature" ? c.draft.version : (target.version ?? null),
         author: c.authorId
           ? {
               id: c.authorId,

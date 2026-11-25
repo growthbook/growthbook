@@ -1,5 +1,6 @@
 import isEqual from "lodash/isEqual";
 import type { JsonPatchOperation } from "shared/enterprise";
+import { buildEffectiveDraft, type RevisionFields } from "shared/util";
 
 export type RuleChange = {
   ruleId: string;
@@ -45,13 +46,19 @@ const FEATURE_FIELDS = [
 ] as const;
 
 // Stored and filled snapshots differ in shape but not meaning: undefined keys,
-// Dates vs ISO strings, and an absent environment vs one that is off.
+// Dates vs ISO strings, an absent environment vs one that is off, and an
+// absent metadata key vs one stored as null.
 function comparable(field: string, value: unknown): unknown {
   if (value === undefined) return undefined;
   const plain: unknown = JSON.parse(JSON.stringify(value));
   if (field === "environmentsEnabled" && plain && typeof plain === "object") {
     return Object.fromEntries(
       Object.entries(plain).filter(([, on]) => on === true),
+    );
+  }
+  if (field === "metadata" && plain && typeof plain === "object") {
+    return Object.fromEntries(
+      Object.entries(plain).filter(([, v]) => v !== null),
     );
   }
   return plain;
@@ -120,6 +127,19 @@ export function featureChangeSet(
   });
 
   return { fields, rules, lists: [] };
+}
+
+// An open draft is compared with live. Once published, live is the draft
+// itself, and a discarded draft stops following live, so both are compared
+// with the base they were drafted on.
+export function featureReviewChangeSet(
+  status: string,
+  live: RevisionFields,
+  base: RevisionFields,
+  draft: RevisionFields,
+): ChangeSet {
+  const before = status === "published" || status === "discarded" ? base : live;
+  return featureChangeSet(before, buildEffectiveDraft(draft, before));
 }
 
 function isPrimitiveList(v: unknown): v is (string | number | boolean)[] {

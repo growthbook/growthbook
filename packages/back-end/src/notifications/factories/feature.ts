@@ -11,7 +11,7 @@ import { getRevisionSummariesByPairs } from "back-end/src/models/FeatureRevision
 import { fulfilledTeamIds } from "back-end/src/notifications/definitions/reviews.shared";
 import { registerFactory } from "back-end/src/notifications/registry";
 import { refKey } from "back-end/src/notifications/entities";
-import { anchorParam } from "back-end/src/notifications/anchors";
+import { reviewTabPath } from "back-end/src/notifications/anchors";
 import type { EntityFactory, Hydrated } from "back-end/src/notifications/types";
 
 type FeatureEntity = Extract<NotificationEntity, { type: "feature" }>;
@@ -20,9 +20,9 @@ type FeatureEntity = Extract<NotificationEntity, { type: "feature" }>;
 export const featureFactory: EntityFactory<FeatureEntity> = {
   type: "feature",
   route: (ref, anchor) => {
-    const id = encodeURIComponent(ref.id);
-    if (ref.version === undefined) return `/features/${id}`;
-    return `/reviews/feature/${id}/${ref.version}${anchorParam(anchor)}`;
+    const path = `/features/${encodeURIComponent(ref.id)}`;
+    if (ref.version === undefined) return path;
+    return reviewTabPath(path, ref.version, anchor);
   },
   loadMany: async (ctx, refs) => {
     const featureIds = [...new Set(refs.map((r) => r.id))];

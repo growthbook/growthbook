@@ -1,18 +1,27 @@
+import type { EventUser } from "shared/validators";
 import type {
   ReviewComment,
   ReviewRequestView,
   ReviewViewReviewer,
 } from "@/components/Notifications/types";
 import {
+  anchorFieldLabel,
   commentThreads,
   compactAge,
+  envToggleField,
+  humanizeField,
   joinNames,
+  mergedNewestFirst,
+  previousPublishedFeatureVersion,
   reRequestRef,
-  reviewCounts,
-  reviewRows,
+  revertChoice,
+  NO_HISTORY,
+  reviewHistory,
+  reviewHref,
+  reviewStamp,
   reviewTodoSummary,
   threadHas,
-  type ReviewRequestEvent,
+  type ReviewEvent,
 } from "@/components/ReviewRequests/utils";
 
 const reviewer = (
@@ -48,8 +57,14 @@ describe("reRequestRef", () => {
     });
   });
 
-  it("offers nothing for a stale verdict or an open ask", () => {
-    expect(reRequestRef(reviewer({ state: "stale" }))).toBeNull();
+  it("asks someone whose verdict went stale by name", () => {
+    expect(reRequestRef(reviewer({ state: "stale" }))).toEqual({
+      type: "user",
+      userId: "u_bob",
+    });
+  });
+
+  it("offers nothing for an open ask", () => {
     expect(
       reRequestRef(
         reviewer({ kind: "ask", state: "awaiting", previousState: "approved" }),
@@ -68,6 +83,39 @@ describe("reRequestRef", () => {
         requiredByPolicy: false,
       }),
     ).toBeNull();
+  });
+});
+
+describe("reviewStamp", () => {
+  const base = {
+    status: "pending-review",
+    reviewCycle: 1,
+    versions: { draft: 3, base: 2, live: 2 },
+    verdicts: [],
+  };
+
+  it("changes with the status, the round, a verdict and what is live", () => {
+    const stamp = reviewStamp(base);
+    expect(reviewStamp({ ...base })).toBe(stamp);
+    for (const next of [
+      { ...base, status: "approved" },
+      { ...base, reviewCycle: 2 },
+      { ...base, versions: { ...base.versions, live: 4 } },
+      {
+        ...base,
+        verdicts: [
+          {
+            userId: "u_bob",
+            decision: "approved" as const,
+            stale: false,
+            dateCreated: null,
+            name: "Bob",
+          },
+        ],
+      },
+    ]) {
+      expect(reviewStamp(next)).not.toBe(stamp);
+    }
   });
 });
 
@@ -200,95 +248,16 @@ const comment = (
   ...over,
 });
 
-const team: ReviewViewReviewer = {
-  type: "team",
-  teamId: "team_platform",
-  kind: "ask",
-  name: "Platform",
-  state: "awaiting",
-  previousState: null,
-  viaTeamId: null,
-  canApprove: false,
-  requiredByPolicy: false,
-};
-
-describe("reviewRows", () => {
-  const view = {
-    reviewers: [
-      team,
-      asked("Dave", "u_Dave", "approved"),
-      asked("Carol", "u_Carol", "approved"),
-      asked("Bob", "u_Bob", "changes"),
-    ],
-    verdicts: [
-      verdict("Dave", "approved", "2026-11-05T07:00:00Z"),
-      verdict("Carol", "approved", "2026-11-05T08:00:00Z"),
-      verdict("Bob", "changes-requested", "2026-11-05T09:00:00Z"),
-    ],
-    comments: [
-      comment("c1", "Carol", "approve", "2026-11-05T08:00:00Z"),
-      comment("c2", "Bob", "request-changes", "2026-11-05T09:00:00Z"),
-      comment("c3", "Dave", "approve", "2026-11-05T07:00:00Z", { text: "" }),
-      comment("c4", "Dave", "comment", "2026-11-05T07:30:00Z"),
-    ],
-  };
-
-  it("sorts changes requested, approved, then awaiting, newest first", () => {
-    expect(reviewRows(view).map((r) => [r.name, r.state])).toEqual([
-      ["Bob", "changes"],
-      ["Carol", "approved"],
-      ["Dave", "approved"],
-      ["Platform", "awaiting"],
-    ]);
-  });
-
-  it("links the verdict's own comment, not a plain one or an empty one", () => {
-    const byName = Object.fromEntries(reviewRows(view).map((r) => [r.name, r]));
-    expect(byName.Bob.commentId).toBe("c2");
-    expect(byName.Carol.commentId).toBe("c1");
-    expect(byName.Dave.commentId).toBeNull();
-    expect(byName.Platform).toMatchObject({
-      team: true,
-      date: null,
-      commentId: null,
-    });
-  });
-
-  it("ignores a comment from an earlier verdict", () => {
-    const rows = reviewRows({
-      reviewers: [asked("Bob", "u_Bob", "approved")],
-      verdicts: [verdict("Bob", "approved", "2026-11-05T12:00:00Z")],
-      comments: [comment("old", "Bob", "approve", "2026-11-04T12:00:00Z")],
-    });
-    expect(rows[0].commentId).toBeNull();
-  });
-
-  it("counts approvals and change requests among those asked", () => {
-    expect(reviewCounts(reviewRows(view))).toEqual({
-      asked: 4,
-      approved: 2,
-      changes: 1,
-    });
-    expect(
-      reviewCounts(
-        reviewRows({
-          reviewers: [asked("Bob", "u_Bob", "stale"), team],
-          verdicts: [],
-          comments: [],
-        }),
-      ),
-    ).toEqual({ asked: 1, approved: 0, changes: 0 });
-  });
-});
-
 describe("commentThreads", () => {
-  const request: ReviewRequestEvent = {
+  const request: ReviewEvent = {
     id: "req",
     userId: "u_Alice",
     name: "Alice",
+    verb: "requested review",
     comment: "",
     date: "2026-11-05T06:00:00Z",
   };
+  const withRequest = { events: [request], withdrawn: [] };
   const changes = comment(
     "v1",
     "Bob",
@@ -311,15 +280,13 @@ describe("commentThreads", () => {
       verdict("Carol", "approved", "2026-11-05T07:00:00Z"),
     ],
   };
-  const shape = (filter: "all" | "reviews" | "comments") =>
-    commentThreads({ view, requests: [request], filter }).map((i) =>
+  it("nests replies under the first comment, oldest first, items newest first", () => {
+    const shape = commentThreads({ view, history: withRequest }).map((i) =>
       i.kind === "comment"
         ? [i.comment.id, i.replies.map((r) => r.id)]
         : [i.event.id],
     );
-
-  it("nests replies under the first comment, oldest first, items newest first", () => {
-    expect(shape("all")).toEqual([
+    expect(shape).toEqual([
       ["v1", ["r1", "r2"]],
       ["p1", []],
       ["verdict:u_Carol:2026-11-05T07:00:00Z", []],
@@ -328,29 +295,22 @@ describe("commentThreads", () => {
   });
 
   it("shows a verdict without a comment once, as its own line", () => {
-    const items = commentThreads({ view, requests: [], filter: "reviews" });
-    const carol = items.find(
+    const items = commentThreads({ view, history: NO_HISTORY });
+    const carol = items.filter(
       (i) => i.kind === "comment" && i.comment.author?.name === "Carol",
     );
-    expect(carol).toMatchObject({
+    expect(carol).toHaveLength(1);
+    expect(carol[0]).toMatchObject({
       comment: { decision: "approve", text: "" },
     });
-    expect(items).toHaveLength(2);
-  });
-
-  it("filters to verdicts or to plain comments, keeping replies", () => {
-    expect(shape("reviews")).toEqual([
-      ["v1", ["r1", "r2"]],
-      ["verdict:u_Carol:2026-11-05T07:00:00Z", []],
-    ]);
-    expect(shape("comments")).toEqual([["p1", []]]);
+    // Bob's verdict is his comment, not a second line.
+    expect(items).toHaveLength(3);
   });
 
   it("narrows to an anchor without the request lines", () => {
     const items = commentThreads({
       view,
-      requests: [request],
-      filter: "all",
+      history: withRequest,
       matches: (c) => c.anchor?.type === "rule",
     });
     expect(items.map((i) => i.kind === "comment" && i.comment.id)).toEqual([
@@ -358,9 +318,242 @@ describe("commentThreads", () => {
     ]);
   });
 
+  it("marks a withdrawn verdict and brings back one the engine dropped", () => {
+    const dropped = comment(
+      "act_1-verdict",
+      "Dave",
+      "approve",
+      "2026-11-05T05:00:00Z",
+      { text: "" },
+    );
+    const items = commentThreads({
+      view,
+      history: { events: [], withdrawn: [changes, dropped] },
+    });
+    const flags = items.flatMap((i) =>
+      i.kind === "comment" ? [[i.comment.id, i.withdrawn]] : [],
+    );
+    expect(flags).toEqual([
+      ["v1", true],
+      ["p1", false],
+      ["verdict:u_Carol:2026-11-05T07:00:00Z", false],
+      ["act_1-verdict", true],
+    ]);
+  });
+
   it("finds the thread that shows a reply", () => {
-    const [first] = commentThreads({ view, requests: [], filter: "all" });
+    const [first] = commentThreads({ view, history: NO_HISTORY });
     expect(threadHas(first, "r2")).toBe(true);
     expect(threadHas(first, "p1")).toBe(false);
+  });
+});
+
+describe("anchor labels", () => {
+  it("turns a field name into words", () => {
+    expect(humanizeField("defaultValue")).toBe("Default value");
+    expect(humanizeField("values")).toBe("Values");
+    expect(humanizeField("environmentsEnabled")).toBe("Environments enabled");
+  });
+
+  it("names a field anchor by its field", () => {
+    expect(anchorFieldLabel({ type: "field", field: "defaultValue" })).toBe(
+      "Default value",
+    );
+  });
+
+  it("names an environment switched on or off", () => {
+    expect(envToggleField("production")).toBe("environmentsEnabled.production");
+    expect(
+      anchorFieldLabel({ type: "field", field: envToggleField("production") }),
+    ).toBe("production environment");
+  });
+
+  it("names a path anchor by its last step", () => {
+    expect(anchorFieldLabel({ type: "path", path: "/values" })).toBe("Values");
+    expect(anchorFieldLabel({ type: "path", path: "/schema/maxItems" })).toBe(
+      "Max items",
+    );
+    expect(anchorFieldLabel({ type: "path", path: "" })).toBe("Changes");
+  });
+});
+
+describe("reviewHref", () => {
+  it("lands on the entity page's Review & Publish tab, on the revision", () => {
+    expect(reviewHref({ type: "feature", key: "my flag" }, 4)).toBe(
+      "/features/my%20flag?v=4#review",
+    );
+    expect(reviewHref({ type: "constant", key: "k" }, 2)).toBe(
+      "/constants/k?v=2#review",
+    );
+    expect(reviewHref({ type: "saved-group", key: "grp_1" }, null)).toBe(
+      "/saved-groups/grp_1#review",
+    );
+  });
+
+  it("keeps what the link points at", () => {
+    expect(
+      reviewHref({ type: "config", key: "c" }, 3, {
+        anchor: "comment:abc",
+        comment: "abc",
+      }),
+    ).toBe("/configs/c?v=3&anchor=comment%3Aabc&comment=abc#review");
+  });
+
+  it("has nowhere to go without a known entity", () => {
+    expect(reviewHref(null, 1)).toBeNull();
+    expect(reviewHref({ type: "experiment", key: "e" }, 1)).toBeNull();
+  });
+});
+
+describe("revertChoice", () => {
+  it("rolls the live revision back to the one before it", () => {
+    expect(
+      revertChoice({
+        isLive: true,
+        isPublished: true,
+        self: "v5",
+        previousPublished: "v4",
+      }),
+    ).toEqual({ label: "Roll back", target: "v4" });
+    expect(
+      revertChoice({
+        isLive: true,
+        isPublished: true,
+        self: "v1",
+        previousPublished: null,
+      }),
+    ).toBeNull();
+  });
+
+  it("reverts to an earlier published revision, and not to anything else", () => {
+    expect(
+      revertChoice({
+        isLive: false,
+        isPublished: true,
+        self: "v3",
+        previousPublished: null,
+      }),
+    ).toEqual({ label: "Revert to this revision", target: "v3" });
+    expect(
+      revertChoice({
+        isLive: false,
+        isPublished: false,
+        self: "v6",
+        previousPublished: "v4",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("previousPublishedFeatureVersion", () => {
+  const list = [
+    { version: 1, status: "published", datePublished: "2026-01-01" },
+    { version: 2, status: "discarded", datePublished: null },
+    { version: 3, status: "published", datePublished: "2026-03-01" },
+    { version: 4, status: "published", datePublished: "2026-02-01" },
+    { version: 5, status: "draft" },
+  ];
+
+  it("is the latest published before live, by publish date", () => {
+    expect(previousPublishedFeatureVersion(list, 3)).toBe(4);
+    expect(previousPublishedFeatureVersion(list, 4)).toBe(1);
+  });
+
+  it("is null for the first published revision", () => {
+    expect(previousPublishedFeatureVersion(list, 1)).toBeNull();
+  });
+});
+
+describe("mergedNewestFirst", () => {
+  it("keeps merged revisions, newest first", () => {
+    expect(
+      mergedNewestFirst([
+        { id: "a", status: "merged", dateUpdated: "2026-01-01" },
+        { id: "b", status: "discarded", dateUpdated: "2026-05-01" },
+        { id: "c", status: "merged", dateUpdated: "2026-03-01" },
+      ]).map((r) => r.id),
+    ).toEqual(["c", "a"]);
+  });
+});
+
+describe("reviewHistory", () => {
+  const user = (name: string) => ({
+    type: "dashboard" as const,
+    id: `u_${name}`,
+    name,
+    email: `${name.toLowerCase()}@example.com`,
+  });
+  const log = (
+    id: string,
+    name: string,
+    action: string,
+    timestamp: string,
+    value = "",
+  ) => ({
+    id,
+    user: user(name),
+    timestamp: timestamp as unknown as Date,
+    action,
+    subject: "",
+    value,
+  });
+  const nameOf = (u: EventUser) => (u?.type === "dashboard" ? u.name : "");
+
+  it("turns lifecycle entries into lines, oldest first, and skips edits", () => {
+    const { events } = reviewHistory(
+      [
+        log("5", "Alice", "publish", "2026-11-05T05:00:00Z"),
+        log(
+          "1",
+          "Alice",
+          "Review Requested",
+          "2026-11-05T01:00:00Z",
+          JSON.stringify({ comment: "Please look" }),
+        ),
+        log("2", "Alice", "edit default value", "2026-11-05T02:00:00Z"),
+        log("3", "Alice", "Recall Review", "2026-11-05T03:00:00Z"),
+        log("4", "Alice", "cancel scheduled publish", "2026-11-05T04:00:00Z"),
+        log("6", "Bob", "Comment", "2026-11-05T06:00:00Z"),
+      ],
+      nameOf,
+    );
+    expect(events.map((e) => [e.id, e.name, e.verb, e.comment])).toEqual([
+      ["1", "Alice", "requested review", "Please look"],
+      ["3", "Alice", "recalled their review request", ""],
+      ["4", "Alice", "canceled the publish schedule", ""],
+      ["5", "Alice", "published this revision", ""],
+    ]);
+  });
+
+  it("finds a verdict its reviewer withdrew", () => {
+    const { withdrawn, events } = reviewHistory(
+      [
+        log("a1", "Bob", "Approved", "2026-11-05T01:00:00Z"),
+        log("u1", "Bob", "Undo Review", "2026-11-05T02:00:00Z"),
+        log("a2", "Bob", "Approved", "2026-11-05T03:00:00Z"),
+        log("c1", "Carol", "Requested Changes", "2026-11-05T03:30:00Z"),
+        log("u2", "Dave", "Undo Review", "2026-11-05T04:00:00Z"),
+      ],
+      nameOf,
+    );
+    expect(withdrawn.map((c) => [c.id, c.decision, c.author?.name])).toEqual([
+      ["a1", "approve", "Bob"],
+    ]);
+    expect(events.map((e) => e.verb)).toEqual([
+      "withdrew their review",
+      "withdrew their review",
+    ]);
+  });
+
+  it("does not count an Undo Review after a new request", () => {
+    const { withdrawn } = reviewHistory(
+      [
+        log("a1", "Bob", "Approved", "2026-11-05T01:00:00Z"),
+        log("r1", "Alice", "Review Requested", "2026-11-05T02:00:00Z"),
+        log("u1", "Bob", "Undo Review", "2026-11-05T03:00:00Z"),
+      ],
+      nameOf,
+    );
+    expect(withdrawn).toEqual([]);
   });
 });

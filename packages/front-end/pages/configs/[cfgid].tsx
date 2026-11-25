@@ -95,7 +95,8 @@ import {
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionSummaryCard from "@/components/Revision/RevisionSummaryCard";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { useReviewHandoff } from "@/components/ReviewRequests/useReviewHandoff";
+import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import EditRevisionDescriptionModal from "@/components/Reviews/EditRevisionDescriptionModal";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
@@ -361,10 +362,6 @@ export default function ConfigDetailPage(): React.ReactElement {
     }
   }, [router.asPath]);
   const setTabAndScroll = (newTab: "overview" | "validation" | "review") => {
-    if (newTab === "review" && reviewHandoff) {
-      void router.push(reviewHandoff);
-      return;
-    }
     setTab(newTab);
     router.replace(
       { pathname: router.pathname, query: router.query, hash: newTab },
@@ -402,13 +399,8 @@ export default function ConfigDetailPage(): React.ReactElement {
     mutateRevisions,
   } = useConstantRevision(config?.id, mutate, config, "config");
 
-  const reviewHandoff = useReviewHandoff({
-    engine: "generic",
-    refKey: selectedRevision?.id ?? null,
-    status: selectedRevision?.status ?? null,
-    onReviewTab: tab === "review",
-    leaveReviewTab: () => setTab("overview"),
-  });
+  // Behind the notification center flag, the tab is the revision's review.
+  const reviewsEnabled = useNotificationCenter();
 
   // With no draft selected, fall back to the live (most-recently-merged) revision
   // so the review tab renders its read-only Live view instead of the "select a
@@ -422,6 +414,10 @@ export default function ConfigDetailPage(): React.ReactElement {
           new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
       )[0];
   }, [selectedRevision, allRevisions]);
+  // The synthetic first revision has no review to show.
+  const reviewRevision = selectedRevision ?? displayRevision ?? null;
+  const hostsReview =
+    reviewsEnabled && !!reviewRevision && reviewRevision.id !== "__initial__";
 
   // The page instance is reused across configs (and the selected revision can
   // change under an open editor), so clear in-progress edits when either changes.
@@ -2215,7 +2211,29 @@ export default function ConfigDetailPage(): React.ReactElement {
               </>
             )}
 
-            {tab === "review" && !reviewHandoff && (
+            {tab === "review" && hostsReview && reviewRevision && (
+              <GenericReviewTab
+                revision={reviewRevision}
+                allRevisions={allRevisions}
+                canRevert={canRevertEntity || canDraft}
+                publishBlockedReason={
+                  config.lock
+                    ? `Locked at v${config.lock.version}. Unlock to publish.`
+                    : undefined
+                }
+                onRevert={(rev) => {
+                  setRevisionToRevert(rev);
+                  setConfirmRevert(true);
+                }}
+                onCompareRevisions={
+                  allRevisions.length >= 2
+                    ? () => setCompareOpen(true)
+                    : undefined
+                }
+                onChange={() => Promise.all([mutateRevisions(), mutate()])}
+              />
+            )}
+            {tab === "review" && !hostsReview && (
               <ReviewAndPublishTab<ConfigInterface>
                 revision={selectedRevision ?? displayRevision ?? null}
                 allRevisions={allRevisions}

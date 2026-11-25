@@ -1,446 +1,30 @@
-import { Fragment, ReactNode, useState } from "react";
+import { ReactNode, useState } from "react";
 import clsx from "clsx";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiChatCircle } from "react-icons/pi";
-import type { FeatureRule } from "shared/types/feature";
-import { jsonToConds } from "@/services/features";
-import { useDefinitions } from "@/services/DefinitionsContext";
+import type { FeatureInterface, FeatureRule } from "shared/types/feature";
+import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import type { Environment } from "shared/types/organization";
+import type { SafeRolloutInterface } from "shared/validators";
+import { useContextualBandits } from "@/hooks/useContextualBandits";
+import RuleCard, { RuleHeader } from "@/components/Features/RuleCard";
 import {
-  hasMultiValues,
-  needsValue,
-  operatorToText,
-} from "@/components/Features/ConditionDisplay";
+  getRuleMetaInfo,
+  RuleDetails,
+  RuleTitle,
+} from "@/components/Features/Rule";
+import SafeRolloutSnapshotProvider from "@/components/SafeRollout/SnapshotProvider";
 import Badge from "@/ui/Badge";
+import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import {
-  Clause,
+  changedRuleFields,
   groupUnchanged,
-  markClauses,
-  MarkedClause,
-  MarkedValue,
+  ruleNumbers,
   RuleRow,
   RuleStatus,
 } from "./ruleDiff";
 import styles from "./ReviewChanges.module.scss";
-
-const VALUE_LIMIT = 3;
-const CHANGED_LIMIT = 8;
-
-export function Chip({
-  children,
-  attr,
-  mark = "same",
-}: {
-  children: ReactNode;
-  attr?: boolean;
-  mark?: MarkedValue["mark"];
-}) {
-  return (
-    <span
-      className={clsx(
-        styles.chip,
-        attr && styles.chipAttr,
-        mark === "added" && styles.chipAdded,
-        mark === "removed" && styles.chipRemoved,
-      )}
-      title={typeof children === "string" ? children : undefined}
-    >
-      {children}
-    </span>
-  );
-}
-
-const Kw = ({ children }: { children: ReactNode }) => (
-  <span className={styles.kw}>{children}</span>
-);
-
-export function ValueChips({
-  values,
-  label = (v) => v,
-}: {
-  values: MarkedValue[];
-  label?: (v: string) => string;
-}) {
-  const same = values.filter((v) => v.mark === "same");
-  const changed = values.filter((v) => v.mark !== "same");
-  return (
-    <>
-      <TruncatedChips values={same} limit={VALUE_LIMIT} label={label} />
-      <TruncatedChips values={changed} limit={CHANGED_LIMIT} label={label} />
-    </>
-  );
-}
-
-function TruncatedChips({
-  values,
-  limit,
-  label,
-}: {
-  values: MarkedValue[];
-  limit: number;
-  label: (v: string) => string;
-}) {
-  const [open, setOpen] = useState(false);
-  const shown = open ? values : values.slice(0, limit);
-  return (
-    <>
-      {shown.map((v, i) => (
-        <Chip key={i} mark={v.mark}>
-          {label(v.value)}
-        </Chip>
-      ))}
-      {values.length > limit && (
-        <button
-          type="button"
-          className={styles.more}
-          onClick={() => setOpen(!open)}
-        >
-          {open
-            ? "show less"
-            : `+ ${(values.length - limit).toLocaleString()} more`}
-        </button>
-      )}
-    </>
-  );
-}
-
-type TargetClause = Clause & {
-  kind: "attr" | "group" | "prereq";
-};
-
-type ParsedTargeting = {
-  // AND clauses when the condition is a single group; OR groups otherwise.
-  and: TargetClause[] | null;
-  or: TargetClause[][];
-  raw: string | null;
-};
-
-function conditionClauses(condition: string | undefined): {
-  groups: TargetClause[][];
-  raw: string | null;
-} {
-  if (!condition || condition === "{}") return { groups: [], raw: null };
-  const conds = jsonToConds(condition);
-  if (!conds) return { groups: [], raw: condition };
-  return {
-    groups: conds.map((g) =>
-      g.map((c) =>
-        c.field === "$savedGroups" || c.field === "$notSavedGroups"
-          ? {
-              kind: "group" as const,
-              field: c.field,
-              operator: c.field === "$savedGroups" ? "$inGroup" : "$notInGroup",
-              value: c.value,
-            }
-          : { kind: "attr" as const, ...c },
-      ),
-    ),
-    raw: null,
-  };
-}
-
-export function parseTargeting(input: {
-  condition?: string;
-  savedGroups?: { match: "all" | "any" | "none"; ids: string[] }[];
-  prerequisites?: { id: string; condition: string }[];
-}): ParsedTargeting {
-  const { groups, raw } = conditionClauses(input.condition);
-  const extra: TargetClause[] = [
-    ...(input.savedGroups ?? []).map((g) => ({
-      kind: "group" as const,
-      field: `$sg:${g.match}`,
-      operator: g.match,
-      value: g.ids.join(", "),
-    })),
-    ...(input.prerequisites ?? []).map((p) => ({
-      kind: "prereq" as const,
-      field: `$prereq:${p.id}`,
-      operator: "prereq",
-      value: p.condition,
-    })),
-  ];
-  if (groups.length > 1) return { and: extra, or: groups, raw };
-  return { and: [...(groups[0] ?? []), ...extra], or: [], raw };
-}
-
-const isMulti = (operator: string) =>
-  hasMultiValues(operator) ||
-  ["$inGroup", "$notInGroup", "all", "any", "none"].includes(operator);
-
-const GROUP_MATCH: Record<string, string> = {
-  all: "is in all of the Saved Groups",
-  any: "is in any of the Saved Groups",
-  none: "is in none of the Saved Groups",
-};
-
-function ClauseRow({
-  clause,
-  first,
-}: {
-  clause: MarkedClause<TargetClause>;
-  first: boolean;
-}) {
-  const { getSavedGroupById } = useDefinitions();
-  const groupName = (id: string) => getSavedGroupById(id)?.groupName ?? id;
-  const multi = isMulti(clause.operator);
-  let head: ReactNode;
-  let label: ((v: string) => string) | undefined;
-  if (clause.kind === "prereq") {
-    head = (
-      <>
-        <Kw>prerequisite</Kw>
-        <Chip attr>{clause.field.slice("$prereq:".length)}</Chip>
-      </>
-    );
-  } else if (clause.kind === "group") {
-    head = (
-      <Kw>
-        {GROUP_MATCH[clause.operator] ??
-          operatorToText({
-            operator: clause.operator,
-            isSavedGroupField: true,
-          })}
-      </Kw>
-    );
-    label = groupName;
-  } else {
-    head = (
-      <>
-        <Chip attr>{clause.field}</Chip>
-        <span>{operatorToText({ operator: clause.operator })}</span>
-      </>
-    );
-  }
-  const showValues = clause.kind !== "attr" || needsValue(clause.operator);
-  const values =
-    clause.operator === "$true" || clause.operator === "$false"
-      ? [
-          {
-            value: clause.operator === "$true" ? "TRUE" : "FALSE",
-            mark: "same" as const,
-          },
-        ]
-      : clause.values;
-  return (
-    <div
-      className={clsx(
-        styles.crow,
-        clause.mark === "added" && styles.crowAdded,
-        clause.mark === "removed" && styles.crowRemoved,
-      )}
-    >
-      {!first && <Kw>AND</Kw>}
-      {head}
-      {showValues &&
-        (multi && values.length > 1 ? (
-          <>
-            <Kw>(</Kw>
-            <ValueChips values={values} label={label} />
-            <Kw>)</Kw>
-          </>
-        ) : (
-          <ValueChips values={values} label={label} />
-        ))}
-    </div>
-  );
-}
-
-export function TargetingRows({
-  mine,
-  other,
-  side,
-  keyword = "IF",
-}: {
-  mine: ParsedTargeting;
-  other: ParsedTargeting | null;
-  side: "before" | "after";
-  keyword?: string;
-}) {
-  if (mine.raw) {
-    return (
-      <div className={styles.frow}>
-        <Kw>{keyword}</Kw>
-        <pre className={styles.jsonVal}>{mine.raw}</pre>
-      </div>
-    );
-  }
-  const and = markClauses(
-    mine.and ?? [],
-    other && !other.raw ? (other.and ?? []) : null,
-    side,
-    isMulti,
-  );
-  if (!and.length && !mine.or.length) return null;
-  let first = true;
-  return (
-    <div className={styles.frow}>
-      <Kw>{keyword}</Kw>
-      <div className={styles.cstack}>
-        {mine.or.length > 0 && (
-          <>
-            <div className={styles.crow}>
-              <Kw>[</Kw>
-            </div>
-            <div className={styles.orGroup}>
-              {mine.or.map((group, gi) => (
-                <Fragment key={gi}>
-                  {gi > 0 && (
-                    <div className={styles.crow}>
-                      <Kw>OR</Kw>
-                    </div>
-                  )}
-                  {markClauses(group, null, side, isMulti).map((c, ci) => (
-                    <ClauseRow key={ci} clause={c} first={ci === 0} />
-                  ))}
-                </Fragment>
-              ))}
-            </div>
-            <div className={styles.crow}>
-              <Kw>]</Kw>
-            </div>
-          </>
-        )}
-        {and.map((c, i) => {
-          const row = (
-            <ClauseRow
-              key={i}
-              clause={c}
-              first={first && mine.or.length === 0}
-            />
-          );
-          first = false;
-          return row;
-        })}
-      </div>
-    </div>
-  );
-}
-
-export function ServeValue({
-  value,
-  valueType,
-}: {
-  value: string;
-  valueType?: string;
-}) {
-  const v = value.trim();
-  if (valueType === "boolean" || v === "true" || v === "false") {
-    const on = v === "true";
-    return (
-      <span className={styles.boolVal}>
-        <i className={clsx(styles.boolDot, on && styles.boolDotTrue)} />
-        {on ? "TRUE" : "FALSE"}
-      </span>
-    );
-  }
-  if (valueType === "json" || /^[[{]/.test(v)) {
-    let pretty = v;
-    try {
-      pretty = JSON.stringify(JSON.parse(v), null, 2);
-    } catch {
-      pretty = v;
-    }
-    return <pre className={styles.jsonVal}>{pretty}</pre>;
-  }
-  if (valueType === "number" || /^-?\d+(\.\d+)?$/.test(v)) {
-    return <code className={styles.mono}>{v}</code>;
-  }
-  return <code className={styles.mono}>&quot;{v}&quot;</code>;
-}
-
-function RolloutRow({ coverage, label }: { coverage: number; label: string }) {
-  const pct = Math.round(Math.max(0, Math.min(1, coverage)) * 1000) / 10;
-  return (
-    <div className={styles.frow}>
-      <Kw>{label}</Kw>
-      <span className={styles.rolloutBar}>
-        <i className={styles.rolloutFill} style={{ width: `${pct}%` }} />
-      </span>
-      <Chip>{`${pct}%`}</Chip>
-      <span>of units</span>
-    </div>
-  );
-}
-
-function ServeRows({
-  rule,
-  valueType,
-}: {
-  rule: FeatureRule;
-  valueType?: string;
-}) {
-  switch (rule.type) {
-    case "force":
-      return (
-        <div className={styles.frow}>
-          <Kw>SERVE</Kw>
-          <ServeValue value={rule.value} valueType={valueType} />
-        </div>
-      );
-    case "rollout":
-      return (
-        <>
-          <div className={styles.frow}>
-            <Kw>SAMPLE</Kw>
-            <span>by</span>
-            <Chip attr>{rule.hashAttribute}</Chip>
-          </div>
-          <RolloutRow coverage={rule.coverage} label="ROLLOUT" />
-          <div className={styles.frow}>
-            <Kw>SERVE</Kw>
-            <ServeValue value={rule.value} valueType={valueType} />
-          </div>
-        </>
-      );
-    case "safe-rollout":
-      return (
-        <>
-          <div className={styles.frow}>
-            <Kw>CONTROL</Kw>
-            <ServeValue value={rule.controlValue} valueType={valueType} />
-          </div>
-          <div className={styles.frow}>
-            <Kw>ROLLOUT</Kw>
-            <ServeValue value={rule.variationValue} valueType={valueType} />
-          </div>
-        </>
-      );
-    case "experiment":
-      return (
-        <>
-          {rule.coverage !== undefined && (
-            <RolloutRow coverage={rule.coverage} label="INCLUDE" />
-          )}
-          <div className={styles.frow}>
-            <Kw>SPLIT</Kw>
-            <div className={styles.cstack}>
-              {rule.values.map((v, i) => (
-                <div key={i} className={styles.crow}>
-                  <Chip>{`${Math.round(v.weight * 1000) / 10}%`}</Chip>
-                  <ServeValue value={v.value} valueType={valueType} />
-                </div>
-              ))}
-            </div>
-          </div>
-        </>
-      );
-    case "experiment-ref":
-    case "contextual-bandit-ref":
-      return (
-        <div className={styles.frow}>
-          <Kw>SERVE</Kw>
-          <div className={styles.cstack}>
-            {rule.variations.map((v, i) => (
-              <div key={i} className={styles.crow}>
-                <Chip>{`Variation ${i}`}</Chip>
-                <ServeValue value={v.value} valueType={valueType} />
-              </div>
-            ))}
-          </div>
-        </div>
-      );
-    default:
-      return null;
-  }
-}
 
 export const RULE_TYPE_LABEL: Record<FeatureRule["type"], string> = {
   force: "Force rule",
@@ -450,10 +34,6 @@ export const RULE_TYPE_LABEL: Record<FeatureRule["type"], string> = {
   "contextual-bandit-ref": "Contextual Bandit",
   "safe-rollout": "Safe rollout",
 };
-
-export function ruleTitle(rule: FeatureRule): string {
-  return rule.description?.trim() || RULE_TYPE_LABEL[rule.type] || rule.type;
-}
 
 const STATUS_PILL: Partial<
   Record<
@@ -478,16 +58,21 @@ export function StatusPill({ status }: { status: RuleStatus }) {
 export function CommentButton({
   count,
   onClick,
+  on = "this rule",
 }: {
   count: number;
   onClick: () => void;
+  // What the comments are about, for the button's name.
+  on?: string;
 }) {
   return (
     <button
       type="button"
       className={clsx(styles.commentBtn, count > 0 && styles.commentBtnHas)}
       aria-label={
-        count ? `${count} comments on this rule` : "Comment on this rule"
+        count
+          ? `${count} comment${count === 1 ? "" : "s"} on ${on}`
+          : `Comment on ${on}`
       }
       title={count ? `${count} comment${count === 1 ? "" : "s"}` : "Comment"}
       onClick={onClick}
@@ -498,122 +83,62 @@ export function CommentButton({
   );
 }
 
-export function CardShell({
-  no,
-  title,
-  status,
-  side,
-  anchored,
-  ruleId,
-  aside,
-  children,
-}: {
-  no?: number | null;
-  title: string;
-  status: RuleStatus;
-  side: "before" | "after";
-  anchored?: boolean;
-  // Lets a rule comment's "Show in Changes" find this card.
-  ruleId?: string;
-  aside?: ReactNode;
-  children: ReactNode;
-}) {
-  const tinted = status !== "same" && status !== "moved";
+// Two sides beside each other. One that can stack goes one above the other
+// when its box is too narrow for two, each under its own label.
+// As wide as a comment button with that count.
+function CommentButtonSpace({ count }: { count: number }) {
   return (
-    <div
-      className={clsx(
-        styles.rule,
-        status === "same" && styles.ruleSame,
-        tinted && side === "before" && styles.ruleBefore,
-        tinted && side === "after" && styles.ruleAfter,
-        status === "removed" && styles.ruleRemoved,
-        anchored && styles.ruleAnchored,
-      )}
-      data-review-rule={ruleId}
-    >
-      <div className={styles.ruleHead}>
-        {no !== undefined && no !== null && (
-          <span className={styles.ruleNo}>{no}</span>
-        )}
-        <span className={styles.ruleName}>{title}</span>
-        {side === "after" && <StatusPill status={status} />}
-        {aside}
-      </div>
-      {children}
-    </div>
+    <span className={styles.commentBtn}>
+      <PiChatCircle size={12} />
+      {count > 0 && <span>{count}</span>}
+    </span>
   );
 }
 
-function RuleCard({
-  rule,
-  other,
-  no,
-  status,
-  side,
-  valueType,
-  comment,
-  anchored,
+export function Pair({
+  left,
+  right,
+  stack,
 }: {
-  rule: FeatureRule;
-  other: FeatureRule | null;
-  no: number | null;
-  status: RuleStatus;
-  side: "before" | "after";
-  valueType?: string;
-  comment?: { count: number; onClick: () => void };
-  anchored?: boolean;
+  left: ReactNode;
+  right: ReactNode;
+  stack?: { before: string; after: string };
 }) {
-  const mine = parseTargeting(rule);
-  const theirs = status === "changed" && other ? parseTargeting(other) : null;
-  const hasTargeting = !!mine.raw || !!mine.and?.length || mine.or.length > 0;
   return (
-    <CardShell
-      no={no}
-      title={ruleTitle(rule)}
-      status={status}
-      side={side}
-      anchored={anchored}
-      ruleId={side === "after" ? rule.id : undefined}
-      aside={
-        <>
-          {rule.enabled === false && (
-            <Badge label="Disabled" color="gray" size="xs" radius="small" />
+    <div className={styles.pairBox}>
+      <div className={clsx(styles.pair, stack && styles.stack)}>
+        <Box minWidth="0">
+          {stack && (
+            <div className={styles.stackLabel}>
+              <Text size="sm" weight="medium" color="text-mid">
+                {stack.before}
+              </Text>
+            </div>
           )}
-          {comment && <CommentButton {...comment} />}
-        </>
-      }
-    >
-      {hasTargeting ? (
-        <TargetingRows mine={mine} other={theirs} side={side} />
-      ) : (
-        <div className={styles.frow}>
-          <span className={styles.noTargeting}>
-            No targeting (all traffic will be included)
-          </span>
-        </div>
-      )}
-      <ServeRows rule={rule} valueType={valueType} />
-    </CardShell>
-  );
-}
-
-function Ghost({ no, children }: { no: number | null; children: ReactNode }) {
-  return (
-    <div className={styles.ruleGhost}>
-      {no !== null && <span className={styles.ruleNo}>{no}</span>}
-      {children}
+          {left}
+        </Box>
+        <Box minWidth="0">
+          {stack && (
+            <div className={styles.stackLabel}>
+              <Text size="sm" weight="medium" color="text-mid">
+                {stack.after}
+              </Text>
+            </div>
+          )}
+          {right}
+        </Box>
+      </div>
     </div>
   );
 }
 
-export function Pair({ left, right }: { left: ReactNode; right: ReactNode }) {
-  return (
-    <div className={styles.pair}>
-      <div className={styles.pc}>{left}</div>
-      <div className={styles.pc}>{right}</div>
-    </div>
-  );
-}
+// Rule types whose details draw their variations as a table, which needs a
+// card wider than half the review's column.
+const TABLE_TYPES: FeatureRule["type"][] = [
+  "experiment",
+  "experiment-ref",
+  "contextual-bandit-ref",
+];
 
 export type Versions = {
   before: string;
@@ -622,194 +147,268 @@ export type Versions = {
   afterLabel: string;
 };
 
+const sideLabel = (versions: Versions, side: "before" | "after") =>
+  side === "before"
+    ? `${versions.beforeLabel} · ${versions.before}`
+    : `${versions.afterLabel} · ${versions.after}`;
+
 export function PairHead({ versions }: { versions: Versions }) {
   return (
-    <div className={clsx(styles.pair, styles.pairHead)}>
-      <div className={styles.pc}>
-        <div className={styles.colLabel}>
-          {versions.beforeLabel} · {versions.before}
-        </div>
-      </div>
-      <div className={styles.pc}>
-        <div className={styles.colLabel}>
-          {versions.afterLabel} · {versions.after}
-        </div>
-      </div>
-    </div>
+    <Pair
+      left={
+        <Text size="sm" weight="medium" color="text-mid">
+          {sideLabel(versions, "before")}
+        </Text>
+      }
+      right={
+        <Text size="sm" weight="medium" color="text-mid">
+          {sideLabel(versions, "after")}
+        </Text>
+      }
+    />
   );
 }
 
-function Hunk({
-  from,
-  to,
-  children,
-}: {
-  from: number | null;
-  to: number | null;
-  children: ReactNode;
-}) {
-  const [open, setOpen] = useState(false);
-  const label =
-    from === to || to === null
-      ? `Rule ${from ?? ""}`
-      : `Rules ${from ?? ""}–${to}`;
-  const button = (
-    <div className={styles.hunk}>
-      <button
-        type="button"
-        className={styles.hunkBtn}
-        onClick={() => setOpen(!open)}
-      >
-        <span className={styles.hunkDots}>···</span>
-        {label} not changed
-        <span className={styles.hunkAction}>{open ? "Hide" : "Show"}</span>
-      </button>
-    </div>
-  );
-  if (!open) return button;
+// Where a rule exists on one side only.
+function Ghost({ no, children }: { no: number | null; children: ReactNode }) {
   return (
-    <div className={styles.hunkOpen}>
+    <Flex align="center" gap="2" className={styles.ghost}>
+      {no !== null && <Badge label={<>{no}</>} radius="full" color="gray" />}
+      <Text color="text-low">{children}</Text>
+    </Flex>
+  );
+}
+
+// One side of a Feature Flag's rules, as its card numbers and reads them.
+export type RuleSide = {
+  feature: FeatureInterface;
+  // Its number on the card: its place among all the flag's rules.
+  no: (ruleId: string) => number | null;
+  isDraft: boolean;
+};
+
+export type RulesContext = {
+  env: string;
+  environments: Environment[];
+  experimentsMap: Map<string, ExperimentInterfaceStringDates>;
+  safeRolloutsMap: Map<string, SafeRolloutInterface>;
+  before: RuleSide;
+  after: RuleSide;
+  mutate: () => void;
+};
+
+// A rule as the Feature Flag page draws it, read-only, with the review's
+// marker and comment button in its header.
+function ReviewRuleCard({
+  rule,
+  side,
+  status,
+  ctx,
+  comment,
+  anchored,
+}: {
+  rule: FeatureRule;
+  side: RuleSide;
+  status: RuleStatus;
+  ctx: RulesContext;
+  // The after side's; the before side keeps its room, so both titles wrap
+  // alike.
+  comment?: { count: number; onClick: () => void } | null;
+  anchored?: boolean;
+}) {
+  const { contextualBanditsMap } = useContextualBandits();
+  const linkedExperiment =
+    rule.type === "experiment-ref"
+      ? ctx.experimentsMap.get(rule.experimentId)
+      : undefined;
+  const linkedContextualBandit =
+    rule.type === "contextual-bandit-ref"
+      ? contextualBanditsMap?.get(rule.contextualBanditId)
+      : undefined;
+  const safeRollout =
+    rule.type === "safe-rollout"
+      ? ctx.safeRolloutsMap.get(rule.safeRolloutId)
+      : undefined;
+  const info = getRuleMetaInfo({
+    rule,
+    experimentsMap: ctx.experimentsMap,
+    linkedContextualBandit,
+    isDraft: side.isDraft,
+    calloutSize: "sm",
+    disabledAsRibbon: true,
+  });
+  const isAfter = side === ctx.after;
+  const card = (
+    <Box
+      data-review-rule={isAfter ? rule.id : undefined}
+      className={clsx(anchored && styles.anchored)}
+    >
+      <RuleCard
+        index={side.no(rule.id) ?? 0}
+        sideColor={status === "removed" ? "removed" : info.sideColor}
+        ribbon={info.callout}
+        header={
+          <RuleHeader
+            title={
+              <RuleTitle
+                rule={rule}
+                linkedExperiment={linkedExperiment}
+                linkedContextualBandit={linkedContextualBandit}
+              />
+            }
+            gap="3"
+            actions={
+              <Flex
+                align="center"
+                gap="3"
+                aria-hidden={isAfter ? undefined : true}
+                style={isAfter ? undefined : { visibility: "hidden" }}
+              >
+                <StatusPill status={status} />
+                {comment &&
+                  (isAfter ? (
+                    <CommentButton {...comment} />
+                  ) : (
+                    <CommentButtonSpace count={comment.count} />
+                  ))}
+              </Flex>
+            }
+          />
+        }
+      >
+        <RuleDetails
+          rule={rule}
+          feature={side.feature}
+          environments={ctx.environments}
+          environment={ctx.env}
+          experimentsMap={ctx.experimentsMap}
+          safeRollout={safeRollout}
+        />
+      </RuleCard>
+    </Box>
+  );
+  return safeRollout ? (
+    <SafeRolloutSnapshotProvider
+      safeRollout={safeRollout}
+      feature={side.feature}
+      mutateSafeRollout={ctx.mutate}
+    >
+      {card}
+    </SafeRolloutSnapshotProvider>
+  ) : (
+    card
+  );
+}
+
+function Hunk({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const toggle = (
+    <Flex align="center" gap="2">
+      <Text color="text-low">{label} not changed</Text>
+      <Link onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</Link>
+    </Flex>
+  );
+  if (!open) return toggle;
+  return (
+    <>
       {children}
-      {button}
-    </div>
+      {toggle}
+    </>
   );
 }
 
 export function RulePairs({
   rows,
-  valueType,
+  ctx,
   versions,
   commentCount,
   onComment,
   anchorRuleId,
 }: {
   rows: RuleRow<FeatureRule>[];
-  valueType?: string;
+  ctx: RulesContext;
   versions: Versions;
   commentCount: (ruleId: string) => number;
-  onComment: (ruleId: string) => void;
+  // Absent for someone who may not comment.
+  onComment?: (ruleId: string) => void;
   anchorRuleId: string | null;
 }) {
-  const renderRow = (row: RuleRow<FeatureRule>) => (
-    <Pair
-      key={row.id}
-      left={
-        row.before ? (
-          <RuleCard
-            rule={row.before}
-            other={row.after}
-            no={row.beforeNo}
-            status={row.status}
-            side="before"
-            valueType={valueType}
-          />
-        ) : (
-          <Ghost no={row.afterNo}>Not in {versions.before}</Ghost>
-        )
-      }
-      right={
-        row.after ? (
-          <RuleCard
-            rule={row.after}
-            other={row.before}
-            no={row.afterNo}
-            status={row.status}
-            side="after"
-            valueType={valueType}
-            anchored={anchorRuleId === row.id}
-            comment={{
-              count: commentCount(row.id),
-              onClick: () => onComment(row.id),
-            }}
-          />
-        ) : (
-          <Ghost no={row.beforeNo}>
-            <span>Removed in {versions.after}</span>
-            <StatusPill status="removed" />
-          </Ghost>
-        )
-      }
-    />
-  );
+  const renderRow = (row: RuleRow<FeatureRule>) => {
+    const fields =
+      row.status === "changed" && row.before && row.after
+        ? changedRuleFields(row.before, row.after)
+        : [];
+    const comment = onComment
+      ? { count: commentCount(row.id), onClick: () => onComment(row.id) }
+      : null;
+    const stacks = [row.before, row.after].some(
+      (r) => r !== null && TABLE_TYPES.includes(r.type),
+    );
+    return (
+      <Flex key={row.id} direction="column" gap="2">
+        {fields.length > 0 && (
+          <Text size="sm" color="text-mid">
+            Changed: {fields.join(", ")}
+          </Text>
+        )}
+        <Pair
+          stack={
+            stacks
+              ? {
+                  before: sideLabel(versions, "before"),
+                  after: sideLabel(versions, "after"),
+                }
+              : undefined
+          }
+          left={
+            row.before ? (
+              <ReviewRuleCard
+                rule={row.before}
+                side={ctx.before}
+                status={row.status}
+                ctx={ctx}
+                comment={row.after ? comment : null}
+              />
+            ) : (
+              <Ghost no={ctx.after.no(row.id)}>Not in {versions.before}</Ghost>
+            )
+          }
+          right={
+            row.after ? (
+              <ReviewRuleCard
+                rule={row.after}
+                side={ctx.after}
+                status={row.status}
+                ctx={ctx}
+                anchored={anchorRuleId === row.id}
+                comment={comment}
+              />
+            ) : (
+              <Ghost no={ctx.before.no(row.id)}>
+                <Flex as="span" align="center" gap="2">
+                  Removed in {versions.after}
+                  <StatusPill status="removed" />
+                </Flex>
+              </Ghost>
+            )
+          }
+        />
+      </Flex>
+    );
+  };
   return (
     <>
-      {groupUnchanged(rows).map((g, i) =>
-        g.kind === "row" ? (
-          renderRow(g.row)
-        ) : (
+      {groupUnchanged(rows).map((g, i) => {
+        if (g.kind === "row") return renderRow(g.row);
+        return (
           <Hunk
             key={`h${i}`}
-            from={g.rows[0].afterNo}
-            to={g.rows[g.rows.length - 1].afterNo}
+            label={ruleNumbers(g.rows.map((r) => ctx.after.no(r.id)))}
           >
             {g.rows.map(renderRow)}
           </Hunk>
-        ),
-      )}
-    </>
-  );
-}
-
-export function EnvCard({
-  name,
-  changed,
-  count,
-  target,
-  children,
-}: {
-  name: string;
-  changed: boolean;
-  count?: string;
-  // What a comment anchor scrolls to, e.g. "env:production".
-  target?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div
-      className={clsx(styles.envCard, !changed && styles.envCardSame)}
-      data-review-target={target}
-    >
-      <div className={styles.envHead}>
-        {name}
-        <Badge
-          label={changed ? "Changed" : "Not changed"}
-          color={changed ? "orange" : "gray"}
-          size="xs"
-          radius="small"
-          style={{ textTransform: "none", letterSpacing: 0 }}
-        />
-        {count && <span className={styles.ruleCount}>{count}</span>}
-      </div>
-      <div className={styles.pairs}>{children}</div>
-    </div>
-  );
-}
-
-export function EnvState({
-  on,
-  changed,
-  pendingRules,
-}: {
-  on: boolean;
-  changed?: boolean;
-  pendingRules?: boolean;
-}) {
-  return (
-    <>
-      <div
-        className={clsx(
-          styles.envState,
-          changed && (on ? styles.envStateOn : styles.envStateOff),
-        )}
-      >
-        {on ? "On" : "Off"}
-      </div>
-      {!on && (
-        <div className={styles.envMuted}>
-          Users get the default value
-          {pendingRules ? " · rules below apply once switched on" : ""}
-        </div>
-      )}
+        );
+      })}
     </>
   );
 }
@@ -825,14 +424,12 @@ export function CollapsedEnvs({
   if (count === 0) return null;
   return (
     <>
-      <button
-        type="button"
-        className={styles.envSameBtn}
-        onClick={() => setOpen(!open)}
-      >
-        {count} environment{count === 1 ? "" : "s"} unchanged ·{" "}
-        {open ? "Hide" : "Show"}
-      </button>
+      <Flex align="center" gap="2" mb="4">
+        <Text color="text-low">
+          {count} environment{count === 1 ? "" : "s"} unchanged
+        </Text>
+        <Link onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</Link>
+      </Flex>
       {open && children}
     </>
   );

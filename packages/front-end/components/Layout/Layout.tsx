@@ -54,6 +54,10 @@ const otherPageTitles = [
     title: "Notifications",
   },
   {
+    path: /^reviews$/,
+    title: "Reviews",
+  },
+  {
     path: /^getstarted/,
     title: "Get Started",
   },
