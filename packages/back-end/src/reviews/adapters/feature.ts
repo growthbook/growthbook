@@ -112,6 +112,12 @@ export async function featureEngineReview(
     optedOut: await context.getTargetingOptOutProjectIds(),
   });
 
+  const changes = featureReviewChangeSet(
+    revision.status,
+    filledLive,
+    fillRevisionFromFeature(base, feature),
+    revision,
+  );
   return {
     versions: {
       draft: revision.version,
@@ -146,13 +152,14 @@ export async function featureEngineReview(
       environments: liveEnvironments(feature, environmentIds),
       summary: null,
     },
-    changes: featureReviewChangeSet(
-      revision.status,
-      filledLive,
-      fillRevisionFromFeature(base, feature),
-      revision,
-    ),
-    ruleIds: (revision.rules ?? []).map((r) => r.id),
+    changes,
+    // A removed rule is still commented on, on the side it is removed from.
+    ruleIds: [
+      ...new Set([
+        ...(revision.rules ?? []).map((r) => r.id),
+        ...changes.rules.map((r) => r.ruleId),
+      ]),
+    ],
     description: revision.comment ?? "",
     dateCreated: revision.dateCreated ?? null,
     schedule: reviewSchedule(revision),

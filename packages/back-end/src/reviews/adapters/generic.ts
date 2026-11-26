@@ -54,12 +54,13 @@ export async function genericEngineReview(
       | Record<string, unknown>
       | null
       | undefined) ?? null;
-  const [coverage, merged] = await Promise.all([
+  const [coverage, merged, baseVersion] = await Promise.all([
     revisionApprovalsCoverChange(context, revision),
     context.models.revisions.getLatestMergedByTarget(
       revision.target.type,
       revision.target.id,
     ),
+    context.models.revisions.getBaseVersion(revision),
   ]);
   const canPublish = live
     ? await canPublishRevisionChange(context, revision, live)
@@ -73,7 +74,11 @@ export async function genericEngineReview(
   );
 
   return {
-    versions: { draft: revision.version ?? null, base: null, live: null },
+    versions: {
+      draft: revision.version ?? null,
+      base: baseVersion || null,
+      live: null,
+    },
     contributors: revision.contributors ?? [],
     verdicts: verdictsFromRevisionReviews(revision.reviews).map((v) => ({
       ...v,
