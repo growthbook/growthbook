@@ -5,6 +5,7 @@ import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { SavedGroupInterface } from "shared/types/saved-group";
+import type { ConstantInterface } from "shared/types/constant";
 import type {
   HoldoutInterface,
   ReviewAnchor,
@@ -17,6 +18,10 @@ import SectionFrame from "@/components/SectionFrame";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleField from "@/components/Features/RuleField";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
+import ValueDisplay from "@/components/Features/ValueDisplay";
+import ConstantValueDisplay, {
+  ConstantEnvironmentValues,
+} from "@/components/Constants/ConstantValueDisplay";
 import { EnvironmentState } from "@/components/Features/EnvironmentStatusCards";
 import cornerStyles from "@/components/Features/CornerActions.module.scss";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
@@ -33,6 +38,13 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import { alignRules, inEnv } from "./ruleDiff";
 import {
   CollapsedEnvs,
@@ -482,34 +494,161 @@ function strings(v: unknown): string[] {
   return Array.isArray(v) ? v.map((x) => String(x)) : [];
 }
 
-const VALUE_LIMIT = 3;
-const CHANGED_LIMIT = 8;
+const KEPT_LIMIT = 3;
 
-// A list's values, those a change adds or removes in its colour.
-function ValueBadges({
-  values,
-  color,
-  limit,
+// A list's items as the Saved Group page lists them, those a change adds or
+// removes first and marked.
+function ListItems({
+  label,
+  changed,
+  status,
+  kept,
 }: {
-  values: string[];
-  color: "gray" | "green" | "red";
-  limit: number;
+  label: string;
+  changed: string[];
+  status: "new" | "removed";
+  kept: string[];
 }) {
   const [open, setOpen] = useState(false);
-  const shown = open ? values : values.slice(0, limit);
+  const shown = open ? kept : kept.slice(0, KEPT_LIMIT);
   return (
-    <>
-      {shown.map((v, i) => (
-        <Badge key={i} label={v} color={color} variant="soft" />
-      ))}
-      {values.length > limit && (
-        <Link onClick={() => setOpen(!open)}>
-          {open
-            ? "show less"
-            : `+ ${(values.length - limit).toLocaleString()} more`}
-        </Link>
-      )}
-    </>
+    <Table variant="list" stickyHeader={false}>
+      <TableHeader>
+        <TableRow>
+          <TableColumnHeader>{label}</TableColumnHeader>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {changed.map((v) => (
+          <TableRow key={`${status}:${v}`}>
+            <TableCell>
+              <Flex align="center" justify="between" gap="2">
+                <span>{v}</span>
+                <StatusPill status={status} />
+              </Flex>
+            </TableCell>
+          </TableRow>
+        ))}
+        {shown.map((v) => (
+          <TableRow key={v}>
+            <TableCell>{v}</TableCell>
+          </TableRow>
+        ))}
+        {kept.length > KEPT_LIMIT && (
+          <TableRow>
+            <TableCell>
+              <Link onClick={() => setOpen(!open)}>
+                {open
+                  ? "Show less"
+                  : `+ ${(kept.length - KEPT_LIMIT).toLocaleString()} more`}
+              </Link>
+            </TableCell>
+          </TableRow>
+        )}
+        {!changed.length && !kept.length && (
+          <TableRow>
+            <TableCell>
+              <Text color="text-low">No items</Text>
+            </TableCell>
+          </TableRow>
+        )}
+      </TableBody>
+    </Table>
+  );
+}
+
+function text(v: unknown): string {
+  return typeof v === "string" ? v : "";
+}
+
+function stringRecord(v: unknown): [string, string][] {
+  if (!v || typeof v !== "object") return [];
+  return Object.entries(v).map(([k, x]) => [k, text(x)]);
+}
+
+function parseObject(v: unknown): Record<string, unknown> | null {
+  try {
+    const parsed: unknown = JSON.parse(text(v));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// A field's value as the Config page's fields show it.
+function ConfigFieldValue({ value }: { value: unknown }) {
+  return typeof value === "string" ? (
+    <ValueDisplay value={value} type="string" multiline lineHeight={1.3} />
+  ) : (
+    <ValueDisplay
+      value={JSON.stringify(value)}
+      type="json"
+      showFullscreenButton={!!value && typeof value === "object"}
+      multiline
+      lineHeight={1.3}
+    />
+  );
+}
+
+// A Config's value, field by field, those the change touches marked on the
+// side after it.
+function ConfigValue({
+  value,
+  other,
+  after,
+}: {
+  value: unknown;
+  other: unknown;
+  after: boolean;
+}) {
+  const fields = parseObject(value);
+  if (!fields) {
+    return text(value) ? (
+      <ValueDisplay value={text(value)} type="json" showFullscreenButton />
+    ) : (
+      <Text color="text-low">
+        <em>(empty)</em>
+      </Text>
+    );
+  }
+  const others = parseObject(other) ?? {};
+  const keys = Object.keys(fields);
+  if (!keys.length) return <Text color="text-low">No fields</Text>;
+  return (
+    <Flex direction="column" gap="4">
+      {keys.map((key) => {
+        const status = !(key in others)
+          ? "new"
+          : JSON.stringify(others[key]) !== JSON.stringify(fields[key])
+            ? "changed"
+            : null;
+        return (
+          <Box key={key}>
+            <Flex align="center" gap="2" mb="1">
+              <Text size="sm" weight="medium" color="text-mid">
+                {key}
+              </Text>
+              {after && status && <StatusPill status={status} />}
+            </Flex>
+            <ConfigFieldValue value={fields[key]} />
+          </Box>
+        );
+      })}
+    </Flex>
+  );
+}
+
+// A Condition Group's condition, as its page reads it.
+function ConditionIf({ condition }: { condition: string }) {
+  return (
+    <Flex direction="row" gap="2">
+      <Text weight="medium">IF</Text>
+      <Box flexGrow="1" minWidth="0">
+        <ConditionDisplay condition={condition} savedGroups={[]} />
+      </Box>
+    </Flex>
   );
 }
 
@@ -537,8 +676,30 @@ function GenericChanges({
   const group = data?.savedGroup;
   const versions = versionsOf(view);
   const merged = view.status === "merged" || view.status === "published";
-  const condition = view.changes.fields.find((f) => f.field === "condition");
-  const rest = view.changes.fields.filter((f) => f.field !== "condition");
+  const isConstant = view.parent?.type === "constant";
+  const isConfig = view.parent?.type === "config";
+  const { data: constantData } = useApi<{ constant: ConstantInterface }>(
+    `/constants/${encodeURIComponent(view.parent?.key ?? "")}`,
+    { shouldRun: () => isConstant && !!view.parent?.key },
+  );
+  const field = (name: string) =>
+    view.changes.fields.find((f) => f.field === name);
+  const condition = field("condition");
+  const constantType = (
+    side: "before" | "after",
+  ): ConstantInterface["type"] => {
+    const changed = field("type")?.[side];
+    return changed === "string" || changed === "json"
+      ? changed
+      : (constantData?.constant.type ?? "string");
+  };
+  // Shown as their pages show them; anything else falls back to the JSON diff.
+  const carded = new Set([
+    "condition",
+    ...(isConstant ? ["value", "environmentValues"] : []),
+    ...(isConfig ? ["value"] : []),
+  ]);
+  const rest = view.changes.fields.filter((f) => !carded.has(f.field));
 
   const card = (
     field: string,
@@ -581,37 +742,75 @@ function GenericChanges({
     const live = l.field === "values" && group ? strings(group.values) : [];
     const kept = live.filter((v) => !gone.has(v) && !(merged && fresh.has(v)));
     const label = group?.attributeKey ?? humanize(l.field);
-    const values = (side: "before" | "after") => (
-      <RuleField label={label} mb="0">
-        <Flex align="center" gap="2" wrap="wrap">
-          <ValueBadges values={kept} color="gray" limit={VALUE_LIMIT} />
-          <ValueBadges
-            values={side === "before" ? removed : added}
-            color={side === "before" ? "red" : "green"}
-            limit={CHANGED_LIMIT}
-          />
-          {side === "before" && !kept.length && !removed.length && (
-            <Text color="text-low">No values</Text>
-          )}
-        </Flex>
-      </RuleField>
-    );
     cards.push(
-      card(l.field, humanize(l.field), values("before"), values("after")),
+      card(
+        l.field,
+        l.field === "values" ? "List Items" : humanize(l.field),
+        <ListItems
+          label={label}
+          changed={removed}
+          status="removed"
+          kept={kept}
+        />,
+        <ListItems label={label} changed={added} status="new" kept={kept} />,
+      ),
     );
   });
 
+  const value = field("value");
+  if (isConstant && value) {
+    cards.push(
+      card(
+        "value",
+        "Value",
+        <ConstantValueDisplay
+          value={text(value.before)}
+          type={constantType("before")}
+        />,
+        <ConstantValueDisplay
+          value={text(value.after)}
+          type={constantType("after")}
+        />,
+      ),
+    );
+  }
+  const overrides = field("environmentValues");
+  if (isConstant && overrides) {
+    const side = (v: unknown, type: ConstantInterface["type"]) => {
+      const values = stringRecord(v);
+      return values.length ? (
+        <ConstantEnvironmentValues values={values} type={type} />
+      ) : (
+        <Text color="text-low">No overrides</Text>
+      );
+    };
+    cards.push(
+      card(
+        "environmentValues",
+        "Environment overrides",
+        side(overrides.before, constantType("before")),
+        side(overrides.after, constantType("after")),
+      ),
+    );
+  }
+  if (isConfig && value) {
+    cards.push(
+      card(
+        "value",
+        "Value",
+        <ConfigValue value={value.before} other={value.after} after={false} />,
+        <ConfigValue value={value.after} other={value.before} after />,
+      ),
+    );
+  }
+
   if (condition) {
-    const text = (v: unknown) => (typeof v === "string" ? v : "");
     cards.push(
       card(
         "condition",
         "Condition",
-        <ConditionDisplay
-          condition={text(condition.before)}
-          savedGroups={[]}
-        />,
-        <ConditionDisplay condition={text(condition.after)} savedGroups={[]} />,
+        <ConditionIf condition={text(condition.before)} />,
+        <ConditionIf condition={text(condition.after)} />,
       ),
     );
   }

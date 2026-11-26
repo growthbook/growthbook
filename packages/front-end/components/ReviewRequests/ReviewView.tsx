@@ -56,9 +56,9 @@ import {
   statusLabel,
 } from "./utils";
 
-// A host page's .container-fluid pads its right side by this much; the rail
-// runs through it to the window's edge.
-const CONTAINER_PADDING_PX = 15;
+// The host page's details column pads its right side by this much; the rail
+// runs through it to the window's edge, as the page's own panel does.
+const COLUMN_END = "var(--column-end)";
 
 const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
 const IN_REVIEW = ["pending-review", "approved", "changes-requested"];
@@ -149,8 +149,6 @@ export type ReviewMenuAction = {
 };
 
 type HostProps = {
-  // "none" when the host page's container already pads its content.
-  gutter?: "page" | "none";
   // Where the rail sticks: under the host page's own fixed header and tabs.
   stickyTop?: number;
   // Given when the host page's header toggles the rail.
@@ -208,7 +206,6 @@ function ReviewContent({
   endpoints,
   refresh,
   stickyTop,
-  gutter = "page",
   panel: hostPanel,
   menuActions = [],
   publishBlockedReason,
@@ -360,25 +357,18 @@ function ReviewContent({
       {a.label}
     </DropdownMenuItem>
   );
-  // Lines up with the host page's tabs.
-  const inset = gutter === "none" ? "0" : "4";
-  const edge = gutter === "none" ? CONTAINER_PADDING_PX : 0;
   const hasMenu =
     canRecall || myVerdict || canDiscard || canReopen || menuActions.length > 0;
 
   return (
     <Box
-      mx="auto"
-      width="100%"
       style={{
-        maxWidth: "var(--page-content-max-width)",
-        ...(edge
-          ? { marginRight: -edge, width: `calc(100% + ${edge}px)` }
-          : {}),
+        marginRight: `calc(-1 * ${COLUMN_END})`,
+        width: `calc(100% + ${COLUMN_END})`,
       }}
       data-review-view={`${engine}:${refKey}`}
     >
-      <Box px={inset} pt="4" style={{ paddingRight: edge || undefined }}>
+      <Box pt="4" style={{ paddingRight: COLUMN_END }}>
         <Flex align="start" justify="between" gap="5">
           {editingTitle !== null ? (
             <Box style={{ minWidth: 320 }}>
@@ -609,7 +599,7 @@ function ReviewContent({
           />
         }
       >
-        <Box pl={inset} pr="5" pt="5" pb="6">
+        <Box pt="5" pb="6" style={{ paddingRight: COLUMN_END }}>
           <SectionFrame
             title="Description"
             mb="6"

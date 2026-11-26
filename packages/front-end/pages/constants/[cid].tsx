@@ -29,7 +29,7 @@ import {
   getReviewSetting,
 } from "shared/util";
 import { isActiveDraftStatus } from "shared/validators";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -38,7 +38,9 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useEnvironments } from "@/services/features";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import PageHead from "@/components/Layout/PageHead";
-import ValueDisplay from "@/components/Features/ValueDisplay";
+import ConstantValueDisplay, {
+  ConstantEnvironmentValues,
+} from "@/components/Constants/ConstantValueDisplay";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import ArchiveStateCallout from "@/components/Revision/ArchiveStateCallout";
@@ -95,35 +97,6 @@ import ConstantRevertModal from "@/components/Constants/ConstantRevertModal";
 import ConstantDetailsPanel from "@/components/Constants/ConstantDetailsPanel";
 import { useConstantReferences } from "@/hooks/useConstantReferences";
 import { ConstantRevisionContext } from "@/components/Constants/useConstantDraftTarget";
-
-// Renders a constant value with the same formatter as feature flag values
-// (JSON syntax highlighting, overflow-truncated with copy + fullscreen). Shows
-// "(empty)" for an empty value so an intentional empty reads as such rather than
-// looking like a render bug.
-function ConstantValueDisplay({
-  value,
-  type,
-}: {
-  value: string | undefined;
-  type: ConstantInterface["type"];
-}) {
-  if (!value) {
-    return (
-      <Text color="text-low">
-        <em>(empty)</em>
-      </Text>
-    );
-  }
-  return (
-    <ValueDisplay
-      value={value}
-      type={type === "string" ? "string" : "json"}
-      full
-      showFullscreenButton
-      fullscreenHeader="Constant Value"
-    />
-  );
-}
 
 const constantTabs = ["overview", "review"] as const;
 type ConstantTab = (typeof constantTabs)[number];
@@ -703,25 +676,10 @@ export default function ConstantDetailPage(): React.ReactElement {
                     <Text as="div" weight="semibold" mt="5" mb="3">
                       Environment overrides
                     </Text>
-                    <Flex direction="column" gap="4">
-                      {environmentValues.map(([env, value]) => (
-                        <Box key={env}>
-                          <Text
-                            as="div"
-                            size="sm"
-                            weight="medium"
-                            color="text-mid"
-                            mb="1"
-                          >
-                            {env}
-                          </Text>
-                          <ConstantValueDisplay
-                            value={value}
-                            type={displayedConstant.type}
-                          />
-                        </Box>
-                      ))}
-                    </Flex>
+                    <ConstantEnvironmentValues
+                      values={environmentValues}
+                      type={displayedConstant.type}
+                    />
                   </>
                 )}
               </SectionFrame>

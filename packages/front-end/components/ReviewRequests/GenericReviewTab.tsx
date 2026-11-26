@@ -57,7 +57,6 @@ export default function GenericReviewTab({
     <ReviewView
       engine="generic"
       refKey={revision.id}
-      gutter="none"
       stickyTop={stickyTop}
       panel={panel}
       menuActions={menuActions}
