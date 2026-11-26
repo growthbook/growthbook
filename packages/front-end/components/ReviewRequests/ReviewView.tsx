@@ -507,7 +507,7 @@ function ReviewContent({
             {hasMenu && (
               <DropdownMenu
                 menuPlacement="end"
-                trigger={<MoreMenuTrigger label="More actions" size="lg" />}
+                trigger={<MoreMenuTrigger label="Review actions" size="lg" />}
               >
                 {menuActions.filter((a) => a.color !== "red").map(menuItem)}
                 {canRecall && (
