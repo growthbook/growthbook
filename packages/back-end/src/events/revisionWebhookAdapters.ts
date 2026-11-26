@@ -12,6 +12,7 @@ import type {
   CommentInput,
   ReviewersChange,
 } from "back-end/src/events/reviewSnapshots";
+import { dispatchSdkConnectionRevisionEvent } from "back-end/src/services/sdkConnectionRevisionEvents";
 
 /**
  * Event routing scope for a revision lifecycle event: every project the change
@@ -131,6 +132,7 @@ const registry: Partial<Record<RevisionTargetType, RevisionWebhookAdapter>> = {
   "saved-group": { dispatch: dispatchSavedGroupRevisionEvent },
   constant: { dispatch: dispatchConstantRevisionEvent },
   config: { dispatch: dispatchConfigRevisionEvent },
+  "sdk-connection": { dispatch: dispatchSdkConnectionRevisionEvent },
 };
 
 export function getRevisionWebhookAdapter(

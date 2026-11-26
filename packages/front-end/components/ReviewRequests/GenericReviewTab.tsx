@@ -1,5 +1,8 @@
 import type { Revision } from "shared/enterprise";
-import ReviewView, { type ReviewMenuAction } from "./ReviewView";
+import ReviewView, {
+  type ReviewMenuAction,
+  type ReviewPanel,
+} from "./ReviewView";
 import { mergedNewestFirst, revertChoice } from "./utils";
 
 // A Saved Group, Constant or Config page's Review & Publish tab: the
@@ -13,6 +16,8 @@ export default function GenericReviewTab({
   onRevert,
   onCompareRevisions,
   onChange,
+  stickyTop,
+  panel,
 }: {
   revision: Revision;
   allRevisions: Revision[];
@@ -22,6 +27,8 @@ export default function GenericReviewTab({
   onRevert: (revision: Revision) => void;
   onCompareRevisions?: () => void;
   onChange: () => unknown;
+  stickyTop?: number;
+  panel?: ReviewPanel;
 }) {
   const merged = mergedNewestFirst(allRevisions);
   const isLive = revision.status === "merged" && merged[0]?.id === revision.id;
@@ -51,6 +58,8 @@ export default function GenericReviewTab({
       engine="generic"
       refKey={revision.id}
       gutter="none"
+      stickyTop={stickyTop}
+      panel={panel}
       menuActions={menuActions}
       publishBlockedReason={publishBlockedReason}
       onChange={onChange}

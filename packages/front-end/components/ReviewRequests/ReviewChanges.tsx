@@ -18,7 +18,6 @@ import ForceSummary from "@/components/Features/ForceSummary";
 import RuleField from "@/components/Features/RuleField";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import { EnvironmentState } from "@/components/Features/EnvironmentStatusCards";
-import { FeaturePageRedesignContext } from "@/components/Features/FeaturePageRedesign";
 import cornerStyles from "@/components/Features/CornerActions.module.scss";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import {
@@ -667,27 +666,18 @@ export function ReviewChangesCopyAs({
 // The host puts ReviewChangesCopyAs beside its heading.
 export default function ReviewChanges(props: Props) {
   const { view, entityName, entityNoun } = props;
-  // Drawn as the Feature Flag page's redesign draws them, whichever page
-  // hosts it.
+  if (view.engine !== "feature") return <GenericChanges {...props} />;
   return (
-    <FeaturePageRedesignContext.Provider value={true}>
-      {view.engine === "feature" ? (
-        <>
-          <FeatureChanges {...props} />
-          <FieldDiffs
-            view={view}
-            fields={view.changes.fields.filter(
-              (f) => !CARD_FIELDS.has(f.field),
-            )}
-            entityName={entityName}
-            entityNoun={entityNoun}
-            anchorOf={(field) => ({ type: "field", field })}
-            onComment={props.onComment}
-          />
-        </>
-      ) : (
-        <GenericChanges {...props} />
-      )}
-    </FeaturePageRedesignContext.Provider>
+    <>
+      <FeatureChanges {...props} />
+      <FieldDiffs
+        view={view}
+        fields={view.changes.fields.filter((f) => !CARD_FIELDS.has(f.field))}
+        entityName={entityName}
+        entityNoun={entityNoun}
+        anchorOf={(field) => ({ type: "field", field })}
+        onComment={props.onComment}
+      />
+    </>
   );
 }

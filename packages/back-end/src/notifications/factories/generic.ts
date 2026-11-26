@@ -18,6 +18,7 @@ const ENTITY_ROUTES: Record<RevisionTargetType, string> = {
   "saved-group": "/saved-groups",
   constant: "/constants",
   config: "/configs",
+  "sdk-connection": "/sdks",
 };
 
 function entityName(entity: Record<string, unknown>, fallback: string) {

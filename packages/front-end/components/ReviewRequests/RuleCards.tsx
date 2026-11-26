@@ -234,8 +234,6 @@ function ReviewRuleCard({
     experimentsMap: ctx.experimentsMap,
     linkedContextualBandit,
     isDraft: side.isDraft,
-    calloutSize: "sm",
-    disabledAsRibbon: true,
   });
   const isAfter = side === ctx.after;
   const card = (

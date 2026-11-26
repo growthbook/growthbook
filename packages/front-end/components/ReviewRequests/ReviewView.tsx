@@ -16,10 +16,7 @@ import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
-import {
-  NARROW_LAYOUT_BREAKPOINT_PX,
-  TABS_HEADER_HEIGHT_PX,
-} from "@/components/Layout/constants";
+import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import CollapsiblePanelLayout, {
   DetailsPanelToggle,
   PANEL_WIDTH_PX,
@@ -210,7 +207,7 @@ function ReviewContent({
   refKey,
   endpoints,
   refresh,
-  stickyTop = TABS_HEADER_HEIGHT_PX,
+  stickyTop,
   gutter = "page",
   panel: hostPanel,
   menuActions = [],
@@ -593,7 +590,7 @@ function ReviewContent({
 
       <CollapsiblePanelLayout
         open={panel.open}
-        top={stickyTop}
+        top={stickyTop === undefined ? "var(--tabs-bottom)" : `${stickyTop}px`}
         width={panel.width}
         onWidthChange={panel.setWidth}
         onCollapse={() => panel.setOpen(false)}

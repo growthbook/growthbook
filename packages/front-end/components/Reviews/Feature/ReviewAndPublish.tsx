@@ -1335,9 +1335,7 @@ export default function ReviewAndPublish({
     actionsOnly ? (
       <>{children}</>
     ) : (
-      <Box className="contents container-fluid pagecontents pt-4">
-        {children}
-      </Box>
+      <Box className="contents container-fluid pagecontents">{children}</Box>
     );
 
   // After a reviewer chooses "Submit and Publish", go on to the pre-launch

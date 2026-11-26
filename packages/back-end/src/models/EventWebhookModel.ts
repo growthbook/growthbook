@@ -19,6 +19,7 @@ import { isNotificationOnlyEvent } from "shared/events";
 import { EventWebHookInterface } from "shared/types/event-webhook";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
 import { logger } from "back-end/src/util/logger";
+import { NotFoundError } from "back-end/src/util/errors";
 import { validateWebhookTimeoutSeconds } from "back-end/src/util/http.util";
 import { ReqContext } from "back-end/types/request";
 import { createEvent } from "./EventModel";
@@ -533,7 +534,8 @@ export const sendEventWebhookTestEvent = async (
 ) => {
   const webhook = await getEventWebHookById(webhookId, context.org.id);
 
-  if (!webhook) throw new Error(`Cannot find webhook with id ${webhookId}`);
+  if (!webhook)
+    throw new NotFoundError(`Cannot find webhook with id ${webhookId}`);
 
   if (!context.permissions.canCreateEventWebhook(webhook)) {
     context.permissions.throwPermissionError();
