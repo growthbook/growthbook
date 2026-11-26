@@ -1604,63 +1604,7 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
           >
             {rampSchedule && (
               <Box mt="4">
-                {!isSimpleSchedule && (
-                  <RuleField label="Ramp-up" mb="4">
-                    <Flex gapX="3" gapY="1" align="center" wrap="wrap">
-                      {![
-                        "pending",
-                        "ready",
-                        "completed",
-                        "rolled-back",
-                      ].includes(rampSchedule.status) && (
-                        <Text>
-                          Step {getRampStepsCompleted(rampSchedule)} of{" "}
-                          {rampSchedule.steps.length}
-                        </Text>
-                      )}
-                      {(() => {
-                        const remaining = computeRemainingTime(rampSchedule);
-                        if (!remaining) return null;
-                        const { seconds, manualApprovals } = remaining;
-                        if (seconds <= 0 && manualApprovals === 0) return null;
-                        let label: string;
-                        const approvalStr =
-                          manualApprovals > 0
-                            ? `${manualApprovals} manual approval${manualApprovals > 1 ? "s" : ""}`
-                            : "";
-                        if (seconds <= 0) {
-                          label = approvalStr;
-                        } else {
-                          label = formatRemainingDuration(seconds);
-                          if (approvalStr) label += ` + ${approvalStr}`;
-                        }
-                        return (
-                          <Text color="text-low">({label} remaining)</Text>
-                        );
-                      })()}
-                      {rampSchedule.lockdownConfig?.mode === "locked" && (
-                        <Box style={{ flexBasis: "100%" }}>
-                          <HelperText
-                            status="warning"
-                            icon={<PiLockSimple size={15} />}
-                          >
-                            {rampSchedule.status === "running"
-                              ? "Feature locked during ramp-up"
-                              : "Feature will be locked while ramp-up is running"}
-                          </HelperText>
-                        </Box>
-                      )}
-                    </Flex>
-                  </RuleField>
-                )}
-                {isSimpleSchedule && (
-                  <RuleField
-                    label="Schedule"
-                    mb={simpleScheduleDone ? "0" : "4"}
-                  >
-                    {formatSimpleScheduleLabel(rampSchedule)}
-                  </RuleField>
-                )}
+                <RuleScheduleRow rampSchedule={rampSchedule} />
                 {rampActionError && (
                   <Callout
                     status="error"
@@ -1811,6 +1755,69 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
     );
   },
 );
+
+// A rule's ramp-up or schedule line, as its card reads it.
+export function RuleScheduleRow({
+  rampSchedule,
+}: {
+  rampSchedule: RampScheduleInterface;
+}) {
+  const isSimpleSchedule = rampSchedule.steps.length === 0;
+  // Its line says all a finished simple schedule did; its timeline would
+  // only repeat it.
+  const simpleScheduleDone =
+    isSimpleSchedule && rampSchedule.status === "completed";
+  return (
+    <>
+      {!isSimpleSchedule && (
+        <RuleField label="Ramp-up" mb="4">
+          <Flex gapX="3" gapY="1" align="center" wrap="wrap">
+            {!["pending", "ready", "completed", "rolled-back"].includes(
+              rampSchedule.status,
+            ) && (
+              <Text>
+                Step {getRampStepsCompleted(rampSchedule)} of{" "}
+                {rampSchedule.steps.length}
+              </Text>
+            )}
+            {(() => {
+              const remaining = computeRemainingTime(rampSchedule);
+              if (!remaining) return null;
+              const { seconds, manualApprovals } = remaining;
+              if (seconds <= 0 && manualApprovals === 0) return null;
+              let label: string;
+              const approvalStr =
+                manualApprovals > 0
+                  ? `${manualApprovals} manual approval${manualApprovals > 1 ? "s" : ""}`
+                  : "";
+              if (seconds <= 0) {
+                label = approvalStr;
+              } else {
+                label = formatRemainingDuration(seconds);
+                if (approvalStr) label += ` + ${approvalStr}`;
+              }
+              return <Text color="text-low">({label} remaining)</Text>;
+            })()}
+            {rampSchedule.lockdownConfig?.mode === "locked" && (
+              <Box style={{ flexBasis: "100%" }}>
+                <HelperText status="warning" icon={<PiLockSimple size={15} />}>
+                  {rampSchedule.status === "running"
+                    ? "Feature locked during ramp-up"
+                    : "Feature will be locked while ramp-up is running"}
+                </HelperText>
+              </Box>
+            )}
+          </Flex>
+        </RuleField>
+      )}
+      {isSimpleSchedule && (
+        <RuleField label="Schedule" mb={simpleScheduleDone ? "0" : "4"}>
+          {formatSimpleScheduleLabel(rampSchedule)}
+        </RuleField>
+      )}
+    </>
+  );
+}
 
 // A rule's title, as its card heads it: the linked experiment or Bandit, or
 // its description or type.

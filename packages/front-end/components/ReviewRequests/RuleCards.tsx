@@ -5,14 +5,20 @@ import { PiChatCircle } from "react-icons/pi";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { Environment } from "shared/types/organization";
-import type { SafeRolloutInterface } from "shared/validators";
+import type {
+  RampScheduleInterface,
+  SafeRolloutInterface,
+} from "shared/validators";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
 import RuleCard, { RuleHeader } from "@/components/Features/RuleCard";
 import {
   getRuleMetaInfo,
   RuleDetails,
+  RuleScheduleRow,
   RuleTitle,
 } from "@/components/Features/Rule";
+import RampScheduleBadge from "@/components/RampSchedule/RampScheduleBadge";
+import RampTimeline from "@/components/RampSchedule/RampTimeline";
 import SafeRolloutSnapshotProvider from "@/components/SafeRollout/SnapshotProvider";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
@@ -24,6 +30,7 @@ import {
   RuleRow,
   RuleStatus,
 } from "./ruleDiff";
+import type { ReviewVersions } from "./utils";
 import styles from "./ReviewChanges.module.scss";
 
 export const RULE_TYPE_LABEL: Record<FeatureRule["type"], string> = {
@@ -140,12 +147,7 @@ const TABLE_TYPES: FeatureRule["type"][] = [
   "contextual-bandit-ref",
 ];
 
-export type Versions = {
-  before: string;
-  after: string;
-  beforeLabel: string;
-  afterLabel: string;
-};
+export type Versions = ReviewVersions;
 
 const sideLabel = (versions: Versions, side: "before" | "after") =>
   side === "before"
@@ -185,6 +187,8 @@ export type RuleSide = {
   // Its number on the card: its place among all the flag's rules.
   no: (ruleId: string) => number | null;
   isDraft: boolean;
+  // The rule's ramp or schedule on this side.
+  rampSchedule: (ruleId: string) => RampScheduleInterface | undefined;
 };
 
 export type RulesContext = {
@@ -205,6 +209,7 @@ function ReviewRuleCard({
   status,
   ctx,
   comment,
+  commentHere,
   anchored,
 }: {
   rule: FeatureRule;
@@ -214,6 +219,9 @@ function ReviewRuleCard({
   // The after side's; the before side keeps its room, so both titles wrap
   // alike.
   comment?: { count: number; onClick: () => void } | null;
+  // Where the change is commented on: the after side, or the live side of a
+  // removed rule.
+  commentHere: boolean;
   anchored?: boolean;
 }) {
   const { contextualBanditsMap } = useContextualBandits();
@@ -229,42 +237,54 @@ function ReviewRuleCard({
     rule.type === "safe-rollout"
       ? ctx.safeRolloutsMap.get(rule.safeRolloutId)
       : undefined;
+  const rampSchedule = side.rampSchedule(rule.id);
   const info = getRuleMetaInfo({
     rule,
     experimentsMap: ctx.experimentsMap,
     linkedContextualBandit,
     isDraft: side.isDraft,
+    rampSchedule,
   });
-  const isAfter = side === ctx.after;
+  const simpleSchedule = !!rampSchedule && rampSchedule.steps.length === 0;
   const card = (
     <Box
-      data-review-rule={isAfter ? rule.id : undefined}
+      data-review-rule={commentHere ? rule.id : undefined}
       className={clsx(anchored && styles.anchored)}
     >
       <RuleCard
+        readOnly
         index={side.no(rule.id) ?? 0}
         sideColor={status === "removed" ? "removed" : info.sideColor}
         ribbon={info.callout}
         header={
           <RuleHeader
             title={
-              <RuleTitle
-                rule={rule}
-                linkedExperiment={linkedExperiment}
-                linkedContextualBandit={linkedContextualBandit}
-              />
+              <>
+                <RuleTitle
+                  rule={rule}
+                  linkedExperiment={linkedExperiment}
+                  linkedContextualBandit={linkedContextualBandit}
+                />
+                {rampSchedule && (
+                  <RampScheduleBadge
+                    rs={rampSchedule}
+                    simpleSchedule={simpleSchedule}
+                    featureRuleContext
+                  />
+                )}
+              </>
             }
             gap="3"
             actions={
               <Flex
                 align="center"
                 gap="3"
-                aria-hidden={isAfter ? undefined : true}
-                style={isAfter ? undefined : { visibility: "hidden" }}
+                aria-hidden={commentHere ? undefined : true}
+                style={commentHere ? undefined : { visibility: "hidden" }}
               >
                 <StatusPill status={status} />
                 {comment &&
-                  (isAfter ? (
+                  (commentHere ? (
                     <CommentButton {...comment} />
                   ) : (
                     <CommentButtonSpace count={comment.count} />
@@ -281,7 +301,17 @@ function ReviewRuleCard({
           environment={ctx.env}
           experimentsMap={ctx.experimentsMap}
           safeRollout={safeRollout}
-        />
+          rampSchedule={rampSchedule}
+        >
+          {rampSchedule && (
+            <Box mt="4">
+              <RuleScheduleRow rampSchedule={rampSchedule} />
+              {!(simpleSchedule && rampSchedule.status === "completed") && (
+                <RampTimeline rs={rampSchedule} />
+              )}
+            </Box>
+          )}
+        </RuleDetails>
       </RuleCard>
     </Box>
   );
@@ -306,11 +336,10 @@ function Hunk({ label, children }: { label: string; children: ReactNode }) {
       <Link onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</Link>
     </Flex>
   );
-  if (!open) return toggle;
   return (
     <>
-      {children}
       {toggle}
+      {open && children}
     </>
   );
 }
@@ -365,7 +394,9 @@ export function RulePairs({
                 side={ctx.before}
                 status={row.status}
                 ctx={ctx}
-                comment={row.after ? comment : null}
+                comment={comment}
+                commentHere={!row.after}
+                anchored={!row.after && anchorRuleId === row.id}
               />
             ) : (
               <Ghost no={ctx.after.no(row.id)}>Not in {versions.before}</Ghost>
@@ -380,6 +411,7 @@ export function RulePairs({
                 ctx={ctx}
                 anchored={anchorRuleId === row.id}
                 comment={comment}
+                commentHere
               />
             ) : (
               <Ghost no={ctx.before.no(row.id)}>

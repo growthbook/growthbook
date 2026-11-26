@@ -99,6 +99,8 @@ interface Props {
   // listeners). When omitted, the column stays reserved but empty so
   // rule cards align in the same column whether draggable or not.
   dragHandleProps?: React.HTMLAttributes<HTMLDivElement>;
+  // A copy nothing can reorder (a review's): the column stays, the grip goes.
+  readOnly?: boolean;
   header: React.ReactNode;
   // Callouts shown as a full-width strip under the header.
   ribbon?: React.ReactNode;
@@ -109,6 +111,7 @@ export default function RuleCard({
   index,
   sideColor,
   dragHandleProps,
+  readOnly = false,
   header,
   ribbon,
   children,
@@ -131,7 +134,11 @@ export default function RuleCard({
                   </div>
                 </Tooltip>
               ) : (
-                <Box aria-hidden className={styles.idleHandle}>
+                <Box
+                  aria-hidden
+                  className={styles.idleHandle}
+                  style={readOnly ? { visibility: "hidden" } : undefined}
+                >
                   <PiDotsSixVertical size={16} />
                 </Box>
               )}
