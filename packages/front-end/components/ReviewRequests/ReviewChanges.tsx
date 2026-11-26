@@ -1,24 +1,33 @@
 import { ReactNode, useMemo, useState } from "react";
 import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
-import type { FeatureInterface, FeatureRule } from "shared/types/feature";
+import type {
+  FeatureInterface,
+  FeatureRule,
+  SchemaField,
+} from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { SavedGroupInterface } from "shared/types/saved-group";
 import type { ConstantInterface } from "shared/types/constant";
 import type {
   HoldoutInterface,
+  RampScheduleInterface,
   ReviewAnchor,
   SafeRolloutInterface,
 } from "shared/validators";
 import { filterEnvironmentsByFeature } from "shared/util";
 import useApi from "@/hooks/useApi";
+import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
+import { buildRuleRampScheduleMap } from "@/services/rampScheduleHelpers";
 import { useEnvironments } from "@/services/features";
 import SectionFrame from "@/components/SectionFrame";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleField from "@/components/Features/RuleField";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import ValueDisplay from "@/components/Features/ValueDisplay";
+import EditableValueFrame from "@/components/Features/EditableValueFrame";
+import { fieldTypeLabel } from "@/components/Configs/fieldSchema";
 import ConstantValueDisplay, {
   ConstantEnvironmentValues,
 } from "@/components/Constants/ConstantValueDisplay";
@@ -54,11 +63,14 @@ import {
   RulePairs,
   StatusPill,
   type RuleSide,
-  type Versions,
 } from "./RuleCards";
 import {
   envToggleField,
   humanizeField as humanize,
+  keyedDiff,
+  keyPath,
+  reviewVersions,
+  type KeyedRow,
   splitFeatureRef,
 } from "./utils";
 import styles from "./ReviewChanges.module.scss";
@@ -129,26 +141,6 @@ type Props = {
   anchor: ReviewAnchor | null;
   onComment: (anchor: ReviewAnchor) => void;
 };
-
-function versionsOf(view: ReviewRequestView): Versions {
-  const published = view.status === "published" || view.status === "merged";
-  const discarded = view.status === "discarded";
-  // A closed request shows what it changed from its base, not from live.
-  const before =
-    published || discarded
-      ? view.versions.base
-      : (view.liveNow.version ?? view.versions.live ?? view.versions.base);
-  return {
-    before: before !== null ? `v${before}` : "live",
-    after: view.versions.draft !== null ? `v${view.versions.draft}` : "draft",
-    beforeLabel: published || discarded ? "Before" : "Live now",
-    afterLabel: published
-      ? "Published"
-      : discarded
-        ? "Proposed"
-        : "After publishing",
-  };
-}
 
 // Fields with a dedicated card; anything else falls back to the JSON diff.
 const CARD_FIELDS = new Set(["defaultValue", "environmentsEnabled"]);
@@ -230,8 +222,17 @@ function FeatureChanges({
     experiments?: ExperimentInterfaceStringDates[];
     safeRollouts?: SafeRolloutInterface[];
     holdout?: HoldoutInterface;
+    rampSchedules?: RampScheduleInterface[];
   }>(`/feature/${encodeURIComponent(featureId)}?v=${version}`);
   const allEnvironments = useEnvironments();
+  // Once published, live is the draft itself, and a discarded draft stops
+  // following live: both are compared against their base revision.
+  const closed =
+    view.status === "published" ||
+    view.status === "merged" ||
+    view.status === "discarded";
+  const baseVersion = closed ? view.versions.base : null;
+  const baseRevisions = useFeatureRevisions(featureId, [baseVersion]);
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -269,12 +270,14 @@ function FeatureChanges({
     );
   }
 
-  // Once published, live is the draft itself, and a discarded draft stops
-  // following live: compare both against their base.
   const base =
-    draft.status === "published" || draft.status === "discarded"
-      ? data.revisions.find((r) => r.version === draft.baseVersion)
+    baseVersion !== null
+      ? (data.revisions.find((r) => r.version === baseVersion) ??
+        baseRevisions.get(baseVersion))
       : undefined;
+  if (baseVersion !== null && !base && baseRevisions.isLoading(baseVersion)) {
+    return <LoadingSpinner />;
+  }
   const beforeRules: FeatureRule[] = base?.rules ?? feature.rules ?? [];
   const afterRules: FeatureRule[] = draft.rules ?? beforeRules;
   const liveOn = (env: string) =>
@@ -283,7 +286,7 @@ function FeatureChanges({
   const draftOn = (env: string) =>
     draft.environmentsEnabled?.[env] ?? liveOn(env);
 
-  const versions = versionsOf(view);
+  const versions = reviewVersions(view);
   const canComment = view.permissions.canComment;
   const envIds = view.liveNow.environments.length
     ? view.liveNow.environments.map((e) => e.id)
@@ -292,11 +295,23 @@ function FeatureChanges({
 
   // Numbered as the Feature Flag page numbers them: by place among all the
   // flag's rules, after its holdout.
+  // Each side's ramps and schedules, the draft's own steps merged into its
+  // side while it is open.
+  const liveSchedules = buildRuleRampScheduleMap({
+    rampSchedules: data.rampSchedules,
+  });
+  const draftSchedules = closed
+    ? liveSchedules
+    : buildRuleRampScheduleMap({
+        rampSchedules: data.rampSchedules,
+        draftRevision: draft,
+      });
   const side = (
     rules: FeatureRule[],
     defaultValue: string,
     isDraft: boolean,
   ): RuleSide => ({
+    rampSchedule: (id) => (isDraft ? draftSchedules : liveSchedules).get(id),
     feature: { ...feature, defaultValue, rules },
     no: (id) => {
       const i = rules.findIndex((r) => r.id === id);
@@ -312,9 +327,7 @@ function FeatureChanges({
   const afterSide = side(
     afterRules,
     draft.defaultValue ?? feature.defaultValue,
-    view.status !== "published" &&
-      view.status !== "merged" &&
-      view.status !== "discarded",
+    !closed,
   );
 
   const envs = envIds.map((env) => {
@@ -577,78 +590,119 @@ function parseObject(v: unknown): Record<string, unknown> | null {
   }
 }
 
-// A field's value as the Config page's fields show it.
-function ConfigFieldValue({ value }: { value: unknown }) {
-  return typeof value === "string" ? (
-    <ValueDisplay value={value} type="string" multiline lineHeight={1.3} />
-  ) : (
-    <ValueDisplay
-      value={JSON.stringify(value)}
-      type="json"
-      showFullscreenButton={!!value && typeof value === "object"}
-      multiline
-      lineHeight={1.3}
-    />
+// A Config's fields as its page's Fields table lists them: the key, and its
+// value or type, each marked by what the change does to it.
+function ConfigFields({
+  rows,
+  header,
+  render,
+  comment,
+}: {
+  rows: KeyedRow[];
+  header: string;
+  render: (row: KeyedRow) => ReactNode;
+  // A key's comment button, where its change is commented on.
+  comment?: (row: KeyedRow) => ReactNode;
+}) {
+  if (!rows.length) return <Text color="text-low">No fields</Text>;
+  return (
+    <Table variant="ghost">
+      <TableHeader>
+        <TableRow>
+          <TableColumnHeader>Key</TableColumnHeader>
+          <TableColumnHeader>{header}</TableColumnHeader>
+          <TableColumnHeader />
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((row) => (
+          <TableRow key={row.key} align="start">
+            <TableCell>
+              <Flex align="center" style={{ minHeight: 32 }}>
+                <Box style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                  <code style={{ color: "var(--slate-12)" }}>{row.key}</code>
+                </Box>
+              </Flex>
+            </TableCell>
+            <TableCell style={{ overflowWrap: "anywhere" }}>
+              <Flex align="center" style={{ minHeight: 32 }}>
+                <Box style={{ width: "100%", minWidth: 0 }}>{render(row)}</Box>
+              </Flex>
+            </TableCell>
+            <TableCell>
+              <Flex
+                align="center"
+                justify="end"
+                gap="2"
+                style={{ minHeight: 32 }}
+              >
+                {row.status && <StatusPill status={row.status} />}
+                {comment?.(row)}
+              </Flex>
+            </TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
   );
 }
 
-// A Config's value, field by field, those the change touches marked on the
-// side after it.
-function ConfigValue({
-  value,
-  other,
-  after,
-}: {
-  value: unknown;
-  other: unknown;
-  after: boolean;
-}) {
-  const fields = parseObject(value);
-  if (!fields) {
-    return text(value) ? (
-      <ValueDisplay value={text(value)} type="json" showFullscreenButton />
-    ) : (
-      <Text color="text-low">
-        <em>(empty)</em>
-      </Text>
-    );
-  }
-  const others = parseObject(other) ?? {};
-  const keys = Object.keys(fields);
-  if (!keys.length) return <Text color="text-low">No fields</Text>;
+// A field's value as the page's Fields table frames it.
+function ConfigFieldFrame({ value }: { value: unknown }) {
   return (
-    <Flex direction="column" gap="4">
-      {keys.map((key) => {
-        const status = !(key in others)
-          ? "new"
-          : JSON.stringify(others[key]) !== JSON.stringify(fields[key])
-            ? "changed"
-            : null;
-        return (
-          <Box key={key}>
-            <Flex align="center" gap="2" mb="1">
-              <Text size="sm" weight="medium" color="text-mid">
-                {key}
-              </Text>
-              {after && status && <StatusPill status={status} />}
-            </Flex>
-            <ConfigFieldValue value={fields[key]} />
-          </Box>
-        );
-      })}
-    </Flex>
+    <EditableValueFrame code framed={false} flush>
+      {({ actionsOverlay, extraActions }) =>
+        typeof value === "string" ? (
+          <ValueDisplay
+            value={value}
+            type="string"
+            multiline
+            lineHeight={1.3}
+            actionsOverlay={actionsOverlay}
+            extraActions={extraActions}
+          />
+        ) : (
+          <ValueDisplay
+            value={JSON.stringify(value)}
+            type="json"
+            showFullscreenButton={!!value && typeof value === "object"}
+            multiline
+            lineHeight={1.3}
+            actionsOverlay={actionsOverlay}
+            extraActions={extraActions}
+          />
+        )
+      }
+    </EditableValueFrame>
   );
+}
+
+// A schema's fields by key.
+function schemaFields(v: unknown): Record<string, SchemaField> | null {
+  if (!v || typeof v !== "object" || !("fields" in v)) return null;
+  const fields = (v as { fields: unknown }).fields;
+  if (!Array.isArray(fields)) return null;
+  const out: Record<string, SchemaField> = {};
+  for (const f of fields as SchemaField[]) {
+    if (f && typeof f.key === "string") out[f.key] = f;
+  }
+  return out;
 }
 
 // A Condition Group's condition, as its page reads it.
 function ConditionIf({ condition }: { condition: string }) {
   return (
-    <Flex direction="row" gap="2">
-      <Text weight="medium">IF</Text>
-      <Box flexGrow="1" minWidth="0">
-        <ConditionDisplay condition={condition} savedGroups={[]} />
-      </Box>
-    </Flex>
+    <>
+      <Text as="div" weight="semibold" mb="3">
+        Include all users who match:
+      </Text>
+      <Flex direction="row" gap="2">
+        <Text weight="medium">IF</Text>
+        <Box flexGrow="1" minWidth="0">
+          <ConditionDisplay condition={condition} savedGroups={[]} />
+        </Box>
+      </Flex>
+    </>
   );
 }
 
@@ -674,7 +728,7 @@ function GenericChanges({
     { shouldRun: () => isSavedGroup && !!view.parent?.key },
   );
   const group = data?.savedGroup;
-  const versions = versionsOf(view);
+  const versions = reviewVersions(view);
   const merged = view.status === "merged" || view.status === "published";
   const isConstant = view.parent?.type === "constant";
   const isConfig = view.parent?.type === "config";
@@ -697,7 +751,7 @@ function GenericChanges({
   const carded = new Set([
     "condition",
     ...(isConstant ? ["value", "environmentValues"] : []),
-    ...(isConfig ? ["value"] : []),
+    ...(isConfig ? ["value", "schema"] : []),
   ]);
   const rest = view.changes.fields.filter((f) => !carded.has(f.field));
 
@@ -797,14 +851,93 @@ function GenericChanges({
       ),
     );
   }
-  if (isConfig && value) {
+  // A key's comment button, on the side its change is read: after, or before
+  // for a removed key.
+  const keyComment = (field: string, side: "before" | "after") =>
+    function KeyComment(row: KeyedRow) {
+      if (!row.status || (row.status === "removed") !== (side === "before")) {
+        return null;
+      }
+      const at = { type: "path", path: keyPath(field, row.key) } as const;
+      return commentAside(view, at, row.key, onComment);
+    };
+  const configValues =
+    isConfig && value
+      ? [parseObject(value.before), parseObject(value.after)]
+      : null;
+  if (value && configValues?.[0] && configValues[1]) {
+    const rows = keyedDiff(configValues[0], configValues[1]);
+    cards.push(
+      card(
+        "value",
+        "Fields",
+        <ConfigFields
+          rows={rows.before}
+          header="Value"
+          render={(r) => <ConfigFieldFrame value={r.value} />}
+          comment={keyComment("value", "before")}
+        />,
+        <ConfigFields
+          rows={rows.after}
+          header="Value"
+          render={(r) => <ConfigFieldFrame value={r.value} />}
+          comment={keyComment("value", "after")}
+        />,
+        humanize("value").toLowerCase(),
+      ),
+    );
+  } else if (isConfig && value) {
+    const raw = (v: unknown) =>
+      text(v) ? (
+        <ValueDisplay value={text(v)} type="json" showFullscreenButton />
+      ) : (
+        <Text color="text-low">
+          <em>(empty)</em>
+        </Text>
+      );
     cards.push(
       card(
         "value",
         "Value",
-        <ConfigValue value={value.before} other={value.after} after={false} />,
-        <ConfigValue value={value.after} other={value.before} after />,
+        raw(value.before),
+        raw(value.after),
         humanize("value").toLowerCase(),
+      ),
+    );
+  }
+  const schema = field("schema");
+  const schemas =
+    isConfig && schema
+      ? [schemaFields(schema.before) ?? {}, schemaFields(schema.after) ?? {}]
+      : null;
+  if (
+    schema &&
+    schemas &&
+    (schemaFields(schema.before) || schemaFields(schema.after))
+  ) {
+    const rows = keyedDiff(schemas[0], schemas[1]);
+    const type = (r: KeyedRow) => (
+      <code style={{ color: "var(--slate-9)", fontSize: "0.8em" }}>
+        {fieldTypeLabel(r.value as SchemaField)}
+      </code>
+    );
+    cards.push(
+      card(
+        "schema",
+        "Schema",
+        <ConfigFields
+          rows={rows.before}
+          header="Type"
+          render={type}
+          comment={keyComment("schema", "before")}
+        />,
+        <ConfigFields
+          rows={rows.after}
+          header="Type"
+          render={type}
+          comment={keyComment("schema", "after")}
+        />,
+        humanize("schema").toLowerCase(),
       ),
     );
   }

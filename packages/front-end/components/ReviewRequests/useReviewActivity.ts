@@ -5,9 +5,11 @@ import useApi from "@/hooks/useApi";
 import { useUser } from "@/services/UserContext";
 import type { ReviewRequestView } from "@/components/Notifications/types";
 import { revisionTimelineLogs } from "@/components/Revision/revisionTimelineLogs";
+import { useRefetchOnChange } from "./useRefetchOnChange";
 import {
   NO_HISTORY,
   reviewHistory,
+  reviewStamp,
   splitFeatureRef,
   type ReviewHistory,
 } from "./utils";
@@ -20,13 +22,17 @@ export function useReviewHistory(view: ReviewRequestView): ReviewHistory {
   const label = (user: EventUser) =>
     user ? eventUserLabel(user, { nameFor }) : "";
   const feature = view.engine === "feature" ? splitFeatureRef(view.ref) : null;
-  const { data: logData } = useApi<{ log: RevisionLog[] }>(
+  const { data: logData, mutate: mutateLog } = useApi<{ log: RevisionLog[] }>(
     feature ? `/feature/${feature.featureId}/${feature.version}/log` : "",
     { shouldRun: () => !!feature },
   );
-  const { data: revData } = useApi<{ revision: Revision }>(
-    `/revision/${encodeURIComponent(view.ref)}`,
-    { shouldRun: () => view.engine === "generic" },
+  const { data: revData, mutate: mutateRevision } = useApi<{
+    revision: Revision;
+  }>(`/revision/${encodeURIComponent(view.ref)}`, {
+    shouldRun: () => view.engine === "generic",
+  });
+  useRefetchOnChange(reviewStamp(view), () =>
+    feature ? mutateLog() : mutateRevision(),
   );
   if (feature) {
     return logData ? reviewHistory(logData.log, label) : NO_HISTORY;

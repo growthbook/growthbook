@@ -646,6 +646,27 @@ export default function ConstantDetailPage(): React.ReactElement {
         }
       >
         <div className="details-column">
+          {/* Not in the tab's container, so it sits where the Feature Flag
+              page's does. */}
+          {hostsReview && panelRevision && (
+            <GenericReviewTab
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              canRevert={canRevertEntity || canDraft}
+              onRevert={(rev) => {
+                setRevisionToRevert(rev);
+                setConfirmRevert(true);
+              }}
+              onCompareRevisions={
+                allRevisions.length >= 2
+                  ? () => setCompareOpen(true)
+                  : undefined
+              }
+              onChange={() => Promise.all([mutateRevisions(), mutate()])}
+              stickyTop={stickyTop}
+              panel={reviewPanel}
+            />
+          )}
           <Box className="contents container-fluid pagecontents">
             {tab === "overview" && (
               <SectionFrame
@@ -685,25 +706,6 @@ export default function ConstantDetailPage(): React.ReactElement {
               </SectionFrame>
             )}
 
-            {hostsReview && panelRevision && (
-              <GenericReviewTab
-                revision={panelRevision}
-                allRevisions={allRevisions}
-                canRevert={canRevertEntity || canDraft}
-                onRevert={(rev) => {
-                  setRevisionToRevert(rev);
-                  setConfirmRevert(true);
-                }}
-                onCompareRevisions={
-                  allRevisions.length >= 2
-                    ? () => setCompareOpen(true)
-                    : undefined
-                }
-                onChange={() => Promise.all([mutateRevisions(), mutate()])}
-                stickyTop={stickyTop}
-                panel={reviewPanel}
-              />
-            )}
             {tab === "review" && !hostsReview && (
               <ReviewAndPublishTab<ConstantInterface>
                 revision={panelRevision}

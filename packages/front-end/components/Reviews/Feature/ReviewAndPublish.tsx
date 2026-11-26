@@ -213,6 +213,9 @@ export interface Props {
   // With actionsOnly: the review and conflict notices as to-do rows, the
   // review row worded from this summary.
   reviewTodo?: ReviewTodoSummary | null;
+  // With actionsOnly: the host's current description, sent with a request or
+  // a publish in place of this section's own copy of the draft.
+  description?: string;
 }
 
 // The feature-page "Review & Publish" tab. Consolidates the former DraftModal
@@ -236,6 +239,7 @@ export default function ReviewAndPublish({
   rampSchedules,
   actionsOnly = false,
   reviewTodo = null,
+  description,
 }: Props) {
   const allEnvironments = useEnvironments();
   const environments = filterEnvironmentsByFeature(allEnvironments, feature);
@@ -520,7 +524,7 @@ export default function ReviewAndPublish({
   // Revision notes, sent along with request-review/publish submissions.
   // Derived (not state): notes are edited via the inline Notes composer which
   // persists directly to the API and mutates the revision.
-  const comment = revision?.comment || "";
+  const comment = (description ?? revision?.comment) || "";
   const [adminPublish, setAdminPublish] = useState(false);
   const [checklistAcknowledged, setChecklistAcknowledged] = useState(false);
   // ── Unified auto-publish arming ──

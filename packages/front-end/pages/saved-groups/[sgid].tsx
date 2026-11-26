@@ -1242,48 +1242,50 @@ export default function EditSavedGroupPage() {
         }
       >
         <div className="details-column">
+          {/* Not in the tab's container, so it sits where the Feature Flag
+              page's does. */}
+          {hostsReview && panelRevision && (
+            <GenericReviewTab
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              canRevert={
+                permissionsUtil.canRevisionAction(
+                  "saved-group",
+                  "revert",
+                  savedGroup,
+                ) ||
+                permissionsUtil.canRevisionAction(
+                  "saved-group",
+                  "draft",
+                  savedGroup,
+                )
+              }
+              revertBlockedReason={
+                remoteLocked ? REMOTE_LOCKED_REASON : undefined
+              }
+              publishBlockedReason={
+                remoteLocked &&
+                !isSavedGroupRevisionArchiveOnly(
+                  panelRevision.target.proposedChanges,
+                )
+                  ? REMOTE_LOCKED_REASON
+                  : undefined
+              }
+              onRevert={(rev) => {
+                setRevisionToRevert(rev);
+                setConfirmRevert(true);
+              }}
+              onCompareRevisions={
+                allRevisions.length >= 2
+                  ? () => setCompareRevisionsModalOpen(true)
+                  : undefined
+              }
+              onChange={() => Promise.all([mutateRevisions(), mutate()])}
+              stickyTop={stickyTop}
+              panel={reviewPanel}
+            />
+          )}
           <Box className="contents container-fluid pagecontents">
-            {hostsReview && panelRevision && (
-              <GenericReviewTab
-                revision={panelRevision}
-                allRevisions={allRevisions}
-                canRevert={
-                  permissionsUtil.canRevisionAction(
-                    "saved-group",
-                    "revert",
-                    savedGroup,
-                  ) ||
-                  permissionsUtil.canRevisionAction(
-                    "saved-group",
-                    "draft",
-                    savedGroup,
-                  )
-                }
-                revertBlockedReason={
-                  remoteLocked ? REMOTE_LOCKED_REASON : undefined
-                }
-                publishBlockedReason={
-                  remoteLocked &&
-                  !isSavedGroupRevisionArchiveOnly(
-                    panelRevision.target.proposedChanges,
-                  )
-                    ? REMOTE_LOCKED_REASON
-                    : undefined
-                }
-                onRevert={(rev) => {
-                  setRevisionToRevert(rev);
-                  setConfirmRevert(true);
-                }}
-                onCompareRevisions={
-                  allRevisions.length >= 2
-                    ? () => setCompareRevisionsModalOpen(true)
-                    : undefined
-                }
-                onChange={() => Promise.all([mutateRevisions(), mutate()])}
-                stickyTop={stickyTop}
-                panel={reviewPanel}
-              />
-            )}
             {tab === "review" && !hostsReview && (
               <ReviewAndPublishTab<SavedGroupInterface>
                 // When viewing "live" (no explicit selection) fall back to the

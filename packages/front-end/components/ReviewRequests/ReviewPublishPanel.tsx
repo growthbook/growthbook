@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
 import type { FeatureInterface } from "shared/types/feature";
@@ -26,17 +25,7 @@ import type { ReviewRequestView } from "@/components/Notifications/types";
 import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import Callout from "@/ui/Callout";
 import { reviewHref, reviewStamp, splitFeatureRef } from "./utils";
-
-// The section keeps its own copy of the draft. Refetch it when the request
-// changes elsewhere on the page (the menu, the Review popover).
-function useRefetchOnChange(stamp: string, refetch: () => unknown) {
-  const seen = useRef(stamp);
-  useEffect(() => {
-    if (seen.current === stamp) return;
-    seen.current = stamp;
-    void refetch();
-  }, [stamp, refetch]);
-}
+import { useRefetchOnChange } from "./useRefetchOnChange";
 
 type FeaturePageResponse = {
   feature: FeatureInterface | null;
@@ -71,6 +60,7 @@ function FeaturePublish({
     <ReviewAndPublish
       actionsOnly
       reviewTodo={reviewTodo}
+      description={view.description}
       feature={data.feature}
       revisions={data.revisions}
       revisionList={data.revisionList ?? []}

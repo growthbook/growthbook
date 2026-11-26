@@ -2186,6 +2186,32 @@ export default function ConfigDetailPage(): React.ReactElement {
         }
       >
         <div className="details-column">
+          {/* Not in the tab's container, so it sits where the Feature Flag
+              page's does. */}
+          {hostsReview && panelRevision && (
+            <GenericReviewTab
+              revision={panelRevision}
+              allRevisions={allRevisions}
+              canRevert={canRevertEntity || canDraft}
+              publishBlockedReason={
+                config.lock
+                  ? `Locked at v${config.lock.version}. Unlock to publish.`
+                  : undefined
+              }
+              onRevert={(rev) => {
+                setRevisionToRevert(rev);
+                setConfirmRevert(true);
+              }}
+              onCompareRevisions={
+                allRevisions.length >= 2
+                  ? () => setCompareOpen(true)
+                  : undefined
+              }
+              onChange={() => Promise.all([mutateRevisions(), mutate()])}
+              stickyTop={stickyTop}
+              panel={reviewPanel}
+            />
+          )}
           <Box className="contents container-fluid pagecontents">
             {/* Row menu actions and opening a draft have no editor to show
                 errors in. */}
@@ -2541,30 +2567,6 @@ export default function ConfigDetailPage(): React.ReactElement {
               </>
             )}
 
-            {hostsReview && panelRevision && (
-              <GenericReviewTab
-                revision={panelRevision}
-                allRevisions={allRevisions}
-                canRevert={canRevertEntity || canDraft}
-                publishBlockedReason={
-                  config.lock
-                    ? `Locked at v${config.lock.version}. Unlock to publish.`
-                    : undefined
-                }
-                onRevert={(rev) => {
-                  setRevisionToRevert(rev);
-                  setConfirmRevert(true);
-                }}
-                onCompareRevisions={
-                  allRevisions.length >= 2
-                    ? () => setCompareOpen(true)
-                    : undefined
-                }
-                onChange={() => Promise.all([mutateRevisions(), mutate()])}
-                stickyTop={stickyTop}
-                panel={reviewPanel}
-              />
-            )}
             {tab === "review" && !hostsReview && (
               <ReviewAndPublishTab<ConfigInterface>
                 revision={panelRevision}

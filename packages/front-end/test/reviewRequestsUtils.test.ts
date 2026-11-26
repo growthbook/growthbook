@@ -11,6 +11,8 @@ import {
   envToggleField,
   humanizeField,
   joinNames,
+  keyedDiff,
+  keyPath,
   mergedNewestFirst,
   previousPublishedFeatureVersion,
   reRequestRef,
@@ -20,6 +22,7 @@ import {
   reviewHref,
   reviewStamp,
   reviewTodoSummary,
+  reviewVersions,
   threadHas,
   type ReviewEvent,
 } from "@/components/ReviewRequests/utils";
@@ -92,15 +95,17 @@ describe("reviewStamp", () => {
     reviewCycle: 1,
     versions: { draft: 3, base: 2, live: 2 },
     verdicts: [],
+    description: "",
   };
 
-  it("changes with the status, the round, a verdict and what is live", () => {
+  it("changes with the status, the round, a verdict, what is live and the description", () => {
     const stamp = reviewStamp(base);
     expect(reviewStamp({ ...base })).toBe(stamp);
     for (const next of [
       { ...base, status: "approved" },
       { ...base, reviewCycle: 2 },
       { ...base, versions: { ...base.versions, live: 4 } },
+      { ...base, description: "Why this change" },
       {
         ...base,
         verdicts: [
@@ -555,5 +560,80 @@ describe("reviewHistory", () => {
       nameOf,
     );
     expect(withdrawn).toEqual([]);
+  });
+});
+
+describe("reviewVersions", () => {
+  const liveNow = {
+    version: 5,
+    dateUpdated: null,
+    publishedBy: null,
+    datePublished: null,
+    defaultValue: null,
+    environments: [],
+    summary: null,
+  };
+  const versions = { draft: 4, base: 2, live: 5 };
+
+  it("compares an open draft with what is live now", () => {
+    expect(reviewVersions({ status: "draft", versions, liveNow })).toEqual({
+      before: "v5",
+      after: "v4",
+      beforeLabel: "Live now",
+      afterLabel: "After publishing",
+    });
+  });
+
+  it("compares a closed request with its base", () => {
+    expect(reviewVersions({ status: "discarded", versions, liveNow })).toEqual({
+      before: "v2",
+      after: "v4",
+      beforeLabel: "Before",
+      afterLabel: "Proposed",
+    });
+    expect(
+      reviewVersions({ status: "merged", versions, liveNow }).afterLabel,
+    ).toBe("Published");
+  });
+
+  it("says live where no version is known", () => {
+    expect(
+      reviewVersions({
+        status: "merged",
+        versions: { draft: 2, base: null, live: null },
+        liveNow: { ...liveNow, version: null },
+      }).before,
+    ).toBe("live");
+  });
+});
+
+describe("keyedDiff", () => {
+  it("marks added and changed keys after, removed keys before", () => {
+    const d = keyedDiff(
+      { timeout: 30, retries: 2, old: "x" },
+      { timeout: 60, retries: 2, mode: "fast" },
+    );
+    expect(d.before.map((r) => [r.key, r.status])).toEqual([
+      ["timeout", null],
+      ["retries", null],
+      ["old", "removed"],
+    ]);
+    expect(d.after.map((r) => [r.key, r.status])).toEqual([
+      ["timeout", "changed"],
+      ["retries", null],
+      ["mode", "new"],
+    ]);
+  });
+
+  it("compares nested values by content", () => {
+    const d = keyedDiff({ a: { x: [1, 2] } }, { a: { x: [1, 2] } });
+    expect(d.after[0].status).toBeNull();
+  });
+});
+
+describe("keyPath", () => {
+  it("escapes the key as a JSON Pointer segment", () => {
+    expect(keyPath("value", "timeout")).toBe("/value/timeout");
+    expect(keyPath("value", "a/b~c")).toBe("/value/a~1b~0c");
   });
 });

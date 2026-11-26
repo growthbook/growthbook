@@ -254,7 +254,9 @@ export default function ReviewsPage() {
                     <HeaderLabel>Request</HeaderLabel>
                   </TableColumnHeader>
                   <TableColumnHeader>
-                    <HeaderLabel>Requested by</HeaderLabel>
+                    <HeaderLabel>
+                      {top === "mine" ? "Status" : "Requested by"}
+                    </HeaderLabel>
                   </TableColumnHeader>
                   <TableColumnHeader>
                     <HeaderLabel>Environments</HeaderLabel>

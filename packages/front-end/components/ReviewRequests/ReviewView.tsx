@@ -52,6 +52,7 @@ import {
   entityNoun,
   reviewApiPath,
   reviewHref,
+  reviewVersions,
   statusColor,
   statusLabel,
 } from "./utils";
@@ -290,6 +291,7 @@ function ReviewContent({
       ? `Revision ${view.versions.draft}`
       : view.name);
   const active = ACTIVE.includes(view.status);
+  const changesFrom = reviewVersions(view);
 
   const items = inbox?.items ?? [];
   const index = items.findIndex((i) => i.engine === engine && i.ref === refKey);
@@ -492,7 +494,11 @@ function ReviewContent({
                   }
                   isBlockedContributor={!view.permissions.canReview}
                   storageKey={`review-draft:${engine}:${refKey}`}
-                  onSuccess={() => refresh()}
+                  onSuccess={() => {
+                    // The whole list, so the review just posted shows.
+                    if (anchor) setAnchor(null);
+                    return refresh();
+                  }}
                   trigger={
                     <Button
                       variant={reviewAskedOfMe ? "solid" : "outline"}
@@ -630,7 +636,7 @@ function ReviewContent({
             aside={
               // The first revision has nothing before it.
               (view.versions.base ?? 0) > 0 && view.versions.draft !== null
-                ? `v${view.versions.base} → v${view.versions.draft}`
+                ? `${changesFrom.before} → ${changesFrom.after}`
                 : undefined
             }
             action={

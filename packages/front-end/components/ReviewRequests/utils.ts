@@ -15,6 +15,74 @@ import type {
   ReviewViewReviewer,
 } from "@/components/Notifications/types";
 
+// The two sides Changes compares, as its column heads name them. A closed
+// request shows what it changed from its base; an open one, from what is live.
+export type ReviewVersions = {
+  before: string;
+  after: string;
+  beforeLabel: string;
+  afterLabel: string;
+};
+
+export function reviewVersions(
+  view: Pick<ReviewRequestView, "status" | "versions" | "liveNow">,
+): ReviewVersions {
+  const published = view.status === "published" || view.status === "merged";
+  const discarded = view.status === "discarded";
+  const before =
+    published || discarded
+      ? view.versions.base
+      : (view.liveNow.version ?? view.versions.live ?? view.versions.base);
+  return {
+    before: before !== null ? `v${before}` : "live",
+    after: view.versions.draft !== null ? `v${view.versions.draft}` : "draft",
+    beforeLabel: published || discarded ? "Before" : "Live now",
+    afterLabel: published
+      ? "Published"
+      : discarded
+        ? "Proposed"
+        : "After publishing",
+  };
+}
+
+// One side of a keyed change (a Config's fields), each key marked by what the
+// change does to it: added or changed on the after side, removed on the side
+// before it.
+export type KeyedRow = {
+  key: string;
+  value: unknown;
+  status: "new" | "changed" | "removed" | null;
+};
+
+export function keyedDiff(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): { before: KeyedRow[]; after: KeyedRow[] } {
+  const same = (a: unknown, b: unknown) =>
+    JSON.stringify(a) === JSON.stringify(b);
+  return {
+    before: Object.keys(before).map((key) => ({
+      key,
+      value: before[key],
+      status: key in after ? null : "removed",
+    })),
+    after: Object.keys(after).map((key) => ({
+      key,
+      value: after[key],
+      status: !(key in before)
+        ? "new"
+        : same(before[key], after[key])
+          ? null
+          : "changed",
+    })),
+  };
+}
+
+// The path a comment on one of a field's keys anchors to (JSON Pointer).
+export function keyPath(field: string, key: string): string {
+  return `/${field}/${key.replace(/~/g, "~0").replace(/\//g, "~1")}`;
+}
+
 export function splitFeatureRef(ref: string): {
   featureId: string;
   version: number;
@@ -228,13 +296,14 @@ export function reRequestRef(r: ReviewViewReviewer): ReviewerRef | null {
 export function reviewStamp(
   view: Pick<
     ReviewRequestView,
-    "status" | "reviewCycle" | "versions" | "verdicts"
+    "status" | "reviewCycle" | "versions" | "verdicts" | "description"
   >,
 ): string {
   return [
     view.status,
     view.reviewCycle,
     view.versions.live,
+    view.description,
     ...view.verdicts.map((v) => `${v.userId}:${v.decision}:${v.stale}`),
   ].join("|");
 }
