@@ -660,12 +660,12 @@ function GenericChanges({
   onComment,
 }: Props) {
   // A card's comments hang off its JSON Pointer in the snapshot.
-  const commentOn = (field: string) => {
+  const commentOn = (field: string, on: string) => {
     const at = { type: "path", path: `/${field}` } as const;
     return {
       target: `path:${at.path}`,
       anchored: sameAnchor(anchor, at),
-      aside: commentAside(view, at, "this change", onComment),
+      aside: commentAside(view, at, on, onComment),
     };
   };
   const isSavedGroup = view.parent?.type === "saved-group";
@@ -706,8 +706,10 @@ function GenericChanges({
     title: string,
     left: ReactNode,
     right: ReactNode,
+    // Named as the JSON diff it replaces named it.
+    on = "this change",
   ) => {
-    const comment = commentOn(field);
+    const comment = commentOn(field, on);
     return (
       <Box
         key={field}
@@ -771,6 +773,7 @@ function GenericChanges({
           value={text(value.after)}
           type={constantType("after")}
         />,
+        humanize("value").toLowerCase(),
       ),
     );
   }
@@ -790,6 +793,7 @@ function GenericChanges({
         "Environment overrides",
         side(overrides.before, constantType("before")),
         side(overrides.after, constantType("after")),
+        humanize("environmentValues").toLowerCase(),
       ),
     );
   }
@@ -800,6 +804,7 @@ function GenericChanges({
         "Value",
         <ConfigValue value={value.before} other={value.after} after={false} />,
         <ConfigValue value={value.after} other={value.before} after />,
+        humanize("value").toLowerCase(),
       ),
     );
   }
