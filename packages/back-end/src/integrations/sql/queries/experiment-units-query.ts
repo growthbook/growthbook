@@ -125,6 +125,16 @@ export function getExperimentUnitsQuery(
     unitsSettings.attributionModel === "experimentDuration" ||
     unitsSettings.attributionModel === "lookbackOverride";
 
+  // Switchback keeps one row per (unit, period) instead of collapsing to a
+  // single first-exposure row: period_index is 0-based from
+  // the active phase start (startDate) and bucketed by the fixed period length.
+  const switchbackSettings = unitsSettings.switchbackSettings;
+  const switchbackPeriodIndexExpr = switchbackSettings
+    ? `FLOOR(${dialect.castToFloat(
+        dialect.dateDiffMs(dialect.toTimestamp(startDate), timestampColumn),
+      )} / ${switchbackSettings.periodHours * 60 * 60 * 1000})`
+    : null;
+
   const contextualBanditCfg = getContextualBanditUnitsSqlConfig(unitsSettings);
 
   const isContextualBandit = !!unitsSettings.banditSettings?.contextualBandit;
@@ -175,6 +185,9 @@ export function getExperimentUnitsQuery(
       alias: "first_exposure_timestamp",
       expr: `MIN(${timestampColumn})`,
     },
+    ...(switchbackPeriodIndexExpr
+      ? [{ alias: "period_index", expr: switchbackPeriodIndexExpr }]
+      : []),
     ...(clusterIdColumn
       ? [
           {
@@ -393,6 +406,10 @@ export function getExperimentUnitsQuery(
         }
       ${segment ? `WHERE s.date <= e.timestamp` : ""}
       GROUP BY
-        e.${baseIdType}
+        e.${baseIdType}${
+          switchbackPeriodIndexExpr
+            ? `\n        , ${switchbackPeriodIndexExpr}`
+            : ""
+        }
     )${timedUnitsCte}${contextualAfterUnitsCtes}`;
 }

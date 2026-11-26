@@ -153,6 +153,26 @@ export function getExperimentFactMetricsQuery(
     !!settings.banditSettings?.periodWeighting &&
     (settings.banditSettings?.targetingAttributeColumns?.length ?? 0) > 0;
   const useBanditPeriods = !!banditDates?.length || cbPeriodWeighting;
+
+  const switchbackSettings = settings.switchbackSettings;
+  const useSwitchbackPeriods = !!switchbackSettings && !isClusterLevelQuery;
+  const switchbackPeriodMs = (switchbackSettings?.periodHours ?? 0) * 3600000;
+  const switchbackBurnInMs = (switchbackSettings?.burnInHours ?? 0) * 3600000;
+  const switchbackBurnOutMs = (switchbackSettings?.burnOutHours ?? 0) * 3600000;
+  const switchbackDiffMsExpr = (tsCol: string) =>
+    dialect.castToFloat(
+      dialect.dateDiffMs(dialect.toTimestamp(settings.startDate), tsCol),
+    );
+  const switchbackPeriodIndexExpr = (tsCol: string) =>
+    `FLOOR(${switchbackDiffMsExpr(tsCol)} / ${switchbackPeriodMs})`;
+  // Position (ms) of an event within its own period: diff - floor(diff/P)*P.
+  const switchbackOffsetMsExpr = (tsCol: string) =>
+    `(${switchbackDiffMsExpr(tsCol)} - ${switchbackPeriodIndexExpr(tsCol)} * ${switchbackPeriodMs})`;
+  const switchbackActiveWindowClause = (tsCol: string) =>
+    `${switchbackOffsetMsExpr(tsCol)} >= ${switchbackBurnInMs} AND ${switchbackOffsetMsExpr(
+      tsCol,
+    )} < ${switchbackPeriodMs - switchbackBurnOutMs}`;
+
   const hasFunnelMetrics = metricsWithIndices.some((m) =>
     isFactFunnelMetric(m.metric),
   );
@@ -631,6 +651,7 @@ export function getExperimentFactMetricsQuery(
         ${clusterIdColumn ? `, ${clusterIdColumn}` : ""}
         ${subUnitDimensionCols.map((c) => `, ${c.value} AS ${c.alias}`).join("")}
         , variation
+        ${useSwitchbackPeriods ? ", period_index" : ""}
         , ${timestampColumn} AS timestamp
         ${clusterDimensions.length ? ", first_exposure_timestamp" : ""}
         , ${dialect.dateTrunc("first_exposure_timestamp", "day")} AS first_exposure_date
@@ -783,6 +804,7 @@ export function getExperimentFactMetricsQuery(
               .map((c) => `, umj.${c.alias} AS ${c.alias}`)
               .join("")}
             ${useBanditPeriods ? `, umj.bandit_period` : ""}
+            ${useSwitchbackPeriods ? `, umj.period_index` : ""}
             , umj.${baseIdType}
             ${
               clusterIdColumn && f.index === 0
@@ -817,6 +839,7 @@ export function getExperimentFactMetricsQuery(
             umj.variation
             ${dimensionCols.map((c) => `, umj.${c.alias}`).join("")}
             ${useBanditPeriods ? `, umj.bandit_period` : ""}
+            ${useSwitchbackPeriods ? `, umj.period_index` : ""}
             , umj.${baseIdType}
             ${
               clusterIdColumn && f.index === 0 ? `, umj.${clusterIdColumn}` : ""
@@ -936,6 +959,7 @@ export function getExperimentFactMetricsQuery(
           }
           ${dimensionCols.map((c) => `, d.${c.alias} AS ${c.alias}`).join("")}
           ${useBanditPeriods ? `, d.bandit_period AS bandit_period` : ""}
+          ${useSwitchbackPeriods ? `, d.period_index AS period_index` : ""}
           , d.${baseIdType} AS ${baseIdType}
           ${
             clusterIdColumn && f.index === 0
@@ -947,31 +971,39 @@ export function getExperimentFactMetricsQuery(
               (data) =>
                 `${
                   data.numeratorSourceIndex === f.index && hasValueColumn(data)
-                    ? `, ${addCaseWhenTimeFilter(dialect, {
-                        col: `m.${data.alias}_value`,
-                        metric: data.metric,
-                        overrideConversionWindows:
-                          data.overrideConversionWindows,
-                        endDate: settings.endDate,
-                        metricQuantileSettings: data.quantileMetric
-                          ? data.metricQuantileSettings
-                          : undefined,
-                        metricTimestampColExpr: "m.timestamp",
-                        exposureTimestampColExpr: "d.timestamp",
-                      })} as ${data.alias}_value`
+                    ? `, ${
+                        useSwitchbackPeriods
+                          ? `m.${data.alias}_value`
+                          : addCaseWhenTimeFilter(dialect, {
+                              col: `m.${data.alias}_value`,
+                              metric: data.metric,
+                              overrideConversionWindows:
+                                data.overrideConversionWindows,
+                              endDate: settings.endDate,
+                              metricQuantileSettings: data.quantileMetric
+                                ? data.metricQuantileSettings
+                                : undefined,
+                              metricTimestampColExpr: "m.timestamp",
+                              exposureTimestampColExpr: "d.timestamp",
+                            })
+                      } as ${data.alias}_value`
                     : ""
                 }
                 ${
                   data.ratioMetric && data.denominatorSourceIndex === f.index
-                    ? `, ${addCaseWhenTimeFilter(dialect, {
-                        col: `m.${data.alias}_denominator`,
-                        metric: data.metric,
-                        overrideConversionWindows:
-                          data.overrideConversionWindows,
-                        endDate: settings.endDate,
-                        metricTimestampColExpr: "m.timestamp",
-                        exposureTimestampColExpr: "d.timestamp",
-                      })} as ${data.alias}_denominator`
+                    ? `, ${
+                        useSwitchbackPeriods
+                          ? `m.${data.alias}_denominator`
+                          : addCaseWhenTimeFilter(dialect, {
+                              col: `m.${data.alias}_denominator`,
+                              metric: data.metric,
+                              overrideConversionWindows:
+                                data.overrideConversionWindows,
+                              endDate: settings.endDate,
+                              metricTimestampColExpr: "m.timestamp",
+                              exposureTimestampColExpr: "d.timestamp",
+                            })
+                      } as ${data.alias}_denominator`
                     : ""
                 }
                 ${
@@ -1026,6 +1058,9 @@ export function getExperimentFactMetricsQuery(
                 ${compoundComponentsForSource(data, f.index)
                   .map((k) => {
                     const col = compoundComponentColumn(data.alias, k);
+                    if (useSwitchbackPeriods) {
+                      return `, m.${col} as ${col}`;
+                    }
                     return `, ${addCaseWhenTimeFilter(dialect, {
                       col: `m.${col}`,
                       metric: data.metric,
@@ -1083,6 +1118,14 @@ export function getExperimentFactMetricsQuery(
           __distinctUsers d
         LEFT JOIN __factTable${suffix} m ON (
           m.${baseIdType} = d.${baseIdType}
+          ${
+            useSwitchbackPeriods
+              ? `AND ${switchbackPeriodIndexExpr(
+                  "m.timestamp",
+                )} = d.period_index
+          AND ${switchbackActiveWindowClause("m.timestamp")}`
+              : ""
+          }
         )
       )${downstreamCtes}
     ${
