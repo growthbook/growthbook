@@ -5,7 +5,10 @@ import type { TeamInterface } from "shared/types/team";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { handleRevisionEvent } from "back-end/src/notifications/eventHandler";
+import {
+  handleRevisionEvent,
+  notificationsEventHandler,
+} from "back-end/src/notifications/eventHandler";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import { loadRowEvents, renderRow } from "back-end/src/notifications/hydrate";
 import { route } from "back-end/src/notifications/pipeline";
@@ -18,6 +21,15 @@ import {
   platform,
   storedEvent,
 } from "./fixtures";
+
+// The notification-center flag as the handler reads it; every other flag
+// keeps its fallback, as it does with no GrowthBook client.
+let mockCenterOn = false;
+jest.mock("back-end/src/services/growthbook", () => ({
+  ...jest.requireActual("back-end/src/services/growthbook"),
+  getBackendFeatureValue: (key: string, fallback: unknown) =>
+    key === "notification-center" ? mockCenterOn : fallback,
+}));
 
 let mongo: MongoMemoryServer;
 const members = [
@@ -97,6 +109,30 @@ beforeEach(async () => {
   await getCollection("notifications").deleteMany({});
   await getCollection("agendaJobs").deleteMany({});
   await getCollection("events").deleteMany({});
+});
+
+describe("behind the notification-center flag", () => {
+  const handle = async () => {
+    const event = requested();
+    await getCollection("events").insertOne({ ...event });
+    await notificationsEventHandler(event, context);
+  };
+  afterEach(() => {
+    mockCenterOn = false;
+  });
+
+  test("off: an event writes no rows and queues no sends", async () => {
+    await handle();
+    expect(await rows()).toHaveLength(0);
+    expect(await sends()).toBe(0);
+  });
+
+  test("on: the same event writes its rows and queues its sends", async () => {
+    mockCenterOn = true;
+    await handle();
+    expect(await rows()).toHaveLength(2);
+    expect(await sends()).toBeGreaterThan(0);
+  });
 });
 
 test("the same event twice writes the same rows and sends", async () => {
