@@ -2534,6 +2534,167 @@ describe("custom dimensions (cutoff & combo) - bigquery", () => {
   });
 });
 
+// Switchback experiment (user-level, mean metric): keep one row per
+// (unit, period), attribute each metric event to its own period's arm, and
+// emit the saturated time-interacted estimator (control_mean + effect) with a
+// Liang-Zeger (user-clustered) 2x2 sandwich covariance.
+describe("switchback experiment mean analysis - bigquery", () => {
+  const testExposureQuery: ExposureQuery = {
+    id: "anonymous_id",
+    name: "Exposure",
+    description: "Exposure",
+    query: "*",
+    userIdType: "user_id",
+    dimensions: [],
+  };
+
+  const ordersFactTable = factTableFactory.build({
+    id: "orders",
+    name: "Orders Fact Table",
+    sql: "*",
+  });
+  const factTableMap = new Map([[ordersFactTable.id, ordersFactTable]]);
+
+  // @ts-expect-error -- context not needed for test
+  const datasourceIntegration = new BigQuery("", {
+    type: "bigquery",
+    settings: { queries: { exposure: [testExposureQuery] } },
+  });
+
+  const metric = factMetricFactory.build({
+    id: "fact_spend",
+    metricType: "mean",
+    numerator: { factTableId: "orders", column: "amount", aggregation: "sum" },
+    regressionAdjustmentEnabled: false,
+  });
+
+  const settings = {
+    manual: false,
+    dimensions: [],
+    metricSettings: [],
+    goalMetrics: [],
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    activationMetric: null,
+    defaultMetricPriorSettings: {
+      override: false,
+      proper: false,
+      mean: 0,
+      stddev: 0,
+    },
+    regressionAdjustmentEnabled: false,
+    attributionModel: "firstExposure" as const,
+    experimentId: "",
+    queryFilter: "",
+    segment: "",
+    skipPartialData: false,
+    datasourceId: "",
+    exposureQueryId: "",
+    startDate: new Date("2023-01-01"),
+    endDate: new Date("2023-01-31"),
+    variations: [
+      { id: "0", weight: 0.5 },
+      { id: "1", weight: 0.5 },
+    ],
+    // 24h periods, 1h burn-in + 1h burn-out.
+    switchbackSettings: {
+      periodHours: 24,
+      burnInHours: 1,
+      burnOutHours: 1,
+      randomizationUnit: "user" as const,
+    },
+  };
+
+  const buildSql = (): string =>
+    getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    );
+
+  it("buckets exposures and metric events into periods", () => {
+    const sql = buildSql().replace(/\s+/g, " ").trim();
+
+    // 24h period in ms.
+    const periodMs = 24 * 60 * 60 * 1000;
+    // Units carry a period_index derived from the phase start.
+    expect(sql).toContain("AS period_index");
+    expect(sql).toContain(`${periodMs}`);
+    // __distinctUsers now groups by (unit, period) rather than first exposure.
+    expect(sql).toMatch(/__distinctUsers[\s\S]*period_index/);
+    // Metric events join to their OWN period (model-1 attribution) and are
+    // trimmed to the active window (offset in [burnInMs, periodMs - burnOutMs)).
+    const burnInMs = 1 * 60 * 60 * 1000;
+    const activeEndMs = periodMs - 1 * 60 * 60 * 1000;
+    expect(sql).toContain(`>= ${burnInMs}`);
+    expect(sql).toContain(`< ${activeEndMs}`);
+  });
+
+  it("emits the switchback estimator CTEs and output columns", () => {
+    const sql = buildSql().replace(/\s+/g, " ").trim();
+
+    // Estimator CTE chain.
+    expect(sql).toContain("__sbCell AS");
+    expect(sql).toContain("__sbPeriodArm AS");
+    expect(sql).toContain("__sbPeriod AS");
+    expect(sql).toContain("__sbEstimate AS");
+    expect(sql).toContain("__sbUnitScore AS");
+    expect(sql).toContain("__sbCov AS");
+    expect(sql).toContain("__sbDisplay AS");
+
+    // Control / treatment arms identified by variation id (index 0 vs 1).
+    expect(sql).toContain("variation = '0'");
+    expect(sql).toContain("variation = '1'");
+
+    // Per-metric estimator outputs consumed by gbstats: all three estimates
+    // (control mean, treatment mean, effect) plus the full 3x3 covariance.
+    expect(sql).toContain("AS m0_sb_control_mean");
+    expect(sql).toContain("AS m0_sb_treatment_mean");
+    expect(sql).toContain("AS m0_sb_effect");
+    expect(sql).toContain("AS m0_sb_control_mean_variance");
+    expect(sql).toContain("AS m0_sb_treatment_mean_variance");
+    expect(sql).toContain("AS m0_sb_effect_variance");
+    expect(sql).toContain("AS m0_sb_control_treatment_covariance");
+    expect(sql).toContain("AS m0_sb_control_effect_covariance");
+    expect(sql).toContain("AS m0_sb_treatment_effect_covariance");
+    expect(sql).toContain("AS m0_sb_value");
+
+    // Point estimate averages over the periods where both arms are present.
+    expect(sql).toContain("NULLIF(est.t_periods, 0)");
+
+    // The three estimates are linearly dependent for this estimator: the effect
+    // is built from the per-period arm-mean difference (effect = treatment -
+    // control) and the effect score b_c from -residual(control)/residual(
+    // treatment), so the emitted 3x3 is self-consistent.
+    expect(sql).toContain("m0_s_t / n_t - m0_s_c / n_c");
+    expect(sql).toContain("AS m0_a");
+    expect(sql).toContain("AS m0_d");
+    expect(sql).toContain("AS m0_b");
+
+    // The normal and bandit statistics CTEs are not used on this path.
+    expect(sql).not.toContain("__banditPeriodStatistics");
+  });
+
+  it("matches the switchback mean SQL snapshot", () => {
+    expect(buildSql()).toMatchSnapshot();
+  });
+});
+
 // Cluster experiment: randomize on the cluster (region_id) but run the
 // metric pipeline at the nested sub-unit grain (user_id) so GrowthBook's per-unit
 // percentile capping is applied per sub-unit, then roll up to one row per

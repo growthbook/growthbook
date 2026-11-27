@@ -20,6 +20,7 @@ import { addHours } from "back-end/src/integrations/sql/primitives/add-hours";
 import { getBanditCaseWhen } from "back-end/src/integrations/sql/clauses/bandit-case-when";
 import { getBanditDates } from "back-end/src/integrations/sql/clauses/bandit-variation-period-weights";
 import { getBanditStatisticsFactMetricCTE } from "back-end/src/integrations/sql/ctes/bandit-statistics-fact-metric-cte";
+import { getSwitchbackStatisticsFactMetricCTE } from "back-end/src/integrations/sql/ctes/switchback-statistics-fact-metric-cte";
 import { getClusterRollupCTE } from "back-end/src/integrations/sql/ctes/cluster-rollup-cte";
 import {
   getConsistentClusterCondition,
@@ -180,6 +181,11 @@ export function getExperimentFactMetricsQuery(
   // combination, this is the backstop.
   if (hasFunnelMetrics && useBanditPeriods) {
     throw new Error("Funnel metrics are not supported in Bandit experiments");
+  }
+  if (hasFunnelMetrics && useSwitchbackPeriods) {
+    throw new Error(
+      "Funnel metrics are not supported in Switchback experiments",
+    );
   }
   // Funnel steps can only be windowed against each other once every candidate
   // timestamp sits on one row, so multi-table sources are flattened into
@@ -1186,16 +1192,26 @@ export function getExperimentFactMetricsQuery(
         : ""
     }
     ${
-      useBanditPeriods
-        ? getBanditStatisticsFactMetricCTE(dialect, {
+      useSwitchbackPeriods
+        ? getSwitchbackStatisticsFactMetricCTE(dialect, {
             baseIdType,
             metricData,
             dimensionCols,
             factTablesWithIndices,
-            regressionAdjustedTableIndices,
             percentileTableIndices,
+            controlVariationId: settings.variations[0]?.id ?? "0",
+            treatmentVariationId: settings.variations[1]?.id ?? "1",
           })
-        : `
+        : useBanditPeriods
+          ? getBanditStatisticsFactMetricCTE(dialect, {
+              baseIdType,
+              metricData,
+              dimensionCols,
+              factTablesWithIndices,
+              regressionAdjustedTableIndices,
+              percentileTableIndices,
+            })
+          : `
     -- One row per variation/dimension with aggregations
     ${getExperimentFactMetricStatisticsCTE(dialect, {
       dimensionCols,

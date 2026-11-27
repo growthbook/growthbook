@@ -55,6 +55,19 @@ export const RATIO_METRIC_CUPED_FLOAT_COLS_UNCAPPED =
 
 export const BANDIT_CUPED_FLOAT_COLS = ["theta"];
 
+export const SWITCHBACK_METRIC_FLOAT_COLS = [
+  "sb_value",
+  "sb_control_mean",
+  "sb_treatment_mean",
+  "sb_effect",
+  "sb_control_mean_variance",
+  "sb_treatment_mean_variance",
+  "sb_effect_variance",
+  "sb_control_treatment_covariance",
+  "sb_control_effect_covariance",
+  "sb_treatment_effect_covariance",
+];
+
 // Percentile capping columns
 export const BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS = ["main_cap_value"];
 
@@ -76,6 +89,7 @@ export const ALL_NON_QUANTILE_METRIC_FLOAT_COLS = [
   ...BASE_METRIC_CUPED_FLOAT_COLS,
   ...RATIO_METRIC_CUPED_FLOAT_COLS,
   ...BANDIT_CUPED_FLOAT_COLS,
+  ...SWITCHBACK_METRIC_FLOAT_COLS,
   ...BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   ...RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   ...BASE_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
