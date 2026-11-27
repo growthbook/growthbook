@@ -84,6 +84,17 @@ describe("changedRuleFields", () => {
     ).toEqual(["Split by"]);
   });
 
+  it("calls a description the Title only where it heads the card", () => {
+    const changed = (type: string) =>
+      changedRuleFields(
+        { id: "a", type, description: "Old", condition: "" },
+        { id: "a", type, description: "New", condition: '{"country":"US"}' },
+      );
+    expect(changed("force")).toEqual(["Title", "Targeting"]);
+    expect(changed("safe-rollout")).toEqual(["Description", "Targeting"]);
+    expect(changed("experiment-ref")).toEqual(["Description", "Targeting"]);
+  });
+
   it("names a field it has no label for", () => {
     expect(
       changedRuleFields({ id: "a", seed: "x" }, { id: "a", seed: "y" }),

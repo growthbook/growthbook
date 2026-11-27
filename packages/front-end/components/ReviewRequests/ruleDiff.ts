@@ -147,6 +147,7 @@ const FIELD_LABEL: Record<string, string> = {
 // The order a card shows them in.
 const FIELD_ORDER = [
   "Title",
+  "Description",
   "Enabled",
   "Projects",
   "Targeting",
@@ -160,6 +161,9 @@ const FIELD_ORDER = [
 
 // Split by, not Sample by, on an experiment's card.
 const SPLIT_TYPES = ["experiment", "experiment-ref", "contextual-bandit-ref"];
+
+// Cards headed by what the rule is or links to, not by its description.
+const NAMED_TYPES = ["experiment-ref", "contextual-bandit-ref", "safe-rollout"];
 
 // What differs between two versions of a rule, by the label its card shows
 // it under, in the order the card shows them.
@@ -175,6 +179,9 @@ export function changedRuleFields(
     let label = FIELD_LABEL[key] ?? humanize(key);
     if (label === "Sample by" && SPLIT_TYPES.includes(after.type ?? "")) {
       label = "Split by";
+    }
+    if (label === "Title" && NAMED_TYPES.includes(after.type ?? "")) {
+      label = "Description";
     }
     labels.add(label);
   });

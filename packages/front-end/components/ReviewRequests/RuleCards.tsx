@@ -139,12 +139,13 @@ export function Pair({
   );
 }
 
-// Rule types whose details draw their variations as a table, which needs a
+// Rule types whose details draw what they serve as a table, which needs a
 // card wider than half the review's column.
 const TABLE_TYPES: FeatureRule["type"][] = [
   "experiment",
   "experiment-ref",
   "contextual-bandit-ref",
+  "safe-rollout",
 ];
 
 export type Versions = ReviewVersions;

@@ -18,10 +18,18 @@ const askFields = {
 
 export const requestedReviewerSchema = z.discriminatedUnion("type", [
   z
-    .object({ type: z.literal("user"), userId: z.string().min(1), ...askFields })
+    .object({
+      type: z.literal("user"),
+      userId: z.string().min(1),
+      ...askFields,
+    })
     .strict(),
   z
-    .object({ type: z.literal("team"), teamId: z.string().min(1), ...askFields })
+    .object({
+      type: z.literal("team"),
+      teamId: z.string().min(1),
+      ...askFields,
+    })
     .strict(),
 ]);
 export type RequestedReviewer = z.infer<typeof requestedReviewerSchema>;
