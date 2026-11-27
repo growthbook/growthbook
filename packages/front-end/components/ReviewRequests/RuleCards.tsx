@@ -109,11 +109,17 @@ export function Pair({
 }: {
   left: ReactNode;
   right: ReactNode;
-  stack?: { before: string; after: string };
+  // always: at any width, not only where the box is narrow.
+  stack?: { before: string; after: string; always?: boolean };
 }) {
   return (
     <div className={styles.pairBox}>
-      <div className={clsx(styles.pair, stack && styles.stack)}>
+      <div
+        className={clsx(
+          styles.pair,
+          stack && (stack.always ? styles.stackAlways : styles.stack),
+        )}
+      >
         <Box minWidth="0">
           {stack && (
             <div className={styles.stackLabel}>
@@ -147,6 +153,11 @@ const TABLE_TYPES: FeatureRule["type"][] = [
   "contextual-bandit-ref",
   "safe-rollout",
 ];
+
+// A finished simple schedule is its line alone; any other draws a timeline,
+// which needs the card as wide as the Feature Flag page's.
+const hasTimeline = (rs: RampScheduleInterface | undefined): boolean =>
+  !!rs && !(rs.steps.length === 0 && rs.status === "completed");
 
 export type Versions = ReviewVersions;
 
@@ -246,7 +257,6 @@ function ReviewRuleCard({
     isDraft: side.isDraft,
     rampSchedule,
   });
-  const simpleSchedule = !!rampSchedule && rampSchedule.steps.length === 0;
   const card = (
     <Box
       data-review-rule={commentHere ? rule.id : undefined}
@@ -269,7 +279,7 @@ function ReviewRuleCard({
                 {rampSchedule && (
                   <RampScheduleBadge
                     rs={rampSchedule}
-                    simpleSchedule={simpleSchedule}
+                    simpleSchedule={rampSchedule.steps.length === 0}
                     featureRuleContext
                   />
                 )}
@@ -307,9 +317,7 @@ function ReviewRuleCard({
           {rampSchedule && (
             <Box mt="4">
               <RuleScheduleRow rampSchedule={rampSchedule} />
-              {!(simpleSchedule && rampSchedule.status === "completed") && (
-                <RampTimeline rs={rampSchedule} />
-              )}
+              {hasTimeline(rampSchedule) && <RampTimeline rs={rampSchedule} />}
             </Box>
           )}
         </RuleDetails>
@@ -372,6 +380,9 @@ export function RulePairs({
     const stacks = [row.before, row.after].some(
       (r) => r !== null && TABLE_TYPES.includes(r.type),
     );
+    const timeline =
+      (!!row.before && hasTimeline(ctx.before.rampSchedule(row.before.id))) ||
+      (!!row.after && hasTimeline(ctx.after.rampSchedule(row.after.id)));
     return (
       <Flex key={row.id} direction="column" gap="2">
         {fields.length > 0 && (
@@ -381,10 +392,11 @@ export function RulePairs({
         )}
         <Pair
           stack={
-            stacks
+            stacks || timeline
               ? {
                   before: sideLabel(versions, "before"),
                   after: sideLabel(versions, "after"),
+                  always: timeline,
                 }
               : undefined
           }

@@ -25,23 +25,31 @@
   margin-bottom: var(--space-2);
 }
 
-// Under 960px a card in each half is under ~470px, which leaves a variations
-// table's value column under ~200px, a third of it its copy buttons' room.
-// The cards then go one above the other, each as wide as on the Feature
-// Flag page.
-@container (max-width: 960px) {
-  .stack {
-    grid-template-columns: minmax(0, 1fr);
-  }
+// One above the other, each as wide as on the Feature Flag page.
+@mixin stacked {
+  grid-template-columns: minmax(0, 1fr);
 
-  .stack .stackLabel {
+  .stackLabel {
     display: block;
   }
 
-  .stack .ghost {
+  .ghost {
     height: auto;
     min-height: 0;
     padding: var(--space-1) var(--space-3);
+  }
+}
+
+// A schedule's timeline wraps mid-step in half a column at any width.
+.stackAlways {
+  @include stacked;
+}
+
+// Under 960px a card in each half is under ~470px, which leaves a variations
+// table's value column under ~200px, a third of it its copy buttons' room.
+@container (max-width: 960px) {
+  .stack {
+    @include stacked;
   }
 }
 
