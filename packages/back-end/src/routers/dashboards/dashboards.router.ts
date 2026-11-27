@@ -88,6 +88,26 @@ export const revertDashboardDraftBody = z
   })
   .strict();
 
+export const addDashboardCommentBody = z
+  .object({
+    threadId: z.string().optional(),
+    blockId: z.string().optional(),
+    annotationDate: z.iso.date().optional(),
+    annotationEndDate: z.iso.date().optional(),
+    // Every viewer loads every thread.
+    content: z.string().max(10000),
+    sentToAI: z.boolean().optional(),
+  })
+  .strict();
+
+export const editDashboardAnnotationBody = z
+  .object({
+    content: z.string().max(10000),
+    annotationDate: z.iso.date(),
+    annotationEndDate: z.iso.date().optional(),
+  })
+  .strict();
+
 export const publishDashboardDraftBody = z
   .object({
     note: z.string().optional(),
@@ -223,6 +243,35 @@ router.post(
   "/:id/draft/summary",
   validateRequestMiddleware({ params: dashboardParams }),
   dashboardsController.summarizeDashboardDraft,
+);
+router.get(
+  "/:id/comments",
+  validateRequestMiddleware({ params: dashboardParams }),
+  dashboardsController.getDashboardComments,
+);
+router.post(
+  "/:id/comments",
+  validateRequestMiddleware({
+    body: addDashboardCommentBody,
+    params: dashboardParams,
+  }),
+  dashboardsController.addDashboardComment,
+);
+router.put(
+  "/:id/comments/:threadId",
+  validateRequestMiddleware({
+    body: z.object({ resolved: z.boolean() }).strict(),
+    params: dashboardParams.extend({ threadId: z.string() }),
+  }),
+  dashboardsController.resolveDashboardComment,
+);
+router.put(
+  "/:id/comments/:threadId/annotation",
+  validateRequestMiddleware({
+    body: editDashboardAnnotationBody,
+    params: dashboardParams.extend({ threadId: z.string() }),
+  }),
+  dashboardsController.editDashboardAnnotation,
 );
 router.get(
   "/:id/versions",

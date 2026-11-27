@@ -32,6 +32,7 @@ import {
   PiPlus,
   PiTable,
   PiCaretRightFill,
+  PiX,
 } from "react-icons/pi";
 import { UNSUPPORTED_METRIC_EXPLORER_TYPES } from "shared/constants";
 import { getLatestPhaseVariations } from "shared/experiments";
@@ -194,6 +195,8 @@ interface Props {
   experiment: ExperimentInterfaceStringDates | null;
   dashboardGlobalControls?: DashboardInterface["globalControls"];
   cancel: () => void;
+  // Shows a close button beside the heading.
+  onClose?: () => void;
   submit: (
     blockOverride?: DashboardBlockInterfaceOrData<DashboardBlockInterface>,
   ) => void;
@@ -295,6 +298,7 @@ export default function EditSingleBlock({
   experiment,
   dashboardGlobalControls,
   cancel,
+  onClose,
   submit,
   block,
   setBlock,
@@ -901,6 +905,17 @@ export default function EditSingleBlock({
               </Avatar>
               {BLOCK_TYPE_INFO[block.type].name}
             </Text>
+            {onClose ? (
+              <IconButton
+                variant="ghost"
+                color="gray"
+                aria-label="Close"
+                title="Close"
+                onClick={onClose}
+              >
+                <PiX />
+              </IconButton>
+            ) : null}
           </Flex>
 
           {/* Exploration blocks render their own summary in ExplorerSideBar, next

@@ -39,6 +39,12 @@ $panel-width: 380px;
   background: var(--color-panel-solid);
 }
 
+// Docked panels' headers line up with each other and the page's header.
+.docked .railHeader {
+  box-sizing: border-box;
+  height: var(--header-height);
+}
+
 .railHeader {
   border-bottom: 1px solid var(--slate-a4);
 }
@@ -103,18 +109,6 @@ $panel-width: 380px;
 
 .pulse {
   animation: builderPulse 1.2s ease-in-out infinite;
-}
-
-.titleTile {
-  width: var(--space-7);
-  height: var(--space-7);
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-4);
-  background: var(--violet-9);
-  color: var(--violet-contrast);
 }
 
 .placeholder {
@@ -329,4 +323,63 @@ $panel-width: 380px;
 .noteInput textarea {
   padding: var(--space-2) var(--space-3);
   min-height: calc(2lh + 2 * var(--space-2));
+}
+
+// A block named in the assistant: above a message, or attached to the next one.
+.blockChip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-width: 100%;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--slate-a6);
+  border-radius: var(--radius-2);
+  background: var(--color-panel-solid);
+  color: var(--slate-12);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+}
+
+// A long block title is cut, as in the composer's chip.
+.blockChipTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.blockChip:hover {
+  border-color: var(--violet-9);
+  color: var(--slate-12);
+  text-decoration: none;
+}
+
+// The block's saved notes, above the form that adds or changes one.
+.annotationList {
+  display: flex;
+  flex-direction: column;
+  max-height: 200px;
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--space-2));
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--slate-a4);
+}
+
+.annotationRow {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-2);
+
+  &[data-editing="true"] {
+    background: var(--amber-a3);
+  }
+}
+
+.annotationIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-5);
+  height: var(--space-5);
+  border-radius: var(--radius-2);
+  background: var(--amber-a3);
+  color: var(--amber-11);
 }
