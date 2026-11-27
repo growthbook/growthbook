@@ -1,0 +1,385 @@
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { RefObject } from "react";
+import clsx from "clsx";
+import {
+  PiChartBar,
+  PiChatText,
+  PiCircle,
+  PiPencilSimple,
+  PiFunnel,
+  PiMinusSquare,
+  PiPlusSquare,
+  PiX,
+} from "react-icons/pi";
+import type { IconType } from "react-icons";
+import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
+import { getMessageText } from "shared/ai-chat";
+import Markdown from "@/components/Markdown/Markdown";
+import ConfirmActionCard, {
+  type ConfirmActionPrompt,
+} from "@/components/Agent/ConfirmActionCard";
+import Badge from "@/ui/Badge";
+import Callout from "@/ui/Callout";
+import SegmentedControl from "@/ui/SegmentedControl";
+import Text from "@/ui/Text";
+import { AIUsageIndicator } from "@/enterprise/components/AIChat/AIUsageWidget";
+import {
+  AIAnalystLabel,
+  ThinkingBubble,
+  ToolStatusIcon,
+  UserBubble,
+} from "@/enterprise/components/AIChat/AIChatPrimitives";
+import ChatComposer from "@/enterprise/components/AIChat/Composer/ChatComposer";
+import type { MentionItem } from "@/enterprise/components/AIChat/Composer/extensions/metricMention";
+import type { ActiveTurnItem } from "@/enterprise/hooks/useAIChat";
+import useBottomBarClearance from "@/hooks/useBottomBarClearance";
+import {
+  BuilderChange,
+  builderChanges,
+  builderSteps,
+  BuilderStep,
+  BuilderToolCall,
+  isBuilderWrite,
+  toolCallsFromMessages,
+} from "./dashboardBuilderSteps";
+import styles from "./DashboardBuilder.module.scss";
+
+export type BuilderMode = "build" | "ask";
+
+type Turn =
+  | { kind: "user"; id: string; text: string }
+  | { kind: "ai"; id: string; calls: BuilderToolCall[]; texts: string[] };
+
+function toTurns(messages: AIChatMessage[]): Turn[] {
+  const turns: Turn[] = [];
+  let block: AIChatMessage[] = [];
+  const flush = () => {
+    if (!block.length) return;
+    turns.push({
+      kind: "ai",
+      id: block[0].id,
+      calls: toolCallsFromMessages(block),
+      texts: block.flatMap((m) =>
+        m.role === "assistant" && getMessageText(m).trim()
+          ? [getMessageText(m)]
+          : [],
+      ),
+    });
+    block = [];
+  };
+  for (const msg of messages) {
+    if (msg.role === "system") continue;
+    if (msg.role === "user") {
+      flush();
+      turns.push({ kind: "user", id: msg.id, text: getMessageText(msg) });
+    } else {
+      block.push(msg);
+    }
+  }
+  flush();
+  return turns;
+}
+
+const CHANGE_ICONS: Record<BuilderChange["kind"], IconType> = {
+  added: PiPlusSquare,
+  updated: PiPencilSimple,
+  renamed: PiPencilSimple,
+  removed: PiMinusSquare,
+  filtered: PiFunnel,
+};
+
+function StepIcon({ state }: { state: BuilderStep["state"] }) {
+  // The shared icon has no "not started yet" state.
+  return state === "pending" ? (
+    <PiCircle size={12} color="var(--slate-8)" />
+  ) : (
+    <ToolStatusIcon status={state} />
+  );
+}
+
+function AiMessage({
+  calls,
+  texts,
+}: {
+  calls: BuilderToolCall[];
+  texts: string[];
+}) {
+  const steps = builderSteps(calls);
+  const changes = builderChanges(calls);
+  const editing = calls.some(isBuilderWrite);
+  return (
+    <Flex
+      direction="column"
+      gap="2"
+      className={clsx(styles.aiMessage, !editing && styles.answer)}
+    >
+      <Flex align="center" gap="2">
+        <AIAnalystLabel label="AI Assistant" mb="0" />
+        <Badge
+          size="xs"
+          variant="soft"
+          color={editing ? "violet" : "blue"}
+          label={
+            <Flex align="center" gap="1">
+              {editing ? <PiPencilSimple /> : <PiChatText />}
+              {editing ? "Editing dashboard" : "Answer"}
+            </Flex>
+          }
+        />
+      </Flex>
+      {steps.length > 0 ? (
+        <Flex direction="column" gap="1" p="2" className={styles.card}>
+          {steps.map((step) => (
+            <Flex key={step.key} align="start" gap="2">
+              <Flex align="center" height="var(--line-height-1)" flexShrink="0">
+                <StepIcon state={step.state} />
+              </Flex>
+              <Text
+                size="sm"
+                overflowWrap="anywhere"
+                color={step.state === "pending" ? "text-low" : undefined}
+              >
+                <Text size="sm" mono>
+                  {step.label}
+                </Text>{" "}
+                <Text size="sm" color="text-low" overflowWrap="anywhere">
+                  {step.detail}
+                </Text>
+              </Text>
+            </Flex>
+          ))}
+        </Flex>
+      ) : null}
+      {texts.map((text, i) => (
+        <Markdown key={i}>{text}</Markdown>
+      ))}
+      {changes.length > 0 ? (
+        <Flex direction="column" gap="1" p="2" className={styles.card}>
+          <Text size="sm" weight="semibold" color="text-low">
+            Changes to dashboard
+          </Text>
+          {changes.map((change) => {
+            const Icon = CHANGE_ICONS[change.kind];
+            return (
+              <Flex key={change.text} align="center" gap="2">
+                <Icon color="var(--slate-10)" />
+                <Text size="sm">{change.text}</Text>
+              </Flex>
+            );
+          })}
+        </Flex>
+      ) : null}
+    </Flex>
+  );
+}
+
+export default function DashboardBuilderRail({
+  dashboardTitle,
+  datasourceName,
+  messages,
+  activeTurnItems,
+  displayedTextMap,
+  loading,
+  isLocalStream,
+  error,
+  mode,
+  setMode,
+  input,
+  setInput,
+  onSend,
+  mentionItems,
+  mentionItemsReady,
+  confirmPrompt,
+  onDecide,
+  onCancel,
+  onClose,
+  scrollContainerRef,
+  messagesEndRef,
+  onScroll,
+}: {
+  dashboardTitle: string;
+  datasourceName: string;
+  messages: AIChatMessage[];
+  activeTurnItems: ActiveTurnItem[];
+  displayedTextMap: Map<string, string>;
+  loading: boolean;
+  isLocalStream: boolean;
+  error: string | null;
+  mode: BuilderMode;
+  setMode: (mode: BuilderMode) => void;
+  input: string;
+  setInput: (value: string) => void;
+  onSend: (text: string, mentions?: AIChatMention[]) => void;
+  mentionItems: MentionItem[];
+  mentionItemsReady: boolean;
+  // A call waiting for the user's approval before the agent can continue.
+  confirmPrompt: ConfirmActionPrompt | null;
+  onDecide: (decision: "confirm" | "cancel") => void;
+  onCancel: () => void;
+  onClose: () => void;
+  scrollContainerRef: RefObject<HTMLDivElement>;
+  messagesEndRef: RefObject<HTMLDivElement>;
+  onScroll: () => void;
+}) {
+  // Lifts the app's floating help button clear of the input.
+  const footerRef = useBottomBarClearance<HTMLDivElement>();
+  const turns = toTurns(messages);
+  const modeHint =
+    mode === "build"
+      ? "Edits stay in the draft until you publish."
+      : "Ask never changes the dashboard.";
+  const activeCalls: BuilderToolCall[] = activeTurnItems.flatMap((item) =>
+    item.kind === "tool-status"
+      ? [
+          {
+            id: item.toolCallId,
+            toolName: item.toolName,
+            args: item.toolInput,
+            status: item.status,
+          },
+        ]
+      : [],
+  );
+  const activeTexts = activeTurnItems.flatMap((item) =>
+    item.kind === "text" ? [displayedTextMap.get(item.id) ?? item.content] : [],
+  );
+  const hasActive = activeCalls.length > 0 || activeTexts.length > 0;
+
+  return (
+    <div className={styles.rail}>
+      <Flex align="center" gap="2" px="3" py="3" className={styles.railHeader}>
+        <Box flexGrow="1">
+          <AIAnalystLabel label="AI Assistant" mb="0" />
+        </Box>
+        <IconButton
+          variant="ghost"
+          color="violet"
+          aria-label="Close AI Assistant"
+          title="Close AI Assistant"
+          onClick={onClose}
+          mr="1"
+        >
+          <PiX />
+        </IconButton>
+      </Flex>
+
+      <div
+        className={styles.messages}
+        role="log"
+        aria-live="polite"
+        ref={scrollContainerRef}
+        onScroll={onScroll}
+      >
+        {/* Bottom room so the last message scrolls clear of the lifted help button. */}
+        <Flex direction="column" gap="4" p="4" pb="9">
+          {turns.length === 0 && !hasActive && !loading ? (
+            <Flex direction="column" gap="2" p="3" className={styles.card}>
+              <Text size="md" color="text-low">
+                I can see your metrics and fact tables
+                {datasourceName ? ` in ${datasourceName}` : ""}. Ask about this
+                dashboard, or tell me what to change.
+              </Text>
+            </Flex>
+          ) : null}
+          {turns.map((turn) =>
+            turn.kind === "user" ? (
+              <UserBubble key={turn.id}>
+                <Text size="md">{turn.text}</Text>
+              </UserBubble>
+            ) : (
+              <AiMessage key={turn.id} calls={turn.calls} texts={turn.texts} />
+            ),
+          )}
+          {hasActive ? (
+            <AiMessage calls={activeCalls} texts={activeTexts} />
+          ) : null}
+          {loading && !hasActive ? <ThinkingBubble label="Thinking…" /> : null}
+          {confirmPrompt && !confirmPrompt.resolved ? (
+            <ConfirmActionCard
+              prompt={confirmPrompt}
+              loading={loading}
+              onDecide={onDecide}
+            />
+          ) : null}
+          {error ? (
+            <Callout status="error" size="sm">
+              {error}
+            </Callout>
+          ) : null}
+          <div ref={messagesEndRef} />
+        </Flex>
+      </div>
+
+      <Flex ref={footerRef} direction="column" className={styles.railFooter}>
+        {/* The composer pads itself, so the rows around it carry their own padding. */}
+        <Flex align="center" justify="between" gap="2" px="3" py="2">
+          <SegmentedControl
+            aria-label="Mode"
+            size="sm"
+            value={mode}
+            setValue={setMode}
+            options={[
+              {
+                value: "build",
+                label: (
+                  <Flex align="center" gap="1">
+                    <PiPencilSimple />
+                    Edit
+                  </Flex>
+                ),
+              },
+              {
+                value: "ask",
+                label: (
+                  <Flex align="center" gap="1">
+                    <PiChatText />
+                    Ask
+                  </Flex>
+                ),
+              },
+            ]}
+          />
+          <Badge
+            size="sm"
+            variant="soft"
+            color="gray"
+            title={dashboardTitle}
+            style={{ maxWidth: "50%", overflow: "hidden" }}
+            label={
+              <Flex align="center" gap="1" minWidth="0">
+                <PiChartBar style={{ flexShrink: 0 }} />
+                <Text size="sm" truncate>
+                  {dashboardTitle}
+                </Text>
+              </Flex>
+            }
+          />
+        </Flex>
+        <ChatComposer
+          // The editor reads its placeholder once, so each mode gets its own.
+          key={mode}
+          variant="compact"
+          value={input}
+          onChange={setInput}
+          onSend={({ text, mentions }) => onSend(text, mentions)}
+          onCancel={onCancel}
+          loading={loading}
+          isLocalStream={isLocalStream}
+          mentionItems={mentionItems}
+          mentionItemsReady={mentionItemsReady}
+          placeholder={
+            mode === "build"
+              ? "Describe a change to the dashboard…"
+              : "Ask about your data…"
+          }
+        />
+        <Flex align="center" justify="between" gap="3" px="3" pb="3">
+          <Text color="text-low" size="sm" truncate title={modeHint}>
+            {modeHint}
+          </Text>
+          <AIUsageIndicator busy={loading} />
+        </Flex>
+      </Flex>
+    </div>
+  );
+}

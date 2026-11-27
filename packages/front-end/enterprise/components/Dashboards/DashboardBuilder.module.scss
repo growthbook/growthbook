@@ -1,0 +1,117 @@
+.rail {
+  width: 380px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--slate-a5);
+  // The design tints the rail so it reads as the assistant's space.
+  background: color-mix(in srgb, var(--violet-3) 35%, var(--color-panel-solid));
+}
+
+.railHeader,
+.railFooter {
+  flex-shrink: 0;
+  background: var(--color-panel-solid);
+}
+
+.railHeader {
+  border-bottom: 1px solid var(--slate-a4);
+}
+
+.railFooter {
+  border-top: 1px solid var(--slate-a4);
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.aiMessage {
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--violet-9);
+
+  &.answer {
+    border-left-color: var(--blue-9);
+  }
+
+  // Markdown paragraphs carry their own bottom margin.
+  :global(p:last-child) {
+    margin-bottom: 0;
+  }
+}
+
+.card {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--slate-a4);
+  border-radius: var(--radius-3);
+}
+
+.pulse {
+  animation: builderPulse 1.2s ease-in-out infinite;
+}
+
+.titleTile {
+  width: var(--space-7);
+  height: var(--space-7);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-4);
+  background: var(--violet-9);
+  color: var(--violet-contrast);
+}
+
+.placeholder {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--slate-a4);
+  border-radius: var(--radius-4);
+}
+
+.highlight {
+  outline: 2px solid var(--violet-9);
+  outline-offset: 2px;
+  border-radius: var(--radius-3);
+}
+
+.shimmer {
+  height: 160px;
+  border-radius: var(--radius-3);
+  background: linear-gradient(
+    90deg,
+    var(--slate-3) 25%,
+    var(--violet-3) 50%,
+    var(--slate-3) 75%
+  );
+  background-size: 200% 100%;
+  animation: builderShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes builderPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes builderShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse,
+  .shimmer {
+    animation: none;
+  }
+}
