@@ -481,7 +481,12 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
     >
       {editOverlay}
       <Text>{block.description}</Text>
-      <Flex direction="column" flexGrow="1" minHeight="0">
+      <Flex
+        direction="column"
+        flexGrow="1"
+        minHeight="0"
+        mt={block.description ? "3" : "2"}
+      >
         {/* Check for possible error states to ensure block component has all necessary data */}
         {!definitionsReady ||
         experimentsLoading ||
@@ -547,7 +552,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
       style={{ overflow: "hidden", height: "100%", width: "100%" }}
       direction="column"
     >
-      <Flex align="center" mb="2" px="4" pt="3">
+      <Flex align="center" px="4" pt="3">
         {isEditing && canMoveBlock && disableBlock !== "full" && (
           <IconButton
             className="dashboard-block-drag-handle"
