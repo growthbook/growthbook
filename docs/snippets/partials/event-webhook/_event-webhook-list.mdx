@@ -6094,6 +6094,14 @@ Triggered when a new draft revision is created for an SDK Connection
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -6224,6 +6232,20 @@ Triggered when a new draft revision is created for an SDK Connection
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -6357,6 +6379,14 @@ Triggered when a draft revision's proposed changes are modified (settings, webho
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -6487,6 +6517,20 @@ Triggered when a draft revision's proposed changes are modified (settings, webho
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -6621,6 +6665,14 @@ Triggered when a draft revision is submitted for review
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -6751,6 +6803,20 @@ Triggered when a draft revision is submitted for review
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -6884,6 +6950,14 @@ Triggered when a draft revision is approved by a reviewer
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -7014,6 +7088,20 @@ Triggered when a draft revision is approved by a reviewer
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -7169,6 +7257,14 @@ Triggered when a reviewer requests changes on a draft revision
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -7299,6 +7395,20 @@ Triggered when a reviewer requests changes on a draft revision
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -7454,6 +7564,14 @@ Triggered when a comment is added to a draft revision
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -7584,6 +7702,20 @@ Triggered when a comment is added to a draft revision
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -7739,6 +7871,14 @@ Triggered when a draft revision is discarded
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -7869,6 +8009,20 @@ Triggered when a draft revision is discarded
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -8002,6 +8156,14 @@ Triggered when a draft revision is rebased onto the latest live state
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -8132,6 +8294,20 @@ Triggered when a draft revision is rebased onto the latest live state
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -8265,6 +8441,14 @@ Triggered when a draft revision is published, changing the live SDK Connection's
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -8395,6 +8579,20 @@ Triggered when a draft revision is published, changing the live SDK Connection's
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -8529,6 +8727,14 @@ Triggered when an SDK Connection is reverted to a previous published revision
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -8659,6 +8865,20 @@ Triggered when an SDK Connection is reverted to a previous published revision
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -8794,6 +9014,14 @@ Triggered when a discarded revision is reopened
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -8924,6 +9152,20 @@ Triggered when a discarded revision is reopened
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -9057,6 +9299,14 @@ Triggered when the author (or an editor) recalls a review request, returning the
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -9187,6 +9437,20 @@ Triggered when the author (or an editor) recalls a review request, returning the
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -9320,6 +9584,14 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -9450,6 +9722,20 @@ Triggered when a reviewer retracts their own verdict. The status is recomputed f
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -9583,6 +9869,14 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -9713,6 +10007,20 @@ Triggered when a deferred publish is armed, re-armed, or cancelled on a revision
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
@@ -9846,6 +10154,14 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                 /** Whether the key assumed the named member's role */
                 assumedRole?: boolean | undefined;
             } | undefined;
+            /** Every member and team asked to review, as it stands now */
+            requestedReviewers?: ({
+                type: "user";
+                userId: string;
+            } | {
+                type: "team";
+                teamId: string;
+            })[] | undefined;
             autoPublishOnApproval?: boolean | undefined;
             autoPublishEnabledBy?: string | undefined;
             /** Who performed an action */
@@ -9976,6 +10292,20 @@ Triggered when a deferred publish (scheduled publish or auto-publish-on-approval
                 decision: "approve" | "request-changes" | "comment";
                 comment?: string | undefined;
                 stale?: boolean | undefined;
+                anchor?: ({
+                    type: "comment";
+                    id: string;
+                } | {
+                    type: "rule";
+                    env: string;
+                    ruleId: string;
+                } | {
+                    type: "field";
+                    field: string;
+                } | {
+                    type: "path";
+                    path: string;
+                }) | undefined;
                 dateCreated: string;
                 /** Who performed an action */
                 user?: {
