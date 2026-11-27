@@ -17,7 +17,7 @@ import type {
 } from "shared/validators";
 import { datasetHasValues, isBigNumberTiles } from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
-import { parseWarehouseDate } from "shared/dates";
+import { date, parseWarehouseDate } from "shared/dates";
 import {
   calculateProductAnalyticsDateRange,
   configHasPopulation,
@@ -29,6 +29,10 @@ import {
   getSecondaryValueAxisName,
   getValueName,
 } from "shared/enterprise";
+import {
+  ChartAnnotation,
+  placeChartAnnotations,
+} from "@/enterprise/components/ProductAnalytics/chartAnnotations";
 import {
   getSeparateChartTitle,
   showsSeparateValueCharts,
@@ -145,6 +149,171 @@ function seriesNameFromEChartsSeriesConfig(s: unknown): string | undefined {
   return undefined;
 }
 
+const FLAG_PATH =
+  "M232,56V176a8,8,0,0,1-2.76,6c-15.28,13.23-29.89,18-43.82,18-18.91,0-36.57-8.74-53-16.85C105.87,170,82.79,158.61,56,179.77V224a8,8,0,0,1-16,0V56a8,8,0,0,1,2.77-6h0c36-31.18,68.31-15.21,96.79-1.12C167,62.46,190.79,74.2,218.76,50A8,8,0,0,1,232,56Z";
+
+// Radix amber-9, the same in both themes; the canvas cannot read CSS variables.
+const ANNOTATION_COLOR = "#ffc53d";
+// The annotation badge's flag on an amber dot, as an image the canvas can draw.
+const ANNOTATION_FLAG = `image://data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="${ANNOTATION_COLOR}"/><path transform="translate(5 5) scale(0.039)" fill="#21201c" d="${FLAG_PATH}"/></svg>`,
+)}`;
+
+const PENCIL_PATH =
+  "M227.31,73.37,182.63,28.68a16,16,0,0,0-22.63,0L36.69,152A15.86,15.86,0,0,0,32,163.31V208a16,16,0,0,0,16,16H92.69A15.86,15.86,0,0,0,104,219.31L227.31,96a16,16,0,0,0,0-22.63ZM92.69,208H48V163.31l88-88L180.69,120ZM192,108.68,147.31,64l24-24L216,84.68Z";
+const TRASH_PATH =
+  "M216,48H176V40a24,24,0,0,0-24-24H104A24,24,0,0,0,80,40v8H40a8,8,0,0,0,0,16h8V208a16,16,0,0,0,16,16H192a16,16,0,0,0,16-16V64h8a8,8,0,0,0,0-16ZM96,40a8,8,0,0,1,8-8h48a8,8,0,0,1,8,8v8H96Zm96,168H64V64H192ZM112,104v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Zm48,0v64a8,8,0,0,1-16,0V104a8,8,0,0,1,16,0Z";
+const icon = (path: string, fill = "currentColor") =>
+  `<svg width="14" height="14" viewBox="0 0 256 256" fill="${fill}"><path d="${path}"/></svg>`;
+
+// A note's hover card: its flag and days, the note, then who added it; buttons for people who may change it.
+function annotationTooltip(a: ChartAnnotation) {
+  const { encodeHTML } = echarts.format;
+  const days = `${date(a.date, "UTC")}${a.endDate ? ` – ${date(a.endDate, "UTC")}` : ""}`;
+  const card = document.createElement("div");
+  card.innerHTML = [
+    `<div style="display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600">${icon(FLAG_PATH, ANNOTATION_COLOR)}<span style="flex:1;margin-right:12px">${days}</span></div>`,
+    `<div style="font-weight:500">${encodeHTML(a.text)}</div>`,
+    a.byline
+      ? `<div style="font-size:12px;opacity:0.7">${encodeHTML(a.byline)}</div>`
+      : "",
+  ].join("");
+  const actions: [string, string, (() => void) | undefined][] = [
+    ["Edit annotation", PENCIL_PATH, a.onEdit],
+    ["Delete annotation", TRASH_PATH, a.onDelete],
+  ];
+  actions.forEach(([label, path, onClick]) => {
+    if (!onClick) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.title = label;
+    button.setAttribute("aria-label", label);
+    button.style.cssText =
+      "all:unset;display:flex;padding:4px;border-radius:4px;cursor:pointer;opacity:0.7";
+    button.innerHTML = icon(path);
+    button.onmouseenter = () => (button.style.opacity = "1");
+    button.onmouseleave = () => (button.style.opacity = "0.7");
+    // all:unset drops the focus ring, so keyboard focus draws its own.
+    button.onfocus = () => (button.style.outline = "2px solid currentColor");
+    button.onblur = () => (button.style.outline = "none");
+    button.onclick = () => {
+      // The chart hides its tooltip when the cursor leaves it.
+      card.parentElement?.dispatchEvent(new MouseEvent("mouseleave"));
+      onClick();
+    };
+    card.firstElementChild?.append(button);
+  });
+  return card;
+}
+
+const ANNOTATION_SERIES = "annotations";
+const ANNOTATION_HOVER_SERIES = "annotation-hover";
+
+// Each note becomes a flag on the axis with a dashed line up from it; a range is shaded.
+function withAnnotations(
+  series: unknown[],
+  annotations: ChartAnnotation[],
+  xValues: string[],
+  granularity: ResolvedGranularity,
+): unknown[] {
+  // Placed one at a time to keep each note for its tooltip.
+  const placed = annotations.flatMap((a) =>
+    placeChartAnnotations([a], xValues, granularity).map((p) => ({
+      ...p,
+      note: a,
+    })),
+  );
+  if (!placed.length || !series.length) return series;
+  return [
+    ...series,
+    // A series of its own, so hiding one from the legend keeps the notes.
+    {
+      id: ANNOTATION_SERIES,
+      type: "line",
+      data: [],
+      markLine: {
+        symbol: [ANNOTATION_FLAG, "none"],
+        symbolSize: 20,
+        symbolRotate: 0,
+        lineStyle: { type: "dashed", width: 1.5, color: ANNOTATION_COLOR },
+        label: { show: false },
+        // The note shows on hover, as the line carries no label.
+        tooltip: {
+          trigger: "item",
+          // Sits against the cursor so its buttons can be reached.
+          enterable: true,
+          position: (
+            [x, y]: number[],
+            params: unknown,
+            dom: unknown,
+            rect: unknown,
+            size: { contentSize: number[]; viewSize: number[] },
+          ) => {
+            const [width, height] = size.contentSize;
+            return [
+              x + 4 + width > size.viewSize[0] ? x - 4 - width : x + 4,
+              Math.max(0, y - height - 4),
+            ];
+          },
+          formatter: (p: { dataIndex: number }) =>
+            annotationTooltip(placed[p.dataIndex].note),
+        },
+        data: placed.map((a) => ({ xAxis: a.at, end: a.end, name: a.text })),
+      },
+      markArea: {
+        silent: true,
+        itemStyle: { color: ANNOTATION_COLOR, opacity: 0.12 },
+        data: placed.flatMap((a) =>
+          a.end ? [[{ xAxis: a.at }, { xAxis: a.end }]] : [],
+        ),
+      },
+    },
+    // Filled while a ranged note's flag is hovered, to deepen the shade over its days.
+    {
+      id: ANNOTATION_HOVER_SERIES,
+      type: "line",
+      data: [],
+      markArea: {
+        silent: true,
+        itemStyle: { color: ANNOTATION_COLOR, opacity: 0.2 },
+        data: [],
+      },
+    },
+  ];
+}
+
+type AnnotationHover = { componentType?: string; dataIndex?: number };
+const shadeAnnotation = (
+  chart: echarts.ECharts,
+  range: [number, number] | null,
+) =>
+  chart.setOption({
+    series: [
+      {
+        id: ANNOTATION_HOVER_SERIES,
+        markArea: {
+          data: range ? [[{ xAxis: range[0] }, { xAxis: range[1] }]] : [],
+        },
+      },
+    ],
+  });
+const ANNOTATION_EVENTS = {
+  mouseover: (p: AnnotationHover, chart: echarts.ECharts) => {
+    if (p.componentType !== "markLine") return;
+    const series = chart.getOption().series as {
+      id?: string;
+      markLine?: { data: { xAxis: number; end?: number }[] };
+    }[];
+    const note = series.find((s) => s.id === ANNOTATION_SERIES)?.markLine?.data[
+      p.dataIndex ?? -1
+    ];
+    if (note?.end) shadeAnnotation(chart, [note.xAxis, note.end]);
+  },
+  mouseout: (p: AnnotationHover, chart: echarts.ECharts) => {
+    if (p.componentType === "markLine") shadeAnnotation(chart, null);
+  },
+};
+
 function ExplorerChartPanel({
   exploration,
   comparisonExploration = null,
@@ -158,6 +327,7 @@ function ExplorerChartPanel({
   serverBigNumberTrends = null,
   hideSingleCompareLegend = false,
   hideSingleSeriesLegend = false,
+  annotations,
 }: {
   exploration: ProductAnalyticsExploration | null;
   comparisonExploration?: ProductAnalyticsExploration | null;
@@ -169,6 +339,8 @@ function ExplorerChartPanel({
   animate?: boolean;
   submittedPreviousTimeFrame?: ExplorationConfig["dateRange"] | null;
   submittedComparisonMode?: ComparisonMode | null;
+  /** Dated notes drawn as dashed lines on a chart over time. */
+  annotations?: ChartAnnotation[];
   serverBigNumberTrends?:
     | ProductAnalyticsRunComparisonPayload["bigNumberTrends"]
     | null;
@@ -963,7 +1135,15 @@ function ExplorerChartPanel({
       },
       xAxis,
       yAxis,
-      series: seriesConfigs,
+      series:
+        firstDimensionIsDate && !isBarType && resolvedGranularity
+          ? withAnnotations(
+              seriesConfigs,
+              annotations ?? [],
+              sortedXValues,
+              resolvedGranularity,
+            )
+          : seriesConfigs,
     };
   }, [
     exploration,
@@ -979,6 +1159,7 @@ function ExplorerChartPanel({
     gridLineColor,
     tooltipBackgroundColor,
     animate,
+    annotations,
     customCategoryAxisName,
     valueAxisName,
     chartBoxSize,
@@ -1336,6 +1517,7 @@ function ExplorerChartPanel({
                 },
               }}
               style={{ width: "100%", height: "100%" }}
+              onEvents={annotations?.length ? ANNOTATION_EVENTS : undefined}
               onChartReady={(chart) => {
                 chartInstanceRef.current = chart ?? null;
                 if (chartsContext && chart) {

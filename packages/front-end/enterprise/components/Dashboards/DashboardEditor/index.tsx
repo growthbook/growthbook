@@ -15,6 +15,7 @@ import type { AppFeatures } from "shared/types/app-features";
 import { withErrorBoundary } from "@sentry/nextjs";
 import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import Button from "@/ui/Button";
 import {
   DropdownMenu,
@@ -38,7 +39,10 @@ import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
 import { DashboardSnapshotContext } from "@/enterprise/components/Dashboards/DashboardSnapshotProvider";
 import DashboardUpdateDisplay from "./DashboardUpdateDisplay";
 import DashboardGlobalControlsBar from "./DashboardGlobalControlsBar";
-import DashboardCanvas, { EditBlockProps } from "./DashboardCanvas";
+import DashboardCanvas, {
+  DashboardCanvasEdit,
+  EditBlockProps,
+} from "./DashboardCanvas";
 
 export const DASHBOARD_TOPBAR_HEIGHT = "40px";
 
@@ -84,15 +88,20 @@ interface Props {
   onRename?: (title: string) => Promise<void>;
   // Shown after the title, e.g. the version pill.
   titleExtra?: React.ReactNode;
-  // Shown before Share, e.g. publishing the draft.
+  // Shown after Share, e.g. publishing the draft.
   headerActions?: React.ReactNode;
+  // Edits go through the AI Assistant, or Edit: no Edit on a block.
+  aiEditsOnly?: boolean;
   // Shown under the title and owner rows, e.g. the draft bar.
   belowHeader?: React.ReactNode;
   switchToExperimentView?: () => void;
   isGeneralDashboard: boolean;
   setIsEditing?: (v: boolean) => void;
   enterEditModeForBlock?: (blockIndex: number) => void;
+  // Takes a block out of the draft, from its settings menu.
+  removeBlock?: (blockIndex: number) => Promise<void> | void;
   editBlockProps?: EditBlockProps;
+  arrange?: DashboardCanvasEdit["arrange"];
   // The caller draws its own title row; only the controls and grid show.
   hideHeader?: boolean;
 }
@@ -124,12 +133,15 @@ function DashboardEditor({
   onRename,
   titleExtra,
   headerActions,
+  aiEditsOnly = false,
   belowHeader,
   switchToExperimentView,
   isGeneralDashboard = false,
   setIsEditing,
   enterEditModeForBlock,
+  removeBlock,
   editBlockProps,
+  arrange,
   hideHeader,
 }: Props) {
   const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
@@ -311,9 +323,13 @@ function DashboardEditor({
                 minWidth="0"
                 className={builderOn ? styles.firstLine : undefined}
               >
-                <Text truncate={!builderOn} size="xl">
-                  {title}
-                </Text>
+                {builderOn ? (
+                  <TruncatedText text={title} size="xl" />
+                ) : (
+                  <Text truncate size="xl">
+                    {title}
+                  </Text>
+                )}
                 {builderOn ? (
                   <Flex
                     align="center"
@@ -346,7 +362,6 @@ function DashboardEditor({
                 ml={builderOn ? "1" : "4"}
                 flexShrink="0"
               >
-                {builderOn ? null : headerActions}
                 {canManageSharingAndEditLevels && !builderOn && (
                   <Button
                     variant="outline"
@@ -356,6 +371,7 @@ function DashboardEditor({
                     Share...
                   </Button>
                 )}
+                {builderOn ? null : headerActions}
                 <Button
                   variant={builderOn ? "outline" : "solid"}
                   size="md"
@@ -372,8 +388,12 @@ function DashboardEditor({
                     <MoreMenuTrigger
                       size="lg"
                       label="More dashboard actions"
-                      // Its hover area stays within the title row.
-                      style={{ marginTop: 0, marginBottom: 0 }}
+                      // Its hover area stays within the title row; in the builder, a full gap from the button before it.
+                      style={{
+                        marginTop: 0,
+                        marginBottom: 0,
+                        ...(builderOn ? { marginLeft: 0 } : {}),
+                      }}
                     />
                   }
                   open={dropdownOpen}
@@ -531,9 +551,11 @@ function DashboardEditor({
           canEdit || isEditing
             ? {
                 isEditing,
+                arrange,
                 canEdit,
-                setIsEditing,
+                setIsEditing: aiEditsOnly ? undefined : setIsEditing,
                 enterEditModeForBlock,
+                removeBlock,
                 editBlockProps,
               }
             : undefined

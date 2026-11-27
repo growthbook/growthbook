@@ -32,6 +32,7 @@ import {
   PiPlus,
   PiTable,
   PiCaretRightFill,
+  PiX,
 } from "react-icons/pi";
 import { UNSUPPORTED_METRIC_EXPLORER_TYPES } from "shared/constants";
 import { getLatestPhaseVariations } from "shared/experiments";
@@ -194,6 +195,10 @@ interface Props {
   experiment: ExperimentInterfaceStringDates | null;
   dashboardGlobalControls?: DashboardInterface["globalControls"];
   cancel: () => void;
+  // Shows a close button beside the heading.
+  onClose?: () => void;
+  // Keeps the heading and the buttons in view; only the settings between them scroll.
+  scrollBody?: boolean;
   submit: (
     blockOverride?: DashboardBlockInterfaceOrData<DashboardBlockInterface>,
   ) => void;
@@ -295,6 +300,8 @@ export default function EditSingleBlock({
   experiment,
   dashboardGlobalControls,
   cancel,
+  onClose,
+  scrollBody = false,
   submit,
   block,
   setBlock,
@@ -887,7 +894,14 @@ export default function EditSingleBlock({
         />
       )}
       {block && (
-        <Flex direction="column" py="5" px="4" gap="5" width="100%">
+        <Flex
+          direction="column"
+          py="5"
+          px="4"
+          gap="5"
+          width="100%"
+          minHeight={scrollBody ? "0" : undefined}
+        >
           <Flex justify="between" align="center" gap="3">
             <Text weight="medium" size="4">
               <Avatar
@@ -901,6 +915,17 @@ export default function EditSingleBlock({
               </Avatar>
               {BLOCK_TYPE_INFO[block.type].name}
             </Text>
+            {onClose ? (
+              <IconButton
+                variant="ghost"
+                color="gray"
+                aria-label="Close"
+                title="Close"
+                onClick={onClose}
+              >
+                <PiX />
+              </IconButton>
+            ) : null}
           </Flex>
 
           {/* Exploration blocks render their own summary in ExplorerSideBar, next
@@ -928,7 +953,18 @@ export default function EditSingleBlock({
               />
             )}
 
-          <Flex gap="5" direction="column" flexGrow="1">
+          {/* Out to the panel's edges when scrolling, so the scrollbar sits there and focus rings are not cut. */}
+          <Flex
+            gap="5"
+            direction="column"
+            flexGrow="1"
+            {...(scrollBody && {
+              minHeight: "0",
+              overflowY: "auto",
+              mx: "-4",
+              px: "4",
+            })}
+          >
             {block.type === "experiment-metadata" && (
               <Box>
                 <Box mb="3">
@@ -1953,7 +1989,12 @@ export default function EditSingleBlock({
               </>
             )}
           </Flex>
-          <Flex mt="5" gap="3" align="center" justify="center">
+          <Flex
+            mt={scrollBody ? undefined : "5"}
+            gap="3"
+            align="center"
+            justify="center"
+          >
             <Button
               style={{ flexBasis: "45%", flexGrow: 1 }}
               variant="outline"

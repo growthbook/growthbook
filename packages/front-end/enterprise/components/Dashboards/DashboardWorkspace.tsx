@@ -1,5 +1,7 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
+import React, { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   BlockLayout,
   DashboardInterface,
@@ -9,7 +11,6 @@ import {
   CREATE_BLOCK_TYPE,
   getBlockData,
   getInitialConfigByBlockType,
-  DASHBOARD_GRID_COLS,
   isDashboardGlobalControlSupportedBlock,
   isDashboardExperimentBlock,
   autoEnrollDashboardBlocksInDateControl,
@@ -45,7 +46,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useExploreData } from "@/enterprise/components/ProductAnalytics/useExploreData";
 import DashboardEditor, { DASHBOARD_TOPBAR_HEIGHT } from "./DashboardEditor";
-import { getGridKeyForBlock } from "./DashboardEditor/DashboardCanvas";
+import { applyGridLayout } from "./DashboardEditor/DashboardCanvas";
 import { SubmitDashboard, UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardEditorSidebar from "./DashboardEditor/DashboardEditorSidebar";
 import { isBlockTypeAllowed } from "./DashboardEditor/dashboardBlockTypes";
@@ -56,6 +57,8 @@ import {
 import DashboardModal from "./DashboardModal";
 
 export const DASHBOARD_WORKSPACE_NAV_HEIGHT = "72px";
+// The builder's bar: 12px above and below a 32px button.
+export const DASHBOARD_BUILDER_NAV_HEIGHT = "56px";
 export const DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING = "12px";
 
 type StagedInsert = {
@@ -85,6 +88,9 @@ interface Props {
     comparison?: DashboardInterface["comparison"];
   }) => void;
   publishedSavedQueryIds?: string[];
+  // The AI Assistant, in a tab beside the blocks to add; it opens first when set to.
+  assistant?: ReactNode;
+  assistantFirst?: boolean;
 }
 export default function DashboardWorkspace({
   isTabActive,
@@ -100,7 +106,14 @@ export default function DashboardWorkspace({
   updateTemporaryDashboard,
   publishedSavedQueryIds,
   savedNote = "Edits are saved automatically",
+  assistant,
+  assistantFirst = false,
 }: Props) {
+  // The builder's panel runs the full height at the right edge, always open.
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
+  const navHeight = builderOn
+    ? DASHBOARD_BUILDER_NAV_HEIGHT
+    : DASHBOARD_WORKSPACE_NAV_HEIGHT;
   // Determine if this is a general dashboard (no experiment linked)
   const isGeneralDashboard = !experiment || dashboard.experimentId === "";
   useEffect(() => {
@@ -332,6 +345,14 @@ export default function DashboardWorkspace({
   const [stagedLayouts, setStagedLayouts] = useState<
     (BlockLayout | undefined)[] | null
   >(null);
+  // The assistant can add or remove blocks while one is open, so follow it by id.
+  const editingId =
+    stagedEditBlock && "id" in stagedEditBlock ? stagedEditBlock.id : null;
+  if (isDefined(editingBlockIndex) && editingId !== null) {
+    const at = blocks.findIndex((b) => "id" in b && b.id === editingId);
+    if (at === -1) clearEditingState();
+    else if (at !== editingBlockIndex) setEditingBlockIndex(at);
+  }
 
   useEffect(() => {
     const activeKeys = DASHBOARD_GLOBAL_FILTER_KEYS.filter((key) =>
@@ -518,10 +539,13 @@ export default function DashboardWorkspace({
         <Flex
           justify="between"
           align="center"
-          px="7"
+          px={builderOn ? "5" : "7"}
           style={{
-            height: DASHBOARD_WORKSPACE_NAV_HEIGHT,
-            borderBottom: `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--color-background)`,
+            height: navHeight,
+            // The builder's panel meets the bar; its content keeps the gap instead.
+            borderBottom: builderOn
+              ? "1px solid var(--gray-a5)"
+              : `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--color-background)`,
           }}
         >
           <Flex align="center" gap="1">
@@ -609,15 +633,24 @@ export default function DashboardWorkspace({
           </Flex>
         </Flex>
         <Flex
-          height={`calc(100vh - ${DASHBOARD_WORKSPACE_NAV_HEIGHT})`}
-          maxHeight={`calc(100vh - ${DASHBOARD_WORKSPACE_NAV_HEIGHT})`}
+          height={`calc(100vh - ${navHeight})`}
+          maxHeight={`calc(100vh - ${navHeight})`}
           overflowY="scroll"
-          px="7"
+          pl="7"
+          pr={builderOn ? "0" : "7"}
           gap="4"
           style={{ backgroundColor: "var(--color-background)" }}
           ref={scrollAreaRef}
         >
-          <div style={{ flexGrow: 1, minWidth: 0 }}>
+          <div
+            style={{
+              flexGrow: 1,
+              minWidth: 0,
+              paddingTop: builderOn
+                ? DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING
+                : undefined,
+            }}
+          >
             <DashboardEditor
               isTabActive={isTabActive}
               id={dashboard.id}
@@ -669,34 +702,8 @@ export default function DashboardWorkspace({
                 scrollAreaRef: scrollAreaRef,
                 updateLayout: (layouts: readonly LayoutItem[]) => {
                   if (stagedInsert) return;
-                  const byId = new Map(layouts.map((l) => [l.i, l] as const));
-                  let changed = false;
-                  const next = blocks.map((b, index) => {
-                    const l = byId.get(getGridKeyForBlock(b, index));
-                    if (!l) return b;
-                    const w = Math.min(l.w, DASHBOARD_GRID_COLS);
-                    const h = Math.max(1, l.h);
-                    const nextLayout = {
-                      x: l.x,
-                      y: l.y,
-                      w,
-                      h,
-                      ...(b.layout?.static ? { static: true } : {}),
-                    };
-                    const prev = b.layout;
-                    if (
-                      prev &&
-                      prev.x === nextLayout.x &&
-                      prev.y === nextLayout.y &&
-                      prev.w === nextLayout.w &&
-                      prev.h === nextLayout.h
-                    ) {
-                      return b;
-                    }
-                    changed = true;
-                    return { ...b, layout: nextLayout };
-                  });
-                  if (!changed) return;
+                  const next = applyGridLayout(blocks, layouts);
+                  if (!next) return;
                   if (isDefined(editingBlockIndex)) {
                     const editedLayout = next[editingBlockIndex]?.layout;
                     if (editedLayout) {
@@ -733,6 +740,7 @@ export default function DashboardWorkspace({
           >
             <Flex
               align="end"
+              display={builderOn ? "none" : undefined}
               style={{
                 minHeight: DASHBOARD_TOPBAR_HEIGHT,
                 maxHeight: DASHBOARD_TOPBAR_HEIGHT,
@@ -769,6 +777,7 @@ export default function DashboardWorkspace({
               isGeneralDashboard={isGeneralDashboard}
               dashboardGlobalControls={globalControls}
               open={editSidebarExpanded}
+              flush={builderOn}
               cancel={clearEditingState}
               submit={(blockOverride) => {
                 const blockToSubmit =
@@ -812,6 +821,8 @@ export default function DashboardWorkspace({
               editBlock={editBlock}
               duplicateBlock={duplicateBlock}
               deleteBlock={deleteBlock}
+              assistant={assistant}
+              initialTab={assistantFirst ? "ai" : "blocks"}
             />
           </Flex>
         </Flex>

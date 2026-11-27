@@ -24,12 +24,15 @@ import {
   DASHBOARD_GRID_COLS,
   globalFilterIsSet,
   resolveGlobalControlsBlockEnrollment,
+  DashboardVersionChange,
 } from "shared/enterprise";
 import { ReqContext } from "back-end/types/request";
 import {
   fromBlockApiInterface,
   generateDashboardBlockIds,
+  closeLayoutGap,
   normalizeLayouts,
+  reopenLayoutGap,
   toBlockApiInterface,
 } from "back-end/src/enterprise/services/dashboardBlocks";
 import {
@@ -112,13 +115,19 @@ async function getDashboardAndDraft(context: ReqContext, dashboardId: string) {
   return { dashboard, draft };
 }
 
-// The draft when the caller may edit, otherwise what is published.
+// The draft when the caller may edit, otherwise what is published; changes is the draft's log.
 export async function getDashboardWorkingContent(
   context: ReqContext,
   dashboardId: string,
-): Promise<DashboardVersionContent> {
+): Promise<{
+  content: DashboardVersionContent;
+  changes: DashboardVersionChange[];
+}> {
   const { dashboard, draft } = await getDashboardAndDraft(context, dashboardId);
-  return draft?.content ?? contentOf(dashboard);
+  return {
+    content: draft?.content ?? contentOf(dashboard),
+    changes: draft?.changes ?? [],
+  };
 }
 
 export async function getDashboardDraft(
@@ -209,6 +218,7 @@ function withDraftOp(
   op: DashboardDraftOp,
 ): DashboardVersionContent {
   const content = applyDashboardDraftOp(current, op);
+  const cols = content.grid?.cols ?? DASHBOARD_GRID_COLS;
   // Turning a dashboard-wide control on makes the existing blocks follow it.
   const blocks =
     op.op === "set-settings"
@@ -218,7 +228,11 @@ function withDraftOp(
           nextBlocks: content.blocks,
         }) ?? content.blocks)
       : op.op === "remove-block"
-        ? content.blocks
+        ? closeLayoutGap(
+            content.blocks,
+            current.blocks.find((b) => b.id === op.blockId)?.layout,
+            cols,
+          )
         : content.blocks.map((b) =>
             b.id === op.block.id
               ? followControls(content.globalControls, b)
@@ -226,7 +240,12 @@ function withDraftOp(
           );
   return {
     ...content,
-    blocks: normalizeLayouts(blocks, content.grid?.cols ?? DASHBOARD_GRID_COLS),
+    // Only here may a new block share the bottom row by resizing what is on it.
+    blocks: normalizeLayouts(
+      blocks,
+      cols,
+      op.op === "add-block" ? "join" : "pack",
+    ),
   };
 }
 
@@ -469,6 +488,7 @@ export async function saveDashboardDraftContent(
           nextBlocks: next.blocks,
         }) ?? next.blocks,
         next.grid?.cols ?? DASHBOARD_GRID_COLS,
+        "pack",
       ),
     };
   };
@@ -506,6 +526,7 @@ export async function saveDashboardDraftContent(
       const changes = diffDashboardContent(current.content, content).map(
         ({ type, blockId }) => ({
           type: type === "block-moved" ? ("block-edited" as const) : type,
+          moved: type === "block-moved" || undefined,
           blockId,
           userId: context.userId,
           date,
@@ -631,8 +652,24 @@ export async function revertDashboardDraftChange(
   // Applied to the draft as it is at write time: only this block changes.
   return saveDashboardDraftContent(context, dashboardId, (current) => {
     const at = current.blocks.findIndex((b) => b.id === target.blockId);
-    const blocks = current.blocks.filter((b) => b.id !== target.blockId);
-    if (original) {
+    let blocks = current.blocks.filter((b) => b.id !== target.blockId);
+    if (!original) {
+      // An added block goes like a removed one, so the row it joined widens again.
+      blocks = closeLayoutGap(
+        blocks,
+        current.blocks[at]?.layout,
+        current.grid?.cols ?? DASHBOARD_GRID_COLS,
+      );
+    } else {
+      // A removed block comes back to the room its removal closed up.
+      if (at === -1 && original.layout) {
+        blocks = reopenLayoutGap(
+          blocks,
+          original.layout,
+          (b) => published.blocks.find((p) => p.id === b.id)?.layout,
+          current.grid?.cols ?? DASHBOARD_GRID_COLS,
+        );
+      }
       // The block was run or kept for the controls it was read with; new ones would pair it with stale results.
       if (
         !isEqual(current.globalControls, draft.content.globalControls) ||
@@ -686,7 +723,21 @@ export async function discardDashboardDraft(
   dashboardId: string,
 ): Promise<void> {
   const dashboard = await getEditableDashboard(context, dashboardId);
-  await context.models.dashboardVersions.deleteDraft(dashboard.id);
+  const draft = await context.models.dashboardVersions.getDraft(dashboard.id);
+  // A draft a publish claimed first is not deleted, and its threads are live.
+  if (
+    !draft ||
+    !(await context.models.dashboardVersions.deleteDraft(
+      dashboard.id,
+      draft.version,
+    ))
+  ) {
+    return;
+  }
+  await context.models.dashboardComments.deleteNewerThan(
+    dashboard.id,
+    draft.version - 1,
+  );
 }
 
 // Runs the chart so a block only reaches the draft with data behind it.

@@ -60,6 +60,31 @@ export interface DashboardContentChange {
 // A block with no title is named, never shown by its type.
 const UNTITLED = "Untitled block";
 
+// A block's name in change lists: its title, else a Markdown block's first line of text.
+export function blockLabel(block: {
+  title?: string;
+  type: string;
+  content?: unknown;
+}) {
+  if (block.title) return block.title;
+  const line =
+    block.type === "markdown" && typeof block.content === "string"
+      ? block.content
+          .split("\n")
+          .map((l) =>
+            l
+              .replace(/^[\s#>*+-]+/, "")
+              .replace(/[*_`]/g, "")
+              .trim(),
+          )
+          .find(Boolean)
+      : undefined;
+  if (!line) return UNTITLED;
+  return line.length > 40
+    ? `${line.slice(0, 40).replace(/\s+\S*$/, "")}…`
+    : line;
+}
+
 const NOT_CONTENT = [
   "layout",
   "snapshotId",
@@ -106,7 +131,7 @@ export function diffDashboardContent(
   for (const block of after.blocks) {
     const prev = removed.get(block.id);
     removed.delete(block.id);
-    const name = `"${block.title || UNTITLED}"`;
+    const name = `"${blockLabel(block)}"`;
     const change = (type: DashboardContentChange["type"], summary: string) =>
       changes.push({ type, blockId: block.id, summary });
     if (!prev) {
@@ -115,7 +140,7 @@ export function diffDashboardContent(
       change(
         "block-edited",
         prev.title !== block.title
-          ? `Renamed "${prev.title || UNTITLED}" to ${name}`
+          ? `Renamed "${blockLabel(prev)}" to ${name}`
           : `Changed ${name}`,
       );
     } else if (!isEqual(prev.layout, block.layout)) {
@@ -126,7 +151,7 @@ export function diffDashboardContent(
     changes.push({
       type: "block-removed",
       blockId: block.id,
-      summary: `Removed "${block.title || UNTITLED}"`,
+      summary: `Removed "${blockLabel(block)}"`,
     });
   }
   return changes;

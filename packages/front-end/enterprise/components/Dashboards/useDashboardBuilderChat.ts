@@ -39,6 +39,8 @@ export function useDashboardBuilderChat(
   dashboardId: string | null,
   onDraftChange: () => void,
   planningDatasourceId?: string,
+  // Ask: a saved dashboard being viewed, where only filters change without the user's approval.
+  mode?: "ask" | "build",
 ) {
   const owner = useBuilderChatOwner();
   const { getDatasourceById } = useDefinitions();
@@ -68,6 +70,7 @@ export function useDashboardBuilderChat(
       : undefined,
     body: () => ({
       ...(dashboardId ? { dashboardId } : {}),
+      ...(mode ? { mode } : {}),
       datasourceId,
     }),
     onChange: onDraftChange,

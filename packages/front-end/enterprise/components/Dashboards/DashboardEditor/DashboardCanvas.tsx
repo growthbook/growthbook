@@ -134,12 +134,47 @@ export interface EditBlockProps {
   updateLayout: (layout: readonly LayoutItem[]) => void;
 }
 
+// The blocks with a dragged or resized grid's positions; null when nothing moved.
+export function applyGridLayout<
+  B extends DashboardBlockInterfaceOrData<DashboardBlockInterface>,
+>(blocks: B[], layouts: readonly LayoutItem[]): B[] | null {
+  const byId = new Map(layouts.map((l) => [l.i, l] as const));
+  let changed = false;
+  const next = blocks.map((b, index) => {
+    const l = byId.get(getGridKeyForBlock(b, index));
+    if (!l) return b;
+    const layout = {
+      x: l.x,
+      y: l.y,
+      w: Math.min(l.w, DASHBOARD_GRID_COLS),
+      h: Math.max(1, l.h),
+      ...(b.layout?.static ? { static: true } : {}),
+    };
+    const prev = b.layout;
+    if (
+      prev &&
+      prev.x === layout.x &&
+      prev.y === layout.y &&
+      prev.w === layout.w &&
+      prev.h === layout.h
+    ) {
+      return b;
+    }
+    changed = true;
+    return { ...b, layout };
+  });
+  return changed ? next : null;
+}
+
 // What the canvas needs to edit blocks. Without it the canvas is read-only.
 export interface DashboardCanvasEdit {
   isEditing: boolean;
+  // Outside edit mode: blocks can still be dragged and resized, and this saves where they land.
+  arrange?: (layout: readonly LayoutItem[]) => void;
   canEdit: boolean;
   setIsEditing?: (v: boolean) => void;
   enterEditModeForBlock?: (blockIndex: number) => void;
+  removeBlock?: (blockIndex: number) => Promise<void> | void;
   editBlockProps?: EditBlockProps;
 }
 
@@ -176,6 +211,7 @@ export default function DashboardCanvas({
   const canEdit = edit?.canEdit ?? false;
   const setIsEditing = edit?.setIsEditing;
   const enterEditModeForBlock = edit?.enterEditModeForBlock;
+  const canArrange = isEditing || !!edit?.arrange;
   const {
     editSidebarDirty,
     focusedBlockIndex,
@@ -215,7 +251,8 @@ export default function DashboardCanvas({
         isFocused={isFocused}
         editingBlock={isEditingBlock}
         canMoveBlock={
-          !isDefined(stagedBlockIndex) || (!isAddingBlock && isEditingBlock)
+          canArrange &&
+          (!isDefined(stagedBlockIndex) || (!isAddingBlock && isEditingBlock))
         }
         disableBlock={
           editSidebarDirty && !isEditingBlock
@@ -249,6 +286,7 @@ export default function DashboardCanvas({
         canEdit={canEdit}
         setIsEditing={setIsEditing}
         enterEditModeForBlock={enterEditModeForBlock}
+        removeBlock={edit?.removeBlock}
         selfUpdate={selfUpdate}
       />
     );
@@ -305,10 +343,11 @@ export default function DashboardCanvas({
           <DashboardGrid
             blocks={blocks}
             isEditing={isEditing}
+            canArrange={canArrange}
             editSidebarDirty={!!editSidebarDirty}
             stagedBlockIndex={stagedBlockIndex}
             isAddingBlock={!!isAddingBlock}
-            updateLayout={updateLayout}
+            updateLayout={updateLayout ?? edit?.arrange}
             addBlockType={addBlockType}
             isGeneralDashboard={isGeneralDashboard}
             renderBlock={(block, i) =>
@@ -356,6 +395,7 @@ export default function DashboardCanvas({
 interface DashboardGridProps {
   blocks: DashboardBlockInterfaceOrData<DashboardBlockInterface>[];
   isEditing: boolean;
+  canArrange: boolean;
   editSidebarDirty: boolean;
   stagedBlockIndex: number | undefined;
   isAddingBlock: boolean;
@@ -399,12 +439,13 @@ function useSettledWidth() {
 }
 
 // Wraps blocks in react-grid-layout so users can drag, drop, and resize.
-// Drag/resize are disabled outside edit mode and while a new block is being
-// added. We only persist layout changes from the canonical (lg)
+// Drag/resize are disabled where blocks cannot be arranged and while a new
+// block is being added. We only persist layout changes from the canonical (lg)
 // breakpoint; smaller breakpoints are auto-derived for responsive viewing only.
 function DashboardGrid({
   blocks,
   isEditing,
+  canArrange,
   editSidebarDirty,
   stagedBlockIndex,
   isAddingBlock,
@@ -477,12 +518,12 @@ function DashboardGrid({
     [updateLayout],
   );
 
-  const isInteractive = isEditing && !isAddingBlock;
+  const isInteractive = canArrange && !isAddingBlock;
   // When we're in edit mode but interaction is disabled (because the edit
   // drawer is open), keep the resize handle visible-but-dimmed and surface a
   // tooltip explaining why it doesn't respond. Outside of edit mode the
   // handle is hidden entirely, so no overlay is needed.
-  const showDisabledResizeOverlay = isEditing && !isInteractive;
+  const showDisabledResizeOverlay = canArrange && !isInteractive;
 
   return (
     <div
@@ -493,7 +534,7 @@ function DashboardGrid({
         <ResponsiveGridLayout
           width={width}
           className={clsx("dashboard-grid", {
-            "is-editing": isEditing,
+            "is-editing": canArrange,
             "is-resize-disabled": showDisabledResizeOverlay,
           })}
           layouts={layouts}

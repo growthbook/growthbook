@@ -1,5 +1,5 @@
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { RefObject } from "react";
+import { Fragment, MouseEvent, ReactNode, RefObject } from "react";
 import clsx from "clsx";
 import { PiChatText, PiCircle, PiPencilSimple, PiX } from "react-icons/pi";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
@@ -220,6 +220,10 @@ export type AssistantMessagesProps = {
   error: string | null;
   // Shown before the first message.
   empty: string;
+  // Draws a user's message; null falls back to the plain bubble.
+  userMessage?: (text: string) => ReactNode;
+  // Draws the approval card; null falls back to the standard one.
+  confirmCard?: (prompt: ConfirmActionPrompt) => ReactNode;
 };
 
 // The conversation itself, for a rail or a full page.
@@ -234,6 +238,8 @@ export function AssistantMessages({
   onDecide,
   error,
   empty,
+  userMessage,
+  confirmCard,
 }: AssistantMessagesProps) {
   const turns = toTurns(messages);
   const activeCalls: AssistantToolCall[] = activeTurnItems.flatMap((item) =>
@@ -264,9 +270,13 @@ export function AssistantMessages({
       ) : null}
       {turns.map((turn, i) =>
         turn.kind === "user" ? (
-          <UserBubble key={turn.id}>
-            <Text size="md">{turn.text}</Text>
-          </UserBubble>
+          <Fragment key={turn.id}>
+            {userMessage?.(turn.text) ?? (
+              <UserBubble>
+                <Text size="md">{turn.text}</Text>
+              </UserBubble>
+            )}
+          </Fragment>
         ) : (
           <AiMessage
             key={turn.id}
@@ -288,13 +298,15 @@ export function AssistantMessages({
         />
       ) : null}
       {loading && !hasActive ? <ThinkingBubble label="Thinking…" /> : null}
-      {confirmPrompt && !confirmPrompt.resolved ? (
-        <ConfirmActionCard
-          prompt={confirmPrompt}
-          loading={loading}
-          onDecide={onDecide}
-        />
-      ) : null}
+      {confirmPrompt && !confirmPrompt.resolved
+        ? (confirmCard?.(confirmPrompt) ?? (
+            <ConfirmActionCard
+              prompt={confirmPrompt}
+              loading={loading}
+              onDecide={onDecide}
+            />
+          ))
+        : null}
       {error ? (
         <Callout status="error" size="sm">
           {error}
@@ -330,7 +342,10 @@ export default function AssistantRail({
   isLocalStream,
   onCancel,
   onClose,
+  onClick,
+  embedded = false,
   beside = 0,
+  besideLeft = 0,
   scrollContainerRef,
   messagesEndRef,
   onScroll,
@@ -346,36 +361,57 @@ export default function AssistantRail({
   mentionItemsReady: boolean;
   isLocalStream: boolean;
   onCancel: () => void;
-  onClose: () => void;
+  onClose?: () => void;
+  // Any click in the rail, e.g. to follow a link in a reply.
+  onClick?: (e: MouseEvent<HTMLElement>) => void;
+  // Inside another panel, such as a tab: no header, and it fills that panel.
+  embedded?: boolean;
   // Width of a panel docked to its right.
   beside?: number;
+  // Width of a panel docked to its left.
+  besideLeft?: number;
   scrollContainerRef: RefObject<HTMLDivElement>;
   messagesEndRef: RefObject<HTMLDivElement>;
   onScroll: () => void;
 }) {
   const { name, loading } = messages;
-  const docked = useDockedPanels(DOCKED_PANEL_WIDTH + beside);
+  const docked =
+    useDockedPanels(embedded ? 0 : DOCKED_PANEL_WIDTH + beside + besideLeft) &&
+    !embedded;
 
   return (
     <div
-      className={clsx(styles.rail, docked && styles.docked)}
+      className={clsx(
+        styles.rail,
+        docked && styles.docked,
+        embedded && styles.embedded,
+      )}
       style={docked && beside ? { right: beside } : undefined}
+      onClick={onClick}
     >
-      <Flex align="center" gap="2" px="3" py="3" className={styles.railHeader}>
-        <Box flexGrow="1">
-          <AIAnalystLabel label={name} mb="0" />
-        </Box>
-        <IconButton
-          variant="ghost"
-          color="violet"
-          aria-label={`Close ${name}`}
-          title={`Close ${name}`}
-          onClick={onClose}
-          mr="1"
+      {embedded ? null : (
+        <Flex
+          align="center"
+          gap="2"
+          px="3"
+          py="3"
+          className={styles.railHeader}
         >
-          <PiX />
-        </IconButton>
-      </Flex>
+          <Box flexGrow="1">
+            <AIAnalystLabel label={name} mb="0" />
+          </Box>
+          <IconButton
+            variant="ghost"
+            color="violet"
+            aria-label={`Close ${name}`}
+            title={`Close ${name}`}
+            onClick={onClose}
+            mr="1"
+          >
+            <PiX />
+          </IconButton>
+        </Flex>
+      )}
 
       <div
         className={styles.messages}
@@ -407,6 +443,7 @@ export default function AssistantRail({
             mentionItems={mentionItems}
             mentionItemsReady={mentionItemsReady}
             placeholder={placeholder}
+            autoFocus
           />
         </Box>
         {/* Pulled up into the room the composer leaves under itself. */}

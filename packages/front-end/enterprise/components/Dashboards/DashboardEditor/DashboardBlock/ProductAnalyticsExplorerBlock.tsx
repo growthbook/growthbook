@@ -29,6 +29,7 @@ import Callout from "@/ui/Callout";
 import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
+import { useBlockAnnotations } from "@/enterprise/components/Dashboards/DashboardComments";
 import { TileResult, useTileResult } from "./useTileResult";
 import { BlockProps } from ".";
 
@@ -232,6 +233,7 @@ function TileBody({
 }) {
   const { block, config, compareEnabled, comparisonMode } = settings;
   const { getFactMetricById } = useDefinitions();
+  const annotations = useBlockAnnotations("id" in block ? block.id : undefined);
   const exploration = result?.exploration ?? null;
   // A comparison still running has no rows yet, and the payload would fill
   // them with zeros, so it waits until it finishes.
@@ -344,6 +346,7 @@ function TileBody({
           error={error}
           loading={false}
           submittedExploreState={submittedConfig ?? exploration.config}
+          annotations={annotations}
         />
       )}
     </Flex>

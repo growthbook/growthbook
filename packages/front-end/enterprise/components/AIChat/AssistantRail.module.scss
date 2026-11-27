@@ -9,6 +9,13 @@
   background: var(--color-panel-solid);
 }
 
+// Filling the panel it sits in, such as a tab.
+.embedded {
+  width: 100%;
+  flex: 1;
+  border-left: 0;
+}
+
 // Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
 // Doubled to win over a panel's own in-page position.
 .docked.docked {
@@ -35,6 +42,12 @@
 .railFooter {
   flex-shrink: 0;
   background: var(--color-panel-solid);
+}
+
+// Docked panels' headers line up with each other and the page's header.
+.docked .railHeader {
+  box-sizing: border-box;
+  height: var(--header-height);
 }
 
 .railHeader {

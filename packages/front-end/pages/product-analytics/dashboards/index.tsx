@@ -47,6 +47,7 @@ import ShareStatusBadge from "@/components/Report/ShareStatusBadge";
 import LinkButton from "@/ui/LinkButton";
 import DefaultDashboardMenuItems from "@/enterprise/components/Dashboards/DefaultDashboardMenuItems";
 import DefaultDashboardBadge from "@/enterprise/components/Dashboards/DefaultDashboardBadge";
+import { useDashboardBuilderEnabled } from "@/enterprise/components/Dashboards/useDashboardBuilderChat";
 
 export default function DashboardsPage() {
   const permissionsUtil = usePermissionsUtil();
@@ -155,7 +156,15 @@ export default function DashboardsPage() {
     [apiCall, mutateDashboards],
   );
 
-  if (loading || saving) return <LoadingOverlay />;
+  // With the builder, an org with no dashboards starts on the new-dashboard page.
+  const builderOn = useDashboardBuilderEnabled();
+  const startNew =
+    builderOn && canCreate && !loading && !error && dashboards.length === 0;
+  useEffect(() => {
+    if (startNew) void router.replace("/product-analytics/dashboards/new");
+  }, [startNew, router]);
+
+  if (loading || saving || startNew) return <LoadingOverlay />;
 
   return (
     <>

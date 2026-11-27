@@ -6,6 +6,7 @@ import {
   DashboardInterface,
   DashboardBlockInterface,
   DashboardDraftOpInput,
+  DashboardCommentThreadInterface,
   DashboardVersionInterface,
   resolveGlobalControlsBlockEnrollment,
 } from "shared/enterprise";
@@ -39,11 +40,14 @@ import { migrateBlock } from "back-end/src/enterprise/models/DashboardModel";
 import { generateDashboardBlockIds } from "back-end/src/enterprise/services/dashboardBlocks";
 import { NotFoundError } from "back-end/src/util/errors";
 import { canReadSnapshot } from "back-end/src/services/reports";
+import * as dashboardComments from "back-end/src/enterprise/services/dashboardComments";
 import * as dashboardVersions from "back-end/src/enterprise/services/dashboardVersions";
 import { runAIEnabledGates } from "back-end/src/enterprise/services/ai-access";
 import { secondsUntilAICanBeUsedAgainForPrompt } from "back-end/src/enterprise/services/ai";
 import {
   createDashboardBody,
+  addDashboardCommentBody,
+  editDashboardAnnotationBody,
   publishDashboardDraftBody,
   revertDashboardDraftBody,
   saveDashboardDraftBody,
@@ -354,7 +358,7 @@ export async function getDashboardSnapshots(
     : [
         ...dashboard.blocks,
         ...(await dashboardVersions.getDashboardWorkingContent(context, id))
-          .blocks,
+          .content.blocks,
         // A version being previewed from the history.
         ...(req.query.version
           ? ((
@@ -589,6 +593,76 @@ export async function revertDashboardDraftChange(
     req.body,
   );
   return res.status(200).json({ status: 200, draft: toDraftResponse(draft) });
+}
+
+interface CommentThreadResponse {
+  status: number;
+  thread: DashboardCommentThreadInterface;
+}
+
+export async function getDashboardComments(
+  req: AuthRequest<never, { id: string }, never>,
+  res: ResponseWithStatusAndError<{
+    status: number;
+    threads: DashboardCommentThreadInterface[];
+  }>,
+) {
+  const threads = await dashboardComments.getDashboardComments(
+    getContextFromReq(req),
+    req.params.id,
+  );
+  return res.status(200).json({ status: 200, threads });
+}
+
+export async function addDashboardComment(
+  req: AuthRequest<
+    z.infer<typeof addDashboardCommentBody>,
+    { id: string },
+    never
+  >,
+  res: ResponseWithStatusAndError<CommentThreadResponse>,
+) {
+  const thread = await dashboardComments.addDashboardComment(
+    getContextFromReq(req),
+    req.params.id,
+    req.body,
+  );
+  return res.status(200).json({ status: 200, thread });
+}
+
+export async function resolveDashboardComment(
+  req: AuthRequest<
+    { resolved: boolean; comment?: number },
+    { id: string; threadId: string },
+    never
+  >,
+  res: ResponseWithStatusAndError<CommentThreadResponse>,
+) {
+  const thread = await dashboardComments.resolveDashboardComment(
+    getContextFromReq(req),
+    req.params.id,
+    req.params.threadId,
+    req.body.resolved,
+    req.body.comment,
+  );
+  return res.status(200).json({ status: 200, thread });
+}
+
+export async function editDashboardAnnotation(
+  req: AuthRequest<
+    z.infer<typeof editDashboardAnnotationBody>,
+    { id: string; threadId: string },
+    never
+  >,
+  res: ResponseWithStatusAndError<CommentThreadResponse>,
+) {
+  const thread = await dashboardComments.editDashboardAnnotation(
+    getContextFromReq(req),
+    req.params.id,
+    req.params.threadId,
+    req.body,
+  );
+  return res.status(200).json({ status: 200, thread });
 }
 
 export async function undoDashboardDraft(

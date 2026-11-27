@@ -61,6 +61,20 @@ describe("diffDashboardContent", () => {
     ]);
   });
 
+  it("names an untitled Markdown block by its first line of text", () => {
+    const note = block("a", {
+      title: "",
+      content: "\n## **Purchases** dip on the last day because it is partial.",
+    });
+    expect(diffDashboardContent(content([]), content([note]))).toEqual([
+      {
+        type: "block-added",
+        blockId: "a",
+        summary: 'Added "Purchases dip on the last day because…"',
+      },
+    ]);
+  });
+
   it("ignores a re-run that only changes result ids", () => {
     expect(
       diffDashboardContent(
