@@ -2695,6 +2695,147 @@ describe("switchback experiment mean analysis - bigquery", () => {
   });
 });
 
+describe("switchback experiment ratio analysis - bigquery", () => {
+  const testExposureQuery: ExposureQuery = {
+    id: "anonymous_id",
+    name: "Exposure",
+    description: "Exposure",
+    query: "*",
+    userIdType: "user_id",
+    dimensions: [],
+  };
+
+  const ordersFactTable = factTableFactory.build({
+    id: "orders",
+    name: "Orders Fact Table",
+    sql: "*",
+  });
+  const factTableMap = new Map([[ordersFactTable.id, ordersFactTable]]);
+
+  // @ts-expect-error -- context not needed for test
+  const datasourceIntegration = new BigQuery("", {
+    type: "bigquery",
+    settings: { queries: { exposure: [testExposureQuery] } },
+  });
+
+  // Ratio metric: amount / qty, both summed on the orders fact table.
+  const metric = factMetricFactory.build({
+    id: "fact_ratio",
+    metricType: "ratio",
+    numerator: { factTableId: "orders", column: "amount", aggregation: "sum" },
+    denominator: { factTableId: "orders", column: "qty", aggregation: "sum" },
+    regressionAdjustmentEnabled: false,
+  });
+
+  const settings = {
+    manual: false,
+    dimensions: [],
+    metricSettings: [],
+    goalMetrics: [],
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    activationMetric: null,
+    defaultMetricPriorSettings: {
+      override: false,
+      proper: false,
+      mean: 0,
+      stddev: 0,
+    },
+    regressionAdjustmentEnabled: false,
+    attributionModel: "firstExposure" as const,
+    experimentId: "",
+    queryFilter: "",
+    segment: "",
+    skipPartialData: false,
+    datasourceId: "",
+    exposureQueryId: "",
+    startDate: new Date("2023-01-01"),
+    endDate: new Date("2023-01-31"),
+    variations: [
+      { id: "0", weight: 0.5 },
+      { id: "1", weight: 0.5 },
+    ],
+    // 24h periods, 1h burn-in + 1h burn-out.
+    switchbackSettings: {
+      periodHours: 24,
+      burnInHours: 1,
+      burnOutHours: 1,
+      randomizationUnit: "user" as const,
+    },
+  };
+
+  const buildSql = (): string =>
+    getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions: [] },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions: [],
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    );
+
+  it("emits the four arm means and 4x4 covariance for a ratio metric", () => {
+    const sql = buildSql().replace(/\s+/g, " ").trim();
+
+    // Same estimator CTE chain as the mean case.
+    expect(sql).toContain("__sbCell AS");
+    expect(sql).toContain("__sbCov AS");
+    expect(sql).toContain("__sbDisplay AS");
+
+    // Per-cell numerator and denominator values carried through.
+    expect(sql).toContain("AS m0_vn");
+    expect(sql).toContain("AS m0_vd");
+
+    // The four arm means (numerator/denominator x control/treatment).
+    expect(sql).toContain("AS m0_sb_nc_mean");
+    expect(sql).toContain("AS m0_sb_nt_mean");
+    expect(sql).toContain("AS m0_sb_dc_mean");
+    expect(sql).toContain("AS m0_sb_dt_mean");
+
+    // The 4x4 covariance: four variances and six covariances.
+    expect(sql).toContain("AS m0_sb_nc_var");
+    expect(sql).toContain("AS m0_sb_nt_var");
+    expect(sql).toContain("AS m0_sb_dc_var");
+    expect(sql).toContain("AS m0_sb_dt_var");
+    expect(sql).toContain("AS m0_sb_nc_nt_cov");
+    expect(sql).toContain("AS m0_sb_nc_dc_cov");
+    expect(sql).toContain("AS m0_sb_nc_dt_cov");
+    expect(sql).toContain("AS m0_sb_nt_dc_cov");
+    expect(sql).toContain("AS m0_sb_nt_dt_cov");
+    expect(sql).toContain("AS m0_sb_dc_dt_cov");
+
+    // Raw numerator and denominator sums for per-variation display.
+    expect(sql).toContain("AS m0_sb_value");
+    expect(sql).toContain("AS m0_sb_denominator");
+
+    // Per-cluster arm-mean scores used to build the 4x4.
+    expect(sql).toContain("AS m0_snc");
+    expect(sql).toContain("AS m0_snt");
+    expect(sql).toContain("AS m0_sdc");
+    expect(sql).toContain("AS m0_sdt");
+
+    // The mean-only (control_mean, effect) columns are NOT emitted for ratio.
+    expect(sql).not.toContain("AS m0_sb_control_mean");
+    expect(sql).not.toContain("AS m0_sb_effect");
+  });
+
+  it("matches the switchback ratio SQL snapshot", () => {
+    expect(buildSql()).toMatchSnapshot();
+  });
+});
+
 // Cluster experiment: randomize on the cluster (region_id) but run the
 // metric pipeline at the nested sub-unit grain (user_id) so GrowthBook's per-unit
 // percentile capping is applied per sub-unit, then roll up to one row per

@@ -6878,14 +6878,11 @@ WITH
       umj.period_index,
       umj.user_id
   )
-  -- Switchback estimator (mean-type): per-period arm means averaged across
-  -- periods, emitting (control_mean, treatment_mean, effect) and their full
-  -- 3x3 Liang-Zeger (user-clustered) sandwich covariance. One (unit, period)
-  -- cell = one observation; the cluster is the unit. The three quantities are
-  -- linearly dependent here (effect = treatment_mean - control_mean), so the
-  -- 3x3 is rank 2 (singular); gbstats consumes sub-blocks and never inverts
-  -- it. The effect score b_c is emitted as its own column so a future
-  -- estimator that decouples the effect only changes that one expression.
+  -- Switchback estimator: per-period arm means averaged across the periods
+  -- where both arms are present, with a Liang-Zeger (user-clustered) sandwich
+  -- covariance. One (unit, period) cell = one observation; the cluster is the
+  -- unit. Mean metrics emit (control_mean, treatment_mean, effect) + 3x3;
+  -- ratio metrics emit the four arm means + 4x4 (contrast done in gbstats).
 ,
   __sbCell AS (
     SELECT
@@ -6951,8 +6948,8 @@ WITH
       period_index
   ),
   __sbEstimate AS (
-    -- Point estimates: sum per-period control means and per-period effects
-    -- over the periods where both arms are present. T = that period count.
+    -- Point estimates: sum per-period arm means over the periods where both
+    -- arms are present. T = that period count.
     SELECT
       CAST(
         SUM(
@@ -6996,9 +6993,9 @@ WITH
       __sbPeriod
   ),
   __sbUnitScore AS (
-    -- Per-cluster (unit) 3-vector scores a_c (control), d_c (treatment), and
-    -- b_c (effect), before the 1/T scaling (applied as 1/T^2 on the
-    -- (co)variances below). Today b_c = d_c - a_c by construction.
+    -- Per-cluster (unit) scores, before the 1/T scaling (applied as 1/T^2 on
+    -- the (co)variances below). Mean: a_c (control), d_c (treatment), b_c
+    -- (effect; = d_c - a_c today). Ratio: four arm-mean scores.
     SELECT
       c.user_id AS user_id,
       SUM(
@@ -7056,8 +7053,9 @@ WITH
       c.user_id
   ),
   __sbCov AS (
-    -- Cluster-robust meat: the six distinct per-cluster outer-product sums of
-    -- the (a_c, d_c, b_c) = (control, treatment, effect) scores.
+    -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
+    -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
+    -- of the (snc, snt, sdc, sdt) 4x4.
     SELECT
       CAST(COUNT(*) AS FLOAT64) AS n_clusters,
       CAST(SUM(POWER(m0_a, 2)) AS FLOAT64) AS m0_vaa,
@@ -7070,7 +7068,7 @@ WITH
       __sbUnitScore
   ),
   __sbDisplay AS (
-    -- Per-variation display: observation count and raw (capped) value sum.
+    -- Per-variation display: observation count and raw (capped) value sums.
     SELECT
       variation AS variation,
       CAST(SUM(arm_n) AS FLOAT64) AS users,
@@ -7094,6 +7092,401 @@ SELECT
   cov.m0_vad / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_control_treatment_covariance,
   cov.m0_vab / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_control_effect_covariance,
   cov.m0_vdb / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_treatment_effect_covariance
+FROM
+  __sbDisplay disp
+  LEFT JOIN __sbEstimate est ON (1 = 1)
+  LEFT JOIN __sbCov cov ON (1 = 1)"
+`;
+
+exports[`switchback experiment ratio analysis - bigquery matches the switchback ratio SQL snapshot 1`] = `
+"-- Fact Table: Orders Fact Table
+WITH
+  __rawExperiment AS (*),
+  __experimentExposures AS (
+    -- Viewed Experiment
+    SELECT
+      e.user_id as user_id,
+      cast(e.variation_id as string) as variation,
+      CAST(e.timestamp as DATETIME) as timestamp
+    FROM
+      __rawExperiment e
+    WHERE
+      e.experiment_id = ''
+      AND e.timestamp >= '2023-01-01 00:00:00'
+      AND e.timestamp <= '2023-01-31 00:00:00'
+  ),
+  __experimentUnits AS (
+    -- One row per user
+    SELECT
+      e.user_id AS user_id,
+      (
+        CASE
+          WHEN count(distinct e.variation) > 1 THEN '__multiple__'
+          ELSE max(e.variation)
+        END
+      ) AS variation,
+      MIN(e.timestamp) AS first_exposure_timestamp,
+      FLOOR(
+        CAST(
+          CAST(
+            DATETIME_DIFF(e.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) / 86400000
+      ) AS period_index
+    FROM
+      __experimentExposures e
+    GROUP BY
+      e.user_id,
+      FLOOR(
+        CAST(
+          CAST(
+            DATETIME_DIFF(e.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+          ) AS FLOAT64
+        ) / 86400000
+      )
+  ),
+  __distinctUsers AS (
+    SELECT
+      user_id,
+      variation,
+      period_index,
+      first_exposure_timestamp AS timestamp,
+      date_trunc(first_exposure_timestamp, DAY) AS first_exposure_date
+    FROM
+      __experimentUnits
+  ),
+  __factTable as (
+    -- Fact Table (Orders Fact Table)
+    SELECT
+      user_id as user_id,
+      CAST(m.timestamp as DATETIME) as timestamp,
+      -- Test Fact Metric
+      m.amount as m0_value,
+      -- Test Fact Metric (denominator)
+      m.qty as m0_denominator
+    FROM
+      (*) m
+    WHERE
+      m.timestamp >= '2023-01-01 00:00:00'
+      AND m.timestamp <= '2023-01-31 00:00:00'
+  ),
+  __userMetricJoin as (
+    SELECT
+      d.variation AS variation,
+      d.timestamp AS timestamp,
+      d.period_index AS period_index,
+      d.user_id AS user_id,
+      m.m0_value as m0_value,
+      m.m0_denominator as m0_denominator
+    FROM
+      __distinctUsers d
+      LEFT JOIN __factTable m ON (
+        m.user_id = d.user_id
+        AND FLOOR(
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) / 86400000
+        ) = d.period_index
+        AND (
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) - FLOOR(
+            CAST(
+              CAST(
+                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+              ) AS FLOAT64
+            ) / 86400000
+          ) * 86400000
+        ) >= 3600000
+        AND (
+          CAST(
+            CAST(
+              DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+            ) AS FLOAT64
+          ) - FLOOR(
+            CAST(
+              CAST(
+                DATETIME_DIFF(m.timestamp, '2023-01-01 00:00:00', MILLISECOND) AS FLOAT64
+              ) AS FLOAT64
+            ) / 86400000
+          ) * 86400000
+        ) < 82800000
+      )
+  ),
+  __userMetricAgg as (
+    -- Add in the aggregate metric value for each user
+    SELECT
+      umj.variation,
+      umj.period_index,
+      umj.user_id,
+      SUM(COALESCE(umj.m0_value, 0)) AS m0_value,
+      SUM(COALESCE(umj.m0_denominator, 0)) AS m0_denominator
+    FROM
+      __userMetricJoin umj
+    GROUP BY
+      umj.variation,
+      umj.period_index,
+      umj.user_id
+  )
+  -- Switchback estimator: per-period arm means averaged across the periods
+  -- where both arms are present, with a Liang-Zeger (user-clustered) sandwich
+  -- covariance. One (unit, period) cell = one observation; the cluster is the
+  -- unit. Mean metrics emit (control_mean, treatment_mean, effect) + 3x3;
+  -- ratio metrics emit the four arm means + 4x4 (contrast done in gbstats).
+,
+  __sbCell AS (
+    SELECT
+      m.variation AS variation,
+      m.period_index AS period_index,
+      m.user_id AS user_id,
+      CAST(COALESCE(m.m0_value, 0) AS FLOAT64) AS m0_vn,
+      CAST(COALESCE(m.m0_denominator, 0) AS FLOAT64) AS m0_vd
+    FROM
+      __userMetricAgg m
+  ),
+  __sbPeriodArm AS (
+    -- Arm size and metric sum per (period, variation[, dimension]).
+    SELECT
+      variation AS variation,
+      period_index AS period_index,
+      CAST(COUNT(*) AS FLOAT64) AS arm_n,
+      CAST(SUM(m0_vn) AS FLOAT64) AS m0_arm_num,
+      CAST(SUM(m0_vd) AS FLOAT64) AS m0_arm_den
+    FROM
+      __sbCell
+    GROUP BY
+      variation,
+      period_index
+  ),
+  __sbPeriod AS (
+    -- Pivot the two arms side by side per period[, dimension].
+    SELECT
+      period_index AS period_index,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN arm_n
+            ELSE NULL
+          END
+        )
+      ) AS n_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN arm_n
+            ELSE NULL
+          END
+        )
+      ) AS n_t,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN m0_arm_num
+            ELSE NULL
+          END
+        )
+      ) AS m0_num_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN m0_arm_num
+            ELSE NULL
+          END
+        )
+      ) AS m0_num_t,
+      MAX(
+        (
+          CASE
+            WHEN variation = '0' THEN m0_arm_den
+            ELSE NULL
+          END
+        )
+      ) AS m0_den_c,
+      MAX(
+        (
+          CASE
+            WHEN variation = '1' THEN m0_arm_den
+            ELSE NULL
+          END
+        )
+      ) AS m0_den_t
+    FROM
+      __sbPeriodArm
+    GROUP BY
+      period_index
+  ),
+  __sbEstimate AS (
+    -- Point estimates: sum per-period arm means over the periods where both
+    -- arms are present. T = that period count.
+    SELECT
+      CAST(
+        SUM(
+          (
+            CASE
+              WHEN n_c > 0
+              AND n_t > 0 THEN 1
+              ELSE 0
+            END
+          )
+        ) AS FLOAT64
+      ) AS t_periods,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_num_c / n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_numc_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_num_t / n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_numt_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_den_c / n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_denc_sum,
+      SUM(
+        (
+          CASE
+            WHEN n_c > 0
+            AND n_t > 0 THEN m0_den_t / n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_dent_sum
+    FROM
+      __sbPeriod
+  ),
+  __sbUnitScore AS (
+    -- Per-cluster (unit) scores, before the 1/T scaling (applied as 1/T^2 on
+    -- the (co)variances below). Mean: a_c (control), d_c (treatment), b_c
+    -- (effect; = d_c - a_c today). Ratio: four arm-mean scores.
+    SELECT
+      c.user_id AS user_id,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '0' THEN (c.m0_vn - p.m0_num_c / p.n_c) / p.n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_snc,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '1' THEN (c.m0_vn - p.m0_num_t / p.n_t) / p.n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_snt,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '0' THEN (c.m0_vd - p.m0_den_c / p.n_c) / p.n_c
+            ELSE 0
+          END
+        )
+      ) AS m0_sdc,
+      SUM(
+        (
+          CASE
+            WHEN (
+              p.n_c > 0
+              AND p.n_t > 0
+            )
+            AND c.variation = '1' THEN (c.m0_vd - p.m0_den_t / p.n_t) / p.n_t
+            ELSE 0
+          END
+        )
+      ) AS m0_sdt
+    FROM
+      __sbCell c
+      JOIN __sbPeriod p ON (
+        c.period_index = p.period_index
+        AND 1 = 1
+      )
+    GROUP BY
+      c.user_id
+  ),
+  __sbCov AS (
+    -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
+    -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
+    -- of the (snc, snt, sdc, sdt) 4x4.
+    SELECT
+      CAST(COUNT(*) AS FLOAT64) AS n_clusters,
+      CAST(SUM(POWER(m0_snc, 2)) AS FLOAT64) AS m0_rncnc,
+      CAST(SUM(POWER(m0_snt, 2)) AS FLOAT64) AS m0_rntnt,
+      CAST(SUM(POWER(m0_sdc, 2)) AS FLOAT64) AS m0_rdcdc,
+      CAST(SUM(POWER(m0_sdt, 2)) AS FLOAT64) AS m0_rdtdt,
+      CAST(SUM(m0_snc * m0_snt) AS FLOAT64) AS m0_rncnt,
+      CAST(SUM(m0_snc * m0_sdc) AS FLOAT64) AS m0_rncdc,
+      CAST(SUM(m0_snc * m0_sdt) AS FLOAT64) AS m0_rncdt,
+      CAST(SUM(m0_snt * m0_sdc) AS FLOAT64) AS m0_rntdc,
+      CAST(SUM(m0_snt * m0_sdt) AS FLOAT64) AS m0_rntdt,
+      CAST(SUM(m0_sdc * m0_sdt) AS FLOAT64) AS m0_rdcdt
+    FROM
+      __sbUnitScore
+  ),
+  __sbDisplay AS (
+    -- Per-variation display: observation count and raw (capped) value sums.
+    SELECT
+      variation AS variation,
+      CAST(SUM(arm_n) AS FLOAT64) AS users,
+      CAST(SUM(m0_arm_num) AS FLOAT64) AS m0_sb_value,
+      CAST(SUM(m0_arm_den) AS FLOAT64) AS m0_sb_denominator
+    FROM
+      __sbPeriodArm
+    GROUP BY
+      variation
+  )
+SELECT
+  disp.variation AS variation,
+  disp.users AS users,
+  cast('fact_ratio' as string) AS m0_id,
+  disp.m0_sb_value AS m0_sb_value,
+  disp.m0_sb_denominator AS m0_sb_denominator,
+  est.m0_numc_sum / NULLIF(est.t_periods, 0) AS m0_sb_nc_mean,
+  est.m0_numt_sum / NULLIF(est.t_periods, 0) AS m0_sb_nt_mean,
+  est.m0_denc_sum / NULLIF(est.t_periods, 0) AS m0_sb_dc_mean,
+  est.m0_dent_sum / NULLIF(est.t_periods, 0) AS m0_sb_dt_mean,
+  cov.m0_rncnc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_var,
+  cov.m0_rntnt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nt_var,
+  cov.m0_rdcdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_dc_var,
+  cov.m0_rdtdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_dt_var,
+  cov.m0_rncnt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_nt_cov,
+  cov.m0_rncdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_dc_cov,
+  cov.m0_rncdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_dt_cov,
+  cov.m0_rntdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nt_dc_cov,
+  cov.m0_rntdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nt_dt_cov,
+  cov.m0_rdcdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_dc_dt_cov
 FROM
   __sbDisplay disp
   LEFT JOIN __sbEstimate est ON (1 = 1)

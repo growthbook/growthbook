@@ -56,6 +56,7 @@ export const RATIO_METRIC_CUPED_FLOAT_COLS_UNCAPPED =
 export const BANDIT_CUPED_FLOAT_COLS = ["theta"];
 
 export const SWITCHBACK_METRIC_FLOAT_COLS = [
+  // Mean-type: (control_mean, treatment_mean, effect) + 3x3 covariance.
   "sb_value",
   "sb_control_mean",
   "sb_treatment_mean",
@@ -66,6 +67,23 @@ export const SWITCHBACK_METRIC_FLOAT_COLS = [
   "sb_control_treatment_covariance",
   "sb_control_effect_covariance",
   "sb_treatment_effect_covariance",
+  // Ratio: four arm means (num/den x control/treatment) + 4x4 covariance.
+  // Abbreviations: n=numerator, d=denominator, c=control, t=treatment.
+  "sb_denominator",
+  "sb_nc_mean",
+  "sb_nt_mean",
+  "sb_dc_mean",
+  "sb_dt_mean",
+  "sb_nc_var",
+  "sb_nt_var",
+  "sb_dc_var",
+  "sb_dt_var",
+  "sb_nc_nt_cov",
+  "sb_nc_dc_cov",
+  "sb_nc_dt_cov",
+  "sb_nt_dc_cov",
+  "sb_nt_dt_cov",
+  "sb_dc_dt_cov",
 ];
 
 // Percentile capping columns
