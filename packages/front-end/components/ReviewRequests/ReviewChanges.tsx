@@ -60,6 +60,7 @@ import {
   CommentButton,
   Pair,
   PairHead,
+  RuleConflictGroups,
   RulePairs,
   StatusPill,
   type RuleSide,
@@ -310,7 +311,9 @@ function FeatureChanges({
     rules: FeatureRule[],
     defaultValue: string,
     isDraft: boolean,
+    revision: FeatureRevisionInterface | null,
   ): RuleSide => ({
+    revision,
     rampSchedule: (id) => (isDraft ? draftSchedules : liveSchedules).get(id),
     feature: { ...feature, defaultValue, rules },
     no: (id) => {
@@ -323,11 +326,13 @@ function FeatureChanges({
     beforeRules,
     base?.defaultValue ?? feature.defaultValue,
     false,
+    base ?? null,
   );
   const afterSide = side(
     afterRules,
     draft.defaultValue ?? feature.defaultValue,
     !closed,
+    draft,
   );
 
   const envs = envIds.map((env) => {
@@ -420,6 +425,7 @@ function FeatureChanges({
                   safeRolloutsMap,
                   before: beforeSide,
                   after: afterSide,
+                  holdoutAbove: !!data.holdout,
                   mutate: () => void mutate(),
                 }}
                 versions={versions}
@@ -445,7 +451,7 @@ function FeatureChanges({
   const sameEnvs = envs.filter((e) => !e.changed);
 
   return (
-    <>
+    <RuleConflictGroups before={beforeRules} after={afterRules}>
       {defaultValue && (
         <Box
           data-review-target="field:defaultValue"
@@ -499,7 +505,7 @@ function FeatureChanges({
       <CollapsedEnvs count={sameEnvs.length}>
         {sameEnvs.map((e) => e.node)}
       </CollapsedEnvs>
-    </>
+    </RuleConflictGroups>
   );
 }
 

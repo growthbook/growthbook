@@ -1,15 +1,18 @@
-import { ReactNode, useState } from "react";
+import { createContext, ReactNode, useContext, useMemo, useState } from "react";
 import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiChatCircle } from "react-icons/pi";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
+import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import type { Environment } from "shared/types/organization";
 import type {
   RampScheduleInterface,
   SafeRolloutInterface,
 } from "shared/validators";
+import { getRulesForEnvironment } from "shared/util";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
+import type { ConflictBanner } from "@/services/rule-conflicts";
 import RuleCard, { RuleHeader } from "@/components/Features/RuleCard";
 import {
   getRuleMetaInfo,
@@ -17,6 +20,11 @@ import {
   RuleScheduleRow,
   RuleTitle,
 } from "@/components/Features/Rule";
+import {
+  type SavedGroupsForConflicts,
+  useRuleConflictBanners,
+  useSavedGroupsForConflicts,
+} from "@/components/Features/useRuleConflicts";
 import RampScheduleBadge from "@/components/RampSchedule/RampScheduleBadge";
 import RampTimeline from "@/components/RampSchedule/RampTimeline";
 import SafeRolloutSnapshotProvider from "@/components/SafeRollout/SnapshotProvider";
@@ -201,6 +209,9 @@ export type RuleSide = {
   isDraft: boolean;
   // The rule's ramp or schedule on this side.
   rampSchedule: (ruleId: string) => RampScheduleInterface | undefined;
+  // The revision whose project scope this side's rules deliver under, when
+  // it is not the live flag's.
+  revision?: FeatureRevisionInterface | null;
 };
 
 export type RulesContext = {
@@ -210,8 +221,81 @@ export type RulesContext = {
   safeRolloutsMap: Map<string, SafeRolloutInterface>;
   before: RuleSide;
   after: RuleSide;
+  // A holdout takes the first rule number.
+  holdoutAbove: boolean;
   mutate: () => void;
 };
+
+// Each side's saved groups, loaded once for every environment's cards.
+const ConflictGroups = createContext<Record<
+  "before" | "after",
+  SavedGroupsForConflicts
+> | null>(null);
+
+export function RuleConflictGroups({
+  before,
+  after,
+  children,
+}: {
+  before: FeatureRule[];
+  after: FeatureRule[];
+  children: ReactNode;
+}) {
+  const b = useSavedGroupsForConflicts(before);
+  const a = useSavedGroupsForConflicts(after);
+  const value = useMemo(
+    () => ({
+      before: b,
+      after: a,
+    }),
+    // Each member is stable; the pair holding them is not.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      b.savedGroupConflictMap,
+      b.getMissingSavedGroupIds,
+      a.savedGroupConflictMap,
+      a.getMissingSavedGroupIds,
+    ],
+  );
+  return (
+    <ConflictGroups.Provider value={value}>{children}</ConflictGroups.Provider>
+  );
+}
+
+const NO_GROUPS: SavedGroupsForConflicts = {
+  savedGroupConflictMap: new Map(),
+  getMissingSavedGroupIds: () => [],
+};
+
+type SideConflicts = {
+  banners: Map<string, ConflictBanner[]>;
+  missingSavedGroupIds: (rule: FeatureRule) => string[];
+};
+
+// A side's reachability and conflicts in one environment, worked out as the
+// Feature Flag page's rule list does.
+function useSideConflicts(
+  ctx: RulesContext,
+  which: "before" | "after",
+): SideConflicts {
+  const side = ctx[which];
+  const groups = useContext(ConflictGroups)?.[which] ?? NO_GROUPS;
+  const rules = side.feature.rules;
+  const items = useMemo(
+    () => getRulesForEnvironment(rules, ctx.env),
+    [rules, ctx.env],
+  );
+  const banners = useRuleConflictBanners({
+    feature: side.feature,
+    draftRevision: side.revision,
+    items,
+    experimentsMap: ctx.experimentsMap,
+    holdoutAbove: ctx.holdoutAbove,
+    environment: ctx.env,
+    savedGroupConflictMap: groups.savedGroupConflictMap,
+  });
+  return { banners, missingSavedGroupIds: groups.getMissingSavedGroupIds };
+}
 
 // A rule as the Feature Flag page draws it, read-only, with the review's
 // marker and comment button in its header.
@@ -220,6 +304,7 @@ function ReviewRuleCard({
   side,
   status,
   ctx,
+  conflicts,
   comment,
   commentHere,
   anchored,
@@ -228,6 +313,7 @@ function ReviewRuleCard({
   side: RuleSide;
   status: RuleStatus;
   ctx: RulesContext;
+  conflicts: SideConflicts;
   // The after side's; the before side keeps its room, so both titles wrap
   // alike.
   comment?: { count: number; onClick: () => void } | null;
@@ -250,12 +336,16 @@ function ReviewRuleCard({
       ? ctx.safeRolloutsMap.get(rule.safeRolloutId)
       : undefined;
   const rampSchedule = side.rampSchedule(rule.id);
+  const banners = conflicts.banners.get(rule.id) ?? [];
   const info = getRuleMetaInfo({
     rule,
     experimentsMap: ctx.experimentsMap,
     linkedContextualBandit,
     isDraft: side.isDraft,
     rampSchedule,
+    unreachable: banners.some((b) => b.isUnreachable),
+    conflictBanners: banners,
+    missingSavedGroupIds: conflicts.missingSavedGroupIds(rule),
   });
   const card = (
     <Box
@@ -369,6 +459,10 @@ export function RulePairs({
   onComment?: (ruleId: string) => void;
   anchorRuleId: string | null;
 }) {
+  const conflicts = {
+    before: useSideConflicts(ctx, "before"),
+    after: useSideConflicts(ctx, "after"),
+  };
   const renderRow = (row: RuleRow<FeatureRule>) => {
     const fields =
       row.status === "changed" && row.before && row.after
@@ -407,6 +501,7 @@ export function RulePairs({
                 side={ctx.before}
                 status={row.status}
                 ctx={ctx}
+                conflicts={conflicts.before}
                 comment={comment}
                 commentHere={!row.after}
                 anchored={!row.after && anchorRuleId === row.id}
@@ -422,6 +517,7 @@ export function RulePairs({
                 side={ctx.after}
                 status={row.status}
                 ctx={ctx}
+                conflicts={conflicts.after}
                 anchored={anchorRuleId === row.id}
                 comment={comment}
                 commentHere
