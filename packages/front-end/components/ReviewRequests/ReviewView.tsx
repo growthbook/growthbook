@@ -38,6 +38,7 @@ import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
+import Tooltip from "@/ui/Tooltip";
 import { TextField } from "@/ui/TextField";
 import {
   DropdownMenu,
@@ -464,9 +465,13 @@ function ReviewContent({
                 >
                   <PiCaretLeft />
                 </IconButton>
-                <Text size="sm" color="text-mid">
-                  {index + 1} of {items.length}
-                </Text>
+                <Tooltip content="Your open requests and the ones you are asked to review">
+                  <span>
+                    <Text size="sm" color="text-mid">
+                      {index + 1} of {items.length}
+                    </Text>
+                  </span>
+                </Tooltip>
                 <IconButton
                   variant="ghost"
                   color="gray"
