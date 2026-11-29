@@ -23,25 +23,42 @@ export function flashComment(id: string): boolean {
   return true;
 }
 
+const find = (selector: string) =>
+  document.querySelector<HTMLElement>(selector);
+const target = (value: string) => `[data-review-target="${CSS.escape(value)}"]`;
+
+// The anchored change itself, once Changes has drawn it.
+function changeElement(anchor: ReviewAnchor): HTMLElement | null {
+  if (anchor.type === "rule") {
+    const rule = `[data-review-rule="${CSS.escape(anchor.ruleId)}"]`;
+    return find(`${target(`env:${anchor.env}`)} ${rule}`) ?? find(rule);
+  }
+  if (anchor.type === "field") return find(target(`field:${anchor.field}`));
+  if (anchor.type === "path") return find(target(`path:${anchor.path}`));
+  return null;
+}
+
 // "Show in Changes": the anchored rule's card, else its environment, else
 // the Changes section.
 export function revealInChanges(anchor: ReviewAnchor): void {
-  const find = (selector: string) =>
-    document.querySelector<HTMLElement>(selector);
-  const target = (value: string) =>
-    `[data-review-target="${CSS.escape(value)}"]`;
-  let el: HTMLElement | null = null;
-  if (anchor.type === "rule") {
-    const rule = `[data-review-rule="${CSS.escape(anchor.ruleId)}"]`;
-    el =
-      find(`${target(`env:${anchor.env}`)} ${rule}`) ??
-      find(rule) ??
-      find(target(`env:${anchor.env}`));
-  } else if (anchor.type === "field") {
-    el = find(target(`field:${anchor.field}`));
-  } else if (anchor.type === "path") {
-    el = find(target(`path:${anchor.path}`));
-  }
-  el ??= find(target("changes"));
+  const el =
+    changeElement(anchor) ??
+    (anchor.type === "rule" ? find(target(`env:${anchor.env}`)) : null) ??
+    find(target("changes"));
   if (el) flashElement(el);
+}
+
+// The same, for a link: Changes loads on its own, so wait for the change to
+// be drawn, a few seconds at most. Returns a cancel.
+export function revealWhenDrawn(anchor: ReviewAnchor): () => void {
+  const until = Date.now() + 8000;
+  let timer = 0;
+  const tick = () => {
+    const el = changeElement(anchor);
+    if (el) flashElement(el);
+    else if (Date.now() > until) revealInChanges(anchor);
+    else timer = window.setTimeout(tick, 200);
+  };
+  timer = window.setTimeout(tick, 200);
+  return () => window.clearTimeout(timer);
 }

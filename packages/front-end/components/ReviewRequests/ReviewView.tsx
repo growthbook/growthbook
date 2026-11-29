@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import omit from "lodash/omit";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
@@ -45,6 +45,7 @@ import {
   DropdownMenuItem,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
+import { revealWhenDrawn } from "./highlight";
 import ReviewChanges, { ReviewChangesCopyAs } from "./ReviewChanges";
 import ReviewRail, { type CommentFocus, type RailTab } from "./ReviewRail";
 import { useReviewHistory } from "./useReviewActivity";
@@ -241,8 +242,12 @@ function ReviewContent({
   const [railTab, setRailTab] = useState<RailTab>(
     anchor || linkedComment ? "comments" : "request",
   );
+  // The anchor this page last set itself (a card's comment button), so a
+  // link's anchor can be told from it.
+  const ownAnchor = useRef<string | null>(null);
   // Keeps the page's tab (#review) when the anchor changes.
   const setAnchor = (next: ReviewAnchor | null) => {
+    ownAnchor.current = next ? encodeAnchor(next) : null;
     const query = omit(router.query, "anchor");
     void router.replace(
       {
@@ -283,6 +288,14 @@ function ReviewContent({
     // Follows the link only.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linkedComment, anchorParam]);
+  // A link that names a change (a bell row on a rule comment) also brings
+  // that change into view; a card's own comment button is already in view.
+  useEffect(() => {
+    const linked = parseAnchor(anchorParam);
+    if (!linked || linked.type === "comment") return;
+    if (anchorParam === ownAnchor.current) return;
+    return revealWhenDrawn(linked);
+  }, [anchorParam]);
 
   const noun = entityNoun(
     view.parent?.type ?? (engine === "feature" ? "feature" : undefined),
