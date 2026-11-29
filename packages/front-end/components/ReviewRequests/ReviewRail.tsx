@@ -159,6 +159,22 @@ function matchesAnchor(c: ReviewComment, anchor: Narrowing): boolean {
   }
 }
 
+// A rule's description, else null.
+function ruleDescription(
+  changes: ReviewRequestView["changes"],
+  ruleId: string,
+): string | null {
+  const change = changes.rules.find((r) => r.ruleId === ruleId);
+  const rule: unknown = change?.after ?? change?.before;
+  if (!rule || typeof rule !== "object" || !("description" in rule)) {
+    return null;
+  }
+  const { description } = rule;
+  return typeof description === "string" && description.trim()
+    ? description.trim()
+    : null;
+}
+
 function anchorLabel(
   c: ReviewComment,
   changes: ReviewRequestView["changes"],
@@ -169,18 +185,14 @@ function anchorLabel(
     return anchorFieldLabel(anchor);
   }
   if (c.anchorMissing) return `${anchor.env} · Removed rule`;
-  const change = changes.rules.find((r) => r.ruleId === anchor.ruleId);
-  const rule: unknown = change?.after ?? change?.before;
-  let title = "Rule";
-  if (rule && typeof rule === "object") {
-    const description = "description" in rule ? rule.description : null;
-    const type = "type" in rule ? rule.type : null;
-    if (typeof description === "string" && description.trim()) {
-      title = description.trim();
-    } else {
-      title =
-        Object.entries(RULE_TYPE_LABEL).find(([k]) => k === type)?.[1] ?? title;
-    }
+  let title = ruleDescription(changes, anchor.ruleId);
+  if (!title) {
+    const change = changes.rules.find((r) => r.ruleId === anchor.ruleId);
+    const rule: unknown = change?.after ?? change?.before;
+    const type =
+      rule && typeof rule === "object" && "type" in rule ? rule.type : null;
+    title =
+      Object.entries(RULE_TYPE_LABEL).find(([k]) => k === type)?.[1] ?? "Rule";
   }
   return `${anchor.env} · ${title}`;
 }
@@ -357,6 +369,11 @@ function CommentThread({
   onReveal?: () => void;
 }) {
   const [replying, setReplying] = useState(false);
+  // Near the panel's bottom an opened reply box would hide its buttons.
+  const replyBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (replying) replyBox.current?.scrollIntoView({ block: "nearest" });
+  }, [replying]);
   const c = item.comment;
   const label = anchorLabel(c, view.changes);
   const anchor = c.anchor;
@@ -414,18 +431,20 @@ function CommentThread({
               </Box>
             ))}
             {replying && (
-              <CommentComposer
-                autofocus
-                mentions
-                compact
-                cta="Reply"
-                placeholder="Reply…"
-                onCancel={() => setReplying(false)}
-                onSubmit={async (text) => {
-                  await onReply(c.id, text);
-                  setReplying(false);
-                }}
-              />
+              <Box ref={replyBox}>
+                <CommentComposer
+                  autofocus
+                  mentions
+                  compact
+                  cta="Reply"
+                  placeholder="Reply…"
+                  onCancel={() => setReplying(false)}
+                  onSubmit={async (text) => {
+                    await onReply(c.id, text);
+                    setReplying(false);
+                  }}
+                />
+              </Box>
             )}
           </Flex>
         )}
@@ -538,7 +557,7 @@ function CommentsTab({
         <Flex align="center" gap="2" mb="3">
           <Text size="sm" color="text-mid">
             {narrowing.type === "rule"
-              ? "Comments on this rule"
+              ? `Comments on ${ruleDescription(view.changes, narrowing.ruleId) ?? "this rule"}`
               : `Comments on ${anchorFieldLabel(narrowing).toLowerCase()}`}
           </Text>
           <Box ml="auto">
