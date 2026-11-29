@@ -52,6 +52,8 @@ export type KeyedRow = {
   key: string;
   value: unknown;
   status: "new" | "changed" | "removed" | null;
+  // An empty row, where the other side has this key and this one does not.
+  absent?: boolean;
 };
 
 export function keyedDiff(
@@ -60,21 +62,41 @@ export function keyedDiff(
 ): { before: KeyedRow[]; after: KeyedRow[] } {
   const same = (a: unknown, b: unknown) =>
     JSON.stringify(a) === JSON.stringify(b);
+  // Live order, then new keys: a key a side lacks keeps an empty row there,
+  // so a removed key and a new one never share a line.
+  const keys = [
+    ...Object.keys(before),
+    ...Object.keys(after).filter((key) => !(key in before)),
+  ];
+  const gap = (key: string): KeyedRow => ({
+    key,
+    value: undefined,
+    status: null,
+    absent: true,
+  });
   return {
-    before: Object.keys(before).map((key) => ({
-      key,
-      value: before[key],
-      status: key in after ? null : "removed",
-    })),
-    after: Object.keys(after).map((key) => ({
-      key,
-      value: after[key],
-      status: !(key in before)
-        ? "new"
-        : same(before[key], after[key])
-          ? null
-          : "changed",
-    })),
+    before: keys.map((key) =>
+      key in before
+        ? {
+            key,
+            value: before[key],
+            status: key in after ? null : "removed",
+          }
+        : gap(key),
+    ),
+    after: keys.map((key) =>
+      key in after
+        ? {
+            key,
+            value: after[key],
+            status: !(key in before)
+              ? "new"
+              : same(before[key], after[key])
+                ? null
+                : "changed",
+          }
+        : gap(key),
+    ),
   };
 }
 

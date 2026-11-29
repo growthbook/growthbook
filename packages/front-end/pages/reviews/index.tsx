@@ -127,7 +127,7 @@ function requestedBy(
       const names = item.reviewers
         .filter((r) => r.state === "awaiting")
         .map((r) => firstName(r.name));
-      return names.length ? `waiting on ${names.join(", ")}` : "In review";
+      return names.length ? `Waiting on ${names.join(", ")}` : "In review";
     }
     case "ready": {
       const r = item.reviewers.find((r) => r.state === "approved");

@@ -347,12 +347,14 @@ function CommentThread({
   canReply,
   onReply,
   own,
+  onReveal,
 }: {
   item: Extract<ThreadItem, { kind: "comment" }>;
   view: ReviewRequestView;
   canReply: boolean;
   onReply: (parentId: string, text: string) => Promise<void>;
   own: OwnComments;
+  onReveal?: () => void;
 }) {
   const [replying, setReplying] = useState(false);
   const c = item.comment;
@@ -383,7 +385,10 @@ function CommentThread({
               <Link
                 size="sm"
                 weight="medium"
-                onClick={() => revealInChanges(showable)}
+                onClick={() => {
+                  onReveal?.();
+                  revealInChanges(showable);
+                }}
               >
                 Show in Changes
               </Link>
@@ -464,6 +469,7 @@ function CommentsTab({
   clearAnchor,
   history,
   focus,
+  onReveal,
 }: {
   view: ReviewRequestView;
   endpoints: ReviewEndpoints;
@@ -472,6 +478,7 @@ function CommentsTab({
   clearAnchor: () => void;
   history: ReviewHistory;
   focus: CommentFocus | null;
+  onReveal?: () => void;
 }) {
   const { apiCall } = useAuth();
   const { userId } = useUser();
@@ -576,6 +583,7 @@ function CommentsTab({
                   item={item}
                   view={view}
                   canReply={view.permissions.canComment}
+                  onReveal={onReveal}
                   onReply={(parentId, text) =>
                     post(text, { type: "comment", id: parentId })
                   }
@@ -608,6 +616,8 @@ export default function ReviewRail(props: {
   history: ReviewHistory;
   focus: CommentFocus | null;
   publishBlockedReason?: string;
+  // Before "Show in Changes" scrolls the page.
+  onReveal?: () => void;
 }) {
   const { tab, setTab, view } = props;
   const commentCount = view.comments.length;
@@ -667,6 +677,7 @@ export default function ReviewRail(props: {
             clearAnchor={props.clearAnchor}
             history={props.history}
             focus={props.focus}
+            onReveal={props.onReveal}
           />
         </TabsContent>
       </ScrollArea>

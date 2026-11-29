@@ -610,44 +610,57 @@ function ConfigFields({
   // A key's comment button, where its change is commented on.
   comment?: (row: KeyedRow) => ReactNode;
 }) {
-  if (!rows.length) return <Text color="text-low">No fields</Text>;
+  if (rows.every((row) => row.absent)) {
+    return <Text color="text-low">No fields</Text>;
+  }
   return (
     <Table variant="ghost">
       <TableHeader>
+        {/* Set widths, so a column starts at the same place on both sides. */}
         <TableRow>
-          <TableColumnHeader>Key</TableColumnHeader>
+          <TableColumnHeader style={{ width: "34%" }}>Key</TableColumnHeader>
           <TableColumnHeader>{header}</TableColumnHeader>
-          <TableColumnHeader />
+          <TableColumnHeader style={{ width: 124 }} />
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => (
-          <TableRow key={row.key} align="start">
-            <TableCell>
-              <Flex align="center" style={{ minHeight: 32 }}>
-                <Box style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                  <code style={{ color: "var(--slate-12)" }}>{row.key}</code>
-                </Box>
-              </Flex>
-            </TableCell>
-            <TableCell style={{ overflowWrap: "anywhere" }}>
-              <Flex align="center" style={{ minHeight: 32 }}>
-                <Box style={{ width: "100%", minWidth: 0 }}>{render(row)}</Box>
-              </Flex>
-            </TableCell>
-            <TableCell>
-              <Flex
-                align="center"
-                justify="end"
-                gap="2"
-                style={{ minHeight: 32 }}
-              >
-                {row.status && <StatusPill status={row.status} />}
-                {comment?.(row)}
-              </Flex>
-            </TableCell>
-          </TableRow>
-        ))}
+        {rows.map((row) =>
+          row.absent ? (
+            <TableRow key={row.key} aria-hidden>
+              <TableCell colSpan={3}>
+                <Box style={{ minHeight: 32 }} />
+              </TableCell>
+            </TableRow>
+          ) : (
+            <TableRow key={row.key} align="start">
+              <TableCell>
+                <Flex align="center" style={{ minHeight: 32 }}>
+                  <Box style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                    <code style={{ color: "var(--slate-12)" }}>{row.key}</code>
+                  </Box>
+                </Flex>
+              </TableCell>
+              <TableCell style={{ overflowWrap: "anywhere" }}>
+                <Flex align="center" style={{ minHeight: 32 }}>
+                  <Box style={{ width: "100%", minWidth: 0 }}>
+                    {render(row)}
+                  </Box>
+                </Flex>
+              </TableCell>
+              <TableCell>
+                <Flex
+                  align="center"
+                  justify="end"
+                  gap="2"
+                  style={{ minHeight: 32 }}
+                >
+                  {row.status && <StatusPill status={row.status} />}
+                  {comment?.(row)}
+                </Flex>
+              </TableCell>
+            </TableRow>
+          ),
+        )}
       </TableBody>
     </Table>
   );

@@ -265,6 +265,8 @@ function ReviewContent({
     panel.setOpen(true);
     setRailTab("comments");
   };
+  // Narrow, the panel lies over the page: it would hide what it points at.
+  const narrow = useMediaQuery(`(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`);
   // On arrival, and again when a later link (the bell) names another one.
   useEffect(() => {
     if (linkedComment) {
@@ -602,6 +604,7 @@ function ReviewContent({
             history={history}
             focus={focus}
             publishBlockedReason={publishBlockedReason}
+            onReveal={narrow ? () => panel.setOpen(false) : undefined}
           />
         }
       >

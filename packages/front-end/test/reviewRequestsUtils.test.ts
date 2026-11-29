@@ -613,14 +613,19 @@ describe("keyedDiff", () => {
       { timeout: 30, retries: 2, old: "x" },
       { timeout: 60, retries: 2, mode: "fast" },
     );
-    expect(d.before.map((r) => [r.key, r.status])).toEqual([
+    const rows = (side: typeof d.before) =>
+      side.map((r) => (r.absent ? [r.key, "absent"] : [r.key, r.status]));
+    // Both sides list every key in one order; a key a side lacks is a gap.
+    expect(rows(d.before)).toEqual([
       ["timeout", null],
       ["retries", null],
       ["old", "removed"],
+      ["mode", "absent"],
     ]);
-    expect(d.after.map((r) => [r.key, r.status])).toEqual([
+    expect(rows(d.after)).toEqual([
       ["timeout", "changed"],
       ["retries", null],
+      ["old", "absent"],
       ["mode", "new"],
     ]);
   });
