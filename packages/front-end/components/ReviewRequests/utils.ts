@@ -54,6 +54,9 @@ export type KeyedRow = {
   status: "new" | "changed" | "removed" | null;
   // An empty row, where the other side has this key and this one does not.
   absent?: boolean;
+  // The other side's value for this key, when it has one: a row is drawn as
+  // tall as the taller of the two, so later rows stay level.
+  other?: { value: unknown };
 };
 
 export function keyedDiff(
@@ -68,11 +71,12 @@ export function keyedDiff(
     ...Object.keys(before),
     ...Object.keys(after).filter((key) => !(key in before)),
   ];
-  const gap = (key: string): KeyedRow => ({
+  const gap = (key: string, value: unknown): KeyedRow => ({
     key,
     value: undefined,
     status: null,
     absent: true,
+    other: { value },
   });
   return {
     before: keys.map((key) =>
@@ -81,8 +85,9 @@ export function keyedDiff(
             key,
             value: before[key],
             status: key in after ? null : "removed",
+            ...(key in after && { other: { value: after[key] } }),
           }
-        : gap(key),
+        : gap(key, after[key]),
     ),
     after: keys.map((key) =>
       key in after
@@ -94,8 +99,9 @@ export function keyedDiff(
               : same(before[key], after[key])
                 ? null
                 : "changed",
+            ...(key in before && { other: { value: before[key] } }),
           }
-        : gap(key),
+        : gap(key, before[key]),
     ),
   };
 }

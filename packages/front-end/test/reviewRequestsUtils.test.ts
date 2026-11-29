@@ -628,6 +628,11 @@ describe("keyedDiff", () => {
       ["old", "absent"],
       ["mode", "new"],
     ]);
+    // Each row knows its partner's value, so both are drawn as tall.
+    expect(d.before[0].other).toEqual({ value: 60 });
+    expect(d.before[3].other).toEqual({ value: "fast" });
+    expect(d.after[2].other).toEqual({ value: "x" });
+    expect(d.before[2].other).toBeUndefined();
   });
 
   it("compares nested values by content", () => {

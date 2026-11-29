@@ -624,43 +624,62 @@ function ConfigFields({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) =>
-          row.absent ? (
-            <TableRow key={row.key} aria-hidden>
-              <TableCell colSpan={3}>
-                <Box style={{ minHeight: 32 }} />
-              </TableCell>
-            </TableRow>
-          ) : (
-            <TableRow key={row.key} align="start">
-              <TableCell>
-                <Flex align="center" style={{ minHeight: 32 }}>
-                  <Box style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        {rows.map((row) => (
+          <TableRow
+            key={row.key}
+            align="start"
+            aria-hidden={row.absent || undefined}
+          >
+            <TableCell>
+              <Flex align="center" style={{ minHeight: 32 }}>
+                <Box style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+                  {!row.absent && (
                     <code style={{ color: "var(--slate-12)" }}>{row.key}</code>
-                  </Box>
-                </Flex>
-              </TableCell>
-              <TableCell style={{ overflowWrap: "anywhere" }}>
-                <Flex align="center" style={{ minHeight: 32 }}>
-                  <Box style={{ width: "100%", minWidth: 0 }}>
-                    {render(row)}
-                  </Box>
-                </Flex>
-              </TableCell>
-              <TableCell>
+                  )}
+                </Box>
+              </Flex>
+            </TableCell>
+            <TableCell style={{ overflowWrap: "anywhere" }}>
+              {/* The other side's value, unseen, in the same place: the row
+                  takes the taller of the two, so later rows stay level. */}
+              <Box style={{ display: "grid" }}>
                 <Flex
                   align="center"
-                  justify="end"
-                  gap="2"
-                  style={{ minHeight: 32 }}
+                  style={{ gridArea: "1 / 1", minHeight: 32, minWidth: 0 }}
                 >
-                  {row.status && <StatusPill status={row.status} />}
-                  {comment?.(row)}
+                  {!row.absent && (
+                    <Box style={{ width: "100%", minWidth: 0 }}>
+                      {render(row)}
+                    </Box>
+                  )}
                 </Flex>
-              </TableCell>
-            </TableRow>
-          ),
-        )}
+                {row.other && (
+                  <Box
+                    aria-hidden
+                    style={{
+                      gridArea: "1 / 1",
+                      visibility: "hidden",
+                      minWidth: 0,
+                    }}
+                  >
+                    {render({ ...row, value: row.other.value })}
+                  </Box>
+                )}
+              </Box>
+            </TableCell>
+            <TableCell>
+              <Flex
+                align="center"
+                justify="end"
+                gap="2"
+                style={{ minHeight: 32 }}
+              >
+                {row.status && <StatusPill status={row.status} />}
+                {!row.absent && comment?.(row)}
+              </Flex>
+            </TableCell>
+          </TableRow>
+        ))}
       </TableBody>
     </Table>
   );
