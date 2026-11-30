@@ -11,9 +11,11 @@ GrowthBook has event-based webhooks that trigger a script on your server wheneve
 
 ## Adding a Webhook
 
-When logged into GrowthBook as an admin, navigate to **Settings → Webhooks**.
+When logged into GrowthBook as an admin, navigate to **Settings → Webhooks** and click **Add webhook**. Choose a payload type, enter your endpoint, and select which events you want to be notified about.
 
-There you can add a webhook endpoint and select which events you want to be notified about.
+<Frame><img src="/static/images/webhooks/new-webhook.png" alt="A new JSON webhook in GrowthBook with its name, endpoint URL, method, headers, events and environment filled in" width="600" /></Frame>
+
+Click **Save** in the bar at the bottom of the page. Each webhook then has its own page: the **Setup** tab holds its settings, and the **Diagnostics** tab shows its recent deliveries, each with the request payload and the endpoint's response.
 
 ## Supported Event Types
 
@@ -67,7 +69,7 @@ A change that alters nothing SDKs serve, such as a description edit, lists no en
 
 ## Testing your webhook
 
-Once your webhook is configured, you should be able to test it! Look for the `Test` button on the webhook's settings page. When clicked, a test event should be delivered to the configured endpoint.
+Once your webhook is configured, you should be able to test it! Click **Send test** on the webhook's page. When clicked, a test event should be delivered to the configured endpoint.
 
 This can be quite helpful to debug and confirm that all the webhook's parameters have been set correctly.
 

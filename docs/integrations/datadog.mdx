@@ -184,16 +184,20 @@ The Datadog payload type is rolling out. If it isn't in the payload type list ye
 
 ### Create a webhook for each service
 
-Datadog places a change on a service page only when the change names that service, so create one Datadog webhook per service and use its filters to choose that service's changes. Datadog's event intake needs an [API key](https://docs.datadoghq.com/account_management/api-app-keys/); an application key isn't needed. In GrowthBook, go to **Settings → Webhooks**, add an event webhook, and choose the **Datadog** payload type:
+Datadog places a change on a service page only when the change names that service, so create one Datadog webhook per service and use its filters to choose that service's changes. Datadog's event intake needs an [API key](https://docs.datadoghq.com/account_management/api-app-keys/); an application key isn't needed. In GrowthBook, go to **Settings → Webhooks**, click **Add webhook**, and choose the **Datadog** payload type:
+
+<Frame><img src="/static/images/webhooks/datadog/new-webhook.png" alt="A new Datadog webhook in GrowthBook for the checkout-api service, with the US1 site, an API key secret, all supported events and the production environment" width="600" /></Frame>
 
 - **Datadog site**: the site you sign in on, such as US1 or EU1. It sets the endpoint URL.
 - **API key**: a [webhook secret](/app/webhooks#webhook-secrets) holding the key, sent as `DD-API-KEY`. **Create secret** restricts a new secret to the Datadog endpoint. Every service's webhook can use the same secret.
-- **Datadog service**: the service the changes show on, such as `checkout-api`. Left blank, changes reach Datadog's Event Explorer but no service page.
+- **Datadog service**: the service the changes show on, such as `checkout-api`. It's sent in lowercase, as Datadog tags are. Left blank, changes reach Datadog's Event Explorer but no service page.
 - **Events**: **All supported events** by default. It's saved as `*`, and a Datadog webhook sends only the events it supports, so it picks up new ones as they're added. You can pick individual events instead.
 - **Environment** filter: usually your production environments. Each change is tagged `env:<environment>` with only the environments that pass it.
 - **Project** and **tag** filters: the Feature Flags and experiments that belong to the service, such as its Project or a `checkout` tag. When both are set, a change has to match both. A Saved Group, Constant or Config change reaches these filters through the Feature Flags and experiments that depend on it, and is tagged only with the environments where those changed. One limited to other Projects isn't sent.
 
 Use **Send test** on the webhook's page to send a `growthbook-test` change to the webhook's service. It has no environment, so look for it in Event Explorer. The webhook's **Diagnostics** tab checks that the API key secret exists and allows the Datadog site, and that a service is set. If Datadog rejects a delivery for its API key, the tab says so.
+
+<Frame><img src="/static/images/webhooks/datadog/diagnostics.png" alt="A Datadog webhook's Diagnostics tab: its last delivery, passing API key and service checks, links to Datadog, and recent deliveries" width="600" /></Frame>
 
 ### What Datadog receives
 
