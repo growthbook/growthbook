@@ -53,50 +53,6 @@ export default async function (agenda: Agenda) {
   await sweepJob.save();
 }
 
-// A run that a user cancelled or a newer Overall Results update interrupted
-// was stopped on purpose, so running it again would undo that.
-const NON_RETRYABLE_EXPERIMENT_SNAPSHOT_ERRORS = [
-  SNAPSHOT_INTERRUPTED_ERROR,
-  SNAPSHOT_CANCELLED_ERROR,
-  QUERY_CANCELLED_BY_USER_ERROR,
-];
-
-// How long a snapshot may stay running without saving any queries before the
-// DAG marks it as failed.
-const UNSTARTED_EXPERIMENT_SNAPSHOT_STALE_MS = INCREMENTAL_LOCK_STALE_MS;
-
-export function getExperimentSnapshotNodeState(
-  snapshot: SnapshotRunStatus | undefined,
-  now: Date,
-): DagNodeState {
-  // Cancelling a running snapshot deletes it
-  if (!snapshot) return { status: "missing" };
-  switch (snapshot.status) {
-    case "queued":
-    case "success":
-      return { status: snapshot.status };
-    case "running":
-      return {
-        status: "running",
-        stalled:
-          snapshot.queryCount === 0 &&
-          !!snapshot.runStarted &&
-          now.getTime() - snapshot.runStarted.getTime() >
-            UNSTARTED_EXPERIMENT_SNAPSHOT_STALE_MS,
-      };
-    case "error":
-      return {
-        status: "error",
-        retryable: !NON_RETRYABLE_EXPERIMENT_SNAPSHOT_ERRORS.some((error) =>
-          snapshot.error?.startsWith(error),
-        ),
-      };
-    default:
-      snapshot.status satisfies never;
-      throw new Error(`Unknown snapshot status: ${snapshot.status}`);
-  }
-}
-
 /** The state of each node's current attempt, keyed by target ID, in one query per node type. */
 async function getStatesByTargetId(
   nodes: DagNode[],
@@ -249,6 +205,51 @@ export async function runDagTick(job: RunDagTickJob) {
 }
 
 // Experiment snapshot handling below here
+
+// A run that a user cancelled or a newer Overall Results update interrupted
+// was stopped on purpose, so running it again would undo that.
+const NON_RETRYABLE_EXPERIMENT_SNAPSHOT_ERRORS = [
+  SNAPSHOT_INTERRUPTED_ERROR,
+  SNAPSHOT_CANCELLED_ERROR,
+  QUERY_CANCELLED_BY_USER_ERROR,
+];
+
+// How long a snapshot may stay running without saving any queries before the
+// DAG marks it as failed.
+const UNSTARTED_EXPERIMENT_SNAPSHOT_STALE_MS = INCREMENTAL_LOCK_STALE_MS;
+
+export function getExperimentSnapshotNodeState(
+  snapshot: SnapshotRunStatus | undefined,
+  now: Date,
+): DagNodeState {
+  // Cancelling a running snapshot deletes it
+  if (!snapshot) return { status: "missing" };
+  switch (snapshot.status) {
+    case "queued":
+    case "success":
+      return { status: snapshot.status };
+    case "running":
+      return {
+        status: "running",
+        stalled:
+          snapshot.queryCount === 0 &&
+          !!snapshot.runStarted &&
+          now.getTime() - snapshot.runStarted.getTime() >
+            UNSTARTED_EXPERIMENT_SNAPSHOT_STALE_MS,
+      };
+    case "error":
+      return {
+        status: "error",
+        retryable: !NON_RETRYABLE_EXPERIMENT_SNAPSHOT_ERRORS.some((error) =>
+          snapshot.error?.startsWith(error),
+        ),
+      };
+    default:
+      snapshot.status satisfies never;
+      throw new Error(`Unknown snapshot status: ${snapshot.status}`);
+  }
+}
+
 async function applyExperimentSnapshotNodeAction(
   context: AgendaJobContext,
   dag: DagInterface,
