@@ -97,8 +97,7 @@ export function isAwaitingQueries(
   );
 }
 
-// The status the results page shows for a snapshot. Its queries alone read as
-// "succeeded" while it has none yet.
+// The status the results page shows for a snapshot.
 export function getSnapshotQueryStatus(
   latest: SnapshotRunState | null | undefined,
 ): QueryStatusData {

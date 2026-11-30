@@ -116,7 +116,7 @@ export function getActions(
   );
 }
 
-// ponytail: every active DAG and its snapshots' statuses are read each minute.
+// Every active DAG and its snapshots' statuses are read each minute.
 // A DAG whose queued node can never start stays active until DAG_MAX_AGE_MS,
 // unless its experiment is updated first. Lower the cap if that list grows.
 export async function sweepDags() {

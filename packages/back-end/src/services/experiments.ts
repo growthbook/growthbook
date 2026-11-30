@@ -2289,6 +2289,16 @@ export async function planSnapshot({
   };
 }
 
+// An Overall Results update on the Incremental Pipeline: the run that builds
+// the tables its breakdowns read.
+function isIncrementalOverallUpdate(
+  runnerKind: SnapshotQueryRunnerKind,
+): boolean {
+  return (
+    runnerKind === "incremental-full" || runnerKind === "incremental-update"
+  );
+}
+
 // Incremental full/update mutates the per-experiment pipeline tables
 // (DROP/CREATE/RENAME on units + metric-source tables), so they take the
 // lock as the one writer and concurrent triggers (scheduled auto-refresh +
@@ -2446,10 +2456,7 @@ async function startSnapshotQueryRunner({
     },
   };
 
-  if (
-    runnerKind === "incremental-full" ||
-    runnerKind === "incremental-update"
-  ) {
+  if (isIncrementalOverallUpdate(runnerKind)) {
     await (
       queryRunner as ExperimentIncrementalRefreshQueryRunner
     ).startAnalysis({
@@ -2615,8 +2622,8 @@ async function createQueuedBreakdowns({
       maxAttempts: 3,
     });
   }
-  // Stored before the snapshots it starts, so a failure between the two never
-  // leaves a queued snapshot that no DAG will start.
+
+  // Create the DAG before any snapshots that it contains start
   await context.models.dags.create({ status: "active", nodes });
   for (const snapshot of breakdowns) {
     await createExperimentSnapshotModel({
@@ -2724,14 +2731,7 @@ export async function createSnapshotFromPlan({
     });
     isRunning = true;
 
-    // Breakdowns read the tables that an Overall Results update on the
-    // Incremental Pipeline builds, so that update is what queues them.
-    const queuesBreakdowns =
-      plan.snapshot.runnerKind === "incremental-full" ||
-      plan.snapshot.runnerKind === "incremental-update";
-    if (queuesBreakdowns) {
-      // Breakdowns are extra: the Overall Results update goes ahead without
-      // them.
+    if (isIncrementalOverallUpdate(plan.snapshot.runnerKind)) {
       await createQueuedBreakdowns({
         plan,
         context,
