@@ -38,6 +38,13 @@ describe("secretsReplacer", () => {
     ].forEach((template) => expect(() => apply(template)).toThrow());
     expect(apply("{{{TOKEN}} {{TOKEN}}}")).toBe("{t&1 t&1}");
   });
+
+  it("scans an unclosed reference in linear time", () => {
+    const header = "{{" + " ".repeat(5000) + "x";
+    const start = performance.now();
+    expect(apply(header)).toBe(header);
+    expect(performance.now() - start).toBeLessThan(1000);
+  });
 });
 
 describe("renderedWebhookOrigin", () => {

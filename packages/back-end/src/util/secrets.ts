@@ -1,4 +1,4 @@
-import { WEBHOOK_SECRET_REFERENCE } from "shared/validators";
+import { WEBHOOK_SECRET_REFERENCE, webhookSecretKey } from "shared/validators";
 import trimEnd from "lodash/trimEnd";
 import { parseEnvInt, parseEnvIntMap, stringToBoolean } from "shared/util";
 import {
@@ -578,7 +578,7 @@ export const secretsReplacer = (
       s.replace(
         WEBHOOK_SECRET_REFERENCE,
         (_match, open: string, reference: string, close: string) => {
-          const key = reference.trim();
+          const key = webhookSecretKey(reference);
           if (!Object.prototype.hasOwnProperty.call(secrets, key)) {
             throw new Error(`"${key}" not defined`);
           }
