@@ -1402,12 +1402,13 @@ function generateUnitAggregationCTE(
   dimensions: DimensionData[],
   unitIndex: number,
   includedSeries: SeriesData[],
-): CTE {
+): CTE & { unitColumn: string } {
+  const unitColumn = `unit${unitIndex}`;
   const selects: string[] = [];
   const groupBys: string[] = [];
 
-  selects.push(`unit${unitIndex}`);
-  groupBys.push(`unit${unitIndex}`);
+  selects.push(unitColumn);
+  groupBys.push(unitColumn);
 
   // Add dimensions
   dimensions.forEach((d) => {
@@ -1428,8 +1429,9 @@ function generateUnitAggregationCTE(
 
   return {
     name: `_factTable${factTableGroup.index}_unit${unitIndex}`,
+    unitColumn,
     sql: `
-    SELECT 
+    SELECT
       ${selects.join(",\n  ")}
     FROM ${sourceCTE.name}
     GROUP BY ${groupBys.join(", ")}
@@ -2360,9 +2362,9 @@ export function generatePopulationMembersSQL(
     `
   WITH
     ${[factTableCTE, rowsCTE, unitCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
-  SELECT unit0 AS unit_id
+  SELECT ${unitCTE.unitColumn} AS unit_id
   FROM ${unitCTE.name}
-  WHERE ${seriesData.alias} IS NOT NULL AND unit0 IS NOT NULL
+  WHERE ${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL
   `,
     dialect.formatDialect,
   );
