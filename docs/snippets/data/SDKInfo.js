@@ -893,7 +893,7 @@ export default {
   },
   swift: {
     name: "Swift SDK",
-    version: "2.1.0",
+    version: "2.1.1",
     github: "https://github.com/growthbook/growthbook-swift",
     examples: [],
     packageRepos: [
