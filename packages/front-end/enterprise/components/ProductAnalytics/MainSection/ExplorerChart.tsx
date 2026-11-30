@@ -52,6 +52,7 @@ import {
   getComparisonPeriodLabels,
   parseComparisonTooltipSeriesName,
   getProductAnalyticsTooltipRowOrder,
+  getSeriesValueAxes,
   supportsAlwaysOnComparisonOverlay,
   buildExplorerChartTooltipFormatter,
   buildCompareChartLegendModel,
@@ -705,10 +706,7 @@ export default function ExplorerChart({
     const xAxis = isHorizontalBar ? valueAxis : categoryAxisOption;
     const yAxis = isHorizontalBar ? categoryAxisOption : valueAxis;
 
-    const tooltipRowOrder = getProductAnalyticsTooltipRowOrder(
-      chartType,
-      secondaryValueAxisName !== null,
-    );
+    const tooltipRowOrder = getProductAnalyticsTooltipRowOrder(chartType);
 
     const tooltipFormatter = buildExplorerChartTooltipFormatter({
       chartType,
@@ -723,6 +721,7 @@ export default function ExplorerChart({
       formatNumber,
       comparisonAlignment,
       rowOrder: tooltipRowOrder,
+      seriesValueAxes: getSeriesValueAxes(seriesConfigs),
     });
 
     return {

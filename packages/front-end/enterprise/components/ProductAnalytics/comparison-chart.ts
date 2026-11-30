@@ -234,7 +234,8 @@ function groupCompareSeries<T extends { seriesName: string }>(
 /**
  * How axis-tooltip rows are ordered:
  * - `value`: highest hovered value first, so the order follows the data as
- *   lines cross. Only meaningful when every series shares one value axis.
+ *   lines cross. Values on different axes aren't comparable, so rows are
+ *   ranked within their value axis: primary-axis rows first, then secondary.
  * - `series`: the chart's series order (the legend order).
  * - `seriesReversed`: the reverse, which reads top-to-bottom like the bands of
  *   a vertical stack (the first series is the bottom band).
@@ -248,19 +249,28 @@ export type ProductAnalyticsTooltipRowOrder =
  * Picks the tooltip row order for a chart. Stacked charts list rows like their
  * bands: a vertical stack's first series is the bottom band, so it reads
  * top-to-bottom in reverse series order, while a horizontal stack reads
- * left-to-right in series order. Otherwise rows follow the hovered values, but
- * only when every series is on one value axis; values on different axes
- * aren't comparable.
+ * left-to-right in series order. Otherwise rows follow the hovered values.
  */
 export function getProductAnalyticsTooltipRowOrder(
   chartType: ExplorationConfig["chartType"],
-  hasSecondaryValueAxis: boolean,
 ): ProductAnalyticsTooltipRowOrder {
   if (chartType === "stackedHorizontalBar") return "series";
   if (chartType === "stackedBar" || chartType === "area") {
     return "seriesReversed";
   }
-  return hasSecondaryValueAxis ? "series" : "value";
+  return "value";
+}
+
+/** Each series' value axis, indexed like the chart's series list. */
+export function getSeriesValueAxes(seriesConfigs: unknown[]): ValueAxis[] {
+  return seriesConfigs.map((config) =>
+    config &&
+    typeof config === "object" &&
+    "valueAxis" in config &&
+    config.valueAxis === "secondary"
+      ? "secondary"
+      : "primary",
+  );
 }
 
 /**
@@ -296,17 +306,34 @@ function rankGroupsByValue<T extends { value: unknown }>(
  * Orders axis-tooltip rows. `items` arrive in series order. In compare mode
  * each metric's current and previous rows stay adjacent (current first) and
  * move together. See `rankGroupsByValue` for how `value` ranks metrics.
+ *
+ * `seriesValueAxes` gives each series' value axis by `seriesIndex`; for
+ * `value`, secondary-axis metrics are ranked separately, after primary ones.
  */
 export function sortProductAnalyticsTooltipAxisItems<
-  T extends { seriesName: string; value: unknown },
+  T extends { seriesName: string; value: unknown; seriesIndex?: number },
 >(
   items: T[],
   comparisonPeriodLabels: ComparisonPeriodLabels | null,
   order: ProductAnalyticsTooltipRowOrder,
+  seriesValueAxes: readonly ValueAxis[] = [],
 ): T[] {
   let groups = groupCompareSeries(items, comparisonPeriodLabels);
   if (order === "seriesReversed") groups.reverse();
-  if (order === "value") groups = rankGroupsByValue(groups);
+  if (order === "value") {
+    // A metric's current and previous series share an axis.
+    const isSecondary = (group: (typeof groups)[number]) => {
+      const seriesIndex = group[0]?.item.seriesIndex;
+      return (
+        seriesIndex !== undefined &&
+        seriesValueAxes[seriesIndex] === "secondary"
+      );
+    };
+    groups = [
+      ...rankGroupsByValue(groups.filter((group) => !isSecondary(group))),
+      ...rankGroupsByValue(groups.filter(isSecondary)),
+    ];
+  }
   return groups.flatMap((group) => group.map(({ item }) => item));
 }
 
@@ -1232,6 +1259,8 @@ function buildComparePeriodSubHeader(comparisonPeriodLabels: {
 type TooltipAxisItem = {
   axisValue: string | number;
   dataIndex?: number;
+  /** Index into the chart's series list, surfaced by ECharts. */
+  seriesIndex?: number;
   marker: string;
   seriesName: string;
   value: number | [number, number];
@@ -1416,6 +1445,8 @@ type BuildExplorerChartTooltipFormatterArgs = {
   comparisonAlignment?: ComparisonAlignmentStrategy;
   /** How rows are ordered; see `ProductAnalyticsTooltipRowOrder`. */
   rowOrder: ProductAnalyticsTooltipRowOrder;
+  /** Each series' value axis (see `getSeriesValueAxes`); defaults to primary. */
+  seriesValueAxes?: ValueAxis[];
 };
 
 export function buildExplorerChartTooltipFormatter({
@@ -1431,6 +1462,7 @@ export function buildExplorerChartTooltipFormatter({
   formatNumber,
   comparisonAlignment,
   rowOrder,
+  seriesValueAxes = [],
 }: BuildExplorerChartTooltipFormatterArgs):
   | ((params: unknown) => string)
   | undefined {
@@ -1470,6 +1502,7 @@ export function buildExplorerChartTooltipFormatter({
         itemsRaw,
         comparisonPeriodLabels,
         rowOrder,
+        seriesValueAxes,
       );
       const items = itemsSorted.filter(isShownItem);
       if (!items.length) return "";
@@ -1572,6 +1605,7 @@ export function buildExplorerChartTooltipFormatter({
         itemsRaw,
         comparisonPeriodLabels,
         rowOrder,
+        seriesValueAxes,
       );
       const items = itemsSorted.filter((item) => {
         if (!isShownItem(item)) return false;

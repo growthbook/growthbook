@@ -23,6 +23,7 @@ import {
   parseComparisonTooltipSeriesName,
   sortProductAnalyticsTooltipAxisItems,
   getProductAnalyticsTooltipRowOrder,
+  getSeriesValueAxes,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 
 describe("buildCompareChartLegendModel", () => {
@@ -333,6 +334,23 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
     expect(sortedNames(rows, labels)).toEqual([bCurr, bPrev, aCurr, aPrev]);
   });
 
+  it("ranks secondary-axis metrics after primary ones, keeping compare pairs", () => {
+    const rows = [
+      { seriesName: aCurr, value: 0.9, seriesIndex: 0 },
+      { seriesName: bCurr, value: 5, seriesIndex: 1 },
+      { seriesName: aPrev, value: 0.8, seriesIndex: 2 },
+      { seriesName: bPrev, value: 4, seriesIndex: 3 },
+    ];
+    expect(
+      sortProductAnalyticsTooltipAxisItems(rows, labels, "value", [
+        "secondary",
+        "primary",
+        "secondary",
+        "primary",
+      ]).map((x) => x.seriesName),
+    ).toEqual([bCurr, bPrev, aCurr, aPrev]);
+  });
+
   it("keeps series order regardless of value for `series`", () => {
     const rows = [
       { seriesName: "low", value: 1 },
@@ -397,33 +415,35 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
 
 describe("getProductAnalyticsTooltipRowOrder", () => {
   it("lists vertical stacks top band first", () => {
-    expect(getProductAnalyticsTooltipRowOrder("stackedBar", false)).toBe(
+    expect(getProductAnalyticsTooltipRowOrder("stackedBar")).toBe(
       "seriesReversed",
     );
-    expect(getProductAnalyticsTooltipRowOrder("area", false)).toBe(
-      "seriesReversed",
-    );
+    expect(getProductAnalyticsTooltipRowOrder("area")).toBe("seriesReversed");
   });
 
   it("lists horizontal stacks in series order", () => {
+    expect(getProductAnalyticsTooltipRowOrder("stackedHorizontalBar")).toBe(
+      "series",
+    );
+  });
+
+  it("sorts unstacked charts by value", () => {
+    expect(getProductAnalyticsTooltipRowOrder("line")).toBe("value");
+    expect(getProductAnalyticsTooltipRowOrder("bar")).toBe("value");
+    expect(getProductAnalyticsTooltipRowOrder("horizontalBar")).toBe("value");
+  });
+});
+
+describe("getSeriesValueAxes", () => {
+  it("reads each series' value axis, defaulting to primary", () => {
     expect(
-      getProductAnalyticsTooltipRowOrder("stackedHorizontalBar", false),
-    ).toBe("series");
-  });
-
-  it("sorts unstacked charts by value on a single value axis", () => {
-    expect(getProductAnalyticsTooltipRowOrder("line", false)).toBe("value");
-    expect(getProductAnalyticsTooltipRowOrder("bar", false)).toBe("value");
-    expect(getProductAnalyticsTooltipRowOrder("horizontalBar", false)).toBe(
-      "value",
-    );
-  });
-
-  it("keeps series order when there is a second value axis", () => {
-    expect(getProductAnalyticsTooltipRowOrder("line", true)).toBe("series");
-    expect(getProductAnalyticsTooltipRowOrder("stackedBar", true)).toBe(
-      "seriesReversed",
-    );
+      getSeriesValueAxes([
+        { name: "A", valueAxis: "secondary" },
+        { name: "B", valueAxis: "primary" },
+        { name: "C" },
+        null,
+      ]),
+    ).toEqual(["secondary", "primary", "primary", "primary"]);
   });
 });
 
@@ -496,15 +516,21 @@ describe("buildExplorerChartTooltipFormatter row order", () => {
     ]);
   });
 
-  it("keeps series order when values are on different axes", () => {
+  it("ranks rows within each value axis, primary axis first", () => {
     const formatter = buildExplorerChartTooltipFormatter({
       ...args,
-      rowOrder: "series",
+      rowOrder: "value",
+      // Bravo, the largest value, is on the secondary axis.
+      seriesValueAxes: ["primary", "secondary", "primary"],
     });
-    expect(renderedOrder(formatter?.(dateItems))).toEqual([
+    const items = dateItems.map((item, seriesIndex) => ({
+      ...item,
+      seriesIndex,
+    }));
+    expect(renderedOrder(formatter?.(items))).toEqual([
+      "Charlie",
       "Alpha",
       "Bravo",
-      "Charlie",
     ]);
   });
 });
