@@ -2102,7 +2102,7 @@ describe("QueryRunner", () => {
 
         expect(getBackendFeatureValue).toHaveBeenCalledWith(
           "query-runner-fast-refresh",
-          false,
+          true,
           { organizationId: "hashed-org", snapshot_id: runner.model.id },
         );
       });
@@ -2154,6 +2154,22 @@ describe("QueryRunner", () => {
         expect(getQueriesByIds).toHaveBeenLastCalledWith(mockContext, [
           "qry_a",
         ]);
+      });
+
+      it("runs fast when the flag cannot be read", async () => {
+        jest.mocked(getBackendFeatureValue).mockImplementation(() => {
+          throw new Error("flag evaluation unavailable");
+        });
+        const db: QueryDb = { a: "running" };
+        const runner = makeRunner(db);
+
+        await expect(
+          runner.startAnalysis({ pointers: runningPointers(db) }),
+        ).resolves.toBeDefined();
+        expect(runner.status).toBe("running");
+
+        await jest.advanceTimersByTimeAsync(0);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
       });
 
       it("runs a pass after a quiet period without waiting", async () => {
@@ -2380,24 +2396,6 @@ describe("QueryRunner", () => {
         await jest.advanceTimersByTimeAsync(2 * debounceMs);
 
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
-      });
-
-      it("runs on the debounce when the flag cannot be read", async () => {
-        jest.mocked(getBackendFeatureValue).mockImplementation(() => {
-          throw new Error("flag evaluation unavailable");
-        });
-        const db: QueryDb = { a: "running" };
-        const runner = makeRunner(db);
-
-        await expect(
-          runner.startAnalysis({ pointers: runningPointers(db) }),
-        ).resolves.toBeDefined();
-        expect(runner.status).toBe("running");
-
-        await jest.advanceTimersByTimeAsync(debounceMs - 1);
-        expect(runner.getLatestModelSpy).not.toHaveBeenCalled();
-        await jest.advanceTimersByTimeAsync(1);
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
       });
     });
 
