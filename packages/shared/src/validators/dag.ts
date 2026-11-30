@@ -6,12 +6,15 @@ export const dagNodeValidator = z
     id: z.string(),
     dependsOn: z.array(z.string()),
     // What targetId refers to
-    type: z.enum(["experiment-snapshot"]),
+    type: z.enum(["experiment-snapshot", "experiment-signals"]),
     // The current attempt
     targetId: z.string(),
     // Earlier failed attempts
     previousTargetIds: z.array(z.string()),
     maxAttempts: z.number().int().min(1),
+    // When a queued node starts: once every dependency succeeded (the
+    // default), or once every dependency is finished and at least one succeeded
+    startWhen: z.enum(["all-succeeded", "any-succeeded"]).optional(),
   })
   .strict();
 

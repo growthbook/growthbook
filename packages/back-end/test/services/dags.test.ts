@@ -114,6 +114,67 @@ describe("getDagActions", () => {
     ]);
   });
 
+  describe("a node that starts when any dependency succeeded", () => {
+    const nodes = [
+      node("main"),
+      node("a"),
+      node("b"),
+      node("last", { dependsOn: ["a", "b"], startWhen: "any-succeeded" }),
+    ];
+
+    it("waits until every dependency is finished", () => {
+      expect(
+        actions({ main: success, a: success, b: running, last: queued }, nodes),
+      ).toEqual([]);
+      // A failure that will be retried is not finished
+      expect(
+        actions({ main: success, a: success, b: error(), last: queued }, nodes),
+      ).toEqual([{ type: "retry", nodeId: "b" }]);
+    });
+
+    it("starts once every dependency is finished and one succeeded", () => {
+      const start = [{ type: "start", nodeId: "last" }];
+      expect(
+        actions({ main: success, a: success, b: success, last: queued }, nodes),
+      ).toEqual(start);
+      expect(
+        actions(
+          { main: success, a: success, b: error(false), last: queued },
+          nodes,
+        ),
+      ).toEqual(start);
+      expect(
+        actions({ main: success, a: success, last: queued }, nodes),
+      ).toEqual(start);
+    });
+
+    it("is dropped once every dependency is finished and none succeeded", () => {
+      expect(
+        actions({ main: success, a: error(false), last: queued }, nodes),
+      ).toEqual([{ type: "drop", nodeId: "last" }]);
+      // Dropped only after the dependencies themselves are
+      expect(
+        actions({ main: error(), a: queued, b: queued, last: queued }, nodes),
+      ).toEqual([
+        { type: "drop", nodeId: "a" },
+        { type: "drop", nodeId: "b" },
+      ]);
+    });
+
+    it("keeps the default rule when set to all-succeeded", () => {
+      const all = [
+        ...nodes.slice(0, 3),
+        node("last", { dependsOn: ["a", "b"], startWhen: "all-succeeded" }),
+      ];
+      expect(
+        actions(
+          { main: success, a: success, b: error(false), last: queued },
+          all,
+        ),
+      ).toEqual([{ type: "drop", nodeId: "last" }]);
+    });
+  });
+
   it("is done only when every node is finished", () => {
     expect(actions({ main: success, a: success, b: running })).toEqual([]);
     expect(actions({ main: success, a: success, b: success })).toEqual([

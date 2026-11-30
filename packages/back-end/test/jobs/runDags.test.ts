@@ -3,6 +3,7 @@ import { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
 import {
   getActions,
+  getExperimentSignalsNodeState,
   getExperimentSnapshotNodeState,
   runDagTick,
   sweepDags,
@@ -131,6 +132,24 @@ describe("getExperimentSnapshotNodeState", () => {
     expect(failed("Query cancelled by user (jane@example.com)")).toEqual({
       status: "error",
       retryable: false,
+    });
+  });
+});
+
+describe("getExperimentSignalsNodeState", () => {
+  it("reads a deleted document as missing and any failure as retryable", () => {
+    expect(getExperimentSignalsNodeState(undefined)).toEqual({
+      status: "missing",
+    });
+    expect(getExperimentSignalsNodeState("queued")).toEqual({
+      status: "queued",
+    });
+    expect(getExperimentSignalsNodeState("success")).toEqual({
+      status: "success",
+    });
+    expect(getExperimentSignalsNodeState("error")).toEqual({
+      status: "error",
+      retryable: true,
     });
   });
 });

@@ -181,6 +181,10 @@ function makeContext(): ApiReqContext {
       dags: {
         create: jest.fn().mockResolvedValue(undefined),
       },
+      experimentSignals: {
+        create: jest.fn().mockResolvedValue(undefined),
+        deleteQueued: jest.fn().mockResolvedValue(undefined),
+      },
     },
   } as unknown as ApiReqContext;
 }
@@ -702,7 +706,25 @@ describe("snapshot lifecycle", () => {
               maxAttempts: 3,
             }),
             expect.objectContaining({ id: "dim_b", targetId: created[2].id }),
+            {
+              id: "signals",
+              dependsOn: ["dim_a", "dim_b"],
+              type: "experiment-signals",
+              targetId: expect.stringMatching(/^sig_/),
+              previousTargetIds: [],
+              maxAttempts: 2,
+              startWhen: "any-succeeded",
+            },
           ],
+        });
+        const [{ nodes }] = (context.models.dags.create as jest.Mock).mock
+          .calls[0];
+        expect(context.models.experimentSignals.create).toHaveBeenCalledWith({
+          id: nodes[3].targetId,
+          experiment: "exp_123",
+          phase: 0,
+          snapshotId: plan.snapshot.id,
+          status: "queued",
         });
         // Only the Overall Results snapshot starts now
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
@@ -731,6 +753,7 @@ describe("snapshot lifecycle", () => {
           nodes: [
             expect.objectContaining({ id: "main" }),
             expect.objectContaining({ id: "dim_b" }),
+            expect.objectContaining({ id: "signals", dependsOn: ["dim_b"] }),
           ],
         });
       });
@@ -749,7 +772,34 @@ describe("snapshot lifecycle", () => {
             ([{ data }]) => data.status,
           ),
         ).toEqual(["running"]);
+        expect(context.models.experimentSignals.create).not.toHaveBeenCalled();
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("deletes the signals the previous update left queued", async () => {
+        const context = makeContext();
+
+        await createSnapshotFromPlan({
+          plan: makePlan({ runnerKind: "incremental-update" }),
+          ...args(context),
+        });
+
+        expect(
+          context.models.experimentSignals.deleteQueued,
+        ).toHaveBeenCalledWith({ experiment: "exp_123", phase: 0 });
+      });
+
+      it("queues no signals for an update without breakdowns", async () => {
+        const context = makeContext();
+
+        await createSnapshotFromPlan({
+          plan: makePlan({ runnerKind: "incremental-update" }),
+          ...args(context),
+          experiment: makeExperiment(),
+        });
+
+        expect(context.models.dags.create).not.toHaveBeenCalled();
+        expect(context.models.experimentSignals.create).not.toHaveBeenCalled();
       });
 
       it("stores the DAG before the snapshots it starts, and runs the update if storing one fails", async () => {

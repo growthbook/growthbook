@@ -7,7 +7,7 @@ export type DagNodeState =
   | { status: "error"; retryable: boolean };
 
 export type DagAction =
-  // start: run a queued node whose dependencies all succeeded
+  // start: run a queued node whose dependencies meet its startWhen
   // drop: delete a queued node that can no longer start
   // retry: queue a new attempt of a node that failed
   // fail-stalled: mark a stalled running node as failed
@@ -80,7 +80,14 @@ export function getDagActions(
     const state = stateOf(node.id);
     if (state.status === "queued") {
       const succeeded = (id: string) => stateOf(id).status === "success";
-      if (node.dependsOn.every(succeeded)) {
+      if (node.startWhen === "any-succeeded") {
+        if (node.dependsOn.every(isFinished)) {
+          actions.push({
+            type: node.dependsOn.some(succeeded) ? "start" : "drop",
+            nodeId: node.id,
+          });
+        }
+      } else if (node.dependsOn.every(succeeded)) {
         actions.push({ type: "start", nodeId: node.id });
       } else if (
         node.dependsOn.some((id) => isFinished(id) && !succeeded(id))
