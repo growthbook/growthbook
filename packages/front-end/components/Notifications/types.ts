@@ -88,8 +88,6 @@ export type InboxReviewer = ReviewerRef & {
   previousState: PreviousVerdict | null;
 };
 
-// Like GitHub: everyone who reviewed under their own name, then every ask
-// nobody has fulfilled yet.
 export type ReviewViewReviewer = InboxReviewer & {
   // "user": someone who reviewed; "ask": a live ask nobody has fulfilled yet.
   kind: "user" | "ask";
@@ -203,10 +201,18 @@ export type ReviewRequestView = {
   project: { id: string; name: string } | null;
   owner: { id: string | null; name: string } | null;
   environments: string[];
+  // Each asked the way the control's endpoint asks it.
   permissions: {
     canManageAsks: boolean;
-    canReview: boolean;
+    canApprove: boolean;
+    canRequestChanges: boolean;
     canComment: boolean;
+    canRequestReview: boolean;
+    canRecall: boolean;
+    canDiscard: boolean;
+    canReopen: boolean;
+    canEditTitle: boolean;
+    canEditDescription: boolean;
     canPublish: boolean;
     canBypassApproval: boolean;
   };

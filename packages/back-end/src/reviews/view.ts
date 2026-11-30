@@ -26,6 +26,7 @@ import {
   type ReviewTarget,
 } from "back-end/src/reviews/targets";
 import type { LiveEnvironment } from "back-end/src/reviews/footprint";
+import type { ReviewRights } from "back-end/src/reviews/rights";
 
 export type Person = { id: string; name: string };
 
@@ -74,8 +75,8 @@ export function reviewSchedule(r: {
   };
 }
 
-// What is live on the object right now. Feature Flags fill the default value
-// and per-environment state; generic targets fill a one-line summary.
+// Feature Flags fill the default value and per-environment state; generic
+// targets fill a one-line summary.
 export type EngineLiveNow = {
   version: number | null;
   dateUpdated: Date | null;
@@ -86,7 +87,6 @@ export type EngineLiveNow = {
   summary: string | null;
 };
 
-// The engine-specific half of a view; view.ts adds people and names.
 export type EngineReview = {
   versions: { draft: number | null; base: number | null; live: number | null };
   contributors: string[];
@@ -109,8 +109,7 @@ export type EngineReview = {
   // As stored: a user id, or free text on older objects.
   owner: string | null;
   environments: string[];
-  canReview: boolean;
-  canComment: boolean;
+  rights: ReviewRights;
   canPublish: boolean;
   canBypassApproval: boolean;
 };
@@ -119,8 +118,6 @@ export type ReviewLiveNow = Omit<EngineLiveNow, "publishedById"> & {
   publishedBy: Person | null;
 };
 
-// Like GitHub: everyone who reviewed under their own name, then every ask
-// nobody has fulfilled yet.
 export type ReviewViewReviewer = ReviewerRef & {
   // "user": someone who reviewed; "ask": a live ask nobody has fulfilled yet.
   kind: "user" | "ask";
@@ -161,10 +158,8 @@ export type ReviewRequestView = {
   project: { id: string; name: string } | null;
   owner: { id: string | null; name: string } | null;
   environments: string[];
-  permissions: {
+  permissions: ReviewRights & {
     canManageAsks: boolean;
-    canReview: boolean;
-    canComment: boolean;
     canPublish: boolean;
     canBypassApproval: boolean;
   };
@@ -187,15 +182,6 @@ export function placeComments(
     return { ...c, anchorMissing };
   });
   return { comments: placed, counts };
-}
-
-// The server refuses an author's approve or request-changes on both engines.
-export function viewerCanReview(
-  engineCanReview: boolean,
-  authorId: string | null,
-  viewerId: string | null,
-): boolean {
-  return engineCanReview && (authorId === null || authorId !== viewerId);
 }
 
 export async function buildReviewView(
@@ -312,13 +298,8 @@ export async function buildReviewView(
       : null,
     environments: engine.environments,
     permissions: {
+      ...engine.rights,
       canManageAsks: target.canManageAsks,
-      canReview: viewerCanReview(
-        engine.canReview,
-        target.authorId,
-        context.userId || null,
-      ),
-      canComment: engine.canComment,
       canPublish: engine.canPublish,
       canBypassApproval: engine.canBypassApproval,
     },

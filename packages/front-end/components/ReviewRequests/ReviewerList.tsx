@@ -16,12 +16,16 @@ import type { ReviewRequestView } from "@/components/Notifications/types";
 import { Popover } from "@/ui/Popover";
 import { TextField } from "@/ui/TextField";
 import Badge from "@/ui/Badge";
+import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
 import { PanelSection } from "@/components/DetailsPanel";
 import pickerStyles from "@/components/Notifications/PickerRow.module.scss";
 import { REVIEWER_STATE, reRequestRef, reviewApiPath } from "./utils";
+import { canSendOptionalReview, nonApproverIds } from "./reviewerAsks";
+import { reviewEndpoints } from "./useReviewTarget";
 import styles from "./ReviewerList.module.scss";
 
 type Candidate = {
@@ -68,8 +72,8 @@ export function PersonAvatar({
   );
 }
 
-// A person or team in the review's panel. Not components/Reviews/ReviewPeople's
-// PersonRow, which takes an EventUser for the older Review & Publish tab.
+// Not components/Reviews/ReviewPeople's PersonRow, which takes an EventUser for
+// the older Review & Publish tab.
 export function ReviewerRow({
   name,
   team,
@@ -109,7 +113,6 @@ export function ReviewerRow({
   );
 }
 
-// The side panel's Reviewers section: add in its header, then a row a person.
 export default function ReviewerList({
   view,
   mutate,
@@ -122,6 +125,11 @@ export default function ReviewerList({
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A pick the server refused as unable to approve, waiting on "Ask anyway".
+  const [nonApprover, setNonApprover] = useState<{
+    ref: ReviewerRef;
+    names: string[];
+  } | null>(null);
   const base = reviewApiPath(view.engine, view.ref);
   const editable =
     view.permissions.canManageAsks &&
@@ -172,10 +180,50 @@ export default function ReviewerList({
     }
   };
 
+  const addReviewer = async (ref: ReviewerRef, allowNonApprovers = false) => {
+    setError(null);
+    let refused: string[] = [];
+    try {
+      await apiCall(
+        `${base}/reviewers`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            add: [ref],
+            ...(allowNonApprovers ? { allowNonApprovers: true } : {}),
+          }),
+        },
+        (response: unknown) => {
+          refused = nonApproverIds(response);
+        },
+      );
+    } catch (e) {
+      if (refused.length && !allowNonApprovers) {
+        setNonApprover({
+          ref,
+          names: refused.map((id) => {
+            const user = users.get(id);
+            return user?.name || user?.email || id;
+          }),
+        });
+      } else {
+        setError((e as Error).message);
+      }
+      return;
+    }
+    setNonApprover(null);
+    setOpen(false);
+    setQuery("");
+    await mutate();
+  };
+
   const add = editable ? (
     <Popover
       open={open}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (!next) setNonApprover(null);
+      }}
       side="bottom"
       align="end"
       showArrow={false}
@@ -193,47 +241,82 @@ export default function ReviewerList({
         </IconButton>
       }
       content={
-        <Box>
-          <TextField
-            autoFocus
-            placeholder="Request a person or team…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
-            {candidates.slice(0, 20).map((c) => (
-              <Box key={`${c.type}:${c.id}`} asChild px="2" py="1">
-                <button
-                  type="button"
-                  className={pickerStyles.row}
-                  onClick={() =>
-                    run(async () => {
-                      await patchReviewers({ add: [candidateRef(c)] });
-                      setOpen(false);
-                      setQuery("");
-                    })
-                  }
-                >
-                  <Text as="div" size="sm">
-                    {c.name}
+        nonApprover ? (
+          <Flex direction="column" gap="3" p="1">
+            <Callout status="warning" size="sm">
+              {nonApprover.names.join(", ")} cannot approve this draft.
+            </Callout>
+            <Flex justify="end" gap="2">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setNonApprover(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => addReviewer(nonApprover.ref, true)}
+              >
+                Ask anyway
+              </Button>
+            </Flex>
+          </Flex>
+        ) : (
+          <Box>
+            <TextField
+              autoFocus
+              placeholder="Request a person or team…"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
+              {candidates.slice(0, 20).map((c) => (
+                <Box key={`${c.type}:${c.id}`} asChild px="2" py="1">
+                  <button
+                    type="button"
+                    className={pickerStyles.row}
+                    onClick={() => addReviewer(candidateRef(c))}
+                  >
+                    <Text as="div" size="sm">
+                      {c.name}
+                    </Text>
+                    <Text as="div" size="sm" color="text-low">
+                      {c.sub}
+                    </Text>
+                  </button>
+                </Box>
+              ))}
+              {candidates.length === 0 && (
+                <Box p="2">
+                  <Text size="sm" color="text-low">
+                    No matches
                   </Text>
-                  <Text as="div" size="sm" color="text-low">
-                    {c.sub}
-                  </Text>
-                </button>
-              </Box>
-            ))}
-            {candidates.length === 0 && (
-              <Box p="2">
-                <Text size="sm" color="text-low">
-                  No matches
-                </Text>
-              </Box>
-            )}
+                </Box>
+              )}
+            </Box>
           </Box>
-        </Box>
+        )
       }
     />
+  ) : null;
+
+  const requestReview = canSendOptionalReview(view) ? (
+    <Button
+      variant="soft"
+      style={{ width: "100%" }}
+      onClick={() =>
+        run(() => {
+          const endpoint = reviewEndpoints(view.engine, view.ref).requestReview;
+          return apiCall(endpoint.url, {
+            method: "POST",
+            body: endpoint.body(view.description),
+          });
+        })
+      }
+    >
+      Request Review
+    </Button>
   ) : null;
 
   return (
@@ -329,6 +412,7 @@ export default function ReviewerList({
             );
           })
         )}
+        {requestReview}
         {error && <HelperText status="error">{error}</HelperText>}
       </Flex>
     </PanelSection>

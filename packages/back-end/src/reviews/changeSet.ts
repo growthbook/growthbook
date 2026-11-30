@@ -1,6 +1,11 @@
 import isEqual from "lodash/isEqual";
 import type { JsonPatchOperation } from "shared/enterprise";
-import { buildEffectiveDraft, type RevisionFields } from "shared/util";
+import {
+  autoMerge,
+  buildEffectiveDraft,
+  type MergeResultChanges,
+  type RevisionFields,
+} from "shared/util";
 
 export type RuleChange = {
   ruleId: string;
@@ -18,7 +23,6 @@ export type ListChange = {
   removed: unknown[];
 };
 
-// The only engine-specific part of a review view.
 export type ChangeSet = {
   fields: FieldChange[];
   rules: RuleChange[];
@@ -129,17 +133,53 @@ export function featureChangeSet(
   return { fields, rules, lists: [] };
 }
 
-// An open draft is compared with live. Once published, live is the draft
-// itself, and a discarded draft stops following live, so both are compared
-// with the base they were drafted on.
-export function featureReviewChangeSet(
+function mergedOverLive(
+  live: RevisionFields,
+  result: MergeResultChanges,
+): RevisionFields {
+  return {
+    ...live,
+    defaultValue: result.defaultValue ?? live.defaultValue,
+    rules: result.rules ?? live.rules,
+    environmentsEnabled: result.environmentsEnabled
+      ? { ...live.environmentsEnabled, ...result.environmentsEnabled }
+      : live.environmentsEnabled,
+    prerequisites: result.prerequisites ?? live.prerequisites,
+    archived: result.archived ?? live.archived,
+    holdout: "holdout" in result ? result.holdout : live.holdout,
+    metadata: result.metadata
+      ? { ...live.metadata, ...result.metadata }
+      : live.metadata,
+  };
+}
+
+// An open draft goes from live to what publishing it would write: the same
+// merge publish runs, so a change live gained after the draft's base is kept,
+// not shown as reverted. Once published, live is the draft itself, and a
+// discarded draft stops following live, so both are compared with the base they
+// were drafted on.
+export function featureReviewSides(
   status: string,
   live: RevisionFields,
   base: RevisionFields,
   draft: RevisionFields,
-): ChangeSet {
-  const before = status === "published" || status === "discarded" ? base : live;
-  return featureChangeSet(before, buildEffectiveDraft(draft, before));
+  environmentIds: string[],
+): { before: RevisionFields; after: RevisionFields } {
+  if (status === "published" || status === "discarded") {
+    return { before: base, after: buildEffectiveDraft(draft, base) };
+  }
+  const merge = autoMerge(live, base, draft, environmentIds, {});
+  return {
+    before: live,
+    after: {
+      ...(merge.success
+        ? mergedOverLive(live, merge.result)
+        : buildEffectiveDraft(draft, live)),
+      // Not merged: publishing runs the draft's own, and they reach
+      // environments too.
+      rampActions: draft.rampActions,
+    },
+  };
 }
 
 function isPrimitiveList(v: unknown): v is (string | number | boolean)[] {
@@ -149,8 +189,7 @@ function isPrimitiveList(v: unknown): v is (string | number | boolean)[] {
   );
 }
 
-// Generic engine: top-level JSON Patch ops over the snapshot. Lists of
-// primitives (Saved Group values) read as added/removed items.
+// Generic engine: top-level JSON Patch ops over the snapshot.
 export function patchChangeSet(
   snapshot: Record<string, unknown>,
   ops: JsonPatchOperation[],
@@ -187,7 +226,6 @@ export function patchChangeSet(
   return { fields, rules: [], lists };
 }
 
-// Comments counted on the card they are anchored to.
 export function withRuleCommentCounts(
   changes: ChangeSet,
   counts: Map<string, number>,

@@ -6,19 +6,20 @@ import {
 } from "shared/enterprise";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getAdapter } from "back-end/src/revisions";
-import { isRevisionDiverged } from "back-end/src/revisions/util";
+import type { EntityRevisionAdapter } from "back-end/src/revisions/EntityRevisionAdapter";
+import { isRevisionDiverged, landedTarget } from "back-end/src/revisions/util";
 import {
-  canCommentOnRevision,
   canPublishRevisionChange,
   revisionApprovalsCoverChange,
   revisionRequiredApproverTeams,
 } from "back-end/src/revisions/revisionActions";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
-import { patchChangeSet } from "back-end/src/reviews/changeSet";
+import { patchChangeSet, type ChangeSet } from "back-end/src/reviews/changeSet";
 import {
   genericDraftEnvironments,
   liveTargetSummary,
 } from "back-end/src/reviews/footprint";
+import { genericReviewRights } from "back-end/src/reviews/rights";
 import {
   reviewSchedule,
   type EngineReview,
@@ -43,6 +44,31 @@ export function revisionComments(revision: Revision): RawComment[] {
     }));
 }
 
+// An open revision reads against live now, as publishing lands it; a merged
+// one already records what landed, and a discarded one never lands.
+function openOnLive(
+  revision: Pick<Revision, "status">,
+  live: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  return revision.status === "merged" || revision.status === "discarded"
+    ? null
+    : live;
+}
+
+export function genericReviewChangeSet(
+  adapter: EntityRevisionAdapter,
+  revision: Revision,
+  live: Record<string, unknown> | null,
+): ChangeSet {
+  const onLive = openOnLive(revision, live);
+  const shown =
+    (onLive && landedTarget(adapter, revision, onLive)) || revision.target;
+  return patchChangeSet(
+    shown.snapshot as Record<string, unknown>,
+    normalizeProposedChanges(shown.proposedChanges),
+  );
+}
+
 export async function genericEngineReview(
   context: Context,
   revision: Revision,
@@ -54,13 +80,14 @@ export async function genericEngineReview(
       | Record<string, unknown>
       | null
       | undefined) ?? null;
-  const [coverage, merged, baseVersion] = await Promise.all([
+  const [coverage, merged, baseVersion, rights] = await Promise.all([
     revisionApprovalsCoverChange(context, revision),
     context.models.revisions.getLatestMergedByTarget(
       revision.target.type,
       revision.target.id,
     ),
     context.models.revisions.getBaseVersion(revision),
+    genericReviewRights(context, revision),
   ]);
   const canPublish = live
     ? await canPublishRevisionChange(context, revision, live)
@@ -108,10 +135,7 @@ export async function genericEngineReview(
       environments: [],
       summary: liveTargetSummary(live),
     },
-    changes: patchChangeSet(
-      snapshot,
-      normalizeProposedChanges(revision.target.proposedChanges),
-    ),
+    changes: genericReviewChangeSet(adapter, revision, live),
     ruleIds: [],
     description: revision.comment ?? "",
     dateCreated: revision.dateCreated,
@@ -121,17 +145,15 @@ export async function genericEngineReview(
       entityProjects(revision.target.snapshot)[0] ??
       null,
     owner: stringField(live ?? snapshot, "owner"),
+    // Open, measured on live, as the publish endpoint measures it.
     environments: genericDraftEnvironments(
       revision.target.type,
-      snapshot,
+      openOnLive(revision, live) ?? snapshot,
       revision.target.proposedChanges,
       getEnvironmentIdsFromOrg(context.org),
     ),
+    rights,
     canPublish,
     canBypassApproval: adapter.canBypassApproval(context, live ?? snapshot),
-    canReview: adapter.canReview
-      ? adapter.canReview(context, snapshot)
-      : adapter.canUpdate(context, snapshot),
-    canComment: canCommentOnRevision(revision.target.type, context, snapshot),
   };
 }

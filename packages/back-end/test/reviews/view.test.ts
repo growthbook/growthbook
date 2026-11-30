@@ -1,16 +1,27 @@
 import type { RevisionFields } from "shared/util";
+import type { Revision } from "shared/enterprise";
 import {
   featureChangeSet,
-  featureReviewChangeSet,
+  featureReviewSides,
   patchChangeSet,
   withRuleCommentCounts,
 } from "back-end/src/reviews/changeSet";
-import {
-  placeComments,
-  RawComment,
-  viewerCanReview,
-} from "back-end/src/reviews/view";
+import { placeComments, RawComment } from "back-end/src/reviews/view";
 import { featureLogComment } from "back-end/src/reviews/adapters/feature";
+import { genericReviewChangeSet } from "back-end/src/reviews/adapters/generic";
+import { savedGroupAdapter } from "back-end/src/revisions/adapters/saved-group.adapter";
+
+const ENVS = ["dev", "production"];
+
+function featureReviewChangeSet(
+  status: string,
+  live: RevisionFields,
+  base: RevisionFields,
+  draft: RevisionFields,
+) {
+  const { before, after } = featureReviewSides(status, live, base, draft, ENVS);
+  return featureChangeSet(before, after);
+}
 
 describe("featureChangeSet", () => {
   const r = (id: string, extra: Record<string, unknown> = {}) => ({
@@ -150,6 +161,75 @@ describe("featureReviewChangeSet", () => {
     expect(changes.rules).toEqual([]);
   });
 
+  describe("an open draft that live has moved past", () => {
+    const rule = (id: string, value: string) => ({
+      id,
+      type: "force",
+      value,
+      allEnvironments: true,
+      enabled: true,
+    });
+    // v1 is the draft's base; v2 changed rule B and the default value since.
+    const v1 = {
+      version: 1,
+      defaultValue: "a",
+      environmentsEnabled: { dev: true, production: true },
+      rules: [rule("A", "1"), rule("B", "1")],
+    } as unknown as RevisionFields;
+    const v2 = {
+      ...v1,
+      version: 2,
+      defaultValue: "b",
+      rules: [rule("A", "1"), rule("B", "2")],
+    } as unknown as RevisionFields;
+
+    it("shows only what publishing changes, keeping live's newer edits", () => {
+      const editsA = {
+        ...v1,
+        version: 3,
+        rules: [rule("A", "9"), rule("B", "1")],
+      } as unknown as RevisionFields;
+      const changes = featureReviewChangeSet("pending-review", v2, v1, editsA);
+      expect(changes.fields).toEqual([]);
+      expect(
+        changes.rules.map((c) => [c.ruleId, c.change, c.before, c.after]),
+      ).toEqual([["A", "modified", rule("A", "1"), rule("A", "9")]]);
+    });
+
+    it("falls back to the draft itself while a conflict is unresolved", () => {
+      const editsB = {
+        ...v1,
+        version: 3,
+        rules: [rule("A", "1"), rule("B", "3")],
+      } as unknown as RevisionFields;
+      const changes = featureReviewChangeSet("pending-review", v2, v1, editsB);
+      expect(
+        changes.rules.map((c) => [c.ruleId, c.change, c.before, c.after]),
+      ).toEqual([["B", "modified", rule("B", "2"), rule("B", "3")]]);
+    });
+
+    it("keeps the draft's ramp actions, which the merge does not carry", () => {
+      const rampActions = [
+        { mode: "detach", ruleId: "A", rampScheduleId: "rs_1" },
+      ];
+      for (const rules of [
+        [rule("A", "9"), rule("B", "1")],
+        [rule("A", "1"), rule("B", "3")],
+      ]) {
+        const draft = {
+          ...v1,
+          version: 3,
+          rules,
+          rampActions,
+        } as unknown as RevisionFields;
+        expect(
+          featureReviewSides("pending-review", v2, v1, draft, ENVS).after
+            .rampActions,
+        ).toEqual(rampActions);
+      }
+    });
+  });
+
   it("keeps base fields the published draft did not store", () => {
     const changes = featureReviewChangeSet(
       "published",
@@ -183,6 +263,75 @@ describe("patchChangeSet", () => {
     expect(
       patchChangeSet({ x: 1 }, [{ op: "replace", path: "/x", value: 1 }]),
     ).toEqual({ fields: [], rules: [], lists: [] });
+  });
+});
+
+describe("genericReviewChangeSet", () => {
+  const group = {
+    id: "sg_1",
+    organization: "org",
+    groupName: "Beta",
+    type: "list",
+    attributeKey: "id",
+    values: ["a", "b"],
+    description: "First",
+  };
+  // Someone published a new description and value after this draft opened.
+  const live = { ...group, values: ["a", "b", "d"], description: "Second" };
+  const revision = (status: Revision["status"]) =>
+    ({
+      id: "rev_1",
+      status,
+      target: {
+        type: "saved-group",
+        id: "sg_1",
+        snapshot: group,
+        proposedChanges: [
+          { op: "replace", path: "/values", value: ["a", "b", "c"] },
+          { op: "replace", path: "/description", value: "Third" },
+        ],
+      },
+    }) as unknown as Revision;
+
+  it("compares an open revision with live, as publishing lands it", () => {
+    const changes = genericReviewChangeSet(
+      savedGroupAdapter,
+      revision("pending-review"),
+      live,
+    );
+    expect(changes.lists).toEqual([
+      { field: "values", added: ["c"], removed: ["d"] },
+    ]);
+    expect(changes.fields).toEqual([
+      { field: "description", before: "Second", after: "Third" },
+    ]);
+  });
+
+  it("keeps a closed revision on the snapshot it recorded", () => {
+    for (const status of ["merged", "discarded"] as const) {
+      const changes = genericReviewChangeSet(
+        savedGroupAdapter,
+        revision(status),
+        live,
+      );
+      expect(changes.lists).toEqual([
+        { field: "values", added: ["c"], removed: [] },
+      ]);
+      expect(changes.fields).toEqual([
+        { field: "description", before: "First", after: "Third" },
+      ]);
+    }
+  });
+
+  it("uses the snapshot when the entity is gone", () => {
+    const changes = genericReviewChangeSet(
+      savedGroupAdapter,
+      revision("draft"),
+      null,
+    );
+    expect(changes.fields).toEqual([
+      { field: "description", before: "First", after: "Third" },
+    ]);
   });
 });
 
@@ -261,17 +410,5 @@ describe("comment anchors", () => {
         dateCreated: new Date(),
       }),
     ).toBeNull();
-  });
-});
-
-describe("viewerCanReview", () => {
-  it("is false for the request's author", () => {
-    expect(viewerCanReview(true, "u_alice", "u_alice")).toBe(false);
-  });
-
-  it("follows the engine for anyone else", () => {
-    expect(viewerCanReview(true, "u_alice", "u_bob")).toBe(true);
-    expect(viewerCanReview(false, "u_alice", "u_bob")).toBe(false);
-    expect(viewerCanReview(true, null, "u_bob")).toBe(true);
   });
 });

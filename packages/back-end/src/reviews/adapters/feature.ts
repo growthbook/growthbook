@@ -1,8 +1,4 @@
-import {
-  ANY_REVIEW_FOOTPRINT,
-  fillRevisionFromFeature,
-  liveRevisionFromFeature,
-} from "shared/util";
+import { fillRevisionFromFeature, liveRevisionFromFeature } from "shared/util";
 import { verdictsFromFeatureReviews } from "shared/enterprise";
 import { eventUserPersonId, reviewAnchorSchema } from "shared/validators";
 import type { FeatureInterface } from "shared/types/feature";
@@ -17,11 +13,15 @@ import {
   featurePublishEnvironmentIds,
 } from "back-end/src/services/featurePublishGates";
 import { holdsFeaturePublishAuthority } from "back-end/src/revisions/featureDraftAuthority";
-import { featureReviewChangeSet } from "back-end/src/reviews/changeSet";
+import {
+  featureChangeSet,
+  featureReviewSides,
+} from "back-end/src/reviews/changeSet";
 import {
   featureDraftEnvironments,
   liveEnvironments,
 } from "back-end/src/reviews/footprint";
+import { featureReviewRights } from "back-end/src/reviews/rights";
 import {
   reviewSchedule,
   type EngineReview,
@@ -100,24 +100,33 @@ export async function featureEngineReview(
     (revision.reviews ?? []).map((r) => [r.userId, r.timestamp]),
   );
   const environmentIds = featurePublishEnvironmentIds(context.org, feature);
-  const environments = featureDraftEnvironments(
-    feature,
-    revision,
-    environmentIds,
-  );
-  const canPublish = holdsFeaturePublishAuthority({
-    context,
-    feature,
-    environments,
-    optedOut: await context.getTargetingOptOutProjectIds(),
-  });
-
-  const changes = featureReviewChangeSet(
+  const sides = featureReviewSides(
     revision.status,
     filledLive,
     fillRevisionFromFeature(base, feature),
     revision,
+    environmentIds,
   );
+  const open =
+    revision.status !== "published" && revision.status !== "discarded";
+  const environments = featureDraftEnvironments(
+    feature,
+    open ? sides.after : revision,
+    environmentIds,
+  );
+  const [canPublish, rights] = await Promise.all([
+    context.getTargetingOptOutProjectIds().then((optedOut) =>
+      holdsFeaturePublishAuthority({
+        context,
+        feature,
+        environments,
+        optedOut,
+      }),
+    ),
+    featureReviewRights(context, feature, revision),
+  ]);
+
+  const changes = featureChangeSet(sides.before, sides.after);
   return {
     versions: {
       draft: revision.version,
@@ -166,17 +175,11 @@ export async function featureEngineReview(
     projectId: feature.project || null,
     owner: feature.owner || null,
     environments,
+    rights,
     canPublish,
     canBypassApproval: context.permissions.canBypassFlagApprovalChecks(
       feature,
       "feature",
-    ),
-    canReview: context.permissions.canReviewFeatureDrafts(
-      feature,
-      ANY_REVIEW_FOOTPRINT,
-    ),
-    canComment: context.permissions.canAddComment(
-      feature.project ? [feature.project] : [],
     ),
   };
 }

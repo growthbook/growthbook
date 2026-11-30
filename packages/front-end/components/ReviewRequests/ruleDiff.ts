@@ -1,7 +1,86 @@
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
+import {
+  autoMerge,
+  fillRevisionFromFeature,
+  liveRevisionFromFeature,
+} from "shared/util";
+import type { FeatureInterface, FeatureRule } from "shared/types/feature";
+import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 
 export type RuleStatus = "same" | "changed" | "moved" | "new" | "removed";
+
+export type FeatureReviewSide = {
+  rules: FeatureRule[];
+  defaultValue: string;
+  enabled: (env: string) => boolean;
+};
+
+function draftOver(
+  draft: FeatureRevisionInterface,
+  before: FeatureReviewSide,
+): FeatureReviewSide {
+  return {
+    rules: draft.rules ?? before.rules,
+    defaultValue: draft.defaultValue ?? before.defaultValue,
+    enabled: (env) => draft.environmentsEnabled?.[env] ?? before.enabled(env),
+  };
+}
+
+// Both sides of a Feature Flag review, as the server's featureReviewSides draws
+// them. Open: live, then what publishing writes — the publish panel's own
+// merge, so a rule live changed since the draft's base is not shown reverting.
+export function featureReviewSides({
+  closed,
+  feature,
+  draft,
+  base,
+  live,
+  environmentIds,
+}: {
+  closed: boolean;
+  feature: FeatureInterface;
+  draft: FeatureRevisionInterface;
+  base: FeatureRevisionInterface | null;
+  live: FeatureRevisionInterface | null;
+  environmentIds: string[];
+}): { before: FeatureReviewSide; after: FeatureReviewSide } {
+  const liveOn = (env: string) => !!feature.environmentSettings?.[env]?.enabled;
+  if (closed) {
+    const before: FeatureReviewSide = {
+      rules: base?.rules ?? feature.rules ?? [],
+      defaultValue: base?.defaultValue ?? feature.defaultValue,
+      enabled: (env) => base?.environmentsEnabled?.[env] ?? liveOn(env),
+    };
+    return { before, after: draftOver(draft, before) };
+  }
+  const before: FeatureReviewSide = {
+    rules: feature.rules ?? [],
+    defaultValue: feature.defaultValue,
+    enabled: liveOn,
+  };
+  const merge =
+    live && base
+      ? autoMerge(
+          liveRevisionFromFeature(live, feature),
+          fillRevisionFromFeature(base, feature),
+          draft,
+          environmentIds,
+          {},
+        )
+      : null;
+  if (!merge?.success) return { before, after: draftOver(draft, before) };
+  const { result } = merge;
+  return {
+    before,
+    after: {
+      rules: result.rules ?? before.rules,
+      defaultValue: result.defaultValue ?? before.defaultValue,
+      enabled: (env) =>
+        result.environmentsEnabled?.[env] ?? before.enabled(env),
+    },
+  };
+}
 
 type ScopedRule = {
   id: string;
@@ -29,8 +108,7 @@ function body(rule: ScopedRule): unknown {
   );
 }
 
-// One row per rule in either list, in draft order with removed rules kept at
-// their live position.
+// Draft order, with removed rules kept at their live position.
 export function alignRules<R extends ScopedRule>(
   before: R[],
   after: R[],
@@ -94,7 +172,6 @@ export function alignRules<R extends ScopedRule>(
 
 export type RowGroup<T> = { kind: "row"; row: T } | { kind: "hunk"; rows: T[] };
 
-// Runs of unchanged rows fold into one hunk, git-style.
 export function groupUnchanged<T extends { status: RuleStatus }>(
   rows: T[],
 ): RowGroup<T>[] {
@@ -111,7 +188,6 @@ export function groupUnchanged<T extends { status: RuleStatus }>(
   return out;
 }
 
-// "Rule 2", "Rules 2–4" or "Rules 2, 5".
 export function ruleNumbers(numbers: (number | null)[]): string {
   const nos = numbers.filter((n): n is number => n !== null);
   if (nos.length === 1) return `Rule ${nos[0]}`;
@@ -165,8 +241,6 @@ const SPLIT_TYPES = ["experiment", "experiment-ref", "contextual-bandit-ref"];
 // Cards headed by what the rule is or links to, not by its description.
 const NAMED_TYPES = ["experiment-ref", "contextual-bandit-ref", "safe-rollout"];
 
-// What differs between two versions of a rule, by the label its card shows
-// it under, in the order the card shows them.
 export function changedRuleFields(
   before: ScopedRule & Record<string, unknown> & { type?: string },
   after: ScopedRule & Record<string, unknown> & { type?: string },

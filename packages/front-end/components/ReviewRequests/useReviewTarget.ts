@@ -16,6 +16,8 @@ export type ReviewEndpoints = {
   // Edit (PUT { comment }) or delete one of your own comments.
   ownCommentUrl: (id: string) => string;
   discard: string;
+  // The same request the publish panel's Request Review sends.
+  requestReview: { url: string; body: (description: string) => string };
 };
 
 export function reviewEndpoints(
@@ -47,6 +49,11 @@ export function reviewEndpoints(
         }),
       ownCommentUrl: (id) => `${base}/log/${encodeURIComponent(id)}`,
       discard: `${base}/discard`,
+      // The request carries the description; without it, it is cleared.
+      requestReview: {
+        url: `${base}/request`,
+        body: (description) => JSON.stringify({ comment: description }),
+      },
     };
   }
   const base = `/revision/${encodeURIComponent(ref)}`;
@@ -71,5 +78,6 @@ export function reviewEndpoints(
       }),
     ownCommentUrl: (id) => `${base}/comment/${encodeURIComponent(id)}`,
     discard: `${base}/close`,
+    requestReview: { url: `${base}/submit`, body: () => "{}" },
   };
 }

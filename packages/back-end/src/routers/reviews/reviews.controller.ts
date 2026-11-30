@@ -10,6 +10,7 @@ import {
   ReviewTarget,
 } from "back-end/src/reviews/targets";
 import { saveReviewers } from "back-end/src/reviews/reviewersPatch";
+import { NonApproverReviewerError } from "back-end/src/reviews/requestedReviewers";
 import type { ReqContext } from "back-end/types/request";
 import { getInbox, InboxLane } from "back-end/src/reviews/inbox";
 import { buildReviewView } from "back-end/src/reviews/view";
@@ -39,15 +40,24 @@ async function loadManageableTarget(
   return target;
 }
 
-// Adds, removes and re-requests reviewers in one write, with one
-// reviewersChanged event listing only what changed.
 export async function patchReviewers(
   req: AuthRequest<ReviewersPatch & { allowNonApprovers?: boolean }, RefParams>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
   const target = await loadManageableTarget(req);
-  const reloaded = await saveReviewers(context, target, req.body);
+  let reloaded: ReviewTarget;
+  try {
+    reloaded = await saveReviewers(context, target, req.body);
+  } catch (e) {
+    if (!(e instanceof NonApproverReviewerError)) throw e;
+    // Named, so the picker can ask whether to ask them anyway.
+    return res.status(400).json({
+      status: 400,
+      message: e.message,
+      nonApproverIds: e.userIds,
+    });
+  }
   const view = await buildReviewView(
     context,
     reloaded,

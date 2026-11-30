@@ -1,6 +1,9 @@
+import type { FeatureInterface, FeatureRule } from "shared/types/feature";
+import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
   alignRules,
   changedRuleFields,
+  featureReviewSides,
   groupUnchanged,
   ruleNumbers,
 } from "@/components/ReviewRequests/ruleDiff";
@@ -107,5 +110,83 @@ describe("ruleNumbers", () => {
     expect(ruleNumbers([2])).toBe("Rule 2");
     expect(ruleNumbers([2, 3, 4])).toBe("Rules 2–4");
     expect(ruleNumbers([2, 5, null])).toBe("Rules 2, 5");
+  });
+});
+
+describe("featureReviewSides", () => {
+  const rule = (id: string, value: string) =>
+    ({
+      id,
+      type: "force",
+      value,
+      allEnvironments: true,
+      enabled: true,
+    }) as unknown as FeatureRule;
+  const revision = (
+    version: number,
+    rules: FeatureRule[],
+    extra: Partial<FeatureRevisionInterface> = {},
+  ) =>
+    ({
+      version,
+      baseVersion: 1,
+      status: "pending-review",
+      defaultValue: "a",
+      environmentsEnabled: { dev: true, production: false },
+      rules,
+      ...extra,
+    }) as unknown as FeatureRevisionInterface;
+  // v1 is the draft's base; v2 changed rule B and the default value since.
+  const v1 = revision(1, [rule("A", "1"), rule("B", "1")]);
+  const v2 = revision(2, [rule("A", "1"), rule("B", "2")], {
+    defaultValue: "b",
+  });
+  const feature = {
+    id: "flag",
+    version: 2,
+    defaultValue: "b",
+    rules: v2.rules,
+    environmentSettings: {
+      dev: { enabled: true, rules: [] },
+      production: { enabled: false, rules: [] },
+    },
+  } as unknown as FeatureInterface;
+  const sides = (draft: FeatureRevisionInterface, closed = false) =>
+    featureReviewSides({
+      closed,
+      feature,
+      draft,
+      base: v1,
+      live: v2,
+      environmentIds: ["dev", "production"],
+    });
+
+  it("shows an open draft as publishing would write it", () => {
+    const draft = revision(3, [rule("A", "9"), rule("B", "1")], {
+      environmentsEnabled: { dev: true, production: true },
+    });
+    const { before, after } = sides(draft);
+    expect(before.rules).toEqual(v2.rules);
+    expect(before.defaultValue).toBe("b");
+    // B keeps live's newer value; only A carries the draft's edit.
+    expect(after.rules).toEqual([rule("A", "9"), rule("B", "2")]);
+    expect(after.defaultValue).toBe("b");
+    expect(after.enabled("production")).toBe(true);
+    expect(after.enabled("dev")).toBe(true);
+  });
+
+  it("shows the draft itself while a conflict is unresolved", () => {
+    const draft = revision(3, [rule("A", "1"), rule("B", "3")]);
+    expect(sides(draft).after.rules).toEqual(draft.rules);
+  });
+
+  it("compares a closed draft with its base", () => {
+    const draft = revision(3, [rule("A", "9"), rule("B", "1")], {
+      status: "published",
+    });
+    const { before, after } = sides(draft, true);
+    expect(before.rules).toEqual(v1.rules);
+    expect(before.defaultValue).toBe("a");
+    expect(after.rules).toEqual(draft.rules);
   });
 });

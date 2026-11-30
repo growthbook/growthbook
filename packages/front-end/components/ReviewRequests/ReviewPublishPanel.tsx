@@ -1,5 +1,7 @@
 import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
+import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import { configPublishEnvironments } from "shared/util";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
@@ -11,6 +13,7 @@ import type {
   RampScheduleInterface,
 } from "shared/validators";
 import useApi from "@/hooks/useApi";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import type { RevisionDiffConfig } from "@/components/Revision/useRevisionDiff";
 import { useAuth } from "@/services/auth";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -77,14 +80,18 @@ function FeaturePublish({
   );
 }
 
+type ProjectScoped = { project?: string; projects?: string[] };
+
 type EntitySource<T> = {
   path: string;
   pick: (data: Record<string, unknown>) => T | undefined;
   diffConfig: RevisionDiffConfig<T>;
   noun: string;
+  // The environments the entity's own publish atom is scoped to.
+  publishScope?: (entity: T) => string[];
 };
 
-function GenericPublish<T>({
+function GenericPublish<T extends ProjectScoped>({
   view,
   entity,
   refreshView,
@@ -98,6 +105,7 @@ function GenericPublish<T>({
   publishBlockedReason?: string;
 }) {
   const { apiCall } = useAuth();
+  const permissionsUtil = usePermissionsUtil();
   const { data: rev, mutate: mutateRevision } = useApi<{
     revision: Revision;
   }>(`/revision/${encodeURIComponent(view.ref)}`);
@@ -125,6 +133,14 @@ function GenericPublish<T>({
     await Promise.all([refetch(), refreshView()]);
   };
   const p = view.permissions;
+  // Project-scoped atoms on live, asked as the entity pages ask them.
+  const holds = (action: "draft" | "revert" | "delete") =>
+    permissionsUtil.canRevisionAction(
+      revision.target.type,
+      action,
+      currentState,
+      NO_ENVIRONMENT_BINDING,
+    );
   return (
     <ReviewAndPublishTab<T>
       actionsOnly
@@ -136,13 +152,25 @@ function GenericPublish<T>({
       entityName={view.parent?.name || view.name}
       entityNoun={entity.noun}
       requiresApproval={view.publish.requiresReview}
-      canEditEntity={p.canManageAsks}
-      canManageDraftsEntity={p.canManageAsks}
-      canCommentOnEntity={p.canComment}
-      canReviewEntity={p.canReview}
-      canPublishEntity={p.canPublish}
-      canPublishEntityCoarse={p.canPublish}
+      canEditEntity={holds("draft")}
+      canManageDraftsEntity={holds("draft")}
+      canRevertEntity={holds("revert")}
+      canDeleteEntity={holds("delete")}
+      // The publish endpoint's own answer for this change already demands
+      // delete authority to archive and covers a pure revert.
+      canLandArchiveEntity={p.canPublish}
+      canLandRevertEntity={p.canPublish}
       holdsLandingDestination={p.canPublish}
+      canCommentOnEntity={p.canComment}
+      canReviewEntity={p.canRequestChanges}
+      canPublishEntity={p.canPublish}
+      // Cancelling a schedule is judged on the live entity's own scope.
+      canPublishEntityCoarse={permissionsUtil.canRevisionAction(
+        revision.target.type,
+        "publish",
+        currentState,
+        entity.publishScope?.(currentState) ?? NO_ENVIRONMENT_BINDING,
+      )}
       canBypassApproval={p.canBypassApproval}
       publishBlockedReason={publishBlockedReason}
       selectRevision={() => undefined}
@@ -228,6 +256,7 @@ export default function ReviewPublishPanel({
             pick: (d) => d.config as ConfigInterface | undefined,
             diffConfig: REVISION_CONFIG_DIFF_CONFIG,
             noun: "Config",
+            publishScope: configPublishEnvironments,
           }}
         />
       );

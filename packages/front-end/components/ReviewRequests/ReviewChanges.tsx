@@ -54,7 +54,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { alignRules, inEnv } from "./ruleDiff";
+import { alignRules, featureReviewSides, inEnv } from "./ruleDiff";
 import {
   CollapsedEnvs,
   CommentButton,
@@ -78,7 +78,6 @@ import styles from "./ReviewChanges.module.scss";
 
 type FieldAnchor = Extract<ReviewAnchor, { type: "field" | "path" }>;
 
-// How many comments sit on a field (Feature Flags) or a path (other types).
 function anchoredCount(
   comments: ReviewRequestView["comments"],
   anchor: Extract<ReviewAnchor, { type: "field" | "path" }>,
@@ -148,8 +147,6 @@ const CARD_FIELDS = new Set(["defaultValue", "environmentsEnabled"]);
 
 const DEFAULT_VALUE = { type: "field", field: "defaultValue" } as const;
 
-// The comment button for a field or path, or nothing for someone who may
-// not comment.
 function commentAside(
   view: ReviewRequestView,
   at: FieldAnchor,
@@ -232,8 +229,12 @@ function FeatureChanges({
     view.status === "published" ||
     view.status === "merged" ||
     view.status === "discarded";
-  const baseVersion = closed ? view.versions.base : null;
-  const baseRevisions = useFeatureRevisions(featureId, [baseVersion]);
+  const baseVersion = view.versions.base;
+  // An open draft also merges over live, as publishing does.
+  const pastRevisions = useFeatureRevisions(featureId, [
+    baseVersion,
+    closed ? null : view.versions.live,
+  ]);
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -271,28 +272,39 @@ function FeatureChanges({
     );
   }
 
-  const base =
-    baseVersion !== null
-      ? (data.revisions.find((r) => r.version === baseVersion) ??
-        baseRevisions.get(baseVersion))
-      : undefined;
-  if (baseVersion !== null && !base && baseRevisions.isLoading(baseVersion)) {
+  const revisionAt = (v: number | null) =>
+    v === null
+      ? null
+      : (data.revisions.find((r) => r.version === v) ??
+        pastRevisions.get(v) ??
+        null);
+  const base = revisionAt(baseVersion);
+  const live = closed ? null : revisionAt(feature.version);
+  if (
+    (baseVersion !== null && !base && pastRevisions.isLoading(baseVersion)) ||
+    (!closed && !live && pastRevisions.isLoading(feature.version))
+  ) {
     return <LoadingSpinner />;
   }
-  const beforeRules: FeatureRule[] = base?.rules ?? feature.rules ?? [];
-  const afterRules: FeatureRule[] = draft.rules ?? beforeRules;
-  const liveOn = (env: string) =>
-    base?.environmentsEnabled?.[env] ??
-    !!feature.environmentSettings?.[env]?.enabled;
-  const draftOn = (env: string) =>
-    draft.environmentsEnabled?.[env] ?? liveOn(env);
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const sides = featureReviewSides({
+    closed,
+    feature,
+    draft,
+    base,
+    live,
+    environmentIds: environments.map((e) => e.id),
+  });
+  const beforeRules = sides.before.rules;
+  const afterRules = sides.after.rules;
+  const liveOn = sides.before.enabled;
+  const draftOn = sides.after.enabled;
 
   const versions = reviewVersions(view);
   const canComment = view.permissions.canComment;
   const envIds = view.liveNow.environments.length
     ? view.liveNow.environments.map((e) => e.id)
     : Object.keys(feature.environmentSettings ?? {});
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
 
   // Numbered as the Feature Flag page numbers them: by place among all the
   // flag's rules, after its holdout.
@@ -324,16 +336,11 @@ function FeatureChanges({
   });
   const beforeSide = side(
     beforeRules,
-    base?.defaultValue ?? feature.defaultValue,
+    sides.before.defaultValue,
     false,
-    base ?? null,
+    closed ? base : null,
   );
-  const afterSide = side(
-    afterRules,
-    draft.defaultValue ?? feature.defaultValue,
-    !closed,
-    draft,
-  );
+  const afterSide = side(afterRules, sides.after.defaultValue, !closed, draft);
 
   const envs = envIds.map((env) => {
     const rows = alignRules(
@@ -515,8 +522,6 @@ function strings(v: unknown): string[] {
 
 const KEPT_LIMIT = 3;
 
-// A list's items as the Saved Group page lists them, those a change adds or
-// removes first and marked.
 function ListItems({
   label,
   changed,
@@ -596,8 +601,6 @@ function parseObject(v: unknown): Record<string, unknown> | null {
   }
 }
 
-// A Config's fields as its page's Fields table lists them: the key, and its
-// value or type, each marked by what the change does to it.
 function ConfigFields({
   rows,
   header,
@@ -685,7 +688,6 @@ function ConfigFields({
   );
 }
 
-// A field's value as the page's Fields table frames it.
 function ConfigFieldFrame({ value }: { value: unknown }) {
   return (
     <EditableValueFrame code framed={false} flush>
@@ -715,7 +717,6 @@ function ConfigFieldFrame({ value }: { value: unknown }) {
   );
 }
 
-// A schema's fields by key.
 function schemaFields(v: unknown): Record<string, SchemaField> | null {
   if (!v || typeof v !== "object" || !("fields" in v)) return null;
   const fields = (v as { fields: unknown }).fields;
@@ -727,7 +728,6 @@ function schemaFields(v: unknown): Record<string, SchemaField> | null {
   return out;
 }
 
-// A Condition Group's condition, as its page reads it.
 function ConditionIf({ condition }: { condition: string }) {
   return (
     <>
@@ -751,7 +751,6 @@ function GenericChanges({
   anchor,
   onComment,
 }: Props) {
-  // A card's comments hang off its JSON Pointer in the snapshot.
   const commentOn = (field: string, on: string) => {
     const at = { type: "path", path: `/${field}` } as const;
     return {
@@ -1011,7 +1010,6 @@ function GenericChanges({
   );
 }
 
-// Copies the changes as text or markdown; nothing when there are none.
 export function ReviewChangesCopyAs({
   view,
   entityName,

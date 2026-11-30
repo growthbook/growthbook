@@ -105,7 +105,6 @@ function Section({
   );
 }
 
-// "Draft v23 based on v22", or "Draft v4 · live is v5" once live has moved on.
 function draftLine(view: ReviewRequestView): string {
   const { draft, base } = view.versions;
   const live = view.versions.live ?? view.liveNow.version;
@@ -123,8 +122,7 @@ export type ReviewPanel = {
   setWidth: (width: number) => void;
 };
 
-// The rail's open state, remembered; narrow, it opens only on request, over
-// the content. A host that has its own details toggle holds this itself.
+// Narrow, the rail opens only on request, over the content.
 export function useReviewPanel(): ReviewPanel {
   const [storedOpen, setStoredOpen] = useLocalStorage(
     "review-details-panel-open",
@@ -164,7 +162,6 @@ type HostProps = {
   onChange?: () => unknown;
 };
 
-// A revision's review, in its entity page's Review & Publish tab.
 export default function ReviewView({
   engine,
   refKey,
@@ -317,14 +314,13 @@ function ReviewContent({
     if (href) void router.push(href);
   };
 
+  const p = view.permissions;
   const myVerdict =
     IN_REVIEW.includes(view.status) &&
     view.verdicts.some((v) => v.userId === userId && !v.stale);
-  const canRecall =
-    view.permissions.canManageAsks && IN_REVIEW.includes(view.status);
-  const canDiscard = view.permissions.canManageAsks && active;
-  const canReopen =
-    view.permissions.canManageAsks && view.status === "discarded";
+  const canRecall = p.canRecall && IN_REVIEW.includes(view.status);
+  const canDiscard = p.canDiscard && active;
+  const canReopen = p.canReopen && view.status === "discarded";
   // Review leads for whoever it's asked of; for everyone else it's secondary.
   const lane = index >= 0 ? items[index].lane : null;
   const reviewAskedOfMe =
@@ -412,7 +408,7 @@ function ReviewContent({
                 overflowWrap="anywhere"
               >
                 {title}
-                {view.permissions.canManageAsks && active && (
+                {p.canEditTitle && active && (
                   <>
                     {/* Keeps the pencil on the title's last line. */}
                     {"⁠"}
@@ -499,7 +495,7 @@ function ReviewContent({
             )}
             {IN_REVIEW.includes(view.status) &&
               view.author?.id !== userId &&
-              (view.permissions.canReview || view.permissions.canComment) && (
+              (p.canRequestChanges || p.canComment) && (
                 <ReviewCommentPopover
                   submitUrl={endpoints.submitUrl}
                   onSubmit={
@@ -512,7 +508,11 @@ function ReviewContent({
                         }
                       : undefined
                   }
-                  isBlockedContributor={!view.permissions.canReview}
+                  canComment={p.canComment}
+                  canRequestChanges={p.canRequestChanges}
+                  canApprove={p.canApprove}
+                  // The two verdicts differ only by blockSelfApproval.
+                  isBlockedContributor={p.canRequestChanges && !p.canApprove}
                   storageKey={`review-draft:${engine}:${refKey}`}
                   onSuccess={() => {
                     // The whole list, so the review just posted shows.
@@ -631,7 +631,7 @@ function ReviewContent({
             title="Description"
             mb="6"
             actions={
-              view.permissions.canManageAsks && active ? (
+              p.canEditDescription && active ? (
                 <IconButton
                   variant="ghost"
                   color="gray"
