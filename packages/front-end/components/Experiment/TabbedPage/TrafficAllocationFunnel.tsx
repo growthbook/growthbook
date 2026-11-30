@@ -624,7 +624,9 @@ export default function TrafficAllocationFunnel({
           />
         ) : null}
 
-        <Box className={styles.tableColumn}>
+        {/* As wide as the variations table, which already centers itself at
+            its own width, so the QA overrides below line up with it. */}
+        <Box width="fit-content" maxWidth="100%" mx="auto">
           <VariationValuesTable
             experiment={experiment}
             linkedFeatures={linkedFeatures}

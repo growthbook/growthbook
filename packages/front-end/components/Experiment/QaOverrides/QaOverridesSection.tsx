@@ -153,7 +153,7 @@ export default function QaOverridesSection({
             </Flex>
             {(error || actionError) && (
               <Box px="4" pb="3">
-                <Callout status="error">
+                <Callout status="error" size="sm">
                   {error
                     ? `Could not load QA overrides: ${error.message}`
                     : actionError}
@@ -195,6 +195,7 @@ export default function QaOverridesSection({
           sdkConnections={data?.sdkConnections}
           close={() => setModal(null)}
           onSaved={async () => {
+            setActionError(null);
             await mutate();
             setModal(null);
           }}
