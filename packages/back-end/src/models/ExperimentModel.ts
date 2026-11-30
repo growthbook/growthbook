@@ -2697,6 +2697,19 @@ const onExperimentCreate = async ({
     });
 };
 
+// Best effort, after the change itself has been saved and its payload refresh
+// queued: QA overrides are only served for drafts, so a leftover one is inert.
+const deleteQaOverrides = async (
+  context: ReqContext | ApiReqContext,
+  experimentId: string,
+) => {
+  try {
+    await context.models.experimentQaOverrides.deleteByExperiment(experimentId);
+  } catch (e) {
+    logger.error(e, "Failed to delete QA overrides for experiment");
+  }
+};
+
 const onExperimentUpdate = async ({
   context,
   oldExperiment,
@@ -2773,6 +2786,13 @@ const onExperimentUpdate = async ({
     });
   }
 
+  if (
+    (oldExperiment.status === "draft" && newExperiment.status !== "draft") ||
+    (!oldExperiment.archived && newExperiment.archived)
+  ) {
+    await deleteQaOverrides(context, newExperiment.id);
+  }
+
   notifyAlerts();
 
   if (context.org.isVercelIntegration)
@@ -2802,6 +2822,7 @@ const onExperimentDelete = async (
   experiment: ExperimentInterface,
 ) => {
   await logExperimentDeleted(context, experiment);
+  await deleteQaOverrides(context, experiment.id);
 
   const featureIds = [...(experiment.linkedFeatures || [])];
   let linkedFeatures: FeatureInterface[] = [];
