@@ -2319,12 +2319,12 @@ export function generateProductAnalyticsSQL(
 }
 
 /**
- * SQL listing a Population's members: one row per unit id, in a `unit0`
- * column. Builds the same CTEs a Population count does, with no dimensions,
- * so membership (including any aggregate filter) is decided over the whole
- * date range rather than per date bucket. Units with a NULL id are left out,
- * since they can't be targeted. Fact table template variables must already
- * be compiled into `factTableMap`.
+ * SQL listing a Population's members: one row per unit id, in a `unit_id`
+ * column. Aggregates one population-count series over the population's fact
+ * table with empty dimensions, so the aggregate filter covers the whole date
+ * range rather than each date bucket. Units with a NULL id are omitted, since
+ * they can't be targeted. Fact table template variables must already be
+ * compiled into `factTableMap`.
  */
 export function generatePopulationMembersSQL(
   population: ResolvedExplorationPopulation,
@@ -2332,13 +2332,18 @@ export function generatePopulationMembersSQL(
   dialect: SqlDialect,
   dateRange: DateRange,
 ): string {
-  const [group] = getPopulationFactTableGroups(
-    {
-      type: "population",
-      values: [{ ...population, type: "population", name: "Population" }],
-    },
-    factTableMap,
-  );
+  const factTable = factTableMap.get(population.source.factTableId);
+  if (!factTable) {
+    throw new Error(`Fact table ${population.source.factTableId} not found`);
+  }
+  const series = createPopulationCountSeries(population);
+  const group: FactTableGroup = {
+    index: 0,
+    factTable: toMinimalFactTable(factTable),
+    metrics: [series],
+    units: [population.unit],
+  };
+  const metricData = getMetricData(series, group, dialect);
   const factTableCTE = generateFactTableCTE(group, dialect, dateRange, []);
   const rowsCTE = generateFactTableRowsCTE(
     group,
@@ -2346,9 +2351,6 @@ export function generatePopulationMembersSQL(
     null,
     [],
     dialect,
-  );
-  const [metricData] = group.metrics.map((m) =>
-    getMetricData(m, group, dialect),
   );
   const unitCTE = generateUnitAggregationCTE(group, rowsCTE, [], 0, [
     metricData,
@@ -2358,7 +2360,7 @@ export function generatePopulationMembersSQL(
     `
   WITH
     ${[factTableCTE, rowsCTE, unitCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
-  SELECT unit0
+  SELECT unit0 AS unit_id
   FROM ${unitCTE.name}
   WHERE ${metricData.alias} IS NOT NULL AND unit0 IS NOT NULL
   `,

@@ -986,7 +986,7 @@ describe("generatePopulationMembersSQL", () => {
       return db
         .prepare(sql)
         .all()
-        .map((row) => String(row.unit0))
+        .map((row) => String(row.unit_id))
         .sort();
     } finally {
       db.close();
