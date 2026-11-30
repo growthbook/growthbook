@@ -28,7 +28,6 @@ export default function QaOverrideStatusBadge({
       align="start"
       contentStyle={{ padding: 0 }}
       trigger={
-        // A real button, so Enter and Space open it.
         <Link color="inherit" underline="none" className={styles.help}>
           <Badge
             color="amber"

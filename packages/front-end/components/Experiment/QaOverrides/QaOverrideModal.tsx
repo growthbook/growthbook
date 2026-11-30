@@ -39,7 +39,7 @@ import { QaOverrideWaitingBanner } from "./QaOverrideProblems";
 import useQaOverridePermissions from "./useQaOverridePermissions";
 import useQaOverrideForm from "./useQaOverrideForm";
 
-export type QaOverrideModalExperiment = Pick<
+type QaOverrideModalExperiment = Pick<
   ExperimentInterfaceStringDates,
   | "id"
   | "name"
@@ -189,6 +189,11 @@ export default function QaOverrideModal({
           <QaOverrideWaitingBanner
             waitingOn={waitingFeatures}
             environment={values.environment}
+            partial={
+              waitingFeatures.length < (linkedFeatures?.length ?? 0) ||
+              !!experiment.hasVisualChangesets ||
+              !!experiment.hasURLRedirects
+            }
           />
         ) : undefined
       }
@@ -226,7 +231,6 @@ export default function QaOverrideModal({
                   "Show one variation to people you choose. Ignores the experiment\u2019s targeting.",
                 // A select can't sit inside the radio's label.
                 renderOutsideItem: true,
-                // Pulled up under its option, closer than the next option is.
                 renderOnSelect: (
                   <Box ml="5" mt="-1">
                     <Select

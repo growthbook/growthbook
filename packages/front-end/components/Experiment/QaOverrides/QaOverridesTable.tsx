@@ -47,12 +47,10 @@ export type QaOverridesTableProps = {
   groups: QaOverrideGroup<Override>[];
   variations: { id: string; name: string }[];
   grouped?: boolean;
-  reorderable?: boolean;
   lookups: QaOverrideNameLookups;
   canEdit: (override: Override) => boolean;
   onEdit: (override: Override) => void;
   onRemove: (override: Override) => Promise<void>;
-  removeConfirmation: (override: Override) => string;
   onReorder?: (environment: string, orderedIds: string[]) => Promise<void>;
 };
 
@@ -91,7 +89,6 @@ function RowCells({
   canEdit,
   onEdit,
   onRemove,
-  removeConfirmation,
 }: {
   override: Override;
   priority: number;
@@ -99,13 +96,7 @@ function RowCells({
   showActions: boolean;
 } & Pick<
   QaOverridesTableProps,
-  | "variations"
-  | "grouped"
-  | "lookups"
-  | "canEdit"
-  | "onEdit"
-  | "onRemove"
-  | "removeConfirmation"
+  "variations" | "grouped" | "lookups" | "canEdit" | "onEdit" | "onRemove"
 >) {
   const editable = canEdit(override);
   const rowLookups = withStaleSdkConnections(
@@ -168,7 +159,7 @@ function RowCells({
                     cta: "Remove",
                     ctaColor: "red",
                     getConfirmationContent: async () =>
-                      removeConfirmation(override),
+                      `This draft will stop being served to ${override.environment} through this override.`,
                     // Let errors propagate so the dialog shows them inline.
                     submit: () => onRemove(override),
                   }}
@@ -223,7 +214,6 @@ function Group({
   | "canEdit"
   | "onEdit"
   | "onRemove"
-  | "removeConfirmation"
   | "onReorder"
 > & { showActions: boolean }) {
   const sensors = useSensors(
@@ -310,18 +300,15 @@ export default function QaOverridesTable({
   groups,
   variations,
   grouped = false,
-  reorderable = false,
   lookups,
   canEdit,
   onEdit,
   onRemove,
-  removeConfirmation,
   onReorder,
 }: QaOverridesTableProps) {
   const showActions = groups.some((g) => g.rows.some((r) => canEdit(r.item)));
   const showHandles =
     grouped &&
-    reorderable &&
     groups.some(
       (g) => g.rows.length > 1 && g.rows.every((r) => canEdit(r.item)),
     );
@@ -363,7 +350,6 @@ export default function QaOverridesTable({
             canEdit={canEdit}
             onEdit={onEdit}
             onRemove={onRemove}
-            removeConfirmation={removeConfirmation}
             onReorder={onReorder}
           />
         ))}

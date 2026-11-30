@@ -79,32 +79,36 @@ function waitingStatusText(
   reason: WaitingReason,
   count: number,
   environment: string,
+  lead: string,
 ): string {
   const plural = (one: string, many: string) => (count === 1 ? one : many);
   const flag = plural("the Feature Flag is", "the Feature Flags are");
   switch (reason) {
     case "draft":
-      return `QA will be available once the Feature Flag ${plural("draft is", "drafts are")} published.`;
+      return `${lead} the Feature Flag ${plural("draft is", "drafts are")} published.`;
     case "disabled-env":
-      return `QA will be available once ${flag} turned on in ${environment}.`;
+      return `${lead} ${flag} turned on in ${environment}.`;
     case "disabled-rule":
-      return `QA will be available once the experiment ${plural("rule is", "rules are")} enabled in ${environment}.`;
+      return `${lead} the experiment ${plural("rule is", "rules are")} enabled in ${environment}.`;
     case "discarded":
     case "missing":
-      return `QA will be available once ${plural("the Feature Flag uses", "the Feature Flags use")} this experiment.`;
+      return `${lead} ${plural("the Feature Flag uses", "the Feature Flags use")} this experiment.`;
     case "archived":
-      return `QA will be available once ${flag} unarchived.`;
+      return `${lead} ${flag} unarchived.`;
   }
 }
 
 // An unpublished flag draft is the normal path to QA, so it's info; anything
 // else needs fixing first.
+// `partial` when other changes already serve the override.
 export function QaOverrideWaitingBanner({
   waitingOn,
   environment,
+  partial,
 }: {
   waitingOn: QaOverrideWaitingFeature[];
   environment: string;
+  partial: boolean;
 }) {
   const counts = new Map<WaitingReason, number>();
   for (const { reason } of waitingOn) {
@@ -115,8 +119,20 @@ export function QaOverrideWaitingBanner({
   const onlyDrafts = [...counts.keys()].every((r) => r === "draft");
   return (
     <ModalWarningBanner status={onlyDrafts ? "info" : "warning"}>
+      {partial ? (
+        <div>Some of this experiment&apos;s changes already serve QA.</div>
+      ) : null}
       {[...counts].map(([reason, count]) => (
-        <div key={reason}>{waitingStatusText(reason, count, environment)}</div>
+        <div key={reason}>
+          {waitingStatusText(
+            reason,
+            count,
+            environment,
+            partial
+              ? "The rest will be available once"
+              : "QA will be available once",
+          )}
+        </div>
       ))}
     </ModalWarningBanner>
   );

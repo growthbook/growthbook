@@ -2,10 +2,7 @@ import { ExperimentQaOverrideWithStatus } from "shared/types/experiment-qa-overr
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import useApi from "@/hooks/useApi";
 
-export type QaOverrideSdkConnection = Pick<
-  SDKConnectionInterface,
-  "id" | "name"
->;
+type QaOverrideSdkConnection = Pick<SDKConnectionInterface, "id" | "name">;
 
 type QaOverridesExperiment = {
   id: string;

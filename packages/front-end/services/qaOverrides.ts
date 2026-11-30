@@ -302,7 +302,7 @@ export function qaOverrideFormUsesOwnTargeting(
   );
 }
 
-export function activeQaOverrideFilters(
+function activeQaOverrideFilters(
   filters?: QaOverrideFilters,
 ): QaOverrideFilterKind[] {
   if (!filters) return [];

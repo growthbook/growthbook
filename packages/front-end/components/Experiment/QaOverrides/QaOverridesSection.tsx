@@ -79,11 +79,14 @@ export default function QaOverridesSection({
     try {
       await mutate(
         async () => {
-          await apiCall(`/qa-overrides/experiment/${experiment.id}/order`, {
+          // The saved list, so the cache never goes empty in between.
+          const { overrides, sdkConnections } = await apiCall<
+            NonNullable<typeof data>
+          >(`/qa-overrides/experiment/${experiment.id}/order`, {
             method: "PUT",
             body: JSON.stringify({ environment, overrideIds: orderedIds }),
           });
-          return undefined;
+          return { overrides, sdkConnections };
         },
         {
           optimisticData: data ? { ...data, overrides: next } : undefined,
@@ -173,14 +176,10 @@ export default function QaOverridesSection({
                 groups={groups}
                 variations={variations}
                 grouped={grouped}
-                reorderable={grouped}
                 lookups={lookups}
                 canEdit={(override) => canEditIn(override.environment)}
                 onEdit={(override) => setModal({ mode: "edit", override })}
                 onRemove={remove}
-                removeConfirmation={(override) =>
-                  `This draft will stop being served to ${override.environment} through this override.`
-                }
                 onReorder={reorder}
               />
             )}

@@ -70,7 +70,6 @@ export default function QaOverrideAudience({
                 side="top"
                 align="start"
                 trigger={
-                  // A real button, so Enter and Space open it.
                   <Link
                     color="inherit"
                     underline="none"

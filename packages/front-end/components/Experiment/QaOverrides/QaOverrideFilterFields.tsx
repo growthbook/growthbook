@@ -15,7 +15,6 @@ import Tooltip from "@/ui/Tooltip";
 import ConditionInput from "@/components/Features/ConditionInput";
 import SavedGroupTargetingField from "@/components/Features/SavedGroupTargetingField";
 
-// `label` names the field, `add` the link that adds it.
 const FILTER_COPY: Record<
   QaOverrideFilterKind,
   { label: string; add: string }
@@ -62,7 +61,6 @@ type FieldsProps = {
   addFilter: (kind: QaOverrideFilterKind) => void;
 };
 
-// Which SDK Connections receive the override.
 export function QaOverrideWhereFields({
   form,
   addFilter,
@@ -160,7 +158,6 @@ export function QaOverrideWhereFields({
   );
 }
 
-// Who sees the override.
 export function QaOverrideTargetingFields({
   form,
   addFilter,
