@@ -96,6 +96,7 @@ function DisableAutoExperimentDialog({
         </>
       }
       yesText="Disable"
+      color="red"
       onConfirm={() => {
         onConfirm();
         close();
