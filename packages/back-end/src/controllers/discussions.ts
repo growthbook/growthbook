@@ -1,6 +1,7 @@
 import { Response } from "express";
 import { DiscussionParentType } from "shared/types/discussion";
 import { DISCUSSION_PARENT_TYPES } from "shared/constants";
+import { isDefined } from "shared/util";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import {
   addComment,
@@ -10,6 +11,22 @@ import {
   getProjectsByParentId,
 } from "back-end/src/services/discussions";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import { ReqContext } from "back-end/types/request";
+
+async function canReadDiscussionParent(
+  context: ReqContext,
+  parentType: DiscussionParentType,
+  parentId: string,
+): Promise<boolean> {
+  try {
+    return context.permissions.canReadMultiProjectResource(
+      await getProjectsByParentId(context, parentType, parentId),
+    );
+  } catch {
+    // Parent not found, unreadable, or an unsupported type.
+    return false;
+  }
+}
 
 export async function postDiscussions(
   req: AuthRequest<
@@ -177,8 +194,13 @@ export async function getDiscussion(
   >,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
+  const { org } = context;
   const { parentId, parentType } = req.params;
+
+  if (!(await canReadDiscussionParent(context, parentType, parentId))) {
+    context.permissions.throwPermissionError();
+  }
 
   try {
     const discussion = await getDiscussionByParent(
@@ -240,21 +262,9 @@ export async function getDiscussionCounts(
     // single-parent comment write path does via getProjectsByParentId.
     const readableIds = (
       await Promise.all(
-        ids.map(async (id) => {
-          try {
-            const projects = await getProjectsByParentId(
-              context,
-              parentType,
-              id,
-            );
-            return context.permissions.canReadMultiProjectResource(projects)
-              ? id
-              : null;
-          } catch {
-            // Parent not found or otherwise inaccessible — omit it.
-            return null;
-          }
-        }),
+        ids.map(async (id) =>
+          (await canReadDiscussionParent(context, parentType, id)) ? id : null,
+        ),
       )
     ).filter((id): id is string => id !== null);
 
@@ -279,14 +289,27 @@ export async function getRecentDiscussions(
   req: AuthRequest<null, { num: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
+  const { org } = context;
   const { num } = req.params;
   let intNum = parseInt(num);
   if (intNum > 100) intNum = 100;
 
   try {
     // since deletes can update the dateUpdated, we want to give ourselves a bit of buffer.
-    const discussions = await getLastNDiscussions(org.id, intNum + 5);
+    const discussions = (
+      await Promise.all(
+        (await getLastNDiscussions(org.id, intNum + 5)).map(async (d) =>
+          (await canReadDiscussionParent(
+            context,
+            d.parentType as DiscussionParentType,
+            d.parentId,
+          ))
+            ? d
+            : null,
+        ),
+      )
+    ).filter(isDefined);
 
     let recent: {
       content: string;

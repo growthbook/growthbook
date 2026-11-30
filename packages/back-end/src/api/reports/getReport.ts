@@ -10,6 +10,7 @@ import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
 import { NotFoundError } from "back-end/src/util/errors";
+import { isReportSharedWithUser } from "back-end/src/services/reports";
 import { toReportApiInterface } from "./toReportApiInterface";
 
 export const getReport = createApiRequestHandler(getReportValidator)(async (
@@ -18,7 +19,7 @@ export const getReport = createApiRequestHandler(getReportValidator)(async (
   const { org } = req.context;
 
   const report = await getReportById(org.id, req.params.id);
-  if (!report) {
+  if (!report || !isReportSharedWithUser(report, req.context.userId)) {
     throw new NotFoundError("Could not find report with that id");
   }
 

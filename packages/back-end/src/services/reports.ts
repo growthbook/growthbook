@@ -40,6 +40,7 @@ import {
   ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
   ExperimentReportSSRData,
+  ReportInterface,
 } from "shared/types/report";
 import {
   ExperimentDecisionFrameworkSettings,
@@ -1009,4 +1010,24 @@ export async function generateExperimentReportSSRData({
     dimensions,
     commercialFeatures,
   };
+}
+
+export function isReportSharedWithUser(
+  report: ReportInterface,
+  userId: string | undefined,
+): boolean {
+  if (!report.userId || report.userId === userId) return true;
+  return report.type === "experiment"
+    ? report.status === "published"
+    : report.shareLevel === "public" || report.shareLevel === "organization";
+}
+
+// Reports have no project of their own; read access follows the experiment.
+export async function canReadReport(
+  context: ReqContext | ApiReqContext,
+  report: ReportInterface,
+): Promise<boolean> {
+  if (!isReportSharedWithUser(report, context.userId)) return false;
+  if (!report.experimentId) return true;
+  return !!(await getExperimentById(context, report.experimentId));
 }

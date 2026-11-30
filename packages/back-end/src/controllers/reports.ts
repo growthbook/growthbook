@@ -56,7 +56,9 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import {
   assertValidReportClusterConfig,
+  canReadReport,
   createReportSnapshot,
+  isReportSharedWithUser,
   generateExperimentReportSSRData,
 } from "back-end/src/services/reports";
 import {
@@ -239,10 +241,15 @@ export async function getReports(
   const experiments = experimentsIds.length
     ? await getExperimentsByIds(context, experimentsIds)
     : [];
+  const readableExperimentIds = new Set(experiments.map((e) => e.id));
 
   res.status(200).json({
     status: 200,
-    reports,
+    reports: reports.filter(
+      (r) =>
+        isReportSharedWithUser(r, context.userId) &&
+        (!r.experimentId || readableExperimentIds.has(r.experimentId)),
+    ),
     experiments,
   });
 }
@@ -251,14 +258,18 @@ export async function getReportsOnExperiment(
   req: AuthRequest<unknown, { id: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
   const { id } = req.params;
 
-  const reports = await getReportsByExperimentId(org.id, id);
+  if (!(await getExperimentById(context, id))) {
+    throw new NotFoundError("Could not find experiment");
+  }
+
+  const reports = await getReportsByExperimentId(context.org.id, id);
 
   res.status(200).json({
     status: 200,
-    reports,
+    reports: reports.filter((r) => isReportSharedWithUser(r, context.userId)),
   });
 }
 
@@ -270,8 +281,8 @@ export async function getReport(
 
   const report = await getReportById(context.org.id, req.params.id);
 
-  if (!report) {
-    throw new Error("Unknown report id");
+  if (!report || !(await canReadReport(context, report))) {
+    throw new NotFoundError("Could not find report");
   }
 
   // Legacy reports store their results on the report, uncorrected.
@@ -404,6 +415,24 @@ export async function deleteReport(
   });
 }
 
+// Reports don't have projects, but the experiment does. An unreadable
+// experiment must not fall through to the project-less check.
+async function getExperimentForLegacyReportUpdate(
+  context: ReqContext,
+  report: ExperimentReportInterface,
+): Promise<ExperimentInterface | null> {
+  const experiment = report.experimentId
+    ? await getExperimentById(context, report.experimentId)
+    : null;
+  if (
+    (report.experimentId && !experiment) ||
+    !context.permissions.canUpdateReport(experiment || {})
+  ) {
+    context.permissions.throwPermissionError();
+  }
+  return experiment;
+}
+
 export async function refreshReport(
   req: AuthRequest<null, { id: string }, { force?: string }>,
   res: Response,
@@ -460,6 +489,8 @@ export async function refreshReport(
       });
     }
   } else if (report.type === "experiment") {
+    await getExperimentForLegacyReportUpdate(context, report);
+
     report.args.statsEngine = report.args?.statsEngine || DEFAULT_STATS_ENGINE;
     report.args.regressionAdjustmentEnabled =
       !!report.args?.regressionAdjustmentEnabled;
@@ -676,15 +707,10 @@ export async function putReport(
       updatedReport,
     });
   } else if (report.type === "experiment") {
-    const experiment = await getExperimentById(
+    const experiment = await getExperimentForLegacyReportUpdate(
       context,
-      report.experimentId || "",
+      report,
     );
-
-    // Reports don't have projects, but the experiment does, so check the experiment's project for permission if it exists
-    if (!context.permissions.canUpdateReport(experiment || {})) {
-      context.permissions.throwPermissionError();
-    }
 
     const updates: Partial<ExperimentReportInterface> = {};
     let needsRun = false;
@@ -784,6 +810,8 @@ export async function cancelReport(
       "Experiment-snapshot report updates are cancelled via POST /snapshot/:id/cancel.",
     );
   } else if (report.type === "experiment") {
+    await getExperimentForLegacyReportUpdate(context, report);
+
     const integration = await getIntegrationFromDatasourceId(
       context,
       report.args.datasource,
@@ -808,6 +836,11 @@ export async function postNotebook(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+
+  const report = await getReportById(context.org.id, id);
+  if (!report || !(await canReadReport(context, report))) {
+    throw new NotFoundError("Could not find report");
+  }
 
   const notebook = await generateReportNotebook(context, id);
 

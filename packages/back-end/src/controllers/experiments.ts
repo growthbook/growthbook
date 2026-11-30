@@ -175,7 +175,11 @@ import {
 } from "back-end/src/util/errors";
 import { legacyDocDescribesPhase } from "back-end/src/enterprise/services/data-pipeline";
 import { getFeaturesByIds } from "back-end/src/models/FeatureModel";
-import { generateExperimentReportSSRData } from "back-end/src/services/reports";
+import {
+  canReadReport,
+  generateExperimentReportSSRData,
+} from "back-end/src/services/reports";
+import { getReportById } from "back-end/src/models/ReportModel";
 import {
   cosineSimilarity,
   generateEmbeddings,
@@ -1148,7 +1152,14 @@ export async function getSnapshotById(
   const { id } = req.params;
 
   const snapshot = await findSnapshotById(context, id);
-  if (!snapshot) {
+  const report = snapshot?.report
+    ? await getReportById(context.org.id, snapshot.report)
+    : null;
+  if (
+    !snapshot ||
+    !(await getExperimentById(context, snapshot.experiment)) ||
+    (report && !(await canReadReport(context, report)))
+  ) {
     return res.status(400).json({
       status: 400,
       message: "No snapshot found with that id",

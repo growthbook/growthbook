@@ -12,6 +12,7 @@ import {
   createApiRequestHandler,
   applyPagination,
 } from "back-end/src/util/handler";
+import { isReportSharedWithUser } from "back-end/src/services/reports";
 import { toReportApiInterface } from "./toReportApiInterface";
 
 export const listReports = createApiRequestHandler(listReportsValidator)(async (
@@ -46,6 +47,10 @@ export const listReports = createApiRequestHandler(listReportsValidator)(async (
       (r) => !r.experimentId || accessibleExperimentIds.has(r.experimentId),
     );
   }
+
+  reports = reports.filter((r) =>
+    isReportSharedWithUser(r, req.context.userId),
+  );
 
   const { filtered, returnFields } = applyPagination(reports, req.query);
 

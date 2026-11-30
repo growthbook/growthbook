@@ -24,7 +24,10 @@ import {
   createExperimentSnapshotFromPlan,
   planExperimentSnapshot,
 } from "back-end/src/services/experiments";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
+import {
+  getExperimentById,
+  getExperimentsByIds,
+} from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findSnapshotsByIds } from "back-end/src/models/ExperimentSnapshotModel";
 import {
@@ -330,7 +333,16 @@ export async function getDashboardSnapshots(
     ].filter(
       (snapId): snapId is string => isDefined(snapId) && snapId.length > 0,
     );
-    snapshots = await findSnapshotsByIds(context, snapshotIds);
+    const found = await findSnapshotsByIds(context, snapshotIds);
+    // Block snapshot ids are caller-supplied, so check each one's experiment.
+    const readableExperimentIds = new Set(
+      (
+        await getExperimentsByIds(context, [
+          ...new Set(found.map((s) => s.experiment)),
+        ])
+      ).map((e) => e.id),
+    );
+    snapshots = found.filter((s) => readableExperimentIds.has(s.experiment));
   } else {
     snapshots = [];
   }
