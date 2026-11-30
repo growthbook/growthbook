@@ -9,7 +9,11 @@ import {
   holdsAllSuperAdminPermissions,
   normalizeSuperAdmin,
 } from "shared/permissions";
-import { SuperAdminPermission, superAdminValidator } from "shared/validators";
+import {
+  SuperAdmin,
+  SuperAdminPermission,
+  superAdminValidator,
+} from "shared/validators";
 import { AdminOrgSummary, getAdminOrgSummary } from "shared/enterprise";
 import {
   OrganizationInterface,
@@ -18,6 +22,7 @@ import {
 import { UserInterface } from "shared/types/user";
 import { SuperAdminToken } from "shared/types/apikey";
 import { SSOConnectionInterface } from "shared/types/sso-connection";
+import { insertAudit } from "back-end/src/models/AuditModel";
 import {
   _dangerousCreateSSOConnection,
   _dangerousUpdateSSOConnection,
@@ -521,6 +526,17 @@ export async function _dangerousAdminGetMembers(
   });
 }
 
+// Like editing the owner: needs grant, and can't strip permissions the actor lacks
+function canRemoveSuperAdminFromTokenOf(
+  actor: SuperAdmin | undefined,
+  owner: UserInterface | undefined,
+) {
+  return (
+    hasSuperAdminPermission(actor, "grant") &&
+    holdsAllSuperAdminPermissions(actor, owner?.superAdmin)
+  );
+}
+
 export async function _dangerousAdminGetSuperAdminTokens(
   req: AuthRequest,
   res: Response,
@@ -551,6 +567,7 @@ export async function _dangerousAdminGetSuperAdminTokens(
       disabled: k.disabled,
       grandfathered: k.superAdmin !== true,
       visualEditor: k.role === "visualEditor",
+      removable: canRemoveSuperAdminFromTokenOf(req.superAdmin, owner),
       owner: {
         id: k.userId || "",
         name: owner?.name || "",
@@ -570,37 +587,32 @@ export async function _dangerousAdminRevokeSuperAdminToken(
     return permissionDenied(res, "grant");
   }
 
-  const superAdminIds = (await getAllSuperAdmins()).map((u) => u.id);
+  const allowedOwnerIds = (await getAllSuperAdmins())
+    .filter((u) => canRemoveSuperAdminFromTokenOf(req.superAdmin, u))
+    .map((u) => u.id);
   const token = await ApiKeyModel.dangerousRevokeSuperAdmin(
     req.params.id,
-    superAdminIds,
+    allowedOwnerIds,
   );
   if (!token) {
     return res.status(404).json({
       status: 404,
-      message: "No token with super admin access has that ID",
+      message: "No token with that ID has super admin access you can remove",
     });
   }
 
-  await req.audit({
+  // Recorded in the token's own organization, not the one the admin is viewing
+  await insertAudit({
     event: "apiKey.update",
     entity: {
       object: "apiKey",
       id: req.params.id,
       name: token.description,
     },
-    details: auditDetailsUpdate(
-      {
-        userId: token.userId,
-        organization: token.organization,
-        superAdmin: true,
-      },
-      {
-        userId: token.userId,
-        organization: token.organization,
-        superAdmin: false,
-      },
-    ),
+    details: auditDetailsUpdate({ superAdmin: true }, { superAdmin: false }),
+    user: { id: req.userId || "", email: req.email, name: req.name || "" },
+    organization: token.organization || "",
+    dateCreated: new Date(),
   });
 
   return res.status(200).json({ status: 200 });

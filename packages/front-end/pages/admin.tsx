@@ -628,9 +628,7 @@ export default function Admin() {
           <MemberList filters={memberFilters} setFilters={setMemberFilters} />
         </TabsContent>
         <TabsContent value="super-admin-tokens">
-          <SuperAdminTokens
-            canRemove={hasSuperAdminPermission(superAdmin, "grant")}
-          />
+          <SuperAdminTokens />
         </TabsContent>
         {isCloud() && (
           <TabsContent value="managed-warehouses">

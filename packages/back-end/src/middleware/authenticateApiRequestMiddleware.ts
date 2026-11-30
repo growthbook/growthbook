@@ -4,6 +4,7 @@ import {
   getRolePermissions,
   hasPermission,
   hasSuperAdminPermission,
+  normalizeSuperAdmin,
 } from "shared/permissions";
 import { SuperAdmin } from "shared/validators";
 import {
@@ -274,6 +275,7 @@ function authenticateWithApiKey(
         );
       }
       req.apiKey = id || "";
+      let superAdminOwnedToken = false;
 
       // If it's a personal access token API key, store the user ID in req
       if (userId) {
@@ -281,6 +283,7 @@ function authenticateWithApiKey(
         if (!req.user) {
           throw new Error("Could not find user attached to this API key");
         }
+        superAdminOwnedToken = !!normalizeSuperAdmin(req.user.superAdmin);
         // Super-admin authority bypasses roles and orgs, so a token only
         // carries it when it was created to (never scoped or OAuth tokens).
         if (!apiKeyDoc.superAdmin) {
@@ -391,6 +394,7 @@ function authenticateWithApiKey(
         req,
         restrictedProjects,
         userPermissions: keyPermissions,
+        superAdminOwnedToken,
       });
 
       // Check permissions for user API keys

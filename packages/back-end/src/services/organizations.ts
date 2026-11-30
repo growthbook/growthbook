@@ -2080,6 +2080,7 @@ export async function getContextForApiKeyIdInOrg(
       teams,
       restrictedProjects,
     }),
+    superAdminOwnedToken: !!normalizeSuperAdmin(user?.superAdmin),
   });
 }
 

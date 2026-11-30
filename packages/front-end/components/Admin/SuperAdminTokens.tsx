@@ -21,11 +21,7 @@ import Text from "@/ui/Text";
 
 const WRAP = { overflowWrap: "anywhere" } as const;
 
-export default function SuperAdminTokens({
-  canRemove,
-}: {
-  canRemove: boolean;
-}) {
+export default function SuperAdminTokens() {
   const { apiCall } = useAuth();
   const { data, error, mutate } = useApi<{ tokens: SuperAdminToken[] }>(
     "/admin/super-admin-tokens",
@@ -64,7 +60,7 @@ export default function SuperAdminTokens({
               <TableColumnHeader>Owner</TableColumnHeader>
               <TableColumnHeader>Organization</TableColumnHeader>
               <TableColumnHeader>Access</TableColumnHeader>
-              <TableColumnHeader>Last Used</TableColumnHeader>
+              <TableColumnHeader>Last used</TableColumnHeader>
               <TableColumnHeader>Created</TableColumnHeader>
               <TableColumnHeader />
             </TableRow>
@@ -106,7 +102,7 @@ export default function SuperAdminTokens({
                 <TableCell>{t.lastUsed ? ago(t.lastUsed) : "-"}</TableCell>
                 <TableCell>{date(t.dateCreated)}</TableCell>
                 <TableCell style={{ textAlign: "right" }}>
-                  {canRemove && t.id && (
+                  {t.removable && t.id && (
                     <Button
                       variant="ghost"
                       color="red"

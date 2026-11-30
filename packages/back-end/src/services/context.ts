@@ -541,6 +541,9 @@ export class ReqContextClass {
   public apiKey?: string;
   public apiKeyData?: ApiKeyInterface;
   private scopedApiKey = false;
+  // A super admin's token arms deferred work as the key, so the work runs with
+  // whatever super admin access the token has when it fires, not its owner's.
+  private superAdminOwnedToken = false;
   public req?: Request;
   public logger: pino.BaseLogger;
   public permissions: Permissions;
@@ -548,10 +551,11 @@ export class ReqContextClass {
 
   protected userPermissions: UserPermissions;
 
-  // Who a deferred action runs as: a scoped PAT as the key (so its cap travels
-  // with the work), a user as themselves, an org key as itself with its requester.
+  // Who a deferred action runs as: a scoped PAT or a super admin's token as the
+  // key (so its cap travels with the work), a user as themselves, an org key as
+  // itself with its requester.
   public get armer(): { userId?: string; apiKey?: string } {
-    if (this.scopedApiKey) {
+    if (this.scopedApiKey || this.superAdminOwnedToken) {
       const clientId = this.apiKeyData?.oauthClientId;
       return {
         apiKey:
@@ -586,6 +590,7 @@ export class ReqContextClass {
     req,
     restrictedProjects = [],
     userPermissions,
+    superAdminOwnedToken = false,
   }: {
     org: OrganizationInterface;
     user?: {
@@ -602,6 +607,7 @@ export class ReqContextClass {
     req?: Request;
     restrictedProjects?: string[];
     userPermissions?: UserPermissions;
+    superAdminOwnedToken?: boolean;
   }) {
     this.org = org;
     this.auditUser = auditUser;
@@ -628,6 +634,7 @@ export class ReqContextClass {
       this.userName = user.name || "";
       this.superAdmin = normalizeSuperAdmin(user.superAdmin);
       this.scopedApiKey = !!apiKeyData?.scoped;
+      this.superAdminOwnedToken = !!apiKeyData?.userId && superAdminOwnedToken;
       this.userPermissions = apiKeyData?.userId
         ? getPersonalAccessTokenPermissions(
             apiKeyData,
