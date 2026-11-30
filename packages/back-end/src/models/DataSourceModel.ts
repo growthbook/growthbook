@@ -31,6 +31,7 @@ import { GoogleAnalyticsParams } from "shared/types/integrations/googleanalytics
 import { ApiDataSource } from "shared/validators";
 import { getOauth2Client } from "back-end/src/integrations/GoogleAnalytics";
 import {
+  decryptDataSourceParams,
   encryptParams,
   getSourceIntegrationObject,
   testDataSourceConnection,
@@ -44,6 +45,7 @@ import {
 import { upgradeDatasourceObject } from "back-end/src/util/migrations";
 import { closeMssqlPool } from "back-end/src/util/mssqlPoolManager";
 import { queueCreateInformationSchema } from "back-end/src/jobs/createInformationSchema";
+import { getNextVerifyServerCert } from "back-end/src/services/postgres";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -102,6 +104,7 @@ const dataSourceSchema = new mongoose.Schema<DataSourceDocument>({
     index: true,
   },
   settings: {},
+  verifyServerCert: Boolean,
 });
 dataSourceSchema.index({ id: 1, organization: 1 }, { unique: true });
 // Managed Warehouse recreate state isn't part of the datasource and is written
@@ -583,6 +586,7 @@ export async function createDataSource(
     dateUpdated: new Date(),
     params: encryptParams(params),
     projects,
+    verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
   };
 
   const skipManagedWarehouseConnection =
@@ -882,6 +886,27 @@ export async function updateDataSource(
     validatePipelineSettingsInvariants(updates.settings.pipelineSettings);
   }
 
+  if (updates.params !== undefined) {
+    let prevParams = {};
+    try {
+      prevParams = decryptDataSourceParams(datasource.params);
+    } catch (e) {
+      logger.warn(e, `Could not decrypt params of ${datasource.id}`);
+    }
+    const verifyServerCert = getNextVerifyServerCert(
+      datasource.type,
+      prevParams,
+      decryptDataSourceParams(updates.params),
+      datasource.verifyServerCert,
+    );
+    if (
+      verifyServerCert !== undefined &&
+      verifyServerCert !== (datasource.verifyServerCert ?? null)
+    ) {
+      updates = { ...updates, verifyServerCert };
+    }
+  }
+
   if (!hasActualChanges(datasource, updates)) {
     return;
   }
@@ -918,6 +943,24 @@ export async function updateDataSource(
       datasource.projects,
       updates.projects ?? datasource.projects,
     ),
+  );
+}
+
+// Records what a query found, unless a choice was saved or the params changed
+// since. Not a user edit, so no audit entry or dateUpdated bump.
+export async function recordServerCertVerification(
+  datasource: DataSourceInterface,
+  verified: boolean,
+) {
+  if (usingFileConfig() || !datasource.id) return;
+  await DataSourceModel.updateOne(
+    {
+      id: datasource.id,
+      organization: datasource.organization,
+      params: datasource.params,
+      verifyServerCert: null,
+    },
+    { $set: { verifyServerCert: verified } },
   );
 }
 
