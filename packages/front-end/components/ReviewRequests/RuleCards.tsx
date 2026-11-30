@@ -98,9 +98,6 @@ export function CommentButton({
   );
 }
 
-// Two sides beside each other. One that can stack goes one above the other
-// when its box is too narrow for two, each under its own label.
-// As wide as a comment button with that count.
 function CommentButtonSpace({ count }: { count: number }) {
   return (
     <span className={styles.commentBtn}>
@@ -191,7 +188,6 @@ export function PairHead({ versions }: { versions: Versions }) {
   );
 }
 
-// Where a rule exists on one side only.
 function Ghost({ no, children }: { no: number | null; children: ReactNode }) {
   return (
     <Flex align="center" gap="2" className={styles.ghost}>
@@ -201,7 +197,6 @@ function Ghost({ no, children }: { no: number | null; children: ReactNode }) {
   );
 }
 
-// One side of a Feature Flag's rules, as its card numbers and reads them.
 export type RuleSide = {
   feature: FeatureInterface;
   // Its number on the card: its place among all the flag's rules.
@@ -272,8 +267,6 @@ type SideConflicts = {
   missingSavedGroupIds: (rule: FeatureRule) => string[];
 };
 
-// A side's reachability and conflicts in one environment, worked out as the
-// Feature Flag page's rule list does.
 function useSideConflicts(
   ctx: RulesContext,
   which: "before" | "after",
@@ -297,8 +290,6 @@ function useSideConflicts(
   return { banners, missingSavedGroupIds: groups.getMissingSavedGroupIds };
 }
 
-// A rule as the Feature Flag page draws it, read-only, with the review's
-// marker and comment button in its header.
 function ReviewRuleCard({
   rule,
   side,

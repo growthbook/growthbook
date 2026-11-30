@@ -159,7 +159,6 @@ function matchesAnchor(c: ReviewComment, anchor: Narrowing): boolean {
   }
 }
 
-// A rule's description, else null.
 function ruleDescription(
   changes: ReviewRequestView["changes"],
   ruleId: string,
@@ -267,7 +266,6 @@ function CommentCard({
   );
 }
 
-// Your own comments: edit in place, and delete what is a plain comment.
 type OwnComments = {
   canEdit: (c: ReviewComment) => boolean;
   canDelete: (c: ReviewComment) => boolean;
@@ -622,8 +620,6 @@ function CommentsTab({
 export type RailTab = "request" | "comments";
 const RAIL_TABS: RailTab[] = ["request", "comments"];
 
-// The review's side panel, laid out as the experiment page's details
-// panel: small tabs over a scrolling column of collapsible sections.
 export default function ReviewRail(props: {
   view: ReviewRequestView;
   endpoints: ReviewEndpoints;

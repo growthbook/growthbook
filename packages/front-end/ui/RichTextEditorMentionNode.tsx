@@ -27,7 +27,6 @@ export type SerializedMentionNode = Spread<
   SerializedLexicalNode
 >;
 
-// A picked member or team, drawn as a chip and saved as its mention token.
 export class MentionNode extends DecoratorNode<ReactNode> {
   __mentionType: MentionType;
   __mentionId: string;

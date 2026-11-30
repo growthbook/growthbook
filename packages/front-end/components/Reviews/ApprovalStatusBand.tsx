@@ -19,8 +19,6 @@ type UnmetTeams = ApproverTeam[][];
 type UnmetProjects = { id: string; name: string | null }[];
 type ReviewFootprint = { scope: string; environments?: readonly string[] };
 
-// Where the review stands, in the host's words, for the to-do row: who it is
-// waiting on, who asked for changes, or who approved.
 export type ReviewTodoSummary = {
   tone: "draft" | "waiting" | "changes" | "approved";
   detail: string | null;

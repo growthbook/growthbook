@@ -15,8 +15,6 @@ import ReviewView, {
 } from "./ReviewView";
 import { previousPublishedFeatureVersion, revertChoice } from "./utils";
 
-// The Feature Flag page's Review & Publish tab: the revision's review, with
-// the page's compare and revert tools in its menu.
 export default function FeatureReviewTab({
   feature,
   revision,

@@ -731,7 +731,6 @@ function MoreCards({
   );
 }
 
-// An environment's switch where it can't be changed: its state, in words.
 export function EnvironmentState({ enabled }: { enabled: boolean }) {
   return (
     <Text color={enabled ? "text-high" : "text-low"}>

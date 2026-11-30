@@ -36,7 +36,6 @@ export class NonApproverReviewerError extends BadRequestError {
 
 export type ReviewerCheck = (reviewer: ReviewerRef) => boolean;
 
-// Unknown reviewers are always refused; non-approvers only unless allowed.
 export function validateReviewers(
   reviewers: ReviewerInput[],
   {
@@ -62,7 +61,6 @@ export function validateReviewers(
   if (refused.length) throw new NonApproverReviewerError(refused);
 }
 
-// Team existence for teams; review rights in the entity's projects for users.
 // Assignment is never authority: this only decides whether to warn.
 export function reviewerChecks(
   context: Context,
@@ -109,7 +107,6 @@ export function featurePolicyRules(
   return requirement.rules;
 }
 
-// The user behind this request, or null for an API key without one or the system.
 export function requesterUserId(context: Context): string | null {
   return eventUserPersonId(context.auditUser);
 }

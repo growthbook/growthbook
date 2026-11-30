@@ -24,7 +24,6 @@ import { dispatchFeatureRevisionEvent } from "back-end/src/services/featureRevis
 import { getRevisionWebhookAdapter } from "back-end/src/events/revisionWebhookAdapters";
 import { reviewersChangedFields } from "back-end/src/events/reviewSnapshots";
 
-// One reviewersChanged event per save, on whichever engine holds the draft.
 async function dispatchReviewerEvent(
   context: ReqContext,
   target: ReviewTarget,
@@ -63,9 +62,7 @@ const patchErrors = {
     `Only a reviewer who has already reviewed can be asked again: ${reviewerKey(ref)}`,
 };
 
-// Adds, removes and re-requests reviewers in one write, then emits one
-// reviewersChanged event listing only what changed. Returns the reloaded
-// target. The caller has checked canManageAsks and that the draft is open.
+// The caller has checked canManageAsks and that the draft is open.
 export async function saveReviewers(
   context: ReqContext,
   target: ReviewTarget,

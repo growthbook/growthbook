@@ -46,7 +46,6 @@ export function RuleIdLine({ id }: { id: string }) {
   );
 }
 
-// A rule card's header: its title row, anything under it, and its actions.
 export function RuleHeader({
   title,
   below,

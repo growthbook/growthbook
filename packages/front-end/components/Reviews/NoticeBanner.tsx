@@ -3,9 +3,7 @@ import { ReactNode } from "react";
 import Text from "@/ui/Text";
 
 // Shared status banner for the publish flow (divergence/rebase/conflict notices
-// and the scheduled-publish card) so they all read identically. `todo` draws
-// the same notice as one row of a to-do list, as in a side panel's Publish
-// section.
+// and the scheduled-publish card) so they all read identically.
 export default function NoticeBanner({
   icon,
   iconColor,

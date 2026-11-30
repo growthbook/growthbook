@@ -32,7 +32,6 @@ export default function ConstantValueDisplay({
   );
 }
 
-// Each environment's override, under its name.
 export function ConstantEnvironmentValues({
   values,
   type,

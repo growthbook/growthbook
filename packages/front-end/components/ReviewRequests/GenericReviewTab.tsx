@@ -5,8 +5,6 @@ import ReviewView, {
 } from "./ReviewView";
 import { mergedNewestFirst, revertChoice } from "./utils";
 
-// A Saved Group, Constant or Config page's Review & Publish tab: the
-// revision's review, with the page's compare and revert tools in its menu.
 export default function GenericReviewTab({
   revision,
   allRevisions,

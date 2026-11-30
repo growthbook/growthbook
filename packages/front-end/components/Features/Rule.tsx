@@ -1756,7 +1756,6 @@ export const Rule = forwardRef<HTMLDivElement, RuleProps>(
   },
 );
 
-// A rule's ramp-up or schedule line, as its card reads it.
 export function RuleScheduleRow({
   rampSchedule,
 }: {
@@ -1819,8 +1818,6 @@ export function RuleScheduleRow({
   );
 }
 
-// A rule's title, as its card heads it: the linked experiment or Bandit, or
-// its description or type.
 export function RuleTitle({
   rule,
   linkedExperiment,
@@ -1907,9 +1904,7 @@ export function RuleTitle({
   );
 }
 
-// A rule's details under its card's header: where it applies, who it
-// targets and what it serves. `environment` is the one it's shown for;
-// absent, all of them.
+// `environment` is the one it's shown for; absent, all of them.
 export function RuleDetails({
   rule,
   feature,

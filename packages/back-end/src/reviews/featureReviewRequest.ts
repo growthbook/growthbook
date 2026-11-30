@@ -14,8 +14,6 @@ export function featureProjects(feature: FeatureInterface): string[] {
   return feature.project ? [feature.project] : [];
 }
 
-// The full ask list a feature review request writes: policy teams for this
-// change, the caller's picks, and earlier manual asks carried forward.
 export async function prepareFeatureReviewRequest({
   context,
   feature,

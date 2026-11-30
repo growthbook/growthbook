@@ -34,7 +34,6 @@ export function featureDraftEnvironments(
     : environmentIds.filter((env) => affected.includes(env));
 }
 
-// Saved Groups bind to no environment; Constants and Configs name theirs.
 export function genericDraftEnvironments(
   type: string,
   snapshot: unknown,
@@ -56,7 +55,6 @@ const RULE_LABELS: Record<string, string> = {
   "safe-rollout": "safe rollout",
 };
 
-// "No rules", "1 rule · force", "3 rules · force, rollout"
 export function ruleSummary(
   rules: { type: string; enabled?: boolean }[],
 ): string {
@@ -84,7 +82,6 @@ function clip(text: string, max = 60): string {
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
-// One line about what is live on a generic entity.
 export function liveTargetSummary(
   entity: Record<string, unknown> | null,
 ): string | null {

@@ -43,7 +43,6 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 
-// Why an installed workspace has no Slack user for this person.
 type SettingsResponse = Omit<NotificationSettingsResponse, "slack"> & {
   slack: SlackState & {
     reason?: "no-slack-user" | "unverified-email" | "lookup-failed";

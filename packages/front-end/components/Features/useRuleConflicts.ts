@@ -31,7 +31,6 @@ export type SavedGroupsForConflicts = {
   getMissingSavedGroupIds: (rule: FeatureRule) => string[];
 };
 
-// The saved groups a flag's rules name, as conflict analysis reads them.
 export function useSavedGroupsForConflicts(
   rules: FeatureRule[] | undefined,
 ): SavedGroupsForConflicts {
@@ -258,7 +257,6 @@ export function useRuleConflictBanners({
   ]);
 }
 
-// Both, for one list of a flag's rules.
 export function useRuleConflicts(scope: ConflictScope): {
   bannersByRule: Map<string, ConflictBanner[]>;
   getMissingSavedGroupIds: (rule: FeatureRule) => string[];

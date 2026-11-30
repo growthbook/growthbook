@@ -28,7 +28,6 @@ export function mentionToken({ type, id, name }: Mention): string {
   return `[@${mentionLabel(name)}](mention:${type}/${id})`;
 }
 
-// The capture groups of a MENTION_TOKEN_* match as a mention.
 export function mentionFromMatch(match: RegExpMatchArray): Mention {
   return {
     name: match[1].replace(/^@/, ""),
@@ -69,7 +68,6 @@ function matchRank(name: string, query: string): number {
   return lower.includes(query) ? 2 : -1;
 }
 
-// Members first, then teams; within each, names starting with the query lead.
 export function filterMentionCandidates(
   candidates: MentionCandidate[],
   query: string,

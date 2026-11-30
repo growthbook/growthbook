@@ -4,7 +4,6 @@ export function commentDomId(id: string): string {
   return `review-comment-${id}`;
 }
 
-// Scrolls an element into view and outlines it for a couple of seconds.
 export function flashElement(el: HTMLElement): void {
   el.scrollIntoView({ behavior: "smooth", block: "center" });
   el.style.outline = "2px solid var(--violet-8)";
@@ -15,7 +14,6 @@ export function flashElement(el: HTMLElement): void {
   }, 2000);
 }
 
-// Lands on a deep-linked comment: its card, or its header line.
 export function flashComment(id: string): boolean {
   const el = document.getElementById(commentDomId(id));
   if (!el) return false;
@@ -27,7 +25,6 @@ const find = (selector: string) =>
   document.querySelector<HTMLElement>(selector);
 const target = (value: string) => `[data-review-target="${CSS.escape(value)}"]`;
 
-// The anchored change itself, once Changes has drawn it.
 function changeElement(anchor: ReviewAnchor): HTMLElement | null {
   if (anchor.type === "rule") {
     const rule = `[data-review-rule="${CSS.escape(anchor.ruleId)}"]`;
@@ -38,8 +35,6 @@ function changeElement(anchor: ReviewAnchor): HTMLElement | null {
   return null;
 }
 
-// "Show in Changes": the anchored rule's card, else its environment, else
-// the Changes section.
 export function revealInChanges(anchor: ReviewAnchor): void {
   const el =
     changeElement(anchor) ??
@@ -48,9 +43,8 @@ export function revealInChanges(anchor: ReviewAnchor): void {
   if (el) flashElement(el);
 }
 
-// The same, for a link: Changes loads on its own, so wait a few seconds for
-// the change to be drawn. One never drawn (inside a collapsed group) leaves
-// the page where it is. Returns a cancel.
+// Changes loads on its own, so wait a few seconds for the change to be drawn.
+// One never drawn (inside a collapsed group) leaves the page where it is.
 export function revealWhenDrawn(anchor: ReviewAnchor): () => void {
   const until = Date.now() + 8000;
   let timer = 0;

@@ -279,7 +279,6 @@ export async function recordRevisionUpdate(
   );
 }
 
-// The comment text a revision log entry holds.
 function logEntryComment(value: string): string {
   try {
     const parsed = JSON.parse(value);
@@ -289,7 +288,6 @@ function logEntryComment(value: string): string {
   }
 }
 
-// Edit the comment text of an owned revision log entry, then record the edit.
 export async function editFeatureRevisionComment(
   ctx: ReqContext | ApiReqContext,
   feature: FeatureInterface,
@@ -343,7 +341,6 @@ export async function editFeatureRevisionComment(
   );
 }
 
-// Delete an owned plain-comment log entry, then record the deletion.
 export async function deleteFeatureRevisionComment(
   ctx: ReqContext | ApiReqContext,
   feature: FeatureInterface,

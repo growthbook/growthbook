@@ -166,8 +166,8 @@ export async function loadReviewTarget(
   };
 }
 
-// Teams the org's approval rules require on this revision right now, judged
-// with the same rule evaluation the publish gate uses. Never stored on an ask.
+// Judged with the same rule evaluation the publish gate uses. Never stored on
+// an ask.
 export async function policyRequiredTeamIds(
   context: Context,
   target: ReviewTarget,

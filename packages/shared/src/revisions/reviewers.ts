@@ -13,7 +13,7 @@ export type ReviewerState =
   | "stale"
   | "not-reviewed";
 
-// Both engines' verdicts, normalized. `stale` = superseded by a later cycle.
+// `stale` = superseded by a later cycle.
 export type ReviewerVerdict = {
   userId: string;
   decision: "approved" | "changes-requested";
@@ -27,9 +27,6 @@ type TeamLookup = (teamId: string) => string[];
 const time = (d: Date | string | null | undefined) =>
   d ? new Date(d).getTime() : 0;
 
-// When a user's latest verdict was given, if every verdict of theirs has gone
-// stale (the draft changed since). Null when they have a current verdict, none
-// at all, or one without a date.
 function staleSince(
   userId: string,
   verdicts: ReviewerVerdict[],
@@ -39,7 +36,6 @@ function staleSince(
   return Math.max(...own.map((v) => time(v.dateCreated)));
 }
 
-// "user:u_1" / "team:team_a".
 export function reviewerKey(ref: ReviewerRef): string {
   return ref.type === "user" ? `user:${ref.userId}` : `team:${ref.teamId}`;
 }
@@ -48,7 +44,6 @@ export function sameReviewer(a: ReviewerRef, b: ReviewerRef): boolean {
   return reviewerKey(a) === reviewerKey(b);
 }
 
-// Just the ref, without the ask's bookkeeping.
 export function reviewerRef(r: ReviewerRef): ReviewerRef {
   return r.type === "user"
     ? { type: "user", userId: r.userId }
@@ -166,7 +161,6 @@ export function askFulfilled(
 
 export type PreviousVerdict = "approved" | "changes";
 
-// The verdict an open ask had before it was re-requested, if any.
 function previousVerdict(
   ask: ReviewerRef,
   verdicts: ReviewerVerdict[],
@@ -201,8 +195,6 @@ export type ReviewerEntry =
       previousState: PreviousVerdict | null;
     };
 
-// The reviewers list: everyone with a verdict, then every unfulfilled ask. A
-// reviewer re-requested since their verdict is listed as an ask again.
 export function reviewerEntries({
   asks,
   verdicts,
@@ -277,7 +269,6 @@ function newAsk(ref: ReviewerRef, { requestedByUserId, now }: AskOptions) {
   } as RequestedReviewer;
 }
 
-// The teams the org's approval rules require, as asks to add at request time.
 // Whether an ask is required is never stored; it is judged live from the rules.
 export function expandPolicyReviewers(
   rules: { requiredApproverTeams?: string[] }[],
@@ -302,9 +293,6 @@ export function expandPolicyReviewers(
   return out;
 }
 
-// One request (or re-request): live asks carry forward unchanged, new asks
-// (manual or from policy) join, and removed entries stay as history unless
-// asked again.
 export function mergeRequestedReviewers({
   previous,
   policy,
@@ -365,12 +353,11 @@ function uniqueRefs(refs: ReviewerRef[] | undefined): ReviewerRef[] {
   return [...seen.values()];
 }
 
-// Adds, removes and re-requests in one pass. `change` lists only what moved:
-// adding someone already asked, removing someone not asked, or re-requesting
-// an ask already open again are dropped. Removal is soft, so history reads
-// "asked, then removed"; `requiredByPolicy` is judged live from the rules.
-// Re-requesting dates the ask now, so an earlier verdict no longer answers it
-// (it still counts for the publish gate).
+// `change` lists only what moved: adding someone already asked, removing
+// someone not asked, or re-requesting an ask already open again are dropped.
+// Removal is soft, so history reads "asked, then removed". Re-requesting dates
+// the ask now, so an earlier verdict no longer answers it (it still counts for
+// the publish gate).
 export function applyReviewersPatch(
   current: RequestedReviewer[],
   patch: ReviewersPatch,
@@ -404,7 +391,6 @@ export function applyReviewersPatch(
     list.findIndex(
       (r) => sameReviewer(r, ref) && (r.dateRemoved ?? null) === null,
     );
-  // A removed entry is replaced in place by a new ask.
   const ask = (ref: ReviewerRef) => {
     const next = newAsk(ref, opts);
     const removed = list.findIndex((r) => sameReviewer(r, ref));
@@ -418,7 +404,6 @@ export function applyReviewersPatch(
       dateRequested: opts.now,
     };
   };
-  // Their verdict went stale and nobody has asked them since.
   const wentStale = (ref: ReviewerRef, i: number) => {
     if (ref.type !== "user") return false;
     const since = staleSince(ref.userId, verdicts);

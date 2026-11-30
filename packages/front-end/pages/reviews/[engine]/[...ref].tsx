@@ -31,8 +31,8 @@ function parseRoute(
   return null;
 }
 
-// Links sent before reviews moved into each entity page's Review & Publish
-// tab: find the revision and go there, keeping what the link pointed at.
+// For links sent before reviews moved into each entity page's Review & Publish
+// tab.
 function Redirect({
   engine,
   refKey,

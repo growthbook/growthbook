@@ -1,7 +1,5 @@
 import type { ReviewAnchor } from "../validators/review-requests";
 
-// Rules and fields exist only on Feature Flags; paths only on generic
-// snapshots; any target can carry a comment.
 export function isAnchorAllowedFor(
   anchor: ReviewAnchor,
   targetType: string,
@@ -19,8 +17,6 @@ export function isAnchorAllowedFor(
 
 const enc = encodeURIComponent;
 
-// The ?anchor= form: "rule:<env>:<ruleId>", "comment:<id>", "field:<field>",
-// "path:<pointer>", each part URI-encoded.
 export function encodeAnchor(anchor: ReviewAnchor): string {
   switch (anchor.type) {
     case "comment":

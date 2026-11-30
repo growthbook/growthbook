@@ -135,8 +135,6 @@ function MentionMenu({
   );
 }
 
-// "@" picks an org member or team and inserts a MentionNode, which exports as
-// the `[@Name](mention:user/u_123)` token the back-end parses.
 export default function RichTextEditorMentions() {
   const [editor] = useLexicalComposerContext();
   const { users, teams } = useUser();
