@@ -1017,9 +1017,11 @@ export function isReportSharedWithUser(
   userId: string | undefined,
 ): boolean {
   if (!report.userId || report.userId === userId) return true;
+  // Reports saved before share controls existed have neither field and were
+  // always visible to the organization.
   return report.type === "experiment"
-    ? report.status === "published"
-    : report.shareLevel === "public" || report.shareLevel === "organization";
+    ? report.status !== "private"
+    : report.shareLevel !== "private";
 }
 
 // Reports have no project of their own; read access follows the experiment.
@@ -1027,7 +1029,7 @@ export async function canReadReport(
   context: ReqContext | ApiReqContext,
   report: ReportInterface,
 ): Promise<boolean> {
-  if (!isReportSharedWithUser(report, context.userId)) return false;
+  if (!isReportSharedWithUser(report, context.actingUserId)) return false;
   if (!report.experimentId) return true;
   return !!(await getExperimentById(context, report.experimentId));
 }

@@ -41,6 +41,8 @@ import {
   migrateBlock,
 } from "back-end/src/enterprise/models/DashboardModel";
 import { NotFoundError } from "back-end/src/util/errors";
+import { getReportById } from "back-end/src/models/ReportModel";
+import { canReadReport } from "back-end/src/services/reports";
 import { createDashboardBody, updateDashboardBody } from "./dashboards.router";
 interface SingleDashboardResponse {
   status: number;
@@ -342,7 +344,17 @@ export async function getDashboardSnapshots(
         ])
       ).map((e) => e.id),
     );
-    snapshots = found.filter((s) => readableExperimentIds.has(s.experiment));
+    snapshots = (
+      await Promise.all(
+        found.map(async (s) => {
+          if (!readableExperimentIds.has(s.experiment)) return null;
+          const report = s.report
+            ? await getReportById(context.org.id, s.report)
+            : null;
+          return !report || (await canReadReport(context, report)) ? s : null;
+        }),
+      )
+    ).filter(isDefined);
   } else {
     snapshots = [];
   }

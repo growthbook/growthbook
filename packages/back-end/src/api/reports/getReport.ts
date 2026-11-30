@@ -19,7 +19,7 @@ export const getReport = createApiRequestHandler(getReportValidator)(async (
   const { org } = req.context;
 
   const report = await getReportById(org.id, req.params.id);
-  if (!report || !isReportSharedWithUser(report, req.context.userId)) {
+  if (!report || !isReportSharedWithUser(report, req.context.actingUserId)) {
     throw new NotFoundError("Could not find report with that id");
   }
 

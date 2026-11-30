@@ -1,7 +1,6 @@
 import { Response } from "express";
 import { DiscussionParentType } from "shared/types/discussion";
 import { DISCUSSION_PARENT_TYPES } from "shared/constants";
-import { isDefined } from "shared/util";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import {
   addComment,
@@ -11,6 +10,7 @@ import {
   getProjectsByParentId,
 } from "back-end/src/services/discussions";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import { getFeature } from "back-end/src/models/FeatureModel";
 import { ReqContext } from "back-end/types/request";
 
 async function canReadDiscussionParent(
@@ -19,6 +19,11 @@ async function canReadDiscussionParent(
   parentId: string,
 ): Promise<boolean> {
   try {
+    // getFeature already applies the targeting-project read scope, which the
+    // primary project alone would under-grant.
+    if (parentType === "feature") {
+      return !!(await getFeature(context, parentId));
+    }
     return context.permissions.canReadMultiProjectResource(
       await getProjectsByParentId(context, parentType, parentId),
     );
@@ -285,6 +290,8 @@ export async function getDiscussionCounts(
   }
 }
 
+const RECENT_DISCUSSION_MAX_PAGES = 5;
+
 export async function getRecentDiscussions(
   req: AuthRequest<null, { num: string }>,
   res: Response,
@@ -297,19 +304,28 @@ export async function getRecentDiscussions(
 
   try {
     // since deletes can update the dateUpdated, we want to give ourselves a bit of buffer.
-    const discussions = (
-      await Promise.all(
-        (await getLastNDiscussions(org.id, intNum + 5)).map(async (d) =>
-          (await canReadDiscussionParent(
+    const wanted = intNum + 5;
+    const discussions: Awaited<ReturnType<typeof getLastNDiscussions>> = [];
+    // Unreadable discussions can fill a page, so keep reading. Bounded so a
+    // caller with little access doesn't scan the whole collection.
+    for (
+      let page = 0;
+      page < RECENT_DISCUSSION_MAX_PAGES && discussions.length < wanted;
+      page++
+    ) {
+      const batch = await getLastNDiscussions(org.id, wanted, page * wanted);
+      const readable = await Promise.all(
+        batch.map((d) =>
+          canReadDiscussionParent(
             context,
             d.parentType as DiscussionParentType,
             d.parentId,
-          ))
-            ? d
-            : null,
+          ),
         ),
-      )
-    ).filter(isDefined);
+      );
+      discussions.push(...batch.filter((d, i) => readable[i]));
+      if (batch.length < wanted) break;
+    }
 
     let recent: {
       content: string;

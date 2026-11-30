@@ -247,7 +247,7 @@ export async function getReports(
     status: 200,
     reports: reports.filter(
       (r) =>
-        isReportSharedWithUser(r, context.userId) &&
+        isReportSharedWithUser(r, context.actingUserId) &&
         (!r.experimentId || readableExperimentIds.has(r.experimentId)),
     ),
     experiments,
@@ -269,7 +269,9 @@ export async function getReportsOnExperiment(
 
   res.status(200).json({
     status: 200,
-    reports: reports.filter((r) => isReportSharedWithUser(r, context.userId)),
+    reports: reports.filter((r) =>
+      isReportSharedWithUser(r, context.actingUserId),
+    ),
   });
 }
 

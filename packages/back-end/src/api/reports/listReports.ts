@@ -49,7 +49,7 @@ export const listReports = createApiRequestHandler(listReportsValidator)(async (
   }
 
   reports = reports.filter((r) =>
-    isReportSharedWithUser(r, req.context.userId),
+    isReportSharedWithUser(r, req.context.actingUserId),
   );
 
   const { filtered, returnFields } = applyPagination(reports, req.query);

@@ -1,4 +1,8 @@
-import { getMetricForSnapshot } from "back-end/src/services/reports";
+import { ReportInterface } from "shared/types/report";
+import {
+  getMetricForSnapshot,
+  isReportSharedWithUser,
+} from "back-end/src/services/reports";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
 
 const metric = factMetricFactory.build({
@@ -63,5 +67,43 @@ describe("getMetricForSnapshot window overrides", () => {
     expect(
       windowSettingsWith([{ id: metric.id, windowType: "lookback" }]),
     ).toMatchObject({ type: "lookback", windowValue: 3, windowUnit: "days" });
+  });
+});
+
+describe("isReportSharedWithUser", () => {
+  const report = (fields: Record<string, unknown>) =>
+    ({ userId: "u_owner", ...fields }) as ReportInterface;
+
+  it("always shows a report to its owner, and ownerless reports to anyone", () => {
+    const priv = { type: "experiment-snapshot", shareLevel: "private" };
+    expect(isReportSharedWithUser(report(priv), "u_owner")).toBe(true);
+    expect(
+      isReportSharedWithUser(report({ ...priv, userId: undefined }), "u_other"),
+    ).toBe(true);
+  });
+
+  it("hides private reports from other users and from callers with no user", () => {
+    for (const fields of [
+      { type: "experiment-snapshot", shareLevel: "private" },
+      { type: "experiment", status: "private" },
+    ]) {
+      expect(isReportSharedWithUser(report(fields), "u_other")).toBe(false);
+      expect(isReportSharedWithUser(report(fields), "")).toBe(false);
+      expect(isReportSharedWithUser(report(fields), undefined)).toBe(false);
+    }
+  });
+
+  it("shows shared reports, including ones saved before share controls existed", () => {
+    for (const fields of [
+      { type: "experiment-snapshot", shareLevel: "organization" },
+      { type: "experiment-snapshot", shareLevel: "public" },
+      { type: "experiment-snapshot" },
+      // Snapshot reports are created with status "private"; only shareLevel counts.
+      { type: "experiment-snapshot", status: "private" },
+      { type: "experiment", status: "published" },
+      { type: "experiment" },
+    ]) {
+      expect(isReportSharedWithUser(report(fields), "u_other")).toBe(true);
+    }
   });
 });
