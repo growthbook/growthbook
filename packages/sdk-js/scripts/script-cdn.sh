@@ -3,16 +3,23 @@
 # this, and it can be run by hand for a release that has to be live before it
 # is merged.
 #
-#   script-cdn.sh upload
-#     Builds the bundles for this checkout's SDK version and uploads them to
-#     /script/<version>/. A version that is already there is left alone.
+#   script-cdn.sh build <directory>
+#     Builds the bundles for this checkout's SDK version into <directory>,
+#     which must be empty or not exist yet. It needs no AWS credentials, so
+#     the workflow runs it in a job without them: no dependency's code runs
+#     where the credentials are.
+#
+#   script-cdn.sh upload [<directory>]
+#     Uploads the bundles to /script/<version>/, building them first unless
+#     given a directory that build made. A version that is already there is
+#     left alone.
 #
 #   script-cdn.sh promote <version>
 #     Copies an uploaded version to /script/v<major>/, the path sites load.
 #     Run it with an earlier version to roll back.
 #
-# Needs AWS credentials and SCRIPT_CDN_BUCKET. promote also needs
-# FASTLY_API_TOKEN.
+# upload and promote need AWS credentials and SCRIPT_CDN_BUCKET. promote also
+# needs FASTLY_API_TOKEN.
 #
 # Customer sites load /script/v<major>/, so keep these rules when changing
 # this script:
@@ -35,7 +42,7 @@
 set -euo pipefail
 export LC_ALL=C
 
-BUCKET="${SCRIPT_CDN_BUCKET:?Set SCRIPT_CDN_BUCKET to the S3 bucket name}"
+BUCKET="${SCRIPT_CDN_BUCKET:-}"
 CDN_HOST="cdn.growthbook.io"
 VERSION_FORMAT='^[0-9]+\.[0-9]+\.[0-9]+$'
 
@@ -48,11 +55,20 @@ VERSIONED_CACHE="public, max-age=31536000, immutable"
 # loads. promote also purges the CDN.
 LIVE_CACHE="public, max-age=86400, s-maxage=3600, stale-while-revalidate=86400"
 
+CALLER_DIR="$PWD"
 cd "$(dirname "$0")/.." || exit 1
 
 die() {
   echo "Error: $*" >&2
   exit 1
+}
+
+# A directory given on the command line, relative to where this was run from
+in_caller_dir() {
+  case "$1" in
+    /*) echo "$1" ;;
+    *) echo "$CALLER_DIR/$1" ;;
+  esac
 }
 
 # File lists are one "<name> <size>" line per file, sorted.
@@ -134,8 +150,29 @@ write() {
   put "$1" "$2" "$3" "$marker"
 }
 
+# stage <directory>
+stage() {
+  if [[ -e "$1" ]]; then
+    [[ -d "$1" && -z "$(ls -A "$1")" ]] ||
+      die "$1 isn't an empty directory. Nothing was built."
+  fi
+  pnpm build:bundles || die "The build failed. Nothing was uploaded."
+  node scripts/stage-script-cdn.js "$1" ||
+    die "Couldn't stage the bundles. Nothing was uploaded."
+}
+
+build() {
+  local dir files
+  [[ -n "${1:-}" ]] || die "Usage: script-cdn.sh build <directory>"
+  dir=$(in_caller_dir "$1")
+  stage "$dir"
+  files=$(local_files "$dir") || die "Couldn't read the staged bundles."
+  require_complete "$files" "The build"
+  echo "Built $(< "$dir/VERSION") in $dir"
+}
+
 upload() {
-  local version dest uploaded staged files
+  local version dest uploaded staged files built
   version=$(node -p "require('./package.json').version") ||
     die "Couldn't read the SDK version."
   [[ "$version" =~ $VERSION_FORMAT ]] ||
@@ -150,12 +187,17 @@ upload() {
     return 0
   fi
 
-  pnpm build:bundles || die "The build failed. Nothing was uploaded."
-  staged=$(mktemp -d) || die "Couldn't create a temporary directory."
-  node scripts/stage-script-cdn.js "$staged" ||
-    die "Couldn't stage the bundles. Nothing was uploaded."
+  if [[ -n "${1:-}" ]]; then
+    staged=$(in_caller_dir "$1")
+  else
+    staged=$(mktemp -d) || die "Couldn't create a temporary directory."
+    stage "$staged"
+  fi
   files=$(local_files "$staged") || die "Couldn't read the staged bundles."
   require_complete "$files" "The build"
+  built=$(< "$staged/VERSION") || die "Couldn't read the build's VERSION."
+  [[ "$built" == "$version" ]] ||
+    die "The build is $built, not $version. Nothing was uploaded."
 
   write "$staged" "$dest" "$VERSIONED_CACHE" "$files"
   echo "Uploaded $version to /$dest/"
@@ -202,8 +244,13 @@ promote() {
       "the hour. Run this again to purge now."
 }
 
+need_bucket() {
+  [[ -n "$BUCKET" ]] || die "Set SCRIPT_CDN_BUCKET to the S3 bucket name"
+}
+
 case "${1:-}" in
-  upload) upload ;;
-  promote) promote "${2:-}" ;;
-  *) die "Usage: script-cdn.sh upload | promote <version>" ;;
+  build) build "${2:-}" ;;
+  upload) need_bucket; upload "${2:-}" ;;
+  promote) need_bucket; promote "${2:-}" ;;
+  *) die "Usage: script-cdn.sh build <directory> | upload [<directory>] | promote <version>" ;;
 esac
