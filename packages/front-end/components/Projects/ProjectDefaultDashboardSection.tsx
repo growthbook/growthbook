@@ -133,7 +133,7 @@ export default function ProjectDefaultDashboardSection({
                 aria-label="Default dashboard"
                 placeholder="No default"
                 dashboards={projectDashboards}
-                value={pendingDashboardId ?? savedDefaultDashboardId ?? ""}
+                value={pendingDashboardId ?? savedDefaultDashboardId}
                 setValue={setDefaultDashboard}
                 disabled={savingDashboard}
               />

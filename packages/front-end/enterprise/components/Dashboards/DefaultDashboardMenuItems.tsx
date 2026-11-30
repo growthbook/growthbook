@@ -17,9 +17,12 @@ export default function DefaultDashboardMenuItems({
   const permissionsUtil = usePermissionsUtil();
   const setProjectDefaultDashboard = useSetProjectDefaultDashboard();
 
+  // With no Project selected, a dashboard open to every Project would list
+  // them all; its Project settings pages handle that case instead.
+  if (!project && !dashboard.projects?.length) return null;
+
   // Setting a Project's default needs permission on that Project, not on the
-  // dashboard. With a Project selected, only that one is offered, which keeps
-  // the menu short.
+  // dashboard. With a Project selected, only that one is offered.
   const eligibleProjects = projects.filter(
     (p) =>
       (!project || p.id === project) &&
