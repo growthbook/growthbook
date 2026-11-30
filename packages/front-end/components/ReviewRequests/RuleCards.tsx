@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useContext, useMemo, useState } from "react";
 import clsx from "clsx";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, Theme } from "@radix-ui/themes";
 import { PiChatCircle } from "react-icons/pi";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -347,8 +347,12 @@ function ReviewRuleCard({
     conflictBanners: banners,
     missingSavedGroupIds: conflicts.missingSavedGroupIds(rule),
   });
+  // One type step denser than on the Feature Flag page: two of these sit
+  // side by side, under headings no larger than the page's own card titles.
   const card = (
-    <Box
+    <Theme
+      scaling="90%"
+      hasBackground={false}
       data-review-rule={commentHere ? rule.id : undefined}
       className={clsx(anchored && styles.anchored)}
     >
@@ -365,7 +369,6 @@ function ReviewRuleCard({
                   rule={rule}
                   linkedExperiment={linkedExperiment}
                   linkedContextualBandit={linkedContextualBandit}
-                  size="sm"
                 />
                 {rampSchedule && (
                   <RampScheduleBadge
@@ -413,7 +416,7 @@ function ReviewRuleCard({
           )}
         </RuleDetails>
       </RuleCard>
-    </Box>
+    </Theme>
   );
   return safeRollout ? (
     <SafeRolloutSnapshotProvider

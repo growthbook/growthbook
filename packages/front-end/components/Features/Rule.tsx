@@ -1825,13 +1825,10 @@ export function RuleTitle({
   rule,
   linkedExperiment,
   linkedContextualBandit,
-  size = "md",
 }: {
   rule: FeatureRule;
   linkedExperiment?: ExperimentInterfaceStringDates;
   linkedContextualBandit?: ApiContextualBanditInterface;
-  // One step smaller where two cards sit side by side (the review).
-  size?: "sm" | "md";
 }) {
   let title: string | ReactElement =
     rule.description ||
@@ -1858,7 +1855,7 @@ export function RuleTitle({
 
   return (
     <>
-      <Heading as="h4" size={size} weight="medium" mb="0">
+      <Heading as="h4" size="md" weight="medium" mb="0">
         {linkedExperiment ? (
           <>
             {linkedExperiment.type === "multi-armed-bandit"
