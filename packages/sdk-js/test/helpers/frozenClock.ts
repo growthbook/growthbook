@@ -1,5 +1,7 @@
 // Fake Date only, so cache staleness follows explicit clock moves rather than how
-// long SDK calls happen to take on a loaded machine.
+// long SDK calls happen to take on a loaded machine. doNotFake lists every Jest
+// fakeable API except Date, so setTimeout and setInterval stay real. Callers
+// restore with jest.useRealTimers() in afterEach.
 export function useFrozenClock() {
   jest.useFakeTimers({
     doNotFake: [
