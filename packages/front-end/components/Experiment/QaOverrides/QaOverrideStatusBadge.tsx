@@ -36,7 +36,11 @@ export default function QaOverrideStatusBadge({
             label={
               <Flex align="center" gap="1" style={{ whiteSpace: "nowrap" }}>
                 <RadixStatusIcon status="warning" size="sm" />
-                <span className={styles.dotted}>Not applied</span>
+                <span className={styles.dotted}>
+                  {override.status === "partial"
+                    ? "Partially applied"
+                    : "Not applied"}
+                </span>
               </Flex>
             }
           />
