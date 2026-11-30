@@ -98,10 +98,14 @@ export function migrateApiKey(legacyDoc: unknown) {
     dateUpdated: obj.dateUpdated ?? obj.dateCreated,
     limitAccessByEnvironment: obj.limitAccessByEnvironment ?? false,
     environments: obj.environments ?? [],
-    // Opt-in per token, and never for scoped or OAuth tokens. Tokens that
-    // predate the field keep the authority they were created with.
+    // Opt-in per token, and never for scoped, OAuth or visual editor tokens.
+    // Other tokens that predate the field keep the authority they were created with.
     ...(obj.userId && {
-      superAdmin: !obj.scoped && !obj.oauthClientId && (obj.superAdmin ?? true),
+      superAdmin:
+        !obj.scoped &&
+        !obj.oauthClientId &&
+        obj.role !== "visualEditor" &&
+        (obj.superAdmin ?? true),
     }),
     ...(!obj.actAs &&
       requesterHeader === "required" && { actAs: "user" as const }),

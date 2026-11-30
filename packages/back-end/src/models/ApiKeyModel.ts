@@ -557,11 +557,9 @@ export class ApiKeyModel extends BaseClass {
   public async createUserVisualEditorApiKey({
     userId,
     description,
-    superAdmin,
   }: {
     userId: string;
     description: string;
-    superAdmin?: boolean;
   }): Promise<ApiKeyInterface> {
     return await this.createApiKey({
       userId,
@@ -571,7 +569,6 @@ export class ApiKeyModel extends BaseClass {
       encryptSDK: false,
       description,
       role: "visualEditor",
-      superAdmin,
       expiresAt: maxExpirationDate(
         this.context.org.settings?.maxPatLifetimeDays,
       ),
@@ -832,6 +829,7 @@ export class ApiKeyModel extends BaseClass {
       secret: true,
       superAdmin: { $ne: false },
       scoped: { $ne: true },
+      role: { $ne: "visualEditor" },
       oauthClientId: { $exists: false },
     };
   }

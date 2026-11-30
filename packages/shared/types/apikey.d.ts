@@ -24,7 +24,6 @@ export type SuperAdminToken = Pick<
   dateCreated: Date;
   // Predates the opt-in: carries the access without having asked for it
   grandfathered: boolean;
-  visualEditor: boolean;
   // Whether the viewer may remove its super admin access
   removable: boolean;
   owner: { id: string; name: string; email: string };

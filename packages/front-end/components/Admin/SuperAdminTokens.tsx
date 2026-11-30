@@ -90,9 +90,6 @@ export default function SuperAdminTokens() {
                       label={t.grandfathered ? "Grandfathered" : "Opted in"}
                       color={t.grandfathered ? "amber" : "violet"}
                     />
-                    {t.visualEditor && (
-                      <Badge label="Visual editor" color="gray" />
-                    )}
                     {t.disabled && <Badge label="Disabled" color="red" />}
                     {t.expiresAt && new Date(t.expiresAt) < new Date() && (
                       <Badge label="Expired" color="red" />

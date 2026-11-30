@@ -1,4 +1,3 @@
-import { hasSuperAdminPermission } from "shared/permissions";
 import { Response } from "express";
 import uniqid from "uniqid";
 import { z } from "zod";
@@ -3340,11 +3339,6 @@ export async function findOrCreateVisualEditorToken(
       {
         userId: req.userId,
         description: `Created automatically for the Visual Editor`,
-        // A super admin in an org they don't belong to only reaches it through
-        // super admin access, so the editor's key has to carry it there.
-        superAdmin:
-          hasSuperAdminPermission(req.superAdmin, "impersonate") &&
-          !context.org.members.some((m) => m.id === req.userId),
       },
     );
   }

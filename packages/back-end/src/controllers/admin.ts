@@ -566,7 +566,6 @@ export async function _dangerousAdminGetSuperAdminTokens(
       expiresAt: k.expiresAt,
       disabled: k.disabled,
       grandfathered: k.superAdmin !== true,
-      visualEditor: k.role === "visualEditor",
       removable: canRemoveSuperAdminFromTokenOf(req.superAdmin, owner),
       owner: {
         id: k.userId || "",

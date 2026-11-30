@@ -167,6 +167,10 @@ describe("api key utils", () => {
       expect(superAdmin({ superAdmin: false })).toBe(false);
       expect(superAdmin({ scoped: true })).toBe(false);
       expect(superAdmin({ scoped: true, superAdmin: true })).toBe(false);
+      expect(superAdmin({ role: "visualEditor" })).toBe(false);
+      expect(superAdmin({ role: "visualEditor", superAdmin: true })).toBe(
+        false,
+      );
       expect(superAdmin({ oauthClientId: "gbc_1" })).toBe(false);
       expect(superAdmin({ oauthClientId: "gbc_1", superAdmin: true })).toBe(
         false,
