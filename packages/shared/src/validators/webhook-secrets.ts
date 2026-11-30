@@ -51,7 +51,9 @@ export type UpdateWebhookSecretProps = UpdateProps<WebhookSecretInterface>;
 // A secret reference in a webhook's endpoint or headers: `{{ KEY }}`, with
 // optional square brackets as in `{{[key with spaces]}}`. This is the whole
 // template language: plain substitution, nothing a URL's author can program.
-export const WEBHOOK_SECRET_REFERENCE = /\{\{\s*\[?([^\]{}]+?)\]?\s*\}\}/g;
+// Groups 1 and 3 capture the extra braces of a `{{{ KEY }}}`.
+export const WEBHOOK_SECRET_REFERENCE =
+  /(\{?)\{\{\s*\[?([^\]{}]+?)\]?\s*\}\}(\}?)/g;
 
 export const referencedWebhookSecrets = (text: string): string[] =>
-  [...text.matchAll(WEBHOOK_SECRET_REFERENCE)].map((match) => match[1].trim());
+  [...text.matchAll(WEBHOOK_SECRET_REFERENCE)].map((match) => match[2].trim());

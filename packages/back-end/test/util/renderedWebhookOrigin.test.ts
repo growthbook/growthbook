@@ -12,8 +12,10 @@ describe("secretsReplacer", () => {
 
   it("substitutes every supported reference form", () => {
     expect(
-      apply("{{TOKEN}} {{ TOKEN }} {{[TOKEN]}} {{my-key}} {{ API KV }}"),
-    ).toBe("t&1 t&1 t&1 hyphen space");
+      apply(
+        "{{TOKEN}} {{ TOKEN }} {{[TOKEN]}} {{{ TOKEN }}} {{my-key}} {{ API KV }}",
+      ),
+    ).toBe("t&1 t&1 t&1 t&1 hyphen space");
     expect(apply("?t={{ TOKEN }}", { encode: encodeURIComponent })).toBe(
       "?t=t%261",
     );
@@ -34,7 +36,7 @@ describe("secretsReplacer", () => {
       '{{lookup this "TOKEN"}}',
       "{{log TOKEN}}",
     ].forEach((template) => expect(() => apply(template)).toThrow());
-    expect(apply("{{{TOKEN}}}")).toBe("{t&1}");
+    expect(apply("{{{TOKEN}} {{TOKEN}}}")).toBe("{t&1 t&1}");
   });
 });
 

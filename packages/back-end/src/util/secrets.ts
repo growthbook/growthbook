@@ -575,13 +575,18 @@ export const secretsReplacer = (
     const encode = options?.encode || ((s: string) => s);
 
     const stringReplacer = (s: string) =>
-      s.replace(WEBHOOK_SECRET_REFERENCE, (_match, reference: string) => {
-        const key = reference.trim();
-        if (!Object.prototype.hasOwnProperty.call(secrets, key)) {
-          throw new Error(`"${key}" not defined`);
-        }
-        return encode(secrets[key]);
-      });
+      s.replace(
+        WEBHOOK_SECRET_REFERENCE,
+        (_match, open: string, reference: string, close: string) => {
+          const key = reference.trim();
+          if (!Object.prototype.hasOwnProperty.call(secrets, key)) {
+            throw new Error(`"${key}" not defined`);
+          }
+          const value = encode(secrets[key]);
+          // Handlebars rendered `{{{ KEY }}}` like `{{ KEY }}`; a lone brace is literal
+          return open && close ? value : open + value + close;
+        },
+      );
 
     if (typeof s === "string") return stringReplacer(s);
 
