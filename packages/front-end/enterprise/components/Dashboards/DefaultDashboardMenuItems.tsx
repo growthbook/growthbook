@@ -3,10 +3,11 @@ import {
   isDashboardEligibleAsProjectDefault,
   isProjectDefaultDashboard,
 } from "shared/enterprise";
-import { Box } from "@radix-ui/themes";
+import { useRef } from "react";
 import { DropdownMenuItem, DropdownSubMenu } from "@/ui/DropdownMenu";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
 
 export default function DefaultDashboardMenuItems({
@@ -35,37 +36,17 @@ export default function DefaultDashboardMenuItems({
   const items = eligibleProjects.map((p) => {
     const isCurrentDefault = isProjectDefaultDashboard(p, dashboard);
     return (
-      <DropdownMenuItem
+      <ProjectDefaultMenuItem
         key={p.id}
-        keepOpenWhileLoading
-        // The item, not the name, takes focus in a menu, so the full name goes
-        // on the item's tooltip.
-        // shortcut: a character count guesses when 200px cuts the name; measure
-        // the overflow if short names start showing tooltips they don't need.
-        tooltip={p.name.length > 25 ? p.name : undefined}
+        projectName={p.name}
+        isCurrentDefault={isCurrentDefault}
         onClick={() =>
           setProjectDefaultDashboard(
             p.id,
             isCurrentDefault ? null : dashboard.id,
           )
         }
-      >
-        {isCurrentDefault ? "Remove as default for " : "Set as default for "}
-        {/* Project names are free text; a long one would widen the menu. */}
-        <Box
-          as="span"
-          display="inline-block"
-          maxWidth="200px"
-          style={{
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-            verticalAlign: "bottom",
-          }}
-        >
-          {p.name}
-        </Box>
-      </DropdownMenuItem>
+      />
     );
   });
 
@@ -81,5 +62,43 @@ export default function DefaultDashboardMenuItems({
     >
       {items}
     </DropdownSubMenu>
+  );
+}
+
+function ProjectDefaultMenuItem({
+  projectName,
+  isCurrentDefault,
+  onClick,
+}: {
+  projectName: string;
+  isCurrentDefault: boolean;
+  onClick: () => Promise<void>;
+}) {
+  const nameRef = useRef<HTMLSpanElement>(null);
+  const truncated = useIsOverflowingX(nameRef, true, projectName);
+  return (
+    <DropdownMenuItem
+      keepOpenWhileLoading
+      // The item, not the name, takes focus in a menu, so a cut-off name goes
+      // on the item's tooltip.
+      tooltip={truncated ? projectName : undefined}
+      onClick={onClick}
+    >
+      {isCurrentDefault ? "Remove as default for " : "Set as default for "}
+      {/* Project names are free text; a long one would widen the menu. */}
+      <span
+        ref={nameRef}
+        style={{
+          display: "inline-block",
+          maxWidth: 200,
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          whiteSpace: "nowrap",
+          verticalAlign: "bottom",
+        }}
+      >
+        {projectName}
+      </span>
+    </DropdownMenuItem>
   );
 }
