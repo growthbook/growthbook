@@ -50,6 +50,7 @@ import {
   interleavingVariationsList,
   parseInterleavingRankerConfig,
   hasCustomJs,
+  hasNonHttpRedirect,
   isCrossOriginRedirect,
 } from "shared/util";
 import {
@@ -2161,8 +2162,9 @@ export async function buildSDKPayloadForConnection(
   const servesVisualChangeset = (changeset: VisualChangesetInterface) =>
     autoExperimentAccess.customJs || !hasCustomJs(changeset.visualChanges);
   const servesRedirect = (redirect: URLRedirectInterface) =>
-    autoExperimentAccess.crossOriginRedirects ||
-    !isCrossOriginRedirect(redirect);
+    !hasNonHttpRedirect(redirect) &&
+    (autoExperimentAccess.crossOriginRedirects ||
+      !isCrossOriginRedirect(redirect));
 
   if (projects === null) {
     return {

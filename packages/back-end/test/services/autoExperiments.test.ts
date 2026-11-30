@@ -129,6 +129,16 @@ describe("assertUrlRedirectAllowed", () => {
     );
   });
 
+  it("refuses a destination that isn't http or https, even before the opt-in", () => {
+    const script = {
+      ...sameOrigin,
+      destinationURLs: [{ variation: "v1", url: "javascript:alert(1)//" }],
+    };
+    expect(() => assertUrlRedirectAllowed(ctx(), script)).toThrow(
+      /must be http/,
+    );
+  });
+
   it("lets a redirect whose URLs are unchanged through", () => {
     expect(() =>
       assertUrlRedirectAllowed(

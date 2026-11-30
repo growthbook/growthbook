@@ -123,6 +123,16 @@ export function isCrossOriginRedirect(redirect: {
   });
 }
 
+// Any other scheme, such as javascript:, runs script instead of loading a page.
+export function hasNonHttpRedirect(redirect: {
+  destinationURLs: { url: string }[];
+}): boolean {
+  return redirect.destinationURLs.some(({ url }) => {
+    const protocol = url ? parseOrigin(url)?.protocol : undefined;
+    return !!protocol && protocol !== "http:" && protocol !== "https:";
+  });
+}
+
 type RedirectUrls = {
   urlPattern: string;
   destinationURLs: { variation: string; url: string }[];

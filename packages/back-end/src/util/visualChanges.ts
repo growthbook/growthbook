@@ -102,6 +102,8 @@ function mutationValueProblem({
   attribute,
   value = "",
 }: VisualChange["domMutations"][number]): string | null {
+  // Removing or emptying either one turns a JSON-LD <script> into JavaScript.
+  if (/^(type|language)$/i.test(attribute)) return `"${attribute}" attribute`;
   // Removing an attribute, or emptying one, is how a stored handler is cleared.
   if (action === "remove" || !value) return null;
   if (attribute === "html") return htmlProblem(value);
@@ -125,9 +127,9 @@ function mutationValueProblem({
 }
 
 // An existing <script> or <base> can be made to run JavaScript by changes that
-// are harmless anywhere else: drop the `type` of a JSON-LD <script> and set its
-// text, or point a <base> at another host. This only catches a selector that
-// names the tag; knowing what a selector matches takes the page itself.
+// are harmless anywhere else: set the text of an empty <script>, or point a
+// <base> at another host. This only catches a selector that names the tag;
+// knowing what a selector matches takes the page itself, so the SDK checks too.
 const targetsScriptOrBase = (selector: string) =>
   /(^|[\s>+~,(|])(script|base)(?![\w-])/i.test(
     selector.replace(/\[[^\]]*\]/g, ""),

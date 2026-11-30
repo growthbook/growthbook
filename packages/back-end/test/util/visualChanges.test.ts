@@ -124,6 +124,19 @@ describe("assertNoInjectedJs", () => {
   });
 
   it.each([
+    { action: "remove", attribute: "type" },
+    { action: "set", attribute: "type", value: "" },
+    { action: "set", attribute: "TYPE", value: "module" },
+    { action: "remove", attribute: "language" },
+  ] as const)("blocks changing %j on any element", (mutation) => {
+    expect(() =>
+      assertNoInjectedJs([
+        { domMutations: [{ selector: "#ld", ...mutation }] },
+      ]),
+    ).toThrow(/JavaScript/);
+  });
+
+  it.each([
     ".base",
     "#script",
     "div.base-layer > p",

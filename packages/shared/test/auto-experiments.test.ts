@@ -1,6 +1,7 @@
 import {
   connectionServesAutoExperimentFeature,
   hasCustomJs,
+  hasNonHttpRedirect,
   isAutoExperimentFeatureEnabled,
   isCrossOriginRedirect,
   redirectKeepsStoredUrls,
@@ -176,6 +177,33 @@ describe("isCrossOriginRedirect", () => {
 
   it("ignores variations with no destination", () => {
     expect(isCrossOriginRedirect(redirect("not a url", "", ""))).toBe(false);
+  });
+});
+
+describe("hasNonHttpRedirect", () => {
+  const redirect = (...urls: string[]) => ({
+    destinationURLs: urls.map((url) => ({ url })),
+  });
+
+  it("flags a destination with any scheme but http or https", () => {
+    for (const url of [
+      "javascript:alert(1)//",
+      " JavaScript:alert(1)",
+      "java\tscript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+    ]) {
+      expect(hasNonHttpRedirect(redirect("https://example.com/", url))).toBe(
+        true,
+      );
+    }
+  });
+
+  it("allows http, https, a relative URL and no destination", () => {
+    expect(
+      hasNonHttpRedirect(
+        redirect("", "http://example.com/", "https://example.com/b", "/c"),
+      ),
+    ).toBe(false);
   });
 });
 

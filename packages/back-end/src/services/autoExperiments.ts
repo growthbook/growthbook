@@ -6,6 +6,7 @@ import {
   connectionServesAutoExperimentFeature,
   getAutoExperimentParentFeature,
   hasCustomJs,
+  hasNonHttpRedirect,
   hasVisualChanges,
   isAutoExperimentFeatureEnabled,
   isCrossOriginRedirect,
@@ -118,6 +119,11 @@ export function assertUrlRedirectAllowed(
   stored?: RedirectTarget,
 ): void {
   if (stored && redirectKeepsStoredUrls(redirect, stored)) return;
+  if (hasNonHttpRedirect(redirect)) {
+    throw new BadRequestError(
+      "URL Redirect destinations must be http:// or https:// URLs.",
+    );
+  }
   assertAutoExperimentFeatureEnabled(context, "urlRedirects");
   if (isCrossOriginRedirect(redirect)) {
     assertAutoExperimentFeatureEnabled(context, "crossOriginRedirects");
