@@ -11,7 +11,6 @@ import {
 } from "shared/validators";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import ClickToCopy from "@/components/Settings/ClickToCopy";
-import { SUPER_ADMIN_PERMISSION_LABELS } from "@/components/Admin/EditMember";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
@@ -35,6 +34,13 @@ import TextField from "@/ui/TextField";
 type Permission = (typeof SUPER_ADMIN_TOKEN_PERMISSIONS)[number];
 
 const WRAP = { overflowWrap: "anywhere" } as const;
+// What each permission lets a token do over the REST API
+const PERMISSION_LABELS: Record<Permission, string> = {
+  view: "List organizations",
+  create: "Create organizations",
+  metadata: "Edit organization details",
+  impersonate: "Access any organization and list all SDK connections",
+};
 const LIFETIME_DAYS = [30, 90, 180, 365];
 const NEVER = "never";
 
@@ -96,7 +102,7 @@ function CreateSuperAdminToken({
           {SUPER_ADMIN_TOKEN_PERMISSIONS.map((p) => (
             <Checkbox
               key={p}
-              label={SUPER_ADMIN_PERMISSION_LABELS[p]}
+              label={PERMISSION_LABELS[p]}
               weight="regular"
               value={permissions.includes(p)}
               disabled={!holdsAllSuperAdminPermissions(superAdmin, [p])}
