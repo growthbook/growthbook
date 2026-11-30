@@ -275,7 +275,7 @@ export default function QaOverrideModal({
               </Box>
             </>
           ) : (
-            <Box maxWidth="280px">
+            <Box>
               <Select
                 label="Environment"
                 value={values.environment}
