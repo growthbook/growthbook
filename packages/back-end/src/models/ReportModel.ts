@@ -7,7 +7,6 @@ import {
   ExperimentSnapshotReportInterface,
   ReportInterface,
 } from "shared/types/report";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { migrateExperimentReport } from "back-end/src/util/migrations";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -106,10 +105,12 @@ export async function createReport(
 export async function getReportById(
   organization: string,
   id: string,
-  options: MongoReadOptions = {},
 ): Promise<ReportInterface | null> {
   if (id && typeof id !== "string") return null;
-  const report = await ReportModel.findOne({ organization, id }, null, options);
+  const report = await ReportModel.findOne({
+    organization,
+    id,
+  });
 
   return report ? toInterface(report) : null;
 }

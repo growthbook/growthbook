@@ -9,7 +9,6 @@ import {
   MetricDefinitionInterface,
   MetricInterface,
 } from "shared/types/metric";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { getConfigMetrics, usingFileConfig } from "back-end/src/init/config";
 import { upgradeMetricDoc } from "back-end/src/util/migrations";
 import { validatePriorSettings } from "back-end/src/util/priors";
@@ -525,7 +524,6 @@ export async function getMetricById(
   context: ReqContext | ApiReqContext,
   id: string,
   includeAnalysis: boolean = false,
-  options: MongoReadOptions = {},
 ) {
   if (id && typeof id !== "string") return null;
   // If using config.yml, immediately return the from there if found
@@ -533,10 +531,10 @@ export async function getMetricById(
     const doc = getConfigMetrics(context).filter((m) => m.id === id)[0] || null;
     if (doc) {
       if (includeAnalysis) {
-        const metric = await getCollection(COLLECTION).findOne(
-          { id, organization: context.org.id },
-          options,
-        );
+        const metric = await getCollection(COLLECTION).findOne({
+          id,
+          organization: context.org.id,
+        });
         doc.queries = metric?.queries || [];
         doc.analysis = metric?.analysis || undefined;
         doc.analysisError = metric?.analysisError || undefined;
@@ -550,10 +548,10 @@ export async function getMetricById(
     }
   }
 
-  const res = await getCollection(COLLECTION).findOne(
-    { id, organization: context.org.id },
-    options,
-  );
+  const res = await getCollection(COLLECTION).findOne({
+    id,
+    organization: context.org.id,
+  });
 
   const metric = res ? toInterface(res) : null;
 

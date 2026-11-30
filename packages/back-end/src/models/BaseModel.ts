@@ -36,10 +36,7 @@ import {
 } from "back-end/src/services/context";
 import { ApiRequest } from "back-end/src/util/handler";
 import { ApiModelConfig } from "back-end/src/api/apiModelHandlers";
-import {
-  dbSafeBulkWrite,
-  type MongoReadOptions,
-} from "back-end/src/util/mongo.util";
+import { dbSafeBulkWrite } from "back-end/src/util/mongo.util";
 import {
   DefinitionsVersionScope,
   definitionsScope,
@@ -659,14 +656,14 @@ export abstract class BaseModel<
   /***************
    * Built-in public methods
    ***************/
-  public getById(id: string, options: MongoReadOptions = {}) {
+  public getById(id: string) {
     this._assertHasIdField();
     if (typeof id !== "string") {
       throw new Error("Invalid id");
     }
     if (!id) return Promise.resolve(null);
 
-    return this._findOne({ id }, options);
+    return this._findOne({ id });
   }
   public getByIds(ids: string[]) {
     this._assertHasIdField();
@@ -994,7 +991,6 @@ export abstract class BaseModel<
       bypassSanitization,
       projection,
       dangerousCrossOrganization,
-      readPreference,
     }: {
       // Dotted paths sort embedded fields (Mongo supports them natively) — the
       // same shape additionalIndexes accepts, so an indexed path is sortable.
@@ -1009,7 +1005,6 @@ export abstract class BaseModel<
       // Note: exclusion-only, so projection: { field: 1 } is not supported at the moment.
       projection?: Partial<Record<keyof z.infer<T>, 0>>;
       dangerousCrossOrganization?: boolean;
-      readPreference?: MongoReadOptions["readPreference"];
     } = {},
   ) {
     const fullQuery = this.applyBaseQuery(query, dangerousCrossOrganization);
@@ -1040,7 +1035,6 @@ export abstract class BaseModel<
       rawDocs = docs;
     } else {
       const cursor = this._dangerousGetCollection().find(fullQuery);
-      if (readPreference) cursor.withReadPreference(readPreference);
       if (projection) {
         cursor.project(projection);
         omittedFields = new Set(Object.keys(projection));
@@ -1086,17 +1080,12 @@ export abstract class BaseModel<
 
   protected async _findOne(
     query: ScopedFilterQuery<T, PKey>,
-    {
-      bypassSanitization,
-      readPreference,
-    }: { bypassSanitization?: boolean } & MongoReadOptions = {},
+    { bypassSanitization }: { bypassSanitization?: boolean } = {},
   ) {
     const fullQuery = this.applyBaseQuery(query);
     const doc = this.useConfigFile()
       ? this.getConfigDocuments().find((doc) => evalCondition(doc, fullQuery))
-      : await this._dangerousGetCollection().findOne(fullQuery, {
-          readPreference,
-        });
+      : await this._dangerousGetCollection().findOne(fullQuery);
     if (!doc) return null;
 
     const migrated = this._stripLegacyNullFields(

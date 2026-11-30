@@ -2,7 +2,6 @@ import mongoose from "mongoose";
 import uniqid from "uniqid";
 import { omit } from "lodash";
 import { DimensionSlicesInterface } from "shared/types/dimension";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { queriesSchema } from "./QueryModel";
 
 const dimensionSlicesSchema = new mongoose.Schema({
@@ -69,13 +68,8 @@ export async function updateDimensionSlices(
 export async function getDimensionSlicesById(
   organization: string,
   id: string,
-  options: MongoReadOptions = {},
 ): Promise<DimensionSlicesInterface | null> {
-  const doc = await DimensionSlicesModel.findOne(
-    { organization, id },
-    null,
-    options,
-  );
+  const doc = await DimensionSlicesModel.findOne({ organization, id });
 
   return doc ? toInterface(doc) : null;
 }

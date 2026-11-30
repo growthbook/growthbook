@@ -8,7 +8,6 @@ import {
   SafeRolloutSnapshotHealth,
   SafeRolloutSnapshotInterface,
 } from "shared/validators";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { getSnapshotSettingsFromSafeRolloutArgs } from "back-end/src/services/safeRolloutSnapshots";
 import {
@@ -140,12 +139,9 @@ export class SafeRolloutResultsQueryRunner extends QueryRunner<
     return result;
   }
 
-  async getLatestModel(
-    options?: MongoReadOptions,
-  ): Promise<SafeRolloutSnapshotInterface> {
+  async getLatestModel(): Promise<SafeRolloutSnapshotInterface> {
     const obj = await this.context.models.safeRolloutSnapshots.getById(
       this.model.id,
-      options,
     );
     if (!obj) throw new Error("Could not load safe rollout snapshot model");
     return obj;

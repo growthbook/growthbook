@@ -38,7 +38,6 @@ import {
   QueryStatus,
 } from "shared/types/query";
 import { BanditResult } from "shared/types/experiment";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { UnrecoverableSnapshotError } from "back-end/src/util/errors";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { ApiReqContext } from "back-end/types/api";
@@ -690,10 +689,8 @@ export class ExperimentResultsQueryRunner extends QueryRunner<
     return result;
   }
 
-  async getLatestModel(
-    options?: MongoReadOptions,
-  ): Promise<ExperimentSnapshotInterface> {
-    const obj = await findSnapshotById(this.context, this.model.id, options);
+  async getLatestModel(): Promise<ExperimentSnapshotInterface> {
+    const obj = await findSnapshotById(this.context, this.model.id);
     if (!obj)
       throw new Error("Could not load snapshot model: " + this.model.id);
     return obj;

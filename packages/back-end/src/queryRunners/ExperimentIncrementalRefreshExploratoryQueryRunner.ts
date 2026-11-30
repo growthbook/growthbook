@@ -21,7 +21,6 @@ import {
   QueryPointer,
   QueryStatus,
 } from "shared/types/query";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { ApiReqContext } from "back-end/types/api";
 import {
   errorSnapshotIfStillRunning,
@@ -539,10 +538,8 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
     return result;
   }
 
-  async getLatestModel(
-    options?: MongoReadOptions,
-  ): Promise<ExperimentSnapshotInterface> {
-    const obj = await findSnapshotById(this.context, this.model.id, options);
+  async getLatestModel(): Promise<ExperimentSnapshotInterface> {
+    const obj = await findSnapshotById(this.context, this.model.id);
     if (!obj)
       throw new Error("Could not load snapshot model: " + this.model.id);
     return obj;

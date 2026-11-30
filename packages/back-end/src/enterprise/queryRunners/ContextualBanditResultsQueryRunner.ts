@@ -23,7 +23,6 @@ import type {
   ExperimentSnapshotAnalysisSettings,
   ExperimentSnapshotTraffic,
 } from "shared/types/experiment-snapshot";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import {
   buildSnapshotSettingsForCb,
   getContextualBanditSettingsForStatsEngine,
@@ -473,13 +472,10 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
     };
   }
 
-  async getLatestModel(
-    options?: MongoReadOptions,
-  ): Promise<ContextualBanditSnapshotInterface> {
+  async getLatestModel(): Promise<ContextualBanditSnapshotInterface> {
     const obj =
       await this.context.models.contextualBanditSnapshots.getBySnapshotIdInOrg(
         this.model.id,
-        options,
       );
     if (!obj) {
       throw new Error(
@@ -539,7 +535,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
         effectiveStatus === "partially-succeeded") &&
       result
     ) {
-      const latest = await this.getLatestModel(this.readOptions);
+      const latest = await this.getLatestModel();
       if (!latest.contextualBanditEventId) {
         const cbe = await persistContextualBanditEvent(
           this.context,

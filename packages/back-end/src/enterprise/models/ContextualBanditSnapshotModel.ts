@@ -2,7 +2,6 @@ import {
   ContextualBanditSnapshotInterface,
   contextualBanditSnapshotValidator,
 } from "shared/validators";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -96,9 +95,8 @@ export class ContextualBanditSnapshotModel extends BaseClass {
 
   public async getBySnapshotIdInOrg(
     id: string,
-    options: MongoReadOptions = {},
   ): Promise<ContextualBanditSnapshotInterface | null> {
-    const results = await this._find({ id }, options);
+    const results = await this._find({ id });
     return results[0] ?? null;
   }
 

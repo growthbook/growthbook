@@ -386,6 +386,3 @@ export async function dbSafeBulkWrite(
     chunkSize,
   );
 }
-
-/** Per-read options that callers may pass down to a Mongo read. */
-export type MongoReadOptions = { readPreference?: "primary" };

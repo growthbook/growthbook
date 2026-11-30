@@ -7,7 +7,6 @@ import {
 } from "shared/types/integrations";
 import { LegacyMetricAnalysis, MetricInterface } from "shared/types/metric";
 import { Queries, QueryStatus } from "shared/types/query";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { getMetricById, updateMetric } from "back-end/src/models/MetricModel";
 import { QueryRunner, QueryMap } from "./QueryRunner";
 
@@ -83,13 +82,8 @@ export class LegacyMetricAnalysisQueryRunner extends QueryRunner<
       segment: this.model.segment || "",
     };
   }
-  async getLatestModel(options?: MongoReadOptions): Promise<MetricInterface> {
-    const model = await getMetricById(
-      this.context,
-      this.model.id,
-      true,
-      options,
-    );
+  async getLatestModel(): Promise<MetricInterface> {
+    const model = await getMetricById(this.context, this.model.id, true);
     if (!model) throw new Error("Could not find metric");
     return model;
   }

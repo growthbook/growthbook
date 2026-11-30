@@ -28,7 +28,6 @@ import {
 } from "shared/types/population-data";
 import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { ApiReqContext } from "back-end/types/api";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { expandDenominatorMetrics } from "back-end/src/util/sql";
@@ -358,12 +357,9 @@ export class PopulationDataQueryRunner extends QueryRunner<
     };
   }
 
-  async getLatestModel(
-    options?: MongoReadOptions,
-  ): Promise<PopulationDataInterface> {
+  async getLatestModel(): Promise<PopulationDataInterface> {
     const model = await this.context.models.populationData.getById(
       this.model.id,
-      options,
     );
     if (!model) {
       throw new Error("Population data not found");
@@ -396,7 +392,7 @@ export class PopulationDataQueryRunner extends QueryRunner<
             ? "error"
             : "success",
     };
-    const latest = await this.getLatestModel(this.readOptions);
+    const latest = await this.getLatestModel();
     const updated = await this.context.models.populationData.update(
       latest,
       updates,

@@ -13,7 +13,6 @@ import {
   FAST_REFRESH,
   REFRESH_WATCHDOG_INTERVAL_MS,
 } from "back-end/src/queryRunners/QueryRunner";
-import { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { ARMS, passDelay } from "back-end/test/queryRunners/refreshArms";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
@@ -1296,10 +1295,7 @@ describe("QueryRunner", () => {
     > {
       public runAnalysisSpy = jest.fn();
       public updateModelSpy = jest.fn();
-      public getLatestModelSpy = jest.fn<
-        Promise<InterfaceWithQueries>,
-        [MongoReadOptions?]
-      >(() => Promise.resolve(this.model));
+      public getLatestModelSpy = jest.fn(() => Promise.resolve(this.model));
 
       checkPermissions() {
         return true;
@@ -1314,8 +1310,8 @@ describe("QueryRunner", () => {
         return { success: true };
       }
 
-      async getLatestModel(options?: MongoReadOptions) {
-        return this.getLatestModelSpy(options);
+      async getLatestModel() {
+        return this.getLatestModelSpy();
       }
 
       async updateModel(params: {
@@ -1557,13 +1553,9 @@ describe("QueryRunner", () => {
             REFRESH_WATCHDOG_INTERVAL_MS + passDelay(policy) + 1,
           );
 
-          expect(getQueriesByIdsMock).toHaveBeenNthCalledWith(
-            2,
-            mockContext,
-            ["qry_c"],
-            true,
-            policy.readOptions,
-          );
+          expect(getQueriesByIdsMock).toHaveBeenNthCalledWith(2, mockContext, [
+            "qry_c",
+          ]);
           expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
           expect(runner.updateModelSpy).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -1894,21 +1886,15 @@ describe("QueryRunner", () => {
       describe("refresh scheduling", () => {
         useFakeTimersForTest();
 
-        it("reads the persisted DAG with the policy's read options, then finishes on the last finish", async () => {
+        it("reads the persisted DAG, then finishes on the last finish", async () => {
           const db: QueryDb = { a: "running" };
           const runner = await startRunner(db);
 
           await jest.advanceTimersByTimeAsync(passDelay(policy));
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-          expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith(
-            policy.readOptions,
-          );
-          expect(getQueriesByIds).toHaveBeenLastCalledWith(
-            mockContext,
-            ["qry_a"],
-            true,
-            policy.readOptions,
-          );
+          expect(getQueriesByIds).toHaveBeenLastCalledWith(mockContext, [
+            "qry_a",
+          ]);
           expect(runner.status).toBe("running");
 
           await jest.advanceTimersByTimeAsync(
@@ -2011,15 +1997,14 @@ describe("QueryRunner", () => {
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
         });
 
-        it("stands down without an error once the query list stays empty", async () => {
+        it("stands down without an error on the first empty read", async () => {
           const runner = await startRunner({ a: "running" });
           runner.updateModelSpy.mockClear();
           runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
 
-          await jest.advanceTimersByTimeAsync(
-            passDelay(policy) + policy.emptyQueryListConfirmMs,
-          );
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
 
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
           expect(runner.status).toBe("finished");
           expect(runner.error).toBe("");
           expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
@@ -2052,12 +2037,6 @@ describe("QueryRunner", () => {
 
         expect(runner.status).toBe("finished");
         expect(getBackendFeatureValue).not.toHaveBeenCalled();
-        expect(getQueriesByIds).toHaveBeenLastCalledWith(
-          mockContext,
-          ["qry_a", "qry_b"],
-          true,
-          {},
-        );
       });
 
       it("is not read when a query already failed", async () => {
@@ -2079,12 +2058,6 @@ describe("QueryRunner", () => {
           expect.objectContaining({ status: "failed" }),
         );
         expect(getBackendFeatureValue).not.toHaveBeenCalled();
-        expect(getQueriesByIds).toHaveBeenLastCalledWith(
-          mockContext,
-          ["qry_a"],
-          true,
-          {},
-        );
       });
 
       it("is not read when no queries are generated", async () => {
@@ -2113,12 +2086,6 @@ describe("QueryRunner", () => {
         await expect(runner.finalizeFromPersistedResults()).resolves.toBe(true);
 
         expect(getBackendFeatureValue).not.toHaveBeenCalled();
-        expect(getQueriesByIds).toHaveBeenLastCalledWith(
-          mockContext,
-          ["qry_a"],
-          true,
-          {},
-        );
       });
 
       it("evaluates the flag with the org and run attributes", async () => {
@@ -2177,22 +2144,16 @@ describe("QueryRunner", () => {
         jest.mocked(getBackendFeatureValue).mockReturnValue(true);
       });
 
-      it("runs the first pass at once, reading from the primary", async () => {
+      it("runs the first pass at once", async () => {
         const runner = await startRunner({ a: "running" });
         expect(runner.getLatestModelSpy).not.toHaveBeenCalled();
 
         await jest.advanceTimersByTimeAsync(0);
 
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-        expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith({
-          readPreference: "primary",
-        });
-        expect(getQueriesByIds).toHaveBeenLastCalledWith(
-          mockContext,
-          ["qry_a"],
-          true,
-          { readPreference: "primary" },
-        );
+        expect(getQueriesByIds).toHaveBeenLastCalledWith(mockContext, [
+          "qry_a",
+        ]);
       });
 
       it("runs a pass after a quiet period without waiting", async () => {
@@ -2315,67 +2276,6 @@ describe("QueryRunner", () => {
         expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
         expect(runner.status).toBe("finished");
       });
-
-      describe("empty query list", () => {
-        const confirmMs = FAST_REFRESH.emptyQueryListConfirmMs;
-
-        it("stands down only once the list stays empty for the confirm window", async () => {
-          const runner = await startRunner({ a: "running" });
-          runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
-
-          await jest.advanceTimersByTimeAsync(confirmMs - 1);
-          expect(runner.status).toBe("running");
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-
-          // No query finishes, yet the list is re-read at the deadline.
-          await jest.advanceTimersByTimeAsync(1);
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
-          expect(runner.status).toBe("finished");
-        });
-
-        it("keeps running when a single read shows an empty list", async () => {
-          const runner = await startRunner({ a: "running" });
-          runner.getLatestModelSpy.mockResolvedValueOnce(makeModel([]));
-
-          await jest.advanceTimersByTimeAsync(confirmMs);
-
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
-          expect(runner.status).toBe("running");
-          expect(runner.model.queries).toHaveLength(1);
-        });
-
-        it("restarts the confirm window after a non-empty read", async () => {
-          const runner = await startRunner({ a: "running" });
-          runner.getLatestModelSpy.mockResolvedValueOnce(makeModel([]));
-          await jest.advanceTimersByTimeAsync(confirmMs);
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
-
-          // Past the first empty read's deadline, so only a reset window
-          // keeps this read from standing the runner down.
-          runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
-          await runner.onQueryFinish();
-          await jest.advanceTimersByTimeAsync(FAST_REFRESH.minIntervalMs);
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(3);
-          expect(runner.status).toBe("running");
-
-          await jest.advanceTimersByTimeAsync(confirmMs);
-          expect(runner.status).toBe("finished");
-        });
-
-        it("runs no pass after cancelQueries inside the confirm window", async () => {
-          const runner = await startRunner({ a: "running" });
-          runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
-          await jest.advanceTimersByTimeAsync(0);
-          jest.mocked(markPendingQueriesAsFailed).mockResolvedValue(1);
-
-          await runner.cancelQueries();
-          expect(jest.getTimerCount()).toBe(0);
-          await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS);
-
-          expect(runner.status).toBe("finished");
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-        });
-      });
     });
 
     describe("debounced refresh only", () => {
@@ -2424,30 +2324,6 @@ describe("QueryRunner", () => {
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
         expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
         expect(runner.status).toBe("finished");
-      });
-
-      it("reads the model and query docs with the default read options", async () => {
-        const runner = await startRunner({ a: "running" });
-        await jest.advanceTimersByTimeAsync(debounceMs);
-
-        expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith({});
-        expect(getQueriesByIds).toHaveBeenLastCalledWith(
-          mockContext,
-          ["qry_a"],
-          true,
-          {},
-        );
-      });
-
-      it("stands down on the first empty read", async () => {
-        const runner = await startRunner({ a: "running" });
-        runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
-
-        await jest.advanceTimersByTimeAsync(debounceMs);
-
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-        expect(runner.status).toBe("finished");
-        expect(runner.error).toBe("");
       });
 
       it("does not hold passes back for beforeFirstRefresh", async () => {
@@ -2522,7 +2398,6 @@ describe("QueryRunner", () => {
         expect(runner.getLatestModelSpy).not.toHaveBeenCalled();
         await jest.advanceTimersByTimeAsync(1);
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-        expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith({});
       });
     });
 

@@ -17,7 +17,6 @@ import {
 import { Queries, QueryStatus } from "shared/types/query";
 import cloneDeep from "lodash/cloneDeep";
 import isEqual from "lodash/isEqual";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import {
   getPastExperimentsById,
   updatePastExperiments,
@@ -385,13 +384,10 @@ export class PastExperimentsQueryRunner extends QueryRunner<
     });
   }
 
-  async getLatestModel(
-    options?: MongoReadOptions,
-  ): Promise<PastExperimentsInterface> {
+  async getLatestModel(): Promise<PastExperimentsInterface> {
     const model = await getPastExperimentsById(
       this.model.organization,
       this.model.id,
-      options,
     );
     if (!model) throw new Error("Could not find past experiments model");
     return model;

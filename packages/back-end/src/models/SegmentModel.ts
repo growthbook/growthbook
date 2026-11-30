@@ -1,7 +1,6 @@
 import { SegmentInterface } from "shared/types/segment";
 import { segmentValidator } from "shared/validators";
 import { UpdateProps } from "shared/types/base-model";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { getConfigSegments, usingFileConfig } from "back-end/src/init/config";
 import { STORE_SEGMENTS_IN_MONGO } from "back-end/src/util/secrets";
 import { MakeModelClass } from "./BaseModel";
@@ -103,10 +102,7 @@ export class SegmentModel extends BaseClass {
   }
 
   // Override getById to handle the special case where we want to check both config and MongoDB
-  public async getById(
-    id: string,
-    options: MongoReadOptions = {},
-  ): Promise<SegmentInterface | null> {
+  public async getById(id: string): Promise<SegmentInterface | null> {
     if (typeof id !== "string") {
       throw new Error("Invalid id");
     }
@@ -123,10 +119,10 @@ export class SegmentModel extends BaseClass {
       }
 
       // If not found in config, check MongoDB
-      return await super.getById(id, options);
+      return await super.getById(id);
     } else {
       // Use the default BaseModel logic
-      return super.getById(id, options);
+      return super.getById(id);
     }
   }
 

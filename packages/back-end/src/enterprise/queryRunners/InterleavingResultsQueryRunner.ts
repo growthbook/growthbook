@@ -7,7 +7,6 @@ import {
 } from "shared/validators";
 import type { InterleavingMetricQueryResponseRows } from "shared/types/integrations";
 import { preferenceSignTest, pairedDeltaTest } from "stats-ts";
-import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { QueryMap, QueryRunner } from "back-end/src/queryRunners/QueryRunner";
 import { markPendingQueriesAsFailed } from "back-end/src/models/QueryModel";
 import { cancelExternalJobsForQueries } from "back-end/src/services/queryCancellation";
@@ -252,12 +251,9 @@ export class InterleavingResultsQueryRunner extends QueryRunner<
     return { results, usersExposed };
   }
 
-  async getLatestModel(
-    options?: MongoReadOptions,
-  ): Promise<InterleavingSnapshotInterface> {
+  async getLatestModel(): Promise<InterleavingSnapshotInterface> {
     const obj = await this.context.models.interleavingSnapshots.getById(
       this.model.id,
-      options,
     );
     if (!obj) {
       throw new Error(`Could not load snapshot model: ${this.model.id}`);
@@ -301,6 +297,6 @@ export class InterleavingResultsQueryRunner extends QueryRunner<
         updates,
       );
     // Already finalized by the reaper or a cancel; report its state, not ours.
-    return updated ?? (await this.getLatestModel(this.readOptions));
+    return updated ?? (await this.getLatestModel());
   }
 }
