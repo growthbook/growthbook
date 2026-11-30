@@ -238,17 +238,33 @@ async function loadCandidates(
   ];
 }
 
+// A search over a person's requests: the item's name, its title or its
+// author, ignoring case.
+export function matchesInboxQuery(
+  item: Pick<InboxItem, "name" | "title" | "author">,
+  q: string,
+): boolean {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return true;
+  return [item.name, item.title ?? "", item.author?.name ?? ""].some((v) =>
+    v.toLowerCase().includes(needle),
+  );
+}
+
 export async function getInbox(
   context: Context,
   {
     lane,
     group,
     cursor,
+    q,
     limit = 50,
   }: {
     lane: InboxLane | null;
     group: "none" | "parent";
     cursor: string | undefined;
+    // Searches every page of the lane, not only the one shown.
+    q?: string;
     limit?: number;
   },
 ) {
@@ -354,7 +370,8 @@ export async function getInbox(
     inboxLanes.map((l) => [l, visible.filter((i) => i.lane === l).length]),
   );
   const inLane = lane ? visible.filter((i) => i.lane === lane) : visible;
-  const page = sortAndPage(inLane, decodeInboxCursor(cursor), limit);
+  const found = q ? inLane.filter((i) => matchesInboxQuery(i, q)) : inLane;
+  const page = sortAndPage(found, decodeInboxCursor(cursor), limit);
   const groups = group === "parent" ? groupByParent(page.items) : null;
   return { items: page.items, counts, groups, nextCursor: page.nextCursor };
 }

@@ -1,7 +1,7 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import router from "next/router";
-import { Box } from "@radix-ui/themes";
+import { Box, VisuallyHidden } from "@radix-ui/themes";
 import { PiBell } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -84,6 +84,7 @@ function Row({
         className={styles.unread}
         style={{ visibility: n.unread ? "visible" : "hidden" }}
       />
+      {n.unread && <VisuallyHidden>Unread</VisuallyHidden>}
     </button>
   );
 }
@@ -194,6 +195,8 @@ function Bell() {
       }}
       contentStyle={{ padding: 0, width: 360, maxWidth: "calc(100vw - 32px)" }}
       trigger={
+        // A plain button, like the Agent button beside it in TopNav, so the
+        // header keeps one look.
         <button
           type="button"
           className={styles.trigger}

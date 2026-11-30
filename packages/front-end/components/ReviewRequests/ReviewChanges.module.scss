@@ -85,6 +85,12 @@
   border-color: var(--violet-9);
 }
 
+// "all: unset" removes the browser's ring; this one shows for the keyboard only.
+.commentBtn:focus-visible {
+  outline: 2px solid var(--violet-8);
+  outline-offset: 2px;
+}
+
 .commentBtnHas {
   background: var(--violet-a3);
   color: var(--violet-11);

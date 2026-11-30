@@ -36,6 +36,7 @@ router.get(
         lane: z.enum(inboxLanes).optional(),
         group: z.enum(["none", "parent"]).optional(),
         cursor: z.string().max(500).optional(),
+        q: z.string().max(200).optional(),
       })
       .strict(),
   }),

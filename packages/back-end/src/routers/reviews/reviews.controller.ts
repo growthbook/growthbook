@@ -60,7 +60,12 @@ export async function getInboxRoute(
   req: AuthRequest<
     unknown,
     unknown,
-    { lane?: InboxLane; group?: "none" | "parent"; cursor?: string }
+    {
+      lane?: InboxLane;
+      group?: "none" | "parent";
+      cursor?: string;
+      q?: string;
+    }
   >,
   res: Response,
 ) {
@@ -69,6 +74,7 @@ export async function getInboxRoute(
     lane: req.query.lane ?? null,
     group: req.query.group ?? "none",
     cursor: req.query.cursor,
+    q: req.query.q,
   });
   res.status(200).json({ status: 200, ...inbox });
 }

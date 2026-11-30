@@ -5,6 +5,7 @@ import {
   decodeInboxCursor,
   groupByParent,
   InboxItem,
+  matchesInboxQuery,
   sortAndPage,
 } from "back-end/src/reviews/inbox";
 
@@ -195,5 +196,27 @@ describe("sortAndPage", () => {
       ["feature:a:1", "feature:a:2"],
       ["feature:b:1"],
     ]);
+  });
+});
+
+describe("matchesInboxQuery", () => {
+  const item = {
+    name: "checkout-banner",
+    title: "Raise rollout to 50%",
+    author: { id: "u_1", name: "Alice Author" },
+  };
+
+  it("finds an item by its name, title or author, ignoring case", () => {
+    expect(matchesInboxQuery(item, "CHECKOUT")).toBe(true);
+    expect(matchesInboxQuery(item, "rollout")).toBe(true);
+    expect(matchesInboxQuery(item, "alice")).toBe(true);
+    expect(matchesInboxQuery(item, "bob")).toBe(false);
+  });
+
+  it("matches everything on an empty query, and copes with no title or author", () => {
+    expect(matchesInboxQuery(item, "  ")).toBe(true);
+    expect(
+      matchesInboxQuery({ name: "x", title: null, author: null }, "y"),
+    ).toBe(false);
   });
 });

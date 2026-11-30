@@ -24,7 +24,7 @@ import {
   DropdownMenuItem,
   MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
-import ReviewerList, { PersonRow } from "./ReviewerList";
+import ReviewerList, { ReviewerRow } from "./ReviewerList";
 import type { ReviewEndpoints } from "./useReviewTarget";
 import ReviewPublishPanel from "./ReviewPublishPanel";
 import { ReviewStateBadge } from "./ReviewStateBadge";
@@ -103,18 +103,18 @@ function RequestTab({
       <PanelSection title="General">
         <Flex direction="column" gap="3">
           <Field label="Author">
-            <PersonRow name={view.author?.name ?? ""} />
+            <ReviewerRow name={view.author?.name ?? ""} />
           </Field>
           {view.contributors.length > 0 && (
             <Field label="Contributors">
               {view.contributors.map((c) => (
-                <PersonRow key={c.id} name={c.name} />
+                <ReviewerRow key={c.id} name={c.name} />
               ))}
             </Field>
           )}
           {view.owner && (
             <Field label="Owner">
-              <PersonRow name={view.owner.name} />
+              <ReviewerRow name={view.owner.name} />
             </Field>
           )}
           {view.opened && (

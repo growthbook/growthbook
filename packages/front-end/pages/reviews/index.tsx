@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
 import router from "next/router";
+import NextLink from "next/link";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiChatCircleDots } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
+import useDebouncedValue from "@/hooks/useDebouncedValue";
 import { useUser } from "@/services/UserContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import HeaderLabel from "@/components/Notifications/TableHeaderLabel";
 import type {
   InboxItem,
   InboxLane,
@@ -47,14 +50,6 @@ const SECTIONS: Record<Top, { lane: InboxLane; label: string }[]> = {
     { lane: "ready", label: "Ready to publish" },
   ],
 };
-
-function HeaderLabel({ children }: { children: string }) {
-  return (
-    <Text size="sm" weight="medium" color="text-mid">
-      {children}
-    </Text>
-  );
-}
 
 function CountBadge({ n }: { n: number }) {
   return <Badge label={String(n)} color="gray" size="xs" ml="1" />;
@@ -149,8 +144,11 @@ export default function ReviewsPage() {
 
   const lane = section[top];
   const cursor = cursors[cursors.length - 1];
+  // The search runs on the server, over every page of the lane.
+  const q = useDebouncedValue(search.trim(), search.trim(), 250);
+  useEffect(() => setCursors([]), [q]);
   const { data, error } = useApi<InboxResponse>(
-    `/reviews/inbox?lane=${lane}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
+    `/reviews/inbox?lane=${lane}${q ? `&q=${encodeURIComponent(q)}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`,
     { shouldRun: () => enabled },
   );
   // Each lane loads on its own; the tab counts keep their last values while
@@ -159,6 +157,17 @@ export default function ReviewsPage() {
   useEffect(() => {
     if (data?.counts) setCounts(data.counts);
   }, [data]);
+  // While a new search loads, the list keeps the last results for the same
+  // lane and page.
+  const pageKey = `${lane}:${cursor ?? ""}`;
+  const [last, setLast] = useState<{
+    key: string;
+    data: InboxResponse;
+  } | null>(null);
+  useEffect(() => {
+    if (data) setLast({ key: pageKey, data });
+  }, [data, pageKey]);
+  const shown = data ?? (last?.key === pageKey ? last.data : undefined);
 
   if (!enabled) {
     return (
@@ -177,14 +186,7 @@ export default function ReviewsPage() {
       .map((t) => t.id),
   );
 
-  const q = search.trim().toLowerCase();
-  const items = (data?.items ?? []).filter(
-    (i) =>
-      !q ||
-      i.name.toLowerCase().includes(q) ||
-      (i.title ?? "").toLowerCase().includes(q) ||
-      (i.author?.name ?? "").toLowerCase().includes(q),
-  );
+  const items = shown?.items ?? [];
 
   const changeLane = (next: Partial<Record<Top, InboxLane>>, t?: Top) => {
     setCursors([]);
@@ -231,6 +233,7 @@ export default function ReviewsPage() {
             <TextField
               type="search"
               placeholder="Search"
+              aria-label="Search reviews"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -241,7 +244,7 @@ export default function ReviewsPage() {
           <Box p="3">
             <Callout status="error">{error.message}</Callout>
           </Box>
-        ) : !data ? (
+        ) : !shown ? (
           <Box p="3">
             <LoadingSpinner />
           </Box>
@@ -270,73 +273,92 @@ export default function ReviewsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {items.map((item) => (
-                  <TableRow
-                    key={`${item.engine}:${item.ref}`}
-                    style={{ height: 52, cursor: "pointer" }}
-                    onClick={() => {
-                      const href = reviewHref(item.parent, item.version);
-                      if (href) void router.push(href);
-                    }}
-                  >
-                    <TableCell py="2" style={{ verticalAlign: "middle" }}>
-                      <Text as="div" weight="medium" truncate>
-                        {item.title || item.name}
-                      </Text>
-                      {subline(item) && (
-                        <Text as="div" size="sm" color="text-mid" truncate>
-                          {subline(item)}
-                        </Text>
-                      )}
-                    </TableCell>
-                    <TableCell py="2" style={{ verticalAlign: "middle" }}>
-                      <Flex align="center" gap="2">
-                        <UserAvatar
-                          name={item.author?.name}
-                          size="sm"
-                          variant="soft"
-                        />
-                        <Text truncate>
-                          {requestedBy(item, userId, myTeamIds)}
-                        </Text>
-                      </Flex>
-                    </TableCell>
-                    <TableCell py="2" style={{ verticalAlign: "middle" }}>
-                      <Environments ids={item.environments} />
-                    </TableCell>
-                    <TableCell
-                      py="2"
-                      style={{ verticalAlign: "middle", textAlign: "right" }}
-                    >
-                      {item.commentCount > 0 && (
-                        <Flex align="center" justify="end" gap="1">
-                          <PiChatCircleDots
-                            size={16}
-                            color="var(--gray-11)"
-                            aria-hidden
-                          />
-                          <Text>{item.commentCount}</Text>
-                        </Flex>
-                      )}
-                    </TableCell>
-                    <TableCell
-                      py="2"
-                      style={{
-                        verticalAlign: "middle",
-                        textAlign: "right",
-                        whiteSpace: "nowrap",
-                        fontVariantNumeric: "tabular-nums",
+                {items.map((item) => {
+                  const href = reviewHref(item.parent, item.version);
+                  const title = (
+                    <Text as="div" weight="medium" truncate>
+                      {item.title || item.name}
+                    </Text>
+                  );
+                  return (
+                    <TableRow
+                      key={`${item.engine}:${item.ref}`}
+                      style={{ height: 52, cursor: "pointer" }}
+                      onClick={(e) => {
+                        // The title's own link handles its clicks.
+                        if (!href || (e.target as HTMLElement).closest("a")) {
+                          return;
+                        }
+                        if (e.metaKey || e.ctrlKey || e.shiftKey) {
+                          window.open(href, "_blank", "noopener");
+                        } else {
+                          void router.push(href);
+                        }
                       }}
-                      title={new Date(
-                        item.reviewRequestedAt ?? item.lastActivityAt,
-                      ).toLocaleString()}
                     >
-                      {compactAge(
-                        item.reviewRequestedAt ?? item.lastActivityAt,
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      <TableCell py="2" style={{ verticalAlign: "middle" }}>
+                        {href ? (
+                          <NextLink href={href} className={styles.rowLink}>
+                            {title}
+                          </NextLink>
+                        ) : (
+                          title
+                        )}
+                        {subline(item) && (
+                          <Text as="div" size="sm" color="text-mid" truncate>
+                            {subline(item)}
+                          </Text>
+                        )}
+                      </TableCell>
+                      <TableCell py="2" style={{ verticalAlign: "middle" }}>
+                        <Flex align="center" gap="2">
+                          <UserAvatar
+                            name={item.author?.name}
+                            size="sm"
+                            variant="soft"
+                          />
+                          <Text truncate>
+                            {requestedBy(item, userId, myTeamIds)}
+                          </Text>
+                        </Flex>
+                      </TableCell>
+                      <TableCell py="2" style={{ verticalAlign: "middle" }}>
+                        <Environments ids={item.environments} />
+                      </TableCell>
+                      <TableCell
+                        py="2"
+                        style={{ verticalAlign: "middle", textAlign: "right" }}
+                      >
+                        {item.commentCount > 0 && (
+                          <Flex align="center" justify="end" gap="1">
+                            <PiChatCircleDots
+                              size={16}
+                              color="var(--gray-11)"
+                              aria-hidden
+                            />
+                            <Text>{item.commentCount}</Text>
+                          </Flex>
+                        )}
+                      </TableCell>
+                      <TableCell
+                        py="2"
+                        style={{
+                          verticalAlign: "middle",
+                          textAlign: "right",
+                          whiteSpace: "nowrap",
+                          fontVariantNumeric: "tabular-nums",
+                        }}
+                        title={new Date(
+                          item.reviewRequestedAt ?? item.lastActivityAt,
+                        ).toLocaleString()}
+                      >
+                        {compactAge(
+                          item.reviewRequestedAt ?? item.lastActivityAt,
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
                 {items.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={5} style={{ textAlign: "center" }}>
@@ -346,7 +368,7 @@ export default function ReviewsPage() {
                 )}
               </TableBody>
             </Table>
-            {(cursors.length > 0 || data.nextCursor) && (
+            {(cursors.length > 0 || shown.nextCursor) && (
               <Flex
                 align="center"
                 justify="end"
@@ -371,9 +393,9 @@ export default function ReviewsPage() {
                   variant="ghost"
                   color="gray"
                   aria-label="Next page"
-                  disabled={!data.nextCursor}
+                  disabled={!shown.nextCursor}
                   onClick={() => {
-                    const next = data.nextCursor;
+                    const next = shown.nextCursor;
                     if (next) setCursors((c) => [...c, next]);
                   }}
                 >

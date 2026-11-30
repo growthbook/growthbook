@@ -2754,6 +2754,7 @@ export default function ReviewAndPublish({
                     size="2"
                     highContrast
                     style={{ margin: 0 }}
+                    aria-label="Draft actions"
                   >
                     <BsThreeDotsVertical size={16} />
                   </IconButton>

@@ -20,6 +20,7 @@ import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
 import { PanelSection } from "@/components/DetailsPanel";
+import pickerStyles from "@/components/Notifications/PickerRow.module.scss";
 import { REVIEWER_STATE, reRequestRef, reviewApiPath } from "./utils";
 import styles from "./ReviewerList.module.scss";
 
@@ -67,7 +68,9 @@ export function PersonAvatar({
   );
 }
 
-export function PersonRow({
+// A person or team in the review's panel. Not components/Reviews/ReviewPeople's
+// PersonRow, which takes an EventUser for the older Review & Publish tab.
+export function ReviewerRow({
   name,
   team,
   hint,
@@ -199,25 +202,25 @@ export default function ReviewerList({
           />
           <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
             {candidates.slice(0, 20).map((c) => (
-              <Box
-                key={`${c.type}:${c.id}`}
-                px="2"
-                py="1"
-                style={{ cursor: "pointer", borderRadius: 4 }}
-                onClick={() =>
-                  run(async () => {
-                    await patchReviewers({ add: [candidateRef(c)] });
-                    setOpen(false);
-                    setQuery("");
-                  })
-                }
-              >
-                <Text as="div" size="sm">
-                  {c.name}
-                </Text>
-                <Text as="div" size="sm" color="text-low">
-                  {c.sub}
-                </Text>
+              <Box key={`${c.type}:${c.id}`} asChild px="2" py="1">
+                <button
+                  type="button"
+                  className={pickerStyles.row}
+                  onClick={() =>
+                    run(async () => {
+                      await patchReviewers({ add: [candidateRef(c)] });
+                      setOpen(false);
+                      setQuery("");
+                    })
+                  }
+                >
+                  <Text as="div" size="sm">
+                    {c.name}
+                  </Text>
+                  <Text as="div" size="sm" color="text-low">
+                    {c.sub}
+                  </Text>
+                </button>
               </Box>
             ))}
             {candidates.length === 0 && (
@@ -248,7 +251,7 @@ export default function ReviewerList({
               editable && r.kind === "ask" && !r.requiredByPolicy;
             const you = r.type === "user" && r.userId === userId;
             return (
-              <PersonRow
+              <ReviewerRow
                 key={`${r.kind}:${reviewerKey(r)}`}
                 name={r.name}
                 team={r.type === "team"}
@@ -322,7 +325,7 @@ export default function ReviewerList({
                     )}
                   </Flex>
                 )}
-              </PersonRow>
+              </ReviewerRow>
             );
           })
         )}

@@ -101,7 +101,12 @@ function MentionMenu({
   useClampedMenu(menuRef, anchor, editor.getRootElement());
 
   return (
-    <ul ref={menuRef} className={styles.menu} role="presentation">
+    <ul
+      ref={menuRef}
+      className={styles.menu}
+      role="listbox"
+      aria-label="Mentions"
+    >
       {options.map((option, i) => (
         <Fragment key={option.key}>
           {i > 0 && option.candidate.type !== options[i - 1].candidate.type ? (

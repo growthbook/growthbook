@@ -1,6 +1,6 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import router from "next/router";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiEnvelopeSimple, PiSlackLogo } from "react-icons/pi";
 import type {
   ChannelId,
@@ -17,6 +17,8 @@ import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import TempMessage from "@/components/TempMessage";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
+import HeaderLabel from "@/components/Notifications/TableHeaderLabel";
+import pickerStyles from "@/components/Notifications/PickerRow.module.scss";
 import type {
   NotificationSettingsResponse,
   SlackState,
@@ -190,14 +192,6 @@ function ChannelRow({
 
 const CHANNEL_COL = { width: 96, textAlign: "center" as const };
 
-function HeaderLabel({ children }: { children: string }) {
-  return (
-    <Text size="sm" weight="medium" color="text-mid">
-      {children}
-    </Text>
-  );
-}
-
 function Cell({
   value,
   disabled,
@@ -211,8 +205,9 @@ function Cell({
 }) {
   return (
     <TableCell py="2" style={{ ...CHANNEL_COL, verticalAlign: "middle" }}>
-      <Flex justify="center" aria-label={label}>
+      <Flex justify="center">
         <Checkbox
+          label={<VisuallyHidden>{label}</VisuallyHidden>}
           value={value}
           disabled={disabled}
           setValue={setValue ?? (() => undefined)}
@@ -666,7 +661,17 @@ export default function NotificationSettingsPage() {
                     </Flex>
                   ))
                 )}
-                <Box px="4" pt="2" pb="3" style={{ position: "relative" }}>
+                <Box
+                  px="4"
+                  pt="2"
+                  pb="3"
+                  style={{ position: "relative" }}
+                  onBlur={(e) => {
+                    if (!e.currentTarget.contains(e.relatedTarget as Node)) {
+                      setPicking(false);
+                    }
+                  }}
+                >
                   <Box style={{ width: 280, maxWidth: "100%" }}>
                     <TextField
                       value={query}
@@ -675,7 +680,6 @@ export default function NotificationSettingsPage() {
                       autoComplete="off"
                       onChange={(e) => setQuery(e.target.value)}
                       onFocus={() => setPicking(true)}
-                      onBlur={() => setTimeout(() => setPicking(false), 120)}
                       onKeyDown={(e) => {
                         if (e.key === "Escape") setPicking(false);
                       }}
@@ -697,24 +701,25 @@ export default function NotificationSettingsPage() {
                       }}
                     >
                       {picks.map((f) => (
-                        <Box
-                          key={f.id}
-                          px="2"
-                          py="1"
-                          style={{ cursor: "pointer", borderRadius: 4 }}
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            update((s) => ({
-                              ...s,
-                              muted: [...s.muted, f.id],
-                            }));
-                            setQuery("");
-                            setPicking(false);
-                          }}
-                        >
-                          <Text mono size="sm">
-                            {f.id}
-                          </Text>
+                        <Box key={f.id} asChild px="2" py="1">
+                          <button
+                            type="button"
+                            className={pickerStyles.row}
+                            // Keeps the field's focus on a mouse click.
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              update((s) => ({
+                                ...s,
+                                muted: [...s.muted, f.id],
+                              }));
+                              setQuery("");
+                              setPicking(false);
+                            }}
+                          >
+                            <Text mono size="sm">
+                              {f.id}
+                            </Text>
+                          </button>
                         </Box>
                       ))}
                     </Box>
