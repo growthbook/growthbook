@@ -39,7 +39,7 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   view: "List organizations",
   create: "Create organizations",
   metadata: "Edit organization details",
-  impersonate: "Access any organization and list all SDK connections",
+  impersonate: "Read any organization (required for GrowthBook Proxy)",
 };
 const LIFETIME_DAYS = [30, 90, 180, 365];
 const NEVER = "never";

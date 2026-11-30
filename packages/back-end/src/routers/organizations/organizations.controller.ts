@@ -16,6 +16,7 @@ import {
   getRoles,
   hasSuperAdminPermission,
   holdsAllSuperAdminPermissions,
+  normalizeSuperAdmin,
 } from "shared/permissions";
 import { isExpired } from "shared/api-key-expiration";
 import uniqid from "uniqid";
@@ -2072,6 +2073,13 @@ export async function postApiKey(
     if (!userId) {
       throw new Error(
         "Cannot create user personal access token without a user ID",
+      );
+    }
+    // Tokens take super admin from the user record, not from this login
+    const user = await getUserById(userId);
+    if (normalizeSuperAdmin(user?.superAdmin) && !req.superAdmin) {
+      throw new Error(
+        "Super admins must sign in with a method that grants super admin access to create personal access tokens.",
       );
     }
     key = await context.models.apiKeys.createUserPersonalAccessApiKey({

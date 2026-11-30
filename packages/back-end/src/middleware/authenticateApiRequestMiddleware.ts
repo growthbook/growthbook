@@ -484,9 +484,8 @@ function authenticateWithApiKey(
 }
 
 // A super admin token isn't tied to a user or an organization. With an
-// X-Organization header it acts in that org like a super admin who isn't a
-// member (SUPERADMIN_DEFAULT_ROLE). Without one it can only make the
-// instance-wide requests.
+// X-Organization header it can read that org. Without one it can only make
+// the instance-wide requests.
 function authenticateWithSuperAdminToken(
   req: Request & ApiRequestLocals,
   res: Response & { log: Request["log"] },
@@ -497,7 +496,7 @@ function authenticateWithSuperAdminToken(
 
   _dangerousUseSuperAdminToken(secretKey)
     .then(async (token) => {
-      // Stands in for a user wherever super admin permissions are checked
+      // Only so `validateIsSuperUserRequest` can check the token's permissions
       const user = {
         id: token.id,
         name: token.description,
@@ -539,18 +538,15 @@ function authenticateWithSuperAdminToken(
       }
       req.organization = org;
 
-      const [teams, restrictedProjects] = await Promise.all([
-        TeamModel.dangerousGetTeamsForOrganization(org.id),
-        ProjectModel.dangerousGetRestrictedProjectIds(org.id),
-      ]);
-      // Shaped like an unscoped personal token so permission checks resolve
-      // from the stand-in user, who is never a member of the org.
+      const teams = await TeamModel.dangerousGetTeamsForOrganization(org.id);
+      // Read-only in every org, like an org's own read-only API key but with
+      // no project restrictions. Writes would need an identity that scheduled
+      // work and ownership can point back to, which a token doesn't have.
       const apiKeyDoc: ApiKeyInterface = {
         id: token.id,
         key: "",
         secret: true,
-        userId: token.id,
-        role: "user",
+        role: "readonly",
         organization: org.id,
         description: token.description,
         dateCreated: token.dateCreated,
@@ -563,12 +559,10 @@ function authenticateWithSuperAdminToken(
         org,
         auditUser: eventAudit,
         teams,
-        user,
         role: apiKeyDoc.role,
         apiKey: token.id,
         apiKeyData: apiKeyDoc,
         req,
-        restrictedProjects,
       });
 
       req.checkPermissions = (
@@ -589,8 +583,7 @@ function authenticateWithSuperAdminToken(
             project: p,
             environments: envs ? [...envs] : undefined,
             teams,
-            superAdmin: token.permissions,
-            restrictedProjects,
+            superAdmin: false,
           });
         }
       };

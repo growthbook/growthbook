@@ -481,8 +481,9 @@ export function createApiRequestHandler<
           },
           handler,
         );
-        if (refusal) {
-          const { context } = req as unknown as ApiRequestLocals;
+        const { context } = req as unknown as ApiRequestLocals;
+        // No context for a super admin token acting on the whole instance
+        if (refusal && context) {
           await recordRefusal(context, req, refusal).catch((e) =>
             logger.error(
               e,
