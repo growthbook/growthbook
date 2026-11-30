@@ -24,6 +24,7 @@ import RuleModal, {
   type RampToNewValueSeed,
 } from "@/components/Features/RuleModal/index";
 import RuleList from "@/components/Features/RuleList";
+import { RuleCardSideColor } from "@/components/Features/RuleCard";
 import track, { entityTrackingHash } from "@/services/track";
 import {
   getRules,
@@ -70,7 +71,7 @@ export default function FeatureRules({
   rulesEnv,
   setRulesEnv,
   stickyHeaderTop,
-  defaultValueCard,
+  renderDefaultValueCard,
 }: {
   environments: Environment[];
   feature: FeatureInterface;
@@ -100,7 +101,7 @@ export default function FeatureRules({
   // scroll under it.
   stickyHeaderTop: number;
   // Last under the rules, as what anyone no rule matches gets.
-  defaultValueCard: ReactNode;
+  renderDefaultValueCard: (sideColor: RuleCardSideColor) => ReactNode;
 }) {
   const envs = environments.map((e) => e.id);
   const storedEnv = rulesEnv;
@@ -543,11 +544,15 @@ export default function FeatureRules({
                 draftRevision={draftRevision}
                 baseRevision={baseRevision}
                 hiddenRuleIds={showOrphaned ? undefined : orphanedRuleIds}
+                renderDefaultValueCard={renderDefaultValueCard}
               />
             ) : (
-              <Text as="p" color="text-low" mb="0">
-                No rules yet. Everyone gets the default value.
-              </Text>
+              <>
+                <Text as="p" color="text-low" mb="0">
+                  No rules yet. Everyone gets the default value.
+                </Text>
+                <Box mt="5">{renderDefaultValueCard("active")}</Box>
+              </>
             )}
           </>
         ) : activeEnv ? (
@@ -576,16 +581,19 @@ export default function FeatureRules({
                 rampSchedules={rampSchedules}
                 draftRevision={draftRevision}
                 baseRevision={baseRevision}
+                renderDefaultValueCard={renderDefaultValueCard}
               />
             ) : (
-              <Text as="p" color="text-low" mb="0">
-                No rules in {activeEnv.id}. Everyone there gets the default
-                value.
-              </Text>
+              <>
+                <Text as="p" color="text-low" mb="0">
+                  No rules in {activeEnv.id}. Everyone there gets the default
+                  value.
+                </Text>
+                <Box mt="5">{renderDefaultValueCard("active")}</Box>
+              </>
             )}
           </>
         ) : null}
-        <Box mt="5">{defaultValueCard}</Box>
       </SectionFrame>
       {ruleModal !== null && (
         <RuleModal

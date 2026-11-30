@@ -17,18 +17,28 @@ export const ruleHeaderRowClass = styles.headerRow;
 export const ruleRowMenuClass = clsx(cornerStyles.actions, styles.rowMenu);
 
 // A rule card's Edit, in its header and shown on hover, as its ⋮ is.
-export function RuleEditButton({ onClick }: { onClick: () => void }) {
+export function RuleEditButton({
+  onClick,
+  disabledReason = null,
+}: {
+  onClick: () => void;
+  // Shown disabled, with this as its tooltip.
+  disabledReason?: string | null;
+}) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cornerStyles.actions}
-      // Wider than its label, so it's an easier target.
-      style={{ minWidth: "var(--space-7)" }}
-      onClick={onClick}
-    >
-      Edit
-    </Button>
+    <Tooltip content={disabledReason} enabled={!!disabledReason}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cornerStyles.actions}
+        // Wider than its label, so it's an easier target.
+        style={{ minWidth: "var(--space-7)" }}
+        disabled={!!disabledReason}
+        onClick={onClick}
+      >
+        Edit
+      </Button>
+    </Tooltip>
   );
 }
 

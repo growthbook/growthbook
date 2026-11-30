@@ -41,6 +41,7 @@ import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleCard, {
+  RuleCardSideColor,
   RuleEditButton,
   ruleHeaderRowClass,
 } from "@/components/Features/RuleCard";
@@ -971,9 +972,9 @@ export default function FeaturesOverview({
   const defaultValueEnv =
     rulesEnv !== null && envs.includes(rulesEnv) ? rulesEnv : undefined;
 
-  const defaultValueCard = (
+  const renderDefaultValueCard = (sideColor: RuleCardSideColor) => (
     <RuleCard
-      sideColor="active"
+      sideColor={sideColor}
       header={
         <Flex justify="between" align="start" gap="3">
           <Flex align="center" className={ruleHeaderRowClass}>
@@ -983,8 +984,11 @@ export default function FeaturesOverview({
           </Flex>
           <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
             {/* Shown on hover, as a rule's is. */}
-            {canEditDrafts && !isReadOnly ? (
-              <RuleEditButton onClick={() => setEdit(true)} />
+            {canEditDrafts && showsControls ? (
+              <RuleEditButton
+                onClick={() => setEdit(true)}
+                disabledReason={lockReason}
+              />
             ) : null}
           </Flex>
         </Flex>
@@ -1185,7 +1189,7 @@ export default function FeaturesOverview({
             setRulesEnv={setRulesEnv}
             baseRevision={baseRevision}
             stickyHeaderTop={stickyTop}
-            defaultValueCard={defaultValueCard}
+            renderDefaultValueCard={renderDefaultValueCard}
           />
         ) : (
           <SectionFrame title="Rules" mt="4">
@@ -1194,7 +1198,7 @@ export default function FeaturesOverview({
               on top of your feature. The first rule that matches will be
               applied and override the default value.
             </p>
-            {defaultValueCard}
+            {renderDefaultValueCard("active")}
           </SectionFrame>
         )}
 
