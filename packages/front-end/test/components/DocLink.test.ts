@@ -25,6 +25,8 @@ describe("docTitleForSection", () => {
 
   it("keeps display-title overrides unchanged", () => {
     expect(docTitleForSection("javascript")).toBe("JavaScript SDK");
+    expect(docTitleForSection("mcp")).toBe("MCP");
+    expect(docTitleForSection("rudderstack")).toBe("RudderStack");
   });
 });
 

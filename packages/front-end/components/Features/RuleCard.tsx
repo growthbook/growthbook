@@ -9,7 +9,6 @@ import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
 import cornerStyles from "./CornerActions.module.scss";
 import styles from "./RuleCard.module.scss";
-import { useFeaturePageRedesign } from "./FeaturePageRedesign";
 
 // A header's title or actions row.
 export const ruleHeaderRowClass = styles.headerRow;
@@ -18,18 +17,28 @@ export const ruleHeaderRowClass = styles.headerRow;
 export const ruleRowMenuClass = clsx(cornerStyles.actions, styles.rowMenu);
 
 // A rule card's Edit, in its header and shown on hover, as its ⋮ is.
-export function RuleEditButton({ onClick }: { onClick: () => void }) {
+export function RuleEditButton({
+  onClick,
+  disabledReason = null,
+}: {
+  onClick: () => void;
+  // Shown disabled, with this as its tooltip.
+  disabledReason?: string | null;
+}) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cornerStyles.actions}
-      // Wider than its label, so it's an easier target.
-      style={{ minWidth: "var(--space-7)" }}
-      onClick={onClick}
-    >
-      Edit
-    </Button>
+    <Tooltip content={disabledReason} enabled={!!disabledReason}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cornerStyles.actions}
+        // Wider than its label, so it's an easier target.
+        style={{ minWidth: "var(--space-7)" }}
+        disabled={!!disabledReason}
+        onClick={onClick}
+      >
+        Edit
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -55,7 +64,9 @@ export type RuleCardSideColor =
   | "removed";
 
 interface Props {
-  index: number;
+  // Omitted for a card outside the rule order (the default value), which has
+  // no number or handle.
+  index?: number;
   sideColor: RuleCardSideColor;
   // Spread onto the drag handle div (e.g. `useSortable`'s attributes +
   // listeners). When omitted, the column stays reserved but empty so
@@ -75,51 +86,9 @@ export default function RuleCard({
   ribbon,
   children,
 }: Props) {
-  const redesign = useFeaturePageRedesign();
-  const handle = dragHandleProps ? (
-    <Tooltip content="Drag and drop to re-order rules">
-      <div {...dragHandleProps} className={styles.grab}>
-        <PiDotsSixVertical size={16} />
-      </div>
-    </Tooltip>
-  ) : (
-    <Box aria-hidden className={styles.idleHandle}>
-      <PiDotsSixVertical size={16} />
-    </Box>
-  );
-  const indexBadge = (
-    <Badge
-      label={<>{index}</>}
-      radius="full"
-      color="gray"
-      className={styles.index}
-    />
-  );
-
-  // The page it's tested against: header and details in one column.
-  if (!redesign) {
-    return (
-      <Card className={styles.badges}>
-        <div className={clsx(styles.sideBar, styles[sideColor])} />
-        <Flex align="start" justify="between" gap="2" p="1">
-          <Box className={styles.handle}>{handle}</Box>
-          {/* On a line, as the title beside it is. */}
-          <Box>{indexBadge}</Box>
-          <Box flexGrow="1" pr="2" minWidth="0">
-            <Box mb="3">{header}</Box>
-            {ribbon ? <Box mb="3">{ribbon}</Box> : null}
-            {children}
-          </Box>
-        </Flex>
-      </Card>
-    );
-  }
-
   // Its values' copy and fullscreen buttons show while it's hovered.
   return (
-    <Card
-      className={clsx(cornerStyles.hoverActions, styles.card, styles.badges)}
-    >
+    <Card className={clsx(cornerStyles.hoverActions, styles.card)}>
       <div className={clsx(styles.sideBar, styles[sideColor])} />
       <Box px="2" pt="2" pb="4">
         <Flex align="start" gap="2" mb="2">
@@ -128,9 +97,26 @@ export default function RuleCard({
               align="center"
               className={clsx(cornerStyles.actions, styles.handle)}
             >
-              {handle}
+              {dragHandleProps ? (
+                <Tooltip content="Drag and drop to re-order rules">
+                  <div {...dragHandleProps} className={styles.grab}>
+                    <PiDotsSixVertical size={16} />
+                  </div>
+                </Tooltip>
+              ) : index !== undefined ? (
+                <Box aria-hidden className={styles.idleHandle}>
+                  <PiDotsSixVertical size={16} />
+                </Box>
+              ) : null}
             </Flex>
-            {indexBadge}
+            {index !== undefined ? (
+              <Badge
+                label={<>{index}</>}
+                radius="full"
+                color="gray"
+                className={styles.index}
+              />
+            ) : null}
           </Flex>
           <Flex
             align="center"

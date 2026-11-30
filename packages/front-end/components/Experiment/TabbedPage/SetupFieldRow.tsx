@@ -1,8 +1,9 @@
 import { ReactNode } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import UnsavedDot from "@/components/UnsavedDot";
 
 // Shared by every setup field so their controls line up.
 export const LABEL_WIDTH = "180px";
@@ -21,9 +22,13 @@ export default function SetupFieldRow({
   label,
   labelSize = "md",
   tooltip,
+  labelBadge,
   content = "control",
   labelAlign = "top",
   stacked = false,
+  changed = false,
+  required = false,
+  htmlFor,
   children,
 }: {
   /** For pointing at the field from elsewhere on the page. */
@@ -32,6 +37,8 @@ export default function SetupFieldRow({
   /** `lg` for a field whose label doubles as the section's title. */
   labelSize?: LabelSize;
   tooltip?: string;
+  /** Beside the label, for what is true of the field whatever its value. */
+  labelBadge?: ReactNode;
   /**
    * `text` for a row that only reads a value back, which needs no offset;
    * `panel` for values inside a padded panel.
@@ -41,6 +48,12 @@ export default function SetupFieldRow({
   labelAlign?: "top" | "center";
   /** Label above, for a control that needs the row's full width. */
   stacked?: boolean;
+  /** Marks the label for an unsaved change. */
+  changed?: boolean;
+  /** Marks the label as needing a value before saving. */
+  required?: boolean;
+  /** The control the label names, by its id. */
+  htmlFor?: string;
   children: ReactNode;
 }) {
   return (
@@ -71,19 +84,31 @@ export default function SetupFieldRow({
                 : LABEL_OFFSET[labelSize],
         }}
       >
-        <Flex align="center" gap="1">
+        <Flex align="center" gap="1" position="relative">
+          {changed ? <UnsavedDot /> : null}
           <Text
             as="label"
             size={labelSize}
             weight={labelSize === "lg" ? "semibold" : "medium"}
             color="text-high"
             mb="0"
+            htmlFor={htmlFor}
           >
             {label}
+            {required ? (
+              <>
+                <span aria-hidden="true" style={{ color: "var(--red-11)" }}>
+                  {" "}
+                  *
+                </span>
+                <VisuallyHidden> (required)</VisuallyHidden>
+              </>
+            ) : null}
           </Text>
           {tooltip ? (
             <InfoTip content={<Text align="left">{tooltip}</Text>} />
           ) : null}
+          {labelBadge}
         </Flex>
       </Box>
       <Box

@@ -40,6 +40,8 @@ const docSectionDisplayTitles: Partial<Record<DocSection, string>> = {
   faq: "FAQ",
   cloudCdnUsageLimits: "Cloud CDN Usage Limits",
   aiIntegrations: "AI Integrations",
+  mcp: "MCP",
+  rudderstack: "RudderStack",
 };
 
 const uppercaseAcronymTokens = new Set(["api", "gtm", "sdk", "url"]);

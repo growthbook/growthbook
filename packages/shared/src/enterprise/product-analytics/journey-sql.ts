@@ -44,7 +44,7 @@ type JourneyFactTable = Pick<
 type FactTableGroup = {
   index: number;
   factTable: JourneyFactTable;
-  metrics: [];
+  series: [];
   units: [];
 };
 
@@ -366,7 +366,7 @@ export function buildJourneySql(
   const factTableGroup: FactTableGroup = {
     index: 0,
     factTable: journeyFactTable,
-    metrics: [],
+    series: [],
     units: [],
   };
   const dimensionExpr = dimension
