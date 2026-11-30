@@ -84,6 +84,77 @@ describe("BigQuery reservation job config", () => {
   });
 });
 
+describe("BigQuery streamQuery", () => {
+  let integration: BigQuery;
+  let mockJob: MockBigQueryJob;
+
+  beforeEach(() => {
+    // @ts-expect-error -- context/datasource not needed for this unit test
+    integration = new BigQuery("", { type: "bigquery" });
+    integration.params = {};
+    mockJob = {
+      id: "job_123",
+      getQueryResults: jest
+        .fn()
+        // Still running: no rows yet
+        .mockResolvedValueOnce([[], null, { jobComplete: false }])
+        .mockResolvedValueOnce([
+          [{ unit_id: "a" }, { unit_id: "b" }],
+          null,
+          { jobComplete: true, pageToken: "page2" },
+        ])
+        .mockResolvedValueOnce([
+          [{ unit_id: "c" }],
+          null,
+          { jobComplete: true },
+        ]),
+      getMetadata: jest.fn().mockResolvedValue([{}]),
+    };
+    jest
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .spyOn(integration as any, "getClient")
+      .mockReturnValue({
+        createQueryJob: jest.fn().mockResolvedValue([mockJob]),
+      });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("waits for the job, then follows page tokens to the last page", async () => {
+    const pages = [];
+    for await (const page of integration.streamQuery(
+      "SELECT unit_id FROM t",
+      undefined,
+      { queryType: "connectionTest" },
+      2,
+    )) {
+      pages.push(page);
+    }
+
+    expect(pages).toEqual([
+      [{ unit_id: "a" }, { unit_id: "b" }],
+      [{ unit_id: "c" }],
+    ]);
+    expect(mockJob.getQueryResults.mock.calls.map(([req]) => req)).toEqual([
+      { autoPaginate: false, maxResults: 2 },
+      { autoPaginate: false, maxResults: 2 },
+      { autoPaginate: false, maxResults: 2, pageToken: "page2" },
+    ]);
+  });
+
+  it("refuses multi-statement SQL before starting a job", async () => {
+    const pages = integration.streamQuery("SELECT 1; DROP TABLE t", undefined, {
+      queryType: "connectionTest",
+    });
+    await expect(pages.next()).rejects.toThrow(
+      "Multi-statement queries are not supported",
+    );
+    expect(mockJob.getQueryResults).not.toHaveBeenCalled();
+  });
+});
+
 describe("BigQuery getExternalQueryStatus (status-only)", () => {
   let integration: BigQuery;
   let mockJob: { getMetadata: jest.Mock };

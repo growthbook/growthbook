@@ -51,6 +51,7 @@ const querySchema = new mongoose.Schema({
   runAtEnd: Boolean,
   cachedQueryUsed: String,
   cacheKey: String,
+  cacheable: Boolean,
   resolvedWindow: {
     startDate: Date,
     endDate: Date,
@@ -369,6 +370,8 @@ export async function getRecentQuery(
     status: { $in: ["succeeded", "running"] },
     // Exclude documents that were created from cache - they shouldn't reset the TTL
     cachedQueryUsed: { $exists: false },
+    // Documents from before this field existed are cacheable
+    cacheable: { $ne: false },
   })
     .sort({ createdAt: -1 })
     .limit(1);
@@ -398,6 +401,8 @@ export async function getLatestQueryByCacheKey(
     status: "succeeded",
     // Exclude documents that were created from cache - they shouldn't reset the TTL
     cachedQueryUsed: { $exists: false },
+    // Documents from before this field existed are cacheable
+    cacheable: { $ne: false },
   })
     .sort({ createdAt: -1 })
     .limit(1);
@@ -463,6 +468,7 @@ export async function createNewQuery({
   running = false,
   queryType = "unknown",
   runAtEnd = false,
+  cacheable,
 }: {
   organization: string;
   datasource: string;
@@ -473,6 +479,7 @@ export async function createNewQuery({
   running: boolean;
   queryType: QueryType;
   runAtEnd?: boolean;
+  cacheable?: boolean;
 }): Promise<QueryInterface> {
   const data: QueryInterface = {
     createdAt: new Date(),
@@ -488,6 +495,7 @@ export async function createNewQuery({
     dependencies: dependencies,
     runAtEnd: runAtEnd,
     queryType,
+    cacheable,
   };
   const doc = await QueryModel.create(data);
   return toInterface(doc);
