@@ -26,10 +26,8 @@ jest.mock("back-end/src/services/organizations", () => ({
 }));
 
 const heard = "feature.revision.reviewersChanged";
-const handle = jest.fn(async () => undefined);
-const failing = jest.fn(async () => {
-  throw new Error("boom");
-});
+const handle = jest.fn(async (): Promise<void> => undefined);
+const failing = jest.fn(async (): Promise<void> => undefined);
 registerEventListener({ name: "test", events: [heard], handle });
 registerEventListener({
   name: "test-failing",
@@ -44,14 +42,28 @@ const event = {
   data: { event: heard },
 };
 
-const run = (data: { eventId: string; deliver?: boolean }) =>
-  EventNotifier.jobHandler({ attrs: { data } } as unknown as Job<{
-    eventId: string;
-    deliver?: boolean;
-  }>);
+type Data = {
+  eventId: string;
+  deliver?: boolean;
+  listeners?: string[];
+  attempt?: number;
+};
+
+const jobOf = (data: Data) => ({
+  attrs: { data, nextRunAt: null as Date | null },
+  save: jest.fn(async () => undefined),
+});
+
+const run = (data: Data, job = jobOf(data)) =>
+  EventNotifier.jobHandler(job as unknown as Job<Data>);
+
+const boom = async (): Promise<void> => {
+  throw new Error("boom");
+};
 
 beforeEach(() => {
   jest.clearAllMocks();
+  failing.mockImplementation(async () => undefined);
   jest
     .spyOn(EventModel, "findOne")
     .mockResolvedValue({ toJSON: () => event } as never);
@@ -85,10 +97,41 @@ describe("eventCreated job", () => {
     expect(handle).toHaveBeenCalledTimes(1);
   });
 
-  it("runs every listener and never fails the job when one throws", async () => {
-    await expect(run({ eventId: "event-1" })).resolves.toBeUndefined();
-    expect(failing).toHaveBeenCalledTimes(1);
+  it("runs every listener, then schedules a retry of only the one that threw", async () => {
+    failing.mockImplementation(boom);
+    const job = jobOf({ eventId: "event-1" });
+    const before = Date.now();
+    await expect(run(job.attrs.data, job)).rejects.toThrow("test-failing");
     expect(handle).toHaveBeenCalledTimes(1);
+    expect(failing).toHaveBeenCalledTimes(1);
+    expect(job.attrs.data).toMatchObject({
+      listeners: ["test-failing"],
+      attempt: 1,
+    });
+    expect(job.attrs.nextRunAt?.getTime()).toBeGreaterThanOrEqual(
+      before + 30_000,
+    );
+    expect(job.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs only the listeners a retry names, without webhooks or Slack", async () => {
+    await run({ eventId: "event-1", listeners: ["test-failing"], attempt: 1 });
+    expect(webHooksEventHandler).not.toHaveBeenCalled();
+    expect(slackEventHandler).not.toHaveBeenCalled();
+    expect(handle).not.toHaveBeenCalled();
+    expect(failing).toHaveBeenCalledTimes(1);
+  });
+
+  it("records the failure without another retry after the last attempt", async () => {
+    failing.mockImplementation(boom);
+    const job = jobOf({
+      eventId: "event-1",
+      listeners: ["test-failing"],
+      attempt: 2,
+    });
+    await expect(run(job.attrs.data, job)).rejects.toThrow("test-failing");
+    expect(job.save).not.toHaveBeenCalled();
+    expect(job.attrs.nextRunAt).toBe(null);
   });
 });
 

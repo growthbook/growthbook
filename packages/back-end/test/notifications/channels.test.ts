@@ -21,9 +21,11 @@ import {
   sendNotificationEmail,
 } from "back-end/src/services/email";
 import {
+  lookupSlackUserByEmail,
   openSlackDirectMessage,
   postSlackMessageResult,
 } from "back-end/src/services/slack/slackWebApi";
+import { slackEmailCache } from "back-end/src/notifications/slackUsers";
 import "back-end/src/notifications/definitions";
 import { rowContext } from "back-end/src/notifications/hydrate";
 import { entity, ev, guy, platform, row } from "./fixtures";
@@ -317,13 +319,15 @@ describe("channel delivery", () => {
       ev("commented", { ...comment, mentioned: [guy] }),
     );
     expect(await emailChannel.isAvailable(ctx, "u_guy")).toBe(true);
-    await emailChannel.deliver(ctx, {
-      row: row({ type: "mentions.created", commentId: "c1" }),
-      userId: "u_guy",
-      rendered,
-      url: "https://app/x",
-      context,
-    });
+    expect(
+      await emailChannel.deliver(ctx, {
+        row: row({ type: "mentions.created", commentId: "c1" }),
+        userId: "u_guy",
+        rendered,
+        url: "https://app/x",
+        context,
+      }),
+    ).toBe("sent");
     expect(sendNotificationEmail).toHaveBeenCalledWith({
       to: "guy@example.com",
       title: "Priya mentioned you on checkout-flow",
@@ -331,6 +335,21 @@ describe("channel delivery", () => {
       body: "Can @Ana check this?\nSecond line",
       url: "https://app/x",
     });
+  });
+
+  it("skips, not sends, to a user deleted after the check", async () => {
+    jest.mocked(isEmailEnabled).mockReturnValue(true);
+    jest.mocked(getUserById).mockResolvedValue(null);
+    expect(
+      await emailChannel.deliver(ctx, {
+        row: row(),
+        userId: "u_guy",
+        rendered: render("reviews.requested", ev("reviewRequested")),
+        url: null,
+        context: null,
+      }),
+    ).toBe("unavailable");
+    expect(sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("is not available for an unverified email", async () => {
@@ -368,5 +387,65 @@ describe("channel delivery", () => {
     expect(JSON.stringify(args.blocks)).toContain(
       "checkout-flow · Raise rollout · v5",
     );
+  });
+});
+
+describe("slack email lookup", () => {
+  // No explicit link: the DM target comes from the verified email.
+  const unlinked = {
+    ...ctx,
+    models: {
+      ...ctx.models,
+      slackUserLinks: {
+        ...ctx.models.slackUserLinks,
+        getCurrentUserLinks: jest.fn(async () => []),
+      },
+    },
+  } as unknown as Context;
+  const deliverTo = () =>
+    slackDmChannel.deliver(unlinked, {
+      row: row(),
+      userId: "u_guy",
+      rendered: render("reviews.requested", ev("reviewRequested")),
+      url: null,
+      context: null,
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    slackEmailCache.clear();
+    jest.mocked(getUserById).mockResolvedValue({
+      id: "u_guy",
+      email: "guy@example.com",
+      verified: true,
+    } as Awaited<ReturnType<typeof getUserById>>);
+    jest.mocked(openSlackDirectMessage).mockResolvedValue("D1");
+    jest.mocked(postSlackMessageResult).mockResolvedValue({ ok: true });
+  });
+
+  it("throws when the lookup fails, so the send is tried again", async () => {
+    jest.mocked(lookupSlackUserByEmail).mockResolvedValue(undefined);
+    await expect(
+      slackDmChannel.isAvailable(unlinked, "u_guy"),
+    ).rejects.toThrow();
+    await expect(deliverTo()).rejects.toThrow();
+    expect(openSlackDirectMessage).not.toHaveBeenCalled();
+  });
+
+  it("is unavailable when no Slack user has the email, and skips the send", async () => {
+    jest.mocked(lookupSlackUserByEmail).mockResolvedValue(null);
+    expect(await slackDmChannel.isAvailable(unlinked, "u_guy")).toBe(false);
+    expect(await deliverTo()).toBe("unavailable");
+    expect(openSlackDirectMessage).not.toHaveBeenCalled();
+  });
+
+  it("DMs the Slack user the email finds", async () => {
+    jest.mocked(lookupSlackUserByEmail).mockResolvedValue("U_BY_EMAIL");
+    expect(await slackDmChannel.isAvailable(unlinked, "u_guy")).toBe(true);
+    expect(await deliverTo()).toBe("sent");
+    expect(openSlackDirectMessage).toHaveBeenCalledWith({
+      token: "xoxb-test",
+      slackUserId: "U_BY_EMAIL",
+    });
   });
 });

@@ -1,8 +1,9 @@
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
 
-// In-process consumers of saved events, run by the eventCreated job next to
-// webhooks and Slack. They also run for events saved with notify: false.
+// Listeners also run for events saved with notify: false. A listener that
+// throws runs again on its own later, so handle must be safe to repeat for one
+// event.
 export interface EventListener {
   name: string;
   events: readonly string[] | ((eventName: string) => boolean);

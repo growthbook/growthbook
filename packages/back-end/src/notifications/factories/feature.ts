@@ -56,6 +56,7 @@ export const featureFactory: EntityFactory<FeatureEntity> = {
         }
         const revision = byPair.get(`${ref.id}@${ref.version}`);
         const exists = !!revision && existing.has(ref.id);
+        const verdicts = verdictsFromFeatureReviews(revision?.reviews);
         return [
           refKey(ref),
           {
@@ -66,9 +67,10 @@ export const featureFactory: EntityFactory<FeatureEntity> = {
                   status: revision.status,
                   fulfilledTeams: fulfilledTeamIds(
                     revision.requestedReviewers,
-                    verdictsFromFeatureReviews(revision.reviews),
+                    verdicts,
                     membersOf,
                   ),
+                  verdicts,
                 }
               : {}),
             exists,

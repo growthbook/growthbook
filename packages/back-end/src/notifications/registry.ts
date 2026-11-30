@@ -28,7 +28,6 @@ export function registerDefinition(def: NotificationDefinition): void {
   }
 }
 
-// Whether any definition reacts to the event.
 export function isNotificationEvent(name: string): boolean {
   return heard.has(name);
 }

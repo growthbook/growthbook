@@ -9,7 +9,6 @@ type PairRow = Pick<
   NotificationInterface,
   "recipient" | "type" | "entity" | "commentId" | "open"
 >;
-// With the person who acted, read from the row's event.
 type VisibleRow = PairRow & { actorId: string | null };
 type PairFields = Omit<PairRow, "recipient">;
 
@@ -46,7 +45,6 @@ export function collapseTeamRows<T extends PairRow>(
   );
 }
 
-// Team rows whose user pair may sit on another page.
 export function unpairedTeamRows(rows: PairRow[]): FoldFields[] {
   const own = ownTokens(rows);
   return rows.filter(
@@ -54,7 +52,6 @@ export function unpairedTeamRows(rows: PairRow[]): FoldFields[] {
   );
 }
 
-// Pair tokens of my own rows found off the page.
 export function pairTokens(rows: PairFields[]): string[] {
   return [...new Set(rows.flatMap(directPairTokens))];
 }
@@ -69,7 +66,6 @@ export function isUnread(
 const COMMENTED = "reviews.commented";
 const MENTION = "mentions.created";
 
-// Comments my team's comment rows came from, to look up my mentions for.
 export function teamCommentIds(
   rows: Pick<NotificationInterface, "recipient" | "type" | "commentId">[],
 ): string[] {
@@ -84,8 +80,6 @@ export function teamCommentIds(
   ];
 }
 
-// A comment that mentioned me reaches me as the mention; my team's copy of
-// the same comment is hidden.
 export function hideMentionedComments<
   T extends Pick<NotificationInterface, "recipient" | "type" | "commentId">,
 >(rows: T[], mentionedCommentIds: Iterable<string> = []): T[] {
@@ -105,7 +99,7 @@ export function hideMentionedComments<
 }
 
 // Shared rows also reach whoever caused them; I am never told about my own
-// action, and a direct row hides the team copy.
+// action.
 export function visibleRows<T extends VisibleRow>(
   rows: T[],
   userId: string,
@@ -117,11 +111,9 @@ export function visibleRows<T extends VisibleRow>(
   );
 }
 
-// Open asks I can see, read or not. Reading a row never lowers the count;
-// answering the ask (or the draft closing) does.
-// One page of the bell. The first page leads with every open ask, so a
-// request still waiting on me is never pushed out of sight by newer rows;
-// later pages leave those out, having shown them already.
+// The first page leads with every open ask, so a request still waiting on me is
+// never pushed out of sight by newer rows; later pages leave those out, having
+// shown them already.
 export function withOpenAsks<T extends { id: string }>(
   openAsks: T[],
   recent: T[],
@@ -132,6 +124,8 @@ export function withOpenAsks<T extends { id: string }>(
   return firstPage ? [...openAsks, ...rest] : rest;
 }
 
+// Reading a row never lowers the count; answering the ask (or the draft
+// closing) does.
 export function badgeCount(
   rows: VisibleRow[],
   userId: string,

@@ -309,6 +309,7 @@ describe.each<{
       "remove reviews.commented by mentioned",
       "update mentions.created by comment",
       "update reviews.commented by comment",
+      "update reviews.verdict by note",
     ],
   },
   {
@@ -381,8 +382,31 @@ describe("rendering from the event", () => {
     expect(render("reviews.verdict", ev("changesRequested"), priya).title).toBe(
       "Priya requested changes on feat_x (Ramp week two)",
     );
-    // A verdict whose comment was edited still reads as a review.
-    expect(render("reviews.verdict", ev("commentEdited"), priya).title).toBe(
+    // An edited note names the reviewer's verdict on the draft, as it stands.
+    const edited = ev("commentEdited", { reviewComment: "Now with tests" });
+    const verdicts = [
+      {
+        userId: "u_priya",
+        decision: "changes-requested" as const,
+        stale: true,
+        dateCreated: new Date("2026-10-19T09:00:00Z"),
+      },
+      {
+        userId: "u_priya",
+        decision: "approved" as const,
+        stale: true,
+        dateCreated: new Date("2026-10-19T10:00:00Z"),
+      },
+      { userId: "u_sam", decision: "changes-requested" as const, stale: false },
+    ];
+    expect(
+      render("reviews.verdict", edited, priya, hydrated({ verdicts })),
+    ).toMatchObject({
+      title: "Priya approved feat_x (Ramp week two)",
+      detail: "Now with tests",
+    });
+    // With no verdict left to name, it still reads as a review.
+    expect(render("reviews.verdict", edited, priya).title).toBe(
       "Priya reviewed feat_x (Ramp week two)",
     );
   });
@@ -413,6 +437,15 @@ describe("rendering from the event", () => {
     expect(
       render("reviews.commented", e, guy, hydrated({ exists: false })).title,
     ).toBe("Priya commented on a deleted draft");
+    // A lookup that failed claims neither.
+    expect(
+      render(
+        "reviews.commented",
+        e,
+        guy,
+        hydrated({ exists: false, canView: false, failed: true }),
+      ),
+    ).toMatchObject({ title: "Priya commented on a draft", detail: null });
   });
 
   it("derives the reason from the event and the definition", () => {
@@ -602,5 +635,18 @@ describe("center read helpers", () => {
         new Map([["feature:feat_x@5", hydrated({ status: "pending-review" })]]),
       ),
     ).toEqual([]);
+  });
+
+  it("never settles on a lookup that failed, only on one that found nothing", () => {
+    const gone = { exists: false, canView: false };
+    expect(
+      rowsToLazySettle(
+        [mine],
+        new Map([["feature:feat_x@5", hydrated({ ...gone, failed: true })]]),
+      ),
+    ).toEqual([]);
+    expect(
+      rowsToLazySettle([mine], new Map([["feature:feat_x@5", hydrated(gone)]])),
+    ).toEqual(["ntf_u"]);
   });
 });

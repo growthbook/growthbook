@@ -96,8 +96,6 @@ function uniqueRefs(list: ReviewerRef[]): ReviewerRef[] {
   });
 }
 
-// Reads a stored event for definitions. Null for events that are not revision
-// review events, or that lack the fields notifications need.
 export function toRevisionEvent(event: EventInterface): RevisionEvent | null {
   if (!event.version) return null;
   const name = event.data.event;

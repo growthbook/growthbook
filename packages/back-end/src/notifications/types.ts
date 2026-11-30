@@ -8,13 +8,12 @@ import type {
   ReviewAnchor,
   ReviewerRef,
 } from "shared/validators";
+import type { ReviewerVerdict } from "shared/enterprise";
 import type { EventName } from "shared/types/events/base-types";
 import type { EventUser } from "shared/types/events/event-types";
 import type { Context } from "back-end/src/models/BaseModel";
 import type { ReviewEventVerb } from "back-end/src/notifications/define";
 
-// A revision event as definitions see it: the stored event's payload, validated
-// against the event registry and read into one shape for every resource.
 export type RevisionEvent = {
   id: string;
   // When the event was stored; orders events for folding.
@@ -47,21 +46,22 @@ export type RevisionEvent = {
 
 // Which of a definition's open rows a rule reaches: every row on the event's
 // entity, the asks of whoever gave or withdrew a verdict (and the teams it
-// answered), the asks the event removed, the rows from the event's comment, or
-// the rows from the event's comment for whoever it newly mentions.
+// answered), the asks the event removed, the rows from the event's comment,
+// the rows from the event's comment for whoever it newly mentions, or the rows
+// that show the event's comment without being keyed on it (a verdict's note).
 export type RowMatch =
   | "entity"
   | "reviewer"
   | "removed"
   | "comment"
-  | "mentioned";
+  | "mentioned"
+  | "note";
 
 export type EventRule<M extends RowMatch = RowMatch> = {
   events: EventName[];
   match: M;
 };
 
-// Anything a factory hydrates: a notification entity, or a person or team.
 export type EntityRef =
   | NotificationEntity
   | { type: "user" | "team" | "api_key" | "system"; id: string };
@@ -78,8 +78,12 @@ export type Hydrated = {
   status?: string;
   // Teams whose live review ask on this entity a member has fulfilled.
   fulfilledTeams?: string[];
+  // The verdicts given on the revision.
+  verdicts?: ReviewerVerdict[];
   exists: boolean;
   canView: boolean;
+  // The lookup failed: unknown, not missing. Nothing is settled or sent on it.
+  failed?: boolean;
 };
 
 // Which draft a row is about, as the bell and push channels show it beside
@@ -134,7 +138,7 @@ export interface NotificationDefinition {
   // Reopen the reviewer's latest settled row, when the entity still wants it.
   reopensOn?: EventRule<"reviewer">[];
   // Point the comment's rows at this event, so they show its text.
-  updatesOn?: EventRule<"comment">[];
+  updatesOn?: EventRule<"comment" | "note">[];
   // Delete the rows that came from the comment.
   removesOn?: EventRule<"comment" | "mentioned">[];
   // A null event is one that could not be loaded: render without detail.
@@ -158,8 +162,14 @@ export interface EntityFactory<R extends EntityRef = EntityRef> {
   route(ref: R, anchor?: ReviewAnchor | null, entity?: Hydrated): string | null;
 }
 
+// "unavailable": at send time the channel found no way to reach the recipient
+// (e.g. deleted since the check), so the send is a skip, not a send.
+export type Delivery = "sent" | "unavailable";
+
 export interface Channel {
   id: ChannelId;
+  // Both throw when they cannot tell (a lookup failed), so a send is retried
+  // rather than skipped for good.
   isAvailable(ctx: Context, userId: string): Promise<boolean>;
   deliver(
     ctx: Context,
@@ -170,5 +180,5 @@ export interface Channel {
       url: string | null;
       context: RowContext | null;
     },
-  ): Promise<void>;
+  ): Promise<Delivery>;
 }

@@ -29,9 +29,7 @@ function entityName(entity: Record<string, unknown>, fallback: string) {
   return fallback;
 }
 
-// Generic engine entities (Saved Groups, Constants, Configs). Names and read
-// access come from the live entity through the adapter registry; a ref with a
-// revisionId also loads that revision.
+// Names and read access come from the live entity through the adapter registry.
 export function genericFactory(
   type: RevisionTargetType,
 ): EntityFactory<GenericEntity> {
@@ -67,8 +65,12 @@ export function genericFactory(
         refs.map((ref) => {
           const entity = readable.get(ref.id);
           const name = entity ? entityName(entity, ref.id) : "";
+          // Only Constants and Configs are addressed by key: an SDK
+          // Connection's key is its client key, and its page takes the id.
           const key =
-            typeof entity?.key === "string" && entity.key
+            (type === "constant" || type === "config") &&
+            typeof entity?.key === "string" &&
+            entity.key
               ? { key: entity.key }
               : {};
           if (ref.revisionId === undefined) {
@@ -86,6 +88,7 @@ export function genericFactory(
           ) {
             return [refKey(ref), { name: "", exists: false, canView: false }];
           }
+          const verdicts = verdictsFromRevisionReviews(revision.reviews);
           return [
             refKey(ref),
             {
@@ -98,9 +101,10 @@ export function genericFactory(
               status: revision.status,
               fulfilledTeams: fulfilledTeamIds(
                 revision.requestedReviewers,
-                verdictsFromRevisionReviews(revision.reviews),
+                verdicts,
                 membersOf,
               ),
+              verdicts,
               exists: true,
               canView: !!entity,
             },

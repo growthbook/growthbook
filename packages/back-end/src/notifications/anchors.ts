@@ -2,8 +2,6 @@ import { encodeAnchor, isAnchorAllowedFor } from "shared/enterprise";
 import type { ReviewAnchor } from "shared/validators";
 import type { RevisionEvent } from "back-end/src/notifications/types";
 
-// A review's link: its entity page's Review & Publish tab, on the revision,
-// with the anchor it lands on.
 export function reviewTabPath(
   entityPath: string,
   version: number | undefined,
@@ -35,7 +33,6 @@ export function rowAnchor(
     : null;
 }
 
-// Write-time guard for comment anchors on either engine.
 export function assertAnchorFor(
   anchor: ReviewAnchor | null | undefined,
   targetType: string,

@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import { MongoMemoryServer } from "mongodb-memory-server";
+// The package's runtime entry exports Agenda alone; jobs are built from this.
+import { Job } from "agenda/dist/job";
 import type { EventInterface } from "shared/types/events/event";
 import type { TeamInterface } from "shared/types/team";
+import type { ReviewerRef } from "shared/validators";
 import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
@@ -13,6 +16,17 @@ import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
 import { loadRowEvents, renderRow } from "back-end/src/notifications/hydrate";
 import { route } from "back-end/src/notifications/pipeline";
 import { getDefinition } from "back-end/src/notifications/registry";
+import { refKey } from "back-end/src/notifications/entities";
+import { featureFactory } from "back-end/src/notifications/factories/feature";
+import { slackDmChannel } from "back-end/src/notifications/channels/slackDm";
+import { runSendJob } from "back-end/src/notifications/job";
+import type { NotificationSendJobData } from "back-end/src/notifications/pipeline";
+import type { Hydrated } from "back-end/src/notifications/types";
+import { countSend } from "back-end/src/notifications/metrics";
+import {
+  getCachedBadge,
+  setCachedBadge,
+} from "back-end/src/notifications/center";
 import {
   ORG,
   ana,
@@ -29,6 +43,11 @@ jest.mock("back-end/src/services/growthbook", () => ({
   ...jest.requireActual("back-end/src/services/growthbook"),
   getBackendFeatureValue: (key: string, fallback: unknown) =>
     key === "notification-center" ? mockCenterOn : fallback,
+}));
+// What a send job records about its outcome.
+jest.mock("back-end/src/notifications/metrics", () => ({
+  ...jest.requireActual("back-end/src/notifications/metrics"),
+  countSend: jest.fn(),
 }));
 
 let mongo: MongoMemoryServer;
@@ -419,6 +438,24 @@ test("replaying an older event after a newer fold was read and closed adds nothi
   expect(await sends()).toBe(sent);
 });
 
+test("a send that fails to queue fails the event; the retry queues only the rest", async () => {
+  const event = requested();
+  await getCollection("events").insertOne({ ...event });
+  const save = jest
+    .spyOn(Job.prototype, "save")
+    .mockRejectedValueOnce(new Error("queue down"));
+  await expect(
+    handleRevisionEvent(context, toRevisionEvent(event)!),
+  ).rejects.toThrow("queue down");
+  const queued = await sends();
+  save.mockRestore();
+
+  await handleRevisionEvent(context, toRevisionEvent(event)!);
+  expect(await sends()).toBe(queued + 1);
+  await handleRevisionEvent(context, toRevisionEvent(event)!);
+  expect(await sends()).toBe(queued + 1);
+});
+
 test("one push per person, channel and event, whichever row it lands on", async () => {
   const event = await emit(requested());
   const sent = await sends();
@@ -434,6 +471,56 @@ test("one push per person, channel and event, whichever row it lands on", async 
     asks.map((r) => ({ ...r, id: `${r.id}_other` })),
   );
   expect(await sends()).toBe(sent);
+});
+
+test("each kind of row write drops the org's cached badges, and no other org's", async () => {
+  const cached = () => [
+    getCachedBadge(ORG, "u_guy"),
+    getCachedBadge("org_other", "u_guy"),
+  ];
+  const after = async (event: EventInterface) => {
+    setCachedBadge(ORG, "u_guy", 1);
+    setCachedBadge("org_other", "u_guy", 3);
+    await emit(event);
+    return cached();
+  };
+  // Writes and folds rows.
+  expect(await after(requested())).toEqual([null, 3]);
+  expect(await after(commented("u_guy", BODY))).toEqual([null, 3]);
+  // Only closes: the removed team's ask.
+  expect(
+    await after(
+      storedEvent(
+        "reviewersChanged",
+        featurePayload({ added: [], removed: [platform], reRequested: [] }),
+      ),
+    ),
+  ).toEqual([null, 3]);
+  // Only points the comment's rows at the edit.
+  expect(
+    await after(
+      storedEvent(
+        "commentEdited",
+        featurePayload({
+          commentId: "c1",
+          mentionedUserIds: ["u_ana"],
+          previousComment: BODY,
+          reviewComment: `${BODY}!`,
+        }),
+        { actor: "u_guy" },
+      ),
+    ),
+  ).toEqual([null, 3]);
+  // Only removes the comment's rows.
+  expect(
+    await after(
+      storedEvent(
+        "commentDeleted",
+        featurePayload({ commentId: "c1", reviewComment: BODY }),
+        { actor: "u_guy" },
+      ),
+    ),
+  ).toEqual([null, 3]);
 });
 
 test("an edit that mentions a commenter's recipient replaces their comment row", async () => {
@@ -462,5 +549,478 @@ test("an edit that mentions a commenter's recipient replaces their comment row",
   // Everyone else keeps their comment row.
   expect(await find("team_platform", "reviews.commented")).toMatchObject({
     commentId: "c1",
+  });
+});
+
+test("an edit of the note a verdict row shows updates it; an older note's edit does not", async () => {
+  const verdictBy = (
+    actor: string,
+    review: "approved" | "changesRequested",
+    note: string,
+  ) =>
+    storedEvent(
+      review,
+      featurePayload({
+        reviewer: reviewer(actor),
+        reviewComment: note,
+        commentId: `c_${actor}`,
+      }),
+      { actor },
+    );
+  const editBy = (actor: string, before: string, after: string) =>
+    storedEvent(
+      "commentEdited",
+      featurePayload({
+        reviewer: reviewer(actor),
+        commentId: `c_${actor}`,
+        previousComment: before,
+        reviewComment: after,
+      }),
+      { actor },
+    );
+  const authorRow = async () =>
+    (
+      await context.models.notifications.dangerousFind({
+        type: "reviews.verdict",
+        recipient: { type: "user", userId: "u_priya" },
+      })
+    )[0];
+
+  await emit(verdictBy("u_guy", "approved", "lgtm"));
+  const edit = await emit(editBy("u_guy", "lgtm", "lgtm, ship it"));
+  expect(await authorRow()).toMatchObject({ eventId: edit.id, open: true });
+
+  const later = await emit(verdictBy("u_ana", "changesRequested", "wait"));
+  await emit(editBy("u_guy", "lgtm, ship it", "lgtm!"));
+  expect((await authorRow()).eventId).toBe(later.id);
+});
+
+// Events for one draft can be handled out of order: concurrent jobs, or a
+// failed event retried minutes later. The result must not depend on it.
+describe("events handled out of order", () => {
+  const verdictBy = (actor: string, minutesAgo: number) =>
+    at(
+      storedEvent(
+        "approved",
+        featurePayload({ reviewer: reviewer(actor), reviewComment: null }),
+        { actor },
+      ),
+      minutesAgo,
+    );
+  const retractBy = (actor: string, minutesAgo: number) =>
+    at(
+      storedEvent(
+        "reviewRetracted",
+        featurePayload({ reviewer: reviewer(actor) }),
+        { actor },
+      ),
+      minutesAgo,
+    );
+  const reRequest = (ref: ReviewerRef, minutesAgo: number) =>
+    at(
+      storedEvent(
+        "reviewersChanged",
+        featurePayload({ added: [], removed: [], reRequested: [ref] }),
+      ),
+      minutesAgo,
+    );
+  const guyAsks = () =>
+    getCollection("notifications")
+      .find({ type: "reviews.requested", "recipient.userId": "u_guy" })
+      .toArray();
+
+  // reopen() reads the live draft; it is not in this database.
+  beforeEach(() => {
+    jest
+      .spyOn(featureFactory, "loadMany")
+      .mockImplementation(async (ctx, refs) => {
+        return new Map(
+          refs.map((ref) => [
+            refKey(ref),
+            {
+              name: "feat_x",
+              exists: true,
+              canView: true,
+              status: "pending-review",
+              fulfilledTeams: [],
+            },
+          ]),
+        );
+      });
+  });
+  afterEach(() => jest.restoreAllMocks());
+
+  test("an older verdict does not close the ask a newer re-request opened", async () => {
+    await emit(at(requested(), 10));
+    const approved = verdictBy("u_guy", 8);
+    const again = await emit(reRequest(guy, 6));
+    await emit(approved);
+    const asks = await guyAsks();
+    expect(asks.filter((r) => r.open)).toHaveLength(1);
+    expect(asks.find((r) => r.open)?.eventId).toBe(again.id);
+  });
+
+  test("a verdict handled after its withdrawal does not close the ask", async () => {
+    await emit(at(requested(), 10));
+    const approved = verdictBy("u_guy", 8);
+    await emit(retractBy("u_guy", 6));
+    await emit(approved);
+    expect((await guyAsks()).filter((r) => r.open)).toHaveLength(1);
+  });
+
+  test("a withdrawal handled after a newer verdict does not reopen the ask", async () => {
+    await emit(at(requested(), 10));
+    await emit(verdictBy("u_guy", 8));
+    const retracted = retractBy("u_guy", 6);
+    await emit(verdictBy("u_guy", 4));
+    await emit(retracted);
+    expect((await guyAsks()).filter((r) => r.open)).toHaveLength(0);
+  });
+
+  test("a re-request handled after a newer verdict does not open an ask", async () => {
+    await emit(at(requested(), 10));
+    await emit(verdictBy("u_guy", 8));
+    const again = reRequest(guy, 6);
+    await emit(verdictBy("u_guy", 4));
+    await emit(again);
+    expect((await guyAsks()).filter((r) => r.open)).toHaveLength(0);
+  });
+
+  test("in order, a withdrawal reopens the ask its verdict closed", async () => {
+    await emit(at(requested(), 10));
+    await emit(verdictBy("u_guy", 8));
+    expect((await guyAsks()).filter((r) => r.open)).toHaveLength(0);
+    await emit(retractBy("u_guy", 6));
+    expect((await guyAsks()).filter((r) => r.open)).toHaveLength(1);
+  });
+
+  test("a re-request handled after a withdrawal still folds in and pushes", async () => {
+    await emit(at(requested(), 10));
+    const approved = verdictBy("u_guy", 8);
+    const again = reRequest(guy, 6);
+    await emit(retractBy("u_guy", 4));
+    await emit(approved);
+    await emit(again);
+    const open = (await guyAsks()).filter((r) => r.open);
+    expect(open).toHaveLength(1);
+    expect(open[0].eventId).toBe(again.id);
+    expect(
+      await getCollection("agendaJobs").countDocuments({
+        name: "notificationSend",
+        "data.userId": "u_guy",
+        "data.eventId": again.id,
+      }),
+    ).toBe(1);
+  });
+
+  const anaMention = () => find("u_ana", "mentions.created");
+  const editAnaComment = (minutesAgo: number) =>
+    at(
+      storedEvent(
+        "commentEdited",
+        featurePayload({
+          commentId: "c1",
+          mentionedUserIds: ["u_ana"],
+          previousComment: BODY,
+          reviewComment: "Look again [@Ana](mention:user/u_ana)",
+        }),
+        { actor: "u_guy" },
+      ),
+      minutesAgo,
+    );
+
+  test("an edit handled before an older verdict does not keep the mention open", async () => {
+    await emit(at(commented("u_guy", BODY), 10));
+    const anaApproved = verdictBy("u_ana", 6);
+    const edit = await emit(editAnaComment(4));
+    await emit(anaApproved);
+    expect(await anaMention()).toMatchObject({
+      open: false,
+      eventId: edit.id,
+    });
+  });
+
+  test("a comment handled after its delete writes no rows and queues no sends", async () => {
+    const comment = at(commented("u_guy", BODY), 6);
+    const edit = editAnaComment(4);
+    await emit(
+      at(
+        storedEvent(
+          "commentDeleted",
+          featurePayload({ commentId: "c1", reviewComment: BODY }),
+          { actor: "u_guy" },
+        ),
+        2,
+      ),
+    );
+    await emit(edit);
+    await emit(comment);
+    expect(
+      await getCollection("notifications").countDocuments({ commentId: "c1" }),
+    ).toBe(0);
+    expect(await sends()).toBe(0);
+  });
+
+  test("a newer delete of another comment does not stop a late comment", async () => {
+    const comment = at(commented("u_guy", BODY), 6);
+    await emit(
+      at(
+        storedEvent(
+          "commentDeleted",
+          featurePayload({ commentId: "c2", reviewComment: "Other" }),
+          { actor: "u_guy" },
+        ),
+        2,
+      ),
+    );
+    await emit(comment);
+    expect(await anaMention()).toMatchObject({ commentId: "c1", open: true });
+    expect(await sends()).toBeGreaterThan(0);
+  });
+
+  test("a close handled before an older edit still shows the edit", async () => {
+    await emit(at(commented("u_guy", BODY), 10));
+    const edit = editAnaComment(6);
+    await emit(
+      at(storedEvent("published", featurePayload({ status: "published" })), 4),
+    );
+    await emit(edit);
+    expect(await anaMention()).toMatchObject({
+      open: false,
+      eventId: edit.id,
+    });
+  });
+});
+
+// A send is queued when its event is handled and goes out later, possibly
+// after a retry. It goes out only if it is still wanted then.
+describe("send jobs", () => {
+  const live: Hydrated = {
+    name: "feat_x",
+    exists: true,
+    canView: true,
+    status: "pending-review",
+    fulfilledTeams: [],
+  };
+  const delivered: { userId: string; title: string; detail: string | null }[] =
+    [];
+  const queued = async (userId: string) =>
+    (
+      await getCollection("agendaJobs")
+        .find({ name: "notificationSend", "data.userId": userId })
+        .sort({ _id: 1 })
+        .toArray()
+    ).map((j) => j.data as NotificationSendJobData);
+  const jobOf = (data: NotificationSendJobData) => ({
+    attrs: { data, nextRunAt: null as Date | null },
+    save: jest.fn(async () => undefined),
+  });
+  const send = (data: NotificationSendJobData, job = jobOf(data)) =>
+    runSendJob(job as unknown as Parameters<typeof runSendJob>[0]);
+  const verdict = (
+    review: "approved" | "changesRequested",
+    note: string,
+    minutesAgo: number,
+  ) =>
+    at(
+      storedEvent(
+        review,
+        featurePayload({
+          reviewer: reviewer("u_guy"),
+          reviewComment: note,
+          commentId: `c_${note}`,
+        }),
+        { actor: "u_guy" },
+      ),
+      minutesAgo,
+    );
+  // The send job loads the org, the recipient and the teams it reads.
+  const withOrg = (over: Record<string, unknown>) =>
+    getCollection("organizations").updateOne({ id: ORG }, { $set: over });
+
+  beforeAll(async () => {
+    await getCollection("organizations").insertOne({
+      id: ORG,
+      name: "Org",
+      ownerEmail: "admin@example.com",
+      url: "",
+      dateCreated: new Date(),
+      members,
+      settings: {},
+    });
+    await getCollection("users").insertMany(
+      members.map((m) => ({
+        id: m.id,
+        email: `${m.id}@example.com`,
+        name: m.id,
+        verified: true,
+      })),
+    );
+    await getCollection("teams").insertMany(
+      teams.map((t) => ({ ...t, organization: ORG })),
+    );
+  });
+
+  beforeEach(async () => {
+    mockCenterOn = true;
+    delivered.length = 0;
+    await getCollection("usernotificationsettings").deleteMany({});
+    await withOrg({ members, settings: {} });
+    jest
+      .spyOn(featureFactory, "loadMany")
+      .mockImplementation(
+        async (ctx, refs) => new Map(refs.map((ref) => [refKey(ref), live])),
+      );
+    jest.spyOn(slackDmChannel, "isAvailable").mockResolvedValue(true);
+    jest
+      .spyOn(slackDmChannel, "deliver")
+      .mockImplementation(async (ctx, { userId, rendered }) => {
+        delivered.push({
+          userId,
+          title: rendered.title,
+          detail: rendered.detail,
+        });
+        return "sent";
+      });
+    jest.mocked(countSend).mockClear();
+  });
+  afterEach(() => {
+    mockCenterOn = false;
+    jest.restoreAllMocks();
+  });
+
+  test("each send shows the event it was queued for, not the row's latest", async () => {
+    await emit(verdict("changesRequested", "fix it", 2));
+    await emit(verdict("approved", "lgtm", 1));
+    const jobs = await queued("u_priya");
+    expect(jobs).toHaveLength(2);
+    for (const data of jobs) await send(data);
+    expect(delivered.map((d) => d.detail)).toEqual(["fix it", "lgtm"]);
+    expect(delivered[0].title).toContain("requested changes on feat_x");
+    expect(delivered[1].title).toContain("approved feat_x");
+  });
+
+  test("a send queued before a mute or a channel switch-off does not go", async () => {
+    await emit(verdict("approved", "lgtm", 1));
+    const [data] = await queued("u_priya");
+
+    await context.models.userNotificationSettings.setMine({
+      muted: [{ type: "feature", id: "feat_x" }],
+    });
+    await send(data);
+    expect(delivered).toEqual([]);
+
+    await context.models.userNotificationSettings.setMine({ muted: [] });
+    await withOrg({
+      settings: { notifications: { channelsEnabled: { "slack-dm": false } } },
+    });
+    await send(data);
+    expect(delivered).toEqual([]);
+
+    await withOrg({ settings: {} });
+    await send(data);
+    expect(delivered.map((d) => d.userId)).toEqual(["u_priya"]);
+  });
+
+  test("a send queued before the notification center was switched off does not go", async () => {
+    await emit(verdict("approved", "lgtm", 1));
+    const [data] = await queued("u_priya");
+    mockCenterOn = false;
+    await send(data);
+    expect(delivered).toEqual([]);
+  });
+
+  test("a team ask is not pushed to someone who has left the team", async () => {
+    await getCollection("usernotificationsettings").insertOne({
+      organization: ORG,
+      userId: "u_guy",
+      typeChannels: [],
+      muted: [],
+      channelsEnabled: { email: true, "slack-dm": true },
+      teamAsks: [{ teamId: "team_platform", channels: ["slack-dm"] }],
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+    });
+    await emit(
+      storedEvent(
+        "reviewRequested",
+        featurePayload({ requestedReviewers: [platform] }),
+      ),
+    );
+    const [data] = await queued("u_guy");
+    expect(data).toBeDefined();
+
+    await withOrg({
+      members: members.map((m) => (m.id === "u_guy" ? { ...m, teams: [] } : m)),
+    });
+    await send(data);
+    expect(delivered).toEqual([]);
+
+    await withOrg({ members });
+    await send(data);
+    expect(delivered.map((d) => d.userId)).toEqual(["u_guy"]);
+  });
+
+  test("an ask answered before its push goes out is not pushed", async () => {
+    await emit(at(requested(), 2));
+    const [data] = await queued("u_guy");
+    await emit(
+      at(
+        storedEvent(
+          "approved",
+          featurePayload({ reviewer: reviewer("u_guy"), reviewComment: null }),
+          { actor: "u_guy" },
+        ),
+        1,
+      ),
+    );
+    await send(data);
+    expect(delivered).toEqual([]);
+  });
+
+  test("a mention on a published draft still pushes", async () => {
+    jest
+      .spyOn(featureFactory, "loadMany")
+      .mockImplementation(
+        async (ctx, refs) =>
+          new Map(
+            refs.map((ref) => [refKey(ref), { ...live, status: "published" }]),
+          ),
+      );
+    await emit(commented("u_guy", BODY));
+    const [data] = await queued("u_ana");
+    await send(data);
+    expect(delivered.map((d) => d.userId)).toEqual(["u_ana"]);
+  });
+
+  test("a failed lookup retries the send instead of sending less", async () => {
+    await emit(verdict("approved", "lgtm", 1));
+    const [data] = await queued("u_priya");
+    jest
+      .spyOn(featureFactory, "loadMany")
+      .mockRejectedValue(new Error("database down"));
+    const job = jobOf(data);
+    await expect(send(data, job)).rejects.toThrow();
+    expect(delivered).toEqual([]);
+    expect(job.attrs.data.attempt).toBe(1);
+    expect(job.save).toHaveBeenCalledTimes(1);
+  });
+
+  test("a recipient the channel cannot reach at send time counts as a skip", async () => {
+    await emit(verdict("approved", "lgtm", 1));
+    const [data] = await queued("u_priya");
+    await send(data);
+    expect(countSend).toHaveBeenLastCalledWith(
+      "reviews.verdict",
+      "slack-dm",
+      "sent",
+    );
+    jest.spyOn(slackDmChannel, "deliver").mockResolvedValue("unavailable");
+    await send(data);
+    expect(countSend).toHaveBeenLastCalledWith(
+      "reviews.verdict",
+      "slack-dm",
+      "skipped_unavailable",
+    );
   });
 });

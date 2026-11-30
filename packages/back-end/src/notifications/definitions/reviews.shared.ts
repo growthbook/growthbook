@@ -30,6 +30,8 @@ export function actorName(actor: Hydrated | null): string {
 }
 
 export function objectName(entity: Hydrated): string {
+  // Not loaded this time: claim neither that it is gone nor hidden.
+  if (entity.failed) return "a draft";
   if (!entity.exists) return "a deleted draft";
   if (!entity.canView) return "a draft you no longer have access to";
   return entity.name;
@@ -49,7 +51,6 @@ export function headline(rendered: Rendered): string {
     : rendered.title;
 }
 
-// "<parts> · <joined> · <like this>", skipping empty parts.
 export function contextLine(parts: (string | null)[]): string | null {
   const shown = parts.filter((p): p is string => !!p);
   return shown.length ? shown.join(" · ") : null;
@@ -59,7 +60,6 @@ function entityTitle(entity: Hydrated): string | null {
   return entity.exists && entity.canView ? (entity.title ?? null) : null;
 }
 
-// "<actor> <verb> <object> (<title>) <suffix>". A null actor leads with the verb.
 export function said({
   actor,
   verb,
@@ -109,7 +109,6 @@ const user = (userId: string): NotificationRecipient => ({
   userId,
 });
 
-// The author and contributors, and with includeReviewers every live ask.
 export function participants(
   e: RevisionEvent,
   { includeReviewers }: { includeReviewers: boolean },
@@ -121,8 +120,6 @@ export function participants(
   ];
 }
 
-// Who the event's comment mentions. On an edit, only the names the text
-// before the edit did not already mention.
 export function newlyMentioned(e: RevisionEvent): ReviewerRef[] {
   if (e.verb !== "commentEdited") return e.mentioned;
   const before = new Set(
@@ -140,7 +137,6 @@ export function isReRequested(
   return e.reRequested.some((r) => recipientKey(r) === key);
 }
 
-// Why a row reached its recipient, read from the event at render time.
 export function reasonFor(
   type: NotificationType,
   e: RevisionEvent | null,
@@ -174,7 +170,6 @@ export const followsComment = {
   ],
 };
 
-// Teams with a live ask on the draft that a member's current verdict fulfills.
 export function fulfilledTeamIds(
   requested: RequestedReviewer[] | undefined | null,
   verdicts: ReviewerVerdict[],

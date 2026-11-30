@@ -18,7 +18,7 @@ export function toRecipient(r: NotificationRecipient): NotificationRecipient {
     : { type: "team", teamId: r.teamId };
 }
 
-// "user:u_1", "team:team_a": an in-memory key for de-duplicating recipients.
+// An in-memory key for de-duplicating recipients.
 export function recipientKey(r: NotificationRecipient): string {
   return r.type === "user" ? `user:${r.userId}` : `team:${r.teamId}`;
 }
@@ -122,6 +122,10 @@ export const notificationSchema = z
     // When that event happened. An older event never folds over a newer one.
     // Absent on rows written before it was stored.
     eventDate: z.date().optional(),
+    // When the newest event that opened, closed or kept open the row
+    // happened. An older event never changes whether the row is open. Absent
+    // on rows written before it was stored: eventDate stands in.
+    stateEventDate: z.date().optional(),
     open: z.boolean(),
     resolvedAt: z.date().nullable(),
     // Users who have read the row since it last changed; emptied on each fold.

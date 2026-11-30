@@ -1,5 +1,7 @@
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
+import { hasCommentEventSince } from "back-end/src/models/EventModel";
+import { revisionEvents } from "back-end/src/notifications/define";
 import {
   getBackendFeatureValue,
   getTrustedOrgAttributes,
@@ -29,8 +31,23 @@ export function notificationsEnabled(ctx: Context): boolean {
   );
 }
 
-// Applies every definition's rules, then writes or folds rows and enqueues the
-// sends. Safe to run twice for one event.
+// A delete leaves no row to carry a date, so a late event about the comment
+// asks the events instead.
+async function commentDeletedSince(
+  ctx: Context,
+  event: RevisionEvent,
+): Promise<boolean> {
+  if (!event.commentId) return false;
+  return hasCommentEventSince(
+    ctx.org.id,
+    event.commentId,
+    revisionEvents(["commentDeleted"]),
+    event.date,
+  );
+}
+
+// Safe to run twice for one event. Rows that follow a comment are not written
+// again once a newer event deleted the comment.
 export async function handleRevisionEvent(
   ctx: Context,
   event: RevisionEvent,
@@ -38,13 +55,17 @@ export async function handleRevisionEvent(
 ): Promise<void> {
   const defs = getDefinitions();
   await applyRules(ctx, defs, event, now);
-  for (const def of defs.filter((d) => d.on.includes(event.name))) {
+  const writers = defs.filter((d) => d.on.includes(event.name));
+  const deleted =
+    writers.some((d) => d.perComment) &&
+    (await commentDeletedSince(ctx, event));
+  for (const def of writers) {
+    if (deleted && def.perComment) continue;
     const rows = await persist(ctx, buildRows(event, def), event, now);
     await route(ctx, def, event, rows);
   }
 }
 
-// The notifications listener on eventCreated, next to webhooks and Slack.
 export async function notificationsEventHandler(
   event: EventInterface,
   ctx: Context,

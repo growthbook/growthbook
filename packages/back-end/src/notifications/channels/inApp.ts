@@ -5,7 +5,7 @@ import type { Channel } from "back-end/src/notifications/types";
 export const inAppChannel: Channel = {
   id: "in-app",
   isAvailable: async () => true,
-  deliver: async () => undefined,
+  deliver: async () => "sent",
 };
 
 registerChannel(inAppChannel);

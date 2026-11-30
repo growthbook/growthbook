@@ -74,8 +74,7 @@ const quote = (text: string) =>
     .map((line) => `> ${line}`)
     .join("\n");
 
-// The bold sentence, the quoted comment, a Review button, then a muted
-// "<flag> · <draft title> · v4" line. detail is already mrkdwn (see slackDetail).
+// detail is already mrkdwn (see slackDetail).
 export function slackBlocks(
   rendered: Rendered,
   detail: string | null,
@@ -207,12 +206,22 @@ async function loadSlackTarget(
   return { args, connections };
 }
 
+// No target, and a workspace's email lookup failed rather than finding no
+// Slack user: the answer is unknown, not "unavailable".
+export function slackLookupFailed(args: SlackTargetArgs): boolean {
+  if (slackDmTarget(args) || args.emailVerified !== true) return false;
+  return args.connections.some(
+    (c) => c.purpose === "notifications" && !args.emailMatches?.has(c.teamId),
+  );
+}
+
+// Throws on a failed lookup, so a send is tried again instead of skipped.
 async function resolveTarget(ctx: Context, userId: string) {
   const { args, connections } = await loadSlackTarget(ctx, userId);
+  if (slackLookupFailed(args)) throw new Error("Slack user lookup failed");
   return { target: slackDmTarget(args), connections };
 }
 
-// Mentioned members of this org -> Slack ids in the recipient's workspace.
 async function mentionedSlackUserIds(
   ctx: Context,
   connection: SlackWorkspaceConnectionInterface,
@@ -296,7 +305,7 @@ export const slackDmChannel: Channel = {
     (await resolveTarget(ctx, userId)).target !== null,
   deliver: async (ctx, { userId, rendered, url, context }) => {
     const { target, connections } = await resolveTarget(ctx, userId);
-    if (!target) return;
+    if (!target) return "unavailable";
     const connection = connections.find((c) => c.teamId === target.teamId);
     const token = connection
       ? decryptSlackBotToken(connection.encryptedBotAccessToken)
@@ -331,6 +340,7 @@ export const slackDmChannel: Channel = {
         throw new Error(`Slack DM failed: ${result.error ?? "unknown error"}`);
       }
     });
+    return "sent";
   },
 };
 

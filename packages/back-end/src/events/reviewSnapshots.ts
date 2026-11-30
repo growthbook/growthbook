@@ -12,7 +12,6 @@ import {
 import type { Context } from "back-end/src/models/BaseModel";
 import { parseMentions } from "back-end/src/notifications/mentions";
 
-// A review comment as it stands when the event is emitted.
 export type CommentInput = {
   id: string;
   body: string;
@@ -23,7 +22,6 @@ export type ReviewDecision = "approve" | "request-changes";
 
 export type { ReviewersChange };
 
-// What happened, for the review fields an event adds to its payload.
 export type ReviewSnapshotAction =
   | { verb: "reviewRequested" }
   | ({ verb: "reviewersChanged" } & ReviewersChange)
@@ -76,7 +74,6 @@ function mentionIds(context: Pick<Context, "org" | "teams">, body: string) {
   };
 }
 
-// The live asks, as every revision payload's `requestedReviewers`.
 export function requestedReviewerRefs(
   requestedReviewers: RequestedReviewer[] | undefined | null,
 ): ReviewerRef[] {
@@ -109,7 +106,6 @@ function fulfilledTeamIds(
   );
 }
 
-// The review fields each event adds to its revision payload: ids only.
 export function commentFields(
   context: Pick<Context, "org" | "teams">,
   comment: CommentInput,
@@ -223,7 +219,6 @@ export function reviewEventFields(
   }
 }
 
-// The snapshot action a verb implies when the caller has nothing to add.
 export function defaultSnapshotAction(
   verb: string,
 ): ReviewSnapshotAction | null {

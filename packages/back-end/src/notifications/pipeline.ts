@@ -7,12 +7,17 @@ import type {
   ReviewerRef,
   UserNotificationSettingsInterface,
 } from "shared/validators";
+import type { Document, Filter } from "mongodb";
 import type { Context } from "back-end/src/models/BaseModel";
-import type { RowDraft } from "back-end/src/models/NotificationModel";
+import {
+  stateNewerThan,
+  type RowDraft,
+} from "back-end/src/models/NotificationModel";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
 import { getFactory, kindOf } from "back-end/src/notifications/registry";
 import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
+import { loadRowEvents } from "back-end/src/notifications/hydrate";
 import {
   TERMINAL_STATUSES,
   newlyMentioned,
@@ -22,6 +27,7 @@ import {
   foldFilter,
   foldKey,
   refKey,
+  type FoldFields,
 } from "back-end/src/notifications/entities";
 import type {
   Hydrated,
@@ -34,9 +40,8 @@ export const NOTIFICATION_SEND_JOB = "notificationSend";
 
 export type { RowDraft };
 
-// The actor is never told about their own action, and each recipient is
-// named once. Teams stay teams; a member named directly is collapsed against
-// the team row at read time, since the rest of the team needs it.
+// Teams stay teams; a member named directly is collapsed against the team row
+// at read time, since the rest of the team needs it.
 export function normalizeRecipients(
   candidates: NotificationRecipient[],
   actorId: string | null,
@@ -66,8 +71,6 @@ export function buildRows(
   );
 }
 
-// The asks a verdict or a withdrawn verdict names: whoever gave it, and the
-// requested teams it answered.
 export function reviewerRecipients(
   event: Pick<RevisionEvent, "actorId" | "fulfilledTeamIds">,
 ): ReviewerRef[] {
@@ -88,11 +91,10 @@ function recipientsFor(event: RevisionEvent, match: RowMatch): ReviewerRef[] {
   return reviewerRecipients(event);
 }
 
-// The rows of a definition an event reaches, or null when it reaches none.
 export function ruleFilter(
   def: Pick<NotificationDefinition, "type">,
   event: RevisionEvent,
-  match: RowMatch,
+  match: Exclude<RowMatch, "note">,
 ): Record<string, unknown> | null {
   const base = { type: def.type, ...entityFilter(event.entity) };
   if (match === "entity") return base;
@@ -110,8 +112,29 @@ export function ruleFilter(
     : null;
 }
 
-// Every definition's closesOn, updatesOn, removesOn and reopensOn for this
-// event. Each is idempotent, so a retried event changes nothing twice.
+// ruleFilter, and for "note" the rows whose current event carries the event's
+// comment: one verdict row per draft shows the latest verdict's note.
+async function rowFilter(
+  ctx: Context,
+  def: Pick<NotificationDefinition, "type">,
+  event: RevisionEvent,
+  match: RowMatch,
+): Promise<Record<string, unknown> | null> {
+  if (match !== "note") return ruleFilter(def, event, match);
+  if (!event.commentId) return null;
+  const rows = await ctx.models.notifications.dangerousFind({
+    type: def.type,
+    ...entityFilter(event.entity),
+  });
+  const shown = await loadRowEvents(ctx, rows);
+  const ids = rows
+    .filter((r) => shown.get(r.eventId)?.commentId === event.commentId)
+    .map((r) => r.id);
+  return ids.length ? { type: def.type, id: { $in: ids } } : null;
+}
+
+// Each rule is idempotent, so a retried event changes nothing twice, and each
+// but a removal is dated: a row a newer event decided keeps its state.
 export async function applyRules(
   ctx: Context,
   defs: NotificationDefinition[],
@@ -123,28 +146,26 @@ export async function applyRules(
     (rules ?? []).filter((r) => r.events.includes(event.name));
   for (const def of defs) {
     for (const rule of hits(def.closesOn)) {
-      const filter = ruleFilter(def, event, rule.match);
-      if (filter) await model.dangerousClose(filter, now);
+      const filter = await rowFilter(ctx, def, event, rule.match);
+      if (filter) await model.dangerousClose(filter, now, event.date);
     }
     for (const rule of hits(def.removesOn)) {
-      const filter = ruleFilter(def, event, rule.match);
+      const filter = await rowFilter(ctx, def, event, rule.match);
       if (filter) await model.dangerousRemove(filter);
     }
     for (const rule of hits(def.updatesOn)) {
-      const filter = ruleFilter(def, event, rule.match);
+      const filter = await rowFilter(ctx, def, event, rule.match);
       if (filter) await model.dangerousPointAt(filter, event, now);
     }
     for (const rule of hits(def.reopensOn)) {
       const recipients = recipientsFor(event, rule.match);
       if (recipients.length) {
-        await reopen(ctx, def, event.entity, recipients, now);
+        await reopen(ctx, def, event, recipients, now);
       }
     }
   }
 }
 
-// Recipients whose ask is still live on the entity as it stands now: not
-// closed, and for a team, no other member's verdict still fulfills it.
 export function reopenRecipients(
   recipients: ReviewerRef[],
   hydrated: Hydrated | undefined,
@@ -158,8 +179,8 @@ export function reopenRecipients(
   );
 }
 
-// Each recipient's latest settled row of the type. A recipient with an open
-// row already is left alone: the fold index allows only one.
+// A recipient with an open row already is left alone: the fold index allows
+// only one.
 export function rowsToReopen(
   rows: Pick<
     NotificationInterface,
@@ -178,27 +199,35 @@ export function rowsToReopen(
   });
 }
 
+// An ask the event finds still open is dated too: the verdict it withdraws,
+// handled later, must not close it.
 export async function reopen(
   ctx: Context,
   def: Pick<NotificationDefinition, "type">,
-  entity: NotificationEntity,
+  event: Pick<RevisionEvent, "entity" | "date">,
   candidates: ReviewerRef[],
   now: Date = new Date(),
 ): Promise<number> {
-  const factory = getFactory(entity.type);
+  const factory = getFactory(event.entity.type);
   if (!factory) return 0;
-  const loaded = await factory.loadMany(ctx, [entity]);
-  const recipients = reopenRecipients(candidates, loaded.get(refKey(entity)));
+  const loaded = await factory.loadMany(ctx, [event.entity]);
+  const recipients = reopenRecipients(
+    candidates,
+    loaded.get(refKey(event.entity)),
+  );
   if (!recipients.length) return 0;
-  const rows = await ctx.models.notifications.dangerousFind({
+  const model = ctx.models.notifications;
+  const rows = await model.dangerousFind({
     type: def.type,
-    ...entityFilter(entity),
+    ...entityFilter(event.entity),
     recipient: { $in: recipients.map(toRecipient) },
   });
-  return ctx.models.notifications.dangerousReopen(
-    rowsToReopen(rows, recipients),
+  await model.dangerousHoldOpen(
+    rows.filter((r) => r.open).map((r) => r.id),
+    event.date,
     now,
   );
+  return model.dangerousReopen(rowsToReopen(rows, recipients), now, event.date);
 }
 
 // Indexes of ops that lost an insert race on the partial-unique fold index.
@@ -234,6 +263,15 @@ const draftKey = (
   r: Pick<RowDraft, "recipient" | "type" | "entity" | "commentId">,
 ) => `${recipientKey(r.recipient)}|${foldKey(r)}`;
 
+// Settled rows of these fold keys whose state a newer event decided: an older
+// event must not open a new row beside them.
+export function supersededFilter(
+  drafts: FoldFields[],
+  date: Date,
+): Filter<Document> {
+  return { open: false, $and: [stateNewerThan(date), foldFilter(drafts)] };
+}
+
 // Drafts in foldOps' op order: op 2i inserts draft i, op 2i+1 folds it.
 const draftOfOp = (opIndex: number) => Math.floor(opIndex / 2);
 
@@ -256,13 +294,9 @@ export async function persist(
   const pending = drafts.filter((d) => !done.has(draftKey(d)));
   const superseded = pending.length
     ? new Set(
-        (
-          await model.dangerousFind({
-            open: false,
-            eventDate: { $gt: event.date },
-            ...foldFilter(pending),
-          })
-        ).map(draftKey),
+        (await model.dangerousFind(supersededFilter(pending, event.date))).map(
+          draftKey,
+        ),
       )
     : new Set<string>();
   const fresh = pending.filter((d) => !superseded.has(draftKey(d)));
@@ -317,7 +351,6 @@ export type PushSettings = Pick<
 
 const NO_SETTINGS: PushSettings = { typeChannels: [], muted: [], teamAsks: [] };
 
-// A push channel goes out only when neither the org nor the user switched it off.
 function switchedOn(
   c: ChannelId,
   orgEnabled: ChannelSwitches,
@@ -372,6 +405,51 @@ export function pushChannelsFor({
 
 export type SendPlan = { rowId: string; userId: string; channel: ChannelId };
 
+type OrgMembers = { members?: { id: string; teams?: string[] }[] };
+
+export function currentTeamIds(
+  org: OrgMembers,
+  userId: string,
+): string[] | null {
+  const member = (org.members ?? []).find((m) => m.id === userId);
+  return member ? (member.teams ?? []) : null;
+}
+
+// The push channels a row reaches a user on, by the choices as they stand.
+// None once the row is no longer theirs: they left the org, or the team the
+// row names. Planning and the send job both ask this, so a send that was
+// right when queued is checked again when it goes out.
+export function rowPushChannels({
+  row,
+  userId,
+  teamIds,
+  def,
+  settings,
+  orgEnabled,
+}: {
+  row: Pick<NotificationInterface, "recipient" | "type" | "entity">;
+  userId: string;
+  teamIds: string[] | null;
+  def: Pick<NotificationDefinition, "defaults">;
+  settings: PushSettings | null;
+  orgEnabled: ChannelSwitches;
+}): ChannelId[] {
+  const { recipient } = row;
+  if (teamIds === null) return [];
+  if (recipient.type === "user" && recipient.userId !== userId) return [];
+  if (recipient.type === "team" && !teamIds.includes(recipient.teamId)) {
+    return [];
+  }
+  return pushChannelsFor({
+    settings: settings ?? NO_SETTINGS,
+    defaults: def.defaults,
+    type: row.type,
+    entity: row.entity,
+    viaTeamId: recipient.type === "team" ? recipient.teamId : null,
+    orgEnabled,
+  });
+}
+
 export function planSends({
   rows,
   def,
@@ -379,6 +457,7 @@ export function planSends({
   teamOptIns,
   orgEnabled,
   actorUserId,
+  org,
 }: {
   rows: NotificationInterface[];
   def: NotificationDefinition;
@@ -386,38 +465,43 @@ export function planSends({
   teamOptIns: Map<string, string[]>;
   orgEnabled: ChannelSwitches;
   actorUserId: string | null;
+  org: OrgMembers;
 }): SendPlan[] {
-  const plans: SendPlan[] = [];
-  const channelsFor = (
-    userId: string,
-    row: NotificationInterface,
-    viaTeamId: string | null,
-  ) =>
-    pushChannelsFor({
-      settings: settingsByUser.get(userId) ?? NO_SETTINGS,
-      defaults: def.defaults,
-      type: row.type,
-      entity: row.entity,
-      viaTeamId,
-      orgEnabled,
-    });
+  // One send per person and channel, as the job's unique key allows. Their
+  // own ask wins over a team's, so the send does not hang on a team they may
+  // leave or a team ask a teammate may answer first.
+  const plans = new Map<string, SendPlan & { direct: boolean }>();
   for (const row of rows) {
-    if (row.recipient.type === "user") {
-      const userId = row.recipient.userId;
-      for (const channel of channelsFor(userId, row, null)) {
-        plans.push({ rowId: row.id, userId, channel });
-      }
-    } else if (row.recipient.type === "team") {
-      const teamId = row.recipient.teamId;
-      for (const userId of teamOptIns.get(teamId) ?? []) {
-        if (userId === actorUserId) continue;
-        for (const channel of channelsFor(userId, row, teamId)) {
-          plans.push({ rowId: row.id, userId, channel });
+    const direct = row.recipient.type === "user";
+    const userIds =
+      row.recipient.type === "user"
+        ? [row.recipient.userId]
+        : (teamOptIns.get(row.recipient.teamId) ?? []).filter(
+            (userId) => userId !== actorUserId,
+          );
+    for (const userId of userIds) {
+      const channels = rowPushChannels({
+        row,
+        userId,
+        teamIds: currentTeamIds(org, userId),
+        def,
+        settings: settingsByUser.get(userId) ?? null,
+        orgEnabled,
+      });
+      for (const channel of channels) {
+        const key = `${userId}|${channel}`;
+        const prior = plans.get(key);
+        if (!prior || (direct && !prior.direct)) {
+          plans.set(key, { rowId: row.id, userId, channel, direct });
         }
       }
     }
   }
-  return plans;
+  return [...plans.values()].map(({ rowId, userId, channel }) => ({
+    rowId,
+    userId,
+    channel,
+  }));
 }
 
 export type NotificationSendJobData = {
@@ -464,10 +548,11 @@ export async function route(
     teamOptIns,
     orgEnabled: ctx.org.settings?.notifications?.channelsEnabled ?? {},
     actorUserId: event.actorId,
+    org: ctx.org,
   });
 
   const agenda = getAgendaInstance();
-  await Promise.all(
+  const enqueued = await Promise.allSettled(
     plans.map(async (plan) => {
       try {
         const job = agenda.create<NotificationSendJobData>(
@@ -498,8 +583,15 @@ export async function route(
           { err: e, ...plan },
           "notifications: failed to enqueue send",
         );
+        throw e;
       }
     }),
   );
+  // Thrown once every send was tried, so the event is retried; the unique key
+  // keeps the sends already queued from going twice.
+  const failed = enqueued.find(
+    (r): r is PromiseRejectedResult => r.status === "rejected",
+  );
+  if (failed) throw failed.reason;
   return plans;
 }

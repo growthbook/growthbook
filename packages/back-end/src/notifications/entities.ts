@@ -5,7 +5,6 @@ import type {
 } from "shared/validators";
 import type { EntityRef } from "back-end/src/notifications/types";
 
-// The revision an entity names, whichever variant field carries it.
 export function entityRevision(ref: EntityRef): number | string | null {
   if ("version" in ref && ref.version !== undefined) return ref.version;
   if ("revisionId" in ref && ref.revisionId !== undefined)
@@ -13,7 +12,6 @@ export function entityRevision(ref: EntityRef): number | string | null {
   return null;
 }
 
-// "feature:checkout-redesign@4", "saved-group:grp_x@rev_y", "user:u_1".
 export function refKey(ref: EntityRef): string {
   const revision = entityRevision(ref);
   return revision === null
@@ -21,8 +19,7 @@ export function refKey(ref: EntityRef): string {
     : `${ref.type}:${ref.id}@${revision}`;
 }
 
-// Matches stored rows about exactly this entity. A null variant field also
-// matches rows that never had one.
+// A null variant field also matches rows that never had one.
 export function entityFilter(
   entity: NotificationEntity,
 ): Record<string, unknown> {
@@ -49,7 +46,6 @@ export function foldKey(row: FoldFields): string {
   return `${row.type}|${refKey(row.entity)}|${row.commentId ?? ""}`;
 }
 
-// A query for rows with any of these fold keys.
 export function foldFilter(rows: FoldFields[]): Record<string, unknown> {
   const seen = new Map<string, FoldFields>();
   rows.forEach((r) => seen.set(foldKey(r), r));
@@ -62,7 +58,6 @@ export function foldFilter(rows: FoldFields[]): Record<string, unknown> {
   };
 }
 
-// A member or team as the user and team factories hydrate it.
 export function reviewerEntity(r: ReviewerRef): EntityRef {
   return r.type === "user"
     ? { type: "user", id: r.userId }

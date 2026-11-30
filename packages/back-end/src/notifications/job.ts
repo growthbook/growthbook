@@ -6,10 +6,16 @@ import {
 } from "back-end/src/services/organizations";
 import { logger } from "back-end/src/util/logger";
 import {
+  currentTeamIds,
   NOTIFICATION_SEND_JOB,
   NotificationSendJobData,
+  rowPushChannels,
 } from "back-end/src/notifications/pipeline";
-import { getChannel } from "back-end/src/notifications/registry";
+import {
+  getChannel,
+  getDefinition,
+  kindOf,
+} from "back-end/src/notifications/registry";
 import {
   absoluteUrl,
   hydrateRefs,
@@ -17,6 +23,7 @@ import {
   renderRow,
   rowRefs,
 } from "back-end/src/notifications/hydrate";
+import { notificationsEnabled } from "back-end/src/notifications/eventHandler";
 import {
   countSend,
   type SendOutcome,
@@ -55,8 +62,16 @@ function recordSend(
   logger.info({ type, channel, outcome, organization }, "notifications: send");
 }
 
+// A send can go out minutes after its event, after a retry. Everything that
+// decided it is asked again here, as it stands now.
 export async function runSendJob(job: Job<NotificationSendJobData>) {
-  const { organization, rowId, userId, channel: channelId } = job.attrs.data;
+  const {
+    organization,
+    rowId,
+    userId,
+    channel: channelId,
+    eventId,
+  } = job.attrs.data;
   let type: string | null = null;
   try {
     const org = await findOrganizationById(organization);
@@ -64,9 +79,33 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
     const channel = getChannel(channelId);
     if (!channel) return;
     const systemCtx = getContextForAgendaJobByOrgObject(org);
+    if (!notificationsEnabled(systemCtx)) return;
     const row = await systemCtx.models.notifications.dangerousGetRow(rowId);
-    if (!row) return;
+    const def = row ? getDefinition(row.type) : null;
+    if (!row || !def) return;
     type = row.type;
+    if (kindOf(row.type) === "action" && !row.open) {
+      recordSend(organization, row.type, channelId, "skipped_settled");
+      return;
+    }
+    const settings =
+      (
+        await systemCtx.models.userNotificationSettings.dangerousGetForUsers([
+          userId,
+        ])
+      ).find((s) => s.userId === userId) ?? null;
+    const wanted = rowPushChannels({
+      row,
+      userId,
+      teamIds: currentTeamIds(org, userId),
+      def,
+      settings,
+      orgEnabled: org.settings?.notifications?.channelsEnabled ?? {},
+    });
+    if (!wanted.includes(channelId)) {
+      recordSend(organization, row.type, channelId, "skipped_unwanted");
+      return;
+    }
     // Hydrate as the recipient so the message never shows what they cannot see.
     const userCtx = await getContextForUserIdInOrg(org, userId);
     if (!userCtx) return;
@@ -74,19 +113,28 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       recordSend(organization, row.type, channelId, "skipped_unavailable");
       return;
     }
-    // What happened from the row's event; what is true now, as the recipient.
+    // What happened from the event this send was queued for: a later event
+    // on the row queued a send of its own. What is true now, as the recipient.
     const event =
-      (await loadRowEvents(userCtx, [row])).get(row.eventId) ?? null;
+      (await loadRowEvents(userCtx, [{ eventId }])).get(eventId) ?? null;
     const hydrated = await hydrateRefs(userCtx, rowRefs(row, event));
+    if ([...hydrated.values()].some((h) => h.failed)) {
+      throw new Error("notifications: hydration failed");
+    }
     const { rendered, path, context } = renderRow(row, event, hydrated);
-    await channel.deliver(userCtx, {
+    const delivery = await channel.deliver(userCtx, {
       row,
       userId,
       rendered,
       url: absoluteUrl(path),
       context,
     });
-    recordSend(organization, row.type, channelId, "sent");
+    recordSend(
+      organization,
+      row.type,
+      channelId,
+      delivery === "sent" ? "sent" : "skipped_unavailable",
+    );
   } catch (e) {
     if (type !== null) recordSend(organization, type, channelId, "failed");
     logger.error(

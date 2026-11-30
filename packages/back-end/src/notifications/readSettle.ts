@@ -16,7 +16,7 @@ export function rowsToLazySettle(
     )
     .filter((r) => {
       const entity = hydrated.get(refKey(r.entity));
-      if (!entity) return false;
+      if (!entity || entity.failed) return false;
       if (!entity.exists) return true;
       if (entity.status !== undefined && TERMINAL_STATUSES.has(entity.status))
         return true;

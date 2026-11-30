@@ -25,7 +25,6 @@ export const REVIEW_EVENT_VERBS = [
 ] as const;
 export type ReviewEventVerb = (typeof REVIEW_EVENT_VERBS)[number];
 
-// "<resource>.revision.<verb>" for every resource with review events.
 export function revisionEvents(verbs: ReviewEventVerb[]): EventName[] {
   return REVIEW_RESOURCES.flatMap((resource) =>
     verbs.map((verb) => `${resource}.revision.${verb}` as const),

@@ -298,7 +298,6 @@ export const getEventForOrganization = async (
   return !doc ? null : (toInterface(doc) as EventInterface);
 };
 
-// One query for many events, e.g. the events notification rows point at.
 export const getEventsByIds = async (
   organizationId: string,
   ids: string[],
@@ -310,6 +309,19 @@ export const getEventsByIds = async (
   });
   return docs.map(toInterface) as EventInterface[];
 };
+
+export const hasCommentEventSince = async (
+  organizationId: string,
+  commentId: string,
+  events: string[],
+  since: Date,
+): Promise<boolean> =>
+  !!(await EventModel.exists({
+    organizationId,
+    dateCreated: { $gt: since },
+    event: { $in: events },
+    "data.data.object.commentId": commentId,
+  }));
 
 /**
  * Get all events for an organization, and allow for pagination

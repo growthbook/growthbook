@@ -1,4 +1,9 @@
-import { withOpenAsks } from "back-end/src/notifications/center";
+import {
+  getCachedBadge,
+  invalidateOrgBadges,
+  setCachedBadge,
+  withOpenAsks,
+} from "back-end/src/notifications/center";
 
 describe("withOpenAsks", () => {
   const row = (id: string) => ({ id });
@@ -20,5 +25,19 @@ describe("withOpenAsks", () => {
     expect(
       ids(withOpenAsks([row("a"), row("b")], [row("b"), row("e")], false)),
     ).toEqual(["e"]);
+  });
+});
+
+describe("badge cache", () => {
+  it("drops every badge of one org on a pipeline write, and no other org's", () => {
+    setCachedBadge("org_a", "u_guy", 1);
+    setCachedBadge("org_a", "u_sam", 2);
+    setCachedBadge("org_b", "u_guy", 3);
+    invalidateOrgBadges("org_a");
+    expect([
+      getCachedBadge("org_a", "u_guy"),
+      getCachedBadge("org_a", "u_sam"),
+      getCachedBadge("org_b", "u_guy"),
+    ]).toEqual([null, null, 3]);
   });
 });

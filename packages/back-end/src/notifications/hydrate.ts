@@ -24,28 +24,25 @@ import "back-end/src/notifications/factories";
 import "back-end/src/notifications/definitions";
 
 const MISSING: Hydrated = { name: "", exists: false, canView: false };
+const FAILED: Hydrated = { ...MISSING, failed: true };
 
 // Per-request memo, so a feature referenced by ten rows loads once.
 const memo = new WeakMap<object, Map<string, Hydrated>>();
 
-// What happened, for each row: one query on the events collection. A row
-// whose event is gone (or no longer validates) is simply absent.
+// A row whose event is gone (or no longer validates) is simply absent; a failed
+// query throws, so it never reads as gone.
 export async function loadRowEvents(
   ctx: Context,
   rows: Pick<NotificationInterface, "eventId">[],
 ): Promise<Map<string, RevisionEvent>> {
   const out = new Map<string, RevisionEvent>();
-  try {
-    const events = await getEventsByIds(
-      ctx.org.id,
-      rows.map((r) => r.eventId),
-    );
-    for (const e of events) {
-      const parsed = toRevisionEvent(e);
-      if (parsed) out.set(e.id, parsed);
-    }
-  } catch (e) {
-    logger.error({ err: e }, "notifications: loading events failed");
+  const events = await getEventsByIds(
+    ctx.org.id,
+    rows.map((r) => r.eventId),
+  );
+  for (const e of events) {
+    const parsed = toRevisionEvent(e);
+    if (parsed) out.set(e.id, parsed);
   }
   return out;
 }
@@ -96,7 +93,7 @@ export async function hydrateRefs(
         }
       } catch (e) {
         logger.error({ err: e, type }, "notifications: hydration failed");
-        for (const key of pending.keys()) cache.set(key, MISSING);
+        for (const key of pending.keys()) cache.set(key, FAILED);
       }
     }),
   );
@@ -125,7 +122,6 @@ export function absoluteUrl(path: string | null): string | null {
   return `${APP_ORIGIN}${path.startsWith("/") ? "" : "/"}${path}`;
 }
 
-// The draft a row is about, from the live entity: its title and version.
 export function rowContext(
   ref: NotificationInterface["entity"],
   entity: Hydrated,

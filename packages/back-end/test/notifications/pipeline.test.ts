@@ -1,11 +1,13 @@
 import { toRecipient } from "shared/validators";
 import {
   buildRows,
+  currentTeamIds,
   duplicateKeyOpIndexes,
   normalizeRecipients,
   planSends,
   pushChannelsFor,
   reopenRecipients,
+  rowPushChannels,
   rowsToReopen,
   ruleFilter,
 } from "back-end/src/notifications/pipeline";
@@ -125,11 +127,17 @@ describe("foldOps", () => {
       updateOne: {
         filter: key,
         update: {
-          $setOnInsert: { id: "ntf_new", resolvedAt: null, ...written },
+          $setOnInsert: {
+            id: "ntf_new",
+            resolvedAt: null,
+            ...written,
+            stateEventDate: eventDate,
+          },
         },
         upsert: true,
       },
     });
+    // The state date only moves forward: a newer event may hold the row open.
     expect(fold).toEqual({
       updateOne: {
         filter: {
@@ -137,7 +145,7 @@ describe("foldOps", () => {
           eventId: { $ne: "event-9" },
           eventDate: { $not: { $gt: eventDate } },
         },
-        update: { $set: written },
+        update: { $set: written, $max: { stateEventDate: eventDate } },
       },
     });
     // The filter's embedded documents become the inserted row: fixed order.
@@ -245,6 +253,16 @@ describe("reopen", () => {
 });
 
 describe("entities", () => {
+  it("writes a recipient's type first, whatever order it came in", () => {
+    const user = toRecipient({ userId: "u_1", type: "user" } as typeof guy);
+    const team = toRecipient({
+      teamId: "t_1",
+      type: "team",
+    } as typeof platform);
+    expect(Object.keys(user)).toEqual(["type", "userId"]);
+    expect(Object.keys(team)).toEqual(["type", "teamId"]);
+  });
+
   it("filters on the variant field, null when the entity names no revision", () => {
     expect(
       entityFilter({ type: "config", id: "cfg_1", revisionId: "rev_2" }),
@@ -377,41 +395,138 @@ describe("push channel resolution", () => {
 });
 
 describe("planSends", () => {
+  const optedIn = {
+    typeChannels: [],
+    muted: [],
+    teamAsks: [{ teamId: "team_a", channels: ["email" as const] }],
+  };
+  const teamRow = row({
+    id: "ntf_t",
+    recipient: toRecipient({ type: "team", teamId: "team_a" }),
+  });
+
   it("plans one send per (row, user, channel) and never for the actor", () => {
     const plans = planSends({
-      rows: [
-        row({ id: "ntf_u", recipient: guy }),
-        row({
-          id: "ntf_t",
-          recipient: toRecipient({ type: "team", teamId: "team_a" }),
-        }),
-      ],
+      rows: [row({ id: "ntf_u", recipient: guy }), teamRow],
       def: def("reviews.requested"),
       settingsByUser: new Map([
-        [
-          "u_sam",
-          {
-            typeChannels: [],
-            muted: [],
-            teamAsks: [{ teamId: "team_a", channels: ["email"] }],
-          },
-        ],
-        [
-          "u_priya",
-          {
-            typeChannels: [],
-            muted: [],
-            teamAsks: [{ teamId: "team_a", channels: ["email"] }],
-          },
-        ],
+        ["u_sam", optedIn],
+        ["u_priya", optedIn],
       ]),
       teamOptIns: new Map([["team_a", ["u_sam", "u_priya"]]]),
       orgEnabled: {},
       actorUserId: "u_priya",
+      org: {
+        members: [
+          { id: "u_guy" },
+          { id: "u_sam", teams: ["team_a"] },
+          { id: "u_priya", teams: ["team_a"] },
+        ],
+      },
     });
     expect(plans).toEqual([
       { rowId: "ntf_u", userId: "u_guy", channel: "slack-dm" },
       { rowId: "ntf_t", userId: "u_sam", channel: "email" },
     ]);
+  });
+
+  it("plans nothing for someone who left the team or the org", () => {
+    const plans = planSends({
+      rows: [row({ id: "ntf_u", recipient: guy }), teamRow],
+      def: def("reviews.requested"),
+      // Their saved team choice outlives their membership.
+      settingsByUser: new Map([["u_sam", optedIn]]),
+      teamOptIns: new Map([["team_a", ["u_sam"]]]),
+      orgEnabled: {},
+      actorUserId: null,
+      org: { members: [{ id: "u_sam", teams: [] }] },
+    });
+    expect(plans).toEqual([]);
+  });
+
+  it("sends once to someone asked directly and through a team, from their own ask", () => {
+    const viaTeam = {
+      typeChannels: [],
+      muted: [],
+      teamAsks: [{ teamId: "team_a", channels: ["slack-dm" as const] }],
+    };
+    const plans = planSends({
+      rows: [teamRow, row({ id: "ntf_u", recipient: guy })],
+      def: def("reviews.requested"),
+      settingsByUser: new Map([["u_guy", viaTeam]]),
+      teamOptIns: new Map([["team_a", ["u_guy"]]]),
+      orgEnabled: {},
+      actorUserId: null,
+      org: { members: [{ id: "u_guy", teams: ["team_a"] }] },
+    });
+    expect(plans).toEqual([
+      { rowId: "ntf_u", userId: "u_guy", channel: "slack-dm" },
+    ]);
+  });
+});
+
+describe("rowPushChannels", () => {
+  const base = {
+    def: def("reviews.requested"),
+    settings: null,
+    orgEnabled: {},
+  };
+
+  it("reaches the user a row names, and a team row's current members", () => {
+    expect(
+      rowPushChannels({ ...base, row: row(), userId: "u_guy", teamIds: [] }),
+    ).toEqual(["slack-dm"]);
+    expect(
+      rowPushChannels({ ...base, row: row(), userId: "u_sam", teamIds: [] }),
+    ).toEqual([]);
+    const teamRow = row({ recipient: platform });
+    const viaTeam = {
+      ...base,
+      settings: {
+        typeChannels: [],
+        muted: [],
+        teamAsks: [{ teamId: "team_platform", channels: ["email" as const] }],
+      },
+      row: teamRow,
+      userId: "u_sam",
+    };
+    expect(rowPushChannels({ ...viaTeam, teamIds: ["team_platform"] })).toEqual(
+      ["email"],
+    );
+    expect(rowPushChannels({ ...viaTeam, teamIds: [] })).toEqual([]);
+  });
+
+  it("reaches no one who has left the org", () => {
+    expect(
+      rowPushChannels({ ...base, row: row(), userId: "u_guy", teamIds: null }),
+    ).toEqual([]);
+  });
+
+  it("follows the choices as they stand", () => {
+    const at = { ...base, row: row(), userId: "u_guy", teamIds: [] };
+    expect(
+      rowPushChannels({
+        ...at,
+        settings: {
+          typeChannels: [],
+          muted: [{ type: "feature", id: "feat_x" }],
+          teamAsks: [],
+        },
+      }),
+    ).toEqual([]);
+    expect(
+      rowPushChannels({ ...at, orgEnabled: { "slack-dm": false } }),
+    ).toEqual([]);
+  });
+});
+
+describe("currentTeamIds", () => {
+  it("reads a member's teams, and null for someone not in the org", () => {
+    const org = {
+      members: [{ id: "u_sam", teams: ["team_a"] }, { id: "u_ana" }],
+    };
+    expect(currentTeamIds(org, "u_sam")).toEqual(["team_a"]);
+    expect(currentTeamIds(org, "u_ana")).toEqual([]);
+    expect(currentTeamIds(org, "u_gone")).toBe(null);
   });
 });

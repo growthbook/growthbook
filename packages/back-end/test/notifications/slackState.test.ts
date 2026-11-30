@@ -1,5 +1,6 @@
 import {
   slackDmTarget,
+  slackLookupFailed,
   slackState,
 } from "back-end/src/notifications/channels/slackDm";
 import { mentionedRefs } from "back-end/src/events/reviewSnapshots";
@@ -94,6 +95,36 @@ describe("slackState", () => {
       slackState({ ...args, emailVerified: true, emailMatches: new Map() })
         .reason,
     ).toBe("lookup-failed");
+  });
+});
+
+describe("slackLookupFailed", () => {
+  const args = {
+    configured: true,
+    connections: [notifications],
+    links: [],
+    userId: "u_dave",
+    emailVerified: true,
+  };
+
+  it("is true only when a lookup failed and nothing else found them", () => {
+    expect(slackLookupFailed({ ...args, emailMatches: new Map() })).toBe(true);
+    expect(
+      slackLookupFailed({ ...args, emailMatches: new Map([["T1", null]]) }),
+    ).toBe(false);
+    expect(
+      slackLookupFailed({ ...args, emailMatches: new Map([["T1", "U9"]]) }),
+    ).toBe(false);
+    expect(
+      slackLookupFailed({
+        ...args,
+        emailVerified: false,
+        emailMatches: new Map(),
+      }),
+    ).toBe(false);
+    expect(slackLookupFailed({ ...args, links: [link], userId: "u_bob" })).toBe(
+      false,
+    );
   });
 });
 

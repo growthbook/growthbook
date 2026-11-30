@@ -4,7 +4,14 @@ import { logger } from "back-end/src/util/logger";
 // Low-cardinality attributes only: never an org, user or row id.
 type EventOutcome = "handled" | "skipped_flag_off" | "invalid";
 type RowOutcome = "created" | "folded";
-export type SendOutcome = "sent" | "failed" | "skipped_unavailable";
+// skipped_settled: the ask was closed while the send waited. skipped_unwanted:
+// the recipient's or the org's choices, or their membership, no longer want it.
+export type SendOutcome =
+  | "sent"
+  | "failed"
+  | "skipped_unavailable"
+  | "skipped_settled"
+  | "skipped_unwanted";
 
 const counters = new Map<string, Counter>();
 

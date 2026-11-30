@@ -53,7 +53,6 @@ function parseCursor(raw: string | undefined) {
   return { dateCreated, id: `ntf_${id}` };
 }
 
-// Each row with the person its event names as the actor.
 function withActors<T extends NotificationInterface>(
   rows: T[],
   events: Map<string, RevisionEvent>,
@@ -199,9 +198,10 @@ export async function getSettings(req: AuthRequest, res: Response) {
   const channels = await Promise.all(
     getChannels().map(async (c) => ({
       id: c.id,
+      // A lookup that failed reads as unavailable here; `slack` says why.
       available:
         enabled[c.id] !== false &&
-        (await c.isAvailable(context, context.userId)),
+        (await c.isAvailable(context, context.userId).catch(() => false)),
     })),
   );
   res.status(200).json({
