@@ -977,10 +977,15 @@ export default function FeaturesOverview({
       sideColor={sideColor}
       header={
         <Flex justify="between" align="start" gap="3">
-          <Flex align="center" className={ruleHeaderRowClass}>
+          <Flex align="center" gap="3" className={ruleHeaderRowClass}>
             <Heading as="h4" size="md" weight="medium" mb="0">
               Default Value
             </Heading>
+            {sideColor === "unreachable" ? (
+              <HelperText status="attention" size="sm">
+                Unreachable
+              </HelperText>
+            ) : null}
           </Flex>
           <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
             {/* Shown on hover, as a rule's is. */}
