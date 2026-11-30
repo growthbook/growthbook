@@ -999,8 +999,7 @@ export default function ResultsTable({
                                       ...drawRowProps,
                                       rowHeight: REDESIGN_LABEL_ONLY_ROW_HEIGHT,
                                     })}
-                                    {showValue &&
-                                    baselineVariation &&
+                                    {baselineVariation &&
                                     rowsResults?.[i]?.some(
                                       (r) => !!r && typeof r === "object",
                                     ) ? (

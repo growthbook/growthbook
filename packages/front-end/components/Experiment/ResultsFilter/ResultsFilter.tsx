@@ -421,223 +421,218 @@ export default function ResultsFilter({
     }));
   }, [availableMetricTags, metricTagFilter]);
 
+  const popover = (
+    <Popover
+      side="top"
+      align="start"
+      open={showMetricFilter}
+      onOpenChange={setShowMetricFilter}
+      triggerAsChild={true}
+      trigger={
+        trigger ? (
+          trigger(activeFilterCount)
+        ) : (
+          <Button color="violet" variant="ghost" size="md" icon={<PiPlus />}>
+            <Flex align="center" gap="1">
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <Badge
+                  color="indigo"
+                  variant="solid"
+                  radius="full"
+                  label={String(activeFilterCount)}
+                  style={{ minWidth: 18, height: 18, marginTop: 1 }}
+                />
+              )}
+            </Flex>
+          </Button>
+        )
+      }
+      content={
+        <Flex direction="column" justify="between" style={{ width: 550 }}>
+          <Box>
+            <Flex align="center" justify="between" mb="2">
+              <Heading size="2" weight="medium">
+                <Flex align="center" gap="1">
+                  {title}
+                  {activeFilterCount + extraChangeCount > 0 && (
+                    <Badge
+                      color="indigo"
+                      variant="solid"
+                      radius="full"
+                      label={String(activeFilterCount + extraChangeCount)}
+                      style={{ minWidth: 18, height: 18 }}
+                    />
+                  )}
+                </Flex>
+              </Heading>
+              {filteringApplied || extraChangeCount > 0 ? (
+                <Link
+                  color="red"
+                  className="font-weight-bold position-relative"
+                  style={{ top: -4 }}
+                  onClick={async () => {
+                    setMetricTagFilter?.([]);
+                    setMetricsFilter?.([]);
+                    setSliceTagsFilter?.([]);
+                    onClearExtras?.();
+                  }}
+                >
+                  Clear all
+                </Link>
+              ) : null}
+            </Flex>
+            {sliceOptions.length > 0 && hasMetricSlicesFeature && (
+              <Flex
+                gap="2"
+                p="3"
+                mb="2"
+                align="center"
+                className="bg-highlight rounded"
+              >
+                <Box style={{ width: 80 }}>
+                  <Heading size="2" weight="medium" mb="0">
+                    {dimension && (sliceTagsFilter?.length || 0) > 0 ? (
+                      <Tooltip body="Slice filters are ignored when a unit dimension is set">
+                        <HelperText status="warning">Slices</HelperText>
+                      </Tooltip>
+                    ) : (
+                      "Slices"
+                    )}
+                  </Heading>
+                </Box>
+                <MultiSelectField
+                  legacyHeight
+                  customClassName="multiselect-unfixed"
+                  containerClassName="w-100"
+                  placeholder="Type to search..."
+                  value={sliceTagsFilter || []}
+                  options={sliceOptions.map(({ value, isOrphaned }) => ({
+                    label: value,
+                    value,
+                    isOrphaned,
+                  }))}
+                  formatOptionLabel={formatSliceOptionLabelCallback}
+                  onChange={(v) => {
+                    setSliceTagsFilter?.(v);
+                    return;
+                  }}
+                  sort={false}
+                />
+              </Flex>
+            )}
+            {(metricOptions.groups.length > 0 ||
+              metricOptions.metrics.length > 0) && (
+              <Flex
+                gap="2"
+                p="3"
+                mb="2"
+                align="center"
+                className="bg-highlight rounded"
+              >
+                <Heading size="2" weight="medium" mb="0" style={{ width: 80 }}>
+                  Metrics
+                </Heading>
+                <MultiSelectField
+                  legacyHeight
+                  customClassName="multiselect-unfixed"
+                  containerClassName="w-100"
+                  placeholder="Type to search..."
+                  value={metricsFilter || []}
+                  options={[
+                    ...(hasMetricGroupsFeature &&
+                    metricOptions.groups.length > 0
+                      ? [
+                          {
+                            label: "Metric Groups",
+                            options: metricOptions.groups.map((group) => ({
+                              label: group.name,
+                              value: group.id,
+                              isOrphaned: group.isOrphaned,
+                            })),
+                          },
+                        ]
+                      : []),
+                    ...(metricOptions.metrics.length > 0
+                      ? [
+                          {
+                            label: "Metrics",
+                            options: metricOptions.metrics.map((metric) => ({
+                              label: metric.name,
+                              value: metric.id,
+                              isOrphaned: metric.isOrphaned,
+                            })),
+                          },
+                        ]
+                      : []),
+                  ]}
+                  formatOptionLabel={(
+                    option: SingleValue & { isOrphaned?: boolean },
+                    meta: FormatOptionLabelMeta<SingleValue>,
+                  ) => {
+                    return formatMetricOptionLabel(
+                      {
+                        value: option.value,
+                        label: option.label,
+                        isOrphaned: option.isOrphaned,
+                      },
+                      getExperimentMetricById,
+                      getMetricGroupById,
+                      meta?.context !== "menu",
+                    );
+                  }}
+                  onChange={(v) => {
+                    setMetricsFilter?.(v);
+                    return;
+                  }}
+                  sort={false}
+                />
+              </Flex>
+            )}
+            {metricTagOptions.length > 0 && (
+              <Flex
+                gap="2"
+                p="3"
+                mb="2"
+                align="center"
+                className="bg-highlight rounded"
+              >
+                <Heading size="2" weight="medium" mb="0" style={{ width: 80 }}>
+                  Tags
+                </Heading>
+                <Box className="w-100">
+                  <TagsInput
+                    value={metricTagFilter || []}
+                    onChange={(v) => {
+                      setMetricTagFilter?.(v);
+                    }}
+                    prompt="Type to search..."
+                    closeMenuOnSelect={false}
+                    autoFocus={false}
+                    creatable={false}
+                    customClassName="multiselect-unfixed"
+                    tagOptions={metricTagOptions.map((tag) => ({
+                      id: tag.value,
+                      description: "",
+                      color: getTagById(tag.value)?.color || "#029dd1",
+                    }))}
+                  />
+                </Box>
+              </Flex>
+            )}
+            {children}
+          </Box>
+        </Flex>
+      }
+    />
+  );
+
+  if (trigger) return popover;
+
   return (
     <Flex align="center" gap="3" className="position-relative">
-      <Popover
-        side="top"
-        align="start"
-        open={showMetricFilter}
-        onOpenChange={setShowMetricFilter}
-        triggerAsChild={true}
-        trigger={
-          trigger ? (
-            trigger(activeFilterCount)
-          ) : (
-            <Button color="violet" variant="ghost" size="md" icon={<PiPlus />}>
-              <Flex align="center" gap="1">
-                <span>Filters</span>
-                {activeFilterCount > 0 && (
-                  <Badge
-                    color="indigo"
-                    variant="solid"
-                    radius="full"
-                    label={String(activeFilterCount)}
-                    style={{ minWidth: 18, height: 18, marginTop: 1 }}
-                  />
-                )}
-              </Flex>
-            </Button>
-          )
-        }
-        content={
-          <Flex direction="column" justify="between" style={{ width: 550 }}>
-            <Box>
-              <Flex align="center" justify="between" mb="2">
-                <Heading size="2" weight="medium">
-                  <Flex align="center" gap="1">
-                    {title}
-                    {activeFilterCount + extraChangeCount > 0 && (
-                      <Badge
-                        color="indigo"
-                        variant="solid"
-                        radius="full"
-                        label={String(activeFilterCount + extraChangeCount)}
-                        style={{ minWidth: 18, height: 18 }}
-                      />
-                    )}
-                  </Flex>
-                </Heading>
-                {filteringApplied || extraChangeCount > 0 ? (
-                  <Link
-                    color="red"
-                    className="font-weight-bold position-relative"
-                    style={{ top: -4 }}
-                    onClick={async () => {
-                      setMetricTagFilter?.([]);
-                      setMetricsFilter?.([]);
-                      setSliceTagsFilter?.([]);
-                      onClearExtras?.();
-                    }}
-                  >
-                    Clear all
-                  </Link>
-                ) : null}
-              </Flex>
-              {sliceOptions.length > 0 && hasMetricSlicesFeature && (
-                <Flex
-                  gap="2"
-                  p="3"
-                  mb="2"
-                  align="center"
-                  className="bg-highlight rounded"
-                >
-                  <Box style={{ width: 80 }}>
-                    <Heading size="2" weight="medium" mb="0">
-                      {dimension && (sliceTagsFilter?.length || 0) > 0 ? (
-                        <Tooltip body="Slice filters are ignored when a unit dimension is set">
-                          <HelperText status="warning">Slices</HelperText>
-                        </Tooltip>
-                      ) : (
-                        "Slices"
-                      )}
-                    </Heading>
-                  </Box>
-                  <MultiSelectField
-                    legacyHeight
-                    customClassName="multiselect-unfixed"
-                    containerClassName="w-100"
-                    placeholder="Type to search..."
-                    value={sliceTagsFilter || []}
-                    options={sliceOptions.map(({ value, isOrphaned }) => ({
-                      label: value,
-                      value,
-                      isOrphaned,
-                    }))}
-                    formatOptionLabel={formatSliceOptionLabelCallback}
-                    onChange={(v) => {
-                      setSliceTagsFilter?.(v);
-                      return;
-                    }}
-                    sort={false}
-                  />
-                </Flex>
-              )}
-              {(metricOptions.groups.length > 0 ||
-                metricOptions.metrics.length > 0) && (
-                <Flex
-                  gap="2"
-                  p="3"
-                  mb="2"
-                  align="center"
-                  className="bg-highlight rounded"
-                >
-                  <Heading
-                    size="2"
-                    weight="medium"
-                    mb="0"
-                    style={{ width: 80 }}
-                  >
-                    Metrics
-                  </Heading>
-                  <MultiSelectField
-                    legacyHeight
-                    customClassName="multiselect-unfixed"
-                    containerClassName="w-100"
-                    placeholder="Type to search..."
-                    value={metricsFilter || []}
-                    options={[
-                      ...(hasMetricGroupsFeature &&
-                      metricOptions.groups.length > 0
-                        ? [
-                            {
-                              label: "Metric Groups",
-                              options: metricOptions.groups.map((group) => ({
-                                label: group.name,
-                                value: group.id,
-                                isOrphaned: group.isOrphaned,
-                              })),
-                            },
-                          ]
-                        : []),
-                      ...(metricOptions.metrics.length > 0
-                        ? [
-                            {
-                              label: "Metrics",
-                              options: metricOptions.metrics.map((metric) => ({
-                                label: metric.name,
-                                value: metric.id,
-                                isOrphaned: metric.isOrphaned,
-                              })),
-                            },
-                          ]
-                        : []),
-                    ]}
-                    formatOptionLabel={(
-                      option: SingleValue & { isOrphaned?: boolean },
-                      meta: FormatOptionLabelMeta<SingleValue>,
-                    ) => {
-                      return formatMetricOptionLabel(
-                        {
-                          value: option.value,
-                          label: option.label,
-                          isOrphaned: option.isOrphaned,
-                        },
-                        getExperimentMetricById,
-                        getMetricGroupById,
-                        meta?.context !== "menu",
-                      );
-                    }}
-                    onChange={(v) => {
-                      setMetricsFilter?.(v);
-                      return;
-                    }}
-                    sort={false}
-                  />
-                </Flex>
-              )}
-              {metricTagOptions.length > 0 && (
-                <Flex
-                  gap="2"
-                  p="3"
-                  mb="2"
-                  align="center"
-                  className="bg-highlight rounded"
-                >
-                  <Heading
-                    size="2"
-                    weight="medium"
-                    mb="0"
-                    style={{ width: 80 }}
-                  >
-                    Tags
-                  </Heading>
-                  <Box className="w-100">
-                    <TagsInput
-                      value={metricTagFilter || []}
-                      onChange={(v) => {
-                        setMetricTagFilter?.(v);
-                      }}
-                      prompt="Type to search..."
-                      closeMenuOnSelect={false}
-                      autoFocus={false}
-                      creatable={false}
-                      customClassName="multiselect-unfixed"
-                      tagOptions={metricTagOptions.map((tag) => ({
-                        id: tag.value,
-                        description: "",
-                        color: getTagById(tag.value)?.color || "#029dd1",
-                      }))}
-                    />
-                  </Box>
-                </Flex>
-              )}
-              {children}
-            </Box>
-          </Flex>
-        }
-      />
-
-      {filteringApplied && !trigger ? (
+      {popover}
+      {filteringApplied ? (
         <Link
           color="red"
           className="font-weight-bold"
