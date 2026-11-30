@@ -90,12 +90,13 @@ export class SafeRolloutSnapshotModel extends BaseClass {
       {
         sort: { dateCreated: -1 },
         limit: 1,
+        // Bypassing pages in Mongo instead of loading every snapshot; permissions are checked below.
+        bypassReadPermissionChecks: true,
       },
     );
 
-    if (all[0]) {
-      return all[0];
-    }
+    const [latest] = await this.filterByReadPermissions(all);
+    return latest;
   }
 
   protected async afterUpdate(
