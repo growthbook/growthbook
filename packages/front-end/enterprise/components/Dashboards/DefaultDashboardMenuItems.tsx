@@ -4,6 +4,7 @@ import {
   isProjectDefaultDashboard,
 } from "shared/enterprise";
 import { DropdownMenuItem, DropdownSubMenu } from "@/ui/DropdownMenu";
+import TruncatedText from "@/ui/TruncatedText";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
@@ -44,9 +45,9 @@ export default function DefaultDashboardMenuItems({
           )
         }
       >
-        {isCurrentDefault
-          ? `Remove as default for ${p.name}`
-          : `Set as default for ${p.name}`}
+        {isCurrentDefault ? "Remove as default for " : "Set as default for "}
+        {/* Project names are free text; a long one would widen the menu. */}
+        <TruncatedText text={p.name} maxWidth={200} />
       </DropdownMenuItem>
     );
   });
