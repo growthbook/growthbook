@@ -250,7 +250,9 @@ export function determineNextSafeRolloutSnapshotAttempt(
   ].filter((t) => t > now);
   return {
     nextSnapshot: new Date(
-      upcoming.length ? Math.min(...upcoming) : now + stepMs,
+      upcoming.length
+        ? Math.min(...upcoming)
+        : Math.min(now + stepMs, nextUpdate.getTime()),
     ),
     nextRampUp: new Date(nextRampUp),
   };
