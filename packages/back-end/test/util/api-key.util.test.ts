@@ -156,30 +156,6 @@ describe("api key utils", () => {
       }
     });
 
-    it("should only carry super admin on opted-in or legacy unscoped PATs", () => {
-      const pat = { userId: "user-abc123", secret: true };
-      const superAdmin = (doc: object) =>
-        migrateApiKey({ ...pat, ...doc }).superAdmin;
-
-      // Predates the field: keeps the authority it was created with
-      expect(superAdmin({})).toBe(true);
-      expect(superAdmin({ superAdmin: true })).toBe(true);
-      expect(superAdmin({ superAdmin: false })).toBe(false);
-      expect(superAdmin({ scoped: true })).toBe(false);
-      expect(superAdmin({ scoped: true, superAdmin: true })).toBe(false);
-      expect(superAdmin({ role: "visualEditor" })).toBe(false);
-      expect(superAdmin({ role: "visualEditor", superAdmin: true })).toBe(
-        false,
-      );
-      expect(superAdmin({ oauthClientId: "gbc_1" })).toBe(false);
-      expect(superAdmin({ oauthClientId: "gbc_1", superAdmin: true })).toBe(
-        false,
-      );
-      expect(
-        migrateApiKey({ role: "admin", secret: true }).superAdmin,
-      ).toBeUndefined();
-    });
-
     it("should keep the cap role on a scoped PAT", () => {
       const migrated = migrateApiKey({
         userId: "user-abc123",

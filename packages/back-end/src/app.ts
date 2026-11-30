@@ -1293,8 +1293,12 @@ app.get(
   adminController._dangerousAdminGetSuperAdminTokens,
 );
 app.post(
-  "/admin/super-admin-tokens/:id/revoke",
-  adminController._dangerousAdminRevokeSuperAdminToken,
+  "/admin/super-admin-tokens",
+  adminController._dangerousAdminPostSuperAdminToken,
+);
+app.delete(
+  "/admin/super-admin-tokens/:id",
+  adminController._dangerousAdminDeleteSuperAdminToken,
 );
 app.get("/admin/user/:userId", adminController._dangerousAdminGetUser);
 app.put("/admin/member", adminController._dangerousAdminPutMember);

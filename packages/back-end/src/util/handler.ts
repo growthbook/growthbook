@@ -447,16 +447,20 @@ export function createApiRequestHandler<
     if (method !== "get" && !confirmationInHandler) {
       const inner = handler;
       handler = async (req) => {
-        await holdAtRoute(
-          req.context,
-          actions,
-          tags,
-          method,
-          path,
-          req,
-          summary,
-          secretBodyFields,
-        );
+        // A super admin token acting on the whole instance has no org
+        // context, and no confirmation rules to hold on.
+        if (req.context) {
+          await holdAtRoute(
+            req.context,
+            actions,
+            tags,
+            method,
+            path,
+            req,
+            summary,
+            secretBodyFields,
+          );
+        }
         return inner(req);
       };
     }
@@ -549,14 +553,12 @@ export async function validateIsSuperUserRequest(
   }
 
   if (!req.user) {
-    throw new Error(
-      "This endpoint requires the use of a Personal Access Token rather than an API_KEY.",
-    );
+    throw new Error("This endpoint requires a super admin token.");
   }
 
   if (!hasSuperAdminPermission(req.user.superAdmin, permission)) {
     throw new Error(
-      `This endpoint requires the Personal Access Token of a super admin with the ${permission} permission.`,
+      `This endpoint requires a super admin token with the ${permission} permission.`,
     );
   }
 

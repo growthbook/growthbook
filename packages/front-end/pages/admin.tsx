@@ -604,9 +604,11 @@ export default function Admin() {
             {!isCloud() && <TabsTrigger value="license">License</TabsTrigger>}
             <TabsTrigger value="organizations">Organizations</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
-            <TabsTrigger value="super-admin-tokens">
-              Super Admin Tokens
-            </TabsTrigger>
+            {!isCloud() && (
+              <TabsTrigger value="super-admin-tokens">
+                Super Admin Tokens
+              </TabsTrigger>
+            )}
             {isCloud() && (
               <TabsTrigger value="managed-warehouses">
                 Managed Warehouses
@@ -627,9 +629,11 @@ export default function Admin() {
         <TabsContent value="members">
           <MemberList filters={memberFilters} setFilters={setMemberFilters} />
         </TabsContent>
-        <TabsContent value="super-admin-tokens">
-          <SuperAdminTokens />
-        </TabsContent>
+        {!isCloud() && (
+          <TabsContent value="super-admin-tokens">
+            <SuperAdminTokens />
+          </TabsContent>
+        )}
         {isCloud() && (
           <TabsContent value="managed-warehouses">
             <ManagedWarehouseRecreates

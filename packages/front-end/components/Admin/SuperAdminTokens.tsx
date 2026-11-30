@@ -1,16 +1,27 @@
 import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiShieldStar } from "react-icons/pi";
 import { ago, date } from "shared/dates";
-import { SuperAdminToken } from "shared/types/apikey";
+import {
+  hasSuperAdminPermission,
+  holdsAllSuperAdminPermissions,
+} from "shared/permissions";
+import {
+  SUPER_ADMIN_TOKEN_PERMISSIONS,
+  SuperAdminTokenInterface,
+} from "shared/validators";
 import LoadingOverlay from "@/components/LoadingOverlay";
+import ClickToCopy from "@/components/Settings/ClickToCopy";
+import { SUPER_ADMIN_PERMISSION_LABELS } from "@/components/Admin/EditMember";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
+import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
-import Link from "@/ui/Link";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { Select, SelectItem } from "@/ui/Select";
 import Table, {
   TableBody,
   TableCell,
@@ -19,37 +30,148 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
+import TextField from "@/ui/TextField";
+
+type Permission = (typeof SUPER_ADMIN_TOKEN_PERMISSIONS)[number];
 
 const WRAP = { overflowWrap: "anywhere" } as const;
+const LIFETIME_DAYS = [30, 90, 180, 365];
+const NEVER = "never";
 
-const isExpired = (t: SuperAdminToken) =>
-  !!t.expiresAt && new Date(t.expiresAt) < new Date();
+function CreateSuperAdminToken({
+  close,
+  onCreate,
+}: {
+  close: () => void;
+  onCreate: (key: string) => void;
+}) {
+  const { apiCall } = useAuth();
+  const { superAdmin } = useUser();
+  const [description, setDescription] = useState("");
+  const [days, setDays] = useState("90");
+  const [permissions, setPermissions] = useState<Permission[]>([]);
+
+  return (
+    <ModalStandard
+      trackingEventModalType=""
+      open={true}
+      header="Create Super Admin Token"
+      close={close}
+      cta="Create"
+      ctaEnabled={permissions.length > 0}
+      submit={async () => {
+        const expiresAt = days === NEVER ? null : new Date();
+        expiresAt?.setDate(expiresAt.getDate() + Number(days));
+        const res = await apiCall<{ key: string }>(
+          "/admin/super-admin-tokens",
+          {
+            method: "POST",
+            body: JSON.stringify({
+              description,
+              permissions,
+              expiresAt: expiresAt?.toISOString() ?? null,
+            }),
+          },
+        );
+        onCreate(res.key);
+      }}
+    >
+      <Flex direction="column" gap="4">
+        <TextField
+          label="Name"
+          required
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+        />
+        <Select label="Expires in" value={days} setValue={setDays}>
+          {LIFETIME_DAYS.map((d) => (
+            <SelectItem key={d} value={String(d)}>
+              {d} days
+            </SelectItem>
+          ))}
+          <SelectItem value={NEVER}>Never</SelectItem>
+        </Select>
+        <Flex direction="column" gap="2">
+          <Text weight="semibold">Permissions</Text>
+          {SUPER_ADMIN_TOKEN_PERMISSIONS.map((p) => (
+            <Checkbox
+              key={p}
+              label={SUPER_ADMIN_PERMISSION_LABELS[p]}
+              weight="regular"
+              value={permissions.includes(p)}
+              disabled={!holdsAllSuperAdminPermissions(superAdmin, [p])}
+              disabledMessage="You don't hold this permission"
+              setValue={(v) =>
+                setPermissions(
+                  v ? [...permissions, p] : permissions.filter((x) => x !== p),
+                )
+              }
+            />
+          ))}
+        </Flex>
+      </Flex>
+    </ModalStandard>
+  );
+}
 
 export default function SuperAdminTokens() {
   const { apiCall } = useAuth();
-  const { data, error, mutate } = useApi<{ tokens: SuperAdminToken[] }>(
-    "/admin/super-admin-tokens",
+  const { superAdmin } = useUser();
+  const canManage = hasSuperAdminPermission(superAdmin, "grant");
+  const { data, error, mutate } = useApi<{
+    tokens: SuperAdminTokenInterface[];
+  }>("/admin/super-admin-tokens");
+  const [deleting, setDeleting] = useState<SuperAdminTokenInterface | null>(
+    null,
   );
-  const [removing, setRemoving] = useState<SuperAdminToken | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newKey, setNewKey] = useState("");
 
   return (
     <>
-      {removing && (
-        <ConfirmDialog
-          title="Remove Super Admin Access"
-          content={`"${removing.description || removing.id}" will keep working with ${removing.owner.email || "its owner"}'s regular permissions. Super admin access can't be added back to it.`}
-          yesText="Remove access"
-          color="red"
-          onConfirm={async () => {
-            await apiCall(`/admin/super-admin-tokens/${removing.id}/revoke`, {
-              method: "POST",
-            });
-            setRemoving(null);
+      {creating && (
+        <CreateSuperAdminToken
+          close={() => setCreating(false)}
+          onCreate={(key) => {
+            setNewKey(key);
             mutate();
           }}
-          onCancel={() => setRemoving(null)}
         />
+      )}
+      {newKey && (
+        <ModalStandard
+          trackingEventModalType=""
+          open={true}
+          header="Super Admin Token Created"
+          close={() => setNewKey("")}
+          closeCta="Done"
+        >
+          <Callout status="warning" mb="3">
+            Copy this token now. It can&apos;t be shown again.
+          </Callout>
+          <ClickToCopy>{newKey}</ClickToCopy>
+        </ModalStandard>
+      )}
+      {deleting && (
+        <ConfirmDialog
+          title="Delete Super Admin Token"
+          content={`Anything using "${deleting.description}" will stop working immediately.`}
+          yesText="Delete"
+          color="red"
+          onConfirm={async () => {
+            await apiCall(`/admin/super-admin-tokens/${deleting.id}`, {
+              method: "DELETE",
+            });
+            setDeleting(null);
+            mutate();
+          }}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+      {canManage && (
+        <Flex justify="end" mb="3">
+          <Button onClick={() => setCreating(true)}>Create token</Button>
+        </Flex>
       )}
       {error && (
         <Callout status="error" mb="3">
@@ -62,11 +184,11 @@ export default function SuperAdminTokens() {
           <TableHeader>
             <TableRow>
               <TableColumnHeader>Name</TableColumnHeader>
-              <TableColumnHeader>Owner</TableColumnHeader>
-              <TableColumnHeader>Organization</TableColumnHeader>
-              <TableColumnHeader>Status</TableColumnHeader>
+              <TableColumnHeader>Permissions</TableColumnHeader>
+              <TableColumnHeader>Created by</TableColumnHeader>
               <TableColumnHeader>Last used</TableColumnHeader>
               <TableColumnHeader>Created</TableColumnHeader>
+              <TableColumnHeader>Expires</TableColumnHeader>
               <TableColumnHeader />
             </TableRow>
           </TableHeader>
@@ -74,54 +196,41 @@ export default function SuperAdminTokens() {
             {data?.tokens.map((t) => (
               <TableRow key={t.id}>
                 <TableCell maxWidth="280px" style={WRAP}>
-                  <Flex align="center" gap="1">
-                    <Text weight="semibold">{t.description || "-"}</Text>
-                    <Tooltip
-                      content={
-                        t.grandfathered
-                          ? "Created before super admin access became opt-in"
-                          : "The owner chose to include super admin access when creating this token"
-                      }
-                    >
-                      <Flex style={{ color: "var(--amber-11)" }}>
-                        <PiShieldStar size={16} />
-                      </Flex>
-                    </Tooltip>
-                  </Flex>
+                  <Text weight="semibold">{t.description}</Text>
                   <div>
                     <code>{t.id}</code>
                   </div>
                 </TableCell>
-                <TableCell maxWidth="280px" style={WRAP}>
-                  <Link href={`/admin/user/${t.owner.id}`}>
-                    {t.owner.email || t.owner.id}
-                  </Link>
-                </TableCell>
-                <TableCell maxWidth="280px" style={WRAP}>
-                  <Link href={`/admin/org/${t.organization}`}>
-                    {t.organizationName || t.organization}
-                  </Link>
-                </TableCell>
                 <TableCell>
                   <Flex gap="1" wrap="wrap">
-                    {t.disabled && <Badge label="Disabled" color="red" />}
-                    {isExpired(t) && <Badge label="Expired" color="red" />}
-                    {!t.disabled && !isExpired(t) && (
-                      <Badge label="Active" color="green" />
-                    )}
+                    {t.permissions.map((p) => (
+                      <Badge key={p} label={p} color="gray" />
+                    ))}
                   </Flex>
+                </TableCell>
+                <TableCell maxWidth="280px" style={WRAP}>
+                  {t.createdBy}
                 </TableCell>
                 <TableCell>{t.lastUsed ? ago(t.lastUsed) : "-"}</TableCell>
                 <TableCell>{date(t.dateCreated)}</TableCell>
+                <TableCell>
+                  {!t.expiresAt ? (
+                    "Never"
+                  ) : new Date(t.expiresAt) < new Date() ? (
+                    <Badge label="Expired" color="red" />
+                  ) : (
+                    date(t.expiresAt)
+                  )}
+                </TableCell>
                 <TableCell style={{ textAlign: "right" }}>
-                  {t.removable && t.id && (
+                  {canManage && (
                     <Button
                       variant="ghost"
                       color="red"
                       size="sm"
-                      onClick={() => setRemoving(t)}
+                      onClick={() => setDeleting(t)}
                     >
-                      Remove super admin
+                      Delete
                     </Button>
                   )}
                 </TableCell>
@@ -130,9 +239,7 @@ export default function SuperAdminTokens() {
             {data?.tokens.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7}>
-                  <Text color="text-mid">
-                    No tokens have super admin access
-                  </Text>
+                  <Text color="text-mid">No super admin tokens</Text>
                 </TableCell>
               </TableRow>
             )}

@@ -10,7 +10,7 @@ import {
   normalizeSuperAdmin,
 } from "shared/permissions";
 import {
-  SuperAdmin,
+  postSuperAdminTokenBody,
   SuperAdminPermission,
   superAdminValidator,
 } from "shared/validators";
@@ -20,9 +20,7 @@ import {
   OrganizationMessage,
 } from "shared/types/organization";
 import { UserInterface } from "shared/types/user";
-import { SuperAdminToken } from "shared/types/apikey";
 import { SSOConnectionInterface } from "shared/types/sso-connection";
-import { insertAudit } from "back-end/src/models/AuditModel";
 import {
   _dangerousCreateSSOConnection,
   _dangerousUpdateSSOConnection,
@@ -31,9 +29,13 @@ import {
   _dangerousGetSSOConnectionsByOrganization,
   _dangerousSetSSOConnectionsDisabled,
 } from "back-end/src/models/SSOConnectionModel";
-import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import {
-  getAllSuperAdmins,
+  _dangerousCreateSuperAdminToken,
+  _dangerousDeleteSuperAdminToken,
+  _dangerousGetAllSuperAdminTokens,
+  _dangerousGetSuperAdminTokenById,
+} from "back-end/src/models/SuperAdminTokenModel";
+import {
   getAllUsersFiltered,
   getTotalNumUsers,
   getUserById,
@@ -41,10 +43,10 @@ import {
   updateUser,
 } from "back-end/src/models/UserModel";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
+import { IS_CLOUD } from "back-end/src/util/secrets";
 import {
   findAllOrganizations,
   findOrganizationsByMemberIds,
-  _dangerousGetOrganizationNamesByIds,
   updateOrganization,
 } from "back-end/src/models/OrganizationModel";
 import {
@@ -53,6 +55,7 @@ import {
 } from "back-end/src/services/organizations";
 import {
   auditDetailsCreate,
+  auditDetailsDelete,
   auditDetailsUpdate,
 } from "back-end/src/services/audit";
 import { _dangerourslyGetAllDatasourcesByOrganizations } from "back-end/src/models/DataSourceModel";
@@ -526,17 +529,6 @@ export async function _dangerousAdminGetMembers(
   });
 }
 
-// Like editing the owner: needs grant, and can't strip permissions the actor lacks
-function canRemoveSuperAdminFromTokenOf(
-  actor: SuperAdmin | undefined,
-  owner: UserInterface | undefined,
-) {
-  return (
-    hasSuperAdminPermission(actor, "grant") &&
-    holdsAllSuperAdminPermissions(actor, owner?.superAdmin)
-  );
-}
-
 export async function _dangerousAdminGetSuperAdminTokens(
   req: AuthRequest,
   res: Response,
@@ -544,41 +536,65 @@ export async function _dangerousAdminGetSuperAdminTokens(
   if (!hasSuperAdminPermission(req.superAdmin, "view")) {
     return permissionDenied(res, "view");
   }
-
-  const owners = new Map((await getAllSuperAdmins()).map((u) => [u.id, u]));
-  const keys = await ApiKeyModel.dangerousFindSuperAdminTokens([
-    ...owners.keys(),
-  ]);
-
-  const orgNames = await _dangerousGetOrganizationNamesByIds([
-    ...new Set(keys.map((k) => k.organization || "")),
-  ]);
-
-  const tokens: SuperAdminToken[] = keys.map((k) => {
-    const owner = owners.get(k.userId || "");
-    return {
-      id: k.id || "",
-      description: k.description,
-      organization: k.organization,
-      organizationName: orgNames.get(k.organization || "") || "",
-      dateCreated: k.dateCreated,
-      lastUsed: k.lastUsed,
-      expiresAt: k.expiresAt,
-      disabled: k.disabled,
-      grandfathered: k.superAdmin !== true,
-      removable: canRemoveSuperAdminFromTokenOf(req.superAdmin, owner),
-      owner: {
-        id: k.userId || "",
-        name: owner?.name || "",
-        email: owner?.email || "",
-      },
-    };
+  return res.status(200).json({
+    status: 200,
+    tokens: await _dangerousGetAllSuperAdminTokens(),
   });
-
-  return res.status(200).json({ status: 200, tokens });
 }
 
-export async function _dangerousAdminRevokeSuperAdminToken(
+export async function _dangerousAdminPostSuperAdminToken(
+  req: AuthRequest<unknown>,
+  res: Response,
+) {
+  // Nothing on Cloud needs one. Remove this check if that changes.
+  if (IS_CLOUD) {
+    return res.status(403).json({
+      status: 403,
+      message: "Super admin tokens can't be created on GrowthBook Cloud",
+    });
+  }
+  if (!hasSuperAdminPermission(req.superAdmin, "grant")) {
+    return permissionDenied(res, "grant");
+  }
+
+  const parsed = postSuperAdminTokenBody.safeParse(req.body);
+  const expiresAt = parsed.data?.expiresAt
+    ? new Date(parsed.data.expiresAt)
+    : null;
+  if (!parsed.success || (expiresAt && expiresAt <= new Date())) {
+    return res.status(400).json({
+      status: 400,
+      message:
+        "A name and at least one permission are required, and any expiration date must be in the future",
+    });
+  }
+  const { description, permissions } = parsed.data;
+
+  // Like granting to a user: capped by what the granter holds
+  if (!holdsAllSuperAdminPermissions(req.superAdmin, permissions)) {
+    return res.status(403).json({
+      status: 403,
+      message: "You can only give a token permissions you hold yourself",
+    });
+  }
+
+  const { token, key } = await _dangerousCreateSuperAdminToken({
+    description,
+    permissions,
+    createdBy: req.email,
+    expiresAt,
+  });
+
+  await req.audit({
+    event: "apiKey.create",
+    entity: { object: "apiKey", id: token.id, name: description },
+    details: auditDetailsCreate({ superAdminToken: true, permissions }),
+  });
+
+  return res.status(200).json({ status: 200, key });
+}
+
+export async function _dangerousAdminDeleteSuperAdminToken(
   req: AuthRequest<null, { id: string }>,
   res: Response,
 ) {
@@ -586,32 +602,19 @@ export async function _dangerousAdminRevokeSuperAdminToken(
     return permissionDenied(res, "grant");
   }
 
-  const allowedOwnerIds = (await getAllSuperAdmins())
-    .filter((u) => canRemoveSuperAdminFromTokenOf(req.superAdmin, u))
-    .map((u) => u.id);
-  const token = await ApiKeyModel.dangerousRevokeSuperAdmin(
-    req.params.id,
-    allowedOwnerIds,
-  );
+  const token = await _dangerousGetSuperAdminTokenById(req.params.id);
   if (!token) {
-    return res.status(404).json({
-      status: 404,
-      message: "No token with that ID has super admin access you can remove",
-    });
+    return res.status(404).json({ status: 404, message: "Token not found" });
   }
+  await _dangerousDeleteSuperAdminToken(token.id);
 
-  // Recorded in the token's own organization, not the one the admin is viewing
-  await insertAudit({
-    event: "apiKey.update",
-    entity: {
-      object: "apiKey",
-      id: req.params.id,
-      name: token.description,
-    },
-    details: auditDetailsUpdate({ superAdmin: true }, { superAdmin: false }),
-    user: { id: req.userId || "", email: req.email, name: req.name || "" },
-    organization: token.organization || "",
-    dateCreated: new Date(),
+  await req.audit({
+    event: "apiKey.delete",
+    entity: { object: "apiKey", id: token.id, name: token.description },
+    details: auditDetailsDelete({
+      superAdminToken: true,
+      permissions: token.permissions,
+    }),
   });
 
   return res.status(200).json({ status: 200 });

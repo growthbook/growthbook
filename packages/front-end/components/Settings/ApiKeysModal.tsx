@@ -5,7 +5,6 @@ import {
   getExpirationProblem,
   latestEditedExpiration,
 } from "shared/api-key-expiration";
-import { hasSuperAdminPermission } from "shared/permissions";
 import { Box, Grid } from "@radix-ui/themes";
 import { PiArrowSquareOut, PiHardDrives, PiUser } from "react-icons/pi";
 import { useAuth } from "@/services/auth";
@@ -53,10 +52,7 @@ const ApiKeysModal: FC<{
   onDeleteCopySource,
 }) => {
   const { apiCall } = useAuth();
-  const { settings, superAdmin: userSuperAdmin } = useUser();
-  const isSuperAdmin = hasSuperAdminPermission(userSuperAdmin, "view");
-  // Never seeded from a copied token: a new one has to opt in itself.
-  const [superAdmin, setSuperAdmin] = useState(!!existingKey?.superAdmin);
+  const { settings } = useUser();
   const canCreateApiKey = usePermissionsUtil().canCreateApiKey();
   const replaceBlocked = personalAccessToken
     ? settings?.disablePersonalAccessTokens
@@ -124,16 +120,6 @@ const ApiKeysModal: FC<{
     initialPermissions(source, holder, allowed),
   );
 
-  // Super admin access only goes with full access. A token that predates the
-  // rule keeps showing it alongside its confirmations, so it can be removed.
-  const draft = tokenFields(permissions);
-  const superAdminAllowed =
-    personalAccessToken &&
-    isSuperAdmin &&
-    !draft.scopedRole &&
-    (!draft.confirmRules || !!existingKey?.confirmRules) &&
-    (!editMode || !!existingKey?.superAdmin);
-
   const onSubmit = form.handleSubmit(async (value) => {
     const problem = rulesProblem(permissions);
     if (problem) throw new Error(problem);
@@ -142,7 +128,6 @@ const ApiKeysModal: FC<{
       actAs,
     };
     const patScope = tokenFields(permissions);
-    const grantSuperAdmin = superAdmin && superAdminAllowed;
     const trackProps = {
       isSecret: !personalAccessToken,
       ...(personalAccessToken ? { scoped: !!patScope.scopedRole } : { actAs }),
@@ -159,7 +144,6 @@ const ApiKeysModal: FC<{
           }),
           ...(!authorityLocked &&
             (personalAccessToken ? patScope : { role, ...orgKeyScope })),
-          ...(existingKey.superAdmin && !superAdmin && { superAdmin: false }),
         }),
       });
       track("Edit API Key", trackProps);
@@ -172,7 +156,6 @@ const ApiKeysModal: FC<{
           description: value.description,
           type: "user",
           ...patScope,
-          ...(grantSuperAdmin && { superAdmin: true }),
           expiresAt: expiresAt?.toISOString() ?? null,
         }
       : {
@@ -304,15 +287,6 @@ const ApiKeysModal: FC<{
             value={permissions}
             setValue={setPermissions}
             allowed={allowed}
-          />
-        </Box>
-      )}
-      {superAdminAllowed && (
-        <Box mt="4">
-          <Checkbox
-            value={superAdmin}
-            setValue={setSuperAdmin}
-            label="Include my super admin access to all organizations"
           />
         </Box>
       )}

@@ -22,7 +22,10 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 export type AdminMember = ExpandedMember &
   Pick<UserInterface, "superAdmin" | "authSubject">;
 
-const SUPER_ADMIN_PERMISSION_LABELS: Record<SuperAdminPermission, string> = {
+export const SUPER_ADMIN_PERMISSION_LABELS: Record<
+  SuperAdminPermission,
+  string
+> = {
   view: "View the admin page",
   impersonate: "Impersonate organizations",
   sso: "Manage SSO and email domain auto-join",

@@ -144,7 +144,8 @@ if (SENTRY_DSN) {
         name: req.user.name,
       });
     }
-    if (req.context.org) {
+    // Absent for a super admin token acting on the whole instance
+    if (req.context?.org) {
       Sentry.setTag("organization", req.context.org.id);
     }
     next();

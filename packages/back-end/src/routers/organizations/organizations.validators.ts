@@ -44,8 +44,6 @@ export const postApiKeyValidator = z.strictObject({
   type: z.string(),
   // PATs only (type "user"): cap the token at this role and the scoping fields.
   scopedRole: z.string().optional(),
-  // Unscoped PATs only: carry the user's super admin permissions.
-  superAdmin: z.boolean().optional(),
   description: z.string().optional(),
   limitAccessByEnvironment: z.boolean().optional(),
   environments: z.array(z.string()).optional(),
@@ -63,8 +61,6 @@ export const putApiKeyValidator = z.strictObject({
   role: z.string().optional(),
   // PATs only: same meaning as on create; omit to make the token unscoped.
   scopedRole: z.string().optional(),
-  // PATs only: drops super admin access. It can't be granted after creation.
-  superAdmin: z.literal(false).optional(),
   description: z.string().optional(),
   limitAccessByEnvironment: z.boolean().optional(),
   environments: z.array(z.string()).optional(),

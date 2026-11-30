@@ -98,15 +98,6 @@ export function migrateApiKey(legacyDoc: unknown) {
     dateUpdated: obj.dateUpdated ?? obj.dateCreated,
     limitAccessByEnvironment: obj.limitAccessByEnvironment ?? false,
     environments: obj.environments ?? [],
-    // Opt-in per token, and never for scoped, OAuth or visual editor tokens.
-    // Other tokens that predate the field keep the authority they were created with.
-    ...(obj.userId && {
-      superAdmin:
-        !obj.scoped &&
-        !obj.oauthClientId &&
-        obj.role !== "visualEditor" &&
-        (obj.superAdmin ?? true),
-    }),
     ...(!obj.actAs &&
       requesterHeader === "required" && { actAs: "user" as const }),
   };
@@ -115,7 +106,7 @@ export function migrateApiKey(legacyDoc: unknown) {
 // Cross-organization DB operation, lives outside of ApiKeyModel due to a circular dependency with auth middleware
 export async function dangerousLookupOrganizationByApiKey(
   key: string,
-): Promise<ApiKeyInterface> {
+): Promise<ApiKeyInterface & { isVisualEditorKey?: boolean }> {
   // If self-hosting on a single org and using a hardcoded secret key
   if (!IS_MULTI_ORG && SECRET_API_KEY && key === SECRET_API_KEY) {
     const { organizations: orgs } = await findAllOrganizations(1, "");
@@ -145,7 +136,13 @@ export async function dangerousLookupOrganizationByApiKey(
     throw new Error("Invalid API key");
   }
 
-  const migrated = migrateApiKey(removeMongooseFields(doc));
+  const migrated = {
+    ...migrateApiKey(removeMongooseFields(doc)),
+    // Migrating drops an unscoped personal token's role, which is the only
+    // thing that marks the visual editor's key.
+    isVisualEditorKey:
+      !!doc.userId && !doc.scoped && doc.role === "visualEditor",
+  };
 
   // A rotated key's replaced secret only works until its grace period ends.
   if (

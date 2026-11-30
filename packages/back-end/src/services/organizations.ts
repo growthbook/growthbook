@@ -18,7 +18,6 @@ import {
   sameRoleValue,
   actsAsUser,
   hasSuperAdminPermission,
-  normalizeSuperAdmin,
 } from "shared/permissions";
 import {
   DUPLICATE_PROJECT_ROLES_MESSAGE,
@@ -2030,15 +2029,7 @@ export async function getContextForApiKeyIdInOrg(
   if (key.userId && (!user || org.settings?.disablePersonalAccessTokens)) {
     return null;
   }
-  // Super-admin authority is opt-in per token (never scoped or OAuth tokens).
-  const superAdmin = key.superAdmin
-    ? normalizeSuperAdmin(user?.superAdmin)
-    : false;
-  if (
-    user &&
-    !hasSuperAdminPermission(superAdmin, "impersonate") &&
-    !org.members.some((m) => m.id === user.id)
-  ) {
+  if (user && !org.members.some((m) => m.id === user.id)) {
     return null;
   }
   // Like a user who armed it and left, a requester who left fires nothing.
@@ -2066,7 +2057,13 @@ export async function getContextForApiKeyIdInOrg(
       },
     }),
     user: user
-      ? { id: user.id, email: user.email, name: user.name || "", superAdmin }
+      ? {
+          id: user.id,
+          email: user.email,
+          name: user.name || "",
+          // A user's tokens never carry their super admin access
+          superAdmin: false,
+        }
       : undefined,
     role: key.role,
     apiKey: apiKeyId,
