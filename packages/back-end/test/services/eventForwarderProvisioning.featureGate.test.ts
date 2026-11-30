@@ -1,5 +1,14 @@
 import { pauseEventForwarder } from "back-end/src/services/eventForwarder/connector";
 
+jest.mock("back-end/src/enterprise/licenseUtil", () => ({
+  postEventForwarderStatusToLicenseServer: jest.fn(),
+  postProvisionEventForwarderToLicenseServer: jest.fn(),
+  postRestartEventForwarderToLicenseServer: jest.fn(),
+  postResumeEventForwarderToLicenseServer: jest.fn(),
+  postTeardownEventForwarderToLicenseServer: jest.fn(),
+  postUpdateEventForwarderCredentialsToLicenseServer: jest.fn(),
+}));
+
 describe("pauseEventForwarder", () => {
   it("marks a ready forwarder paused", async () => {
     const update = jest.fn().mockResolvedValue(undefined);
@@ -34,5 +43,11 @@ describe("pauseEventForwarder", () => {
       expect.objectContaining({ id: "ef_2" }),
       expect.objectContaining({ status: "paused" }),
     );
+    const licenseUtil = jest.requireMock<Record<string, jest.Mock>>(
+      "back-end/src/enterprise/licenseUtil",
+    );
+    for (const fn of Object.values(licenseUtil)) {
+      expect(fn).not.toHaveBeenCalled();
+    }
   });
 });
