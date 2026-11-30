@@ -397,11 +397,18 @@ export default function RuleList(props: RuleListProps) {
 
   const inactiveRules = items.filter((r) => isRuleInactive(r, experimentsMap));
 
+  const defaultValueCard = renderDefaultValueCard(
+    isUnreachable(DEFAULT_VALUE_RULE.id) ? "unreachable" : "active",
+  );
+
   if (!items.length && !holdout && !holdoutIsDeleted && !holdoutIsPendingAdd) {
     return (
-      <div className="px-3 mb-3">
-        <em>None</em>
-      </div>
+      <Flex direction="column" gap="5">
+        <div className="px-3">
+          <em>None</em>
+        </div>
+        {defaultValueCard}
+      </Flex>
     );
   }
 
@@ -647,9 +654,7 @@ export default function RuleList(props: RuleListProps) {
           ) : null}
         </DragOverlay>
       </DndContext>
-      {renderDefaultValueCard(
-        isUnreachable(DEFAULT_VALUE_RULE.id) ? "unreachable" : "active",
-      )}
+      {defaultValueCard}
     </Flex>
   );
 }
