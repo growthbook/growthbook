@@ -246,7 +246,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                   key.userId === userId && (
                     <KeyTrait
                       icon={<PiShieldStar size={18} />}
-                      color="var(--red-11)"
+                      color="var(--amber-11)"
                       tooltip="This token carries your super admin access to all organizations."
                     >
                       Super admin

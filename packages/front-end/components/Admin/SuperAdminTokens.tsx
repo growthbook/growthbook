@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import { PiShieldStar } from "react-icons/pi";
 import { ago, date } from "shared/dates";
 import { SuperAdminToken } from "shared/types/apikey";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -18,8 +19,12 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 
 const WRAP = { overflowWrap: "anywhere" } as const;
+
+const isExpired = (t: SuperAdminToken) =>
+  !!t.expiresAt && new Date(t.expiresAt) < new Date();
 
 export default function SuperAdminTokens() {
   const { apiCall } = useAuth();
@@ -59,7 +64,7 @@ export default function SuperAdminTokens() {
               <TableColumnHeader>Name</TableColumnHeader>
               <TableColumnHeader>Owner</TableColumnHeader>
               <TableColumnHeader>Organization</TableColumnHeader>
-              <TableColumnHeader>Access</TableColumnHeader>
+              <TableColumnHeader>Status</TableColumnHeader>
               <TableColumnHeader>Last used</TableColumnHeader>
               <TableColumnHeader>Created</TableColumnHeader>
               <TableColumnHeader />
@@ -69,7 +74,20 @@ export default function SuperAdminTokens() {
             {data?.tokens.map((t) => (
               <TableRow key={t.id}>
                 <TableCell maxWidth="280px" style={WRAP}>
-                  <Text weight="semibold">{t.description || "-"}</Text>
+                  <Flex align="center" gap="1">
+                    <Text weight="semibold">{t.description || "-"}</Text>
+                    <Tooltip
+                      content={
+                        t.grandfathered
+                          ? "Created before super admin access became opt-in"
+                          : "The owner chose to include super admin access when creating this token"
+                      }
+                    >
+                      <Flex style={{ color: "var(--amber-11)" }}>
+                        <PiShieldStar size={16} />
+                      </Flex>
+                    </Tooltip>
+                  </Flex>
                   <div>
                     <code>{t.id}</code>
                   </div>
@@ -86,13 +104,10 @@ export default function SuperAdminTokens() {
                 </TableCell>
                 <TableCell>
                   <Flex gap="1" wrap="wrap">
-                    <Badge
-                      label={t.grandfathered ? "Grandfathered" : "Opted in"}
-                      color={t.grandfathered ? "amber" : "violet"}
-                    />
                     {t.disabled && <Badge label="Disabled" color="red" />}
-                    {t.expiresAt && new Date(t.expiresAt) < new Date() && (
-                      <Badge label="Expired" color="red" />
+                    {isExpired(t) && <Badge label="Expired" color="red" />}
+                    {!t.disabled && !isExpired(t) && (
+                      <Badge label="Active" color="green" />
                     )}
                   </Flex>
                 </TableCell>
