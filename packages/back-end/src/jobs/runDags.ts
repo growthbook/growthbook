@@ -176,9 +176,7 @@ export async function sweepDags() {
       now.getTime() - dag.dateCreated.getTime() >
       DAG_MAX_AGE_MS + DAG_CLOSE_WITHOUT_TICK_GRACE_MS
     ) {
-      await dangerousDeleteQueuedSnapshotsByIds(
-        dag.nodes.map((node) => node.targetId),
-      );
+      for (const node of dag.nodes) await dangerousDropQueuedNode(node);
       await DagModel.dangerousMarkDone(dag.id);
       continue;
     }
@@ -190,6 +188,17 @@ export async function sweepDags() {
     job.unique({ organization: dag.organization, dagId: dag.id });
     job.schedule(new Date());
     await job.save();
+  }
+}
+
+/** Deletes a node's target if it is still queued, with no organization context. */
+async function dangerousDropQueuedNode(node: DagNode): Promise<void> {
+  switch (node.type) {
+    case "experiment-snapshot":
+      return dangerousDeleteQueuedSnapshotsByIds([node.targetId]);
+    default:
+      node.type satisfies never;
+      throw new Error(`Unknown DAG node type: ${node.type}`);
   }
 }
 
