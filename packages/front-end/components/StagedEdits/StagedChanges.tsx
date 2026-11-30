@@ -10,6 +10,7 @@ import Collapse, { CollapseTrigger } from "@/ui/Collapse";
 import { RadixStatusIcon } from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
+import ScrollArea from "@/ui/ScrollArea";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 
@@ -33,14 +34,8 @@ export function StagedChangesPopover({
       side="top"
       align="start"
       sideOffset={8}
-      contentStyle={{
-        width: 640,
-        maxWidth: "90vw",
-        // Expanded diffs can outgrow a short window, so the list scrolls.
-        maxHeight: "var(--radix-popover-content-available-height)",
-        overflowY: "auto",
-        padding: "12px 16px",
-      }}
+      contentStyle={{ width: 640, maxWidth: "90vw", padding: "12px 16px" }}
+      maxHeight={480}
       trigger={
         <Button
           variant="ghost"
@@ -141,7 +136,7 @@ export function StagedChange({
         {title}
       </CollapseTrigger>
       <Collapse open={open}>
-        <Box mt="1" style={{ maxHeight: 240, overflowY: "auto" }}>
+        <ScrollArea style={{ maxHeight: 240, marginTop: "var(--space-1)" }}>
           <LazyDiffViewer
             oldValue={before}
             newValue={after}
@@ -154,7 +149,7 @@ export function StagedChange({
               rightTitle: "My version",
             })}
           />
-        </Box>
+        </ScrollArea>
       </Collapse>
     </Box>
   );
