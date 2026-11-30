@@ -2,6 +2,7 @@ import express from "express";
 import { z } from "zod";
 import { reviewerRefSchema } from "shared/validators";
 import { inboxLanes } from "back-end/src/reviews/inbox";
+import { requireNotificationCenter } from "back-end/src/middleware/requireNotificationCenter";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawReviewsController from "./reviews.controller";
@@ -9,6 +10,9 @@ import * as rawReviewsController from "./reviews.controller";
 const router = express.Router();
 
 const reviewsController = wrapController(rawReviewsController);
+
+// Only the flag's own review pages call these routes.
+router.use(requireNotificationCenter);
 
 const reviewerList = z.array(reviewerRefSchema).max(50);
 

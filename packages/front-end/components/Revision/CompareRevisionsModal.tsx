@@ -52,6 +52,7 @@ import {
   RevisionDiffConfig,
 } from "@/components/Revision/useRevisionDiff";
 import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
 import { buildPerEntryDiffSnapshots } from "@/components/Revision/revisionActivityDiff";
 import styles from "./CompareRevisionsModal.module.scss";
 
@@ -404,15 +405,10 @@ export default function CompareRevisionsModal<
   initialMode,
   requiresApproval = true,
 }: Props<T>) {
-  // Find the live revision (most recent merged)
-  const liveRevision = useMemo(() => {
-    return [...allRevisions]
-      .filter((r) => r.status === "merged")
-      .sort(
-        (a, b) =>
-          new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
-      )[0];
-  }, [allRevisions]);
+  const liveRevision = useMemo(
+    () => mergedNewestFirst(allRevisions)[0],
+    [allRevisions],
+  );
 
   const liveRevisionId = liveRevision?.id || null;
 

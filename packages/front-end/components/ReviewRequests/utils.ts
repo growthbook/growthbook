@@ -1,4 +1,8 @@
-import { reviewerRef, type ReviewerState } from "shared/enterprise";
+import {
+  reviewerRef,
+  type ReviewerState,
+  type RevisionTargetType,
+} from "shared/enterprise";
 import { formatShortAgo } from "shared/dates";
 import {
   eventUserIdentity,
@@ -15,8 +19,6 @@ import type {
   ReviewViewReviewer,
 } from "@/components/Notifications/types";
 
-// The two sides Changes compares, as its column heads name them. A closed
-// request shows what it changed from its base; an open one, from what is live.
 export type ReviewVersions = {
   before: string;
   after: string;
@@ -45,9 +47,6 @@ export function reviewVersions(
   };
 }
 
-// One side of a keyed change (a Config's fields), each key marked by what the
-// change does to it: added or changed on the after side, removed on the side
-// before it.
 export type KeyedRow = {
   key: string;
   value: unknown;
@@ -123,25 +122,34 @@ export function reviewApiPath(engine: ReviewEngine, ref: string): string {
   return `/reviews/${engine}/${encodeURIComponent(ref)}`;
 }
 
-const ENTITY: Record<string, { noun: string; route: string }> = {
+// Every type a review can be about, so a new revision target type fails the
+// type-check here instead of leaving its inbox rows without a link.
+const ENTITY: Record<
+  RevisionTargetType | "feature",
+  { noun: string; route: string }
+> = {
   feature: { noun: "Feature Flag", route: "/features/" },
   "saved-group": { noun: "Saved Group", route: "/saved-groups/" },
   constant: { noun: "Constant", route: "/constants/" },
   config: { noun: "Config", route: "/configs/" },
+  "sdk-connection": { noun: "SDK Connection", route: "/sdks/" },
 };
+const ENTITY_BY_TYPE = new Map<string, { noun: string; route: string }>(
+  Object.entries(ENTITY),
+);
 
 export function entityNoun(type: string | undefined): string {
-  return (type && ENTITY[type]?.noun) || "Revision";
+  return (type && ENTITY_BY_TYPE.get(type)?.noun) || "Revision";
 }
 
 export function entityRoute(
   parent: { type: string; key: string } | null,
 ): string | null {
-  if (!parent || !ENTITY[parent.type]) return null;
-  return `${ENTITY[parent.type].route}${encodeURIComponent(parent.key)}`;
+  const entity = parent ? ENTITY_BY_TYPE.get(parent.type) : undefined;
+  if (!parent || !entity) return null;
+  return `${entity.route}${encodeURIComponent(parent.key)}`;
 }
 
-// A review lives in its entity page's Review & Publish tab, on its revision.
 // Same shape as the server's notification links.
 export function reviewHref(
   parent: { type: string; key: string } | null,
@@ -186,8 +194,6 @@ export function revertChoice<R>({
     : null;
 }
 
-// The Feature Flag revision published before the live one: what a roll back
-// restores.
 export function previousPublishedFeatureVersion(
   revisionList: {
     version: number;
@@ -216,15 +222,23 @@ export function previousPublishedFeatureVersion(
   );
 }
 
-// The generic revision that is live: the most recently merged one.
+// Same order as getLiveRevision and the landing engine: the saved merge date,
+// then the version. dateUpdated moves on any later write, such as a comment.
 export function mergedNewestFirst<
-  R extends { status: string; dateUpdated: Date | string },
+  R extends {
+    status: string;
+    dateUpdated: Date | string;
+    resolution?: { dateCreated: Date | string } | null;
+    version?: number | null;
+  },
 >(revisions: R[]): R[] {
+  const mergedAt = (r: R) =>
+    new Date(r.resolution?.dateCreated ?? r.dateUpdated).getTime();
   return revisions
     .filter((r) => r.status === "merged")
     .sort(
       (a, b) =>
-        new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
+        mergedAt(b) - mergedAt(a) || (b.version ?? -1) - (a.version ?? -1),
     );
 }
 
@@ -281,7 +295,6 @@ export function firstName(name: string | undefined): string {
   return (name ?? "").split(" ")[0] || "Someone";
 }
 
-// "defaultValue" -> "Default value".
 export function humanizeField(field: string): string {
   const spaced = field.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
@@ -289,13 +302,10 @@ export function humanizeField(field: string): string {
 
 const ENV_TOGGLE = "environmentsEnabled.";
 
-// The field a comment on an environment switched on or off is anchored to.
 export function envToggleField(env: string): string {
   return `${ENV_TOGGLE}${env}`;
 }
 
-// What a comment anchored to a field or a path is about, in words: the field,
-// or the path's last step ("/values" -> "Values").
 export function anchorFieldLabel(
   anchor: { type: "field"; field: string } | { type: "path"; path: string },
 ): string {
@@ -308,9 +318,8 @@ export function anchorFieldLabel(
   return last ? humanizeField(last) : "Changes";
 }
 
-// Who a re-review asks: only someone who has reviewed. A verdict given under
-// a team ask asks the team again; one on an earlier version of the draft
-// (stale) asks that person by name.
+// A verdict given under a team ask asks the team again; one on an earlier
+// version of the draft (stale) asks that person by name.
 export function reRequestRef(r: ReviewViewReviewer): ReviewerRef | null {
   if (r.kind !== "user") return null;
   if (r.state === "stale") return reviewerRef(r);
@@ -340,7 +349,6 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
-// "now", "5m", "2h", "4d", "3w", "1y": fits a narrow column without wrapping.
 export function compactAge(
   date: string | Date,
   now: number = Date.now(),
@@ -354,14 +362,11 @@ export function compactAge(
   return `${Math.floor(ms / (365 * DAY))}y`;
 }
 
-// "Bob", "Bob and Carol", "Bob, Carol and Dave".
 export function joinNames(list: string[]): string {
   if (list.length <= 1) return list[0] ?? "";
   return `${list.slice(0, -1).join(", ")} and ${list[list.length - 1]}`;
 }
 
-// The Publish section's review row: who the review waits on, who asked for
-// changes, or who approved.
 export function reviewTodoSummary(
   view: Pick<ReviewRequestView, "status" | "reviewers" | "verdicts">,
 ): ReviewTodoSummary {
@@ -422,7 +427,6 @@ export function reviewTodoSummary(
 const time = (date: string | null | undefined) =>
   date ? new Date(date).getTime() : 0;
 
-// A one-line entry in the Comments tab: someone did something to the request.
 export type ReviewEvent = {
   id: string;
   userId: string | null;
@@ -479,8 +483,6 @@ export type ReviewHistory = {
 
 export const NO_HISTORY: ReviewHistory = { events: [], withdrawn: [] };
 
-// The request's lifecycle from its revision log (the Feature Flag log, or a
-// generic revision's activity in the same shape).
 export function reviewHistory(
   logs: RevisionLog[],
   nameOf: (user: EventUser) => string,
@@ -571,9 +573,8 @@ function verdictLines(
   });
 }
 
-// The Comments tab: verdicts carry their comment, replies nest under the
-// comment they answer, lifecycle lines sit between them, newest first. `matches` narrows the top level to an
-// anchor (e.g. one rule's comments), keeping their replies.
+// `matches` narrows the top level to an anchor (e.g. one rule's comments),
+// keeping their replies.
 export function commentThreads({
   view,
   history,
@@ -633,7 +634,6 @@ export function commentThreads({
   return items.sort((a, b) => time(b.date) - time(a.date));
 }
 
-// Where a deep link lands: the thread item that shows the comment.
 export function threadHas(item: ThreadItem, commentId: string): boolean {
   return (
     item.kind === "comment" &&

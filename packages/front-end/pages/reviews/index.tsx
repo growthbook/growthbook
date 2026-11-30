@@ -72,8 +72,6 @@ function Environments({ ids }: { ids: string[] }) {
   );
 }
 
-// Feature Flags: the flag key under a draft title. Other entities: their type,
-// plus the name when a draft title is shown above it.
 function subline(item: InboxItem): string | null {
   const titled = !!item.title && item.title !== item.name;
   if (item.engine !== "generic") return titled ? item.name : null;
@@ -100,6 +98,8 @@ function requestedBy(
           r.state === "awaiting" &&
           myTeamIds.has(r.teamId),
       );
+      // Neither: the request asks nobody, so every reviewer sees it.
+      if (!direct && !team) return `${who} requested a review`;
       return `${who} asked ${team && !direct ? team.name : "you"}`;
     }
     case "again": {

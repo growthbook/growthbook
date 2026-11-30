@@ -1,10 +1,11 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import router from "next/router";
-import { Box, VisuallyHidden } from "@radix-ui/themes";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiBell } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
+import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
@@ -24,7 +25,6 @@ function isOpenAsk(n: NotificationRow) {
   return n.kind === "action" && n.open;
 }
 
-// The draft is closed, or the ask was resolved.
 function isSettled(n: NotificationRow) {
   return TERMINAL.has(n.state ?? "") || (!n.open && !!n.resolvedAt);
 }
@@ -39,7 +39,6 @@ function pathOf(url: string | null): string | null {
   }
 }
 
-// The actor (as a first name) and the object in bold; the rest as sent.
 function Sentence({ n }: { n: NotificationRow }) {
   const parts = n.sentence;
   if (!parts) return <>{n.title}</>;
@@ -102,7 +101,33 @@ function Panel({
   const { data, error, mutate } =
     useApi<NotificationsResponse>("/notifications");
 
-  const rows = data?.notifications ?? [];
+  // Pages after the first, loaded on request. They start where the first page
+  // ended, so they are dropped when that end moves.
+  const [older, setOlder] = useState<{
+    rows: NotificationRow[];
+    nextCursor: string | null;
+  } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const firstPageEnd = data?.nextCursor ?? null;
+  useEffect(() => setOlder(null), [firstPageEnd]);
+  const nextCursor = older ? older.nextCursor : firstPageEnd;
+
+  const loadMore = async () => {
+    if (!nextCursor) return;
+    const page = await apiCall<NotificationsResponse>(
+      `/notifications?cursor=${encodeURIComponent(nextCursor)}`,
+    );
+    setOlder((prev) => ({
+      rows: [...(prev?.rows ?? []), ...page.notifications],
+      nextCursor: page.nextCursor,
+    }));
+  };
+
+  const byId = new Map<string, NotificationRow>();
+  for (const n of [...(data?.notifications ?? []), ...(older?.rows ?? [])]) {
+    if (!byId.has(n.id)) byId.set(n.id, n);
+  }
+  const rows = [...byId.values()];
   const ordered = [
     ...rows.filter(isOpenAsk),
     ...rows.filter((n) => !isOpenAsk(n)),
@@ -140,6 +165,13 @@ function Panel({
           size="sm"
           onClick={async () => {
             await apiCall("/notifications/read-all", { method: "POST" });
+            setOlder(
+              (prev) =>
+                prev && {
+                  ...prev,
+                  rows: prev.rows.map((n) => ({ ...n, unread: false })),
+                },
+            );
             await refresh();
           }}
         >
@@ -163,6 +195,23 @@ function Panel({
           </Box>
         ) : (
           ordered.map((n) => <Row key={n.id} n={n} onOpen={onOpen} />)
+        )}
+        {data && !error && nextCursor && (
+          <Flex direction="column" align="center" gap="1" p="2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={loadMore}
+              setError={setLoadError}
+            >
+              Load more
+            </Button>
+            {loadError && (
+              <Text size="sm" color="text-mid">
+                {loadError}
+              </Text>
+            )}
+          </Flex>
         )}
       </div>
     </div>

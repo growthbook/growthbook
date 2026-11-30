@@ -92,6 +92,7 @@ import ScheduledPublishControl from "@/components/Reviews/ScheduledPublishContro
 import ReviewHeader from "@/components/Reviews/ReviewHeader";
 import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
 import RevisionDescription from "@/components/Reviews/RevisionDescription";
+import { mergedNewestFirst } from "@/components/ReviewRequests/utils";
 import {
   useRevisionBehindLive,
   useRevisionDiff,
@@ -329,21 +330,11 @@ function ReviewAndPublishRevision<T>({
   // revision is the most recently merged one (matching the page's
   // `displayRevision` derivation); `previousPublishedRevision` is the merged
   // revision just before it — the target a "Roll back" restores. ──
-  const mergedNewestFirst = useMemo(
-    () =>
-      allRevisions
-        .filter((r) => r.status === "merged")
-        .sort(
-          (a, b) =>
-            new Date(b.dateUpdated).getTime() -
-            new Date(a.dateUpdated).getTime(),
-        ),
-    [allRevisions],
-  );
-  const liveRevision = mergedNewestFirst[0];
+  const merged = useMemo(() => mergedNewestFirst(allRevisions), [allRevisions]);
+  const liveRevision = merged[0];
   const isLive =
     !isActiveDraft && !!liveRevision && liveRevision.id === revision.id;
-  const previousPublishedRevision = isLive ? mergedNewestFirst[1] : undefined;
+  const previousPublishedRevision = isLive ? merged[1] : undefined;
 
   const isAuthor = !!userId && revision.authorId === userId;
   const contributorIds = useMemo(() => {

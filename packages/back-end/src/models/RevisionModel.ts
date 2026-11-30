@@ -39,6 +39,7 @@ import {
   type CasAuthority,
 } from "back-end/src/models/casLoop";
 import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
+import { reviewInboxFilter } from "back-end/src/models/reviewInboxFilter";
 import { assertAnchorFor } from "back-end/src/notifications/anchors";
 import { Context, MakeModelClass } from "back-end/src/models/BaseModel";
 import {
@@ -1380,22 +1381,16 @@ export class RevisionModel extends BaseClass {
     return updated;
   }
 
-  // Recall / undo / comment-edit (review lifecycle)
-
-  // Pull a review request back to draft. Clears reviews and disarms
-  // auto-publish — recall restarts the lifecycle, so prior verdicts are no
-  // longer active. Emits a "reopened" entry, which `addReview` uses as the
-  // cycle-start marker (so any straggler verdicts are correctly treated as
-  // pre-cycle history).
-  // Open revisions that ask me or my teams, plus my own; read-filtered.
-  // `keys` are reviewer keys ("user:<id>", "team:<id>"), same as features.
+  // Every open revision that asks me or my teams, asks nobody, or is my own
+  // (see reviewInboxFilter); read-filtered. `keys` are reviewer keys
+  // ("user:<id>", "team:<id>"), same as features.
   async getReviewInbox(keys: string[], userId: string) {
     return this._find(
-      {
-        status: { $in: [...ACTIVE_DRAFT_STATUSES] },
-        $or: [{ reviewerKeys: { $in: keys } }, { authorId: userId }],
-      } as Parameters<typeof this._find>[0],
-      { sort: { dateUpdated: -1 }, limit: 500 },
+      reviewInboxFilter({
+        keys,
+        userId,
+        authorField: "authorId",
+      }) as Parameters<typeof this._find>[0],
     );
   }
 
@@ -1445,6 +1440,13 @@ export class RevisionModel extends BaseClass {
     );
   }
 
+  // Recall / undo / comment-edit (review lifecycle)
+
+  // Pull a review request back to draft. Clears reviews and disarms
+  // auto-publish — recall restarts the lifecycle, so prior verdicts are no
+  // longer active. Emits a "reopened" entry, which `addReview` uses as the
+  // cycle-start marker (so any straggler verdicts are correctly treated as
+  // pre-cycle history).
   async recallReview(
     id: string,
     userId: string,

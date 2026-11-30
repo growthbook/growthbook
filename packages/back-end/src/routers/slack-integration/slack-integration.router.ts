@@ -7,6 +7,7 @@ import {
 } from "shared/validators";
 import express from "express";
 import { z } from "zod";
+import { requireNotificationCenter } from "back-end/src/middleware/requireNotificationCenter";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawSlackIntegrationController from "./slack-integration.controller";
@@ -31,6 +32,9 @@ router.post(
   slackIntegrationController.postSlackTest,
 );
 
+// The notifications app ships with the notification center; the Slack
+// integrations above and below do not.
+router.use("/notifications", requireNotificationCenter);
 router.get(
   "/notifications",
   slackIntegrationController.getSlackNotificationsApp,

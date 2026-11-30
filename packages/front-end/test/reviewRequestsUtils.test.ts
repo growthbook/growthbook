@@ -8,6 +8,7 @@ import {
   anchorFieldLabel,
   commentThreads,
   compactAge,
+  entityNoun,
   envToggleField,
   humanizeField,
   joinNames,
@@ -407,6 +408,14 @@ describe("reviewHref", () => {
   it("has nowhere to go without a known entity", () => {
     expect(reviewHref(null, 1)).toBeNull();
     expect(reviewHref({ type: "experiment", key: "e" }, 1)).toBeNull();
+    expect(reviewHref({ type: "toString", key: "e" }, 1)).toBeNull();
+  });
+
+  it("reaches every entity the generic inbox can return", () => {
+    expect(reviewHref({ type: "sdk-connection", key: "sdk_abc" }, 7)).toBe(
+      "/sdks/sdk_abc?v=7#review",
+    );
+    expect(entityNoun("sdk-connection")).toBe("SDK Connection");
   });
 });
 
@@ -478,6 +487,23 @@ describe("mergedNewestFirst", () => {
         { id: "c", status: "merged", dateUpdated: "2026-03-01" },
       ]).map((r) => r.id),
     ).toEqual(["c", "a"]);
+  });
+
+  it("orders by merge date, so a later comment does not make a revision live", () => {
+    const merged = (id: string, at: string, updated: string, version = 1) => ({
+      id,
+      status: "merged",
+      version,
+      dateUpdated: updated,
+      resolution: { dateCreated: at },
+    });
+    expect(
+      mergedNewestFirst([
+        merged("v1", "2026-01-01", "2026-04-01", 1),
+        merged("v3", "2026-03-01", "2026-03-01", 3),
+        merged("v2", "2026-03-01", "2026-03-01", 2),
+      ]).map((r) => r.id),
+    ).toEqual(["v3", "v2", "v1"]);
   });
 });
 

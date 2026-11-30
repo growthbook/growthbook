@@ -94,6 +94,7 @@ import {
 } from "back-end/src/util/mongo.util";
 import { runValidateFeatureRevisionHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import { runCasLoop } from "./casLoop";
+import { reviewInboxFilter } from "./reviewInboxFilter";
 import {
   migrateRampScheduleEndCondition,
   migrateRampStepTriggers,
@@ -2329,8 +2330,7 @@ export async function markRevisionAsReviewRequested(
   }
 }
 
-// Notification hydration: just enough to name a revision. Read access is the
-// caller's to decide from the parent feature.
+// Read access is the caller's to decide from the parent feature.
 export async function getRevisionSummariesByPairs(
   organization: string,
   pairs: { featureId: string; version: number }[],
@@ -2373,13 +2373,48 @@ export type FeatureReviewInboxRow = Pick<
   | "title"
   | "status"
   | "createdBy"
-  | "contributors"
   | "requestedReviewers"
   | "reviews"
-  | "reviewCycle"
   | "reviewRequestedAt"
   | "lastActivityAt"
   | "dateUpdated"
+> &
+  // Which Projects govern the review of a draft nobody was asked to review.
+  Partial<Pick<FeatureRevisionInterface, "metadata">>;
+
+// Read access is applied by the caller through the feature factory.
+export async function getFeatureReviewInboxRows(
+  organization: string,
+  // Reviewer keys ("user:<id>", "team:<id>"), same as the generic engine.
+  keys: string[],
+  userId: string,
+): Promise<FeatureReviewInboxRow[]> {
+  const docs = await FeatureRevisionModel.find({
+    organization,
+    ...reviewInboxFilter({ keys, userId, authorField: "createdBy.id" }),
+  })
+    .select(
+      "featureId version title status createdBy requestedReviewers reviews reviewRequestedAt lastActivityAt dateUpdated metadata",
+    )
+    .lean();
+  return docs.map((d) => ({
+    featureId: d.featureId,
+    version: d.version,
+    ...(d.title ? { title: d.title } : {}),
+    status: d.status,
+    createdBy: d.createdBy,
+    requestedReviewers: d.requestedReviewers ?? [],
+    reviews: d.reviews ?? [],
+    reviewRequestedAt: d.reviewRequestedAt ?? null,
+    lastActivityAt: d.lastActivityAt ?? null,
+    dateUpdated: d.dateUpdated,
+    metadata: d.metadata,
+  }));
+}
+
+export type FeatureReviewInboxFootprint = Pick<
+  FeatureRevisionInterface,
+  "featureId" | "version"
 > &
   Partial<
     Pick<
@@ -2395,39 +2430,22 @@ export type FeatureReviewInboxRow = Pick<
     >
   >;
 
-const REVIEW_INBOX_LIMIT = 500;
-
-// Open drafts that ask me or my teams, plus my own. Read access is applied by
-// the caller through the feature factory.
-export async function getFeatureReviewInboxRows(
+export async function getFeatureReviewInboxFootprints(
   organization: string,
-  // Reviewer keys ("user:<id>", "team:<id>"), same as the generic engine.
-  keys: string[],
-  userId: string,
-): Promise<FeatureReviewInboxRow[]> {
+  pairs: { featureId: string; version: number }[],
+): Promise<FeatureReviewInboxFootprint[]> {
+  if (!pairs.length) return [];
   const docs = await FeatureRevisionModel.find({
     organization,
-    status: { $in: [...ACTIVE_DRAFT_STATUSES] },
-    $or: [{ reviewerKeys: { $in: keys } }, { "createdBy.id": userId }],
+    $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
   })
     .select(
-      "featureId version title status createdBy contributors requestedReviewers reviews reviewCycle reviewRequestedAt lastActivityAt dateUpdated defaultValue rules environmentsEnabled prerequisites archived metadata holdout rampActions",
+      "featureId version defaultValue rules environmentsEnabled prerequisites archived metadata holdout rampActions",
     )
-    .limit(REVIEW_INBOX_LIMIT)
     .lean();
   return docs.map((d) => ({
     featureId: d.featureId,
     version: d.version,
-    ...(d.title ? { title: d.title } : {}),
-    status: d.status,
-    createdBy: d.createdBy,
-    contributors: migrateContributors(d.contributors as unknown[] | undefined),
-    requestedReviewers: d.requestedReviewers ?? [],
-    reviews: d.reviews ?? [],
-    reviewCycle: d.reviewCycle,
-    reviewRequestedAt: d.reviewRequestedAt ?? null,
-    lastActivityAt: d.lastActivityAt ?? null,
-    dateUpdated: d.dateUpdated,
     defaultValue: d.defaultValue,
     rules: d.rules,
     environmentsEnabled: d.environmentsEnabled,
@@ -2446,8 +2464,8 @@ function parsedReviewerFields(requestedReviewers: RequestedReviewer[]) {
   );
 }
 
-// Compare-and-set on the list the caller read, so two editors cannot drop
-// each other's changes. Open drafts only.
+// Compare-and-set on the list the caller read, so two editors cannot drop each
+// other's changes.
 export async function setFeatureRevisionRequestedReviewers(
   revision: FeatureRevisionInterface,
   next: RequestedReviewer[],
