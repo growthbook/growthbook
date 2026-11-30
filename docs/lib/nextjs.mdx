@@ -199,6 +199,8 @@ const redis = Redis.fromEnv({ automaticDeserialization: false });
 const redisStickyBucketService = new RedisStickyBucketService({
   redis: redis as IORedisCompat,
 });
+
+growthbookAdapter.setStickyBucketService(redisStickyBucketService);
 ```
 
 ### `.growthbook`
