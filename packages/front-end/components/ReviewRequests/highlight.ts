@@ -48,16 +48,16 @@ export function revealInChanges(anchor: ReviewAnchor): void {
   if (el) flashElement(el);
 }
 
-// The same, for a link: Changes loads on its own, so wait for the change to
-// be drawn, a few seconds at most. Returns a cancel.
+// The same, for a link: Changes loads on its own, so wait a few seconds for
+// the change to be drawn. One never drawn (inside a collapsed group) leaves
+// the page where it is. Returns a cancel.
 export function revealWhenDrawn(anchor: ReviewAnchor): () => void {
   const until = Date.now() + 8000;
   let timer = 0;
   const tick = () => {
     const el = changeElement(anchor);
     if (el) flashElement(el);
-    else if (Date.now() > until) revealInChanges(anchor);
-    else timer = window.setTimeout(tick, 200);
+    else if (Date.now() < until) timer = window.setTimeout(tick, 200);
   };
   timer = window.setTimeout(tick, 200);
   return () => window.clearTimeout(timer);
