@@ -109,7 +109,7 @@ export const apiErrorRegistry = {
       snapshotId: z
         .string()
         .describe(
-          "The snapshot of the running update, or of the queued breakdown. Poll it until it finishes. Absent when it isn't known",
+          "The snapshot of the update. Poll it to know its status. Absent when it isn't known",
         )
         .optional(),
     }),
