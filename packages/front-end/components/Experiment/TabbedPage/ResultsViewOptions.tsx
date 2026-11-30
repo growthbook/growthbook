@@ -6,7 +6,6 @@ import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
 import Checkbox from "@/ui/Checkbox";
 import Heading from "@/ui/Heading";
 import LabelWithHelp from "@/ui/LabelWithHelp";
-import Text from "@/ui/Text";
 import VariationLabel from "@/ui/VariationLabel";
 
 // What View Options holds beyond the filters: the baseline, which variations
@@ -62,12 +61,12 @@ export default function ResultsViewOptions({
       {setVariationFilter && compared.length > 1 ? (
         <Box mt="4">
           <Heading as="h4" size="sm" mb="2">
-            Variations
+            <LabelWithHelp
+              label="Variations"
+              help="Which variations are compared against the baseline."
+            />
           </Heading>
           <Flex direction="column" gap="2">
-            <Text size="sm" color="text-low">
-              Compared to the baseline
-            </Text>
             {compared.map((v) => {
               const isShown = !variationFilter.includes(v.index);
               return (
@@ -81,7 +80,7 @@ export default function ResultsViewOptions({
                     setVariationFilter(
                       show
                         ? variationFilter.filter((i) => i !== v.index)
-                        : [...variationFilter, v.index].sort(),
+                        : [...variationFilter, v.index].sort((a, b) => a - b),
                     )
                   }
                 />
@@ -93,7 +92,10 @@ export default function ResultsViewOptions({
       {setShowValue ? (
         <Box mt="4">
           <Heading as="h4" size="sm" mb="2">
-            Columns
+            <LabelWithHelp
+              label="Columns"
+              help="Which columns the results table shows."
+            />
           </Heading>
           <Checkbox
             label="Show value"

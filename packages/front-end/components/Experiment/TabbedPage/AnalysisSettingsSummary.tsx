@@ -91,7 +91,7 @@ import Badge from "@/ui/Badge";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
 import UpdateDimensionBreakdownModal from "@/components/Experiment/UpdateDimensionBreakdownModal";
-import styles from "./ResultsToolbar.module.scss";
+import SplitButton from "@/ui/SplitButton";
 import ResultsViewOptions from "./ResultsViewOptions";
 
 export interface Props {
@@ -132,6 +132,19 @@ export interface Props {
 }
 
 const numberFormatter = Intl.NumberFormat();
+
+function ToolbarGroup({
+  joined,
+  children,
+}: {
+  joined: boolean;
+  children: NonNullable<React.ReactNode>;
+}) {
+  if (joined) {
+    return <SplitButton variant="outline">{children}</SplitButton>;
+  }
+  return <Flex align="center">{children}</Flex>;
+}
 
 export default function AnalysisSettingsSummary({
   experiment,
@@ -775,14 +788,13 @@ export default function AnalysisSettingsSummary({
     hasData &&
     !!breakdownDimensionId &&
     !breakdownDimensionId.startsWith("pre:date");
-  const breakdownDimensionName =
-    getDimensionDisplayName(
-      breakdownDimensionId,
-      (id) => getDimensionById(id)?.name || undefined,
-    ) || "Dimension";
+  const breakdownDimensionName = getDimensionDisplayName(
+    breakdownDimensionId,
+    (id) => getDimensionById(id)?.name || undefined,
+  );
   const unitCount = (label: string, count: number) =>
     resultsRedesign ? (
-      <Text size="sm" color="text-low">
+      <Text size="sm" color="text-low" whiteSpace="nowrap">
         <Text color="text-high">{numberFormatter.format(count)}</Text> {label}
       </Text>
     ) : (
@@ -1006,10 +1018,7 @@ export default function AnalysisSettingsSummary({
         </Box>
 
         <Box style={{ flex: "1 0 auto", order: -1, whiteSpace: "nowrap" }}>
-          <Flex
-            align="center"
-            className={resultsRedesign ? styles.joined : undefined}
-          >
+          <ToolbarGroup joined={resultsRedesign}>
             {setDimension && (
               <DimensionChooser
                 buttonTrigger={resultsRedesign}
@@ -1051,24 +1060,33 @@ export default function AnalysisSettingsSummary({
                   {...(resultsRedesign
                     ? {
                         title: "View Options",
+                        extraChangeCount: otherViewChanges,
+                        onClearExtras: () => {
+                          setBaselineRow?.(0);
+                          setVariationFilter?.([]);
+                        },
                         trigger: (activeFilterCount: number) => (
                           <Button
                             variant="outline"
                             color="gray"
+                            size="md"
                             aria-label="View options"
                             title="View options"
                           >
-                            <PiSlidersHorizontal size={16} />
-                            {activeFilterCount + otherViewChanges > 0 ? (
-                              <Badge
-                                color="indigo"
-                                variant="solid"
-                                radius="full"
-                                label={String(
-                                  activeFilterCount + otherViewChanges,
-                                )}
-                              />
-                            ) : null}
+                            <Flex align="center" gap="1">
+                              <PiSlidersHorizontal size={16} />
+                              {activeFilterCount + otherViewChanges > 0 ? (
+                                <Badge
+                                  color="indigo"
+                                  variant="solid"
+                                  radius="full"
+                                  label={String(
+                                    activeFilterCount + otherViewChanges,
+                                  )}
+                                  style={{ minWidth: 18, height: 18 }}
+                                />
+                              ) : null}
+                            </Flex>
                           </Button>
                         ),
                         children: (
@@ -1087,7 +1105,7 @@ export default function AnalysisSettingsSummary({
                 />
               </>
             )}
-          </Flex>
+          </ToolbarGroup>
         </Box>
       </Flex>
 

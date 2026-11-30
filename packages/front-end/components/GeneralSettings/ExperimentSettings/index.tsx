@@ -5,6 +5,7 @@ import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Box } from "@radix-ui/themes";
 import { useSettingsForm } from "@/components/GeneralSettings/SettingsFormProvider";
 import Checkbox from "@/ui/Checkbox";
+import { RESULTS_REDESIGN_FLAG } from "@/components/Experiment/ResultsRedesign";
 import { hasFileConfig } from "@/services/env";
 import { useUser } from "@/services/UserContext";
 import Button from "@/ui/Button";
@@ -27,7 +28,7 @@ import DecisionFrameworkSettings from "./DecisionFrameworkSettings";
 export default function ExperimentSettings() {
   const { hasCommercialFeature } = useUser();
   // The setting only has an effect in the results redesign.
-  const resultsRedesign = useFeatureIsOn("experiment-results-redesign-v1");
+  const resultsRedesign = useFeatureIsOn(RESULTS_REDESIGN_FLAG);
   const form = useFormContext();
   const { defaultFor } = useSettingsForm();
   const cron = form.watch("updateSchedule.cron") || "";
@@ -467,7 +468,7 @@ export default function ExperimentSettings() {
             <Checkbox
               id="toggle-showExperimentResultsValues"
               label="Show metric values in experiment results"
-              description="Adds each variation's value beside its result by default. Anyone can change this for themselves under View options on an experiment's results."
+              description="Adds each variation's value beside its result by default. Anyone can change this for themselves under View Options on an experiment's results."
               value={form.watch("showExperimentResultsValues")}
               setValue={(v) => form.setValue("showExperimentResultsValues", v)}
             />

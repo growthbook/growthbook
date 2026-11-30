@@ -26,7 +26,10 @@ import {
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
-import { ResultsRedesignContext } from "@/components/Experiment/ResultsRedesign";
+import {
+  RESULTS_REDESIGN_FLAG,
+  ResultsRedesignContext,
+} from "@/components/Experiment/ResultsRedesign";
 import FeatureFromExperimentModal from "@/components/Features/FeatureModal/FeatureFromExperimentModal";
 import Modal from "@/components/Modal";
 import {
@@ -143,7 +146,7 @@ export interface Props {
 /** The provider has to sit outside, so the page itself can read its state. */
 export default function TabbedPage(props: Props) {
   const resultsRedesign =
-    useFeatureIsOn("experiment-results-redesign-v1") &&
+    useFeatureIsOn(RESULTS_REDESIGN_FLAG) &&
     props.experiment.type !== "multi-armed-bandit" &&
     props.experiment.type !== "holdout";
   return (

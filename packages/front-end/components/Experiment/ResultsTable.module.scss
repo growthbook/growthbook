@@ -14,10 +14,18 @@
   }
 }
 
+.sectionCard {
+  background-color: var(--color-panel-solid);
+  border: var(--table-card-border);
+  border-radius: var(--table-card-radius);
+  overflow: clip;
+  margin-bottom: var(--space-4);
+}
+
 // The redesign's dimension breakdown: values shade under their metric's
 // unshaded name, and what expands under a value shades further.
 .dimensionBreakdown {
-  :global(tbody.results-group-row) {
+  :global(tbody.results-group-row):not(.labelGroup) {
     background-color: var(--slate-a2);
   }
 
@@ -30,6 +38,13 @@
   }
 }
 
+.dimensionBreakdown,
+.metricSlices {
+  :global(tr.results-label-row) > td:first-of-type {
+    padding-left: 10px;
+  }
+}
+
 // Lines run a touch darker between metrics than under one metric's own rows
 // (its dimension values, or its slices). The :not()s outweigh the table's own
 // last-row rule.
@@ -39,7 +54,7 @@
     tr:last-of-type:not(:global(.slice-collapsed)):not(
       :global(.slice-expanded)
     ) {
-    box-shadow: rgba(102, 102, 102, 0.08) 0 -1px inset;
+    box-shadow: var(--gray-a4) 0 -1px inset;
   }
 }
 
@@ -47,8 +62,8 @@
   tbody.labelGroup:not(:first-of-type)
   tr:last-of-type:not(:global(.slice-collapsed)):not(:global(.slice-expanded)) {
   box-shadow:
-    rgba(102, 102, 102, 0.22) 0 1px inset,
-    rgba(102, 102, 102, 0.05) 0 -1px inset;
+    var(--gray-a8) 0 1px inset,
+    var(--gray-a3) 0 -1px inset;
 }
 
 // A metric's first row, where its slices are the rows beneath it.
@@ -58,8 +73,8 @@
     :global(.slice-expanded)
   ) {
   box-shadow:
-    rgba(102, 102, 102, 0.22) 0 1px inset,
-    rgba(102, 102, 102, 0.05) 0 -1px inset;
+    var(--gray-a8) 0 1px inset,
+    var(--gray-a3) 0 -1px inset;
 }
 
 .timeSeriesCell {

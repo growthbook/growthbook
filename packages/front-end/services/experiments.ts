@@ -253,6 +253,7 @@ export type ExperimentTableRow = {
   dimensionValue?: string;
   isHiddenByFilter?: boolean;
   labelOnly?: boolean;
+  showAllValues?: number;
   newMetricState?: NewMetricRowState;
 };
 

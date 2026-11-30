@@ -332,6 +332,8 @@ export default function ResultsFilter({
   trigger,
   title = "Filters",
   children,
+  onClearExtras,
+  extraChangeCount = 0,
 }: {
   availableMetricTags?: string[];
   metricTagFilter?: string[];
@@ -357,6 +359,8 @@ export default function ResultsFilter({
   title?: string;
   // More sections, under the filters.
   children?: ReactNode;
+  onClearExtras?: () => void;
+  extraChangeCount?: number;
 }) {
   const { hasCommercialFeature } = useUser();
   const hasMetricSlicesFeature = hasCommercialFeature("metric-slices");
@@ -452,18 +456,18 @@ export default function ResultsFilter({
                 <Heading size="2" weight="medium">
                   <Flex align="center" gap="1">
                     {title}
-                    {activeFilterCount > 0 && (
+                    {activeFilterCount + extraChangeCount > 0 && (
                       <Badge
                         color="indigo"
                         variant="solid"
                         radius="full"
-                        label={String(activeFilterCount)}
+                        label={String(activeFilterCount + extraChangeCount)}
                         style={{ minWidth: 18, height: 18 }}
                       />
                     )}
                   </Flex>
                 </Heading>
-                {filteringApplied ? (
+                {filteringApplied || extraChangeCount > 0 ? (
                   <Link
                     color="red"
                     className="font-weight-bold position-relative"
@@ -472,6 +476,7 @@ export default function ResultsFilter({
                       setMetricTagFilter?.([]);
                       setMetricsFilter?.([]);
                       setSliceTagsFilter?.([]);
+                      onClearExtras?.();
                     }}
                   >
                     Clear all

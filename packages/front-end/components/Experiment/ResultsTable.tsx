@@ -110,6 +110,7 @@ export type ResultsTableProps = {
     maxRows?: number;
     numDimensions?: number;
     location?: "goal" | "secondary" | "guardrail";
+    ownRow?: boolean;
   }) => string | ReactElement;
   dateCreated: Date;
   statsEngine: StatsEngine;
@@ -159,6 +160,22 @@ export const ROW_HEIGHT = 46;
 const METRIC_LABEL_ROW_HEIGHT = 56;
 const LABEL_ONLY_ROW_HEIGHT = 36;
 const SPACER_ROW_HEIGHT = 6;
+
+export const REDESIGN_ROW_HEIGHT = 43;
+export const REDESIGN_COMPACT_ROW_HEIGHT = 51;
+export const REDESIGN_NO_VALUE_ROW_TRIM = 4;
+export const REDESIGN_LABEL_ONLY_ROW_HEIGHT = 33;
+export const REDESIGN_SHOW_ALL_ROW_HEIGHT = 36;
+
+export const REDESIGN_DIMENSION_VALUE_INDENT = 46;
+export const REDESIGN_DIMENSION_CHEVRON_INDENT = 24;
+export const REDESIGN_SLICE_INDENT = 38;
+export const REDESIGN_VARIATION_INDENT = 18;
+export const REDESIGN_CHILD_INDENT = 54;
+
+const LABEL_COLUMN_WIDTH = 260;
+const REDESIGN_COMPACT_LABEL_EXTRA = 55;
+const REDESIGN_NO_VALUE_LABEL_EXTRA = 40;
 
 export const RESULTS_TABLE_COLUMNS = [
   "Metric & Variation Names",
@@ -460,18 +477,19 @@ export default function ResultsTable({
   // The redesign's rows are shorter, and shorter still without the value's
   // two lines.
   const variationRowHeight = redesign
-    ? (compactResults ? 51 : 43) - (showValue ? 0 : 4)
+    ? (compactResults ? REDESIGN_COMPACT_ROW_HEIGHT : REDESIGN_ROW_HEIGHT) -
+      (showValue ? 0 : REDESIGN_NO_VALUE_ROW_TRIM)
     : compactResults
       ? ROW_HEIGHT + 10
       : ROW_HEIGHT;
-  // With fewer columns, the name takes the room the graph otherwise would.
   const labelColumnWidth =
-    260 + (redesign && compactResults ? 55 : 0) + (showValue ? 0 : 40);
+    LABEL_COLUMN_WIDTH +
+    (redesign && compactResults ? REDESIGN_COMPACT_LABEL_EXTRA : 0) +
+    (showValue ? 0 : REDESIGN_NO_VALUE_LABEL_EXTRA);
   const columnCount =
     columnsToDisplay.filter(
       (col) => col !== "Baseline Average" && col !== "Variation Averages",
     ).length +
-    (rowsLayout ? 1 : 0) +
     (showBaselineColumn ? 1 : 0) +
     (showVariationColumn ? 1 : 0);
 
@@ -627,7 +645,11 @@ export default function ResultsTable({
         onMouseLeave: onRowMouseLeave,
         onClick: onRowClick_,
       }) => (
-        <div className="position-relative">
+        <div
+          className={clsx("position-relative", {
+            [styles.sectionCard]: !!redesign,
+          })}
+        >
           <div
             ref={tableContainerRef}
             className={clsx("experiment-results-wrapper", { overflowing })}
@@ -682,16 +704,6 @@ export default function ResultsTable({
 
                     {!noRows ? (
                       <>
-                        {rowsLayout && (
-                          <th
-                            style={{ width: valueColumnWidth * tableCellScale }}
-                            className={clsx("axis-col label", {
-                              noStickyHeader,
-                            })}
-                          >
-                            Variation
-                          </th>
-                        )}
                         {showBaselineColumn && (
                           <th
                             style={{ width: valueColumnWidth * tableCellScale }}
@@ -900,23 +912,6 @@ export default function ResultsTable({
                             "Chance to Win",
                           ].includes(col),
                   );
-                  // In the rows layout the metric's name leads its first row.
-                  let alreadyShownLabel = false;
-                  const leadingCell = () => {
-                    if (!rowsLayout) return undefined;
-                    if (alreadyShownLabel) return <td />;
-                    alreadyShownLabel = true;
-                    return (
-                      <td className="position-relative">
-                        {renderLabelColumn({
-                          label: row.label,
-                          metric: row.metric,
-                          row,
-                          location: resultGroup,
-                        })}
-                      </td>
-                    );
-                  };
                   let alreadyShownTimeSeriesButton = false;
                   const baselineVariation = orderedVariations.find(
                     (v) => v.index === baselineRow,
@@ -931,7 +926,10 @@ export default function ResultsTable({
                           <tbody
                             className={clsx("results-group-row", {
                               "child-row": row.isChildRow,
-                              [styles.labelGroup]: row.labelOnly,
+                              // "Show all values" is label-only too, but it
+                              // belongs to the shaded block of values above it.
+                              [styles.labelGroup]:
+                                row.labelOnly && !row.showAllValues,
                               [styles.clickableRow]: !!rowOnClick,
                             })}
                             key={`${rowId}-tbody`}
@@ -968,6 +966,7 @@ export default function ResultsTable({
                                     metric: row.metric,
                                     row,
                                     location: resultGroup,
+                                    ownRow: rowsLayout || !!row.labelOnly,
                                   })
                                 ) : (
                                   <></>
@@ -985,71 +984,91 @@ export default function ResultsTable({
                               if (row.labelOnly) {
                                 return drawLabelRow({
                                   ...drawRowProps,
-                                  labelColSpan:
-                                    includedLabelColumns.length +
-                                    (rowsLayout ? 1 : 0),
-                                  rowHeight: redesign
-                                    ? 33
-                                    : LABEL_ONLY_ROW_HEIGHT,
+                                  rowHeight: !redesign
+                                    ? LABEL_ONLY_ROW_HEIGHT
+                                    : row.showAllValues
+                                      ? REDESIGN_SHOW_ALL_ROW_HEIGHT
+                                      : REDESIGN_LABEL_ONLY_ROW_HEIGHT,
                                 });
                               }
 
                               if (rowsLayout) {
-                                return showValue &&
-                                  baselineVariation &&
-                                  rowsResults?.[i]?.some(
-                                    (r) => !!r && typeof r === "object",
-                                  ) ? (
-                                  <tr
-                                    className="results-variation-row align-items-center"
-                                    style={{ height: variationRowHeight }}
-                                  >
-                                    {leadingCell()}
-                                    <td className="variation">
-                                      <VariationLabel
-                                        number={baselineVariation.index}
-                                        name={baselineVariation.name}
-                                        size="md"
-                                      />
-                                    </td>
-                                    <MetricValueColumn
-                                      metric={row.metric}
-                                      stats={baseline}
-                                      users={baseline?.users || 0}
-                                      className="value baseline"
-                                      showRatio={!isBandit}
-                                      displayCurrency={displayCurrency}
-                                      getExperimentMetricById={
-                                        ssrPolyfills?.getExperimentMetricById ||
-                                        getExperimentMetricById
-                                      }
-                                      getFactTableById={
-                                        ssrPolyfills?.getFactTableById ||
-                                        getFactTableById
-                                      }
-                                    />
-                                    {columnsToDisplay.includes(
-                                      "Chance to Win",
-                                    ) && <td />}
-                                    {columnsToDisplay.includes("CI Graph") && (
-                                      <td className="graph-cell">
-                                        <AlignedGraph
-                                          id={`${id}_axis`}
-                                          domain={domain}
-                                          significant={true}
-                                          showAxis={false}
-                                          axisOnly={true}
-                                          graphWidth={graphCellWidth}
-                                          height={variationRowHeight}
-                                          ssrPolyfills={ssrPolyfills}
-                                        />
-                                      </td>
-                                    )}
-                                    {columnsToDisplay.includes("Lift") && (
-                                      <td />
-                                    )}
-                                  </tr>
-                                ) : null;
+                                return (
+                                  <>
+                                    {drawLabelRow({
+                                      ...drawRowProps,
+                                      rowHeight: REDESIGN_LABEL_ONLY_ROW_HEIGHT,
+                                    })}
+                                    {showValue &&
+                                    baselineVariation &&
+                                    rowsResults?.[i]?.some(
+                                      (r) => !!r && typeof r === "object",
+                                    ) ? (
+                                      <tr
+                                        className="results-variation-row align-items-center"
+                                        style={{ height: variationRowHeight }}
+                                      >
+                                        {columnsToDisplay.includes(
+                                          "Metric & Variation Names",
+                                        ) && (
+                                          <td
+                                            className="variation"
+                                            style={{
+                                              paddingLeft:
+                                                REDESIGN_VARIATION_INDENT,
+                                            }}
+                                          >
+                                            <VariationLabel
+                                              number={baselineVariation.index}
+                                              name={baselineVariation.name}
+                                              size="md"
+                                            />
+                                          </td>
+                                        )}
+                                        {showVariationColumn && (
+                                          <MetricValueColumn
+                                            metric={row.metric}
+                                            stats={baseline}
+                                            users={baseline?.users || 0}
+                                            className="value baseline"
+                                            showRatio={!isBandit}
+                                            displayCurrency={displayCurrency}
+                                            getExperimentMetricById={
+                                              ssrPolyfills?.getExperimentMetricById ||
+                                              getExperimentMetricById
+                                            }
+                                            getFactTableById={
+                                              ssrPolyfills?.getFactTableById ||
+                                              getFactTableById
+                                            }
+                                          />
+                                        )}
+                                        {columnsToDisplay.includes(
+                                          "Chance to Win",
+                                        ) && <td />}
+                                        {columnsToDisplay.includes(
+                                          "CI Graph",
+                                        ) && (
+                                          <td className="graph-cell">
+                                            <AlignedGraph
+                                              id={`${id}_axis`}
+                                              domain={domain}
+                                              significant={true}
+                                              showAxis={false}
+                                              axisOnly={true}
+                                              graphWidth={graphCellWidth}
+                                              height={variationRowHeight}
+                                              ssrPolyfills={ssrPolyfills}
+                                            />
+                                          </td>
+                                        )}
+                                        {columnsToDisplay.includes("Lift") && (
+                                          <td />
+                                        )}
+                                      </tr>
+                                    ) : null}
+                                  </>
+                                );
                               }
 
                               if (!compactResults) {
@@ -1085,7 +1104,6 @@ export default function ResultsTable({
                                   alreadyShownNewMetricState = true;
                                   return drawEmptyRow({
                                     key: j,
-                                    leadingCell: leadingCell(),
                                     className:
                                       "results-variation-row align-items-center",
                                     labelColSpan: includedLabelColumns.length,
@@ -1146,7 +1164,6 @@ export default function ResultsTable({
 
                                     return drawEmptyRow({
                                       key: j,
-                                      leadingCell: leadingCell(),
                                       className: clsx(
                                         "results-variation-row align-items-center error-row",
                                         {
@@ -1219,7 +1236,6 @@ export default function ResultsTable({
                                   alreadyShownComputeError = true;
                                   return drawEmptyRow({
                                     key: j,
-                                    leadingCell: leadingCell(),
                                     className: clsx(
                                       "results-variation-row align-items-center error-row",
                                       {
@@ -1327,16 +1343,21 @@ export default function ResultsTable({
                                       height: variationRowHeight,
                                     }}
                                   >
-                                    {leadingCell()}
                                     {columnsToDisplay.includes(
                                       "Metric & Variation Names",
                                     ) && (
                                       <td
                                         className="variation position-relative"
                                         style={{
+                                          // In the rows layout this is the
+                                          // label column, under the metric's
+                                          // own name.
                                           width: rowsLayout
                                             ? undefined
                                             : 220 * tableCellScale,
+                                          paddingLeft: rowsLayout
+                                            ? REDESIGN_VARIATION_INDENT
+                                            : undefined,
                                         }}
                                       >
                                         {rowsLayout ? (
@@ -1765,7 +1786,6 @@ function drawEmptyRow({
   labelColSpan,
   renderGraph,
   renderLastColumn,
-  leadingCell,
 }: {
   key?: number | string;
   className?: string;
@@ -1781,11 +1801,9 @@ function drawEmptyRow({
   labelColSpan: number;
   renderGraph: boolean;
   renderLastColumn: boolean;
-  leadingCell?: ReactElement;
 }) {
   return (
     <tr key={key} style={{ height: rowHeight, ...style }} className={className}>
-      {leadingCell}
       {renderLabel && (
         <td colSpan={labelColSpan} className="position-relative">
           {label}

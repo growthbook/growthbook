@@ -703,8 +703,8 @@ export default function DimensionChooser({
     return items;
   };
 
-  return (
-    <Flex direction="row" gap="2" align="center">
+  const body = (
+    <>
       {buttonTrigger ? null : (
         <Text weight="semibold" color="text-high">
           Unit Dimension:
@@ -753,6 +753,14 @@ export default function DimensionChooser({
           }
         />
       )}
+    </>
+  );
+
+  return buttonTrigger ? (
+    body
+  ) : (
+    <Flex direction="row" gap="2" align="center">
+      {body}
     </Flex>
   );
 }

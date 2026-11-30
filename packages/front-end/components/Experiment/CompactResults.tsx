@@ -23,14 +23,7 @@ import {
   StatsEngine,
 } from "shared/types/stats";
 import { FactTableDefinition } from "shared/types/fact-table";
-import {
-  PiArrowSquareOut,
-  PiCaretCircleRight,
-  PiCaretCircleDown,
-  PiCaretDown,
-  PiCaretRight,
-  PiFunnelSimple,
-} from "react-icons/pi";
+import { PiArrowSquareOut, PiFunnelSimple } from "react-icons/pi";
 import {
   expandMetricGroups,
   ExperimentMetricDefinition,
@@ -54,7 +47,11 @@ import FunnelStepSliceLink, {
 import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import RadixTooltip from "@/ui/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
-import ResultsTable from "@/components/Experiment/ResultsTable";
+import ResultsTable, {
+  REDESIGN_SLICE_INDENT,
+} from "@/components/Experiment/ResultsTable";
+import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
+import UIText from "@/ui/Text";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import { ReplacedMetricWarning } from "@/components/Metrics/MetricReplacement";
 import styles from "./CompactResults.module.scss";
@@ -649,12 +646,14 @@ export function getRenderLabelColumn({
     row,
     maxRows,
     location,
+    ownRow,
   }: {
     label: string | ReactElement;
     metric: ExperimentMetricDefinition;
     row?: ExperimentTableRow;
     maxRows?: number;
     location?: "goal" | "secondary" | "guardrail";
+    ownRow?: boolean;
   }) {
     const expandedKey = `${metric.id}:${location}`;
     const isExpanded = !!expandedMetrics?.[expandedKey];
@@ -666,23 +665,60 @@ export function getRenderLabelColumn({
     if (isFunnelStepRow) {
       return (
         <Flex justify="between" align="start" width="100%">
-          <FunnelStepLabel label={label} row={row} />
+          <FunnelStepLabel
+            label={label}
+            row={row}
+            redesign={redesign}
+            indent={redesign ? REDESIGN_SLICE_INDENT : undefined}
+          />
           {hasFunnelSlices(row.metric) && <FunnelStepSliceLink row={row} />}
         </Flex>
       );
     }
 
-    // Slice row
-    if (isSliceRow) {
+    if (isSliceRow && redesign) {
       return (
         <div
-          className={redesign ? undefined : "pl-4"}
-          // In line with a dimension value under its metric.
           style={{
             position: "relative",
-            paddingLeft: redesign ? 38 : undefined,
+            paddingLeft: REDESIGN_SLICE_INDENT,
+            display: "-webkit-box",
+            WebkitLineClamp: 1,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
           }}
         >
+          {row?.sliceLevels
+            ? row.sliceLevels.map((dl, index) => (
+                <span key={`${dl.column}-${index}`}>
+                  <UIText weight="regular" color="text-mid">
+                    {dl.column}:{" "}
+                  </UIText>
+                  <UIText weight="semibold" color="text-high">
+                    {dl.levels.length ? (
+                      dl.levels[0]
+                    ) : (
+                      <span style={{ fontVariant: "small-caps" }}>
+                        {dl.datatype === "string" ? "other" : "null"}
+                      </span>
+                    )}
+                  </UIText>
+                  {index < (row.sliceLevels?.length || 0) - 1 ? (
+                    <UIText weight="regular" color="text-mid">
+                      {" "}
+                      +{" "}
+                    </UIText>
+                  ) : null}
+                </span>
+              ))
+            : label}
+        </div>
+      );
+    }
+
+    if (isSliceRow) {
+      return (
+        <div className="pl-4" style={{ position: "relative" }}>
           <div
             className="ml-2 font-weight-bold"
             style={{
@@ -697,20 +733,6 @@ export function getRenderLabelColumn({
               <>
                 {row.sliceLevels.map((dl, index) => {
                   const content = (() => {
-                    if (redesign) {
-                      return (
-                        <>
-                          <span style={{ fontWeight: 400 }}>{dl.column}: </span>
-                          {dl.levels.length ? (
-                            dl.levels[0]
-                          ) : (
-                            <span style={{ fontVariant: "small-caps" }}>
-                              {dl.datatype === "string" ? "other" : "null"}
-                            </span>
-                          )}
-                        </>
-                      );
-                    }
                     if (dl.levels.length === 0) {
                       const emptyValue =
                         dl.datatype === "string" ? "other" : "null";
@@ -761,11 +783,9 @@ export function getRenderLabelColumn({
               label
             )}
           </div>
-          {redesign ? null : (
-            <div className="ml-2 text-muted small">
-              {row?.sliceLevels?.map((dl) => dl.column).join(" + ")}
-            </div>
-          )}
+          <div className="ml-2 text-muted small">
+            {row?.sliceLevels?.map((dl) => dl.column).join(" + ")}
+          </div>
         </div>
       );
     }
@@ -797,9 +817,11 @@ export function getRenderLabelColumn({
     // Render non-slice metric
     return (
       <>
-        <div className="pl-3">
+        {/* On a row of its own the name sits at the section header's gutter;
+            sharing a row, it keeps the indent that clears the chevron. */}
+        <div className={redesign && ownRow ? undefined : "pl-3"}>
           <span
-            className="ml-2"
+            className={redesign && ownRow ? undefined : "ml-2"}
             style={
               maxRows
                 ? {
@@ -857,17 +879,7 @@ export function getRenderLabelColumn({
                       row?.labelOnly || sliceTagsFilter?.includes("overall")
                     }
                   >
-                    {redesign ? (
-                      isExpanded ? (
-                        <PiCaretDown size={15} />
-                      ) : (
-                        <PiCaretRight size={15} />
-                      )
-                    ) : isExpanded ? (
-                      <PiCaretCircleDown size={16} />
-                    ) : (
-                      <PiCaretCircleRight size={16} />
-                    )}
+                    <ResultsRowCaret open={isExpanded} redesign={redesign} />
                   </IconButton>
                 </RadixTooltip>
               </div>

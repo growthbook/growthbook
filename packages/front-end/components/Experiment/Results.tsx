@@ -1,5 +1,5 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import React, { FC, useState, useEffect } from "react";
+import React, { FC, useState, useEffect, useMemo } from "react";
 import dynamic from "next/dynamic";
 import {
   DifferenceType,
@@ -104,7 +104,10 @@ const Results: FC<{
 }) => {
   const { apiCall } = useAuth();
   const resultsRedesign = useResultsRedesign();
-  const redesign = resultsRedesign ? { showValue } : undefined;
+  const redesign = useMemo(
+    () => (resultsRedesign ? { showValue } : undefined),
+    [resultsRedesign, showValue],
+  );
 
   const [queriesModalOpen, setQueriesModalOpen] = useState(false);
 
@@ -490,6 +493,7 @@ const Results: FC<{
               analysisBarSettings={analysisBarSettings}
               customMetricSlices={experiment.customMetricSlices}
               redesign={redesign}
+              editMetrics={editMetrics}
             />
           ) : showCompactResults ? (
             <CompactResults

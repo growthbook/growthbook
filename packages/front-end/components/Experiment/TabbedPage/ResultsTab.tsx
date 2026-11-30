@@ -478,7 +478,7 @@ export default function ResultsTab({
       </Box>
 
       {resultsRedesign ? toolbar : null}
-      <div className="appbox">
+      <div className={resultsRedesign ? undefined : "appbox"}>
         {analysisSettingsOpen ? (
           <AnalysisForm
             cancel={() => setAnalysisSettingsOpen(false)}
