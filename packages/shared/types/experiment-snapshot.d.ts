@@ -160,7 +160,6 @@ export type SnapshotTriggeredBy =
   | "manual"
   | "manual-dashboard"
   | "update-dashboards"
-  // Queued by an Overall Results update and started by the DAG job
   | "dag";
 
 export interface ExperimentSnapshotAnalysis {

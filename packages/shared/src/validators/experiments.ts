@@ -1244,7 +1244,7 @@ const apiExperimentSnapshotShape = z.object({
   status: z
     .enum(["queued", "running", "success", "error"])
     .describe(
-      '"queued" while a breakdown waits for the Overall Results update that planned it, "running" while the update is in progress, then "success" or "error"',
+      '"queued" until the update starts, "running" while it is in progress, then "success" or "error"',
     ),
   error: z
     .string()
