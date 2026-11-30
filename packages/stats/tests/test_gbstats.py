@@ -1054,6 +1054,32 @@ class TestAnalyzeMetricDfFrequentist(TestCase):
                 f"Unexpected variation response type: {type(result[0].variations[1])}"
             )
 
+    def test_effect_moments_on_each_dimension(self):
+        df = get_metric_dfs(
+            MULTI_DIMENSION_STATISTICS_DF,
+            {"zero": 0, "one": 1},
+            ["zero", "one"],
+        )
+        result = analyze_metric_df(
+            df,
+            num_variations=2,
+            metric=COUNT_METRIC,
+            analysis=dataclasses.replace(DEFAULT_ANALYSIS, stats_engine="frequentist"),
+        )
+
+        self.assertEqual(len(result), 2)
+        for dimension in result:
+            baseline, variation = dimension.variations
+            self.assertFalse(hasattr(baseline, "effectMoments"))
+            assert isinstance(variation, FrequentistVariationResponseIndividual)
+            assert variation.effectMoments is not None
+            self.assertEqual(
+                variation.effectMoments.pointEstimate, variation.uplift.mean
+            )
+            self.assertEqual(
+                variation.effectMoments.standardError, variation.uplift.stddev
+            )
+
     def test_get_metric_dfs_frequentist_ratio(self):
         rows = RATIO_STATISTICS_DF
         df = get_metric_dfs(rows, {"zero": 0, "one": 1}, ["zero", "one"])

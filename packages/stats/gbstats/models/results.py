@@ -1,3 +1,4 @@
+from dataclasses import field
 from typing import List, Literal, Optional, Tuple, Union
 
 from pydantic.dataclasses import dataclass
@@ -21,6 +22,12 @@ class Uplift:
     stddev: float
 
 
+@dataclass
+class EffectMomentsResponse:
+    pointEstimate: float
+    standardError: float
+
+
 ResponseCI = Tuple[Optional[float], Optional[float]]
 
 
@@ -30,6 +37,9 @@ class TestResult:
     ci: ResponseCI
     uplift: Uplift
     errorMessage: Optional[str]
+    # Sampling moments of the effect: before any prior or sequential adjustment.
+    # Keyword-only so subclasses can still add required fields.
+    effectMoments: Optional[EffectMomentsResponse] = field(default=None, kw_only=True)
 
 
 RiskType = Literal["absolute", "relative"]

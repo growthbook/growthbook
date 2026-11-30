@@ -5,7 +5,12 @@ from pydantic.dataclasses import dataclass
 import numpy as np
 import operator
 from functools import reduce, cached_property
-from gbstats.models.results import EffectMomentsResult, RealizedSettings, TestResult
+from gbstats.models.results import (
+    EffectMomentsResponse,
+    EffectMomentsResult,
+    RealizedSettings,
+    TestResult,
+)
 from gbstats.utils import multinomial_covariance
 
 
@@ -287,6 +292,12 @@ class BaseABTest(ABC):
                 [(self.stat_a, self.stat_b)],
                 moments_config,
             ).compute_result()
+
+    def effect_moments_response(self, scale: float = 1) -> EffectMomentsResponse:
+        return EffectMomentsResponse(
+            pointEstimate=self.moments_result.point_estimate * scale,
+            standardError=self.moments_result.standard_error * scale,
+        )
 
     @property
     def n(self) -> int:

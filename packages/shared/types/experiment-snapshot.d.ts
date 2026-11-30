@@ -51,6 +51,14 @@ export interface SnapshotMetric {
     mean?: number;
     stddev?: number;
   };
+  /**
+   * Sampling moments of the effect, on the analysis's difference type, before
+   * any Bayesian prior or sequential adjustment.
+   */
+  effectMoments?: {
+    pointEstimate: number;
+    standardError: number;
+  };
   buckets?: {
     x: number;
     y: number;
