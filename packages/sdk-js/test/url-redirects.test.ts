@@ -310,6 +310,32 @@ describe("urlRedirects", () => {
     gb2.destroy();
   });
 
+  it("Never redirects to a URL that isn't http or https", async () => {
+    const gb = new GrowthBook({
+      plugins: [urlRedirectsPlugin({ allowCrossOriginRedirects: true })],
+      attributes: { id: "1" },
+      url: "http://www.example.com/home",
+      experiments: [
+        {
+          key: "my-experiment",
+          urlPatterns: [{ type: "simple", include: true, pattern: "/home" }],
+          weights: [0, 1],
+          manual: true,
+          variations: [{}, { urlRedirect: "javascript:alert(1)//" }],
+        },
+      ],
+    });
+
+    const results = gb.triggerExperiment("my-experiment");
+    expect(results?.[0]?.inExperiment).toEqual(false);
+    await sleep(150);
+    expect(window.location.replace).not.toHaveBeenCalledWith(
+      expect.stringMatching(/^javascript:/),
+    );
+
+    gb.destroy();
+  });
+
   it("Skips redirect test without the plugin or when the change is blocked", () => {
     const experiments: AutoExperiment[] = [
       {

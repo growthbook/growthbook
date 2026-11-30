@@ -46,6 +46,10 @@ export function urlRedirectsPlugin({
           for (const v of experiment.variations) {
             if (!v || !v.urlRedirect) continue;
             const url = new URL(v.urlRedirect);
+            // Any other scheme, such as javascript:, runs script instead of loading a page
+            if (url.protocol !== "http:" && url.protocol !== "https:") {
+              return true;
+            }
             if (
               !allowCrossOriginRedirects &&
               (url.protocol !== current.protocol || url.host !== current.host)

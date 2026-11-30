@@ -737,6 +737,47 @@ describe("Auto experiments", () => {
     gb5.destroy();
   });
 
+  it("Keeps changes off <script> and <base> when custom JS isn't allowed", async () => {
+    const ld = '<script id="ld" type="application/ld+json">{}</script>';
+    document.head.innerHTML = ld;
+    document.body.innerHTML = '<h1 id="h">title</h1>';
+
+    const mutations = [
+      { selector: "#ld", action: "remove", attribute: "type" },
+      { selector: "#ld, h1", action: "set", attribute: "html", value: "new" },
+      // Left open, which would swallow a guard placed after it
+      {
+        selector: '#ld, a[title="x',
+        action: "set",
+        attribute: "x",
+        value: "1",
+      },
+      // Closes the :is() early unless it is checked on its own first
+      { selector: "x), #ld, :is(y", action: "set", attribute: "y", value: "1" },
+    ] as const;
+    const gb = new GrowthBook({
+      plugins: [visualEditorPlugin()],
+      attributes: { id: "1" },
+      url: "http://www.example.com/home",
+    });
+    gb.init({
+      payload: {
+        experiments: [
+          {
+            key: "my-experiment",
+            urlPatterns: [{ type: "regex", include: true, pattern: "home" }],
+            weights: [0, 1],
+            variations: [{}, { domMutations: [...mutations] }],
+          },
+        ],
+      },
+    });
+    await sleep();
+    expect(document.head.innerHTML).toEqual(ld);
+    expect(document.body.innerHTML).toEqual('<h1 id="h">new</h1>');
+    gb.destroy();
+  });
+
   it("Uses custom domChanges callback", async () => {
     document.head.innerHTML = "";
     document.body.innerHTML = "<h1>title</h1>";

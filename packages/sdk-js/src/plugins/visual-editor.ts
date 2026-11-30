@@ -16,7 +16,25 @@ export type VisualEditorPluginOptions = {
   applyDomChangesCallback?: ApplyDomChangesCallback;
 };
 
-function applyDOMChanges(changes: AutoExperimentVariation, nonce?: string) {
+// Keeps a mutation off <script> and <base>, whose text or URL can be made to run JavaScript.
+function withoutScripts(selector: string): string | null {
+  const probe = document.createDocumentFragment();
+  try {
+    // Only a selector that doesn't parse alone can close the :is() early
+    probe.querySelector(selector);
+    const guarded = `:not(script, base):is(${selector})`;
+    probe.querySelector(guarded);
+    return guarded;
+  } catch (e) {
+    return null;
+  }
+}
+
+function applyDOMChanges(
+  changes: AutoExperimentVariation,
+  nonce?: string,
+  allowCustomJs?: boolean,
+) {
   if (typeof window === "undefined" || typeof document === "undefined") return;
   const undo: (() => void)[] = [];
   if (changes.css) {
@@ -36,7 +54,14 @@ function applyDOMChanges(changes: AutoExperimentVariation, nonce?: string) {
   }
   if (changes.domMutations) {
     changes.domMutations.forEach((mutation) => {
-      undo.push(mutate.declarative(mutation as DeclarativeMutation).revert);
+      const selector = allowCustomJs
+        ? mutation.selector
+        : withoutScripts(mutation.selector);
+      if (!selector) return;
+      undo.push(
+        mutate.declarative({ ...mutation, selector } as DeclarativeMutation)
+          .revert,
+      );
     });
   }
   return () => {
@@ -56,6 +81,6 @@ export function visualEditorPlugin({
       apply: (experiment, value) =>
         applyDomChangesCallback
           ? applyDomChangesCallback(value)
-          : applyDOMChanges(value, jsInjectionNonce),
+          : applyDOMChanges(value, jsInjectionNonce, allowCustomJs),
     }));
 }
