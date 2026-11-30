@@ -24,6 +24,7 @@ import {
 } from "shared/types/metric-analysis";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { Queries, QueryStatus } from "shared/types/query";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { getMetricWithFiltersApplied } from "back-end/src/services/metric-analysis";
 import { QueryRunner, QueryMap } from "./QueryRunner";
 
@@ -117,9 +118,12 @@ export class MetricAnalysisQueryRunner extends QueryRunner<
     }
     return processMetricAnalysisQueryResponse(queryResults, this.metric);
   }
-  async getLatestModel(): Promise<MetricAnalysisInterface> {
+  async getLatestModel(
+    options?: MongoReadOptions,
+  ): Promise<MetricAnalysisInterface> {
     const model = await this.context.models.metricAnalysis.getById(
       this.model.id,
+      options,
     );
     if (!model) {
       throw new Error("Metric analysis not found");
@@ -154,7 +158,7 @@ export class MetricAnalysisQueryRunner extends QueryRunner<
       updates.runStarted = runStarted;
     }
 
-    const latest = await this.getLatestModel();
+    const latest = await this.getLatestModel(this.readOptions);
     const updated = await this.context.models.metricAnalysis.update(
       latest,
       updates,

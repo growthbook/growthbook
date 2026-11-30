@@ -10,6 +10,7 @@ import {
   FactTableInterface,
 } from "shared/types/fact-table";
 import { snapToUtcDayStart } from "shared/dates";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { AggregatedFactTableKey } from "back-end/src/models/AggregatedFactTableModel";
 import { rawWatermark } from "back-end/src/integrations/sql/primitives/watermark";
 import { QueryRunner, QueryMap } from "./QueryRunner";
@@ -514,9 +515,12 @@ export class AggregatedFactTableQueryRunner extends QueryRunner<
     });
   }
 
-  async getLatestModel(): Promise<AggregatedFactTableRunInterface> {
+  async getLatestModel(
+    options?: MongoReadOptions,
+  ): Promise<AggregatedFactTableRunInterface> {
     const obj = await this.context.models.aggregatedFactTableRuns.getById(
       this.model.id,
+      options,
     );
     if (!obj) {
       throw new Error(

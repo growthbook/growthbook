@@ -9,6 +9,7 @@ import {
 import { Queries } from "shared/types/query";
 import { ExposureQuery } from "shared/types/datasource";
 import { getExposureQueryIdentifierTypes } from "shared/util";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import {
   getDimensionSlicesById,
   updateDimensionSlices,
@@ -120,10 +121,13 @@ export class DimensionSlicesQueryRunner extends QueryRunner<
     });
     return results;
   }
-  async getLatestModel(): Promise<DimensionSlicesInterface> {
+  async getLatestModel(
+    options?: MongoReadOptions,
+  ): Promise<DimensionSlicesInterface> {
     const model = await getDimensionSlicesById(
       this.model.organization,
       this.model.id,
+      options,
     );
     if (!model) throw new Error("Could not find automatic dimension model");
     return model;

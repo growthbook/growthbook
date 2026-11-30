@@ -9,11 +9,12 @@ import {
   rollupQueryStatus,
   getQueryFailureError,
   getQueryFailureCause,
-  EMPTY_QUERY_LIST_CONFIRM_MS,
-  REFRESH_DEBOUNCE_MS,
-  REFRESH_MIN_INTERVAL_MS,
+  DEBOUNCED_REFRESH,
+  FAST_REFRESH,
   REFRESH_WATCHDOG_INTERVAL_MS,
 } from "back-end/src/queryRunners/QueryRunner";
+import { MongoReadOptions } from "back-end/src/util/mongo.util";
+import { ARMS, passDelay } from "back-end/test/queryRunners/refreshArms";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   getBackendFeatureValue,
@@ -38,8 +39,7 @@ jest.mock("back-end/src/services/growthbook");
 // `.catch` on it inside a timer callback.
 beforeEach(() => {
   jest.mocked(touchQueuedQueriesHeartbeat).mockResolvedValue(0);
-  // query-runner-fast-refresh is on unless a test turns it off.
-  jest.mocked(getBackendFeatureValue).mockReset().mockReturnValue(true);
+  jest.mocked(getBackendFeatureValue).mockReset();
   jest
     .mocked(getTrustedOrgAttributes)
     .mockReturnValue({ organizationId: "hashed-org" });
@@ -599,11 +599,12 @@ describe("QueryRunner", () => {
     });
   });
 
-  describe("startAnalysis", () => {
+  describe.each(ARMS)("startAnalysis on $arm", ({ flag, policy }) => {
     let mockContext: ReqContext;
     let mockIntegration: SourceIntegrationInterface;
 
     beforeEach(() => {
+      jest.mocked(getBackendFeatureValue).mockReturnValue(flag);
       mockContext = createMockContext();
       mockIntegration = createMockIntegration();
       // getQueryMap() calls getQueriesByIds() to hydrate cached-query results.
@@ -686,7 +687,7 @@ describe("QueryRunner", () => {
         expect(runner.updateModelSpy).toHaveBeenCalledWith(
           expect.objectContaining({ status: "running", queries: pointers }),
         );
-        await jest.advanceTimersByTimeAsync(0);
+        await jest.advanceTimersByTimeAsync(passDelay(policy));
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
         expect(runner.getLatestModelSpy).toHaveBeenCalledWith(pointers.length);
       } finally {
@@ -1082,11 +1083,12 @@ describe("QueryRunner", () => {
     });
   });
 
-  describe("onHeartbeat lifecycle", () => {
+  describe.each(ARMS)("onHeartbeat lifecycle on $arm", ({ flag }) => {
     let mockContext: ReqContext;
     let mockIntegration: SourceIntegrationInterface;
 
     beforeEach(() => {
+      jest.mocked(getBackendFeatureValue).mockReturnValue(flag);
       mockContext = createMockContext();
       mockIntegration = createMockIntegration();
       (getQueriesByIds as jest.Mock).mockResolvedValue([]);
@@ -1294,7 +1296,10 @@ describe("QueryRunner", () => {
     > {
       public runAnalysisSpy = jest.fn();
       public updateModelSpy = jest.fn();
-      public getLatestModelSpy = jest.fn(() => Promise.resolve(this.model));
+      public getLatestModelSpy = jest.fn<
+        Promise<InterfaceWithQueries>,
+        [MongoReadOptions?]
+      >(() => Promise.resolve(this.model));
 
       checkPermissions() {
         return true;
@@ -1309,8 +1314,8 @@ describe("QueryRunner", () => {
         return { success: true };
       }
 
-      async getLatestModel() {
-        return this.getLatestModelSpy();
+      async getLatestModel(options?: MongoReadOptions) {
+        return this.getLatestModelSpy(options);
       }
 
       async updateModel(params: {
@@ -1329,540 +1334,41 @@ describe("QueryRunner", () => {
       runStarted: new Date(),
     });
 
-    it("finalizes from persisted results when the persisted pointers are already terminal", async () => {
-      // All-terminal pointers with hasChanges=false must still finalize.
-      const runner = new StallTestQueryRunner(
-        mockContext,
-        makeModel([
-          { name: "a", query: "qry_a", status: "succeeded" },
-          { name: "b", query: "qry_b", status: "succeeded" },
-        ]),
-        mockIntegration,
+    // Stands in for the query collection: tests flip a status, then report
+    // the finish, the way executeQuery writes before calling onQueryFinish.
+    type QueryDb = Record<string, QueryStatus>;
+    const runningPointers = (db: QueryDb): Queries =>
+      Object.keys(db).map((name) => ({
+        name,
+        query: `qry_${name}`,
+        status: "running",
+      }));
+
+    const makeRunner = (
+      db: QueryDb,
+      Runner: typeof StallTestQueryRunner = StallTestQueryRunner,
+    ) => {
+      const runner = new Runner(mockContext, makeModel([]), mockIntegration);
+      runner.getLatestModelSpy.mockImplementation(() =>
+        Promise.resolve(makeModel(runningPointers(db))),
       );
-      runner.status = "running";
-      (getQueriesByIds as jest.Mock).mockResolvedValue([
-        createMockQuery("qry_a", "succeeded"),
-        createMockQuery("qry_b", "succeeded"),
-      ]);
-
-      await runner.refreshQueryStatuses();
-
-      expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
-      expect(runner.updateModelSpy).toHaveBeenCalledWith(
-        expect.objectContaining({ status: "succeeded" }),
-      );
-      expect(runner.status).toBe("finished");
-    });
-
-    it("finalizeFromPersistedResults flips stale running pointers and resolves true", async () => {
-      // A stalled snapshot's persisted pointers still read "running" because the
-      // process died before finalizing. Recovery must flip them so the UI
-      // (getQueryStatus reads the pointers) stops showing it as in-flight.
-      const runner = new StallTestQueryRunner(
-        mockContext,
-        makeModel([
-          { name: "a", query: "qry_a", status: "running" },
-          { name: "b", query: "qry_b", status: "running" },
-        ]),
-        mockIntegration,
-      );
-      (getQueriesByIds as jest.Mock).mockResolvedValue([
-        createMockQuery("qry_a", "succeeded"),
-        createMockQuery("qry_b", "succeeded"),
-      ]);
-
-      await expect(runner.finalizeFromPersistedResults()).resolves.toBe(true);
-
-      expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
-      expect(runner.updateModelSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: "succeeded",
-          queries: [
-            expect.objectContaining({ query: "qry_a", status: "succeeded" }),
-            expect.objectContaining({ query: "qry_b", status: "succeeded" }),
-          ],
-        }),
-      );
-      expect(runner.status).toBe("finished");
-    });
-
-    it("finalizeFromPersistedResults resolves false and persists the analysis failure", async () => {
-      const runner = new StallTestQueryRunner(
-        mockContext,
-        makeModel([
-          { name: "a", query: "qry_a", status: "running" },
-          { name: "b", query: "qry_b", status: "running" },
-        ]),
-        mockIntegration,
-      );
-      runner.runAnalysis = async () => {
-        throw new Error("boom");
-      };
-      (getQueriesByIds as jest.Mock).mockResolvedValue([
-        createMockQuery("qry_a", "succeeded"),
-        createMockQuery("qry_b", "succeeded"),
-      ]);
-
-      await expect(runner.finalizeFromPersistedResults()).resolves.toBe(false);
-
-      expect(runner.updateModelSpy).toHaveBeenCalledWith(
-        expect.objectContaining({
-          status: "failed",
-          error: expect.stringContaining("Error running analysis"),
-        }),
-      );
-    });
-
-    it("does not finalize from a fresh (pending) runner instance", async () => {
-      // Pending runners (status-polling endpoints) keep the no-change fast path.
-      const runner = new StallTestQueryRunner(
-        mockContext,
-        makeModel([
-          { name: "a", query: "qry_a", status: "succeeded" },
-          { name: "b", query: "qry_b", status: "succeeded" },
-        ]),
-        mockIntegration,
-      );
-      expect(runner.status).toBe("pending");
-      (getQueriesByIds as jest.Mock).mockResolvedValue([
-        createMockQuery("qry_a", "succeeded"),
-        createMockQuery("qry_b", "succeeded"),
-      ]);
-
-      await runner.refreshQueryStatuses();
-
-      expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
-      expect(runner.updateModelSpy).not.toHaveBeenCalled();
-    });
-
-    it("refuses to run the analysis when query docs are missing from the read", async () => {
-      // Pointers all succeeded, but the doc read is incomplete.
-      const runner = new StallTestQueryRunner(
-        mockContext,
-        makeModel([
-          { name: "a", query: "qry_a", status: "succeeded" },
-          { name: "b", query: "qry_b", status: "succeeded" },
-        ]),
-        mockIntegration,
-      );
-      runner.status = "running";
-      (getQueriesByIds as jest.Mock).mockResolvedValue([
-        createMockQuery("qry_a", "succeeded"),
-      ]);
-
-      await expect(runner.refreshQueryStatuses()).rejects.toThrow(
-        "incomplete query results",
-      );
-      expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
-      expect(runner.updateModelSpy).not.toHaveBeenCalled();
-    });
-
-    it("restores cached query statuses after an incomplete refresh reloads stale pointers", async () => {
-      jest.useFakeTimers();
-      try {
-        const persistedQueries: Queries = [
-          { name: "a", query: "qry_a", status: "running" },
-          { name: "b", query: "qry_b", status: "running" },
-          { name: "c", query: "qry_c", status: "succeeded" },
-        ];
-        const runner = new StallTestQueryRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        await runner.startAnalysis({
-          pointers: persistedQueries.map((pointer) => ({ ...pointer })),
-        });
-        runner.updateModelSpy.mockClear();
-        runner.getLatestModelSpy.mockImplementation(() =>
-          Promise.resolve(
-            makeModel(persistedQueries.map((pointer) => ({ ...pointer }))),
+      jest
+        .mocked(getQueriesByIds)
+        .mockImplementation(async () =>
+          Object.entries(db).map(([name, status]) =>
+            createMockQuery(`qry_${name}`, status),
           ),
         );
+      return runner;
+    };
 
-        const getQueriesByIdsMock = jest.mocked(getQueriesByIds);
-        getQueriesByIdsMock
-          .mockResolvedValueOnce([
-            createMockQuery("qry_a", "succeeded"),
-            createMockQuery("qry_b", "succeeded"),
-          ])
-          .mockResolvedValueOnce([createMockQuery("qry_c", "succeeded")]);
+    const startRunner = async (db: QueryDb) => {
+      const runner = makeRunner(db);
+      await runner.startAnalysis({ pointers: runningPointers(db) });
+      return runner;
+    };
 
-        await jest.advanceTimersByTimeAsync(0);
-
-        expect(runner.status).toBe("running");
-        expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
-        expect(runner.updateModelSpy).not.toHaveBeenCalled();
-
-        // The watchdog tick retries the failed pass. Fake timers delay a
-        // zero-delay timer armed inside a tick by 1 ms.
-        await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS + 1);
-
-        expect(getQueriesByIdsMock).toHaveBeenNthCalledWith(
-          2,
-          mockContext,
-          ["qry_c"],
-          true,
-          "primary",
-        );
-        expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
-        expect(runner.updateModelSpy).toHaveBeenCalledWith(
-          expect.objectContaining({
-            status: "succeeded",
-            queries: expect.arrayContaining([
-              expect.objectContaining({ name: "a", status: "succeeded" }),
-              expect.objectContaining({ name: "b", status: "succeeded" }),
-              expect.objectContaining({ name: "c", status: "succeeded" }),
-            ]),
-          }),
-        );
-        expect(runner.status).toBe("finished");
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    it("retries a dropped refresh via the watchdog and finalizes", async () => {
-      jest.useFakeTimers();
-      try {
-        const runner = new StallTestQueryRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        // startAnalysis so the refresh watchdog is started.
-        await runner.startAnalysis({
-          pointers: [{ name: "a", query: "qry_a", status: "running" }],
-        });
-        expect(runner.status).toBe("running");
-
-        // First model re-fetch throws; later ones succeed.
-        let failures = 1;
-        runner.getLatestModelSpy.mockImplementation(() => {
-          if (failures > 0) {
-            failures--;
-            return Promise.reject(new Error("transient mongo error"));
-          }
-          return Promise.resolve(runner.model);
-        });
-        (getQueriesByIds as jest.Mock).mockResolvedValue([
-          createMockQuery("qry_a", "succeeded"),
-        ]);
-
-        // The immediate refresh's re-fetch fails (bounded retry)
-        await jest.advanceTimersByTimeAsync(0);
-        expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
-        expect(runner.status).toBe("running");
-
-        // Watchdog re-arms and finalizes
-        await jest.advanceTimersByTimeAsync(302000);
-        expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
-        expect(runner.status).toBe("finished");
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    it("stands down (without an error) when the model is missing", async () => {
-      // Cancel deletes the snapshot; stand down so waitForResults resolves
-      // (rejecting would disable scheduled auto-updates).
-      jest.useFakeTimers();
-      try {
-        const runner = new StallTestQueryRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        await runner.startAnalysis({
-          pointers: [{ name: "a", query: "qry_a", status: "running" }],
-        });
-        expect(runner.status).toBe("running");
-        runner.updateModelSpy.mockClear();
-        runner.getLatestModelSpy.mockImplementation(() =>
-          Promise.reject(new Error("Could not load snapshot model: snp_1")),
-        );
-
-        // 5 failures (first pass + 4 watchdog) plus one tick proving stand-down.
-        for (let i = 0; i < 5; i++) {
-          await jest.advanceTimersByTimeAsync(302000);
-        }
-
-        expect(runner.status).toBe("finished");
-        expect(runner.error).toBe("");
-        expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
-        expect(runner.updateModelSpy).not.toHaveBeenCalled();
-        expect(jest.getTimerCount()).toBe(0);
-        await expect(runner.waitForResults()).resolves.toBeUndefined();
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    it("fails loudly after repeated transient model re-fetch failures", async () => {
-      // Transient failures must shut down via updateModel so locks release.
-      jest.useFakeTimers();
-      try {
-        const runner = new StallTestQueryRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        await runner.startAnalysis({
-          pointers: [{ name: "a", query: "qry_a", status: "running" }],
-        });
-        expect(runner.status).toBe("running");
-        runner.updateModelSpy.mockClear();
-        runner.getLatestModelSpy.mockImplementation(() =>
-          Promise.reject(new Error("transient mongo error")),
-        );
-
-        for (let i = 0; i < 5; i++) {
-          await jest.advanceTimersByTimeAsync(302000);
-        }
-
-        expect(runner.status).toBe("finished");
-        expect(runner.error).toContain("transient mongo error");
-        expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
-        expect(runner.updateModelSpy).toHaveBeenCalledWith(
-          expect.objectContaining({
-            status: "failed",
-            error: expect.stringContaining("transient mongo error"),
-          }),
-        );
-        expect(jest.getTimerCount()).toBe(0);
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    it("routes the give-up error through the conditional-write hook", async () => {
-      jest.useFakeTimers();
-      try {
-        class HookedRunner extends StallTestQueryRunner {
-          public conditionalWriteSpy = jest.fn();
-          protected override async writeErrorIfStillActive(
-            error: string,
-          ): Promise<void> {
-            this.conditionalWriteSpy(error);
-          }
-        }
-        const runner = new HookedRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        await runner.startAnalysis({
-          pointers: [{ name: "a", query: "qry_a", status: "running" }],
-        });
-        runner.updateModelSpy.mockClear();
-        (getQueriesByIds as jest.Mock).mockRejectedValue(
-          new Error("mongo down"),
-        );
-
-        for (let i = 0; i < 5; i++) {
-          await jest.advanceTimersByTimeAsync(302000);
-        }
-
-        expect(runner.status).toBe("finished");
-        expect(runner.error).toContain("mongo down");
-        expect(runner.conditionalWriteSpy).toHaveBeenCalledTimes(1);
-        expect(runner.conditionalWriteSpy).toHaveBeenCalledWith(
-          expect.stringContaining("mongo down"),
-        );
-        // Give-up must not use the unconditional updateModel path
-        expect(
-          runner.updateModelSpy.mock.calls
-            .map((c) => c[0])
-            .filter((p) => p.status === "failed").length,
-        ).toBe(0);
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    it("waits for terminal error persistence before reporting completion", async () => {
-      jest.useFakeTimers();
-      const write = deferred();
-      try {
-        class DeferredWriteRunner extends StallTestQueryRunner {
-          public writeErrorSpy = jest.fn();
-
-          protected override async writeErrorIfStillActive(
-            error: string,
-          ): Promise<void> {
-            this.writeErrorSpy(error);
-            await write.promise;
-          }
-        }
-
-        const runner = new DeferredWriteRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        await runner.startAnalysis({
-          pointers: [{ name: "a", query: "qry_a", status: "running" }],
-        });
-        jest.mocked(getQueriesByIds).mockRejectedValue(new Error("mongo down"));
-        const completion = runner.waitForResults().then(
-          () => "resolved",
-          () => "rejected",
-        );
-
-        for (let i = 0; i < 5; i++) {
-          await jest.advanceTimersByTimeAsync(302000);
-        }
-
-        expect(runner.writeErrorSpy).toHaveBeenCalledTimes(1);
-        expect(runner.status).toBe("finishing");
-
-        write.resolve();
-
-        await expect(completion).resolves.toBe("rejected");
-        expect(runner.status).toBe("finished");
-      } finally {
-        write.resolve();
-        await Promise.resolve();
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    it("does not start a queued query after error shutdown begins", async () => {
-      jest.useFakeTimers();
-      const count = deferred<number>();
-      const write = deferred();
-      const randomSpy = jest.spyOn(Math, "random").mockReturnValue(0);
-      try {
-        class DeferredShutdownRunner extends StallTestQueryRunner {
-          public writeErrorSpy = jest.fn();
-
-          protected override async writeErrorIfStillActive(
-            error: string,
-          ): Promise<void> {
-            this.writeErrorSpy(error);
-            await write.promise;
-          }
-        }
-
-        const query = createMockQuery("qry_late", "queued");
-        const run = jest.fn().mockResolvedValue({ rows: [] });
-        const runner = new DeferredShutdownRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        await runner.startAnalysis({
-          pointers: [{ name: "late", query: query.id, status: query.status }],
-        });
-        runner.runCallbacks[query.id] = { run, onFailure: jest.fn() };
-        jest.mocked(countRunningQueries).mockReturnValue(count.promise);
-        jest.mocked(updateQueryIfPending).mockResolvedValue(true);
-        jest.mocked(updateQueryIfRunning).mockResolvedValue(true);
-        jest.mocked(getQueriesByIds).mockRejectedValue(new Error("mongo down"));
-
-        runner.queueQueryExecution(query);
-        await jest.advanceTimersByTimeAsync(250);
-        for (let i = 0; i < 5; i++) {
-          await jest.advanceTimersByTimeAsync(302000);
-        }
-
-        expect(runner.writeErrorSpy).toHaveBeenCalledTimes(1);
-        expect(runner.status).toBe("finishing");
-
-        count.resolve(0);
-        await jest.advanceTimersByTimeAsync(0);
-
-        expect(run).not.toHaveBeenCalled();
-        expect(updateQueryIfRunning).toHaveBeenCalledWith(
-          mockContext,
-          query,
-          expect.objectContaining({ status: "failed" }),
-        );
-      } finally {
-        count.resolve(0);
-        write.resolve();
-        randomSpy.mockRestore();
-        await Promise.resolve();
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    it("persists the give-up error through updateModel by default", async () => {
-      // Base writeErrorIfStillActive writes unconditionally; subclasses may not.
-      jest.useFakeTimers();
-      try {
-        const runner = new StallTestQueryRunner(
-          mockContext,
-          makeModel([]),
-          mockIntegration,
-        );
-        await runner.startAnalysis({
-          pointers: [{ name: "a", query: "qry_a", status: "running" }],
-        });
-        runner.updateModelSpy.mockClear();
-        (getQueriesByIds as jest.Mock).mockRejectedValue(
-          new Error("mongo down"),
-        );
-
-        for (let i = 0; i < 5; i++) {
-          await jest.advanceTimersByTimeAsync(302000);
-        }
-
-        expect(runner.status).toBe("finished");
-        expect(runner.updateModelSpy).toHaveBeenCalledWith(
-          expect.objectContaining({
-            status: "failed",
-            error: expect.stringContaining("mongo down"),
-          }),
-        );
-      } finally {
-        jest.clearAllTimers();
-        jest.useRealTimers();
-      }
-    });
-
-    describe("refresh scheduling", () => {
-      // Stands in for the query collection: tests flip a status, then report
-      // the finish, the way executeQuery writes before calling onQueryFinish.
-      type QueryDb = Record<string, QueryStatus>;
-      const runningPointers = (db: QueryDb): Queries =>
-        Object.keys(db).map((name) => ({
-          name,
-          query: `qry_${name}`,
-          status: "running",
-        }));
-
-      const makeRunner = (
-        db: QueryDb,
-        Runner: typeof StallTestQueryRunner = StallTestQueryRunner,
-      ) => {
-        const runner = new Runner(mockContext, makeModel([]), mockIntegration);
-        runner.getLatestModelSpy.mockImplementation(() =>
-          Promise.resolve(makeModel(runningPointers(db))),
-        );
-        jest
-          .mocked(getQueriesByIds)
-          .mockImplementation(async () =>
-            Object.entries(db).map(([name, status]) =>
-              createMockQuery(`qry_${name}`, status),
-            ),
-          );
-        return runner;
-      };
-
-      const startRunner = async (db: QueryDb) => {
-        const runner = makeRunner(db);
-        await runner.startAnalysis({ pointers: runningPointers(db) });
-        return runner;
-      };
-
+    const useFakeTimersForTest = () => {
       beforeEach(() => {
         jest.useFakeTimers();
       });
@@ -1871,113 +1377,752 @@ describe("QueryRunner", () => {
         jest.clearAllTimers();
         jest.useRealTimers();
       });
+    };
 
-      it("runs the first refresh after a quiet period without waiting", async () => {
-        const db: QueryDb = { a: "running" };
-        const runner = await startRunner(db);
+    describe.each(ARMS)("on $arm", ({ flag, policy }) => {
+      beforeEach(() => {
+        jest.mocked(getBackendFeatureValue).mockReturnValue(flag);
+      });
 
-        // The pass armed after the DAG write reads the persisted DAG at once.
-        await jest.advanceTimersByTimeAsync(0);
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-        expect(runner.status).toBe("running");
+      it("finalizes from persisted results when the persisted pointers are already terminal", async () => {
+        // All-terminal pointers with hasChanges=false must still finalize.
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([
+            { name: "a", query: "qry_a", status: "succeeded" },
+            { name: "b", query: "qry_b", status: "succeeded" },
+          ]),
+          mockIntegration,
+        );
+        runner.status = "running";
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "succeeded"),
+          createMockQuery("qry_b", "succeeded"),
+        ]);
 
-        await jest.advanceTimersByTimeAsync(10 * REFRESH_MIN_INTERVAL_MS);
-        db.a = "succeeded";
-        await runner.onQueryFinish();
-        await jest.advanceTimersByTimeAsync(0);
+        await runner.refreshQueryStatuses();
 
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
         expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+        expect(runner.updateModelSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ status: "succeeded" }),
+        );
         expect(runner.status).toBe("finished");
       });
 
-      describe("with the flag off", () => {
-        beforeEach(() => {
-          jest.mocked(getBackendFeatureValue).mockReturnValue(false);
-        });
+      it("finalizeFromPersistedResults flips stale running pointers and resolves true", async () => {
+        // A stalled snapshot's persisted pointers still read "running" because the
+        // process died before finalizing. Recovery must flip them so the UI
+        // (getQueryStatus reads the pointers) stops showing it as in-flight.
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([
+            { name: "a", query: "qry_a", status: "running" },
+            { name: "b", query: "qry_b", status: "running" },
+          ]),
+          mockIntegration,
+        );
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "succeeded"),
+          createMockQuery("qry_b", "succeeded"),
+        ]);
 
-        it("waits out the debounce before every pass", async () => {
+        await expect(runner.finalizeFromPersistedResults()).resolves.toBe(true);
+
+        expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+        expect(runner.updateModelSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            status: "succeeded",
+            queries: [
+              expect.objectContaining({ query: "qry_a", status: "succeeded" }),
+              expect.objectContaining({ query: "qry_b", status: "succeeded" }),
+            ],
+          }),
+        );
+        expect(runner.status).toBe("finished");
+      });
+
+      it("finalizeFromPersistedResults resolves false and persists the analysis failure", async () => {
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([
+            { name: "a", query: "qry_a", status: "running" },
+            { name: "b", query: "qry_b", status: "running" },
+          ]),
+          mockIntegration,
+        );
+        runner.runAnalysis = async () => {
+          throw new Error("boom");
+        };
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "succeeded"),
+          createMockQuery("qry_b", "succeeded"),
+        ]);
+
+        await expect(runner.finalizeFromPersistedResults()).resolves.toBe(
+          false,
+        );
+
+        expect(runner.updateModelSpy).toHaveBeenCalledWith(
+          expect.objectContaining({
+            status: "failed",
+            error: expect.stringContaining("Error running analysis"),
+          }),
+        );
+      });
+
+      it("does not finalize from a fresh (pending) runner instance", async () => {
+        // Pending runners (status-polling endpoints) keep the no-change fast path.
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([
+            { name: "a", query: "qry_a", status: "succeeded" },
+            { name: "b", query: "qry_b", status: "succeeded" },
+          ]),
+          mockIntegration,
+        );
+        expect(runner.status).toBe("pending");
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "succeeded"),
+          createMockQuery("qry_b", "succeeded"),
+        ]);
+
+        await runner.refreshQueryStatuses();
+
+        expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
+        expect(runner.updateModelSpy).not.toHaveBeenCalled();
+      });
+
+      it("refuses to run the analysis when query docs are missing from the read", async () => {
+        // Pointers all succeeded, but the doc read is incomplete.
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([
+            { name: "a", query: "qry_a", status: "succeeded" },
+            { name: "b", query: "qry_b", status: "succeeded" },
+          ]),
+          mockIntegration,
+        );
+        runner.status = "running";
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "succeeded"),
+        ]);
+
+        await expect(runner.refreshQueryStatuses()).rejects.toThrow(
+          "incomplete query results",
+        );
+        expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
+        expect(runner.updateModelSpy).not.toHaveBeenCalled();
+      });
+
+      it("restores cached query statuses after an incomplete refresh reloads stale pointers", async () => {
+        jest.useFakeTimers();
+        try {
+          const persistedQueries: Queries = [
+            { name: "a", query: "qry_a", status: "running" },
+            { name: "b", query: "qry_b", status: "running" },
+            { name: "c", query: "qry_c", status: "succeeded" },
+          ];
+          const runner = new StallTestQueryRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          await runner.startAnalysis({
+            pointers: persistedQueries.map((pointer) => ({ ...pointer })),
+          });
+          runner.updateModelSpy.mockClear();
+          runner.getLatestModelSpy.mockImplementation(() =>
+            Promise.resolve(
+              makeModel(persistedQueries.map((pointer) => ({ ...pointer }))),
+            ),
+          );
+
+          const getQueriesByIdsMock = jest.mocked(getQueriesByIds);
+          getQueriesByIdsMock
+            .mockResolvedValueOnce([
+              createMockQuery("qry_a", "succeeded"),
+              createMockQuery("qry_b", "succeeded"),
+            ])
+            .mockResolvedValueOnce([createMockQuery("qry_c", "succeeded")]);
+
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+
+          expect(runner.status).toBe("running");
+          expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
+          expect(runner.updateModelSpy).not.toHaveBeenCalled();
+
+          // The watchdog tick retries the failed pass. Fake timers delay a
+          // zero-delay timer armed inside a tick by 1 ms.
+          await jest.advanceTimersByTimeAsync(
+            REFRESH_WATCHDOG_INTERVAL_MS + passDelay(policy) + 1,
+          );
+
+          expect(getQueriesByIdsMock).toHaveBeenNthCalledWith(
+            2,
+            mockContext,
+            ["qry_c"],
+            true,
+            policy.readOptions,
+          );
+          expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+          expect(runner.updateModelSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              status: "succeeded",
+              queries: expect.arrayContaining([
+                expect.objectContaining({ name: "a", status: "succeeded" }),
+                expect.objectContaining({ name: "b", status: "succeeded" }),
+                expect.objectContaining({ name: "c", status: "succeeded" }),
+              ]),
+            }),
+          );
+          expect(runner.status).toBe("finished");
+        } finally {
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      it("retries a dropped refresh via the watchdog and finalizes", async () => {
+        jest.useFakeTimers();
+        try {
+          const runner = new StallTestQueryRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          // startAnalysis so the refresh watchdog is started.
+          await runner.startAnalysis({
+            pointers: [{ name: "a", query: "qry_a", status: "running" }],
+          });
+          expect(runner.status).toBe("running");
+
+          // First model re-fetch throws; later ones succeed.
+          let failures = 1;
+          runner.getLatestModelSpy.mockImplementation(() => {
+            if (failures > 0) {
+              failures--;
+              return Promise.reject(new Error("transient mongo error"));
+            }
+            return Promise.resolve(runner.model);
+          });
+          (getQueriesByIds as jest.Mock).mockResolvedValue([
+            createMockQuery("qry_a", "succeeded"),
+          ]);
+
+          // The first refresh's re-fetch fails (bounded retry)
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+          expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
+          expect(runner.status).toBe("running");
+
+          // Watchdog re-arms and finalizes
+          await jest.advanceTimersByTimeAsync(302000);
+          expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+          expect(runner.status).toBe("finished");
+        } finally {
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      it("stands down (without an error) when the model is missing", async () => {
+        // Cancel deletes the snapshot; stand down so waitForResults resolves
+        // (rejecting would disable scheduled auto-updates).
+        jest.useFakeTimers();
+        try {
+          const runner = new StallTestQueryRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          await runner.startAnalysis({
+            pointers: [{ name: "a", query: "qry_a", status: "running" }],
+          });
+          expect(runner.status).toBe("running");
+          runner.updateModelSpy.mockClear();
+          runner.getLatestModelSpy.mockImplementation(() =>
+            Promise.reject(new Error("Could not load snapshot model: snp_1")),
+          );
+
+          // 5 failures (first pass + 4 watchdog) plus one tick proving stand-down.
+          for (let i = 0; i < 5; i++) {
+            await jest.advanceTimersByTimeAsync(302000);
+          }
+
+          expect(runner.status).toBe("finished");
+          expect(runner.error).toBe("");
+          expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
+          expect(runner.updateModelSpy).not.toHaveBeenCalled();
+          expect(jest.getTimerCount()).toBe(0);
+          await expect(runner.waitForResults()).resolves.toBeUndefined();
+        } finally {
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      it("fails loudly after repeated transient model re-fetch failures", async () => {
+        // Transient failures must shut down via updateModel so locks release.
+        jest.useFakeTimers();
+        try {
+          const runner = new StallTestQueryRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          await runner.startAnalysis({
+            pointers: [{ name: "a", query: "qry_a", status: "running" }],
+          });
+          expect(runner.status).toBe("running");
+          runner.updateModelSpy.mockClear();
+          runner.getLatestModelSpy.mockImplementation(() =>
+            Promise.reject(new Error("transient mongo error")),
+          );
+
+          for (let i = 0; i < 5; i++) {
+            await jest.advanceTimersByTimeAsync(302000);
+          }
+
+          expect(runner.status).toBe("finished");
+          expect(runner.error).toContain("transient mongo error");
+          expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
+          expect(runner.updateModelSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              status: "failed",
+              error: expect.stringContaining("transient mongo error"),
+            }),
+          );
+          expect(jest.getTimerCount()).toBe(0);
+        } finally {
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      it("routes the give-up error through the conditional-write hook", async () => {
+        jest.useFakeTimers();
+        try {
+          class HookedRunner extends StallTestQueryRunner {
+            public conditionalWriteSpy = jest.fn();
+            protected override async writeErrorIfStillActive(
+              error: string,
+            ): Promise<void> {
+              this.conditionalWriteSpy(error);
+            }
+          }
+          const runner = new HookedRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          await runner.startAnalysis({
+            pointers: [{ name: "a", query: "qry_a", status: "running" }],
+          });
+          runner.updateModelSpy.mockClear();
+          (getQueriesByIds as jest.Mock).mockRejectedValue(
+            new Error("mongo down"),
+          );
+
+          for (let i = 0; i < 5; i++) {
+            await jest.advanceTimersByTimeAsync(302000);
+          }
+
+          expect(runner.status).toBe("finished");
+          expect(runner.error).toContain("mongo down");
+          expect(runner.conditionalWriteSpy).toHaveBeenCalledTimes(1);
+          expect(runner.conditionalWriteSpy).toHaveBeenCalledWith(
+            expect.stringContaining("mongo down"),
+          );
+          // Give-up must not use the unconditional updateModel path
+          expect(
+            runner.updateModelSpy.mock.calls
+              .map((c) => c[0])
+              .filter((p) => p.status === "failed").length,
+          ).toBe(0);
+        } finally {
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      it("waits for terminal error persistence before reporting completion", async () => {
+        jest.useFakeTimers();
+        const write = deferred();
+        try {
+          class DeferredWriteRunner extends StallTestQueryRunner {
+            public writeErrorSpy = jest.fn();
+
+            protected override async writeErrorIfStillActive(
+              error: string,
+            ): Promise<void> {
+              this.writeErrorSpy(error);
+              await write.promise;
+            }
+          }
+
+          const runner = new DeferredWriteRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          await runner.startAnalysis({
+            pointers: [{ name: "a", query: "qry_a", status: "running" }],
+          });
+          jest
+            .mocked(getQueriesByIds)
+            .mockRejectedValue(new Error("mongo down"));
+          const completion = runner.waitForResults().then(
+            () => "resolved",
+            () => "rejected",
+          );
+
+          for (let i = 0; i < 5; i++) {
+            await jest.advanceTimersByTimeAsync(302000);
+          }
+
+          expect(runner.writeErrorSpy).toHaveBeenCalledTimes(1);
+          expect(runner.status).toBe("finishing");
+
+          write.resolve();
+
+          await expect(completion).resolves.toBe("rejected");
+          expect(runner.status).toBe("finished");
+        } finally {
+          write.resolve();
+          await Promise.resolve();
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      it("does not start a queued query after error shutdown begins", async () => {
+        jest.useFakeTimers();
+        const count = deferred<number>();
+        const write = deferred();
+        const randomSpy = jest.spyOn(Math, "random").mockReturnValue(0);
+        try {
+          class DeferredShutdownRunner extends StallTestQueryRunner {
+            public writeErrorSpy = jest.fn();
+
+            protected override async writeErrorIfStillActive(
+              error: string,
+            ): Promise<void> {
+              this.writeErrorSpy(error);
+              await write.promise;
+            }
+          }
+
+          const query = createMockQuery("qry_late", "queued");
+          const run = jest.fn().mockResolvedValue({ rows: [] });
+          const runner = new DeferredShutdownRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          await runner.startAnalysis({
+            pointers: [{ name: "late", query: query.id, status: query.status }],
+          });
+          runner.runCallbacks[query.id] = { run, onFailure: jest.fn() };
+          jest.mocked(countRunningQueries).mockReturnValue(count.promise);
+          jest.mocked(updateQueryIfPending).mockResolvedValue(true);
+          jest.mocked(updateQueryIfRunning).mockResolvedValue(true);
+          jest
+            .mocked(getQueriesByIds)
+            .mockRejectedValue(new Error("mongo down"));
+
+          runner.queueQueryExecution(query);
+          await jest.advanceTimersByTimeAsync(250);
+          for (let i = 0; i < 5; i++) {
+            await jest.advanceTimersByTimeAsync(302000);
+          }
+
+          expect(runner.writeErrorSpy).toHaveBeenCalledTimes(1);
+          expect(runner.status).toBe("finishing");
+
+          count.resolve(0);
+          await jest.advanceTimersByTimeAsync(0);
+
+          expect(run).not.toHaveBeenCalled();
+          expect(updateQueryIfRunning).toHaveBeenCalledWith(
+            mockContext,
+            query,
+            expect.objectContaining({ status: "failed" }),
+          );
+        } finally {
+          count.resolve(0);
+          write.resolve();
+          randomSpy.mockRestore();
+          await Promise.resolve();
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      it("persists the give-up error through updateModel by default", async () => {
+        // Base writeErrorIfStillActive writes unconditionally; subclasses may not.
+        jest.useFakeTimers();
+        try {
+          const runner = new StallTestQueryRunner(
+            mockContext,
+            makeModel([]),
+            mockIntegration,
+          );
+          await runner.startAnalysis({
+            pointers: [{ name: "a", query: "qry_a", status: "running" }],
+          });
+          runner.updateModelSpy.mockClear();
+          (getQueriesByIds as jest.Mock).mockRejectedValue(
+            new Error("mongo down"),
+          );
+
+          for (let i = 0; i < 5; i++) {
+            await jest.advanceTimersByTimeAsync(302000);
+          }
+
+          expect(runner.status).toBe("finished");
+          expect(runner.updateModelSpy).toHaveBeenCalledWith(
+            expect.objectContaining({
+              status: "failed",
+              error: expect.stringContaining("mongo down"),
+            }),
+          );
+        } finally {
+          jest.clearAllTimers();
+          jest.useRealTimers();
+        }
+      });
+
+      describe("refresh scheduling", () => {
+        useFakeTimersForTest();
+
+        it("reads the persisted DAG with the policy's read options, then finishes on the last finish", async () => {
           const db: QueryDb = { a: "running" };
           const runner = await startRunner(db);
 
-          await jest.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS - 1);
-          expect(runner.getLatestModelSpy).not.toHaveBeenCalled();
-          await jest.advanceTimersByTimeAsync(1);
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-
-          // A finish after a quiet period still waits the full debounce.
-          await jest.advanceTimersByTimeAsync(10 * REFRESH_DEBOUNCE_MS);
-          db.a = "succeeded";
-          await runner.onQueryFinish();
-          await jest.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS - 1);
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-          await jest.advanceTimersByTimeAsync(1);
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
-          expect(runner.status).toBe("finished");
-        });
-
-        it("stands down on the first empty read", async () => {
-          const runner = await startRunner({ a: "running" });
-          runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
-
-          await jest.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
-
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-          expect(runner.status).toBe("finished");
-          expect(runner.error).toBe("");
-        });
-
-        it("reads query docs with the default read preference", async () => {
-          await startRunner({ a: "running" });
-          await jest.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
-
+          expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith(
+            policy.readOptions,
+          );
           expect(getQueriesByIds).toHaveBeenLastCalledWith(
             mockContext,
             ["qry_a"],
             true,
-            undefined,
+            policy.readOptions,
           );
-        });
-
-        it("does not hold passes back for beforeFirstRefresh", async () => {
-          const hook = deferred();
-          class HookedRunner extends StallTestQueryRunner {
-            protected override async beforeFirstRefresh() {
-              await hook.promise;
-            }
-          }
-          const db: QueryDb = { a: "running" };
-          const runner = makeRunner(db, HookedRunner);
-
-          const started = runner.startAnalysis({
-            pointers: runningPointers(db),
-          });
-          await jest.advanceTimersByTimeAsync(REFRESH_DEBOUNCE_MS);
-          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-
-          hook.resolve();
-          await started;
-        });
-
-        it("leaves a running pass alone on a watchdog tick", async () => {
-          const runner = await startRunner({ a: "running" });
-          const read = deferred();
-          runner.getLatestModelSpy.mockImplementationOnce(async () => {
-            await read.promise;
-            return makeModel(runningPointers({ a: "running" }));
-          });
+          expect(runner.status).toBe("running");
 
           await jest.advanceTimersByTimeAsync(
-            REFRESH_WATCHDOG_INTERVAL_MS + REFRESH_DEBOUNCE_MS,
+            10 * (policy.debounceMs + policy.minIntervalMs),
           );
+          db.a = "succeeded";
+          await runner.onQueryFinish();
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+          expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+          expect(runner.status).toBe("finished");
+        });
+
+        it("folds a burst of finishes into one pass", async () => {
+          const db: QueryDb = { a: "running", b: "running", c: "running" };
+          const runner = await startRunner(db);
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+
+          for (const name of ["a", "b", "c"]) {
+            await jest.advanceTimersByTimeAsync(10);
+            db[name] = "succeeded";
+            await runner.onQueryFinish();
+          }
+          await jest.advanceTimersByTimeAsync(
+            policy.debounceMs + policy.minIntervalMs,
+          );
+
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+          expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+          expect(runner.status).toBe("finished");
+        });
+
+        it("follows a finish that lands during a pass with another pass", async () => {
+          const db: QueryDb = { a: "running" };
+          const runner = await startRunner(db);
+          const read = deferred();
+          jest.mocked(getQueriesByIds).mockImplementationOnce(async () => {
+            const docs = [createMockQuery("qry_a", db.a)];
+            await read.promise;
+            return docs;
+          });
+
+          // The first pass has read "running" and is still in flight.
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+          db.a = "succeeded";
+          await runner.onQueryFinish();
           read.resolve();
           await jest.advanceTimersByTimeAsync(0);
+          expect(runner.status).toBe("running");
+
+          await jest.advanceTimersByTimeAsync(
+            policy.debounceMs + policy.minIntervalMs,
+          );
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+          expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+          expect(runner.status).toBe("finished");
+        });
+
+        it("recovers a finish whose wake-up never arrived on the next watchdog tick", async () => {
+          const db: QueryDb = { a: "running" };
+          const runner = await startRunner(db);
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+
+          db.a = "succeeded";
+          await jest.advanceTimersByTimeAsync(
+            REFRESH_WATCHDOG_INTERVAL_MS + passDelay(policy) + 1,
+          );
+
+          expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+          expect(runner.status).toBe("finished");
+        });
+
+        it("ignores a finish that arrives after the run concluded", async () => {
+          const runner = await startRunner({ a: "succeeded" });
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+          expect(runner.status).toBe("finished");
+
+          await runner.onQueryFinish();
+          // A concluded runner arms nothing.
+          expect(jest.getTimerCount()).toBe(0);
+          await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS);
 
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
         });
+
+        it("cancelQueries clears a pending refresh", async () => {
+          const runner = await startRunner({ a: "running" });
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+          await runner.onQueryFinish();
+          jest.mocked(markPendingQueriesAsFailed).mockResolvedValue(1);
+
+          await runner.cancelQueries();
+
+          expect(runner.status).toBe("finished");
+          expect(jest.getTimerCount()).toBe(0);
+          await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS);
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+        });
+
+        it("stands down without an error once the query list stays empty", async () => {
+          const runner = await startRunner({ a: "running" });
+          runner.updateModelSpy.mockClear();
+          runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
+
+          await jest.advanceTimersByTimeAsync(
+            passDelay(policy) + policy.emptyQueryListConfirmMs,
+          );
+
+          expect(runner.status).toBe("finished");
+          expect(runner.error).toBe("");
+          expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
+          expect(runner.updateModelSpy).not.toHaveBeenCalled();
+          await expect(runner.waitForResults()).resolves.toBeUndefined();
+        });
+      });
+    });
+
+    describe("refresh flag evaluation", () => {
+      useFakeTimersForTest();
+
+      it("is not read when every query is already cached", async () => {
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([]),
+          mockIntegration,
+        );
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "succeeded"),
+          createMockQuery("qry_b", "succeeded"),
+        ]);
+
+        await runner.startAnalysis({
+          pointers: [
+            { name: "a", query: "qry_a", status: "succeeded" },
+            { name: "b", query: "qry_b", status: "succeeded" },
+          ],
+        });
+
+        expect(runner.status).toBe("finished");
+        expect(getBackendFeatureValue).not.toHaveBeenCalled();
+        expect(getQueriesByIds).toHaveBeenLastCalledWith(
+          mockContext,
+          ["qry_a", "qry_b"],
+          true,
+          {},
+        );
       });
 
-      it("reads the flag once per run, with the run's attributes", async () => {
+      it("is not read when a query already failed", async () => {
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([]),
+          mockIntegration,
+        );
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "failed"),
+        ]);
+
+        await runner.startAnalysis({
+          pointers: [{ name: "a", query: "qry_a", status: "failed" }],
+        });
+
+        expect(runner.status).toBe("finished");
+        expect(runner.updateModelSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ status: "failed" }),
+        );
+        expect(getBackendFeatureValue).not.toHaveBeenCalled();
+        expect(getQueriesByIds).toHaveBeenLastCalledWith(
+          mockContext,
+          ["qry_a"],
+          true,
+          {},
+        );
+      });
+
+      it("is not read when no queries are generated", async () => {
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([]),
+          mockIntegration,
+        );
+
+        await runner.startAnalysis({ pointers: [] });
+
+        expect(runner.status).toBe("finished");
+        expect(getBackendFeatureValue).not.toHaveBeenCalled();
+      });
+
+      it("is not read when recovering from persisted results", async () => {
+        const runner = new StallTestQueryRunner(
+          mockContext,
+          makeModel([{ name: "a", query: "qry_a", status: "running" }]),
+          mockIntegration,
+        );
+        (getQueriesByIds as jest.Mock).mockResolvedValue([
+          createMockQuery("qry_a", "succeeded"),
+        ]);
+
+        await expect(runner.finalizeFromPersistedResults()).resolves.toBe(true);
+
+        expect(getBackendFeatureValue).not.toHaveBeenCalled();
+        expect(getQueriesByIds).toHaveBeenLastCalledWith(
+          mockContext,
+          ["qry_a"],
+          true,
+          {},
+        );
+      });
+
+      it("evaluates the flag with the org and run attributes", async () => {
+        jest.mocked(getBackendFeatureValue).mockReturnValue(false);
         class SnapshotRunner extends StallTestQueryRunner {
           protected override getRefreshFlagAttributes() {
             return { snapshot_id: this.model.id };
@@ -1985,23 +2130,83 @@ describe("QueryRunner", () => {
         }
         const db: QueryDb = { a: "running" };
         const runner = makeRunner(db, SnapshotRunner);
+
         await runner.startAnalysis({ pointers: runningPointers(db) });
-        await jest.advanceTimersByTimeAsync(0);
 
-        // A flip mid-run must not move the run to the other timer.
-        jest.mocked(getBackendFeatureValue).mockReturnValue(false);
-        await jest.advanceTimersByTimeAsync(10 * REFRESH_MIN_INTERVAL_MS);
-        db.a = "succeeded";
-        await runner.onQueryFinish();
-        await jest.advanceTimersByTimeAsync(0);
-
-        expect(runner.status).toBe("finished");
-        expect(getBackendFeatureValue).toHaveBeenCalledTimes(1);
         expect(getBackendFeatureValue).toHaveBeenCalledWith(
           "query-runner-fast-refresh",
           false,
           { organizationId: "hashed-org", snapshot_id: runner.model.id },
         );
+      });
+
+      describe.each(ARMS)("a flip mid-run on $arm", ({ flag, policy }) => {
+        beforeEach(() => {
+          jest.mocked(getBackendFeatureValue).mockReturnValue(flag);
+        });
+
+        it("does not change that run's timing", async () => {
+          const db: QueryDb = { a: "running" };
+          const runner = await startRunner(db);
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+
+          jest.mocked(getBackendFeatureValue).mockReturnValue(!flag);
+          await jest.advanceTimersByTimeAsync(
+            10 * (policy.debounceMs + policy.minIntervalMs),
+          );
+          db.a = "succeeded";
+          await runner.onQueryFinish();
+
+          // A pass due at once has run; one that waits out the debounce has not.
+          await jest.advanceTimersByTimeAsync(0);
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(
+            passDelay(policy) === 0 ? 2 : 1,
+          );
+          await jest.advanceTimersByTimeAsync(passDelay(policy));
+          expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+          expect(runner.status).toBe("finished");
+        });
+      });
+    });
+
+    describe("fast refresh only", () => {
+      useFakeTimersForTest();
+
+      beforeEach(() => {
+        jest.mocked(getBackendFeatureValue).mockReturnValue(true);
+      });
+
+      it("runs the first pass at once, reading from the primary", async () => {
+        const runner = await startRunner({ a: "running" });
+        expect(runner.getLatestModelSpy).not.toHaveBeenCalled();
+
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+        expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith({
+          readPreference: "primary",
+        });
+        expect(getQueriesByIds).toHaveBeenLastCalledWith(
+          mockContext,
+          ["qry_a"],
+          true,
+          { readPreference: "primary" },
+        );
+      });
+
+      it("runs a pass after a quiet period without waiting", async () => {
+        const db: QueryDb = { a: "running" };
+        const runner = await startRunner(db);
+        await jest.advanceTimersByTimeAsync(0);
+
+        await jest.advanceTimersByTimeAsync(10 * FAST_REFRESH.minIntervalMs);
+        db.a = "succeeded";
+        await runner.onQueryFinish();
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+        expect(runner.status).toBe("finished");
       });
 
       it("runs no pass until beforeFirstRefresh settles, then picks up finishes", async () => {
@@ -2029,50 +2234,25 @@ describe("QueryRunner", () => {
         expect(runner.status).toBe("finished");
       });
 
-      it("coalesces a burst of finishes into one trailing pass", async () => {
+      it("starts passes a minimum interval apart", async () => {
         const db: QueryDb = { a: "running", b: "running", c: "running" };
         const runner = await startRunner(db);
         await jest.advanceTimersByTimeAsync(0);
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
 
-        const step = REFRESH_MIN_INTERVAL_MS / 10;
+        const step = FAST_REFRESH.minIntervalMs / 10;
         for (const name of ["a", "b", "c"]) {
           await jest.advanceTimersByTimeAsync(step);
           db[name] = "succeeded";
           await runner.onQueryFinish();
         }
 
-        // Due REFRESH_MIN_INTERVAL_MS after the previous pass started.
+        // Due the minimum interval after the previous pass started.
         await jest.advanceTimersByTimeAsync(
-          REFRESH_MIN_INTERVAL_MS - 3 * step - 1,
+          FAST_REFRESH.minIntervalMs - 3 * step - 1,
         );
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
         await jest.advanceTimersByTimeAsync(1);
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
-        expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
-        expect(runner.status).toBe("finished");
-      });
-
-      it("follows a finish that lands during a pass with another pass", async () => {
-        const db: QueryDb = { a: "running" };
-        const runner = await startRunner(db);
-        const read = deferred();
-        jest.mocked(getQueriesByIds).mockImplementationOnce(async () => {
-          const docs = [createMockQuery("qry_a", db.a)];
-          await read.promise;
-          return docs;
-        });
-
-        // The first pass has read "running" and is still in flight.
-        await jest.advanceTimersByTimeAsync(0);
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-        db.a = "succeeded";
-        await runner.onQueryFinish();
-        read.resolve();
-        await jest.advanceTimersByTimeAsync(0);
-        expect(runner.status).toBe("running");
-
-        await jest.advanceTimersByTimeAsync(REFRESH_MIN_INTERVAL_MS);
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
         expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
         expect(runner.status).toBe("finished");
@@ -2091,8 +2271,23 @@ describe("QueryRunner", () => {
         // that has not started yet can absorb it.
         for (let i = 0; i < 5; i++) {
           await runner.onQueryFinish();
-          await jest.advanceTimersByTimeAsync(2 * REFRESH_MIN_INTERVAL_MS);
+          await jest.advanceTimersByTimeAsync(2 * FAST_REFRESH.minIntervalMs);
         }
+        read.resolve();
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+      });
+
+      it("arms a pass on a watchdog tick while another pass is running", async () => {
+        const runner = await startRunner({ a: "running" });
+        const read = deferred();
+        runner.getLatestModelSpy.mockImplementationOnce(async () => {
+          await read.promise;
+          return makeModel(runningPointers({ a: "running" }));
+        });
+
+        await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS + 1);
         read.resolve();
         await jest.advanceTimersByTimeAsync(0);
 
@@ -2102,7 +2297,7 @@ describe("QueryRunner", () => {
       it("watchdog leaves a pending refresh alone and recovers a lost wake-up", async () => {
         const db: QueryDb = { a: "running" };
         const runner = await startRunner(db);
-        const gap = REFRESH_MIN_INTERVAL_MS / 10;
+        const gap = FAST_REFRESH.minIntervalMs / 10;
         await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS - gap);
         await runner.onQueryFinish();
         await jest.advanceTimersByTimeAsync(0);
@@ -2110,7 +2305,7 @@ describe("QueryRunner", () => {
 
         // Due after the watchdog tick, which therefore adds no pass.
         await runner.onQueryFinish();
-        await jest.advanceTimersByTimeAsync(2 * REFRESH_MIN_INTERVAL_MS);
+        await jest.advanceTimersByTimeAsync(2 * FAST_REFRESH.minIntervalMs);
         expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(3);
 
         // A finish whose wake-up never arrives is picked up by the next tick.
@@ -2121,40 +2316,14 @@ describe("QueryRunner", () => {
         expect(runner.status).toBe("finished");
       });
 
-      it("ignores a finish that arrives after the run concluded", async () => {
-        const runner = await startRunner({ a: "succeeded" });
-        await jest.advanceTimersByTimeAsync(0);
-        expect(runner.status).toBe("finished");
-
-        await runner.onQueryFinish();
-        // A concluded runner arms nothing.
-        expect(jest.getTimerCount()).toBe(0);
-        await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS);
-
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-      });
-
-      it("cancelQueries clears a pending refresh", async () => {
-        const runner = await startRunner({ a: "running" });
-        await jest.advanceTimersByTimeAsync(0);
-        await runner.onQueryFinish();
-        jest.mocked(markPendingQueriesAsFailed).mockResolvedValue(1);
-
-        await runner.cancelQueries();
-
-        expect(runner.status).toBe("finished");
-        expect(jest.getTimerCount()).toBe(0);
-        await jest.advanceTimersByTimeAsync(REFRESH_WATCHDOG_INTERVAL_MS);
-        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
-      });
-
       describe("empty query list", () => {
-        it("stands down once the list stays empty for the confirm window", async () => {
+        const confirmMs = FAST_REFRESH.emptyQueryListConfirmMs;
+
+        it("stands down only once the list stays empty for the confirm window", async () => {
           const runner = await startRunner({ a: "running" });
-          runner.updateModelSpy.mockClear();
           runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
 
-          await jest.advanceTimersByTimeAsync(EMPTY_QUERY_LIST_CONFIRM_MS - 1);
+          await jest.advanceTimersByTimeAsync(confirmMs - 1);
           expect(runner.status).toBe("running");
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
 
@@ -2162,17 +2331,13 @@ describe("QueryRunner", () => {
           await jest.advanceTimersByTimeAsync(1);
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
           expect(runner.status).toBe("finished");
-          expect(runner.error).toBe("");
-          expect(runner.runAnalysisSpy).not.toHaveBeenCalled();
-          expect(runner.updateModelSpy).not.toHaveBeenCalled();
-          await expect(runner.waitForResults()).resolves.toBeUndefined();
         });
 
         it("keeps running when a single read shows an empty list", async () => {
           const runner = await startRunner({ a: "running" });
           runner.getLatestModelSpy.mockResolvedValueOnce(makeModel([]));
 
-          await jest.advanceTimersByTimeAsync(EMPTY_QUERY_LIST_CONFIRM_MS);
+          await jest.advanceTimersByTimeAsync(confirmMs);
 
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
           expect(runner.status).toBe("running");
@@ -2182,18 +2347,18 @@ describe("QueryRunner", () => {
         it("restarts the confirm window after a non-empty read", async () => {
           const runner = await startRunner({ a: "running" });
           runner.getLatestModelSpy.mockResolvedValueOnce(makeModel([]));
-          await jest.advanceTimersByTimeAsync(EMPTY_QUERY_LIST_CONFIRM_MS);
+          await jest.advanceTimersByTimeAsync(confirmMs);
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
 
           // Past the first empty read's deadline, so only a reset window
           // keeps this read from standing the runner down.
           runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
           await runner.onQueryFinish();
-          await jest.advanceTimersByTimeAsync(REFRESH_MIN_INTERVAL_MS);
+          await jest.advanceTimersByTimeAsync(FAST_REFRESH.minIntervalMs);
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(3);
           expect(runner.status).toBe("running");
 
-          await jest.advanceTimersByTimeAsync(EMPTY_QUERY_LIST_CONFIRM_MS);
+          await jest.advanceTimersByTimeAsync(confirmMs);
           expect(runner.status).toBe("finished");
         });
 
@@ -2210,6 +2375,154 @@ describe("QueryRunner", () => {
           expect(runner.status).toBe("finished");
           expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
         });
+      });
+    });
+
+    describe("debounced refresh only", () => {
+      useFakeTimersForTest();
+
+      const debounceMs = DEBOUNCED_REFRESH.debounceMs;
+
+      beforeEach(() => {
+        jest.mocked(getBackendFeatureValue).mockReturnValue(false);
+      });
+
+      it("waits out the debounce before every pass", async () => {
+        const db: QueryDb = { a: "running" };
+        const runner = await startRunner(db);
+
+        await jest.advanceTimersByTimeAsync(debounceMs - 1);
+        expect(runner.getLatestModelSpy).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+
+        // A finish after a quiet period still waits the full debounce.
+        await jest.advanceTimersByTimeAsync(10 * debounceMs);
+        db.a = "succeeded";
+        await runner.onQueryFinish();
+        await jest.advanceTimersByTimeAsync(debounceMs - 1);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+        expect(runner.status).toBe("finished");
+      });
+
+      it("folds finishes inside the debounce into the first finish's pass", async () => {
+        const db: QueryDb = { a: "running", b: "running", c: "running" };
+        const runner = await startRunner(db);
+        await jest.advanceTimersByTimeAsync(debounceMs);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+
+        for (const name of ["a", "b", "c"]) {
+          db[name] = "succeeded";
+          await runner.onQueryFinish();
+          await jest.advanceTimersByTimeAsync(debounceMs / 4);
+        }
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+
+        await jest.advanceTimersByTimeAsync(debounceMs / 4);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+        expect(runner.runAnalysisSpy).toHaveBeenCalledTimes(1);
+        expect(runner.status).toBe("finished");
+      });
+
+      it("reads the model and query docs with the default read options", async () => {
+        const runner = await startRunner({ a: "running" });
+        await jest.advanceTimersByTimeAsync(debounceMs);
+
+        expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith({});
+        expect(getQueriesByIds).toHaveBeenLastCalledWith(
+          mockContext,
+          ["qry_a"],
+          true,
+          {},
+        );
+      });
+
+      it("stands down on the first empty read", async () => {
+        const runner = await startRunner({ a: "running" });
+        runner.getLatestModelSpy.mockResolvedValue(makeModel([]));
+
+        await jest.advanceTimersByTimeAsync(debounceMs);
+
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+        expect(runner.status).toBe("finished");
+        expect(runner.error).toBe("");
+      });
+
+      it("does not hold passes back for beforeFirstRefresh", async () => {
+        const hook = deferred();
+        class HookedRunner extends StallTestQueryRunner {
+          protected override async beforeFirstRefresh() {
+            await hook.promise;
+          }
+        }
+        const db: QueryDb = { a: "running" };
+        const runner = makeRunner(db, HookedRunner);
+
+        const started = runner.startAnalysis({ pointers: runningPointers(db) });
+        await jest.advanceTimersByTimeAsync(debounceMs);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+
+        db.a = "succeeded";
+        await runner.onQueryFinish();
+        await jest.advanceTimersByTimeAsync(debounceMs);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+        expect(runner.status).toBe("finished");
+
+        hook.resolve();
+        await started;
+      });
+
+      it("leaves a running pass alone on a watchdog tick", async () => {
+        const runner = await startRunner({ a: "running" });
+        const read = deferred();
+        runner.getLatestModelSpy.mockImplementationOnce(async () => {
+          await read.promise;
+          return makeModel(runningPointers({ a: "running" }));
+        });
+
+        await jest.advanceTimersByTimeAsync(
+          REFRESH_WATCHDOG_INTERVAL_MS + debounceMs,
+        );
+        read.resolve();
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it("leaves a pending pass alone on a watchdog tick", async () => {
+        const runner = await startRunner({ a: "running" });
+        await jest.advanceTimersByTimeAsync(debounceMs);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+
+        // The pass armed here is due after the watchdog tick, which adds none.
+        await jest.advanceTimersByTimeAsync(
+          REFRESH_WATCHDOG_INTERVAL_MS - 2 * debounceMs + debounceMs / 2,
+        );
+        await runner.onQueryFinish();
+        await jest.advanceTimersByTimeAsync(2 * debounceMs);
+
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(2);
+      });
+
+      it("runs on the debounce when the flag cannot be read", async () => {
+        jest.mocked(getBackendFeatureValue).mockImplementation(() => {
+          throw new Error("flag evaluation unavailable");
+        });
+        const db: QueryDb = { a: "running" };
+        const runner = makeRunner(db);
+
+        await expect(
+          runner.startAnalysis({ pointers: runningPointers(db) }),
+        ).resolves.toBeDefined();
+        expect(runner.status).toBe("running");
+
+        await jest.advanceTimersByTimeAsync(debounceMs - 1);
+        expect(runner.getLatestModelSpy).not.toHaveBeenCalled();
+        await jest.advanceTimersByTimeAsync(1);
+        expect(runner.getLatestModelSpy).toHaveBeenCalledTimes(1);
+        expect(runner.getLatestModelSpy).toHaveBeenLastCalledWith({});
       });
     });
 

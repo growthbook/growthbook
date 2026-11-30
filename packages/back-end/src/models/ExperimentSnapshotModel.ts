@@ -30,6 +30,7 @@ import {
   buildAnalysisKey,
 } from "shared/snapshot-analysis-chunks";
 import type { ExperimentSnapshotReportInterface } from "shared/types/report";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { notifySnapshotUpdateFailure } from "back-end/src/services/experimentSnapshotNotifications";
 import { logger } from "back-end/src/util/logger";
 import { migrateSnapshot } from "back-end/src/util/migrations";
@@ -1053,12 +1054,14 @@ export async function deleteAllSnapshotsForExperiment(
 export async function findSnapshotById(
   context: Context,
   id: string,
+  options: MongoReadOptions = {},
 ): Promise<ExperimentSnapshotInterface | null> {
   if (id && typeof id !== "string") return null;
-  const doc = await ExperimentSnapshotModel.findOne({
-    organization: context.org.id,
-    id,
-  });
+  const doc = await ExperimentSnapshotModel.findOne(
+    { organization: context.org.id, id },
+    null,
+    options,
+  );
   if (!doc) return null;
   const snapshot = toInterface(doc);
   return populateSnapshotAnalyses(context, snapshot);

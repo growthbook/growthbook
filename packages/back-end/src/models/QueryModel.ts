@@ -3,6 +3,7 @@ import { omit } from "lodash";
 import { QueryInterface, QueryStatistics, QueryType } from "shared/types/query";
 import { QueryLanguage } from "shared/types/datasource";
 import { ApiQuery, queryStatusValidator } from "shared/validators";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { QUERY_CACHE_TTL_MINS } from "back-end/src/util/secrets";
 import { generateId } from "back-end/src/util/uuid";
 import { logger } from "back-end/src/util/logger";
@@ -72,24 +73,20 @@ export async function getQueriesByIds(
   context: ReqContext,
   ids: string[],
   includeChunkedResults: boolean = true,
-  // "primary" is for a read right after a status write: a succeeded doc must
-  // come with all of its result chunks, so docs and chunks both read there.
-  readPreference?: "primary",
+  // Applies to the docs and to their result chunks: a succeeded doc read
+  // right after its status write must come with all of its chunks.
+  options: MongoReadOptions = {},
 ) {
   if (!ids.length) return [];
-  const find = QueryModel.find({
-    organization: context.org.id,
-    id: { $in: ids },
-  });
-  if (readPreference) find.read(readPreference);
-  const docs = await find;
+  const docs = await QueryModel.find(
+    { organization: context.org.id, id: { $in: ids } },
+    null,
+    options,
+  );
   const queries = docs.map((doc) => toInterface(doc));
 
   if (includeChunkedResults) {
-    await context.models.sqlResultChunks.addResultsToQueries(
-      queries,
-      readPreference,
-    );
+    await context.models.sqlResultChunks.addResultsToQueries(queries, options);
   }
 
   return queries;

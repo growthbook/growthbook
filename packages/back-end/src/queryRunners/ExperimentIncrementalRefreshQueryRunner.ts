@@ -41,6 +41,7 @@ import {
   RunQueryMetadata,
 } from "shared/types/query";
 import { FactMetricInterface } from "shared/types/fact-table";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { ApiReqContext } from "back-end/types/api";
 import {
   errorSnapshotIfStillRunning,
@@ -1626,8 +1627,10 @@ export class ExperimentIncrementalRefreshQueryRunner extends QueryRunner<
     return result;
   }
 
-  async getLatestModel(): Promise<ExperimentSnapshotInterface> {
-    const obj = await findSnapshotById(this.context, this.model.id);
+  async getLatestModel(
+    options?: MongoReadOptions,
+  ): Promise<ExperimentSnapshotInterface> {
+    const obj = await findSnapshotById(this.context, this.model.id, options);
     if (!obj)
       throw new Error("Could not load snapshot model: " + this.model.id);
     return obj;

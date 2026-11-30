@@ -1,6 +1,7 @@
 import { decodeSQLResults, encodeSQLResults } from "shared/sql";
 import { sqlResultChunkValidator } from "shared/validators";
 import { QueryInterface, SqlResultChunkInterface } from "shared/types/query";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { promiseAllChunks } from "back-end/src/util/promise";
 import { MakeModelClass } from "./BaseModel";
 
@@ -47,7 +48,7 @@ export class SqlResultChunkModel extends BaseClass {
 
   public async addResultsToQueries(
     queries: QueryInterface[],
-    readPreference?: "primary",
+    options: MongoReadOptions = {},
   ) {
     const idsToFetch = queries
       .filter((q) => q.hasChunkedResults)
@@ -61,7 +62,7 @@ export class SqlResultChunkModel extends BaseClass {
       },
       {
         sort: { queryId: 1, chunkNumber: 1 },
-        readPreference,
+        readPreference: options.readPreference,
       },
     );
     const chunksByQueryId: Record<string, SqlResultChunkInterface[]> = {};

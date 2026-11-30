@@ -10,6 +10,7 @@ import {
   ExperimentReportResults,
 } from "shared/types/report";
 import { MetricGroupInterface } from "shared/types/metric-groups";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { getReportById, updateReport } from "back-end/src/models/ReportModel";
 import { getSnapshotSettingsFromReportArgs } from "back-end/src/services/reports";
@@ -102,8 +103,14 @@ export class ExperimentReportQueryRunner extends QueryRunner<
 
     throw new Error("Unsupported report type");
   }
-  async getLatestModel(): Promise<ExperimentReportInterface> {
-    const obj = await getReportById(this.model.organization, this.model.id);
+  async getLatestModel(
+    options?: MongoReadOptions,
+  ): Promise<ExperimentReportInterface> {
+    const obj = await getReportById(
+      this.model.organization,
+      this.model.id,
+      options,
+    );
     if (!obj) throw new Error("Could not load report model");
     return obj as ExperimentReportInterface;
   }

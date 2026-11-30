@@ -325,7 +325,10 @@ describe("BaseModel", () => {
     const ret = await model.getById("aabb");
     expect(ret).toEqual({ id: "aabb", name: "foo" });
     expect(model.migrateMock).toHaveBeenCalledWith({ id: "aabb", name: "foo" });
-    expect(mockFind).toHaveBeenCalledWith({ id: "aabb", organization: "a" });
+    expect(mockFind).toHaveBeenCalledWith(
+      { id: "aabb", organization: "a" },
+      { readPreference: undefined },
+    );
     expect(model.populateForeignRefsMock).toHaveBeenCalledWith([
       { id: "aabb", name: "foo" },
     ]);
@@ -465,6 +468,26 @@ describe("BaseModel", () => {
     withReadPreference.mockClear();
     await model.find({});
     expect(withReadPreference).not.toHaveBeenCalled();
+  });
+
+  it("routes getById to the primary only when asked", async () => {
+    const model = new TestModel(defaultContext);
+    const mockFindOne = jest
+      .fn()
+      .mockResolvedValue({ _id: "removed", __v: "removed", id: "aabb" });
+    model.dangerousGetCollectionMock.mockReturnValue({ findOne: mockFindOne });
+
+    await model.getById("aabb", { readPreference: "primary" });
+    expect(mockFindOne).toHaveBeenLastCalledWith(
+      { id: "aabb", organization: "a" },
+      { readPreference: "primary" },
+    );
+
+    await model.getById("aabb");
+    expect(mockFindOne).toHaveBeenLastCalledWith(
+      { id: "aabb", organization: "a" },
+      { readPreference: undefined },
+    );
   });
 
   it("can bypass read permission in _find results", async () => {

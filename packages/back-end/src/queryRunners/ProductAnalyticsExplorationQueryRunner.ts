@@ -9,6 +9,7 @@ import { Queries, QueryStatus } from "shared/types/query";
 import { transformProductAnalyticsRowsToResult } from "shared/enterprise";
 import { UpdateProps } from "shared/types/base-model";
 import { SQL_ROW_LIMIT } from "shared/sql";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { QueryRunner, QueryMap } from "./QueryRunner";
 
@@ -98,9 +99,12 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
       rows: resp.rows,
     };
   }
-  async getLatestModel(): Promise<ProductAnalyticsExploration> {
+  async getLatestModel(
+    options?: MongoReadOptions,
+  ): Promise<ProductAnalyticsExploration> {
     const model = await this.context.models.analyticsExplorations.getById(
       this.model.id,
+      options,
     );
     if (!model) {
       throw new Error("Product analytics exploration not found");
@@ -135,7 +139,7 @@ export class ProductAnalyticsExplorationQueryRunner extends QueryRunner<
       updates.runStarted = runStarted;
     }
 
-    const latest = await this.getLatestModel();
+    const latest = await this.getLatestModel(this.readOptions);
     const updated = await this.context.models.analyticsExplorations.update(
       latest,
       updates,

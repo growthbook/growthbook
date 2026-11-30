@@ -6,6 +6,7 @@ import {
   PastExperimentsInterface,
 } from "shared/types/past-experiments";
 import { Queries } from "shared/types/query";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import { queriesSchema } from "./QueryModel";
 
 const pastExperimentsSchema = new mongoose.Schema({
@@ -66,8 +67,16 @@ function toInterface(doc: PastExperimentsDocument): PastExperimentsInterface {
   return omit(ret, ["__v", "_id"]);
 }
 
-export async function getPastExperimentsById(organization: string, id: string) {
-  const doc = await PastExperimentsModel.findOne({ organization, id });
+export async function getPastExperimentsById(
+  organization: string,
+  id: string,
+  options: MongoReadOptions = {},
+) {
+  const doc = await PastExperimentsModel.findOne(
+    { organization, id },
+    null,
+    options,
+  );
 
   return doc ? toInterface(doc) : null;
 }

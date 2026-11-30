@@ -27,6 +27,7 @@ import {
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import type { MongoReadOptions } from "back-end/src/util/mongo.util";
 import {
   cancelExternalJobsForQueries,
   cancelQueryAndConfirm,
@@ -105,23 +106,52 @@ const MAX_CONCURRENCY_TIMEOUT = 4000;
  */
 export const REFRESH_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
 /**
- * Minimum time between refresh pass starts. A finish after a quiet period
- * refreshes at once; finishes inside the window coalesce into one pass.
- * Applies to runs with the query-runner-fast-refresh flag on.
+ * How a run paces its refresh passes and reads between them. Each arm of the
+ * query-runner-fast-refresh flag is one policy, picked once per run.
  */
-export const REFRESH_MIN_INTERVAL_MS = 100;
+export type RefreshPolicy = {
+  /** Wait between arming a pass and starting it. */
+  debounceMs: number;
+  /** Minimum time between pass starts; finishes inside it share one pass. */
+  minIntervalMs: number;
+  /**
+   * How long an empty query list must stay empty to count as a cancel.
+   * startAnalysis never leaves a runner running on an empty DAG, so an empty
+   * list read mid-run is a cancel from another instance or a read that lags
+   * the DAG write.
+   */
+  emptyQueryListConfirmMs: number;
+  /** For the runner's re-reads of its model, query docs and result chunks. */
+  readOptions: MongoReadOptions;
+  /** An armed pass covers later requests until this point. */
+  armedUntil: "timerFires" | "passStarts";
+  /** Whether passes wait for beforeFirstRefresh to settle. */
+  holdsPassesForBeforeFirstRefresh: boolean;
+  /** Whether the watchdog arms a pass while another is running. */
+  watchdogArmsDuringPass: boolean;
+};
+export const DEBOUNCED_REFRESH: RefreshPolicy = {
+  debounceMs: 1000,
+  minIntervalMs: 0,
+  emptyQueryListConfirmMs: 0,
+  readOptions: {},
+  armedUntil: "timerFires",
+  holdsPassesForBeforeFirstRefresh: false,
+  watchdogArmsDuringPass: false,
+};
 /**
- * Wait between arming a refresh pass and starting it, for runs with the
- * query-runner-fast-refresh flag off.
+ * A finish after a quiet period refreshes at once. Its reads follow a write
+ * within milliseconds, so they go to the primary.
  */
-export const REFRESH_DEBOUNCE_MS = 1000;
-/**
- * startAnalysis never leaves a runner running on an empty DAG, so an empty
- * query list read mid-run is either a cancel from another instance or a read
- * that lags the DAG write. Treat it as a cancel only once it has stayed
- * empty this long.
- */
-export const EMPTY_QUERY_LIST_CONFIRM_MS = 1000;
+export const FAST_REFRESH: RefreshPolicy = {
+  debounceMs: 0,
+  minIntervalMs: 100,
+  emptyQueryListConfirmMs: 1000,
+  readOptions: { readPreference: "primary" },
+  armedUntil: "passStarts",
+  holdsPassesForBeforeFirstRefresh: true,
+  watchdogArmsDuringPass: true,
+};
 /**
  * Stop retrying after this many consecutive failed refresh passes.
  * Missing snapshots (cancel deleted the doc) stand down instead of erroring.
@@ -215,19 +245,14 @@ export async function getQueryMap(
   context: ReqContext,
   queries: Queries,
   cache?: QueryMap,
-  readPreference?: "primary",
+  options?: MongoReadOptions,
 ): Promise<QueryMap> {
   // Only fetch queries that are not already in the cache
   const idsToFetch = queries
     .filter((p) => !cache || !cache.has(p.name))
     .map((p) => p.query);
 
-  const queryDocs = await getQueriesByIds(
-    context,
-    idsToFetch,
-    true,
-    readPreference,
-  );
+  const queryDocs = await getQueriesByIds(context, idsToFetch, true, options);
 
   const map: QueryMap = new Map(cache);
   queryDocs.forEach((query) => {
@@ -277,22 +302,15 @@ export abstract class QueryRunner<
       metadata?: InMemoryQueryMetadata;
     };
   } = {};
-  /**
-   * False until startAnalysis has persisted the query DAG and
-   * beforeFirstRefresh has settled; no refresh pass runs before then.
-   */
+  /** False until startAnalysis lets refresh passes run. */
   private refreshEnabled = false;
   private useCache: boolean;
   private pendingTimers: Record<string, NodeJS.Timeout> = {};
   private heartbeatTimer: null | NodeJS.Timeout = null;
   private refreshWatchdogTimer: null | NodeJS.Timeout = null;
   private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
-  /**
-   * The query-runner-fast-refresh flag, read once per run; null until then.
-   * Off, the runner behaves as it did before the flag existed: each branch on
-   * usesFastRefresh() keeps that behaviour on its off side.
-   */
-  private fastRefresh: boolean | null = null;
+  /** Set when startAnalysis leaves the run waiting on queries. */
+  private refreshPolicy: RefreshPolicy = DEBOUNCED_REFRESH;
   private refreshPassRunning = false;
   private consecutiveRefreshFailures = 0;
   /** When a pass first read an empty query list; null once one is not. */
@@ -328,7 +346,10 @@ export abstract class QueryRunner<
 
   abstract runAnalysis(queryMap: QueryMap): Promise<Result>;
 
-  abstract getLatestModel(): Promise<Model>;
+  /**
+   * Re-reads the model. The runner passes its own readOptions.
+   */
+  abstract getLatestModel(options?: MongoReadOptions): Promise<Model>;
 
   abstract updateModel(params: {
     status: QueryStatus;
@@ -428,7 +449,9 @@ export abstract class QueryRunner<
   /** Re-arm the refresh when nothing else will. */
   private runRefreshWatchdogCheck(): void {
     logger.debug(`Refresh watchdog tick for ${this.model.id}`);
-    if (this.refreshPassRunning && !this.usesFastRefresh()) return;
+    if (this.refreshPassRunning && !this.refreshPolicy.watchdogArmsDuringPass) {
+      return;
+    }
     this.scheduleRefreshPass();
   }
 
@@ -445,28 +468,32 @@ export abstract class QueryRunner<
     return {};
   }
 
-  private usesFastRefresh(): boolean {
-    this.fastRefresh ??= getBackendFeatureValue(
-      "query-runner-fast-refresh",
-      false,
-      {
+  /** Picks this run's arm; an unreadable flag means the debounce. */
+  private resolveRefreshPolicy(): RefreshPolicy {
+    try {
+      const fast = getBackendFeatureValue("query-runner-fast-refresh", false, {
         ...getTrustedOrgAttributes(this.context.org),
         ...this.getRefreshFlagAttributes(),
-      },
-    );
-    return this.fastRefresh;
+      });
+      return fast ? FAST_REFRESH : DEBOUNCED_REFRESH;
+    } catch (e) {
+      logger.warn(
+        e,
+        `Could not read query-runner-fast-refresh for ${this.model.id}`,
+      );
+      return DEBOUNCED_REFRESH;
+    }
   }
 
-  /** The fast timer reads right after a status write, so it reads the primary. */
-  private queryReadPreference(): "primary" | undefined {
-    return this.usesFastRefresh() ? "primary" : undefined;
+  /** For the runner's re-reads of its model, query docs and result chunks. */
+  protected get readOptions(): MongoReadOptions {
+    return this.refreshPolicy.readOptions;
   }
 
   /**
-   * Arm one refresh pass, no earlier than `notBefore`. With the fast-refresh
-   * flag on it is due REFRESH_MIN_INTERVAL_MS after the last pass started;
-   * with it off, REFRESH_DEBOUNCE_MS from now. An armed pass that has not
-   * started yet covers any later request.
+   * Arm one refresh pass, no earlier than `notBefore`, the policy's debounce
+   * from now, or its minimum interval after the last pass started. An armed
+   * pass covers any later request.
    */
   private scheduleRefreshPass(notBefore = 0): void {
     if (this.isStopping()) {
@@ -483,17 +510,17 @@ export abstract class QueryRunner<
       logger.debug(`Refresh of ${this.model.id} already pending`);
       return;
     }
+    const policy = this.refreshPolicy;
     const now = performance.now();
-    const fast = this.usesFastRefresh();
-    const earliest = fast
-      ? this.lastRefreshStartedAt + REFRESH_MIN_INTERVAL_MS
-      : now + REFRESH_DEBOUNCE_MS;
-    const delay = Math.max(0, earliest - now, notBefore - now);
+    const earliest = Math.max(
+      now + policy.debounceMs,
+      this.lastRefreshStartedAt + policy.minIntervalMs,
+      notBefore,
+    );
+    const delay = earliest - now;
     logger.debug(`Refreshing ${this.model.id} in ${delay} ms`);
     this.refreshTimer = setTimeout(() => {
-      // The debounce can re-arm once it fires; the fast timer, once its pass
-      // starts.
-      if (!fast) this.refreshTimer = null;
+      if (policy.armedUntil === "timerFires") this.refreshTimer = null;
       this.queueRefreshPass();
     }, delay);
   }
@@ -591,13 +618,14 @@ export abstract class QueryRunner<
    */
   private async runRefreshPass(): Promise<void> {
     // Cleared before the first read, so a finish from here on arms a new pass.
-    if (this.usesFastRefresh()) this.refreshTimer = null;
+    if (this.refreshPolicy.armedUntil === "passStarts")
+      this.refreshTimer = null;
     if (this.isFinished()) return;
     this.lastRefreshStartedAt = performance.now();
     let latest: Model;
     try {
       logger.debug("Getting latest model for " + this.model.id);
-      latest = await this.getLatestModel();
+      latest = await this.getLatestModel(this.readOptions);
     } catch (e) {
       if (this.isFinished()) return;
       this.consecutiveRefreshFailures++;
@@ -653,9 +681,8 @@ export abstract class QueryRunner<
 
   /**
    * True when this pass must stop on an empty query list: the runner stands
-   * down once the list has stayed empty for EMPTY_QUERY_LIST_CONFIRM_MS and
-   * re-reads at that deadline until then. With the fast-refresh flag off it
-   * stands down on the first empty read.
+   * down once the list has stayed empty for the policy's confirm window and
+   * re-reads at that deadline until then.
    */
   private stopsForEmptyQueryList(latest: Model): boolean {
     if (this.status !== "running" || latest.queries.length > 0) {
@@ -664,9 +691,9 @@ export abstract class QueryRunner<
     }
     const now = performance.now();
     this.emptyQueryListSince ??= now;
-    const deadline = this.emptyQueryListSince + EMPTY_QUERY_LIST_CONFIRM_MS;
-    // The debounce reads late enough to trust the first empty read.
-    if (this.usesFastRefresh() && now < deadline) {
+    const deadline =
+      this.emptyQueryListSince + this.refreshPolicy.emptyQueryListConfirmMs;
+    if (now < deadline) {
       this.scheduleRefreshPass(deadline);
       return true;
     }
@@ -680,7 +707,7 @@ export abstract class QueryRunner<
       this.context,
       pointers,
       this.finishedQueryMapCache,
-      this.queryReadPreference(),
+      this.readOptions,
     );
   }
 
@@ -751,6 +778,9 @@ export abstract class QueryRunner<
       logger.debug(this.model.id + " runner: Query failed immediately");
       error = "Error running one or more database queries";
       failureCause = getQueryFailureCause(await this.getQueryMap(queries));
+    } else {
+      // Only a run that waits on queries has refresh passes to pace.
+      this.refreshPolicy = this.resolveRefreshPolicy();
     }
 
     const newModel = await this.updateModel({
@@ -767,7 +797,7 @@ export abstract class QueryRunner<
       this.setStatus("finished", error, result);
     } else {
       this.setStatus("running");
-      if (this.usesFastRefresh()) {
+      if (this.refreshPolicy.holdsPassesForBeforeFirstRefresh) {
         try {
           await this.beforeFirstRefresh();
         } finally {
@@ -786,9 +816,8 @@ export abstract class QueryRunner<
   }
 
   /**
-   * Runs once the query DAG is persisted, before any refresh pass can read
-   * it; query finishes meanwhile are deferred. With the fast-refresh flag
-   * off, passes are not held back for it. Default is a no-op.
+   * Runs once the query DAG is persisted. Whether refresh passes wait for it
+   * is up to the refresh policy. Default is a no-op.
    */
   protected async beforeFirstRefresh(): Promise<void> {}
 
@@ -1343,7 +1372,7 @@ export abstract class QueryRunner<
                 this.context,
                 [existing.id],
                 false,
-                this.queryReadPreference(),
+                this.readOptions,
               )
                 .then(async (queries) => {
                   const query = queries[0];
@@ -1485,7 +1514,7 @@ export abstract class QueryRunner<
       this.context,
       idsToFetch,
       true,
-      this.queryReadPreference(),
+      this.readOptions,
     );
 
     queries.forEach((queryDoc) => {
