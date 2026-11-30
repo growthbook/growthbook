@@ -671,7 +671,12 @@ export class ApiKeyModel extends BaseClass {
           role: scopedRole || "user",
           scoped: scopedRole ? true : undefined,
           // Stored explicitly so un-scoping a legacy token can't grandfather it in.
-          superAdmin: !scopedRole && !!doc.superAdmin && superAdmin !== false,
+          // Only full access carries it: adding a scope or confirmations drops it.
+          superAdmin:
+            !!doc.superAdmin &&
+            superAdmin !== false &&
+            !scopedRole &&
+            !(confirmRules && !doc.confirmRules),
           limitAccessByEnvironment: !!scopedRole && !!limitAccessByEnvironment,
           environments: scopedRole ? environments : [],
           additionalRoles: scopedRole ? additionalRoles : undefined,

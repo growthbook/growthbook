@@ -22,32 +22,32 @@ import Text from "@/ui/Text";
 const WRAP = { overflowWrap: "anywhere" } as const;
 
 export default function SuperAdminTokens({
-  canRevoke,
+  canRemove,
 }: {
-  canRevoke: boolean;
+  canRemove: boolean;
 }) {
   const { apiCall } = useAuth();
   const { data, error, mutate } = useApi<{ tokens: SuperAdminToken[] }>(
     "/admin/super-admin-tokens",
   );
-  const [revoking, setRevoking] = useState<SuperAdminToken | null>(null);
+  const [removing, setRemoving] = useState<SuperAdminToken | null>(null);
 
   return (
     <>
-      {revoking && (
+      {removing && (
         <ConfirmDialog
-          title="Revoke Super Admin Access"
-          content={`"${revoking.description || revoking.id}" will keep working with ${revoking.owner.email || "its owner"}'s regular permissions. Super admin access can't be added back to it.`}
-          yesText="Revoke"
+          title="Remove Super Admin Access"
+          content={`"${removing.description || removing.id}" will keep working with ${removing.owner.email || "its owner"}'s regular permissions. Super admin access can't be added back to it.`}
+          yesText="Remove access"
           color="red"
           onConfirm={async () => {
-            await apiCall(`/admin/super-admin-tokens/${revoking.id}/revoke`, {
+            await apiCall(`/admin/super-admin-tokens/${removing.id}/revoke`, {
               method: "POST",
             });
-            setRevoking(null);
+            setRemoving(null);
             mutate();
           }}
-          onCancel={() => setRevoking(null)}
+          onCancel={() => setRemoving(null)}
         />
       )}
       {error && (
@@ -106,14 +106,14 @@ export default function SuperAdminTokens({
                 <TableCell>{t.lastUsed ? ago(t.lastUsed) : "-"}</TableCell>
                 <TableCell>{date(t.dateCreated)}</TableCell>
                 <TableCell style={{ textAlign: "right" }}>
-                  {canRevoke && t.id && (
+                  {canRemove && t.id && (
                     <Button
                       variant="ghost"
                       color="red"
                       size="sm"
-                      onClick={() => setRevoking(t)}
+                      onClick={() => setRemoving(t)}
                     >
-                      Revoke
+                      Remove super admin
                     </Button>
                   )}
                 </TableCell>

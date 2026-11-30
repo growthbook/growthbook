@@ -124,6 +124,16 @@ const ApiKeysModal: FC<{
     initialPermissions(source, holder, allowed),
   );
 
+  // Super admin access only goes with full access. A token that predates the
+  // rule keeps showing it alongside its confirmations, so it can be removed.
+  const draft = tokenFields(permissions);
+  const superAdminAllowed =
+    personalAccessToken &&
+    isSuperAdmin &&
+    !draft.scopedRole &&
+    (!draft.confirmRules || !!existingKey?.confirmRules) &&
+    (!editMode || !!existingKey?.superAdmin);
+
   const onSubmit = form.handleSubmit(async (value) => {
     const problem = rulesProblem(permissions);
     if (problem) throw new Error(problem);
@@ -132,7 +142,7 @@ const ApiKeysModal: FC<{
       actAs,
     };
     const patScope = tokenFields(permissions);
-    const grantSuperAdmin = superAdmin && !patScope.scopedRole;
+    const grantSuperAdmin = superAdmin && superAdminAllowed;
     const trackProps = {
       isSecret: !personalAccessToken,
       ...(personalAccessToken ? { scoped: !!patScope.scopedRole } : { actAs }),
@@ -297,19 +307,15 @@ const ApiKeysModal: FC<{
           />
         </Box>
       )}
-      {personalAccessToken &&
-        // An edit can only take it away, so it's offered while the token has it.
-        (!editMode || existingKey?.superAdmin) &&
-        isSuperAdmin &&
-        !tokenFields(permissions).scopedRole && (
-          <Box mt="4">
-            <Checkbox
-              value={superAdmin}
-              setValue={setSuperAdmin}
-              label="Include my super admin access to all organizations"
-            />
-          </Box>
-        )}
+      {superAdminAllowed && (
+        <Box mt="4">
+          <Checkbox
+            value={superAdmin}
+            setValue={setSuperAdmin}
+            label="Include my super admin access to all organizations"
+          />
+        </Box>
+      )}
     </ModalStandard>
   );
 };

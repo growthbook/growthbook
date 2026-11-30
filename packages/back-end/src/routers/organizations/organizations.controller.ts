@@ -2077,9 +2077,9 @@ export async function postApiKey(
         "Cannot create user personal access token without a user ID",
       );
     }
-    if (superAdmin && scopedRole) {
+    if (superAdmin && (scopedRole || confirmRules)) {
       throw new Error(
-        "A scoped personal access token can't have super admin access.",
+        "Only a full access personal access token can have super admin access.",
       );
     }
     // The token takes super admin from the user record, so this login must hold it too

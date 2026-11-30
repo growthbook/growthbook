@@ -629,7 +629,7 @@ export default function Admin() {
         </TabsContent>
         <TabsContent value="super-admin-tokens">
           <SuperAdminTokens
-            canRevoke={hasSuperAdminPermission(superAdmin, "grant")}
+            canRemove={hasSuperAdminPermission(superAdmin, "grant")}
           />
         </TabsContent>
         {isCloud() && (
