@@ -2340,10 +2340,10 @@ export function generatePopulationMembersSQL(
   const group: FactTableGroup = {
     index: 0,
     factTable: toMinimalFactTable(factTable),
-    metrics: [series],
+    series: [series],
     units: [population.unit],
   };
-  const metricData = getMetricData(series, group, dialect);
+  const seriesData = getSeriesData(series, group, dialect);
   const factTableCTE = generateFactTableCTE(group, dialect, dateRange, []);
   const rowsCTE = generateFactTableRowsCTE(
     group,
@@ -2353,7 +2353,7 @@ export function generatePopulationMembersSQL(
     dialect,
   );
   const unitCTE = generateUnitAggregationCTE(group, rowsCTE, [], 0, [
-    metricData,
+    seriesData,
   ]);
 
   return format(
@@ -2362,7 +2362,7 @@ export function generatePopulationMembersSQL(
     ${[factTableCTE, rowsCTE, unitCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
   SELECT unit0 AS unit_id
   FROM ${unitCTE.name}
-  WHERE ${metricData.alias} IS NOT NULL AND unit0 IS NOT NULL
+  WHERE ${seriesData.alias} IS NOT NULL AND unit0 IS NOT NULL
   `,
     dialect.formatDialect,
   );
