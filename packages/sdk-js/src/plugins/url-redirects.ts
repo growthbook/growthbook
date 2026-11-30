@@ -14,25 +14,19 @@ export type UrlRedirectsPluginOptions = {
   maxNavigateDelay?: number;
 };
 
-export function urlRedirectsPlugin({
-  allowCrossOriginRedirects,
-  navigate,
-  navigateDelay,
-  maxNavigateDelay,
-}: UrlRedirectsPluginOptions = {}): Plugin {
+// Options are read when used: the legacy bundles pass getters over ones a site can change later.
+export function urlRedirectsPlugin(
+  options: UrlRedirectsPluginOptions = {},
+): Plugin {
   const isBrowser =
     typeof window !== "undefined" && typeof document !== "undefined";
-  // In the browser, the default navigation waits a moment for tracking to fire
-  const delay = navigateDelay ?? (navigate ? 0 : 100);
-  if (!navigate && isBrowser) {
-    navigate = (url) => {
-      window.location.replace(url);
-    };
-  }
+  const defaultNavigate: NavigateCallback = (url) => {
+    window.location.replace(url);
+  };
 
-  const go = (url: string) => {
+  const go = (navigate: NavigateCallback, url: string) => {
     try {
-      navigate && navigate(url);
+      navigate(url);
     } catch (e) {
       console.error(e);
     }
@@ -51,7 +45,7 @@ export function urlRedirectsPlugin({
               return true;
             }
             if (
-              !allowCrossOriginRedirects &&
+              !options.allowCrossOriginRedirects &&
               (url.protocol !== current.protocol || url.host !== current.host)
             ) {
               return true;
@@ -82,19 +76,23 @@ export function urlRedirectsPlugin({
           return;
         }
         runner.redirectUrl = url;
+        const navigate =
+          options.navigate || (isBrowser ? defaultNavigate : undefined);
         if (!navigate) return;
 
         if (!isBrowser) {
-          go(url);
+          go(navigate, url);
           return;
         }
+        // The default navigation waits a moment for tracking to fire
+        const delay = options.navigateDelay ?? (options.navigate ? 0 : 100);
         // Wait for the possibly-async tracking callback, bound by min and max delays
         Promise.all([
           ...(trackingCall
-            ? [promiseTimeout(trackingCall, maxNavigateDelay ?? 1000)]
+            ? [promiseTimeout(trackingCall, options.maxNavigateDelay ?? 1000)]
             : []),
           new Promise((resolve) => window.setTimeout(resolve, delay)),
-        ]).then(() => go(url));
+        ]).then(() => go(navigate, url));
       },
     }));
 }

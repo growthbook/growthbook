@@ -69,18 +69,21 @@ function applyDOMChanges(
   };
 }
 
-export function visualEditorPlugin({
-  allowCustomJs,
-  jsInjectionNonce,
-  applyDomChangesCallback,
-}: VisualEditorPluginOptions = {}): Plugin {
+// Options are read when used: the legacy bundles pass getters over ones a site can change later.
+export function visualEditorPlugin(
+  options: VisualEditorPluginOptions = {},
+): Plugin {
   return (gb) =>
     addAutoExperimentHandler(gb, "visual", () => ({
       isBlocked: (experiment) =>
-        !allowCustomJs && experiment.variations.some((v) => v.js),
+        !options.allowCustomJs && experiment.variations.some((v) => v.js),
       apply: (experiment, value) =>
-        applyDomChangesCallback
-          ? applyDomChangesCallback(value)
-          : applyDOMChanges(value, jsInjectionNonce, allowCustomJs),
+        options.applyDomChangesCallback
+          ? options.applyDomChangesCallback(value)
+          : applyDOMChanges(
+              value,
+              options.jsInjectionNonce,
+              options.allowCustomJs,
+            ),
     }));
 }

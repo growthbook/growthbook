@@ -28,23 +28,37 @@ export function legacyAutoExperimentPlugins(
   options: LegacyAutoExperimentOptions,
 ): Plugin[] {
   const plugins: Plugin[] = [];
+  // Getters, so a later change to `options` applies, as it did before 3.0.
   if (!options.disableVisualExperiments) {
     plugins.push(
       visualEditorPlugin({
-        allowCustomJs: !options.disableJsInjection,
-        jsInjectionNonce: options.jsInjectionNonce,
-        applyDomChangesCallback: options.applyDomChangesCallback,
+        get allowCustomJs() {
+          return !options.disableJsInjection;
+        },
+        get jsInjectionNonce() {
+          return options.jsInjectionNonce;
+        },
+        get applyDomChangesCallback() {
+          return options.applyDomChangesCallback;
+        },
       }),
     );
   }
   if (!options.disableUrlRedirectExperiments) {
     plugins.push(
       urlRedirectsPlugin({
-        allowCrossOriginRedirects:
-          !options.disableCrossOriginUrlRedirectExperiments,
-        navigate: options.navigate,
-        navigateDelay: options.navigateDelay,
-        maxNavigateDelay: options.maxNavigateDelay,
+        get allowCrossOriginRedirects() {
+          return !options.disableCrossOriginUrlRedirectExperiments;
+        },
+        get navigate() {
+          return options.navigate;
+        },
+        get navigateDelay() {
+          return options.navigateDelay;
+        },
+        get maxNavigateDelay() {
+          return options.maxNavigateDelay;
+        },
       }),
     );
   }

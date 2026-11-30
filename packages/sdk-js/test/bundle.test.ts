@@ -83,6 +83,26 @@ describe("CDN bundle entry point", () => {
     gb.destroy();
   });
 
+  it("applies later changes to the visual editor and redirect options", async () => {
+    const options: ConstructorParameters<typeof GrowthBook>[0] = {
+      attributes: { id: "1" },
+      url: "http://www.example.com/home",
+      disableExperimentsOnLoad: true,
+      experiments,
+    };
+    const gb = new GrowthBook(options);
+    const navigate = jest.fn();
+    options.disableJsInjection = true;
+    options.navigate = navigate;
+    gb.triggerAutoExperiments();
+    await sleep();
+    // The visual experiment has custom JavaScript, so it is now blocked
+    expect(document.body.innerHTML).toEqual("<h1>title</h1>");
+    expect(document.head.innerHTML).toEqual("");
+    expect(navigate).toHaveBeenCalledWith("http://www.another.com/new");
+    gb.destroy();
+  });
+
   it("differs from the npm entry point, which needs the plugins", async () => {
     const gb = new NpmGrowthBook({
       attributes: { id: "1" },
