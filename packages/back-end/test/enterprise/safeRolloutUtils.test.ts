@@ -1,6 +1,10 @@
 import { SafeRolloutInterface } from "shared/types/safe-rollout";
 import { OrganizationInterface } from "shared/types/organization";
-import { determineNextSafeRolloutSnapshotAttempt } from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
+import { ReqContext } from "back-end/types/request";
+import {
+  determineNextSafeRolloutSnapshotAttempt,
+  updateRampUpSchedule,
+} from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
 
 const ORG_SCHEDULE_NEXT = new Date("2026-07-14T20:45:55.000Z");
 const NOW = new Date("2026-07-14T15:00:00.000Z");
@@ -134,5 +138,45 @@ describe("determineNextSafeRolloutSnapshotAttempt", () => {
 
       expect(nextSnapshot.getTime()).toBe(NOW.getTime() + STEP_MS);
     });
+  });
+});
+
+describe("updateRampUpSchedule", () => {
+  beforeEach(() => {
+    jest.useFakeTimers().setSystemTime(NOW);
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it("schedules the next step one interval after this advance, not the previous one", async () => {
+    // 5 days max duration -> 25% ramp time split over 5 steps = 6 hours per step
+    const STEP_MS = 6 * 60 * 60 * 1000;
+    const update = jest.fn();
+    const context = {
+      org,
+      models: { safeRollout: { update } },
+    } as unknown as ReqContext;
+    const lastUpdate = new Date(NOW.getTime() - STEP_MS);
+
+    await updateRampUpSchedule({
+      context,
+      safeRollout: makeSafeRollout({
+        maxDuration: { amount: 5, unit: "days" },
+        rampUpSchedule: {
+          enabled: true,
+          step: 1,
+          steps: [0.1, 0.25, 0.5, 0.75, 1].map((percent) => ({ percent })),
+          lastUpdate,
+          nextUpdate: new Date(NOW.getTime() - 60 * 1000),
+          rampUpCompleted: false,
+        },
+      }),
+    });
+
+    const { rampUpSchedule } = update.mock.calls[0][1];
+    expect(rampUpSchedule.step).toBe(2);
+    expect(rampUpSchedule.lastUpdate.getTime()).toBe(NOW.getTime());
+    expect(rampUpSchedule.nextUpdate.getTime()).toBe(NOW.getTime() + STEP_MS);
   });
 });

@@ -47,8 +47,13 @@ export async function updateRampUpSchedule({
     const step = rampUpCompleted
       ? rampUpSchedule.step // keep the step the same if it is completed
       : rampUpSchedule.step + 1;
+    const now = new Date();
+    // Schedule from this advance, not the previous one, or nextUpdate lands in the past.
     const { nextRampUp } = determineNextSafeRolloutSnapshotAttempt(
-      safeRollout,
+      {
+        ...safeRollout,
+        rampUpSchedule: { ...rampUpSchedule, lastUpdate: now },
+      },
       context.org,
     );
     await context.models.safeRollout.update(safeRollout, {
@@ -56,10 +61,10 @@ export async function updateRampUpSchedule({
         ...rampUpSchedule,
         step,
         steps: rampUpSchedule.steps.map((stepObj, index) =>
-          index === step ? { ...stepObj, dateRampedUp: new Date() } : stepObj,
+          index === step ? { ...stepObj, dateRampedUp: now } : stepObj,
         ),
         rampUpCompleted,
-        lastUpdate: new Date(),
+        lastUpdate: now,
         nextUpdate: nextRampUp,
       },
     });
