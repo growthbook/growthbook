@@ -80,4 +80,46 @@ describe("determineNextSafeRolloutSnapshotAttempt", () => {
 
     expect(nextSnapshot.getTime()).toBe(ORG_SCHEDULE_NEXT.getTime());
   });
+
+  describe("with an active ramp-up schedule", () => {
+    // 5 days max duration -> 25% ramp time split over 5 steps = 6 hours per step
+    const STEP_MS = 6 * 60 * 60 * 1000;
+    const rampSafeRollout = (nextUpdate: Date) =>
+      makeSafeRollout({
+        maxDuration: { amount: 5, unit: "days" },
+        rampUpSchedule: {
+          enabled: true,
+          step: 0,
+          steps: [
+            { percent: 0.1 },
+            { percent: 0.25 },
+            { percent: 0.5 },
+            { percent: 0.75 },
+            { percent: 1 },
+          ],
+          nextUpdate,
+          rampUpCompleted: false,
+        },
+      });
+
+    it("snapshots at an upcoming ramp-up step", () => {
+      const nextUpdate = new Date(NOW.getTime() + 60 * 60 * 1000);
+
+      const { nextSnapshot } = determineNextSafeRolloutSnapshotAttempt(
+        rampSafeRollout(nextUpdate),
+        org,
+      );
+
+      expect(nextSnapshot.getTime()).toBe(nextUpdate.getTime());
+    });
+
+    it("does not schedule into the past when the ramp-up has stalled", () => {
+      const { nextSnapshot } = determineNextSafeRolloutSnapshotAttempt(
+        rampSafeRollout(new Date("2026-03-25T00:04:48.223Z")),
+        org,
+      );
+
+      expect(nextSnapshot.getTime()).toBe(NOW.getTime() + STEP_MS);
+    });
+  });
 });

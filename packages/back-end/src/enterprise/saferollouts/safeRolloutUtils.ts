@@ -235,12 +235,14 @@ export function determineNextSafeRolloutSnapshotAttempt(
   const fullRampUpTimeInSeconds = maxDurationInSeconds * 0.25; // hard coded to 25% of the max duration that is the ramp up time
   const rampUpTimeBetweenStepsInSeconds =
     fullRampUpTimeInSeconds / rampUpSchedule.steps.length;
+  // A stalled ramp's nextUpdate stays in the past; using it would reschedule every minute.
+  const pendingRampUp = rampUpSchedule.nextUpdate?.getTime() ?? Infinity;
   return {
     nextSnapshot: new Date(
       Math.min(
         (rampUpSchedule.lastUpdate?.getTime() ?? Date.now()) +
           rampUpTimeBetweenStepsInSeconds * 1000,
-        rampUpSchedule.nextUpdate?.getTime() ?? Infinity,
+        pendingRampUp > Date.now() ? pendingRampUp : Infinity,
       ),
     ),
     nextRampUp: new Date(
