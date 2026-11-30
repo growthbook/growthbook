@@ -79,7 +79,7 @@ const snapshotContext = React.createContext<{
 });
 
 export const SNAPSHOT_QUEUED_MESSAGE =
-  "Queued: this analysis will start when the Overall Results update finishes.";
+  "Queued: this analysis will update when the Overall Results update finishes.";
 
 type SnapshotRunState = Pick<
   SnapshotStatusSummary,
