@@ -1,15 +1,13 @@
 import React from "react";
-import { DATADOG_API_KEY_HEADER, datadogSiteForUrl } from "shared/util";
+import { DATADOG_API_KEY_HEADER, datadogServiceName } from "shared/util";
 import { webhookSecretAllowsOrigin } from "shared/validators";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { EventWebHookInterface } from "shared/types/event-webhook";
 import { EventWebHookLogInterface } from "shared/types/event-webhook-log";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
-import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import { DocLink } from "@/components/DocLink";
 import { headerSecretKey } from "@/components/EventWebHooks/datadog";
 
 type Check = { ok: boolean; message: React.ReactNode };
@@ -73,7 +71,7 @@ function useSecretsCheck(eventWebHook: EventWebHookInterface): Check {
   };
 }
 
-function serviceCheck(service: string | undefined): Check {
+function serviceCheck(service: string | null): Check {
   return service
     ? {
         ok: true,
@@ -93,40 +91,40 @@ function serviceCheck(service: string | undefined): Check {
 export default function DatadogWebhookChecks({
   eventWebHook,
   logs,
+  slim = false,
 }: {
   eventWebHook: EventWebHookInterface;
   logs: EventWebHookLogInterface[];
+  // Only the failing checks, and no auth callout.
+  slim?: boolean;
 }) {
-  const secretsCheck = useSecretsCheck(eventWebHook);
+  const checks = [
+    useSecretsCheck(eventWebHook),
+    serviceCheck(datadogServiceName(eventWebHook.datadog?.service)),
+  ].filter((check) => !slim || !check.ok);
 
-  const site = datadogSiteForUrl(eventWebHook.url);
   const lastDelivery = logs[0];
   const authFailed =
+    !slim &&
     lastDelivery?.result === "error" &&
     (lastDelivery.responseCode === 401 || lastDelivery.responseCode === 403);
 
+  if (!checks.length && !authFailed) return null;
   return (
-    <Box mt="3">
-      <Flex direction="column" gap="2">
-        <CheckRow {...secretsCheck} />
-        <CheckRow {...serviceCheck(eventWebHook.datadog?.service)} />
-      </Flex>
+    <Flex direction="column" gap="3" mt="3">
+      {checks.length ? (
+        <Flex direction="column" gap="2">
+          {checks.map((check, i) => (
+            <CheckRow key={i} {...check} />
+          ))}
+        </Flex>
+      ) : null}
       {authFailed && (
-        <Callout status="error" mt="3">
+        <Callout status="error">
           Last delivery failed: {lastDelivery.responseCode}. Check the API key,
           and that the site matches your Datadog account.
         </Callout>
       )}
-      <Flex gap="4" mt="3">
-        {site && (
-          <Link href={`https://${site.app}/event/explorer`} external>
-            Open in Datadog
-          </Link>
-        )}
-        <DocLink docSection="datadogRollbacks">
-          Set up rollbacks from Datadog monitors
-        </DocLink>
-      </Flex>
-    </Box>
+    </Flex>
   );
 }

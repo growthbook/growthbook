@@ -44,6 +44,12 @@ export function datadogSiteForUrl(url: string): DatadogSite | null {
   return datadogSites.find((site) => datadogEventsUrl(site.id) === url) ?? null;
 }
 
+// The service name Datadog receives: its tags are lowercase, and names are
+// capped at 128 characters.
+export function datadogServiceName(service?: string): string | null {
+  return service?.trim().toLowerCase().slice(0, 128) || null;
+}
+
 // Header names are case-insensitive.
 export function findHeader(
   headers: Record<string, string>,

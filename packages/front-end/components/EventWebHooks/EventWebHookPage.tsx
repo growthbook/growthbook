@@ -5,7 +5,6 @@ import isEqual from "lodash/isEqual";
 import { z } from "zod";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPaperPlaneTilt } from "react-icons/pi";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import {
   ALL_EVENTS_WILDCARD,
   datadogEventWebHookEvents,
@@ -42,8 +41,10 @@ import WebhookHeadersField, {
 import StatusDot from "@/components/Experiment/StatusDot";
 import DatadogWebhookFields from "@/components/EventWebHooks/DatadogWebhookFields";
 import DatadogWebhookChecks from "@/components/EventWebHooks/DatadogWebhookChecks";
+import EventWebHookLinks from "@/components/EventWebHooks/EventWebHookLinks";
 import EventWebHookStatus, {
   DisabledBadge,
+  EventWebHookStatusSummary,
 } from "@/components/EventWebHooks/EventWebHookStatus";
 import { parseHeaders } from "@/components/EventWebHooks/datadog";
 import {
@@ -237,7 +238,6 @@ export default function EventWebHookPage({
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
   const { tags: tagOptions } = useDefinitions();
-  const datadogEnabled = useFeatureIsOn("datadog-change-events");
   const isNew = !eventWebHook;
 
   // Refetches return a new object; edits only reset when saved values change.
@@ -329,12 +329,7 @@ export default function EventWebHookPage({
   const payloadTypes =
     values.payloadType === "raw"
       ? (["raw"] as const)
-      : eventWebHookPayloadTypes.filter(
-          (type) =>
-            type !== "datadog" ||
-            datadogEnabled ||
-            saved.payloadType === "datadog",
-        );
+      : eventWebHookPayloadTypes;
   const isDatadog = values.payloadType === "datadog";
   const isDetailed = !forcedParams[values.payloadType];
 
@@ -852,7 +847,23 @@ export default function EventWebHookPage({
               </TabsTrigger>
             </TabsList>
           </Box>
-          <TabsContent value="setup">{setup}</TabsContent>
+          <TabsContent value="setup">
+            <EventWebHookStatusSummary
+              logs={loadedLogs}
+              error={logsError?.message ?? null}
+              onViewDiagnostics={() => setTab("diagnostics")}
+            >
+              {eventWebHook.payloadType === "datadog" && (
+                <DatadogWebhookChecks
+                  eventWebHook={eventWebHook}
+                  logs={logs}
+                  slim
+                />
+              )}
+              <EventWebHookLinks eventWebHook={eventWebHook} />
+            </EventWebHookStatusSummary>
+            {setup}
+          </TabsContent>
           <TabsContent value="diagnostics">
             <EventWebHookStatus
               logs={loadedLogs}
@@ -862,6 +873,7 @@ export default function EventWebHookPage({
               {eventWebHook.payloadType === "datadog" && (
                 <DatadogWebhookChecks eventWebHook={eventWebHook} logs={logs} />
               )}
+              <EventWebHookLinks eventWebHook={eventWebHook} />
             </EventWebHookStatus>
           </TabsContent>
         </Tabs>

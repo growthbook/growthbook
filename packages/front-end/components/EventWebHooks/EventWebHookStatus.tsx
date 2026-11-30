@@ -93,6 +93,52 @@ export function LastDelivery({
   );
 }
 
+function recentSummary(logs: EventWebHookLogInterface[]) {
+  const recent = recentFailures(logs);
+  return recent.failed
+    ? `${recent.failed} of the last ${recent.total} failed`
+    : `The last ${recent.total} succeeded`;
+}
+
+// The Status section in one line, for the Setup tab.
+export function EventWebHookStatusSummary({
+  logs,
+  error,
+  onViewDiagnostics,
+  children,
+}: {
+  logs: EventWebHookLogInterface[] | null;
+  error: string | null;
+  onViewDiagnostics: () => void;
+  children?: ReactNode;
+}) {
+  if (!logs && !error) return null;
+  const [latest] = logs ?? [];
+  return (
+    <SectionFrame
+      title="Status"
+      mb="4"
+      actions={
+        <Button variant="ghost" size="md" onClick={onViewDiagnostics}>
+          View diagnostics
+        </Button>
+      }
+    >
+      {error ? (
+        <Text color="text-mid">Deliveries couldn&apos;t be loaded.</Text>
+      ) : latest ? (
+        <Flex align="center" gap="5" wrap="wrap">
+          <LastDelivery log={latest} date={latest.dateCreated} />
+          <Text color="text-mid">{recentSummary(logs ?? [])}</Text>
+        </Flex>
+      ) : (
+        <Text color="text-mid">No deliveries yet.</Text>
+      )}
+      {children}
+    </SectionFrame>
+  );
+}
+
 function DeliveryDetails({ log }: { log: EventWebHookLogInterface }) {
   return (
     <Flex direction="column" gap="3" py="2">
@@ -145,7 +191,6 @@ export default function EventWebHookStatus({
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [latest] = logs ?? [];
-  const recent = recentFailures(logs ?? []);
 
   return (
     <>
@@ -160,11 +205,7 @@ export default function EventWebHookStatus({
               <LastDelivery log={latest} date={latest.dateCreated} />
             </SetupFieldRow>
             <SetupFieldRow label="Recent deliveries" content="text">
-              <Text>
-                {recent.failed
-                  ? `${recent.failed} of the last ${recent.total} failed`
-                  : `The last ${recent.total} succeeded`}
-              </Text>
+              <Text>{recentSummary(logs)}</Text>
             </SetupFieldRow>
           </>
         ) : (

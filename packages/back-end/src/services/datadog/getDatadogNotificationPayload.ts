@@ -8,6 +8,7 @@ import {
   EventUser,
   eventUserLabel,
 } from "shared/validators";
+import { datadogServiceName } from "shared/util";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { webhookEventEnvironments } from "back-end/src/events/handlers/utils";
 import { isBookkeepingExperimentUpdate } from "back-end/src/events/experimentUpdateNoise";
@@ -394,9 +395,7 @@ export function getDatadogNotificationPayload({
 }): JsonRecord | null {
   if (!event.version) return null;
   const envelope: DatadogEnvelope = event.data;
-  const service =
-    eventWebHook.datadog?.service?.trim().toLowerCase().slice(0, MAX_NAME) ||
-    null;
+  const service = datadogServiceName(eventWebHook.datadog?.service);
   if (envelope.event === "webhook.test") {
     return buildDatadogTestEvent(envelope, service);
   }
