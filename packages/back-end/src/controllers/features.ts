@@ -4120,7 +4120,7 @@ export async function putSafeRolloutStatus(
     context.permissions.throwPermissionError();
   }
 
-  const revision = await createRevision({
+  const draft = await createRevision({
     context,
     feature,
     user: context.auditUser,
@@ -4129,10 +4129,11 @@ export async function putSafeRolloutStatus(
     org,
   });
 
-  await editFeatureRule(
+  // Merge and publish the edited draft: the publish claim is guarded on its dateUpdated.
+  const revision = await editFeatureRule(
     context,
     feature,
-    revision,
+    draft,
     ruleId,
     { status },
     res.locals.eventAudit,
