@@ -2114,7 +2114,7 @@ describe("computeExplorationComparisonPayload", () => {
     expect(out.tableTrendsByRow[0]["__metric_0____trend"]).toBe(-50);
   });
 
-  it("returns empty table trends when ratio metric", () => {
+  it("trends a ratio metric's value (N/D) in the table", () => {
     const getRatioMetricById = (id: string) =>
       id === "m1" ? ratioMetric : null;
 
@@ -2133,7 +2133,8 @@ describe("computeExplorationComparisonPayload", () => {
     );
 
     expect(out.bigNumberTrends[0]).not.toBeNull();
-    expect(out.tableTrendsByRow).toEqual([]);
+    // 1/2 vs 1/4
+    expect(out.tableTrendsByRow).toEqual([{ __metric_0_value____trend: 100 }]);
   });
 
   it("fills a ratio's previous period, with no value in its empty buckets", () => {
