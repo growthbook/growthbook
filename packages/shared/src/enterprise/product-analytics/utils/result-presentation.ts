@@ -96,9 +96,10 @@ function lowercaseFirstLetter(text: string): string {
  * Modes that divide by it are null (no data) when the row has no members,
  * since a share of nobody isn't 0%.
  *
- * Averages and percentiles (see `hasNoValueWhenEmpty`) are null when there's no
- * numerator: neither can be calculated over nothing. A missing denominator still falls back to the
- * numerator, since per-unit results have none when no unit is selected.
+ * Averages and percentiles (see `hasNoValueWhenEmpty`) are null when there's
+ * no numerator: neither can be calculated over nothing. A missing denominator
+ * still falls back to the numerator, since per-unit results have none when no
+ * unit is selected.
  */
 export function getEffectiveMetricValue(
   v: { numerator: number | null; denominator: number | null },

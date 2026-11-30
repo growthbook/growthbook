@@ -94,6 +94,35 @@ describe("formatCollapsedDateRange", () => {
 describe("alignComparisonOverlayToCategories", () => {
   const seriesKeys = ["__single__"];
 
+  it("ranks bar dates against every bucket, not only the ones drawn", () => {
+    // Jan 1-3 vs Dec 29-31: the bars draw only Jan 2, which has data, but it's
+    // the second bucket, so it pairs with Dec 30, as the table does.
+    const previous = {
+      __single__: {
+        "2025-12-29": { value: 10 },
+        "2025-12-30": { value: 40 },
+        "2025-12-31": { value: 80 },
+      },
+    };
+    const previousDates = ["2025-12-29", "2025-12-30", "2025-12-31"];
+    const align = (bucketXValues?: string[]) =>
+      alignComparisonOverlayToCategories(
+        ["2026-01-02"],
+        previous,
+        seriesKeys,
+        previousDates,
+        true,
+        "chronological",
+        new Set(),
+        bucketXValues,
+      ).__single__["2026-01-02"];
+    expect(align(["2026-01-01", "2026-01-02", "2026-01-03"])).toEqual({
+      value: 40,
+    });
+    // Ranked against the drawn dates alone, it would be the first bucket.
+    expect(align()).toEqual({ value: 10 });
+  });
+
   it("leaves % of Population gaps past a shorter comparison window", () => {
     const aligned = alignComparisonOverlayToCategories(
       ["2026-09-01", "2026-09-02", "2026-09-03"],

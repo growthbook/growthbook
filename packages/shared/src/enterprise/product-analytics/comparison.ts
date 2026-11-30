@@ -688,33 +688,6 @@ export function nextDateBucketStart(
 }
 
 /**
- * Every bucket start, in UTC ms, from the earliest of `bucketIsos` to the
- * latest, including buckets with no data. `bucketIsos` are bucket starts, so
- * this steps from the earliest one as-is. They can be in any order;
- * unparseable values are skipped.
- */
-export function enumerateDateBucketsBetween(params: {
-  resolvedGranularity: ResolvedGranularity;
-  bucketIsos: string[];
-}): number[] {
-  const { resolvedGranularity, bucketIsos } = params;
-  const times = bucketIsos
-    .map((iso) => parseWarehouseDate(iso).getTime())
-    .filter((t) => Number.isFinite(t));
-  if (!times.length) return [];
-  const end = Math.max(...times);
-  const out: number[] = [];
-  for (
-    let t = Math.min(...times);
-    t <= end;
-    t = nextDateBucketStart(t, resolvedGranularity)
-  ) {
-    out.push(t);
-  }
-  return out;
-}
-
-/**
  * Every bucket start in `[rangeStart, rangeEnd]` inclusive, aligned to Postgres-style
  * `date_trunc` in UTC (week = Monday 00:00 UTC, as every dialect's SQL
  * truncates it).
@@ -783,11 +756,13 @@ function bucketBreakdownMergeKey(
 }
 
 /**
- * Returns a clone of `comparison` whose `result.rows` include every date bucket in the
- * comparison window, filling empty ones up to `until` (see `buildEmptyBucketValues`). Supports a single date dimension and the
- * `date + 1 breakdown` case. For the grouped case the breakdown values come from
- * the union of the primary and comparison periods, so every primary series has a
- * continuous prior line even when the previous period returned no/partial rows.
+ * Returns a clone of `comparison` whose `result.rows` include every date
+ * bucket in the comparison window, filling empty ones up to `until` (see
+ * `buildEmptyBucketValues`). Supports a single date dimension and the
+ * `date + 1 breakdown` case. For the grouped case the breakdown values come
+ * from the union of the primary and comparison periods, so every primary
+ * series has a continuous prior line even when the previous period returned
+ * no/partial rows.
  */
 export function densifyComparisonExplorationTimeseries(params: {
   comparison: ProductAnalyticsExploration | null;
@@ -849,71 +824,28 @@ export function densifyComparisonExplorationTimeseries(params: {
   }
   // `until` only limits which empty buckets get filled. Rows the warehouse
   // returned after it are kept.
-  const fillableBuckets =
-    until && until < dr.endDate
-      ? new Set(
-          enumerateProductAnalyticsDateBuckets({
-            resolvedGranularity: resolved,
-            rangeStart: dr.startDate,
-            rangeEnd: until,
-          }),
-        )
-      : null;
   const fills = (bucketIso: string) =>
-    fillableBuckets === null || fillableBuckets.has(bucketIso);
+    until === null || parseWarehouseDate(bucketIso) <= until;
 
   const emptyValues = buildEmptyBucketValues(metricIds, renderOpts);
 
-  if (!isGrouped) {
-    const byMergeKey = new Map<string, ProductAnalyticsResultRow>();
-    for (const row of comparisonRows) {
-      const k = bucketBreakdownMergeKey(
-        row.dimensions[0] ?? null,
-        null,
-        resolved,
-      );
-      if (!byMergeKey.has(k)) {
-        byMergeKey.set(k, row);
-      }
-    }
-
-    const merged: ProductAnalyticsResultRow[] = [];
-    for (const bucketIso of bucketStrings) {
-      const existing = byMergeKey.get(
-        bucketBreakdownMergeKey(bucketIso, null, resolved),
-      );
-      if (existing) {
-        merged.push(existing);
-      } else if (fills(bucketIso)) {
-        merged.push({
-          dimensions: [bucketIso],
-          values: emptyValues.map((v) => ({ ...v })),
-        });
-      }
-    }
-
-    return { ...comparison, result: { rows: merged } };
-  }
-
-  // Grouped (date + 1 breakdown): fill the cross-product of every bucket
-  // and every breakdown value seen in either period, preserving insertion order
-  // (primary series first, then comparison-only series) for deterministic output.
-  const breakdownValues: string[] = [];
-  const seenBreakdown = new Set<string>();
-  const addBreakdown = (rows: ProductAnalyticsResultRow[] | undefined) => {
-    for (const row of rows ?? []) {
+  // Fill the cross-product of every bucket and every breakdown value seen in
+  // either period, preserving insertion order (primary series first, then
+  // comparison-only series) for deterministic output. Without a breakdown,
+  // there's one series, with a null breakdown.
+  const breakdownValues: (string | null)[] = isGrouped ? [] : [null];
+  if (isGrouped) {
+    const seenBreakdown = new Set<string>();
+    for (const row of [...(primaryRows ?? []), ...comparisonRows]) {
       const v = String(row.dimensions[1] ?? "");
       if (!seenBreakdown.has(v)) {
         seenBreakdown.add(v);
         breakdownValues.push(v);
       }
     }
-  };
-  addBreakdown(primaryRows);
-  addBreakdown(comparisonRows);
-
-  if (breakdownValues.length === 0) {
-    return { ...comparison, result: { rows: [] } };
+    if (breakdownValues.length === 0) {
+      return { ...comparison, result: { rows: [] } };
+    }
   }
 
   const byMergeKey = new Map<string, ProductAnalyticsResultRow>();
@@ -925,7 +857,7 @@ export function densifyComparisonExplorationTimeseries(params: {
     const date = row.dimensions[0] ?? null;
     const k = bucketBreakdownMergeKey(
       date,
-      String(row.dimensions[1] ?? ""),
+      isGrouped ? String(row.dimensions[1] ?? "") : null,
       resolved,
     );
     if (!byMergeKey.has(k)) {
@@ -954,7 +886,7 @@ export function densifyComparisonExplorationTimeseries(params: {
         merged.push(existing);
       } else if (fills(bucketIso)) {
         merged.push({
-          dimensions: [date, breakdown],
+          dimensions: breakdown === null ? [date] : [date, breakdown],
           values: emptyValues.map((v) => ({ ...v })),
         });
       }
@@ -982,8 +914,9 @@ export function densifyPopulationTimeseriesRows(
 
 /**
  * A result's rows with a row for every date bucket in its date range, filling
- * empty ones up to `until` (null for the whole range). A bucket with no data has no row, so
- * without these a line chart's axis would only span the dates that have data.
+ * empty ones up to `until` (null for the whole range). A bucket with no data
+ * has no row, so without these a line chart's axis would only span the dates
+ * that have data.
  * A filled bucket is 0 for a count or sum, and has no value for an average or
  * percentile (see `buildEmptyBucketValues`).
  *

@@ -367,6 +367,10 @@ export function fillPopulationSeriesGaps(
  * A bucket the comparison has no value for reads as 0, except in
  * `gapSeriesKeys` (series divided by the Population count), where it's a gap:
  * with no members there's no value.
+ *
+ * Dates are ranked against `bucketXValues` as well as `sortedXValues`, so a
+ * bar chart, which draws only the buckets with data, pairs dates the same way
+ * as the table (see `buildAlignedComparisonRowLookup`).
  */
 export function alignComparisonOverlayToCategories(
   sortedXValues: string[],
@@ -376,10 +380,11 @@ export function alignComparisonOverlayToCategories(
   firstDimensionIsDate: boolean,
   strategy?: ComparisonAlignmentStrategy,
   gapSeriesKeys: ReadonlySet<string> = new Set(),
+  bucketXValues: readonly string[] = [],
 ): Record<string, Record<string, ChartPoint>> {
   const aligned: Record<string, Record<string, ChartPoint>> = {};
   const resolveComparisonKey = createComparisonAlignmentResolver(
-    sortedXValues,
+    [...new Set([...sortedXValues, ...bucketXValues])],
     comparisonXValues,
     firstDimensionIsDate,
     strategy,
@@ -672,6 +677,8 @@ function isExplorerBarChartType(
  */
 export function buildAlignedComparisonOverlayForExplorer(args: {
   sortedXValues: string[];
+  /** Every bucket in the current range, to rank dates against. */
+  bucketXValues?: readonly string[];
   comparisonRows: ProductAnalyticsResultRow[];
   submittedExploreState: ExplorationConfig;
   renderOpts: RenderOpts;
@@ -699,6 +706,7 @@ export function buildAlignedComparisonOverlayForExplorer(args: {
     args.firstDimensionIsDate,
     args.comparisonAlignment,
     gapSeriesKeys,
+    args.bucketXValues,
   );
   return { alignedMap, comparisonXValues };
 }

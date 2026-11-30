@@ -168,7 +168,6 @@ export function ProductAnalyticsExplorerVisualization({
       submittedPreviousTimeFrame,
       (id) => getFactMetricById(id) ?? null,
       getComparisonAlignmentStrategy(comparisonMode),
-      // Buckets that haven't started yet aren't filled.
       new Date(),
     );
   }, [

@@ -12,7 +12,7 @@ import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
   calculateProductAnalyticsDateRange,
-  densifyPopulationTimeseriesRows,
+  configHasPopulation,
   densifyTimeseriesRows,
   extendDateBucketsForward,
   getComparisonAlignmentStrategy,
@@ -296,28 +296,26 @@ export default function ExplorerChart({
       submittedExploreState.dataset?.type === "journey"
     )
       return null;
-    // Line/area charts get a row for every bucket in the date range, up to
-    // now, so the axis covers the whole range: counts and sums drop to 0 and
-    // averages join across (see getJoinGapsSeriesKeys). Bars sort by value,
-    // so filled bars would only pile up at the end; they're filled only for a
-    // Population, as before.
-    const fillsDates =
-      submittedExploreState.chartType === "line" ||
-      submittedExploreState.chartType === "area";
-    const now = new Date();
-    const rows = fillsDates
-      ? densifyTimeseriesRows(
-          exploration,
-          submittedExploreState,
-          renderOpts,
-          now,
-        )
-      : densifyPopulationTimeseriesRows(
-          exploration,
-          submittedExploreState,
-          renderOpts,
-          now,
-        );
+    const chartType = submittedExploreState.chartType;
+    const isLineOrArea = chartType === "line" || chartType === "area";
+    // A row for every bucket in the date range, up to now. Comparison dates
+    // are ranked against these on every chart type, as the table does, so a
+    // missing day doesn't shift the pairing.
+    const bucketRows = densifyTimeseriesRows(
+      exploration,
+      submittedExploreState,
+      renderOpts,
+      new Date(),
+    );
+    // Line/area charts draw every bucket, so the axis covers the whole range:
+    // counts and sums drop to 0 and averages join across (see
+    // getJoinGapsSeriesKeys). Bars sort by value, so filled bars would only
+    // pile up at the end; they're drawn only for a Population, as before.
+    const rows =
+      isLineOrArea || configHasPopulation(submittedExploreState)
+        ? bucketRows
+        : (exploration.result.rows ?? []);
+    const bucketXValues = bucketRows.map((r) => String(r.dimensions[0] ?? ""));
     // Already filled the same way by computeExplorationComparisonPayload.
     const comparisonRows = comparisonExploration?.result?.rows ?? [];
 
@@ -331,7 +329,6 @@ export default function ExplorerChart({
           calculateProductAnalyticsDateRange(submittedExploreState.dateRange),
         )
       : null;
-    const chartType = submittedExploreState.chartType;
     const firstDimensionIsDate =
       submittedExploreState.dimensions?.[0]?.dimensionType === "date";
     const isHorizontalBar =
@@ -441,6 +438,7 @@ export default function ExplorerChart({
       compareOverlayActive && comparisonRows.length
         ? buildAlignedComparisonOverlayForExplorer({
             sortedXValues,
+            bucketXValues,
             comparisonRows,
             submittedExploreState,
             renderOpts,
@@ -460,7 +458,7 @@ export default function ExplorerChart({
       Boolean(comparisonPeriodLabels);
 
     const showLineAreaCompareTooltipDates =
-      (chartType === "line" || chartType === "area") &&
+      isLineOrArea &&
       compareOverlayActive &&
       Boolean(comparisonPeriodLabels) &&
       Boolean(alignedComparisonOverlay) &&
@@ -651,7 +649,6 @@ export default function ExplorerChart({
         : plotSize.height
       : undefined;
 
-    const isLineOrArea = chartType === "line" || chartType === "area";
     // Pin a date axis's ticks to bucket starts; ECharts' own choice ignores
     // bucket size (e.g. hour labels around a single yearly bucket).
     const dateTimeAxis =
