@@ -2030,8 +2030,10 @@ export async function getContextForApiKeyIdInOrg(
   if (key.userId && (!user || org.settings?.disablePersonalAccessTokens)) {
     return null;
   }
-  // Super-admin authority bypasses roles, so a scoped token never carries it.
-  const superAdmin = key.scoped ? false : normalizeSuperAdmin(user?.superAdmin);
+  // Super-admin authority is opt-in per token (never scoped or OAuth tokens).
+  const superAdmin = key.superAdmin
+    ? normalizeSuperAdmin(user?.superAdmin)
+    : false;
   if (
     user &&
     !hasSuperAdminPermission(superAdmin, "impersonate") &&

@@ -84,6 +84,13 @@ function getUsersQuery(search?: string, superAdminsOnly?: boolean) {
   return and.length ? { $and: and } : {};
 }
 
+export async function getAllSuperAdmins(): Promise<UserInterface[]> {
+  const docs = await getCollection(COLLECTION)
+    .find(getUsersQuery(undefined, true))
+    .toArray();
+  return docs.map((u) => toInterface(u));
+}
+
 export async function getAllUsersFiltered(
   page: number,
   search?: string,

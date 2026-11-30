@@ -281,8 +281,11 @@ function authenticateWithApiKey(
         if (!req.user) {
           throw new Error("Could not find user attached to this API key");
         }
-        // Super-admin authority bypasses roles, so a scoped token never carries it.
-        if (apiKeyDoc.scoped) req.user = { ...req.user, superAdmin: false };
+        // Super-admin authority bypasses roles and orgs, so a token only
+        // carries it when it was created to (never scoped or OAuth tokens).
+        if (!apiKeyDoc.superAdmin) {
+          req.user = { ...req.user, superAdmin: false };
+        }
       }
 
       let asOrg = organization;

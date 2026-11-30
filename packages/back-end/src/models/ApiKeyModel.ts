@@ -173,6 +173,7 @@ export class ApiKeyModel extends BaseClass {
       userId: doc.userId ?? null,
       role: doc.role,
       scoped: doc.scoped,
+      superAdmin: doc.superAdmin,
       limitAccessByEnvironment: doc.limitAccessByEnvironment,
       environments: doc.environments,
       additionalRoles: doc.additionalRoles,
@@ -246,6 +247,12 @@ export class ApiKeyModel extends BaseClass {
       ) {
         this.context.throwBadRequestError(
           "Personal access tokens are disabled for this organization.",
+        );
+      }
+      // Granted at creation only, so a leaked session can't upgrade a token.
+      if (previousDoc && doc.superAdmin && !previousDoc.superAdmin) {
+        this.context.throwBadRequestError(
+          "Super admin access can only be granted when a personal access token is created.",
         );
       }
       if (!doc.scoped) {
@@ -509,6 +516,7 @@ export class ApiKeyModel extends BaseClass {
     userId,
     description,
     scopedRole,
+    superAdmin,
     limitAccessByEnvironment,
     environments,
     additionalRoles,
@@ -519,6 +527,7 @@ export class ApiKeyModel extends BaseClass {
     userId: string;
     description: string;
     scopedRole?: string;
+    superAdmin?: boolean;
     limitAccessByEnvironment?: boolean;
     environments?: string[];
     additionalRoles?: ApiKeyInterface["additionalRoles"];
@@ -535,6 +544,7 @@ export class ApiKeyModel extends BaseClass {
       description,
       role: scopedRole || "user",
       scoped: !!scopedRole,
+      superAdmin,
       limitAccessByEnvironment,
       environments,
       additionalRoles,
@@ -607,6 +617,7 @@ export class ApiKeyModel extends BaseClass {
     {
       role,
       scopedRole,
+      superAdmin,
       limitAccessByEnvironment,
       environments,
       additionalRoles,
@@ -618,6 +629,8 @@ export class ApiKeyModel extends BaseClass {
     }: {
       role?: string;
       scopedRole?: string;
+      // PATs only, and only ever to drop it.
+      superAdmin?: false;
       limitAccessByEnvironment?: boolean;
       environments?: string[];
       additionalRoles?: ApiKeyInterface["additionalRoles"];
@@ -657,6 +670,8 @@ export class ApiKeyModel extends BaseClass {
           description,
           role: scopedRole || "user",
           scoped: scopedRole ? true : undefined,
+          // Stored explicitly so un-scoping a legacy token can't grandfather it in.
+          superAdmin: !scopedRole && !!doc.superAdmin && superAdmin !== false,
           limitAccessByEnvironment: !!scopedRole && !!limitAccessByEnvironment,
           environments: scopedRole ? environments : [],
           additionalRoles: scopedRole ? additionalRoles : undefined,
@@ -799,6 +814,46 @@ export class ApiKeyModel extends BaseClass {
       { id, organization },
       { $set: { expirationNotice: null } },
     );
+  }
+
+  // Tokens that carry their owner's super admin access, across every org.
+  // A missing field counts: tokens that predate it kept the access.
+  private static superAdminTokenFilter(userIds: string[]) {
+    return {
+      userId: { $in: userIds },
+      secret: true,
+      superAdmin: { $ne: false },
+      scoped: { $ne: true },
+      oauthClientId: { $exists: false },
+    };
+  }
+
+  public static async dangerousFindSuperAdminTokens(
+    userIds: string[],
+  ): Promise<ApiKeyInterface[]> {
+    return getCollection<ApiKeyInterface>(COLLECTION_NAME)
+      .find(ApiKeyModel.superAdminTokenFilter(userIds), {
+        projection: { key: 0, previousKey: 0, encryptionKey: 0 },
+      })
+      .sort({ dateCreated: -1 })
+      .toArray();
+  }
+
+  // Returns the token as it was, without its secret, or null if it isn't one.
+  public static async dangerousRevokeSuperAdmin(
+    id: string,
+    userIds: string[],
+  ): Promise<ApiKeyInterface | null> {
+    const collection = getCollection<ApiKeyInterface>(COLLECTION_NAME);
+    const filter = { ...ApiKeyModel.superAdminTokenFilter(userIds), id };
+    const doc = await collection.findOne(filter, {
+      projection: { key: 0, previousKey: 0, encryptionKey: 0 },
+    });
+    if (!doc) return null;
+    await collection.updateOne(filter, {
+      $set: { superAdmin: false, dateUpdated: new Date() },
+    });
+    return doc;
   }
 
   public static async dangerousFindByKeyHash(
@@ -1075,6 +1130,7 @@ export class ApiKeyModel extends BaseClass {
     userId,
     role,
     scoped,
+    superAdmin,
     limitAccessByEnvironment,
     environments,
     additionalRoles,
@@ -1091,6 +1147,7 @@ export class ApiKeyModel extends BaseClass {
     userId?: string;
     role?: string;
     scoped?: boolean;
+    superAdmin?: boolean;
     limitAccessByEnvironment?: boolean;
     environments?: string[];
     additionalRoles?: ApiKeyInterface["additionalRoles"];
@@ -1122,6 +1179,8 @@ export class ApiKeyModel extends BaseClass {
       userId,
       role,
       ...(scoped ? { scoped } : {}),
+      // Always stored on a token: only ones that predate the field lack it.
+      ...(userId && { superAdmin: !scoped && !!superAdmin }),
       encryptionKey: encryptSDK ? await generateEncryptionKey() : undefined,
       limitAccessByEnvironment: limitAccessByEnvironment ?? false,
       environments: environments ?? [],

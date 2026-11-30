@@ -2040,6 +2040,7 @@ export async function postApiKey(
     description?: string;
     type: string;
     scopedRole?: string;
+    superAdmin?: boolean;
     limitAccessByEnvironment?: boolean;
     environments?: string[];
     additionalRoles?: ApiKeyInterface["additionalRoles"];
@@ -2056,6 +2057,7 @@ export async function postApiKey(
     description = "",
     type,
     scopedRole,
+    superAdmin,
     limitAccessByEnvironment,
     environments,
     additionalRoles,
@@ -2075,17 +2077,22 @@ export async function postApiKey(
         "Cannot create user personal access token without a user ID",
       );
     }
-    // Tokens take super admin from the user record, not from this login
-    const user = await getUserById(userId);
-    if (normalizeSuperAdmin(user?.superAdmin) && !req.superAdmin) {
+    if (superAdmin && scopedRole) {
       throw new Error(
-        "Super admins must sign in with a method that grants super admin access to create personal access tokens.",
+        "A scoped personal access token can't have super admin access.",
+      );
+    }
+    // The token takes super admin from the user record, so this login must hold it too
+    if (superAdmin && !normalizeSuperAdmin(req.superAdmin)) {
+      throw new Error(
+        "Creating a personal access token with super admin access requires signing in with a method that grants super admin access.",
       );
     }
     key = await context.models.apiKeys.createUserPersonalAccessApiKey({
       description,
       userId: userId,
       scopedRole,
+      superAdmin,
       limitAccessByEnvironment,
       environments,
       additionalRoles,
@@ -2130,6 +2137,7 @@ export async function putApiKey(
     {
       role?: string;
       scopedRole?: string;
+      superAdmin?: false;
       description?: string;
       limitAccessByEnvironment?: boolean;
       environments?: string[];
@@ -2148,6 +2156,7 @@ export async function putApiKey(
   const {
     role,
     scopedRole,
+    superAdmin,
     description,
     limitAccessByEnvironment,
     environments,
@@ -2165,6 +2174,7 @@ export async function putApiKey(
     await context.models.apiKeys.updateSecretApiKeyPermissions(id, {
       role,
       scopedRole,
+      superAdmin,
       description,
       limitAccessByEnvironment,
       environments,

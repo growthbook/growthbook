@@ -31,6 +31,12 @@ export const apiKeySchema = createBaseSchemaWithPrimaryKey({
     .describe(
       "PATs only. When true, the token's access is the intersection of its user's permissions and this key's role, environment and project settings",
     ),
+  superAdmin: z
+    .boolean()
+    .optional()
+    .describe(
+      "Unscoped PATs only. When true, the token carries its user's super admin permissions. Absent on tokens that predate the field, which keep them",
+    ),
   encryptSDK: z.boolean().optional(),
   encryptionKey: z.string().optional(),
   secret: z

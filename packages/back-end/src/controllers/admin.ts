@@ -16,6 +16,7 @@ import {
   OrganizationMessage,
 } from "shared/types/organization";
 import { UserInterface } from "shared/types/user";
+import { SuperAdminToken } from "shared/types/apikey";
 import { SSOConnectionInterface } from "shared/types/sso-connection";
 import {
   _dangerousCreateSSOConnection,
@@ -25,7 +26,9 @@ import {
   _dangerousGetSSOConnectionsByOrganization,
   _dangerousSetSSOConnectionsDisabled,
 } from "back-end/src/models/SSOConnectionModel";
+import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import {
+  getAllSuperAdmins,
   getAllUsersFiltered,
   getTotalNumUsers,
   getUserById,
@@ -36,6 +39,7 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import {
   findAllOrganizations,
   findOrganizationsByMemberIds,
+  _dangerousGetOrganizationNamesByIds,
   updateOrganization,
 } from "back-end/src/models/OrganizationModel";
 import {
@@ -515,6 +519,91 @@ export async function _dangerousAdminGetMembers(
     members: filteredUsers,
     total: await getTotalNumUsers(search, superAdminsOnly),
   });
+}
+
+export async function _dangerousAdminGetSuperAdminTokens(
+  req: AuthRequest,
+  res: Response,
+) {
+  if (!hasSuperAdminPermission(req.superAdmin, "view")) {
+    return permissionDenied(res, "view");
+  }
+
+  const owners = new Map((await getAllSuperAdmins()).map((u) => [u.id, u]));
+  const keys = await ApiKeyModel.dangerousFindSuperAdminTokens([
+    ...owners.keys(),
+  ]);
+
+  const orgNames = await _dangerousGetOrganizationNamesByIds([
+    ...new Set(keys.map((k) => k.organization || "")),
+  ]);
+
+  const tokens: SuperAdminToken[] = keys.map((k) => {
+    const owner = owners.get(k.userId || "");
+    return {
+      id: k.id || "",
+      description: k.description,
+      organization: k.organization,
+      organizationName: orgNames.get(k.organization || "") || "",
+      dateCreated: k.dateCreated,
+      lastUsed: k.lastUsed,
+      expiresAt: k.expiresAt,
+      disabled: k.disabled,
+      grandfathered: k.superAdmin !== true,
+      visualEditor: k.role === "visualEditor",
+      owner: {
+        id: k.userId || "",
+        name: owner?.name || "",
+        email: owner?.email || "",
+      },
+    };
+  });
+
+  return res.status(200).json({ status: 200, tokens });
+}
+
+export async function _dangerousAdminRevokeSuperAdminToken(
+  req: AuthRequest<null, { id: string }>,
+  res: Response,
+) {
+  if (!hasSuperAdminPermission(req.superAdmin, "grant")) {
+    return permissionDenied(res, "grant");
+  }
+
+  const superAdminIds = (await getAllSuperAdmins()).map((u) => u.id);
+  const token = await ApiKeyModel.dangerousRevokeSuperAdmin(
+    req.params.id,
+    superAdminIds,
+  );
+  if (!token) {
+    return res.status(404).json({
+      status: 404,
+      message: "No token with super admin access has that ID",
+    });
+  }
+
+  await req.audit({
+    event: "apiKey.update",
+    entity: {
+      object: "apiKey",
+      id: req.params.id,
+      name: token.description,
+    },
+    details: auditDetailsUpdate(
+      {
+        userId: token.userId,
+        organization: token.organization,
+        superAdmin: true,
+      },
+      {
+        userId: token.userId,
+        organization: token.organization,
+        superAdmin: false,
+      },
+    ),
+  });
+
+  return res.status(200).json({ status: 200 });
 }
 
 export async function _dangerousAdminGetUser(

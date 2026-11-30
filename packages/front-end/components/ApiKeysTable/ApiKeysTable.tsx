@@ -1,12 +1,18 @@
-import React, { FC, ReactNode, useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
-import { PiClockCountdown, PiIdentificationCard, PiInfo } from "react-icons/pi";
-import { ApiKeyInterface } from "shared/types/apikey";
 import {
+  hasSuperAdminPermission,
   actsAsUser,
   canManageApiKeySecret,
   canSetApiKeyDisabled,
 } from "shared/permissions";
+import React, { FC, ReactNode, useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
+import {
+  PiClockCountdown,
+  PiIdentificationCard,
+  PiShieldStar,
+  PiInfo,
+} from "react-icons/pi";
+import { ApiKeyInterface } from "shared/types/apikey";
 import { ago, datetime, datetimeWithZone } from "shared/dates";
 import { getExpirationStatus, isExpired } from "shared/api-key-expiration";
 import ClickToReveal from "@/components/Settings/ClickToReveal";
@@ -81,7 +87,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
   onRotate,
   onRevokePrevious,
 }) => {
-  const { organization, userId, users, settings } = useUser();
+  const { organization, userId, users, settings, superAdmin } = useUser();
   const permissionsUtil = usePermissionsUtil();
   const { getProjectById } = useDefinitions();
   const [pendingToggle, setPendingToggle] = useState<ApiKeyInterface | null>(
@@ -234,6 +240,18 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                     Acts as user
                   </KeyTrait>
                 )}
+                {/* Tokens that predate the flag read as true for everyone, so only a super admin's own count */}
+                {key.superAdmin &&
+                  hasSuperAdminPermission(superAdmin, "view") &&
+                  key.userId === userId && (
+                    <KeyTrait
+                      icon={<PiShieldStar size={18} />}
+                      color="var(--red-11)"
+                      tooltip="This token carries your super admin access to all organizations."
+                    >
+                      Super admin
+                    </KeyTrait>
+                  )}
                 {key.confirmRules && (
                   <KeyTrait
                     icon={<HumanInTheLoopIcon size={18} />}

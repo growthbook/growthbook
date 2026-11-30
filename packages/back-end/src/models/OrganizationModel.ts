@@ -564,6 +564,17 @@ export async function findOrganizationsByMemberIds(userId: string[]) {
   return docs.map(toInterface);
 }
 
+// Cross-org with no permission check: callers must gate on super admin.
+// Names only, for labelling ids from other collections. Includes disabled orgs.
+export async function _dangerousGetOrganizationNamesByIds(
+  ids: string[],
+): Promise<Map<string, string>> {
+  const docs = await getCollection<{ id: string; name: string }>(COLLECTION)
+    .find({ id: { $in: ids } }, { projection: { id: 1, name: 1 } })
+    .toArray();
+  return new Map(docs.map((d) => [d.id, d.name]));
+}
+
 export async function findOrganizationByInviteKey(key: string) {
   if (key && typeof key !== "string") return null;
   const doc = await OrganizationModel.findOne({

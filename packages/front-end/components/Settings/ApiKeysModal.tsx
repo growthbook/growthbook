@@ -5,6 +5,7 @@ import {
   getExpirationProblem,
   latestEditedExpiration,
 } from "shared/api-key-expiration";
+import { hasSuperAdminPermission } from "shared/permissions";
 import { Box, Grid } from "@radix-ui/themes";
 import { PiArrowSquareOut, PiHardDrives, PiUser } from "react-icons/pi";
 import { useAuth } from "@/services/auth";
@@ -52,7 +53,10 @@ const ApiKeysModal: FC<{
   onDeleteCopySource,
 }) => {
   const { apiCall } = useAuth();
-  const { settings } = useUser();
+  const { settings, superAdmin: userSuperAdmin } = useUser();
+  const isSuperAdmin = hasSuperAdminPermission(userSuperAdmin, "view");
+  // Never seeded from a copied token: a new one has to opt in itself.
+  const [superAdmin, setSuperAdmin] = useState(!!existingKey?.superAdmin);
   const canCreateApiKey = usePermissionsUtil().canCreateApiKey();
   const replaceBlocked = personalAccessToken
     ? settings?.disablePersonalAccessTokens
@@ -128,6 +132,7 @@ const ApiKeysModal: FC<{
       actAs,
     };
     const patScope = tokenFields(permissions);
+    const grantSuperAdmin = superAdmin && !patScope.scopedRole;
     const trackProps = {
       isSecret: !personalAccessToken,
       ...(personalAccessToken ? { scoped: !!patScope.scopedRole } : { actAs }),
@@ -144,6 +149,7 @@ const ApiKeysModal: FC<{
           }),
           ...(!authorityLocked &&
             (personalAccessToken ? patScope : { role, ...orgKeyScope })),
+          ...(existingKey.superAdmin && !superAdmin && { superAdmin: false }),
         }),
       });
       track("Edit API Key", trackProps);
@@ -156,6 +162,7 @@ const ApiKeysModal: FC<{
           description: value.description,
           type: "user",
           ...patScope,
+          ...(grantSuperAdmin && { superAdmin: true }),
           expiresAt: expiresAt?.toISOString() ?? null,
         }
       : {
@@ -290,6 +297,19 @@ const ApiKeysModal: FC<{
           />
         </Box>
       )}
+      {personalAccessToken &&
+        // An edit can only take it away, so it's offered while the token has it.
+        (!editMode || existingKey?.superAdmin) &&
+        isSuperAdmin &&
+        !tokenFields(permissions).scopedRole && (
+          <Box mt="4">
+            <Checkbox
+              value={superAdmin}
+              setValue={setSuperAdmin}
+              label="Include my super admin access to all organizations"
+            />
+          </Box>
+        )}
     </ModalStandard>
   );
 };

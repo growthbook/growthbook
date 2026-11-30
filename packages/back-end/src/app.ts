@@ -1288,6 +1288,14 @@ app.get(
   adminController._dangerousAdminGetOrganizationLicense,
 );
 app.get("/admin/members", adminController._dangerousAdminGetMembers);
+app.get(
+  "/admin/super-admin-tokens",
+  adminController._dangerousAdminGetSuperAdminTokens,
+);
+app.post(
+  "/admin/super-admin-tokens/:id/revoke",
+  adminController._dangerousAdminRevokeSuperAdminToken,
+);
 app.get("/admin/user/:userId", adminController._dangerousAdminGetUser);
 app.put("/admin/member", adminController._dangerousAdminPutMember);
 app.post(
