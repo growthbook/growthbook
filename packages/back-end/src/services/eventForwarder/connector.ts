@@ -207,7 +207,6 @@ export async function provisionEventForwarderThroughLicenseServer(
   }
 
   try {
-    const attributeSchema = context.org.settings?.attributeSchema ?? [];
     const datasource = await getDataSourceById(
       context,
       eventForwarderConfig.datasourceId,
@@ -271,7 +270,6 @@ export async function provisionEventForwarderThroughLicenseServer(
           datasourceId: eventForwarderConfig.datasourceId,
           topic: eventForwarderConfig.topic,
           sinkType: "bigquery",
-          attributeSchema,
           connectorName:
             eventForwarderConfig.connectorName?.trim() || undefined,
           connectorId: eventForwarderConfig.connectorId?.trim() || undefined,
@@ -306,7 +304,6 @@ export async function provisionEventForwarderThroughLicenseServer(
           datasourceId: eventForwarderConfig.datasourceId,
           topic: eventForwarderConfig.topic,
           sinkType: "snowflake",
-          attributeSchema,
           connectorName:
             eventForwarderConfig.connectorName?.trim() || undefined,
           connectorId: eventForwarderConfig.connectorId?.trim() || undefined,

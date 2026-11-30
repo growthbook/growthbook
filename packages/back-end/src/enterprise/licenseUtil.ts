@@ -29,7 +29,6 @@ import { EventForwarderSinkType } from "shared/types/event-forwarder";
 import {
   OrganizationInterface,
   OrgMemberInfo,
-  type SDKAttributeSchema,
 } from "shared/types/organization";
 import { fetch } from "back-end/src/util/http.util";
 import { LicenseServerError } from "back-end/src/util/errors";
@@ -1170,7 +1169,6 @@ type EventForwarderLicenseProvisionBaseParams = {
   organizationId: string;
   datasourceId: string;
   topic: string;
-  attributeSchema: SDKAttributeSchema;
   connectorName?: string;
   connectorId?: string;
 };
