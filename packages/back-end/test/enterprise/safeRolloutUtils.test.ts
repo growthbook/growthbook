@@ -45,7 +45,6 @@ jest.mock("shared/enterprise", () => ({
 
 jest.mock("shared/util", () => ({
   ...jest.requireActual("shared/util"),
-  reconcileMergeBaselines: jest.fn((_f, live, base) => ({ live, base })),
   autoMerge: jest.fn(() => ({ success: true, result: {} })),
 }));
 
