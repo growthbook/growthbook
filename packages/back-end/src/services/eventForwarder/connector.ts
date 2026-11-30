@@ -16,7 +16,6 @@ import {
 } from "shared/validators";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
-  postPauseEventForwarderToLicenseServer,
   postProvisionEventForwarderToLicenseServer,
   postRestartEventForwarderToLicenseServer,
   postResumeEventForwarderToLicenseServer,
@@ -577,11 +576,10 @@ export async function updateEventForwarderCredentialsThroughLicenseServer(
 }
 
 /**
- * Pauses a provisioned event forwarder connector through the central license server.
- * Only ready configs can be paused; failed or pending configs do not have a
- * reliably running Confluent connector to pause.
+ * Pauses a ready event forwarder. A paused forwarder isn't routed to the
+ * license server's consumer, so no remote call is needed.
  */
-export async function pauseEventForwarderThroughLicenseServer(
+export async function pauseEventForwarder(
   context: ReqContext,
   eventForwarderConfig: EventForwarderConfigInterface,
 ): Promise<void> {
@@ -589,40 +587,10 @@ export async function pauseEventForwarderThroughLicenseServer(
     throw new Error("Only ready event forwarders can be paused");
   }
 
-  const connectorName = eventForwarderConfig.connectorName?.trim();
-  if (!connectorName) {
-    throw new Error("Cannot pause event forwarder without a connector name");
-  }
-
-  try {
-    await postPauseEventForwarderToLicenseServer({
-      organizationId: context.org.id,
-      datasourceId: eventForwarderConfig.datasourceId,
-      connectorName,
-    });
-
-    await context.models.eventForwarderConfigs.update(eventForwarderConfig, {
-      status: "paused",
-      lastProvisioningError: "",
-    });
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Unknown pause error";
-    logger.error(
-      {
-        eventForwarderConfigId: eventForwarderConfig.id,
-        organizationId: context.org.id,
-        error: message,
-      },
-      "Failed to pause event forwarder connector via license server",
-    );
-
-    await context.models.eventForwarderConfigs.update(eventForwarderConfig, {
-      lastProvisioningError: message,
-    });
-
-    throw new Error(message);
-  }
+  await context.models.eventForwarderConfigs.update(eventForwarderConfig, {
+    status: "paused",
+    lastProvisioningError: "",
+  });
 }
 
 /**
