@@ -1259,11 +1259,8 @@ export type EventForwarderLicenseConnectorPhase =
   | "paused";
 
 export type EventForwarderLicenseConnectorStatus = {
-  /** Absent for databricks, which has no Confluent connector. */
-  confluentState?: string;
   phase: EventForwarderLicenseConnectorPhase;
   message?: string;
-  taskErrors?: { id: number; state: string; trace?: string }[];
 };
 
 export async function postRestartEventForwarderToLicenseServer(params: {

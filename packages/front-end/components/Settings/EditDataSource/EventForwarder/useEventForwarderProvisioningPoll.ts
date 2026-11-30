@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { EventForwarderStatusResponse } from "shared/validators";
 import { useAuth } from "@/services/auth";
 
 const POLL_INTERVAL_MS = 5000;
@@ -7,8 +6,6 @@ const POLL_TIMEOUT_MS = 10 * 60 * 1000;
 
 export const PROVISIONING_TIMEOUT_MESSAGE =
   "Provisioning timed out. Try editing the Event Forwarder to retry.";
-
-type StatusPollResult = EventForwarderStatusResponse;
 
 function isTerminalErrorStatus(status: string | undefined): boolean {
   return status === "error" || status === "schema_update_error";
@@ -25,8 +22,6 @@ export function useEventForwarderProvisioningPoll({
 }) {
   const { apiCall } = useAuth();
   const [pollTimedOut, setPollTimedOut] = useState(false);
-  const [taskErrors, setTaskErrors] =
-    useState<EventForwarderStatusResponse["taskErrors"]>();
   const refreshedStatusRef = useRef<string | null>(null);
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
@@ -34,12 +29,7 @@ export function useEventForwarderProvisioningPoll({
   const isError = isTerminalErrorStatus(status) || pollTimedOut;
 
   const fetchConnectorStatus = useCallback(async () => {
-    const result = await apiCall<StatusPollResult>(
-      `/datasource/${datasourceId}/event-forwarder/status`,
-    );
-    if (result.taskErrors?.length) {
-      setTaskErrors(result.taskErrors);
-    }
+    await apiCall(`/datasource/${datasourceId}/event-forwarder/status`);
     await onRefreshRef.current();
   }, [apiCall, datasourceId]);
 
@@ -96,7 +86,6 @@ export function useEventForwarderProvisioningPoll({
   useEffect(() => {
     if (status === "pending") {
       setPollTimedOut(false);
-      setTaskErrors(undefined);
       refreshedStatusRef.current = null;
     }
   }, [status]);
@@ -105,6 +94,5 @@ export function useEventForwarderProvisioningPoll({
     isProvisioning: isPending && !pollTimedOut,
     isError,
     pollTimedOut,
-    taskErrors,
   };
 }

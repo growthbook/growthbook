@@ -17,7 +17,6 @@ import {
   EventForwarderConfigDraft,
   EventForwarderStatus,
 } from "shared/types/event-forwarder";
-import { EventForwarderStatusResponse } from "shared/validators";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { BigQueryConnectionParams } from "shared/types/integrations/bigquery";
 import { DatabricksConnectionParams } from "shared/types/integrations/databricks";
@@ -125,35 +124,16 @@ const statusColors: Record<
 const EVENT_FORWARDER_MODAL_FAILURE_MESSAGE =
   "Something went wrong. Update your settings and try again.";
 
-function getTaskErrorMessage(
-  taskErrors: EventForwarderStatusResponse["taskErrors"],
-): string | undefined {
-  if (!taskErrors?.length) return undefined;
-
-  const traces = [
-    ...new Set(
-      taskErrors
-        .map((task) => task.trace?.trim())
-        .filter((trace): trace is string => Boolean(trace)),
-    ),
-  ];
-  return traces.length > 0 ? traces.join("\n") : undefined;
-}
-
 function getPrimaryConnectorErrorMessage({
   actionError,
   lastProvisioningError,
   pollTimedOut,
-  taskErrors,
 }: {
   actionError?: string | null;
   lastProvisioningError: string | undefined;
   pollTimedOut: boolean;
-  taskErrors: EventForwarderStatusResponse["taskErrors"];
 }): string | undefined {
   if (actionError?.trim()) return actionError.trim();
-  const taskErrorMessage = getTaskErrorMessage(taskErrors);
-  if (taskErrorMessage) return taskErrorMessage;
   if (lastProvisioningError?.trim()) return lastProvisioningError.trim();
   if (pollTimedOut) return PROVISIONING_TIMEOUT_MESSAGE;
   return undefined;
@@ -871,7 +851,7 @@ export default function EventForwarder({
     await onRefresh();
   }, [onRefresh]);
 
-  const { isProvisioning, isError, pollTimedOut, taskErrors } =
+  const { isProvisioning, isError, pollTimedOut } =
     useEventForwarderProvisioningPoll({
       datasourceId: dataSource.id,
       status: eventForwarderConfig?.status,
@@ -888,7 +868,6 @@ export default function EventForwarder({
     actionError: error,
     lastProvisioningError: eventForwarderConfig?.lastProvisioningError,
     pollTimedOut,
-    taskErrors,
   });
   const showProvisioningError =
     !isProvisioning &&
