@@ -12,7 +12,6 @@ import type { FactMetricInterface } from "shared/types/fact-table";
 // barrel forms a require cycle with this file, leaving the array undefined.
 import { comparisonMode } from "../../validators/product-analytics";
 import { calculateProductAnalyticsDateRange, getDateGranularity } from "./sql";
-import { configHasPopulation } from "./populations";
 import {
   buildExplorationColumns,
   getEffectiveMetricValue,
@@ -547,12 +546,10 @@ export function buildAlignedComparisonRowLookup(
   primaryRows: ProductAnalyticsResultRow[],
   comparisonRows: ProductAnalyticsResultRow[],
   firstDimensionIsDate: boolean,
-  strategy: ComparisonAlignmentStrategy = "calendarYearOverYear",
-  // The current period's buckets to rank against, when it has more than
-  // `primaryRows` (see `densifyTimeseriesRows`).
-  currentXValues: readonly string[] = primaryRows.map((r) =>
-    String(r.dimensions[0] ?? ""),
-  ),
+  strategy: ComparisonAlignmentStrategy,
+  // The current period's buckets to rank dates against, which can be more than
+  // `primaryRows` (see `getCurrentBucketXValues`).
+  currentXValues: readonly string[],
 ): (currentDims: (string | null)[]) => ProductAnalyticsResultRow | null {
   if (!firstDimensionIsDate) {
     const byKey = new Map<string, ProductAnalyticsResultRow>();
@@ -833,20 +830,15 @@ export function densifyComparisonExplorationTimeseries(params: {
   // either period, preserving insertion order (primary series first, then
   // comparison-only series) for deterministic output. Without a breakdown,
   // there's one series, with a null breakdown.
-  const breakdownValues: (string | null)[] = isGrouped ? [] : [null];
-  if (isGrouped) {
-    const seenBreakdown = new Set<string>();
-    for (const row of [...(primaryRows ?? []), ...comparisonRows]) {
-      const v = String(row.dimensions[1] ?? "");
-      if (!seenBreakdown.has(v)) {
-        seenBreakdown.add(v);
-        breakdownValues.push(v);
-      }
-    }
-    if (breakdownValues.length === 0) {
-      return { ...comparison, result: { rows: [] } };
-    }
-  }
+  const breakdownValues: (string | null)[] = isGrouped
+    ? [
+        ...new Set(
+          [...(primaryRows ?? []), ...comparisonRows].map((row) =>
+            String(row.dimensions[1] ?? ""),
+          ),
+        ),
+      ]
+    : [null];
 
   const byMergeKey = new Map<string, ProductAnalyticsResultRow>();
   // The warehouse's own spelling of each bucket's date. Filled rows reuse it,
@@ -897,22 +889,6 @@ export function densifyComparisonExplorationTimeseries(params: {
 }
 
 /**
- * A result's rows with a row for every date bucket in its range when a
- * Population is applied. A bucket with no members has no row, so without these
- * a "% of Population" line would join across it, and rank-based comparison
- * pairing would shift every later bucket by one.
- */
-export function densifyPopulationTimeseriesRows(
-  exploration: ProductAnalyticsExploration,
-  config: ExplorationConfig,
-  renderOpts: ExplorationRenderOpts,
-  until: Date | null,
-): ProductAnalyticsResultRow[] {
-  if (!configHasPopulation(config)) return exploration.result?.rows ?? [];
-  return densifyTimeseriesRows(exploration, config, renderOpts, until);
-}
-
-/**
  * A result's rows with a row for every date bucket in its date range, filling
  * empty ones up to `until` (null for the whole range). A bucket with no data
  * has no row, so without these a line chart's axis would only span the dates
@@ -937,6 +913,22 @@ export function densifyTimeseriesRows(
       renderOpts,
       until,
     })?.result?.rows ?? rows
+  );
+}
+
+/**
+ * The current period's date buckets to rank comparison dates against: every
+ * bucket in its range (see `densifyTimeseriesRows`), so a missing day doesn't
+ * shift the pairing. The chart and table both rank against these.
+ */
+export function getCurrentBucketXValues(
+  exploration: ProductAnalyticsExploration,
+  config: ExplorationConfig,
+  renderOpts: ExplorationRenderOpts,
+  until: Date | null,
+): string[] {
+  return densifyTimeseriesRows(exploration, config, renderOpts, until).map(
+    (r) => String(r.dimensions[0] ?? ""),
   );
 }
 
@@ -1103,11 +1095,7 @@ export function computeExplorationComparisonPayload(
     cmpSorted,
     isTimeseries,
     alignment,
-    // Rank against every bucket, as the table and chart do, so a missing day
-    // doesn't shift the pairing.
-    densifyTimeseriesRows(primary, submittedConfig, renderOpts, fillUntil).map(
-      (r) => String(r.dimensions[0] ?? ""),
-    ),
+    getCurrentBucketXValues(primary, submittedConfig, renderOpts, fillUntil),
   );
 
   const tableTrendsByRow = sortedRows.map((row) => {

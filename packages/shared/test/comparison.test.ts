@@ -18,7 +18,6 @@ import {
   computeExplorationComparisonPayload,
   createComparisonAlignmentResolver,
   densifyComparisonExplorationTimeseries,
-  densifyPopulationTimeseriesRows,
   densifyTimeseriesRows,
   getExplorationRenderOpts,
   enumerateProductAnalyticsDateBuckets,
@@ -1042,7 +1041,13 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["2023-01-05T00:00:00.000Z"], 99),
       row(["2023-01-07T00:00:00.000Z"], 88),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, true);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      true,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["2024-01-05"])?.values[0]?.numerator).toBe(99);
     expect(lookup(["2024-01-07"])?.values[0]?.numerator).toBe(88);
   });
@@ -1056,7 +1061,13 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["2024-01-01"], 100),
       row(["2024-01-02"], 200),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, true);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      true,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["2024-01-05"])?.values[0]?.numerator).toBe(100);
     expect(lookup(["2024-01-06"])?.values[0]?.numerator).toBe(200);
   });
@@ -1089,7 +1100,13 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["2023-01-01T00:00:00.000Z", "Chrome"], 100),
       row(["2023-01-01T00:00:00.000Z", "Safari"], 200),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, true);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      true,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["2024-01-01", "Chrome"])?.values[0]?.numerator).toBe(100);
     expect(lookup(["2024-01-01", "Safari"])?.values[0]?.numerator).toBe(200);
   });
@@ -1103,7 +1120,13 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["US", "Chrome"], 10),
       row(["US", "Safari"], 20),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, false);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      false,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["US", "Chrome"])?.values[0]?.numerator).toBe(10);
     expect(lookup(["US", "Safari"])?.values[0]?.numerator).toBe(20);
   });
@@ -1458,40 +1481,6 @@ describe("densifyComparisonExplorationTimeseries", () => {
     runStarted: null,
     status: "success",
     queries: [],
-  });
-
-  it("fills days with no Population members only when one is applied", () => {
-    const withPopulation: ExplorationConfig = {
-      ...baseConfig,
-      dataset: {
-        ...baseConfig.dataset,
-        type: "metric",
-        values:
-          baseConfig.dataset.type === "metric" ? baseConfig.dataset.values : [],
-        population: { populationId: "pop_1", unit: "user_id" },
-      },
-    };
-    const sparse = shellExploration([
-      {
-        dimensions: ["2024-01-01"],
-        values: [{ metricId: "m1", numerator: 1, denominator: 1 }],
-        populationCount: 10,
-      },
-    ]);
-    const filled = densifyPopulationTimeseriesRows(
-      sparse,
-      withPopulation,
-      totals,
-      null,
-    );
-    expect(filled).toHaveLength(7);
-    // Filled days have no member count, so "% of Population" reads no data.
-    expect(filled.filter((r) => r.populationCount === undefined)).toHaveLength(
-      6,
-    );
-    expect(
-      densifyPopulationTimeseriesRows(sparse, baseConfig, totals, null),
-    ).toHaveLength(1);
   });
 
   describe("densifyTimeseriesRows", () => {

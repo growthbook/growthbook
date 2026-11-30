@@ -105,27 +105,27 @@ describe("alignComparisonOverlayToCategories", () => {
       },
     };
     const previousDates = ["2025-12-29", "2025-12-30", "2025-12-31"];
-    const align = (bucketXValues?: string[]) =>
+    const align = (bucketXValues: string[]) =>
       alignComparisonOverlayToCategories(
         ["2026-01-02"],
+        bucketXValues,
         previous,
         seriesKeys,
         previousDates,
         true,
         "chronological",
-        new Set(),
-        bucketXValues,
       ).__single__["2026-01-02"];
     expect(align(["2026-01-01", "2026-01-02", "2026-01-03"])).toEqual({
       value: 40,
     });
     // Ranked against the drawn dates alone, it would be the first bucket.
-    expect(align()).toEqual({ value: 10 });
+    expect(align(["2026-01-02"])).toEqual({ value: 10 });
   });
 
   it("leaves % of Population gaps past a shorter comparison window", () => {
     const aligned = alignComparisonOverlayToCategories(
       ["2026-09-01", "2026-09-02", "2026-09-03"],
+      [],
       {
         __metric_0__: { "2026-08-31": { value: 50 } },
         __metric_1__: { "2026-08-31": { value: 7 } },
@@ -163,6 +163,7 @@ describe("alignComparisonOverlayToCategories", () => {
 
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       comparisonXValues,
@@ -184,6 +185,7 @@ describe("alignComparisonOverlayToCategories", () => {
     const sortedXValues = ["2025-01-08", "2025-01-03"];
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       ["2024-01-05", "2024-01-10"],
@@ -204,6 +206,7 @@ describe("alignComparisonOverlayToCategories", () => {
     const sortedXValues = ["UK", "US"];
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       ["US", "UK"],
@@ -222,6 +225,7 @@ describe("alignComparisonOverlayToCategories", () => {
     };
     const sortedXValues = ["2025-01-01", "2025-01-02", "2025-01-03"];
     const aligned = alignComparisonOverlayToCategories(
+      sortedXValues,
       sortedXValues,
       comparisonDataMap,
       seriesKeys,
@@ -251,6 +255,7 @@ describe("alignComparisonOverlayToCategories", () => {
       "2025-05-14",
     ];
     const aligned = alignComparisonOverlayToCategories(
+      sortedXValues,
       sortedXValues,
       comparisonDataMap,
       seriesKeys,
@@ -644,6 +649,7 @@ describe("% of Population fractions", () => {
     ];
     const overlay = buildAlignedComparisonOverlayForExplorer({
       sortedXValues: ["2026-09-01"],
+      currentXValues: ["2026-09-01"],
       comparisonRows: previousRows,
       submittedExploreState: submittedExploreStateFixture,
       renderOpts,

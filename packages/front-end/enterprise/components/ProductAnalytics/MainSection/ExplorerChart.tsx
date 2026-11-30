@@ -15,6 +15,7 @@ import {
   configHasPopulation,
   densifyTimeseriesRows,
   extendDateBucketsForward,
+  getCurrentBucketXValues,
   getComparisonAlignmentStrategy,
   getDateGranularity,
   getSecondaryValueAxisName,
@@ -298,24 +299,29 @@ export default function ExplorerChart({
       return null;
     const chartType = submittedExploreState.chartType;
     const isLineOrArea = chartType === "line" || chartType === "area";
-    // A row for every bucket in the date range, up to now. Comparison dates
-    // are ranked against these on every chart type, as the table does, so a
-    // missing day doesn't shift the pairing.
-    const bucketRows = densifyTimeseriesRows(
+    const now = new Date();
+    // Line/area charts get a row for every bucket in the date range, up to
+    // now, so the axis covers the whole range: counts and sums drop to 0 and
+    // averages join across (see getJoinGapsSeriesKeys). Bars sort by value,
+    // so filled bars would only pile up at the end; they're filled only for a
+    // Population, as before.
+    const rows =
+      isLineOrArea || configHasPopulation(submittedExploreState)
+        ? densifyTimeseriesRows(
+            exploration,
+            submittedExploreState,
+            renderOpts,
+            now,
+          )
+        : (exploration.result.rows ?? []);
+    // Every chart type ranks comparison dates against every bucket, as the
+    // table does, whether or not it draws them.
+    const currentXValues = getCurrentBucketXValues(
       exploration,
       submittedExploreState,
       renderOpts,
-      new Date(),
+      now,
     );
-    // Line/area charts draw every bucket, so the axis covers the whole range:
-    // counts and sums drop to 0 and averages join across (see
-    // getJoinGapsSeriesKeys). Bars sort by value, so filled bars would only
-    // pile up at the end; they're drawn only for a Population, as before.
-    const rows =
-      isLineOrArea || configHasPopulation(submittedExploreState)
-        ? bucketRows
-        : (exploration.result.rows ?? []);
-    const bucketXValues = bucketRows.map((r) => String(r.dimensions[0] ?? ""));
     // Already filled the same way by computeExplorationComparisonPayload.
     const comparisonRows = comparisonExploration?.result?.rows ?? [];
 
@@ -438,7 +444,7 @@ export default function ExplorerChart({
       compareOverlayActive && comparisonRows.length
         ? buildAlignedComparisonOverlayForExplorer({
             sortedXValues,
-            bucketXValues,
+            currentXValues,
             comparisonRows,
             submittedExploreState,
             renderOpts,

@@ -368,23 +368,23 @@ export function fillPopulationSeriesGaps(
  * `gapSeriesKeys` (series divided by the Population count), where it's a gap:
  * with no members there's no value.
  *
- * Dates are ranked against `bucketXValues` as well as `sortedXValues`, so a
- * bar chart, which draws only the buckets with data, pairs dates the same way
- * as the table (see `buildAlignedComparisonRowLookup`).
+ * Dates are ranked against `currentXValues` (see `getCurrentBucketXValues`)
+ * as well as `sortedXValues`, so a bar chart, which draws only the buckets with
+ * data, pairs dates the same way as the table.
  */
 export function alignComparisonOverlayToCategories(
   sortedXValues: string[],
+  currentXValues: readonly string[],
   comparisonDataMap: Record<string, Record<string, ChartPoint>>,
   sortedSeriesKeys: string[],
   comparisonXValues: string[],
   firstDimensionIsDate: boolean,
   strategy?: ComparisonAlignmentStrategy,
   gapSeriesKeys: ReadonlySet<string> = new Set(),
-  bucketXValues: readonly string[] = [],
 ): Record<string, Record<string, ChartPoint>> {
   const aligned: Record<string, Record<string, ChartPoint>> = {};
   const resolveComparisonKey = createComparisonAlignmentResolver(
-    [...new Set([...sortedXValues, ...bucketXValues])],
+    [...new Set([...sortedXValues, ...currentXValues])],
     comparisonXValues,
     firstDimensionIsDate,
     strategy,
@@ -677,8 +677,8 @@ function isExplorerBarChartType(
  */
 export function buildAlignedComparisonOverlayForExplorer(args: {
   sortedXValues: string[];
-  /** Every bucket in the current range, to rank dates against. */
-  bucketXValues?: readonly string[];
+  /** Every bucket in the current range (see `getCurrentBucketXValues`). */
+  currentXValues: readonly string[];
   comparisonRows: ProductAnalyticsResultRow[];
   submittedExploreState: ExplorationConfig;
   renderOpts: RenderOpts;
@@ -700,13 +700,13 @@ export function buildAlignedComparisonOverlayForExplorer(args: {
   const gapSeriesKeys = getPopulationSeriesKeys(seriesMeta, args.renderOpts);
   const alignedMap = alignComparisonOverlayToCategories(
     args.sortedXValues,
+    args.currentXValues,
     dataMap,
     args.sortedSeriesKeys,
     comparisonXValues,
     args.firstDimensionIsDate,
     args.comparisonAlignment,
     gapSeriesKeys,
-    args.bucketXValues,
   );
   return { alignedMap, comparisonXValues };
 }
