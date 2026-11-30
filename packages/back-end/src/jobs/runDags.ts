@@ -3,6 +3,7 @@ import { DagInterface, DagNode } from "shared/validators";
 import { DagModel } from "back-end/src/models/DagModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
+  cloneSnapshotAsQueued,
   createExperimentSnapshotModel,
   dangerousDeleteQueuedSnapshotsByIds,
   dangerousFindSnapshotStatusesByIds,
@@ -10,7 +11,6 @@ import {
   errorQueuedSnapshot,
   errorSnapshotIfStillRunning,
   findSnapshotsByIds,
-  getQueuedRetryOfSnapshot,
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { INCREMENTAL_LOCK_STALE_MS } from "back-end/src/models/IncrementalRefreshModel";
@@ -323,7 +323,7 @@ async function retryExperimentSnapshotNode(
   const [failed] = await findSnapshotsByIds(context, [node.targetId]);
   if (!failed) return;
 
-  const retry = getQueuedRetryOfSnapshot(failed);
+  const retry = cloneSnapshotAsQueued(failed);
   // The node points at the new attempt before it is stored, so a failure
   // between the two never leaves a queued snapshot that no DAG will start.
   if (!(await context.models.dags.replaceNodeTarget(dag.id, node, retry.id))) {

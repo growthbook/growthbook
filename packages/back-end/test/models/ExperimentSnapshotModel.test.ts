@@ -18,7 +18,7 @@ import {
   updateSnapshotAnalysis,
   findSnapshotById,
   errorSnapshotIfStillRunning,
-  getQueuedRetryOfSnapshot,
+  cloneSnapshotAsQueued,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
@@ -3410,7 +3410,7 @@ describe("ExperimentSnapshotModel", () => {
   });
 });
 
-describe("getQueuedRetryOfSnapshot", () => {
+describe("cloneSnapshotAsQueued", () => {
   it("keeps the plan and resets the outcome of the failed run under a new ID", () => {
     const analysis = makeAnalysis({
       settings: makeAnalysisSettings(),
@@ -3441,7 +3441,7 @@ describe("getQueuedRetryOfSnapshot", () => {
       results: ["a legacy field"],
     } as ExperimentSnapshotInterface;
 
-    const retry = getQueuedRetryOfSnapshot(failed);
+    const retry = cloneSnapshotAsQueued(failed);
 
     expect(retry).toEqual({
       id: expect.stringMatching(/^snp_/),

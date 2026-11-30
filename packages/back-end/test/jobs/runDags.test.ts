@@ -11,13 +11,13 @@ import { DagModel } from "back-end/src/models/DagModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { DagNodeState } from "back-end/src/services/dags";
 import {
+  cloneSnapshotAsQueued,
   createExperimentSnapshotModel,
   dangerousDeleteQueuedSnapshotsByIds,
   dangerousFindSnapshotStatusesByIds,
   deleteQueuedSnapshots,
   errorQueuedSnapshot,
   findSnapshotsByIds,
-  getQueuedRetryOfSnapshot,
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { startQueuedBreakdown } from "back-end/src/services/experiments";
@@ -59,7 +59,7 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   deleteQueuedSnapshots: jest.fn(),
   errorQueuedSnapshot: jest.fn(),
   findSnapshotsByIds: jest.fn(),
-  getQueuedRetryOfSnapshot: jest.fn(),
+  cloneSnapshotAsQueued: jest.fn(),
 }));
 
 const now = new Date("2026-01-01T12:00:00Z");
@@ -321,7 +321,7 @@ describe("runDagTick", () => {
       jest
         .mocked(findSnapshotsByIds)
         .mockResolvedValue([{ id: "snp_a" } as ExperimentSnapshotInterface]);
-      jest.mocked(getQueuedRetryOfSnapshot).mockReturnValue(retry);
+      jest.mocked(cloneSnapshotAsQueued).mockReturnValue(retry);
     });
 
     it("stores no retry when another tick already repointed the node", async () => {

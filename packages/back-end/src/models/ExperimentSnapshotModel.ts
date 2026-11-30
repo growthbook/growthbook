@@ -1315,7 +1315,7 @@ const RETRY_KEPT_FIELDS = (
 ).filter((field) => RETRY_FIELD_RULES[field] === "keep");
 
 /** A new queued attempt, under a new ID, of a failed snapshot's plan. */
-export function getQueuedRetryOfSnapshot(
+export function cloneSnapshotAsQueued(
   failed: ExperimentSnapshotInterface,
 ): ExperimentSnapshotInterface {
   const now = new Date();
