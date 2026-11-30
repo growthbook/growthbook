@@ -5,7 +5,7 @@ import {
   findAllReferencedSavedGroupIds,
   savedGroupIdsInTargeting,
 } from "shared/sdk-versioning";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   DndContext,
   DragOverlay,
@@ -404,9 +404,9 @@ export default function RuleList(props: RuleListProps) {
   if (!items.length && !holdout && !holdoutIsDeleted && !holdoutIsPendingAdd) {
     return (
       <Flex direction="column" gap="5">
-        <div className="px-3">
+        <Box px="3">
           <em>None</em>
-        </div>
+        </Box>
         {defaultValueCard}
       </Flex>
     );
