@@ -1,6 +1,7 @@
 import { ReactElement } from "react";
 import { ExperimentTableRow } from "@/services/experiments";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 
 export default function FunnelStepLabel({
   label,
@@ -16,6 +17,7 @@ export default function FunnelStepLabel({
   const step = `Step ${(row?.funnelStepIndex ?? 0) + 1}${
     row?.funnelStepOptional ? " (optional)" : ""
   }`;
+  const name = row?.label ?? label;
 
   if (redesign) {
     return (
@@ -32,9 +34,13 @@ export default function FunnelStepLabel({
         <Text weight="regular" color="text-mid">
           {step}:{" "}
         </Text>
-        <Text weight="semibold" color="text-high">
-          {row?.label ?? label}
-        </Text>
+        {typeof name === "string" ? (
+          <TruncatedText text={name} weight="semibold" color="text-high" />
+        ) : (
+          <Text weight="semibold" color="text-high">
+            {name}
+          </Text>
+        )}
       </div>
     );
   }

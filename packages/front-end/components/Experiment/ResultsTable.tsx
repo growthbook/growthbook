@@ -171,6 +171,7 @@ export const REDESIGN_DIMENSION_VALUE_INDENT = 46;
 export const REDESIGN_DIMENSION_CHEVRON_INDENT = 24;
 export const REDESIGN_SLICE_INDENT = 38;
 export const REDESIGN_VARIATION_INDENT = 18;
+export const REDESIGN_EXPAND_CLEARANCE = 24;
 export const REDESIGN_CHILD_INDENT = 54;
 
 const LABEL_COLUMN_WIDTH = 260;
@@ -1004,7 +1005,7 @@ export default function ResultsTable({
                                       (r) => !!r && typeof r === "object",
                                     ) ? (
                                       <tr
-                                        className="results-variation-row align-items-center"
+                                        className="results-variation-row"
                                         style={{ height: variationRowHeight }}
                                       >
                                         {columnsToDisplay.includes(

@@ -49,10 +49,12 @@ import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import RadixTooltip from "@/ui/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import ResultsTable, {
+  REDESIGN_EXPAND_CLEARANCE,
   REDESIGN_SLICE_INDENT,
 } from "@/components/Experiment/ResultsTable";
 import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
 import UIText from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import { ReplacedMetricWarning } from "@/components/Metrics/MetricReplacement";
 import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
@@ -728,15 +730,19 @@ export function getRenderLabelColumn({
                   <UIText weight="regular" color="text-mid">
                     {dl.column}:{" "}
                   </UIText>
-                  <UIText weight="semibold" color="text-high">
-                    {dl.levels.length ? (
-                      dl.levels[0]
-                    ) : (
+                  {dl.levels.length ? (
+                    <TruncatedText
+                      text={dl.levels[0]}
+                      weight="semibold"
+                      color="text-high"
+                    />
+                  ) : (
+                    <UIText weight="semibold" color="text-high">
                       <span style={{ fontVariant: "small-caps" }}>
                         {dl.datatype === "string" ? "other" : "null"}
                       </span>
-                    )}
-                  </UIText>
+                    </UIText>
+                  )}
                   {index < (row.sliceLevels?.length || 0) - 1 ? (
                     <UIText weight="regular" color="text-mid">
                       {" "}
@@ -868,16 +874,19 @@ export function getRenderLabelColumn({
         <div className={redesign && ownRow ? undefined : "pl-3"}>
           <span
             className={redesign && ownRow ? undefined : "ml-2"}
-            style={
-              maxRows
+            style={{
+              ...(maxRows
                 ? {
                     display: "-webkit-box",
                     WebkitLineClamp: maxRows,
                     WebkitBoxOrient: "vertical",
                     overflow: "hidden",
                   }
-                : undefined
-            }
+                : {}),
+              ...(redesign && ownRow && shouldShowExpandButton
+                ? { paddingLeft: REDESIGN_EXPAND_CLEARANCE }
+                : {}),
+            }}
           >
             {shouldShowExpandButton ? (
               <div

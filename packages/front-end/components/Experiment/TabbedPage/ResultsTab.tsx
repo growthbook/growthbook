@@ -303,10 +303,10 @@ export default function ResultsTab({
       showValue={showValue}
       setShowValue={setShowValue}
       setBaselineRow={(baselineRow) =>
-        setAnalysisBarSettings({ ...analysisBarSettings, baselineRow })
+        setAnalysisBarSettings((prev) => ({ ...prev, baselineRow }))
       }
       setVariationFilter={(variationFilter) =>
-        setAnalysisBarSettings({ ...analysisBarSettings, variationFilter })
+        setAnalysisBarSettings((prev) => ({ ...prev, variationFilter }))
       }
     />
   );
@@ -316,7 +316,12 @@ export default function ResultsTab({
       experiment.type === "multi-armed-bandit" &&
       experiment.status === "running"
     ) && permissionsUtil.canUpdateExperiment(experiment, {}) ? (
-      <Link type="button" onClick={() => setAnalysisSettingsOpen(true)} mr="2">
+      <Link
+        type="button"
+        onClick={() => setAnalysisSettingsOpen(true)}
+        mr="2"
+        aria-label="Edit analysis settings"
+      >
         {resultsRedesign ? "Edit" : "Edit Settings"}
       </Link>
     ) : null;

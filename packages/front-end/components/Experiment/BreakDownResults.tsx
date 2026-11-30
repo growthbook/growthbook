@@ -328,6 +328,7 @@ const BreakDownResults: FC<{
                   variations: [],
                   resultGroup,
                   labelOnly: true,
+                  replacedByMetricName: t.rows[0]?.replacedByMetricName,
                 },
                 ...valueRows,
                 ...(hiddenCount
@@ -676,11 +677,19 @@ const BreakDownResults: FC<{
       })}
       {redesign && !displayTables.length ? (
         <Box py="6">
-          <EmptyStateMessage
-            icon={<PiChartBar />}
-            title="No results for this dimension"
-            description="This dimension has no values with data in the latest analysis. Try another dimension, or update the results."
-          />
+          {metricTagFilter?.length || metricsFilter?.length ? (
+            <EmptyStateMessage
+              icon={<PiChartBar />}
+              title="No metrics match your filters"
+              description="Every metric is hidden by the filters in View Options. Clear them to see this dimension's results."
+            />
+          ) : (
+            <EmptyStateMessage
+              icon={<PiChartBar />}
+              title="No results for this dimension"
+              description="This dimension has no values with data in the latest analysis. Try another dimension, or update the results."
+            />
+          )}
         </Box>
       ) : null}
     </div>

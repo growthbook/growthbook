@@ -29,6 +29,7 @@ export default function ResultsViewOptions({
 }) {
   const { snapshot, analysis, setAnalysisSettings, mutate } = useSnapshot();
   const [baselineEl, setBaselineEl] = useState<HTMLDivElement | null>(null);
+  const isDateCohort = snapshot?.dimension?.startsWith("pre:date") ?? false;
   const compared = variations
     .map((variation, index) => ({ ...variation, index }))
     .filter((v) => v.index !== baselineRow);
@@ -38,7 +39,7 @@ export default function ResultsViewOptions({
     <>
       {setBaselineRow ? (
         <Box mt="4" ref={setBaselineEl}>
-          <Heading as="h4" size="sm" mb="2">
+          <Heading as="h4" size="xs" mb="2">
             <LabelWithHelp
               label="Baseline"
               help="The baseline that all variations are compared against."
@@ -58,9 +59,9 @@ export default function ResultsViewOptions({
           />
         </Box>
       ) : null}
-      {setVariationFilter && compared.length > 1 ? (
+      {setVariationFilter && compared.length > 1 && !isDateCohort ? (
         <Box mt="4">
-          <Heading as="h4" size="sm" mb="2">
+          <Heading as="h4" size="xs" mb="2">
             <LabelWithHelp
               label="Variations"
               help="Which variations are compared against the baseline."
@@ -76,6 +77,11 @@ export default function ResultsViewOptions({
                   value={isShown}
                   // The last one shown stays: a table needs a comparison.
                   disabled={isShown && shown.length === 1}
+                  disabledMessage={
+                    isShown && shown.length === 1
+                      ? "At least one variation must stay visible."
+                      : undefined
+                  }
                   setValue={(show) =>
                     setVariationFilter(
                       show
@@ -89,9 +95,9 @@ export default function ResultsViewOptions({
           </Flex>
         </Box>
       ) : null}
-      {setShowValue ? (
+      {setShowValue && !isDateCohort ? (
         <Box mt="4">
-          <Heading as="h4" size="sm" mb="2">
+          <Heading as="h4" size="xs" mb="2">
             <LabelWithHelp
               label="Columns"
               help="Which columns the results table shows."
