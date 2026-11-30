@@ -142,6 +142,7 @@ class TTest(BaseABTest):
             ),
             errorMessage=None,
             pValueErrorMessage=p_value_result.p_value_error_message,
+            effectMoments=self.effect_moments_response(),
         )
         if self.scaled:
             result = self.scale_result(result)
@@ -172,6 +173,7 @@ class TTest(BaseABTest):
                     ),
                     errorMessage=None,
                     pValueErrorMessage=result.pValueErrorMessage,
+                    effectMoments=self.effect_moments_response(adjustment),
                 )
             else:
                 return self._default_output(NO_UNITS_IN_VARIATION_MESSAGE)

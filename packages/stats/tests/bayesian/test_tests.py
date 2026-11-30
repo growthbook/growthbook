@@ -12,6 +12,7 @@ from gbstats.bayesian.tests import (
     GaussianPrior,
     EffectBayesianConfig,
 )
+from gbstats.frequentist.tests import FrequentistConfig, TwoSidedTTest
 
 from gbstats.models.statistics import (
     ProportionStatistic,
@@ -33,6 +34,9 @@ def round_results_dict(result_dict):
             v = {
                 kk: round_(vv) if isinstance(vv, float) else vv for kk, vv in v.items()
             }
+        elif k == "effectMoments":
+            # Expected results here leave it unset; see TestEffectMoments
+            v = None
         elif k == "ci":
             v = (round_(v[0]), round_(v[1]))
         else:
@@ -325,6 +329,46 @@ class TestScaledImpactSubUnitCluster(TestCase):
     def test_errors_when_flag_not_set(self):
         scaled = self._result("scaled", scale_by_sub_unit_count=False)
         self.assertIsNotNone(scaled.errorMessage)
+
+
+class TestEffectMoments(TestCase):
+    def setUp(self):
+        self.stat_a = SampleMeanStatistic(sum=100, sum_squares=1002.25, n=10)
+        self.stat_b = SampleMeanStatistic(sum=105, sum_squares=1111.5, n=10)
+        self.prior = GaussianPrior(mean=0.1, variance=0.1, proper=True)
+
+    def _results(self, difference_type):
+        bayesian = EffectBayesianABTest(
+            [(self.stat_a, self.stat_b)],
+            EffectBayesianConfig(
+                difference_type=difference_type,
+                total_users=20,
+                prior_effect=self.prior,
+            ),
+        ).compute_result()
+        frequentist = TwoSidedTTest(
+            [(self.stat_a, self.stat_b)],
+            FrequentistConfig(difference_type=difference_type, total_users=20),
+        ).compute_result()
+        return bayesian, frequentist
+
+    def test_proper_prior_does_not_change_moments(self):
+        for difference_type in ["relative", "absolute", "scaled"]:
+            result, frequentist = self._results(difference_type)
+            self.assertIsNone(result.errorMessage)
+            assert result.effectMoments is not None
+            self.assertEqual(result.effectMoments, frequentist.effectMoments)
+            self.assertNotEqual(result.effectMoments.pointEstimate, result.uplift.mean)
+            self.assertNotEqual(
+                result.effectMoments.standardError, result.uplift.stddev
+            )
+
+    def test_absent_from_default_output(self):
+        result = EffectBayesianABTest(
+            [(ProportionStatistic(0, 0), ProportionStatistic(0, 0))]
+        ).compute_result()
+        self.assertIsNotNone(result.errorMessage)
+        self.assertIsNone(result.effectMoments)
 
 
 if __name__ == "__main__":
