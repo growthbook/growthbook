@@ -162,16 +162,11 @@ import {
   canReadApiKeyHistory,
   getApiKeyIdsHiddenFromKeyViewers,
 } from "back-end/src/services/apiKeyHistory";
-import { fireSdkWebhook } from "back-end/src/jobs/sdkWebhooks";
 import {
   getInstallationName,
   getLicenseMetaData,
   getUserCodesForOrg,
 } from "back-end/src/services/licenseData";
-import {
-  assertCanUseSDKConnections,
-  findSDKConnectionsByIds,
-} from "back-end/src/models/SdkConnectionModel";
 import {
   getLicense,
   licenseInit,
@@ -451,7 +446,16 @@ export async function putMemberProjectRole(
 
   // Project-admins can update project roles for their project - so we check if they have the canUpdateProject permission
   // rather than the canManageTeam permission
-  if (!context.permissions.canUpdateProject(projectRole.project)) {
+  const existingRules = org.members.find((m) => m.id === id)?.projectRoles;
+  if (
+    !context.permissions.canUpdateProject(projectRole.project) ||
+    !context.permissions.canChangeProjectRoles(existingRules, [
+      ...(existingRules ?? []).filter(
+        (rule) => rule.project !== projectRole.project,
+      ),
+      projectRole,
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
@@ -1706,6 +1710,13 @@ export async function putOrganization(
           "Saved Groups approval flows require the Require Approvals enterprise feature.",
         );
       }
+      if (
+        settings?.approvalFlows?.sdkConnections?.some((rule) => rule?.required)
+      ) {
+        throw new Error(
+          "SDK Connections approval flows require the Require Approvals enterprise feature.",
+        );
+      }
     }
 
     if (name) {
@@ -1814,6 +1825,18 @@ export async function putOrganization(
     ) {
       context.throwBadRequestError(
         "Grace period for updating stopped experiments must be a number of hours, at least 0",
+      );
+    }
+
+    const newMetricsWindow = settings?.newMetricsUpdateWindowHours;
+    if (
+      (newMetricsWindow ?? null) !== null &&
+      (typeof newMetricsWindow !== "number" ||
+        !Number.isFinite(newMetricsWindow) ||
+        newMetricsWindow < 0)
+    ) {
+      context.throwBadRequestError(
+        "The new metrics update window must be a number of hours, at least 0",
       );
     }
 
@@ -2335,26 +2358,8 @@ export async function testSDKWebhook(
   req: AuthRequest<Record<string, unknown>, { id: string }>,
   res: Response,
 ) {
-  const webhookId = req.params.id;
-
   const context = getContextFromReq(req);
-  const webhook = await context.models.sdkWebhooks.getById(webhookId);
-  if (!webhook) {
-    throw new NotFoundError("Could not find webhook");
-  }
-
-  const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-  if (!conns.length) {
-    throw new Error("Could not find any SDK connection tied to this webhook");
-  }
-
-  if (!conns.every((c) => context.permissions.canUpdateSDKWebhook(c))) {
-    context.permissions.throwPermissionError();
-  }
-
-  await fireSdkWebhook(context, webhook).catch(() => {
-    // Do nothing, already being logged in Mongo
-  });
+  await context.models.sdkWebhooks.testDirect(req.params.id);
   res.status(200).json({
     status: 200,
   });
@@ -2365,49 +2370,13 @@ export async function putSDKWebhook(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-
-  const { id } = req.params;
-  const webhook = await context.models.sdkWebhooks.getById(id);
-  if (!webhook) {
-    throw new NotFoundError("Could not find webhook");
-  }
-
-  const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-  if (!conns.length) {
-    throw new Error("Could not find any SDK connection tied to this webhook");
-  }
-
-  if (!conns.every((c) => context.permissions.canUpdateSDKWebhook(c))) {
-    context.permissions.throwPermissionError();
-  }
-
-  const parsedUpdates = updateSdkWebhookValidator.parse(req.body);
-  if (parsedUpdates.sdks) {
-    await assertCanUseSDKConnections(
-      context,
-      parsedUpdates.sdks.filter((sdk) => !webhook.sdks.includes(sdk)),
-      (c) => context.permissions.canUpdateSDKWebhook(c),
-    );
-  }
-
-  // Reset failure state when endpoint changes
-  const resetFields =
-    parsedUpdates.endpoint && parsedUpdates.endpoint !== webhook.endpoint
-      ? { consecutiveFailures: 0, disabled: false }
-      : {};
-
-  const updatedWebhook = await context.models.sdkWebhooks.update(webhook, {
-    ...parsedUpdates,
-    ...resetFields,
-  });
-
-  // Fire the webhook now that it has changed
-  fireSdkWebhook(context, updatedWebhook).catch(() => {
-    // Do nothing, already being logged in Mongo
-  });
+  const { webhook } = await context.models.sdkWebhooks.updateDirect(
+    req.params.id,
+    updateSdkWebhookValidator.parse(req.body),
+  );
   res.status(200).json({
     status: 200,
-    webhook: updatedWebhook,
+    webhook,
   });
 }
 
@@ -2433,20 +2402,7 @@ export async function deleteSDKWebhook(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  const { id } = req.params;
-
-  const webhook = await context.models.sdkWebhooks.getById(id);
-  if (webhook) {
-    // It's ok if conns is empty here
-    // We still want to allow deleting orphaned webhooks
-    const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-    if (!conns.every((c) => context.permissions.canDeleteSDKWebhook(c))) {
-      context.permissions.throwPermissionError();
-    }
-  }
-
-  await context.models.sdkWebhooks.deleteById(id);
-
+  await context.models.sdkWebhooks.deleteDirect(req.params.id);
   res.status(200).json({
     status: 200,
   });
@@ -2703,6 +2659,22 @@ export async function putAdminResetUserPassword(
         "Cannot change password of users outside your organization.",
       );
     }
+  }
+
+  const user = await getUserById(userToUpdateId);
+  if (!user) {
+    return res.status(404).json({
+      status: 404,
+      message: "Cannot find user with that id",
+    });
+  }
+  // Setting a password takes over the account, super admin access included
+  if (!holdsAllSuperAdminPermissions(req.superAdmin, user.superAdmin)) {
+    return res.status(403).json({
+      status: 403,
+      message:
+        "You cannot change the password of a user with more super admin access than you",
+    });
   }
 
   await updatePassword(userToUpdateId, updatedPassword);

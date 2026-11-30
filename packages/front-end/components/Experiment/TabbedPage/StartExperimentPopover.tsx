@@ -97,9 +97,8 @@ export default function StartExperimentPopover({
         padding: 20,
         width: 380,
         maxWidth: "calc(100vw - 32px)",
-        maxHeight: "calc(100vh - 140px)",
-        overflowY: "auto",
       }}
+      maxHeight="calc(100vh - 140px)"
     />
   );
 }
