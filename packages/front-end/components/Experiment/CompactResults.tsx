@@ -31,6 +31,7 @@ import {
   ExperimentSortBy,
   SetExperimentSortBy,
   isFactFunnelMetric,
+  AdjustmentImpact,
 } from "shared/experiments";
 import Link from "@/ui/Link";
 import { useExperimentTableRows } from "@/hooks/useExperimentTableRows";
@@ -54,11 +55,18 @@ import ResultsRowCaret from "@/components/Experiment/ResultsRowCaret";
 import UIText from "@/ui/Text";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import { ReplacedMetricWarning } from "@/components/Metrics/MetricReplacement";
+import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
+import StatsAdjustmentBadge, {
+  useLargeAdjustmentImpacts,
+} from "@/components/MetricDrilldown/StatsAdjustmentBadge";
 import styles from "./CompactResults.module.scss";
 import { ExperimentTab } from "./TabbedPage";
 import MultipleExposureWarning from "./MultipleExposureWarning";
 import DataQualityWarning from "./DataQualityWarning";
 import ClusterReliabilityWarning from "./ClusterReliabilityWarning";
+
+const getResultRowKey = (row: ExperimentTableRow) =>
+  `${row.resultGroup}:${row.metric.id}`;
 
 const CompactResults: FC<{
   experimentId: string;
@@ -235,6 +243,22 @@ const CompactResults: FC<{
     expandedMetrics,
     newMetricStates,
   });
+
+  const drilldownContext = useMetricDrilldownContext();
+  const getStatsAdjustmentImpacts = useLargeAdjustmentImpacts({
+    rows,
+    getKey: getResultRowKey,
+    baselineRow,
+    variationFilter,
+    statsEngine,
+    differenceType,
+    significanceThresholds,
+    ssrPolyfills,
+  });
+  const onStatsAdjustmentClick = drilldownContext
+    ? (row: ExperimentTableRow) =>
+        drilldownContext.openDrilldown(row, { initialTab: "debug" })
+    : undefined;
 
   const expandedGoals = useMemo(
     () =>
@@ -451,6 +475,8 @@ const CompactResults: FC<{
             sliceTagsFilter,
             customMetricSlices,
             redesign: !!redesign,
+            getStatsAdjustmentImpacts,
+            onStatsAdjustmentClick,
           })}
           isTabActive={isTabActive}
           noStickyHeader={noStickyHeader}
@@ -512,6 +538,8 @@ const CompactResults: FC<{
               sliceTagsFilter,
               customMetricSlices,
               redesign: !!redesign,
+              getStatsAdjustmentImpacts,
+              onStatsAdjustmentClick,
             })}
             isTabActive={isTabActive}
             noStickyHeader={noStickyHeader}
@@ -573,6 +601,8 @@ const CompactResults: FC<{
               sliceTagsFilter,
               customMetricSlices,
               redesign: !!redesign,
+              getStatsAdjustmentImpacts,
+              onStatsAdjustmentClick,
             })}
             isTabActive={isTabActive}
             noStickyHeader={noStickyHeader}
@@ -608,6 +638,8 @@ export function getRenderLabelColumn({
   sliceTagsFilter,
   customMetricSlices,
   redesign = false,
+  getStatsAdjustmentImpacts,
+  onStatsAdjustmentClick,
 }: {
   expandedMetrics?: Record<string, boolean>;
   toggleExpandedMetric?: (
@@ -622,6 +654,8 @@ export function getRenderLabelColumn({
   customMetricSlices?: CustomMetricSlice[];
   // The results redesign names each slice on one line, as "column: value".
   redesign?: boolean;
+  getStatsAdjustmentImpacts?: (row: ExperimentTableRow) => AdjustmentImpact[];
+  onStatsAdjustmentClick?: (row: ExperimentTableRow) => void;
 }) {
   // Resolved per metric rather than per row: a step row only links to the
   // drilldown when the funnel actually has slices to show there.
@@ -814,6 +848,18 @@ export function getRenderLabelColumn({
       />
     ) : null;
 
+    const statsAdjustmentImpacts = row
+      ? (getStatsAdjustmentImpacts?.(row) ?? [])
+      : [];
+    // With a badge, the icon follows it so the badge sits right after the
+    // name instead of after the icon's reserved space.
+    const externalLinkIcon = (
+      <PiArrowSquareOut className={styles.metricExternalLinkIcon} size={14} />
+    );
+    const inlineExternalLinkIcon = statsAdjustmentImpacts.length
+      ? null
+      : externalLinkIcon;
+
     // Render non-slice metric
     return (
       <>
@@ -916,10 +962,7 @@ export function getRenderLabelColumn({
                         disableTooltip={false}
                         leftGap={false}
                       />
-                      <PiArrowSquareOut
-                        className={styles.metricExternalLinkIcon}
-                        size={14}
-                      />
+                      {inlineExternalLinkIcon}
                     </span>
                   </Link>
                 ) : (
@@ -938,15 +981,23 @@ export function getRenderLabelColumn({
                       disableTooltip={false}
                       leftGap={false}
                     />
-                    <PiArrowSquareOut
-                      className={styles.metricExternalLinkIcon}
-                      size={14}
-                    />
+                    {inlineExternalLinkIcon}
                   </Link>
                 )}
               </Text>
               {row?.replacedByMetricName ? (
                 <ReplacedMetricWarning name={row.replacedByMetricName} />
+              ) : null}
+              {row && statsAdjustmentImpacts.length ? (
+                <StatsAdjustmentBadge
+                  impacts={statsAdjustmentImpacts}
+                  trailing={externalLinkIcon}
+                  onClick={
+                    onStatsAdjustmentClick
+                      ? () => onStatsAdjustmentClick(row)
+                      : undefined
+                  }
+                />
               ) : null}
             </span>
           </span>

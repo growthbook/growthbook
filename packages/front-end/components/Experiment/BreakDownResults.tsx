@@ -1,4 +1,4 @@
-import { FC, Fragment, useState } from "react";
+import { FC, Fragment, useMemo, useState } from "react";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import {
   ExperimentReportResultDimension,
@@ -59,10 +59,17 @@ import {
   useExperimentDimensionRows,
 } from "@/hooks/useExperimentDimensionRows";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
+import {
+  DrilldownOptions,
+  useMetricDrilldownContext,
+} from "@/components/MetricDrilldown/useMetricDrilldownContext";
+import StatsAdjustmentBadge, {
+  useLargeAdjustmentImpacts,
+} from "@/components/MetricDrilldown/StatsAdjustmentBadge";
 import Link from "@/ui/Link";
 import EmptyStateMessage from "@/components/EmptyStateMessage";
 import Callout from "@/ui/Callout";
+import TruncatedText from "@/ui/TruncatedText";
 import UsersTable from "./UsersTable";
 
 export const includeVariation = (
@@ -81,6 +88,13 @@ export const RESULT_GROUP_LABELS = {
   secondary: "Secondary Metrics",
   guardrail: "Guardrail Metrics",
 } as const;
+
+function getRowDimensionValue(row: ExperimentTableRow): string {
+  return row.dimensionValue ?? (typeof row.label === "string" ? row.label : "");
+}
+
+const getDimensionRowKey = (row: ExperimentTableRow) =>
+  `${row.metric.id}:${getRowDimensionValue(row)}`;
 
 const BreakDownResults: FC<{
   experimentId: string;
@@ -268,14 +282,18 @@ const BreakDownResults: FC<{
   const isHoldout = experimentType === "holdout";
 
   // Wrap drilldown to include dimension info
-  const handleRowClick = drilldownContext
-    ? (row: ExperimentTableRow) => {
+  const openDimensionDrilldown = drilldownContext
+    ? (
+        row: ExperimentTableRow,
+        options?: Omit<DrilldownOptions, "dimensionInfo">,
+      ) => {
+        // A label-only row names a metric or reveals held-back values; it has
+        // no dimension value to drill into.
         if (row.labelOnly) return;
-        const rawValue =
-          row.dimensionValue ??
-          (typeof row.label === "string" ? row.label : "");
+        const rawValue = getRowDimensionValue(row);
         const value = formatDimensionValueForDisplay(rawValue);
         drilldownContext.openDrilldown(row, {
+          ...options,
           dimensionInfo: { id: dimensionId, name: dimension, value, rawValue },
         });
       }
@@ -331,6 +349,23 @@ const BreakDownResults: FC<{
         })
         .flatMap((t) => (t.metric ? [{ ...t, metric: t.metric }] : []))
     : tables.map((t) => ({ ...t, resultGroup: t.rows[0]?.resultGroup }));
+
+  // Built from every row, not the displayed ones: the cut held back by
+  // "Show all values" must not change a metric's adjustment impacts.
+  const tableRows = useMemo(
+    () => tables.flatMap((table) => table.rows),
+    [tables],
+  );
+  const getStatsAdjustmentImpacts = useLargeAdjustmentImpacts({
+    rows: tableRows,
+    getKey: getDimensionRowKey,
+    baselineRow,
+    variationFilter,
+    statsEngine,
+    differenceType,
+    significanceThresholds,
+    ssrPolyfills,
+  });
 
   return (
     <div className="mb-3">
@@ -409,7 +444,7 @@ const BreakDownResults: FC<{
               baselineRow={baselineRow}
               columnsFilter={columnsFilter}
               rows={visibleRows}
-              onRowClick={handleRowClick}
+              onRowClick={openDimensionDrilldown}
               dimension={dimension}
               id={
                 (idPrefix ? `${idPrefix}_` : "") +
@@ -512,6 +547,9 @@ const BreakDownResults: FC<{
                 )
                   ? "funnel steps"
                   : "metric slices";
+                const statsAdjustmentImpacts = row
+                  ? getStatsAdjustmentImpacts(row)
+                  : [];
                 const rowName =
                   typeof label === "string" && label
                     ? formatDimensionValueForDisplay(label)
@@ -519,6 +557,12 @@ const BreakDownResults: FC<{
                 const value = label ? (
                   label === NULL_DIMENSION_VALUE ? (
                     <em>{formatDimensionValueForDisplay(label)}</em>
+                  ) : typeof label === "string" ? (
+                    <TruncatedText
+                      text={label}
+                      weight="semibold"
+                      color={redesign ? "text-high" : undefined}
+                    />
                   ) : (
                     label
                   )
@@ -526,14 +570,12 @@ const BreakDownResults: FC<{
                   <em>unknown</em>
                 );
                 return (
-                  <div
+                  <Flex
+                    align="center"
+                    gap="1"
                     // Bootstrap's padding would override the indent below.
                     className={redesign ? undefined : "pl-3 font-weight-bold"}
                     style={{
-                      display: "-webkit-box",
-                      WebkitLineClamp: 1,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden",
                       color: redesign ? undefined : "var(--color-text-mid)",
                       // Under its metric's name.
                       paddingLeft: redesign
@@ -583,21 +625,33 @@ const BreakDownResults: FC<{
                     ) : null}
                     <span
                       className={hasSteps && !redesign ? "ml-2" : undefined}
+                      style={{ minWidth: 0 }}
                     >
                       {redesign ? (
                         <>
                           <Text weight="regular" color="text-mid">
                             {dimension}:{" "}
                           </Text>
-                          <Text weight="semibold" color="text-high">
-                            {value}
-                          </Text>
+                          {value}
                         </>
                       ) : (
                         value
                       )}
                     </span>
-                  </div>
+                    {row && statsAdjustmentImpacts.length ? (
+                      <StatsAdjustmentBadge
+                        impacts={statsAdjustmentImpacts}
+                        onClick={
+                          openDimensionDrilldown
+                            ? () =>
+                                openDimensionDrilldown(row, {
+                                  initialTab: "debug",
+                                })
+                            : undefined
+                        }
+                      />
+                    ) : null}
+                  </Flex>
                 );
               }}
               isTabActive={true}
