@@ -1009,7 +1009,6 @@ export abstract class BaseModel<
       // Note: exclusion-only, so projection: { field: 1 } is not supported at the moment.
       projection?: Partial<Record<keyof z.infer<T>, 0>>;
       dangerousCrossOrganization?: boolean;
-      // Ignored when using config.yml, which has no replicas.
       readPreference?: MongoReadOptions["readPreference"];
     } = {},
   ) {

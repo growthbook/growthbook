@@ -106,8 +106,7 @@ const MAX_CONCURRENCY_TIMEOUT = 4000;
  */
 export const REFRESH_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
 /**
- * How a run paces its refresh passes and reads between them. Each arm of the
- * query-runner-fast-refresh flag is one policy, picked once per run.
+ * How a run paces its refresh passes and reads between them.
  */
 export type RefreshPolicy = {
   /** Wait between arming a pass and starting it. */

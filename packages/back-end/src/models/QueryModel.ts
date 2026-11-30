@@ -73,8 +73,6 @@ export async function getQueriesByIds(
   context: ReqContext,
   ids: string[],
   includeChunkedResults: boolean = true,
-  // Applies to the docs and to their result chunks: a succeeded doc read
-  // right after its status write must come with all of its chunks.
   options: MongoReadOptions = {},
 ) {
   if (!ids.length) return [];
