@@ -356,7 +356,7 @@ export function DropdownMenuItem({
       // The error renders as a second line, past the item's fixed height.
       style={
         error
-          ? { height: "auto", paddingBlock: 4, ...props.style }
+          ? { height: "auto", paddingBlock: "var(--space-1)", ...props.style }
           : props.style
       }
     >

@@ -3,8 +3,8 @@ import {
   isDashboardEligibleAsProjectDefault,
   isProjectDefaultDashboard,
 } from "shared/enterprise";
+import { Box } from "@radix-ui/themes";
 import { DropdownMenuItem, DropdownSubMenu } from "@/ui/DropdownMenu";
-import TruncatedText from "@/ui/TruncatedText";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
@@ -38,6 +38,11 @@ export default function DefaultDashboardMenuItems({
       <DropdownMenuItem
         key={p.id}
         keepOpenWhileLoading
+        // The item, not the name, takes focus in a menu, so the full name goes
+        // on the item's tooltip.
+        // shortcut: a character count guesses when 200px cuts the name; measure
+        // the overflow if short names start showing tooltips they don't need.
+        tooltip={p.name.length > 25 ? p.name : undefined}
         onClick={() =>
           setProjectDefaultDashboard(
             p.id,
@@ -47,7 +52,19 @@ export default function DefaultDashboardMenuItems({
       >
         {isCurrentDefault ? "Remove as default for " : "Set as default for "}
         {/* Project names are free text; a long one would widen the menu. */}
-        <TruncatedText text={p.name} maxWidth={200} />
+        <Box
+          as="span"
+          display="inline-block"
+          maxWidth="200px"
+          style={{
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            whiteSpace: "nowrap",
+            verticalAlign: "bottom",
+          }}
+        >
+          {p.name}
+        </Box>
       </DropdownMenuItem>
     );
   });
