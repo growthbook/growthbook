@@ -1,5 +1,12 @@
 import { FeatureInterface } from "shared/types/feature";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PiPlusBold, PiMagnifyingGlass } from "react-icons/pi";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
@@ -63,6 +70,7 @@ export default function FeatureRules({
   rulesEnv,
   setRulesEnv,
   stickyHeaderTop,
+  defaultValueCard,
 }: {
   environments: Environment[];
   feature: FeatureInterface;
@@ -91,6 +99,8 @@ export default function FeatureRules({
   // Where the header, with its tabs and add button, sticks while the rules
   // scroll under it.
   stickyHeaderTop: number;
+  // Last under the rules, as what anyone no rule matches gets.
+  defaultValueCard: ReactNode;
 }) {
   const envs = environments.map((e) => e.id);
   const storedEnv = rulesEnv;
@@ -575,6 +585,7 @@ export default function FeatureRules({
             )}
           </>
         ) : null}
+        <Box mt="5">{defaultValueCard}</Box>
       </SectionFrame>
       {ruleModal !== null && (
         <RuleModal

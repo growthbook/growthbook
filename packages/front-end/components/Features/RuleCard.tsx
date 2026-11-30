@@ -54,7 +54,9 @@ export type RuleCardSideColor =
   | "removed";
 
 interface Props {
-  index: number;
+  // Omitted for a card outside the rule order (the default value), which has
+  // no number or handle.
+  index?: number;
   sideColor: RuleCardSideColor;
   // Spread onto the drag handle div (e.g. `useSortable`'s attributes +
   // listeners). When omitted, the column stays reserved but empty so
@@ -91,18 +93,20 @@ export default function RuleCard({
                     <PiDotsSixVertical size={16} />
                   </div>
                 </Tooltip>
-              ) : (
+              ) : index !== undefined ? (
                 <Box aria-hidden className={styles.idleHandle}>
                   <PiDotsSixVertical size={16} />
                 </Box>
-              )}
+              ) : null}
             </Flex>
-            <Badge
-              label={<>{index}</>}
-              radius="full"
-              color="gray"
-              className={styles.index}
-            />
+            {index !== undefined ? (
+              <Badge
+                label={<>{index}</>}
+                radius="full"
+                color="gray"
+                className={styles.index}
+              />
+            ) : null}
           </Flex>
           <Flex
             align="center"

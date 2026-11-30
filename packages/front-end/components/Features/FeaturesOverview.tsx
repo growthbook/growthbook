@@ -40,6 +40,11 @@ import { FeatureBadge } from "@/components/Features/FeatureBadge";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import ForceSummary from "@/components/Features/ForceSummary";
+import RuleCard, {
+  RuleEditButton,
+  ruleHeaderRowClass,
+} from "@/components/Features/RuleCard";
+import Heading from "@/ui/Heading";
 import track, { entityTrackingHash } from "@/services/track";
 import { useAuth } from "@/services/auth";
 import EditDefaultValueModal from "@/components/Features/EditDefaultValueModal";
@@ -961,6 +966,39 @@ export default function FeaturesOverview({
     tags: feature.tags || [],
   };
 
+  // Match FeatureRules' tab: ignore a stored env that isn't one of this
+  // feature's environments (falls back to base).
+  const defaultValueEnv =
+    rulesEnv !== null && envs.includes(rulesEnv) ? rulesEnv : undefined;
+
+  const defaultValueCard = (
+    <RuleCard
+      sideColor="active"
+      header={
+        <Flex justify="between" align="start" gap="3">
+          <Flex align="center" className={ruleHeaderRowClass}>
+            <Heading as="h4" size="md" weight="medium" mb="0">
+              Default Value
+            </Heading>
+          </Flex>
+          <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
+            {/* Shown on hover, as a rule's is. */}
+            {canEditDrafts && !isReadOnly ? (
+              <RuleEditButton onClick={() => setEdit(true)} />
+            ) : null}
+          </Flex>
+        </Flex>
+      }
+    >
+      <ForceSummary
+        value={getFeatureDefaultValue(feature)}
+        feature={feature}
+        isDefault={true}
+        environment={defaultValueEnv}
+      />
+    </RuleCard>
+  );
+
   return (
     <>
       <Box className="contents container-fluid pagecontents">
@@ -1121,13 +1159,7 @@ export default function FeaturesOverview({
             value={getFeatureDefaultValue(feature)}
             feature={feature}
             isDefault={true}
-            // Match FeatureRules' tab: ignore a stored env that isn't one
-            // of this feature's environments (falls back to base).
-            environment={
-              rulesEnv !== null && envs.includes(rulesEnv)
-                ? rulesEnv
-                : undefined
-            }
+            environment={defaultValueEnv}
           />
         </SectionFrame>
 
@@ -1153,6 +1185,7 @@ export default function FeaturesOverview({
             setRulesEnv={setRulesEnv}
             baseRevision={baseRevision}
             stickyHeaderTop={stickyTop}
+            defaultValueCard={defaultValueCard}
           />
         ) : (
           <SectionFrame title="Rules" mt="4">
@@ -1161,6 +1194,7 @@ export default function FeaturesOverview({
               on top of your feature. The first rule that matches will be
               applied and override the default value.
             </p>
+            {defaultValueCard}
           </SectionFrame>
         )}
 

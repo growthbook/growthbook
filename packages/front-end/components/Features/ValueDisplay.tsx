@@ -247,6 +247,26 @@ export default function ValueDisplay({
     return () => cancelAnimationFrame(raf);
   }, [emphasizedLines, formatted]);
 
+  // A value that ever scrolls spans its container, so its scrollbar and buttons
+  // sit at the far right. It stays wide once it has, since the added width can
+  // unwrap a line and end the scroll.
+  const [scrolledValue, setScrolledValue] = useState<string | null>(null);
+  const inline = !!actionsOverlay?.inline;
+  useEffect(() => {
+    const el = scrollBoxRef.current;
+    if (!inline || !el) return;
+    const update = () => {
+      if (el.scrollHeight > el.clientHeight + 1) setScrolledValue(formatted);
+    };
+    update();
+    // The syntax highlighter loads lazily, so the content grows after mount.
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [inline, formatted]);
+  const spansWidth = virtualize || scrolledValue === formatted;
+
   const showFullscreenButton = _showFullscreenButton && type === "json";
 
   if (type === "boolean") {
@@ -295,11 +315,10 @@ export default function ValueDisplay({
   return (
     <>
       <CornerActions
-        // Only the lines near the viewport render when it's long, so it can't
-        // hug its widest line without a long one widening it mid-scroll: it
-        // takes the full width instead.
+        // A long value renders only the lines near the viewport, so it can't
+        // hug its widest line either.
         overlay={
-          virtualize && actionsOverlay?.inline
+          spansWidth && inline
             ? { ...actionsOverlay, inline: false }
             : actionsOverlay
         }
