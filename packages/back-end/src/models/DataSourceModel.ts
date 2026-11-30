@@ -887,23 +887,27 @@ export async function updateDataSource(
   }
 
   if (updates.params !== undefined) {
-    let prevParams = {};
+    let prevParams: object | null = null;
     try {
       prevParams = decryptDataSourceParams(datasource.params);
-    } catch (e) {
-      logger.warn(e, `Could not decrypt params of ${datasource.id}`);
+    } catch {
+      // Encryption key rotation re-saves params this key can't read yet;
+      // nothing about the connection changed, so keep the existing choice.
     }
-    const verifyServerCert = getNextVerifyServerCert(
-      datasource.type,
-      prevParams,
-      decryptDataSourceParams(updates.params),
-      datasource.verifyServerCert,
-    );
+    const verifyServerCert = prevParams
+      ? getNextVerifyServerCert(
+          datasource.type,
+          prevParams,
+          decryptDataSourceParams(updates.params),
+          datasource.verifyServerCert,
+        )
+      : undefined;
     if (
       verifyServerCert !== undefined &&
       verifyServerCert !== (datasource.verifyServerCert ?? null)
     ) {
-      updates = { ...updates, verifyServerCert };
+      // On the caller's object, so responses built from it show what was saved
+      updates.verifyServerCert = verifyServerCert;
     }
   }
 
@@ -953,7 +957,7 @@ export async function recordServerCertVerification(
   verified: boolean,
 ) {
   if (usingFileConfig() || !datasource.id) return;
-  await DataSourceModel.updateOne(
+  const res = await DataSourceModel.updateOne(
     {
       id: datasource.id,
       organization: datasource.organization,
@@ -962,6 +966,12 @@ export async function recordServerCertVerification(
     },
     { $set: { verifyServerCert: verified } },
   );
+  if (res.modifiedCount) {
+    await touchDefinitionsVersion(
+      datasource.organization,
+      definitionsScope(datasource.projects),
+    );
+  }
 }
 
 // WARNING: This does not restrict by organization

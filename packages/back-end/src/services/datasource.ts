@@ -109,9 +109,11 @@ export function mergeParams<T extends DataSourceType>(
     integration.datasource.verifyServerCert,
   );
   if (verifyServerCert !== undefined) {
-    // A copy: callers still compare against the stored data source
+    // A copy: callers still compare against the stored data source. The fresh
+    // ciphertext keeps a test of this draft from being recorded on the saved one.
     integration.datasource = Object.assign({}, integration.datasource, {
       verifyServerCert,
+      params: encryptParams(integration.params),
     });
   }
 }
