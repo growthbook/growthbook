@@ -11,6 +11,7 @@ type Owner = {
   status?: string;
   excludeFromPayload?: boolean;
   releasedVariationId?: string;
+  results?: string;
   dateUpdated?: Date;
   nextScheduledStatusUpdate?: { type?: string } | null;
 };
@@ -35,7 +36,10 @@ const isInUse = (
   (owner.status === "running" ||
     (owner.status === "stopped" &&
       !owner.excludeFromPayload &&
-      !!owner.releasedVariationId) ||
+      // Read raw: derive it as upgradeExperimentDoc does when it was never stored.
+      (owner.releasedVariationId === undefined
+        ? owner.results === "won" || owner.results === "lost"
+        : !!owner.releasedVariationId)) ||
     (owner.status === "draft" &&
       (owner.nextScheduledStatusUpdate?.type === "start" ||
         [owner.dateUpdated, edited].some((date) => !!date && date >= since))));
@@ -59,6 +63,7 @@ async function getOwners(
           status: 1,
           excludeFromPayload: 1,
           releasedVariationId: 1,
+          results: 1,
           dateUpdated: 1,
           "nextScheduledStatusUpdate.type": 1,
         },

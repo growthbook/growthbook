@@ -120,6 +120,11 @@ describe("backfillAutoExperimentSettings", () => {
       "stopped with a temporary rollout",
       { status: "stopped", releasedVariationId: "v1" },
     ],
+    // Read with no releasedVariationId stored, it releases the winner.
+    [
+      "stopped with a winner before rollouts were stored",
+      { status: "stopped", results: "won", winner: 1 },
+    ],
     ["a recent draft", { status: "draft", dateUpdated: RECENT }],
     [
       "an old draft scheduled to start",
@@ -147,6 +152,14 @@ describe("backfillAutoExperimentSettings", () => {
     ],
     ["archived", { status: "running", archived: true }],
     ["stopped", { status: "stopped", releasedVariationId: "" }],
+    [
+      "stopped inconclusive before rollouts were stored",
+      { status: "stopped", results: "inconclusive" },
+    ],
+    [
+      "stopped with a winner, stored as released nothing",
+      { status: "stopped", results: "won", releasedVariationId: "" },
+    ],
     [
       "stopped and excluded from the payload",
       {

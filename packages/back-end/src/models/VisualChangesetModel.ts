@@ -309,7 +309,7 @@ export async function createVisualChange(
       organization,
     },
     {
-      $set: { visualChanges },
+      $set: { visualChanges, dateUpdated: new Date() },
     },
   );
 
@@ -392,7 +392,7 @@ export async function updateVisualChange({
       organization,
     },
     {
-      $set: { visualChanges },
+      $set: { visualChanges, dateUpdated: new Date() },
     },
   );
 
