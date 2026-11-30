@@ -51,8 +51,7 @@ import {
   computeBigNumberComparisonTrends,
   getComparisonPeriodLabels,
   parseComparisonTooltipSeriesName,
-  groupCompareSeriesInOrder,
-  type ProductAnalyticsTooltipRowOrder,
+  getProductAnalyticsTooltipRowOrder,
   supportsAlwaysOnComparisonOverlay,
   buildExplorerChartTooltipFormatter,
   buildCompareChartLegendModel,
@@ -104,18 +103,6 @@ function formatNumber(value: number): string {
     return `${(value / 1000).toFixed(1)}K`;
   }
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-}
-
-function seriesNameFromEChartsSeriesConfig(s: unknown): string | undefined {
-  if (
-    s &&
-    typeof s === "object" &&
-    "name" in s &&
-    typeof (s as { name: unknown }).name === "string"
-  ) {
-    return (s as { name: string }).name;
-  }
-  return undefined;
 }
 
 export default function ExplorerChart({
@@ -565,18 +552,6 @@ export default function ExplorerChart({
       }
     }
 
-    if (comparisonPeriodLabels && seriesConfigs.length > 1) {
-      // Keep the highest-total-first series order; only pull each metric's
-      // previous series up next to its current one.
-      seriesConfigs = groupCompareSeriesInOrder(
-        seriesConfigs.map((cfg) => ({
-          cfg,
-          seriesName: seriesNameFromEChartsSeriesConfig(cfg) ?? "",
-        })),
-        comparisonPeriodLabels,
-      ).map((row) => row.cfg);
-    }
-
     // "% of Population" values mixed with other modes get a second value
     // axis: on the right of a vertical chart, on top of a horizontal one.
     const secondaryValueAxisName = getSecondaryValueAxisName(renderOpts);
@@ -730,19 +705,10 @@ export default function ExplorerChart({
     const xAxis = isHorizontalBar ? valueAxis : categoryAxisOption;
     const yAxis = isHorizontalBar ? categoryAxisOption : valueAxis;
 
-    // Stacked charts list rows like their bands: a vertical stack's first
-    // series is the bottom band, so it reads top-to-bottom in reverse series
-    // order, while a horizontal stack reads left-to-right in series order.
-    // Otherwise rows follow the hovered values, but only when every series is
-    // on one value axis; values on different axes aren't comparable.
-    let tooltipRowOrder: ProductAnalyticsTooltipRowOrder = "value";
-    if (chartType === "stackedHorizontalBar") {
-      tooltipRowOrder = "series";
-    } else if (chartType === "stackedBar" || chartType === "area") {
-      tooltipRowOrder = "seriesReversed";
-    } else if (secondaryValueAxisName !== null) {
-      tooltipRowOrder = "series";
-    }
+    const tooltipRowOrder = getProductAnalyticsTooltipRowOrder(
+      chartType,
+      secondaryValueAxisName !== null,
+    );
 
     const tooltipFormatter = buildExplorerChartTooltipFormatter({
       chartType,

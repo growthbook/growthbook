@@ -22,7 +22,7 @@ import {
   getAlignedComparisonDimensionKeyForTooltip,
   parseComparisonTooltipSeriesName,
   sortProductAnalyticsTooltipAxisItems,
-  groupCompareSeriesInOrder,
+  getProductAnalyticsTooltipRowOrder,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 
 describe("buildCompareChartLegendModel", () => {
@@ -235,68 +235,19 @@ describe("alignComparisonOverlayToCategories", () => {
   });
 });
 
-describe("groupCompareSeriesInOrder", () => {
-  const labels = {
-    currentLabel: "Jan 8 – Jan 14, 2025",
-    previousLabel: "Jan 1 – Jan 7, 2025",
-  };
-  const names = (rows: { seriesName: string }[]) =>
-    rows.map((x) => x.seriesName);
-
-  it("pulls each metric's previous series next to its current one, keeping metric order", () => {
-    const zCurr = formatComparisonMetricLabel("Z", labels.currentLabel);
-    const zPrev = formatComparisonMetricLabel("Z", labels.previousLabel);
-    const aCurr = formatComparisonMetricLabel("A", labels.currentLabel);
-    const aPrev = formatComparisonMetricLabel("A", labels.previousLabel);
-    const seriesOrder = [
-      { seriesName: zPrev },
-      { seriesName: aCurr },
-      { seriesName: zCurr },
-      { seriesName: aPrev },
-    ];
-    expect(names(groupCompareSeriesInOrder(seriesOrder, labels))).toEqual([
-      zCurr,
-      zPrev,
-      aCurr,
-      aPrev,
-    ]);
-  });
-
-  it("orders pivot compare rows as current period then previous", () => {
-    const shuffled = [
-      { seriesName: labels.previousLabel },
-      { seriesName: labels.currentLabel },
-    ];
-    expect(names(groupCompareSeriesInOrder(shuffled, labels))).toEqual([
-      labels.currentLabel,
-      labels.previousLabel,
-    ]);
-  });
-
-  it("leaves order untouched when not comparing", () => {
-    const rows = [
-      { seriesName: "Z" },
-      { seriesName: "a" },
-      { seriesName: "Z" },
-    ];
-    expect(groupCompareSeriesInOrder(rows, null)).toEqual(rows);
-  });
-});
-
 describe("sortProductAnalyticsTooltipAxisItems", () => {
   const labels = {
     currentLabel: "Jan 8 – Jan 14, 2025",
     previousLabel: "Jan 1 – Jan 7, 2025",
   };
 
-  type Row = { seriesName: string; v: number | null };
-  const getV = (x: Row) => x.v;
+  type Row = { seriesName: string; value: number | null };
   const sortedNames = (
     rows: Row[],
     periodLabels: typeof labels | null,
     order: "value" | "series" | "seriesReversed" = "value",
   ) =>
-    sortProductAnalyticsTooltipAxisItems(rows, periodLabels, order, getV).map(
+    sortProductAnalyticsTooltipAxisItems(rows, periodLabels, order).map(
       (x) => x.seriesName,
     );
 
@@ -307,10 +258,10 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
 
   it("sorts by hovered value, highest first, when not comparing", () => {
     const rows = [
-      { seriesName: "experimentMetric", v: 30_500 },
-      { seriesName: "experimentMultiMetric", v: 88_300 },
-      { seriesName: "featureUsage", v: 1_100 },
-      { seriesName: "other", v: 6_900 },
+      { seriesName: "experimentMetric", value: 30_500 },
+      { seriesName: "experimentMultiMetric", value: 88_300 },
+      { seriesName: "featureUsage", value: 1_100 },
+      { seriesName: "other", value: 6_900 },
     ];
     expect(sortedNames(rows, null)).toEqual([
       "experimentMultiMetric",
@@ -322,12 +273,12 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
 
   it("reorders when series cross between hovered dates", () => {
     const day1 = [
-      { seriesName: "BigQuery", v: 100_000 },
-      { seriesName: "ClickHouse", v: 90_000 },
+      { seriesName: "BigQuery", value: 100_000 },
+      { seriesName: "ClickHouse", value: 90_000 },
     ];
     const day2 = [
-      { seriesName: "BigQuery", v: 80_000 },
-      { seriesName: "ClickHouse", v: 110_000 },
+      { seriesName: "BigQuery", value: 80_000 },
+      { seriesName: "ClickHouse", value: 110_000 },
     ];
     expect(sortedNames(day1, null)).toEqual(["BigQuery", "ClickHouse"]);
     expect(sortedNames(day2, null)).toEqual(["ClickHouse", "BigQuery"]);
@@ -335,10 +286,10 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
 
   it("puts rows without a value last and keeps series order for ties", () => {
     const rows = [
-      { seriesName: "empty", v: null },
-      { seriesName: "tieFirst", v: 5 },
-      { seriesName: "negative", v: -2 },
-      { seriesName: "tieSecond", v: 5 },
+      { seriesName: "empty", value: null },
+      { seriesName: "tieFirst", value: 5 },
+      { seriesName: "negative", value: -2 },
+      { seriesName: "tieSecond", value: 5 },
     ];
     expect(sortedNames(rows, null)).toEqual([
       "tieFirst",
@@ -350,13 +301,13 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
 
   it("ranks same-named series separately when not comparing", () => {
     const rows = [
-      { seriesName: "Purchases", v: 100 },
-      { seriesName: "Signups", v: 50 },
-      { seriesName: "Purchases", v: 10 },
+      { seriesName: "Purchases", value: 100 },
+      { seriesName: "Signups", value: 50 },
+      { seriesName: "Purchases", value: 10 },
     ];
     expect(
-      sortProductAnalyticsTooltipAxisItems(rows, null, "value", getV).map(
-        (x) => x.v,
+      sortProductAnalyticsTooltipAxisItems(rows, null, "value").map(
+        (x) => x.value,
       ),
     ).toEqual([100, 50, 10]);
   });
@@ -364,38 +315,38 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
   it("keeps current then previous per metric, ranking metrics by current value", () => {
     // B's previous value is the largest overall, but A leads on current.
     const shuffled = [
-      { seriesName: bPrev, v: 100 },
-      { seriesName: aCurr, v: 50 },
-      { seriesName: aPrev, v: 10 },
-      { seriesName: bCurr, v: 20 },
+      { seriesName: bPrev, value: 100 },
+      { seriesName: aCurr, value: 50 },
+      { seriesName: aPrev, value: 10 },
+      { seriesName: bCurr, value: 20 },
     ];
     expect(sortedNames(shuffled, labels)).toEqual([aCurr, aPrev, bCurr, bPrev]);
   });
 
   it("ranks a compare metric with no current value by its previous value", () => {
     const rows = [
-      { seriesName: aCurr, v: 5 },
-      { seriesName: aPrev, v: 1 },
-      { seriesName: bCurr, v: null },
-      { seriesName: bPrev, v: 8 },
+      { seriesName: aCurr, value: 5 },
+      { seriesName: aPrev, value: 1 },
+      { seriesName: bCurr, value: null },
+      { seriesName: bPrev, value: 8 },
     ];
     expect(sortedNames(rows, labels)).toEqual([bCurr, bPrev, aCurr, aPrev]);
   });
 
   it("keeps series order regardless of value for `series`", () => {
     const rows = [
-      { seriesName: "low", v: 1 },
-      { seriesName: "high", v: 9 },
-      { seriesName: "mid", v: 5 },
+      { seriesName: "low", value: 1 },
+      { seriesName: "high", value: 9 },
+      { seriesName: "mid", value: 5 },
     ];
     expect(sortedNames(rows, null, "series")).toEqual(["low", "high", "mid"]);
   });
 
   it("reverses series order for `seriesReversed`, keeping compare pairs intact", () => {
     const rows = [
-      { seriesName: "bottom", v: 9 },
-      { seriesName: "middle", v: 1 },
-      { seriesName: "top", v: 5 },
+      { seriesName: "bottom", value: 9 },
+      { seriesName: "middle", value: 1 },
+      { seriesName: "top", value: 5 },
     ];
     expect(sortedNames(rows, null, "seriesReversed")).toEqual([
       "top",
@@ -404,10 +355,10 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
     ]);
 
     const compareRows = [
-      { seriesName: aCurr, v: 9 },
-      { seriesName: aPrev, v: 8 },
-      { seriesName: bCurr, v: 1 },
-      { seriesName: bPrev, v: 2 },
+      { seriesName: aCurr, value: 9 },
+      { seriesName: aPrev, value: 8 },
+      { seriesName: bCurr, value: 1 },
+      { seriesName: bPrev, value: 2 },
     ];
     expect(sortedNames(compareRows, labels, "seriesReversed")).toEqual([
       bCurr,
@@ -415,6 +366,64 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
       aCurr,
       aPrev,
     ]);
+  });
+  it("pulls each metric's previous row next to its current one for `series`", () => {
+    // ECharts passes every current series before the previous ones.
+    const rows = [
+      { seriesName: bCurr, value: 1 },
+      { seriesName: aCurr, value: 9 },
+      { seriesName: bPrev, value: 2 },
+      { seriesName: aPrev, value: 8 },
+    ];
+    expect(sortedNames(rows, labels, "series")).toEqual([
+      bCurr,
+      bPrev,
+      aCurr,
+      aPrev,
+    ]);
+  });
+
+  it("keeps current before previous when the bare labels are the series names", () => {
+    const rows = [
+      { seriesName: labels.previousLabel, value: 9 },
+      { seriesName: labels.currentLabel, value: 1 },
+    ];
+    expect(sortedNames(rows, labels, "series")).toEqual([
+      labels.currentLabel,
+      labels.previousLabel,
+    ]);
+  });
+});
+
+describe("getProductAnalyticsTooltipRowOrder", () => {
+  it("lists vertical stacks top band first", () => {
+    expect(getProductAnalyticsTooltipRowOrder("stackedBar", false)).toBe(
+      "seriesReversed",
+    );
+    expect(getProductAnalyticsTooltipRowOrder("area", false)).toBe(
+      "seriesReversed",
+    );
+  });
+
+  it("lists horizontal stacks in series order", () => {
+    expect(
+      getProductAnalyticsTooltipRowOrder("stackedHorizontalBar", false),
+    ).toBe("series");
+  });
+
+  it("sorts unstacked charts by value on a single value axis", () => {
+    expect(getProductAnalyticsTooltipRowOrder("line", false)).toBe("value");
+    expect(getProductAnalyticsTooltipRowOrder("bar", false)).toBe("value");
+    expect(getProductAnalyticsTooltipRowOrder("horizontalBar", false)).toBe(
+      "value",
+    );
+  });
+
+  it("keeps series order when there is a second value axis", () => {
+    expect(getProductAnalyticsTooltipRowOrder("line", true)).toBe("series");
+    expect(getProductAnalyticsTooltipRowOrder("stackedBar", true)).toBe(
+      "seriesReversed",
+    );
   });
 });
 
