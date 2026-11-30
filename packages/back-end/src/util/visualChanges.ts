@@ -1,5 +1,6 @@
 import { randomBytes } from "crypto";
 import * as cheerio from "cheerio";
+import type { LegacyVariation } from "shared/types/experiment";
 import type { VisualChange } from "shared/types/visual-changeset";
 import { BadRequestError } from "back-end/src/util/errors";
 
@@ -196,4 +197,23 @@ export function assertNoInjectedJs(
       );
     }
   }
+}
+
+// The legacy Visual Designer script, /js/:key.js, still serves a variation's `css` and `dom`.
+export function assertNoLegacyInjectedJs(
+  variations: LegacyVariation[] | undefined,
+  stored: LegacyVariation[] = [],
+): void {
+  if (!variations) return;
+  const asChange = (v: LegacyVariation): VisualChange => ({
+    id: v.id,
+    description: "",
+    variation: v.id,
+    css: v.css ?? "",
+    domMutations: v.dom ?? [],
+  });
+  assertNoInjectedJs(variations.map(asChange), {
+    stored: stored.map(asChange),
+    variations,
+  });
 }

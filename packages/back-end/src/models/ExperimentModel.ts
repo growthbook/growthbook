@@ -58,6 +58,7 @@ import {
 } from "back-end/src/services/autoExperiments";
 import { logger } from "back-end/src/util/logger";
 import { upgradeExperimentDoc } from "back-end/src/util/migrations";
+import { assertNoLegacyInjectedJs } from "back-end/src/util/visualChanges";
 import {
   experimentAllocatesTrafficInNamespace,
   NamespaceUsageExperiment,
@@ -989,6 +990,7 @@ export async function createExperiment({
   assertValidExperimentPhases(data.phases ?? []);
   assertValidReleasedVariationId(data);
   assertValidBucketVersions(data);
+  assertNoLegacyInjectedJs(data.variations);
 
   const experimentToCreate = {
     id: uniqid("exp_"),
@@ -1160,6 +1162,7 @@ export async function updateExperiment({
   }
   assertValidReleasedVariationId({ ...experiment, ...allChanges }, experiment);
   assertValidBucketVersions({ ...experiment, ...allChanges }, experiment);
+  assertNoLegacyInjectedJs(allChanges.variations, experiment.variations);
 
   const remindersToReset = getExperimentReminderResets(experiment, {
     ...experiment,

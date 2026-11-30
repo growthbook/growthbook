@@ -1,4 +1,8 @@
-import { assertNoInjectedJs } from "back-end/src/util/visualChanges";
+import type { LegacyVariation } from "shared/types/experiment";
+import {
+  assertNoInjectedJs,
+  assertNoLegacyInjectedJs,
+} from "back-end/src/util/visualChanges";
 
 const html = (value: string, action: "set" | "append" = "set") => ({
   domMutations: [{ selector: "div", action, attribute: "html", value }],
@@ -190,5 +194,42 @@ describe("assertNoInjectedJs", () => {
     ).toThrow(
       'found event handler attribute "onclick" in the mutation for "a.cta", variation "Blue button"',
     );
+  });
+});
+
+describe("assertNoLegacyInjectedJs", () => {
+  const variation = (value: string, css = "") =>
+    ({
+      id: "v1",
+      key: "1",
+      name: "Blue button",
+      screenshots: [],
+      css,
+      dom: [{ selector: "h1", action: "set", attribute: "html", value }],
+    }) as LegacyVariation;
+
+  it("checks the css and dom a legacy variation still serves", () => {
+    expect(() =>
+      assertNoLegacyInjectedJs([variation("<b>New</b>", "h1 { color: red }")]),
+    ).not.toThrow();
+    expect(() =>
+      assertNoLegacyInjectedJs([variation("<img src=x onerror=alert(1)>")]),
+    ).toThrow('variation "Blue button"');
+    expect(() =>
+      assertNoLegacyInjectedJs([variation("", "a{}</style><script>")]),
+    ).toThrow(/JavaScript/);
+  });
+
+  it("lets a variation whose css and dom are unchanged through", () => {
+    const stored = [variation("<img src=x onerror=alert(1)>")];
+    expect(() =>
+      assertNoLegacyInjectedJs(
+        [
+          { ...stored[0], name: "Renamed" },
+          { ...variation(""), id: "v2" },
+        ],
+        stored,
+      ),
+    ).not.toThrow();
   });
 });
