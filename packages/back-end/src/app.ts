@@ -156,6 +156,7 @@ import { dataExportRouter } from "./routers/data-export/data-export.router";
 import { demoDatasourceProjectRouter } from "./routers/demo-datasource-project/demo-datasource-project.router";
 import { environmentRouter } from "./routers/environment/environment.router";
 import { teamRouter } from "./routers/teams/teams.router";
+import { experimentQaOverrideRouter } from "./routers/experiment-qa-overrides/experiment-qa-overrides.router";
 import { metricAnalysisRouter } from "./routers/metric-analysis/metric-analysis.router";
 import { queryLogsRouter } from "./routers/query-logs/query-logs.router";
 import { metricGroupRouter } from "./routers/metric-group/metric-group.router";
@@ -179,6 +180,7 @@ import { productAnalyticsRouter } from "./routers/product-analytics/product-anal
 import { sessionReplayRouter } from "./routers/session-replay/session-replay.router";
 import { experimentExposuresRouter } from "./routers/experiment-exposures/experiment-exposures.router";
 import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/admin-managed-warehouse.router";
+import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
 import { agentRouter } from "./routers/agent/agent.router";
 
 const app = express();
@@ -910,6 +912,9 @@ app.use("/templates", templateRouter);
 // Decision Criteria
 app.use("/decision-criteria", decisionCriteriaRouter);
 
+// Experiment QA Overrides
+app.use("/qa-overrides", experimentQaOverrideRouter);
+
 // Safe Rollouts
 app.use("/safe-rollout", safeRolloutRouter);
 
@@ -1292,6 +1297,7 @@ app.post(
   adminController._dangerousAdminUpsertSSOConnection,
 );
 app.use(adminManagedWarehouseRouter);
+app.use(adminAutoExperimentsRouter);
 
 // License
 app.get("/license", licenseController.getLicenseData);
@@ -1306,19 +1312,18 @@ app.post(
 );
 app.post("/license/verify-email", licenseController.postVerifyEmail);
 
-app.get("/generated-hypothesis/:uuid", (async (
-  req: express.Request,
-  res: express.Response,
-  _next: express.NextFunction,
-) => {
-  const authReq = req as AuthRequest<null, { uuid: string }>;
-  const context = getContextFromReq(authReq);
-  const generatedHypothesis = await findOrCreateGeneratedHypothesis(
-    context,
-    authReq.params.uuid,
-  );
-  return res.json({ generatedHypothesis });
-}) as unknown as RequestHandler);
+app.get(
+  "/generated-hypothesis/:uuid",
+  asyncHandler(async (req, res) => {
+    const authReq = req as AuthRequest<null, { uuid: string }>;
+    const context = getContextFromReq(authReq);
+    const generatedHypothesis = await findOrCreateGeneratedHypothesis(
+      context,
+      authReq.params.uuid,
+    );
+    res.json({ generatedHypothesis });
+  }),
+);
 
 // Dashboards
 app.use("/dashboards", dashboardsRouter);

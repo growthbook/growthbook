@@ -4,6 +4,7 @@ import { z } from "zod";
 import format from "date-fns/format";
 import cloneDeep from "lodash/cloneDeep";
 import { getValidDate } from "shared/dates";
+import { DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS } from "shared/constants";
 import {
   getSnapshotAnalysis,
   isDefined,
@@ -21,13 +22,13 @@ import {
   CLUSTER_BANDIT_NOT_SUPPORTED_MESSAGE,
   experimentChangesBody,
   isUnsupportedClusterBanditCombination,
+  postExperimentSnapshotBody,
 } from "shared/validators";
 import { getScopedSettings } from "shared/settings";
 import { isExperimentIncrementalEnabled } from "shared/enterprise";
 import { IdeaInterface } from "shared/types/idea";
 import { VisualChangesetInterface } from "shared/types/visual-changeset";
 import { DataSourceInterface } from "shared/types/datasource";
-import { MetricStats } from "shared/types/metric";
 import {
   Changeset,
   ExperimentInterface,
@@ -78,6 +79,10 @@ import {
   validateVariationIds,
   validateExperimentData,
 } from "back-end/src/services/experiments";
+import {
+  assertUrlRedirectAllowed,
+  assertVisualChangesAllowed,
+} from "back-end/src/services/autoExperiments";
 import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
@@ -141,6 +146,7 @@ import {
 } from "back-end/src/models/DataSourceModel";
 import { assertExperimentPrecomputedUnitDimensionIdsAreValid } from "back-end/src/services/dimensions";
 import { validateSnapshotDimension } from "back-end/src/services/snapshotDimension";
+import { createScopedExperimentSnapshot } from "back-end/src/services/experimentResults/plan/updateScope";
 import { generateExperimentNotebook } from "back-end/src/services/notebook";
 import {
   cancelExperimentSnapshot,
@@ -173,7 +179,10 @@ import {
 } from "back-end/src/util/errors";
 import { legacyDocDescribesPhase } from "back-end/src/enterprise/services/data-pipeline";
 import { getFeaturesByIds } from "back-end/src/models/FeatureModel";
-import { generateExperimentReportSSRData } from "back-end/src/services/reports";
+import {
+  canReadSnapshot,
+  generateExperimentReportSSRData,
+} from "back-end/src/services/reports";
 import {
   cosineSimilarity,
   generateEmbeddings,
@@ -678,6 +687,14 @@ export async function getExperimentsFrequencyMonth(
   req: AuthRequest<null, { num: string }, { project?: string }>,
   res: Response,
 ) {
+  // Sizes every loop and the response below, so it has to be bounded first
+  const months = /^\d+$/.test(req.params.num) ? Number(req.params.num) : 0;
+  if (months < 1 || months > 120) {
+    throw new BadRequestError(
+      "Number of months must be a whole number between 1 and 120",
+    );
+  }
+
   const context = getContextFromReq(req);
   let project = "";
   if (typeof req.query?.project === "string") {
@@ -685,7 +702,6 @@ export async function getExperimentsFrequencyMonth(
   }
 
   const allProjects = await context.models.projects.getAll();
-  const { num } = req.params;
   const experiments = await getAllExperiments(context, {
     project,
     includeArchived: true,
@@ -694,7 +710,7 @@ export async function getExperimentsFrequencyMonth(
   const allData: { date: string; numExp: number }[] = [];
 
   // make the data array with all the months needed and 0 experiments.
-  for (let i = parseInt(num) - 1; i >= 0; i--) {
+  for (let i = months - 1; i >= 0; i--) {
     const d = new Date();
     d.setDate(1); // necessary because altering the month may result in an invalid date (ex: Feb 31)
     d.setMonth(d.getMonth() - i);
@@ -1020,13 +1036,17 @@ async function _getSuccessfulSnapshot({
     phase = String(experimentObj.phases.length - 1);
   }
 
-  return await getLatestSuccessfulSnapshot({
+  const snapshot = await getLatestSuccessfulSnapshot({
     context,
     experiment: experimentObj.id,
     phase: parseInt(phase),
     dimension,
     type,
   });
+  // The experiment is readable, so only a report snapshot needs checking.
+  return snapshot?.report && !(await canReadSnapshot(context, snapshot))
+    ? null
+    : snapshot;
 }
 
 export async function getSnapshotWithDimension(
@@ -1139,7 +1159,7 @@ export async function getSnapshotById(
   const { id } = req.params;
 
   const snapshot = await findSnapshotById(context, id);
-  if (!snapshot) {
+  if (!snapshot || !(await canReadSnapshot(context, snapshot))) {
     return res.status(400).json({
       status: 400,
       message: "No snapshot found with that id",
@@ -1524,6 +1544,16 @@ export async function postExperiments(
     if (originalVisualChangesets.length || originalUrlRedirects.length) {
       assertCanRunLinkedChanges(context, obj);
     }
+
+    // Also checked on each write; here so a refused copy creates nothing.
+    if (originalVisualChangesets.length) {
+      assertVisualChangesAllowed(
+        context,
+        originalVisualChangesets.flatMap((c) => c.visualChanges),
+        { always: true },
+      );
+    }
+    originalUrlRedirects.forEach((r) => assertUrlRedirectAllowed(context, r));
 
     const experiment = await createExperiment({
       data: obj,
@@ -2537,21 +2567,16 @@ export async function cancelSnapshot(
 }
 
 export async function postSnapshot(
-  req: AuthRequest<
-    {
-      phase: number;
-      dimension?: string;
-      users?: number[];
-      metrics?: { [key: string]: MetricStats[] };
-    },
-    { id: string },
-    { force?: string }
-  >,
+  req: AuthRequest<unknown, { id: string }, { force?: string }>,
   res: Response,
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  const { phase, dimension } = req.body;
+  const parsed = postExperimentSnapshotBody.safeParse(req.body);
+  if (!parsed.success) {
+    throw new BadRequestError(errorStringFromZodResult(parsed));
+  }
+  const { phase, dimension, updateScope: requestedScope } = parsed.data;
 
   const experiment = await getExperimentById(context, id);
   if (!experiment) {
@@ -2606,15 +2631,42 @@ export async function postSnapshot(
   }
 
   const useCache = !force;
+  if (requestedScope === "new_metrics" && (dimension || force)) {
+    throw new BadRequestError(
+      "Updating newly added metrics can't be combined with a dimension or a forced rerun.",
+    );
+  }
 
-  const { snapshot } = await createExperimentSnapshot({
+  // A refused new-metrics update falls back to a normal one.
+  const { snapshot, updateScope } = await createScopedExperimentSnapshot({
+    scope:
+      requestedScope === "new_metrics"
+        ? {
+            kind: "new_metrics",
+            window: {
+              windowHours:
+                context.org.settings?.newMetricsUpdateWindowHours ??
+                DEFAULT_NEW_METRICS_UPDATE_WINDOW_HOURS,
+              now: new Date(),
+            },
+            onRefusal: "fallback",
+          }
+        : { kind: "all_metrics" },
     context,
     experiment,
     datasource,
-    dimension,
     phase: phaseIndex,
-    useCache,
-    type: experiment.type === "multi-armed-bandit" ? "exploratory" : undefined,
+    updateAllMetrics: () =>
+      createExperimentSnapshot({
+        context,
+        experiment,
+        datasource,
+        dimension,
+        phase: phaseIndex,
+        useCache,
+        type:
+          experiment.type === "multi-armed-bandit" ? "exploratory" : undefined,
+      }),
   });
 
   await req.audit({
@@ -2628,11 +2680,13 @@ export async function postSnapshot(
       dimension,
       useCache,
       manual: false,
+      updateScope,
     }),
   });
   res.status(200).json({
     status: 200,
     snapshot,
+    updateScope,
   });
 }
 export async function postSnapshotAnalysis(
@@ -3259,6 +3313,11 @@ export async function deleteVisualChangeset(
   }
 
   const owner = await resolveChangesetOwner(context, visualChangeset);
+  // An unreadable owner has no project to check, and a check without one
+  // falls back to the global role, overriding a per-project denial.
+  if (!owner) {
+    throw new NotFoundError(ownerNotFoundMessage(visualChangeset));
+  }
 
   if (owner instanceof ContextualBanditChangesetOwner) {
     const envs = getEnvironments(context.org).map((e) => e.id);
@@ -3270,8 +3329,6 @@ export async function deleteVisualChangeset(
     }
   } else if (owner instanceof ExperimentChangesetOwner) {
     assertVisualChangesEditable(context, owner.experiment);
-  } else {
-    assertCanRunLinkedChanges(context, {});
   }
 
   await deleteVisualChangesetById({
