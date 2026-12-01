@@ -5,10 +5,12 @@ import {
   ExperimentInterfaceStringDates,
 } from "shared/types/experiment";
 import { ExperimentAnalysisSettingsDraft } from "shared/validators";
+import { hasPendingScheduledStart } from "shared/util";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import DecisionCriteriaSelectorModal from "@/components/DecisionCriteria/DecisionCriteriaSelectorModal";
 import EditScheduleModal from "@/components/Experiment/EditScheduleModal";
+import PowerAnalysisEntry from "@/components/PowerCalculation/Flow/PowerAnalysisEntry";
 import Frame from "@/ui/Frame";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
@@ -173,24 +175,40 @@ export default function DecisionPlan({
         labelAlign={scheduled ? "top" : "center"}
       >
         <Panel>
-          <QuickEditRow
-            label="Edit schedule"
-            onEdit={scheduleEditable ? () => setEditing("schedule") : null}
-            align={scheduled ? "start" : "center"}
-          >
-            {scheduled ? (
-              <Flex direction="column" gap="3" flexGrow="1">
-                <InnerRow label={times.started ? "Started" : "Starts"}>
-                  <Text color="text-high">{times.starts ?? "Manually"}</Text>
-                </InnerRow>
-                <InnerRow label={times.ended ? "Ended" : "Ends"}>
-                  <Text color="text-high">{times.ends ?? "Manually"}</Text>
-                </InnerRow>
-              </Flex>
-            ) : (
-              <Text color="text-high">Starts and ends manually.</Text>
-            )}
-          </QuickEditRow>
+          <Flex direction="column" gap="3">
+            <QuickEditRow
+              label="Edit schedule"
+              onEdit={scheduleEditable ? () => setEditing("schedule") : null}
+              align={scheduled ? "start" : "center"}
+            >
+              {scheduled ? (
+                <Flex direction="column" gap="3" flexGrow="1">
+                  <InnerRow label={times.started ? "Started" : "Starts"}>
+                    <Text color="text-high">{times.starts ?? "Manually"}</Text>
+                  </InnerRow>
+                  <InnerRow label={times.ended ? "Ended" : "Ends"}>
+                    <Text color="text-high">{times.ends ?? "Manually"}</Text>
+                  </InnerRow>
+                </Flex>
+              ) : (
+                <Text color="text-high">Starts and ends manually.</Text>
+              )}
+            </QuickEditRow>
+            {/* Outside the schedule's click-to-edit row, and shown whether or
+              not anything is scheduled. */}
+            <PowerAnalysisEntry
+              experiment={plan}
+              editable={
+                canEdit &&
+                plan.status === "draft" &&
+                !hasPendingScheduledStart(plan)
+              }
+              mutate={mutate}
+              wrap={(node) =>
+                scheduled ? <InnerRow label="Power">{node}</InnerRow> : node
+              }
+            />
+          </Flex>
         </Panel>
       </SetupFieldRow>
 
