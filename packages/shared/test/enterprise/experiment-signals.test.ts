@@ -40,9 +40,31 @@ function slice(
           Object.keys(treatments[0]).map((id) => [id, baseline]),
         ),
       },
-      ...treatments.map((metrics) => ({ users, metrics })),
+      ...treatments.map((metrics) => ({
+        users,
+        metrics: Object.fromEntries(
+          Object.entries(metrics).map(([id, metric]) => [
+            id,
+            { ...metric, value: users, users },
+          ]),
+        ),
+      })),
     ],
   };
+}
+
+type SignalRowsArgs = Parameters<typeof getDimensionSignalRows>[0];
+
+// Without gates unless a test sets them.
+function signalRows(
+  args: Omit<SignalRowsArgs, "minSampleSizes" | "srmThreshold"> &
+    Partial<SignalRowsArgs>,
+) {
+  return getDimensionSignalRows({
+    minSampleSizes: {},
+    srmThreshold: 0,
+    ...args,
+  });
 }
 
 const overallOf = (
@@ -65,7 +87,7 @@ const countryOverall = overallOf({
 
 describe("getDimensionSignalRows", () => {
   it("tests each value against the rest of the dimension", () => {
-    const rows = getDimensionSignalRows({
+    const rows = signalRows({
       dimension: "country",
       results: country,
       overall: countryOverall,
@@ -98,7 +120,7 @@ describe("getDimensionSignalRows", () => {
   });
 
   it("handles a slice that dominates the dimension", () => {
-    const rows = getDimensionSignalRows({
+    const rows = signalRows({
       dimension: "device",
       results: [
         slice("desktop", 0.9, { goal: stat(5, 0.5) }),
@@ -129,7 +151,7 @@ describe("getDimensionSignalRows", () => {
     };
     const gaps = (overall: SnapshotMetric) =>
       rowsByValue(
-        getDimensionSignalRows({
+        signalRows({
           dimension: "plan",
           results: [
             slice("free", 0.5, { goal: openAbove }),
@@ -154,7 +176,7 @@ describe("getDimensionSignalRows", () => {
       ...stat(-5, 2.07),
       effectMoments: undefined,
     };
-    const rows = getDimensionSignalRows({
+    const rows = signalRows({
       dimension: "country",
       results: [
         ...country.slice(0, 2),
@@ -170,7 +192,7 @@ describe("getDimensionSignalRows", () => {
   });
 
   it("runs no test on a dimension with one value", () => {
-    const rows = getDimensionSignalRows({
+    const rows = signalRows({
       dimension: "country",
       results: [country[2]],
       overall: countryOverall,
@@ -186,7 +208,7 @@ describe("getDimensionSignalRows", () => {
     const empty = slice("Other", 0.1, { goal: stat(50, 1) });
     empty.variations[0].metrics.goal.value = 0;
     const rows = rowsByValue(
-      getDimensionSignalRows({
+      signalRows({
         dimension: "country",
         results: [...country, empty],
         overall: countryOverall,
@@ -198,6 +220,84 @@ describe("getDimensionSignalRows", () => {
     expect(rows.US.z).toBeCloseTo(3.94, 2);
   });
 
+  it("runs no test when the value or the rest is below the minimum", () => {
+    const zs = (minSampleSize: number) => {
+      const rows = rowsByValue(
+        signalRows({
+          dimension: "device",
+          results: [
+            slice("desktop", 0.9, { goal: stat(5, 0.5) }),
+            slice("mobile", 0.06, { goal: stat(6, 2) }),
+            slice("tablet", 0.04, { goal: stat(4, 2.5) }),
+          ],
+          overall: overallOf({ goal: stat(5.02, 0.48) }),
+          metricIds: ["goal"],
+          minSampleSizes: { goal: minSampleSize },
+        }),
+      );
+      return [rows.desktop.z, rows.mobile.z, rows.tablet.z];
+    };
+    const ungated = zs(0);
+
+    // Tablet has 400; it still counts in the rest of the others
+    expect(zs(500)).toEqual([ungated[0], ungated[1], null]);
+    // The rest of desktop has 1000
+    expect(zs(1500)).toEqual([null, null, null]);
+  });
+
+  it("keeps the row and gap of a value below the minimum", () => {
+    const rows = rowsByValue(
+      signalRows({
+        dimension: "country",
+        results: country,
+        overall: countryOverall,
+        metricIds: ["goal"],
+        minSampleSizes: { goal: 1200 },
+      }),
+    );
+
+    expect(rows.Brazil.z).toBeNull();
+    expect(rows.Brazil.gap).toBeCloseTo(0.32, 2);
+    expect(rows.US.z).toBeCloseTo(3.94, 2);
+  });
+
+  it("runs no test without metric totals in both arms", () => {
+    const results = [
+      slice("free", 0.5, { goal: stat(5, 1) }),
+      slice("paid", 0.5, { goal: stat(-100, 1) }),
+    ];
+    results[1].variations[1].metrics.goal.value = 0;
+    const rows = signalRows({
+      dimension: "plan",
+      results,
+      overall: overallOf({ goal: stat(0, 1) }),
+      metricIds: ["goal"],
+    });
+
+    expect(rows.map((row) => row.z)).toEqual([null, null]);
+  });
+
+  it("returns no rows for a value with a sample ratio mismatch", () => {
+    const results = country.map((result) =>
+      result.name === "Germany" ? { ...result, srm: 0.0001 } : result,
+    );
+    const rows = signalRows({
+      dimension: "country",
+      results,
+      overall: countryOverall,
+      metricIds: ["goal"],
+      srmThreshold: 0.001,
+    });
+
+    expect(rows.map((row) => row.dimensionValue)).toEqual([
+      "US",
+      "UK",
+      "Brazil",
+    ]);
+    // Germany still counts in the rest of the others
+    expect(rows[0].z).toBeCloseTo(3.94, 2);
+  });
+
   it("skips a failed slice and blocks its group's test", () => {
     const failed: SnapshotMetric = {
       value: 0,
@@ -207,7 +307,7 @@ describe("getDimensionSignalRows", () => {
       ci: [0, 0],
       errorMessage: "variance is zero",
     };
-    const rows = getDimensionSignalRows({
+    const rows = signalRows({
       dimension: "country",
       results: [...country, slice("Other", 0.1, { goal: failed })],
       overall: countryOverall,
@@ -250,7 +350,7 @@ describe("getExperimentSignals", () => {
     );
     const { rows, familySize, testsByMetric, testsRun } = getExperimentSignals({
       rows: [
-        ...getDimensionSignalRows({
+        ...signalRows({
           dimension: "country",
           results: country,
           overall: countryOverall,
@@ -277,6 +377,29 @@ describe("getExperimentSignals", () => {
     expect(Brazil.tier).toBeNull();
     expect(Brazil.pValueAdjusted).toBeCloseTo(0.46, 2);
     expect(Brazil.gap).toBeGreaterThan(0);
+  });
+
+  it("does not count gated tests", () => {
+    const results = country.map((result) =>
+      result.name === "Germany" ? { ...result, srm: 0.0001 } : result,
+    );
+    const { familySize, testsByMetric, testsRun } = getExperimentSignals({
+      rows: signalRows({
+        dimension: "country",
+        results,
+        overall: countryOverall,
+        metricIds: ["goal"],
+        minSampleSizes: { goal: 1200 },
+        srmThreshold: 0.001,
+      }),
+      goalMetricIds: ["goal"],
+      guardrailMetricIds: [],
+    });
+
+    // US and UK; Brazil is below the minimum and Germany has a mismatch
+    expect(familySize).toBe(2);
+    expect(testsByMetric).toEqual({ goal: 2 });
+    expect(testsRun).toEqual({ country: 2 });
   });
 
   it("uses 0.01 and 0.05 as inclusive tier thresholds", () => {
@@ -342,19 +465,19 @@ describe("getExperimentSignals", () => {
 
     const { familySize, testsByMetric, testsRun } = getExperimentSignals({
       rows: [
-        ...getDimensionSignalRows({
+        ...signalRows({
           dimension: "browser",
           results: browser,
           overall,
           metricIds,
         }),
-        ...getDimensionSignalRows({
+        ...signalRows({
           dimension: "plan",
           results: plan,
           overall,
           metricIds,
         }),
-        ...getDimensionSignalRows({
+        ...signalRows({
           dimension: "device",
           results: device,
           overall,

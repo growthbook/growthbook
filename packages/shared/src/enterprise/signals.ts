@@ -30,23 +30,47 @@ function getIntervalGap(slice: Bounds, overall: Bounds): number {
 type TestedSlice = {
   resultIndex: number;
   weight: number;
+  variationTotal: number;
   pointEstimate: number;
   variance: number;
 };
 
+// The rule of hasEnoughData, on the metric totals of a slice or of the rest.
+function meetsMinSampleSize(
+  baselineTotal: number,
+  variationTotal: number,
+  minSampleSize: number,
+): boolean {
+  if (!baselineTotal || !variationTotal) return false;
+  return Math.max(baselineTotal, variationTotal) >= minSampleSize;
+}
+
 function testSliceAgainstRest(
   slices: TestedSlice[],
   k: number,
+  minSampleSize: number,
 ): { z: number; pValue: number } | null {
   let weightRest = 0;
+  let variationTotalRest = 0;
   let effectRest = 0;
   let varianceRest = 0;
   slices.forEach((slice, j) => {
     if (j === k) return;
     weightRest += slice.weight;
+    variationTotalRest += slice.variationTotal;
     effectRest += slice.weight * slice.pointEstimate;
     varianceRest += slice.weight ** 2 * slice.variance;
   });
+  if (
+    !meetsMinSampleSize(
+      slices[k].weight,
+      slices[k].variationTotal,
+      minSampleSize,
+    ) ||
+    !meetsMinSampleSize(weightRest, variationTotalRest, minSampleSize)
+  ) {
+    return null;
+  }
   effectRest /= weightRest;
   varianceRest /= weightRest ** 2;
 
@@ -70,13 +94,13 @@ function getTestedSlices(
     // overall relative lift.
     const weight = result.variations[0]?.metrics[metricId]?.value ?? 0;
     if (!(weight > 0)) continue;
-    const moments =
-      result.variations[variationIndex]?.metrics[metricId]?.effectMoments ??
-      null;
-    if (moments === null) return [];
+    const stats = result.variations[variationIndex]?.metrics[metricId];
+    const moments = stats?.effectMoments ?? null;
+    if (!stats || moments === null) return [];
     tested.push({
       resultIndex,
       weight,
+      variationTotal: stats.value,
       pointEstimate: moments.pointEstimate,
       variance: moments.standardError ** 2,
     });
@@ -88,17 +112,25 @@ function getTestedSlices(
  * One row per metric, non-baseline variation and value of a dimension, testing
  * the value's effect against the rest of the dimension. `results` and `overall`
  * must be the same analysis with the first variation as its baseline.
+ *
+ * A value whose SRM p-value is below `srmThreshold` gets no rows. A value is
+ * not tested when it or the rest is below the metric's entry in
+ * `minSampleSizes`; a metric without an entry has no minimum.
  */
 export function getDimensionSignalRows({
   dimension,
   results,
   overall,
   metricIds,
+  minSampleSizes,
+  srmThreshold,
 }: {
   dimension: string;
   results: ExperimentReportResultDimension[];
   overall: ExperimentReportResultDimension;
   metricIds: string[];
+  minSampleSizes: Record<string, number>;
+  srmThreshold: number;
 }): ExperimentSignalRow[] {
   const units = results.map((result) =>
     result.variations.reduce((sum, variation) => sum + variation.users, 0),
@@ -125,6 +157,7 @@ export function getDimensionSignalRows({
       const tested = getTestedSlices(results, metricId, variationIndex);
 
       results.forEach((result, resultIndex) => {
+        if (result.srm < srmThreshold) return;
         const stats = result.variations[variationIndex]?.metrics[metricId];
         if (!stats || stats.errorMessage) return;
 
@@ -132,7 +165,10 @@ export function getDimensionSignalRows({
         const k = tested.findIndex(
           (slice) => slice.resultIndex === resultIndex,
         );
-        const test = k === -1 ? null : testSliceAgainstRest(tested, k);
+        const test =
+          k === -1
+            ? null
+            : testSliceAgainstRest(tested, k, minSampleSizes[metricId] ?? 0);
 
         rows.push({
           dimension,
