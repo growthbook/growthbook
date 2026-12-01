@@ -34,7 +34,12 @@ export const savedGroupWarehouseImportValidator = baseSchema.safeExtend({
   }),
   queries: z.array(queryPointerValidator),
   runStarted: z.date().nullable(),
+  // running -> success | error. Both are final, and a group has at most one
+  // running import: the lock on starting another.
   status: z.enum(["running", "success", "error"]),
+  // Renewed by the process doing the import while it runs. A running import
+  // whose heartbeat has gone stale belongs to a process that died.
+  heartbeat: z.date(),
   error: z.string().nullable(),
   memberCount: z.number().int().nonnegative().nullable(),
   // The group's upload version created from the import, set when it succeeds

@@ -3,6 +3,10 @@
 // streaming tab).
 export const MAX_WAREHOUSE_IMPORT_MEMBERS = 500_000;
 
+// The query runner renews an import's heartbeat every 30 seconds, so this
+// allows a few missed renewals before the import counts as dead.
+export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000;
+
 /**
  * A remote Saved Group CSV of the given ids. The first line is the attribute
  * name, which the parser reads as a header, so an id equal to it isn't

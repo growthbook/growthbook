@@ -52,6 +52,24 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   private params: SavedGroupWarehouseImportParams | null = null;
   // The query's own error, which says more than the runner's generic one
   private queryError: string | null = null;
+  // Set when a heartbeat finds the import already failed as stale
+  private lostLock = false;
+
+  // Runs every 30 seconds from start until the import's final status is saved,
+  // so the hand-off after the query keeps the lock too.
+  protected override onHeartbeat(): void {
+    this.context.models.savedGroupWarehouseImports
+      .touchHeartbeat(this.model.id)
+      .then((held) => {
+        if (!held) this.lostLock = true;
+      })
+      .catch((e) =>
+        this.context.logger.warn(
+          e,
+          "Failed to renew the warehouse import heartbeat",
+        ),
+      );
+  }
 
   checkPermissions(): boolean {
     return this.context.permissions.canRunProductAnalyticsExplorationQueries(
@@ -126,6 +144,10 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!rows?.length || !this.params) {
       throw new Error("Warehouse import query result not found");
     }
+    // Don't create a version for an import that was already failed as stale.
+    if (this.lostLock || (await this.getLatestModel()).status !== "running") {
+      throw new Error("The warehouse import stopped before it finished.");
+    }
     // Safe to repeat: the same staged file always returns the same upload.
     const upload = await createRemoteSavedGroupUpload(
       this.context,
@@ -172,10 +194,12 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     };
     if (runStarted) updates.runStarted = runStarted;
 
-    const latest = await this.getLatestModel();
-    return this.context.models.savedGroupWarehouseImports.update(
-      latest,
-      updates,
-    );
+    // Dropped if the import was failed as stale in the meantime.
+    const updated =
+      await this.context.models.savedGroupWarehouseImports.updateIfRunning(
+        this.model.id,
+        updates,
+      );
+    return updated ?? this.getLatestModel();
   }
 }

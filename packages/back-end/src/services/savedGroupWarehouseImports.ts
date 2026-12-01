@@ -10,7 +10,6 @@ import type {
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTable } from "back-end/src/models/FactTableModel";
-import { getQueryStatusesByIds } from "back-end/src/models/QueryModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
@@ -37,7 +36,6 @@ export async function startWarehouseImport(
   source: SavedGroupWarehouseImportSource,
 ): Promise<SavedGroupWarehouseImportInterface> {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
-  await assertNoImportRunning(context, group.id);
 
   const savedPopulation = await context.models.populations.getById(
     source.populationId,
@@ -76,22 +74,35 @@ export async function startWarehouseImport(
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  const record = await context.models.savedGroupWarehouseImports.create({
-    savedGroupId: group.id,
-    createdBy: context.actorId,
-    source: {
-      ...source,
-      dateStart: dateRange.startDate.toISOString(),
-      dateEnd: dateRange.endDate.toISOString(),
-      populationSnapshot: savedPopulation.steps,
-    },
-    queries: [],
-    runStarted: null,
-    status: "running",
-    error: null,
-    memberCount: null,
-    uploadVersion: null,
-  });
+  const imports = context.models.savedGroupWarehouseImports;
+  const newImport = () =>
+    imports.createIfNoneRunning({
+      savedGroupId: group.id,
+      createdBy: context.actorId,
+      source: {
+        ...source,
+        dateStart: dateRange.startDate.toISOString(),
+        dateEnd: dateRange.endDate.toISOString(),
+        populationSnapshot: savedPopulation.steps,
+      },
+      queries: [],
+      runStarted: null,
+      status: "running",
+      heartbeat: new Date(),
+      error: null,
+      memberCount: null,
+      uploadVersion: null,
+    });
+  // A running import blocks a new one until its heartbeat goes stale.
+  let record = await newImport();
+  if (!record && (await expireRunningImport(context, group.id))) {
+    record = await newImport();
+  }
+  if (!record) {
+    throw new ConflictError(
+      "This Saved Group already has a warehouse import running. Try again when it finishes.",
+    );
+  }
 
   // No cache: a cached query's staged file was already handed off and deleted.
   const runner = new SavedGroupWarehouseImportQueryRunner(
@@ -110,7 +121,7 @@ export async function startWarehouseImport(
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.
-    await context.models.savedGroupWarehouseImports.update(record, {
+    await imports.updateIfRunning(record.id, {
       status: "error",
       error: e.message,
     });
@@ -118,46 +129,25 @@ export async function startWarehouseImport(
   }
 }
 
-// Longer than the handoff after the query finishes, which takes seconds.
-const ABANDONED_AFTER_MS = 60 * 1000;
-
 /**
- * One import at a time per group. An import whose process died stays
- * `running`, so it only blocks while its query is still going, or finished
- * recently enough that the handoff may still be running.
+ * Fails the group's running import if its process died. True when the group
+ * no longer has a running import.
  */
-async function assertNoImportRunning(
+async function expireRunningImport(
   context: ReqContext,
   savedGroupId: string,
-): Promise<void> {
-  const running =
-    await context.models.savedGroupWarehouseImports.getRunning(savedGroupId);
-  if (!running) return;
-
-  const cutoff = Date.now() - ABANDONED_AFTER_MS;
-  const queries = await getQueryStatusesByIds(
-    context.org.id,
-    running.queries.map((q) => q.query),
-  );
-  const abandoned = queries.length
-    ? queries.every(
-        (q) =>
-          (q.status === "succeeded" || q.status === "failed") &&
-          (q.finishedAt ?? q.heartbeat).getTime() < cutoff,
-      )
-    : running.dateUpdated.getTime() < cutoff;
-  if (!abandoned) {
-    throw new ConflictError(
-      "This Saved Group already has a warehouse import running. Wait for it to finish.",
-    );
-  }
-  await context.models.savedGroupWarehouseImports.update(running, {
-    status: "error",
-    error: "The warehouse import was interrupted. Please try again.",
-  });
+): Promise<boolean> {
+  const imports = context.models.savedGroupWarehouseImports;
+  const running = await imports.getRunning(savedGroupId);
+  // Finished between the failed insert and now
+  if (!running) return true;
+  return (await imports.expireIfStale(running.id)) !== null;
 }
 
-/** One of a remote Saved Group's imports, for polling. */
+/**
+ * One of a remote Saved Group's imports, for polling. A running import whose
+ * process died is failed here, so polling it ends.
+ */
 export async function getWarehouseImport(
   context: ReqContext,
   savedGroupId: string,
@@ -169,5 +159,9 @@ export async function getWarehouseImport(
   if (!found || found.savedGroupId !== group.id) {
     throw new NotFoundError("Could not find that warehouse import");
   }
-  return found;
+  if (found.status !== "running") return found;
+  return (
+    (await context.models.savedGroupWarehouseImports.expireIfStale(found.id)) ??
+    found
+  );
 }
