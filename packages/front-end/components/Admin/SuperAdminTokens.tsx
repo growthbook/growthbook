@@ -10,7 +10,7 @@ import {
   SuperAdminTokenInterface,
 } from "shared/validators";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import ClickToCopy from "@/components/Settings/ClickToCopy";
+import CopyableCode from "@/components/Settings/CopyableCode";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
@@ -155,7 +155,7 @@ export default function SuperAdminTokens() {
           <Callout status="warning" mb="3">
             Copy this token now. It can&apos;t be shown again.
           </Callout>
-          <ClickToCopy>{newKey}</ClickToCopy>
+          <CopyableCode value={newKey} />
         </ModalStandard>
       )}
       {deleting && (
