@@ -139,6 +139,6 @@ describe("mention hints", () => {
   });
 
   it("counts a team's members", () => {
-    expect(teamMentionHint(4)).toBe("team · 4");
+    expect(teamMentionHint(4)).toBe("Team · 4");
   });
 });

@@ -51,7 +51,7 @@ const RULE_LABELS: Record<string, string> = {
   rollout: "rollout",
   experiment: "experiment",
   "experiment-ref": "experiment",
-  "contextual-bandit-ref": "bandit",
+  "contextual-bandit-ref": "Bandit",
   "safe-rollout": "safe rollout",
 };
 

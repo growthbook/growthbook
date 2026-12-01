@@ -1,5 +1,6 @@
 import { ReactNode, useMemo, useState } from "react";
 import clsx from "clsx";
+import { startCase } from "lodash";
 import { Box, Flex } from "@radix-ui/themes";
 import type {
   FeatureInterface,
@@ -839,7 +840,7 @@ function GenericChanges({
     cards.push(
       card(
         l.field,
-        l.field === "values" ? "List Items" : humanize(l.field),
+        l.field === "values" ? "List Items" : startCase(l.field),
         <ListItems
           label={label}
           changed={removed}
@@ -882,7 +883,7 @@ function GenericChanges({
     cards.push(
       card(
         "environmentValues",
-        "Environment overrides",
+        "Environment Overrides",
         side(overrides.before, constantType("before")),
         side(overrides.after, constantType("after")),
         humanize("environmentValues").toLowerCase(),
@@ -1021,7 +1022,7 @@ export function ReviewChangesCopyAs({
   return (
     <CopyAsButton
       entityName={entityName}
-      entityNoun={entityNoun.toLowerCase()}
+      entityNoun={entityNoun}
       diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
       formattedChanges={
         <FormattedChanges

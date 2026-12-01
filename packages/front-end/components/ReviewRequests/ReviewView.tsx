@@ -571,7 +571,7 @@ function ReviewContent({
                   <DropdownMenuItem
                     color="red"
                     confirmation={{
-                      confirmationTitle: "Discard draft?",
+                      confirmationTitle: "Discard Draft?",
                       getConfirmationContent: async () =>
                         "This closes the request without publishing it. You can reopen it as a draft later.",
                       cta: "Discard",

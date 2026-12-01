@@ -37,7 +37,7 @@ export function parseReviewRef(engine: string, ref: string): ReviewRef {
     const version = i > 0 ? Number(ref.slice(i + 1)) : NaN;
     if (!featureId || !Number.isInteger(version) || version < 1) {
       throw new BadRequestError(
-        "Expected a feature review reference like <featureId>:<version>",
+        "Expected a Feature Flag review reference like <featureId>:<version>",
       );
     }
     return { engine, featureId, version };

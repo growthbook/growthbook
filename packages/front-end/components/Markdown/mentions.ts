@@ -42,7 +42,7 @@ export function memberMentionHint(email: string): string {
 }
 
 export function teamMentionHint(memberCount: number): string {
-  return `team · ${memberCount}`;
+  return `Team · ${memberCount}`;
 }
 
 export function isMentionHref(href: string): boolean {
