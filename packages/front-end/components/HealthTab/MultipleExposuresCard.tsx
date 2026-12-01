@@ -5,6 +5,7 @@ import {
   DEFAULT_MULTIPLE_EXPOSURES_THRESHOLD,
 } from "shared/constants";
 import useOrgSettings from "@/hooks/useOrgSettings";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HealthCard from "./HealthCard";
 import { IssueValue } from "./IssueTags";
@@ -22,6 +23,8 @@ interface Props {
   isClusterExperiment?: boolean;
   error?: string;
   mute?: MuteAlert;
+  /** Filters the exposure logs down to the units this check counted. */
+  onViewExposures?: () => void;
 }
 
 const percentFormatter = new Intl.NumberFormat(undefined, {
@@ -39,6 +42,7 @@ export default function MultipleExposuresCard({
   isClusterExperiment = false,
   error,
   mute,
+  onViewExposures,
 }: Props) {
   const settings = useOrgSettings();
 
@@ -88,6 +92,13 @@ export default function MultipleExposuresCard({
     return null;
   }
 
+  const viewExposures =
+    onViewExposures && multipleExposures > 0 ? (
+      <Button variant="ghost" size="sm" onClick={onViewExposures}>
+        View exposures
+      </Button>
+    ) : undefined;
+
   return (
     <HealthCard
       title={title}
@@ -101,7 +112,7 @@ export default function MultipleExposuresCard({
     >
       {mute?.isMuted ? <MutedAlertNote onUnmute={mute.toggle} /> : null}
       {health.status === "healthy" ? (
-        <Callout status="success">
+        <Callout status="success" contentAlign="center" action={viewExposures}>
           {multipleExposures === 0
             ? "Multiple exposures were not detected."
             : `${numberFormatter.format(
@@ -111,7 +122,7 @@ export default function MultipleExposuresCard({
               )}`}
         </Callout>
       ) : (
-        <Callout status="warning">
+        <Callout status="warning" contentAlign="center" action={viewExposures}>
           {numberFormatter.format(multipleExposures)} {unitNoun} (
           {percentFormatter.format(health.rawDecimal)}) saw multiple variations
           {isBandit

@@ -13,9 +13,12 @@ import {
   getPopulationFactTableIds,
   getPopulationRuleViolations,
 } from "shared/populations";
+import { pick } from "lodash";
 import {
   calculateProductAnalyticsDateRange,
+  EXPLORATION_METRIC_QUERY_FIELDS,
   encodeExplorationConfig,
+  explorationConfigReferencesColumn,
   hasTimestampColumn,
   isFunnelSupportedDatasourceType,
   isJourneySupportedDatasourceType,
@@ -30,6 +33,7 @@ import {
   validateJourneyStepColumns,
 } from "shared/journeys";
 import {
+  ColumnCachedExplorations,
   FactMetricInterface,
   FactTableInterface,
 } from "shared/types/fact-table";
@@ -39,7 +43,10 @@ import {
 } from "back-end/src/models/FactTableModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
-import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import {
+  getDatasourceIdentifierQuote,
+  getSourceIntegrationObject,
+} from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
 import { ApiReqContext } from "back-end/types/api";
@@ -123,10 +130,28 @@ export async function runProductAnalyticsExploration(
     }
   }
 
+  // Loaded before the cache lookup: the cache is keyed on each metric's query
+  // fields, so an edit to them doesn't serve stale results but a rename hits.
+  const savedFactMetrics =
+    dataset.type === "metric"
+      ? await context.models.factMetrics.getByIds(
+          dataset.values
+            .filter((value) => !value.draftMetric)
+            .map((value) => value.metricId),
+        )
+      : [];
+  const metricDefinitions = new Map<string, object>(
+    savedFactMetrics.map((fm) => [
+      fm.id,
+      pick(fm, EXPLORATION_METRIC_QUERY_FIELDS),
+    ]),
+  );
+
   if (options.cache !== "never") {
     const existing =
       await context.models.analyticsExplorations.findLatestByConfig(config, {
         savedPopulation,
+        metricDefinitions,
         // Every journey request needs one unused frontier level to project a
         // display payload. Prefix cache hits are reused; a miss runs SQL with
         // the full lookahead still in the dataset.
@@ -179,11 +204,7 @@ export async function runProductAnalyticsExploration(
       );
     }
 
-    const factMetrics = await context.models.factMetrics.getByIds(
-      dataset.values
-        .filter((value) => !value.draftMetric)
-        .map((value) => value.metricId),
-    );
+    const factMetrics = [...savedFactMetrics];
     for (const value of dataset.values) {
       if (!value.draftMetric) continue;
       factMetrics.push(
@@ -438,6 +459,7 @@ export async function runProductAnalyticsExploration(
   const configHashes = context.models.analyticsExplorations.getConfigHashes(
     config,
     savedPopulation,
+    metricDefinitions,
   );
   if (!configHashes) {
     throw new BadRequestError("Invalid config");
@@ -527,4 +549,55 @@ export function getProductAnalyticsExplorationUrl(config: ExplorationConfig) {
   }
   const baseUrl = `${APP_ORIGIN}/product-analytics/explore/${DATASET_TYPE_PATH[config.dataset.type]}`;
   return `${baseUrl}?config=${encodeURIComponent(encodeExplorationConfig(config))}`;
+}
+
+const CACHED_EXPLORATIONS_LIMIT = 10;
+
+// Cached explorations the caller can read that use `columnName`, shown as an
+// advisory warning before a virtual column delete (they never block it). Every
+// run writes a cache row, so re-runs that open the same Explorer page collapse
+// into the newest one. Population previews have no Explorer page, so they're left out.
+export async function getColumnCachedExplorations(
+  context: ReqContext | ApiReqContext,
+  factTable: FactTableInterface,
+  columnName: string,
+): Promise<ColumnCachedExplorations> {
+  const [cached, identifierQuote] = await Promise.all([
+    context.models.analyticsExplorations.getAllWithoutResultsForDatasource(
+      factTable.datasource,
+    ),
+    getDatasourceIdentifierQuote(context, factTable.datasource),
+  ]);
+
+  const seenUrls = new Set<string>();
+  const explorations: ColumnCachedExplorations["explorations"] = [];
+  for (const e of cached) {
+    const { config } = e;
+    if (config.dataset.type === "population") continue;
+    if (
+      !explorationConfigReferencesColumn(
+        config,
+        factTable.id,
+        columnName,
+        identifierQuote,
+        factTable.filters,
+      )
+    ) {
+      continue;
+    }
+    const url = getProductAnalyticsExplorationUrl(config);
+    if (seenUrls.has(url)) continue;
+    seenUrls.add(url);
+    explorations.push({
+      id: e.id,
+      datasetType: config.dataset.type,
+      dateUpdated: e.dateUpdated,
+      url,
+    });
+  }
+
+  return {
+    total: explorations.length,
+    explorations: explorations.slice(0, CACHED_EXPLORATIONS_LIMIT),
+  };
 }
