@@ -41,6 +41,26 @@ describe("copySnapshotForReport", () => {
     expect(snapshot.health?.traffic.dimension).toBeUndefined();
     expect(snapshot.id).toBe("snp_original");
   });
+
+  it("takes a new-metrics update's dates from the results it copies", () => {
+    const base = {
+      dateCreated: new Date("2026-11-01T00:00:00Z"),
+      runStarted: new Date("2026-11-01T00:05:00Z"),
+    };
+    const update = {
+      ...snapshot,
+      dateCreated: new Date("2026-11-20T00:00:00Z"),
+      runStarted: new Date("2026-11-20T00:05:00Z"),
+      updateScope: { kind: "new_metrics", base },
+    } as unknown as ExperimentSnapshotInterface;
+
+    const copy = copySnapshotForReport(update);
+
+    expect(copy.dateCreated).toEqual(base.dateCreated);
+    expect(copy.runStarted).toEqual(base.runStarted);
+    expect(copy.updateScope).toBeUndefined();
+    expect(update.updateScope).toBeDefined();
+  });
 });
 
 const metric = factMetricFactory.build({
