@@ -113,7 +113,7 @@ describe("agent skills loader", () => {
     }
   });
 
-  it("loads in-repo local skills without assembling", () => {
+  it("loads the in-repo local skills directory without assembling", () => {
     const localSkillsDir = join(
       __dirname,
       "..",
@@ -124,15 +124,8 @@ describe("agent skills loader", () => {
     );
     const { summaries, skills } = _loadSkillsFromDirectory(localSkillsDir);
 
-    expect(summaries).toContainEqual(
-      expect.objectContaining({
-        name: "growthbook-docs",
-        description: expect.any(String),
-      }),
-    );
-    expect(skills.get("growthbook-docs")?.body).toContain(
-      "GrowthBook documentation",
-    );
+    expect(summaries.map((s) => s.name)).not.toContain("growthbook-docs");
+    expect(skills.size).toBe(summaries.length);
   });
 
   it("reads multi-line YAML descriptions and tolerates invalid YAML", () => {
