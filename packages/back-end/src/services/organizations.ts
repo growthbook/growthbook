@@ -167,6 +167,7 @@ import { TeamModel } from "back-end/src/models/TeamModel";
 import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
+import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
 import {
   encryptParams,
   getSourceIntegrationObject,
@@ -963,8 +964,13 @@ export function assertCanChangeTeamMembership(
   context: ReqContext | ApiReqContext,
   team: TeamInterface,
   userIds: string[],
+  action: "add" | "remove",
 ) {
-  if (!context.permissions.canManageTeamMembership(team)) {
+  if (
+    action === "add"
+      ? !context.permissions.canAddTeamMembers(team)
+      : !context.permissions.canManageTeamMembership(team)
+  ) {
     context.permissions.throwPermissionError();
   }
   if (
@@ -1529,6 +1535,12 @@ export async function importConfig(
             // If params are changing, merge them with existing and test the connection
             if (ds.params) {
               const integration = getSourceIntegrationObject(context, existing);
+              await assertEventForwarderKeyStaysWithDestination(
+                context,
+                existing,
+                integration.params,
+                ds.params,
+              );
               // A blank YAML value parses as null, which would remove a stored secret
               const secrets = secretParamKeys(existing.type);
               mergeParams(

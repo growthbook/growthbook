@@ -8,6 +8,8 @@ import {
   hasVisualChanges,
   hasCustomJs,
   isCrossOriginRedirect,
+  isQaTrackingKey,
+  QA_TRACKING_KEY_SUFFIX,
 } from "shared/util";
 import {
   generateTrackingKey,
@@ -71,7 +73,10 @@ import {
 } from "back-end/src/services/features";
 import { SDKPayloadKey } from "back-end/types/sdk-payload";
 import { getAffectedSDKPayloadKeys } from "back-end/src/util/features";
-import { getEnvironmentIdsFromOrg } from "back-end/src/services/organizations";
+import {
+  getContextForAgendaJobByOrgObject,
+  getEnvironmentIdsFromOrg,
+} from "back-end/src/services/organizations";
 import { ApiReqContext } from "back-end/types/api";
 import {
   getCollection,
@@ -98,6 +103,10 @@ import {
   notifyExperimentStatusTransition,
   notifyExperimentBanditWeightsTransition,
 } from "back-end/src/services/experimentNotifications";
+import {
+  getExperimentReach,
+  NO_REACH,
+} from "back-end/src/events/relatedEntities";
 import { CasConflictError } from "./BaseModel";
 import { IdeaDocument } from "./IdeasModel";
 import { addTags } from "./TagModel";
@@ -964,6 +973,14 @@ export async function getSampleExperiment(
   return exp ? toInterface(exp) : null;
 }
 
+function assertNotQaTrackingKey(trackingKey: string) {
+  if (isQaTrackingKey(trackingKey)) {
+    throw new Error(
+      `Tracking key cannot end with "${QA_TRACKING_KEY_SUFFIX}" (reserved for QA overrides)`,
+    );
+  }
+}
+
 export async function createExperiment({
   data,
   context,
@@ -981,6 +998,7 @@ export async function createExperiment({
       async (key: string) => await getExperimentByTrackingKey(context, key),
     );
   }
+  assertNotQaTrackingKey(data.trackingKey);
 
   const nextUpdate = determineNextDate(
     context.org.settings?.updateSchedule || null,
@@ -1146,6 +1164,9 @@ export async function updateExperiment({
   };
   if (allChanges.name === "")
     throw new Error("Cannot set empty name for experiment!");
+  if (allChanges.trackingKey) {
+    assertNotQaTrackingKey(allChanges.trackingKey);
+  }
 
   validateMetricOverrides(allChanges.metricOverrides);
   const startsRunning =
@@ -1762,13 +1783,26 @@ export const logExperimentUpdated = async ({
     toExperimentEventPayload(context, previous),
     toExperimentEventPayload(context, current),
   ]);
-  // If experiment is part of the SDK payload, it affects all environments
-  // Otherwise, it doesn't affect any
-  const hasPayloadChanges = hasChangesForSDKPayloadRefresh(previous, current);
-
-  const changedEnvs = hasPayloadChanges
-    ? getEnvironmentIdsFromOrg(context.org)
-    : [];
+  // Results refreshes change nothing SDKs serve, so they skip the lookup.
+  // Flags the actor can't read still count toward where it's served.
+  const reach = hasChangesForSDKPayloadRefresh(previous, current)
+    ? getExperimentReach(
+        current.id,
+        [previous, current].some(
+          (e) => e.hasVisualChangesets || e.hasURLRedirects,
+        ),
+        await getFeaturesByIds(getContextForAgendaJobByOrgObject(context.org), [
+          ...new Set([
+            ...(previous.linkedFeatures ?? []),
+            ...(current.linkedFeatures ?? []),
+          ]),
+        ]),
+        {
+          environments: getEnvironmentIdsFromOrg(context.org),
+          projectIds: await context.getAllProjectIds(),
+        },
+      )
+    : NO_REACH;
 
   let changes: DiffResult | undefined;
   try {
@@ -1816,7 +1850,8 @@ export const logExperimentUpdated = async ({
     tags: Array.from(
       new Set([...previousApiExperiment.tags, ...currentApiExperiment.tags]),
     ),
-    environments: changedEnvs,
+    environments: reach.environments,
+    relatedEntities: reach.relatedEntities,
     containsSecrets: false,
   });
 };
