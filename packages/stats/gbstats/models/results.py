@@ -1,4 +1,3 @@
-from dataclasses import field
 from typing import List, Literal, Optional, Tuple, Union
 
 from pydantic.dataclasses import dataclass
@@ -38,8 +37,7 @@ class TestResult:
     uplift: Uplift
     errorMessage: Optional[str]
     # Sampling moments of the effect: before any prior or sequential adjustment.
-    # Keyword-only so subclasses can still add required fields.
-    effectMoments: Optional[EffectMomentsResponse] = field(default=None, kw_only=True)
+    effectMoments: Optional[EffectMomentsResponse]
 
 
 RiskType = Literal["absolute", "relative"]

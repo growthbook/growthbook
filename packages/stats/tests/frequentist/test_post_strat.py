@@ -318,6 +318,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
 
     def setUp(self):
@@ -1605,6 +1606,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
         result_true_abs = FrequentistTestResult(
             expected=self.point_estimate_count_abs,
@@ -1617,6 +1619,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
         self.assertEqual(
             _round_result_dict(asdict(result_true_rel)),
@@ -1658,6 +1661,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
         result_true_abs = FrequentistTestResult(
             expected=self.point_estimate_ratio_abs,
@@ -1670,6 +1674,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
         self.assertEqual(
             _round_result_dict(asdict(result_true_rel)),
@@ -1710,6 +1715,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
         result_true_abs = FrequentistTestResult(
             expected=self.point_estimate_count_reg_abs,
@@ -1722,6 +1728,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
 
         self.assertEqual(
@@ -1763,6 +1770,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
         result_true_abs = FrequentistTestResult(
             expected=self.point_estimate_ratio_reg_abs,
@@ -1775,6 +1783,7 @@ class TestPostStratification(TestCase):
             errorMessage=None,
             pValue=None,
             pValueErrorMessage=None,
+            effectMoments=None,
         )
         self.assertEqual(
             _round_result_dict(asdict(result_true_rel)),

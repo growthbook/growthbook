@@ -100,6 +100,7 @@ class TTest(BaseABTest):
             ),
             errorMessage=error_message,
             pValueErrorMessage=p_value_error_message,
+            effectMoments=None,
         )
 
     def compute_p_value(self) -> PValueResult:
