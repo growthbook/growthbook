@@ -229,7 +229,7 @@ export const startExperimentResultQueries = async (
   const { eligibleDimensionsWithSlices: dimensionsForTraffic } = exposureQuery
     ? getExposureQueryEligibleDimensions({
         exposureQuery,
-        incrementalRefreshModel: null,
+        unitsDimensions: null,
         nVariations: snapshotSettings.variations.length,
       })
     : {

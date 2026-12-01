@@ -335,7 +335,7 @@ function settingsHashForPhase({
       metricMap: new Map<string, ExperimentMetricInterface>(),
       factTableMap: new Map() as FactTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsDimensions: null,
       datasource,
     }),
     datasource.settings.queries?.exposure ?? [],
@@ -600,7 +600,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        incrementalRefreshModel: null,
+        unitsDimensions: null,
         datasource,
       });
 
@@ -637,7 +637,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsDimensions: null,
       datasource,
       cutoff: new Date("2025-01-10T06:00:00.000Z"),
     });
@@ -691,7 +691,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        incrementalRefreshModel: null,
+        unitsDimensions: null,
         datasource,
       });
 
@@ -738,7 +738,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsDimensions: null,
       datasource,
       cutoff: new Date("2025-01-09T06:00:00.000Z"),
     });
@@ -1411,7 +1411,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel,
+      unitsDimensions: null,
       datasource,
     });
 
