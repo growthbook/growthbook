@@ -16,6 +16,20 @@ import type {
   JSONColumnFields,
 } from "shared/types/fact-table";
 
+/**
+ * Managed Warehouse derived tables that can be recreated using the license
+ * server's `recreate-tables`. `session_replay` covers the session replay table
+ * and view.
+ */
+export const MANAGED_WAREHOUSE_RECREATABLE_TABLES = [
+  "events",
+  "experiment_views",
+  "feature_usage",
+  "session_replay",
+] as const;
+export type ManagedWarehouseRecreatableTable =
+  (typeof MANAGED_WAREHOUSE_RECREATABLE_TABLES)[number];
+
 /** Docs: Managed Warehouse — sending events */
 export const MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL =
   "https://docs.growthbook.io/app/managed-warehouse#sending-events";
@@ -516,6 +530,28 @@ export function getManagedWarehouseIdentifierForAttribute({
   return BUILTIN_ATTRIBUTE_TO_IDENTIFIER[attribute] ?? attribute;
 }
 
+// Hash attribute -> identifier column for every attribute that maps to one, so
+// managed warehouses can stand in for userIdType.attributes links, which they
+// don't populate.
+export function getManagedWarehouseAttributeIdentifierMap(
+  settings: GrowthbookClickhouseSettings,
+): Map<string, string> {
+  const attributes = new Set([
+    ...Object.keys(BUILTIN_ATTRIBUTE_TO_IDENTIFIER),
+    ...(settings.materializedColumns || []).map((c) => c.sourceField),
+    ...(settings.userIdTypes || []).map((u) => u.userIdType),
+  ]);
+  const map = new Map<string, string>();
+  for (const attribute of attributes) {
+    const identifier = getManagedWarehouseIdentifierForAttribute({
+      settings,
+      attribute,
+    });
+    if (identifier) map.set(attribute, identifier);
+  }
+  return map;
+}
+
 // Resolve the exposure query (Experiment Assignment Query) a hash attribute maps
 // to on a managed warehouse, using the identifier mapping stored in the datasource
 // settings. Returns "" when no query matches.
@@ -539,7 +575,9 @@ export function getManagedWarehouseExposureQueryIdForAttribute({
 
 /** Quote a ClickHouse identifier (column/alias/JSON path segment) with backticks. */
 function chQuoteIdentifier(name: string): string {
-  return "`" + name.replace(/`/g, "``") + "`";
+  // ClickHouse reads backslash-backtick as an escaped backtick too, so an
+  // unescaped backslash would swallow half of a doubled backtick.
+  return "`" + name.replace(/\\/g, "\\\\").replace(/`/g, "``") + "`";
 }
 
 const SAFE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;

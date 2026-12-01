@@ -1,6 +1,11 @@
 import { Request, Response, NextFunction, RequestHandler } from "express";
 import asyncHandler from "express-async-handler";
-import { getRolePermissions, hasPermission } from "shared/permissions";
+import {
+  getRolePermissions,
+  hasPermission,
+  hasSuperAdminPermission,
+} from "shared/permissions";
+import { SuperAdmin } from "shared/validators";
 import {
   EventUserLoggedIn,
   EventUserRequestedBy,
@@ -43,6 +48,10 @@ import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import { getAuthConnection, processJWT } from "back-end/src/services/auth";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
+import {
+  getRequestSource,
+  runAsRequestSource,
+} from "back-end/src/services/growthbook";
 
 export default function authenticateApiRequestMiddleware(
   req: Request & ApiRequestLocals,
@@ -118,8 +127,12 @@ function authenticateWithJwt(
       };
 
       req.apiKey = "";
-      req.user = authReq.currentUser
-        ? (await getUserById(authReq.currentUser.id)) || undefined
+      const dbUser = authReq.currentUser
+        ? await getUserById(authReq.currentUser.id)
+        : null;
+      // processJWT may have demoted super admin for this login; the stored value must not restore it
+      req.user = dbUser
+        ? { ...dbUser, superAdmin: authReq.superAdmin ?? false }
         : undefined;
       req.organization = context.org;
       req.eventAudit = eventAudit;
@@ -173,7 +186,7 @@ function authenticateWithJwt(
 
       await licenseInit(context.org, getUserCodesForOrg, getLicenseMetaData);
 
-      next();
+      runAsRequestSource(getRequestSource(req), next);
     })
     .catch((e) => {
       if (res.headersSent) return;
@@ -280,9 +293,9 @@ function authenticateWithApiKey(
             "OAuth access tokens can only access the organization they were issued for",
           );
         }
-        if (!req.user?.superAdmin) {
+        if (!hasSuperAdminPermission(req.user?.superAdmin, "impersonate")) {
           throw new Error(
-            "Only super admins can use the x-organization header",
+            "Only super admins with the impersonate permission can use the x-organization header",
           );
         } else {
           asOrg = xOrganizationHeader;
@@ -312,7 +325,10 @@ function authenticateWithApiKey(
         );
       }
 
-      if (org.suspended && !req.user?.superAdmin) {
+      if (
+        org.suspended &&
+        !hasSuperAdminPermission(req.user?.superAdmin, "impersonate")
+      ) {
         return res.status(403).json({
           message:
             "This account has been suspended. Please contact support@growthbook.io for assistance.",
@@ -323,7 +339,7 @@ function authenticateWithApiKey(
       // This is important to check in the event that a user leaves an organization, the member list is updated, and the user's API keys are orphaned
       if (
         userId &&
-        !req.user?.superAdmin &&
+        !hasSuperAdminPermission(req.user?.superAdmin, "impersonate") &&
         !isApiKeyForUserInOrganization(apiKeyDoc, org)
       ) {
         throw new Error("Could not find user attached to this API key");
@@ -416,7 +432,7 @@ function authenticateWithApiKey(
       await licenseInit(org, getUserCodesForOrg, getLicenseMetaData);
 
       // Continue to the actual request handler
-      next();
+      runAsRequestSource(getRequestSource(req), next);
     })
     .catch((e) => {
       res.status(401).json({
@@ -430,7 +446,7 @@ function doesUserHavePermission(
   permission: Permission,
   apiKeyDoc: ApiKeyInterface,
   teams: TeamInterface[],
-  superAdmin: boolean | undefined,
+  superAdmin: SuperAdmin | undefined,
   restrictedProjects: string[],
   project?: string,
   envs?: string[],
@@ -464,7 +480,7 @@ type VerifyApiKeyPermissionOptions = {
   project?: string;
   environments?: string[];
   teams: TeamInterface[];
-  superAdmin: boolean | undefined;
+  superAdmin: SuperAdmin | undefined;
   restrictedProjects?: string[];
   keyPermissions?: UserPermissions;
 };

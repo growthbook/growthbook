@@ -3,9 +3,9 @@ import { Box, Flex } from "@radix-ui/themes";
 import { PiClockCountdown, PiIdentificationCard, PiInfo } from "react-icons/pi";
 import { ApiKeyInterface } from "shared/types/apikey";
 import {
+  actsAsUser,
   canManageApiKeySecret,
   canSetApiKeyDisabled,
-  requesterHeaderPolicy,
 } from "shared/permissions";
 import { ago, datetime, datetimeWithZone } from "shared/dates";
 import { getExpirationStatus, isExpired } from "shared/api-key-expiration";
@@ -40,6 +40,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 
 const ADMIN_LOCKED_REASON =
   "An administrator disabled this token. Ask them to re-enable it, or delete it and create a new one.";
@@ -148,10 +149,17 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
           />
         </Flex>
       )}
-      <Table variant="surface" layout="fixed" minTableWidth={950} mb="3">
+      <Table
+        variant="list"
+        stickyHeader={false}
+        stickyLastColumn={hasActions}
+        layout="fixed"
+        minTableWidth={950}
+        mb="3"
+      >
         <TableHeader>
           <TableRow style={{ whiteSpace: "nowrap" }}>
-            <TableColumnHeader>Description</TableColumnHeader>
+            <TableColumnHeader>Name</TableColumnHeader>
             <TableColumnHeader width="170px">Key</TableColumnHeader>
             <TableColumnHeader width="110px">
               Internal ID{" "}
@@ -175,7 +183,9 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
             >
               Expires
             </SortableTableColumnHeader>
-            {hasActions && <TableColumnHeader width="40px" />}
+            {hasActions && (
+              <TableColumnHeader width={`${ROW_MENU_COLUMN_WIDTH}px`} />
+            )}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -190,7 +200,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
             </TableRow>
           )}
           {sortedKeys.map(({ key }) => (
-            <TableRow key={key.id}>
+            <TableRow key={key.id} align="start">
               <TableCell style={dimStyle(key)}>
                 {key.description}
                 {key.disabled && (
@@ -218,17 +228,13 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                     </span>
                   </Tooltip>
                 )}
-                {!key.userId && requesterHeaderPolicy(key) !== "optional" && (
+                {!key.userId && actsAsUser(key) && (
                   <KeyTrait
                     icon={<PiIdentificationCard size={18} />}
                     color="var(--brown-10)"
-                    tooltip={
-                      requesterHeaderPolicy(key) === "required"
-                        ? "Every request must name a member with X-GrowthBook-Requested-By"
-                        : "Requests that send X-GrowthBook-Requested-By are rejected"
-                    }
+                    tooltip="Every request must name a member with X-GrowthBook-Requested-By. The key acts as that member."
                   >
-                    Requested-by {requesterHeaderPolicy(key)}
+                    Acts as user
                   </KeyTrait>
                 )}
                 {key.confirmRules && (
@@ -237,7 +243,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                     color="var(--violet-11)"
                     tooltip="Risky actions made with this key wait for a person to confirm them."
                   >
-                    Human-in-the-loop
+                    Human-in-the-Loop
                   </KeyTrait>
                 )}
                 {hasActivePreviousKey(key) && (
@@ -319,7 +325,7 @@ export const ApiKeysTable: FC<ApiKeysTableProps> = ({
                 />
               </TableCell>
               {hasActions && (
-                <TableCell>
+                <TableCell justify="end">
                   <ApiKeyRowMenu
                     apiKey={key}
                     canDeleteKeys={canDeleteKeys}

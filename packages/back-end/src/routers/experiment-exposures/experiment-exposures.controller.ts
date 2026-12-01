@@ -10,6 +10,12 @@ import type {
 } from "shared/types/integrations";
 import {
   formatQueryExecutionErrorForApi,
+  getExposureQueryExperimentIdColumn,
+  getExposureQueryIdentifierColumn,
+  getClusterSubUnitIdentifierTypes,
+  getClusterSubUnitMissingError,
+  getExposureQueryTimestampColumn,
+  getExposureQueryVariationIdColumn,
   parseOptionalInt,
   resolveExposureQueryForAnalysis,
 } from "shared/util";
@@ -23,6 +29,7 @@ import {
   getRecentQuery,
 } from "back-end/src/models/QueryModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
+import { isMultipleExposuresRowFilter } from "back-end/src/integrations/sql/queries/experiment-exposures-query";
 import {
   getSourceIntegrationObject,
   runExperimentExposuresQuery,
@@ -124,6 +131,27 @@ export async function postExposures(
     return;
   }
 
+  const subUnitIdentifierType =
+    (experiment.isClusterExperiment && experiment.clusterSubUnitIdentifier) ||
+    null;
+  if (
+    subUnitIdentifierType &&
+    !getClusterSubUnitIdentifierTypes(
+      exposureQuery,
+      datasource,
+      resolvedExposureQuery.identifierType,
+    ).includes(subUnitIdentifierType)
+  ) {
+    context.throwBadRequestError(
+      getClusterSubUnitMissingError(
+        exposureQuery,
+        datasource,
+        subUnitIdentifierType,
+      ),
+    );
+    return;
+  }
+
   const windowMs =
     new Date(req.body.endDate).getTime() -
     new Date(req.body.startDate).getTime();
@@ -164,6 +192,26 @@ export async function postExposures(
     return;
   }
 
+  // The picker only offers whole days, so the requested window can reach into
+  // a neighbouring phase; clamp where units qualify to the selected phase.
+  const phase = experiment.phases[phaseIndex];
+  const multipleExposuresWindow = rowFilters.some(isMultipleExposuresRowFilter)
+    ? {
+        startDate: new Date(
+          Math.max(
+            startDate.getTime(),
+            getValidDate(phase.dateStarted, startDate).getTime(),
+          ),
+        ),
+        endDate: new Date(
+          Math.min(
+            endDate.getTime(),
+            getValidDate(phase.dateEnded, endDate).getTime(),
+          ),
+        ),
+      }
+    : undefined;
+
   const queryParams: ExperimentExposuresQueryParams = {
     experimentId: experiment.id,
     experimentTrackingKey: experiment.trackingKey,
@@ -171,9 +219,11 @@ export async function postExposures(
     startDate,
     endDate,
     dimensions,
+    subUnitIdentifierType,
     phase: { index: String(phaseIndex) },
     customFields: experiment.customFields,
     rowFilters,
+    multipleExposuresWindow,
     limit: BUFFER_SIZE,
   };
 
@@ -188,15 +238,38 @@ export async function postExposures(
     return;
   }
 
+  const columnMapping = {
+    identifierColumn: getExposureQueryIdentifierColumn(
+      resolvedExposureQuery,
+      resolvedExposureQuery.identifierType,
+    ),
+    timestampColumn: getExposureQueryTimestampColumn(resolvedExposureQuery),
+    variationIdColumn: getExposureQueryVariationIdColumn(resolvedExposureQuery),
+  };
+  const subUnitIdColumn = subUnitIdentifierType
+    ? getExposureQueryIdentifierColumn(
+        resolvedExposureQuery,
+        subUnitIdentifierType,
+      )
+    : null;
   const cacheKey = getExposuresCacheKey({
     experimentId: experiment.id,
     experimentTrackingKey: experiment.trackingKey,
     exposureQueryId: exposureQuery.id,
     exposureQuerySql: resolvedExposureQuery.query,
     identifierType: resolvedExposureQuery.identifierType,
+    columnMapping: {
+      ...columnMapping,
+      // Only when set, so non-cluster cache keys stay unchanged
+      ...(subUnitIdColumn ? { subUnitIdColumn } : {}),
+      experimentIdColumn: getExposureQueryExperimentIdColumn(
+        resolvedExposureQuery,
+      ),
+    },
     dimensions,
     window,
     rowFilters,
+    multipleExposuresWindow,
     limit: BUFFER_SIZE,
     phase: queryParams.phase,
     customFields: queryParams.customFields,
@@ -285,7 +358,8 @@ export async function postExposures(
 
   const { records, extraColumns, valuesTruncated } = shapeExposureRows({
     rows: bufferRows,
-    identifierType: resolvedExposureQuery.identifierType,
+    ...columnMapping,
+    subUnitIdColumn,
     dimensions,
     caseSensitive: integration.columnNamesAreCaseSensitive,
   });

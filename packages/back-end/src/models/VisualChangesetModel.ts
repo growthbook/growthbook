@@ -22,6 +22,9 @@ import type {
   OwnerVariation,
 } from "back-end/src/services/changesetOwner";
 import { ApiReqContext } from "back-end/types/api";
+import { NotFoundError } from "back-end/src/util/errors";
+import { assertNoInjectedJs } from "back-end/src/util/visualChanges";
+import { assertVisualChangesAllowed } from "back-end/src/services/autoExperiments";
 
 const visualChangesetURLPatternSchema =
   new mongoose.Schema<VisualChangesetURLPattern>(
@@ -73,6 +76,7 @@ const visualChangesetSchema = new mongoose.Schema<VisualChangesetInterface>({
     type: String,
     index: true,
   },
+  dateUpdated: Date,
   // VisualChanges are associated with one of the variations of the experiment
   // associated with the VisualChangeset
   visualChanges: {
@@ -161,6 +165,7 @@ export async function findVisualChangesetsByExperiment(
   experiment: string,
   organization: string,
 ): Promise<VisualChangesetInterface[]> {
+  if (experiment && typeof experiment !== "string") return [];
   const visualChangesets = await VisualChangesetModel.find({
     experiment,
     organization,
@@ -288,11 +293,13 @@ export async function createVisualChange(
   visualChange: VisualChange,
   owner: ChangesetOwner,
 ): Promise<{ nModified: number }> {
+  assertNoInjectedJs([visualChange]);
+  assertVisualChangesAllowed(context, [visualChange], { always: true });
   const organization = context.org.id;
   const visualChangeset = await findVisualChangesetById(id, organization);
 
   if (!visualChangeset) {
-    throw new Error("Visual Changeset not found");
+    throw new NotFoundError("Visual Changeset not found");
   }
 
   const visualChanges = [...visualChangeset.visualChanges, visualChange];
@@ -302,7 +309,7 @@ export async function createVisualChange(
       organization,
     },
     {
-      $set: { visualChanges },
+      $set: { visualChanges, dateUpdated: new Date() },
     },
   );
 
@@ -350,6 +357,7 @@ export async function updateVisualChange({
   visualChangeId: string;
   payload: Partial<VisualChange>;
 }): Promise<{ nModified: number }> {
+  assertNoInjectedJs([payload]);
   const organization = context.org.id;
   const visualChangeset = await findVisualChangesetById(
     changesetId,
@@ -357,8 +365,13 @@ export async function updateVisualChange({
   );
 
   if (!visualChangeset) {
-    throw new Error("Visual Changeset not found");
+    throw new NotFoundError("Visual Changeset not found");
   }
+
+  assertVisualChangesAllowed(context, [{ ...payload, id: visualChangeId }], {
+    stored: visualChangeset.visualChanges,
+    always: true,
+  });
 
   // Strip `id` from the payload so callers can't rename a visual change
   // and orphan it from the URL-param id used to look it up.
@@ -379,7 +392,7 @@ export async function updateVisualChange({
       organization,
     },
     {
-      $set: { visualChanges },
+      $set: { visualChanges, dateUpdated: new Date() },
     },
   );
 
@@ -415,6 +428,8 @@ export const createVisualChangeset = async ({
   editorUrl: VisualChangesetInterface["editorUrl"];
   visualChanges?: VisualChange[];
 }): Promise<VisualChangesetInterface> => {
+  assertNoInjectedJs(visualChanges ?? []);
+  assertVisualChangesAllowed(context, visualChanges ?? [], { always: true });
   const visualChangeset = toInterface(
     await VisualChangesetModel.create({
       id: uniqid("vcs_"),
@@ -467,13 +482,25 @@ export const updateVisualChangeset = async ({
   context,
   updates,
   bypassWebhooks,
+  guarded = false,
 }: {
   visualChangeset: VisualChangesetInterface;
   owner: ChangesetOwner | null;
   context: ReqContext | ApiReqContext;
   updates: VisualChangesetUpdates;
   bypassWebhooks?: boolean;
+  // Writes only if nothing has updated it since `visualChangeset` was read.
+  guarded?: boolean;
 }) => {
+  assertNoInjectedJs(updates.visualChanges ?? [], {
+    stored: visualChangeset.visualChanges,
+    variations: owner?.editableVariations(),
+  });
+  assertVisualChangesAllowed(context, updates.visualChanges ?? [], {
+    stored: visualChangeset.visualChanges,
+    always:
+      updates.urlPatterns !== undefined || updates.editorUrl !== undefined,
+  });
   // pick() preserves explicit-undefined keys, which would flow into $set and
   // could unset fields if Mongoose's casting behavior changes. Strip them.
   const safeUpdates = pickBy(
@@ -509,14 +536,21 @@ export const updateVisualChangeset = async ({
     {
       id: visualChangeset.id,
       organization: context.org.id,
+      ...(guarded && {
+        dateUpdated: visualChangeset.dateUpdated ?? { $exists: false },
+      }),
     },
     {
       $set: {
         ...safeUpdates,
         visualChanges,
+        dateUpdated: new Date(),
       },
     },
   );
+  if (!res.matchedCount) {
+    return { matched: false, nModified: 0, visualChanges };
+  }
 
   if (owner) {
     await owner.setHasVisualChangesets(true);
@@ -540,7 +574,7 @@ export const updateVisualChangeset = async ({
     bypassWebhooks,
   });
 
-  return { nModified: res.modifiedCount, visualChanges };
+  return { matched: true, nModified: res.modifiedCount, visualChanges };
 };
 
 const onVisualChangesetCreate = async ({

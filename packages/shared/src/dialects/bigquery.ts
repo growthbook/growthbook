@@ -131,8 +131,10 @@ export const bigQueryDialect: SqlDialect = {
     `DATETIME_${
       sign === "+" ? "ADD" : "SUB"
     }(${col}, INTERVAL ${amount} ${unit.toUpperCase()})`,
+  // WEEK starts on Sunday in BigQuery; ISOWEEK starts on Monday, like the
+  // other dialects.
   dateTrunc: (col: string, granularity: DateTruncGranularity = "day") =>
-    `date_trunc(${col}, ${granularity.toUpperCase()})`,
+    `date_trunc(${col}, ${granularity === "week" ? "ISOWEEK" : granularity.toUpperCase()})`,
   dateDiff: (startCol: string, endCol: string) =>
     `date_diff(${endCol}, ${startCol}, DAY)`,
   formatDate: (col: string) => `format_date("%F", ${col})`,
@@ -201,6 +203,12 @@ export const bigQueryDialect: SqlDialect = {
   jsonExtract: (jsonCol: string, path: string, isNumeric: boolean) => {
     const raw = `JSON_VALUE(${jsonCol}, '$.${path}')`;
     return isNumeric ? bigQueryDialect.castToFloat(raw) : raw;
+  },
+  // JSON_QUERY_ARRAY accepts a JSON or JSON-formatted STRING column
+  jsonArray: {
+    unnest: (jsonColumn, itemAlias) =>
+      `CROSS JOIN UNNEST(JSON_QUERY_ARRAY(${jsonColumn})) AS ${itemAlias}`,
+    fieldText: (itemAlias, field) => `JSON_VALUE(${itemAlias}, '$.${field}')`,
   },
   // BigQuery uses `IGNORE NULLS` in aggregates rather than `FILTER (WHERE …)`.
   arrayAggSorted: (col: string) =>

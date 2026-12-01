@@ -20,8 +20,8 @@ import {
 import { UPLOAD_METHOD } from "back-end/src/util/secrets";
 import { getExperimentByUid } from "back-end/src/models/ExperimentModel";
 import {
+  getPublicReportsByExperimentId,
   getReportByUid,
-  getReportsByExperimentId,
 } from "back-end/src/models/ReportModel";
 import { getOrgScopedPath } from "back-end/src/routers/upload/upload.util";
 
@@ -292,6 +292,14 @@ export async function getSignedPublicImageToken(
     return;
   }
 
+  if (org.settings?.disablePublicSharing) {
+    res.status(403).json({
+      status: 403,
+      message: "Public sharing is disabled for this organization",
+    });
+    return;
+  }
+
   if (org.settings?.blockFileUploads) {
     res.status(403).json({
       status: 403,
@@ -352,23 +360,21 @@ export async function getSignedPublicImageToken(
       }
     }
 
-    // Check experiment description for image references
+    // The description and hypothesis, which the public page shows
     if (
       !imageFound &&
-      experiment.description &&
-      experiment.description.includes(fullPath)
+      [experiment.description, experiment.hypothesis].some((text) =>
+        text?.includes(fullPath),
+      )
     ) {
       imageFound = true;
     }
 
     // Check public reports associated with this experiment for image references
     if (!imageFound) {
-      const reports = await getReportsByExperimentId(
+      const publicReports = await getPublicReportsByExperimentId(
         experiment.organization,
         experiment.id,
-      );
-      const publicReports = reports.filter(
-        (r) => r.type === "experiment-snapshot" && r.shareLevel === "public",
       );
 
       for (const report of publicReports) {

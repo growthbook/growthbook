@@ -1,5 +1,5 @@
-import { FC, Fragment, useState } from "react";
-import { IconButton } from "@radix-ui/themes";
+import { FC, Fragment, useMemo, useState } from "react";
+import { Flex, IconButton } from "@radix-ui/themes";
 import { PiCaretCircleRight, PiCaretCircleDown } from "react-icons/pi";
 import {
   ExperimentReportResultDimension,
@@ -42,13 +42,23 @@ import ResultsTable, {
 import { QueryStatusData } from "@/components/Queries/RunQueriesButton";
 import { getRenderLabelColumn } from "@/components/Experiment/CompactResults";
 import FunnelStepLabel from "@/components/Experiment/FunnelStepLabel";
+import FunnelStepSliceLink, {
+  funnelMetricHasSlices,
+} from "@/components/Experiment/FunnelStepSliceLink";
 import RadixTooltip from "@/ui/Tooltip";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
 import { useExperimentDimensionRows } from "@/hooks/useExperimentDimensionRows";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import { useMetricDrilldownContext } from "@/components/MetricDrilldown/useMetricDrilldownContext";
+import {
+  DrilldownOptions,
+  useMetricDrilldownContext,
+} from "@/components/MetricDrilldown/useMetricDrilldownContext";
+import StatsAdjustmentBadge, {
+  useLargeAdjustmentImpacts,
+} from "@/components/MetricDrilldown/StatsAdjustmentBadge";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
+import TruncatedText from "@/ui/TruncatedText";
 import UsersTable from "./UsersTable";
 
 export const includeVariation = (
@@ -61,6 +71,13 @@ export const includeVariation = (
     dimensionValuesFilter.includes(d.name)
   );
 };
+
+function getRowDimensionValue(row: ExperimentTableRow): string {
+  return row.dimensionValue ?? (typeof row.label === "string" ? row.label : "");
+}
+
+const getDimensionRowKey = (row: ExperimentTableRow) =>
+  `${row.metric.id}:${getRowDimensionValue(row)}`;
 
 const BreakDownResults: FC<{
   experimentId: string;
@@ -167,7 +184,12 @@ const BreakDownResults: FC<{
   setDifferenceType,
   customMetricSlices,
 }) => {
-  const { getDimensionById, getExperimentMetricById } = useDefinitions();
+  const {
+    getDimensionById,
+    getExperimentMetricById,
+    getFactTableById: _getFactTableById,
+  } = useDefinitions();
+  const getFactTableById = ssrPolyfills?.getFactTableById || _getFactTableById;
 
   const _settings = useOrgSettings();
   const settings = ssrPolyfills?.useOrgSettings?.() || _settings;
@@ -181,6 +203,21 @@ const BreakDownResults: FC<{
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const toggleExpandedRow = (parentRowId: string) => {
     setExpandedRows((prev) => ({ ...prev, [parentRowId]: !prev[parentRowId] }));
+  };
+
+  // Resolved per metric rather than per row: a step row only links to the
+  // drilldown when the funnel actually has slices to show there.
+  const funnelSlicesByMetricId = new Map<string, boolean>();
+  const hasFunnelSlices = (metric: ExperimentMetricDefinition): boolean => {
+    const cached = funnelSlicesByMetricId.get(metric.id);
+    if (cached !== undefined) return cached;
+    const hasSlices = funnelMetricHasSlices({
+      metric,
+      customMetricSlices,
+      getFactTableById,
+    });
+    funnelSlicesByMetricId.set(metric.id, hasSlices);
+    return hasSlices;
   };
 
   const dimension =
@@ -205,12 +242,9 @@ const BreakDownResults: FC<{
     sortDirection,
     customMetricOrder,
     analysisBarSettings,
-    statsEngine,
-    pValueCorrection,
     settingsForSnapshotMetrics,
     dimensionValuesFilter,
     showErrorsOnQuantileMetrics,
-    pValueThreshold: significanceThresholds.pValueThreshold,
     customMetricSlices,
   });
 
@@ -223,17 +257,34 @@ const BreakDownResults: FC<{
   const isHoldout = experimentType === "holdout";
 
   // Wrap drilldown to include dimension info
-  const handleRowClick = drilldownContext
-    ? (row: ExperimentTableRow) => {
-        const rawValue =
-          row.dimensionValue ??
-          (typeof row.label === "string" ? row.label : "");
+  const openDimensionDrilldown = drilldownContext
+    ? (
+        row: ExperimentTableRow,
+        options?: Omit<DrilldownOptions, "dimensionInfo">,
+      ) => {
+        const rawValue = getRowDimensionValue(row);
         const value = formatDimensionValueForDisplay(rawValue);
         drilldownContext.openDrilldown(row, {
+          ...options,
           dimensionInfo: { id: dimensionId, name: dimension, value, rawValue },
         });
       }
     : undefined;
+
+  const tableRows = useMemo(
+    () => tables.flatMap((table) => table.rows),
+    [tables],
+  );
+  const getStatsAdjustmentImpacts = useLargeAdjustmentImpacts({
+    rows: tableRows,
+    getKey: getDimensionRowKey,
+    baselineRow,
+    variationFilter,
+    statsEngine,
+    differenceType,
+    significanceThresholds,
+    ssrPolyfills,
+  });
 
   return (
     <div className="mb-3">
@@ -309,7 +360,7 @@ const BreakDownResults: FC<{
               baselineRow={baselineRow}
               columnsFilter={columnsFilter}
               rows={visibleRows}
-              onRowClick={handleRowClick}
+              onRowClick={openDimensionDrilldown}
               dimension={dimension}
               id={(idPrefix ? `${idPrefix}_` : "") + table.metric.id}
               tableRowAxis="dimension" // todo: dynamic grouping?
@@ -334,7 +385,25 @@ const BreakDownResults: FC<{
               setDifferenceType={setDifferenceType}
               renderLabelColumn={({ label, row }) => {
                 if (row?.childRowType === "funnelStep") {
-                  return <FunnelStepLabel label={label} row={row} />;
+                  const rawValue =
+                    row.dimensionValue ??
+                    (typeof row.label === "string" ? row.label : "");
+                  return (
+                    <Flex justify="between" align="start" width="100%">
+                      <FunnelStepLabel label={label} row={row} />
+                      {hasFunnelSlices(row.metric) && (
+                        <FunnelStepSliceLink
+                          row={row}
+                          dimensionInfo={{
+                            id: dimensionId,
+                            name: dimension,
+                            value: formatDimensionValueForDisplay(rawValue),
+                            rawValue,
+                          }}
+                        />
+                      )}
+                    </Flex>
+                  );
                 }
                 if (row?.isSliceRow) {
                   return getRenderLabelColumn({})({
@@ -350,20 +419,19 @@ const BreakDownResults: FC<{
                 const childLabel = isFactFunnelMetric(table.metric)
                   ? "funnel steps"
                   : "metric slices";
+                const statsAdjustmentImpacts = row
+                  ? getStatsAdjustmentImpacts(row)
+                  : [];
                 const rowName =
                   typeof label === "string" && label
                     ? formatDimensionValueForDisplay(label)
                     : "unknown";
                 return (
-                  <div
+                  <Flex
+                    align="center"
+                    gap="1"
                     className="pl-3 font-weight-bold"
-                    style={{
-                      display: "-webkit-box",
-                      WebkitLineClamp: 1,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden",
-                      color: "var(--color-text-mid)",
-                    }}
+                    style={{ color: "var(--color-text-mid)" }}
                   >
                     {hasSteps ? (
                       <span
@@ -404,10 +472,15 @@ const BreakDownResults: FC<{
                         </RadixTooltip>
                       </span>
                     ) : null}
-                    <span className={hasSteps ? "ml-2" : undefined}>
+                    <span
+                      className={hasSteps ? "ml-2" : undefined}
+                      style={{ minWidth: 0 }}
+                    >
                       {label ? (
                         label === NULL_DIMENSION_VALUE ? (
                           <em>{formatDimensionValueForDisplay(label)}</em>
+                        ) : typeof label === "string" ? (
+                          <TruncatedText text={label} weight="semibold" />
                         ) : (
                           label
                         )
@@ -415,7 +488,20 @@ const BreakDownResults: FC<{
                         <em>unknown</em>
                       )}
                     </span>
-                  </div>
+                    {row && statsAdjustmentImpacts.length ? (
+                      <StatsAdjustmentBadge
+                        impacts={statsAdjustmentImpacts}
+                        onClick={
+                          openDimensionDrilldown
+                            ? () =>
+                                openDimensionDrilldown(row, {
+                                  initialTab: "debug",
+                                })
+                            : undefined
+                        }
+                      />
+                    ) : null}
+                  </Flex>
                 );
               }}
               isTabActive={true}

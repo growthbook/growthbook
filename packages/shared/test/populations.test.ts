@@ -1,11 +1,13 @@
 import {
   apiCreatePopulationBody,
+  apiUpdatePopulationBody,
   type PopulationStep,
   populationValidator,
 } from "shared/validators";
 import {
   getPopulationFactTableIds,
   getPopulationRuleViolations,
+  getSinglePopulationStep,
   MAX_POPULATION_FACT_TABLES,
   MAX_POPULATION_STEPS,
   type PopulationRuleFactTable,
@@ -30,20 +32,10 @@ function column(
   };
 }
 
-function step(
-  factTableId: string,
-  windowType: PopulationStep["windowSettings"]["type"] = "",
-): PopulationStep {
+function step(factTableId: string): PopulationStep {
   return {
     source: { type: "factTable", factTableId },
     rowFilters: [],
-    windowSettings: {
-      type: windowType,
-      delayValue: 0,
-      delayUnit: "days",
-      windowValue: 0,
-      windowUnit: "days",
-    },
   };
 }
 
@@ -51,9 +43,11 @@ const events: PopulationRuleFactTable = {
   id: "ftb_events",
   datasource: "ds_main",
   userIdTypes: ["user_id", "anonymous_id"],
+  filters: [{ id: "flt_mobile", name: "Mobile", value: "device = 'mobile'" }],
   columns: [
     column("amount", "number"),
     column("country", "string"),
+    column("signup_date", "date"),
     column("props", "json", {
       jsonFields: {
         quantity: { datatype: "number" },
@@ -72,12 +66,14 @@ const orders: PopulationRuleFactTable = {
   datasource: "ds_main",
   userIdTypes: ["user_id"],
   columns: [],
+  filters: [],
 };
 const otherWarehouse: PopulationRuleFactTable = {
   id: "ftb_other",
   datasource: "ds_other",
   userIdTypes: ["user_id"],
   columns: [],
+  filters: [],
 };
 
 describe("getPopulationFactTableIds", () => {
@@ -92,30 +88,32 @@ describe("getPopulationFactTableIds", () => {
   });
 });
 
+describe("getSinglePopulationStep", () => {
+  it("returns the only step", () => {
+    const only = step("ftb_orders");
+    expect(getSinglePopulationStep({ steps: [only] })).toBe(only);
+  });
+
+  it("returns null for no steps or several", () => {
+    expect(getSinglePopulationStep({ steps: [] })).toBeNull();
+    expect(
+      getSinglePopulationStep({
+        steps: [step("ftb_orders"), step("ftb_events")],
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("getPopulationRuleViolations", () => {
   it("accepts a valid multi-step population", () => {
     expect(
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["user_id"],
-        steps: [
-          step("ftb_events", "lookback"),
-          step("ftb_orders", "conversion"),
-        ],
+        steps: [step("ftb_events"), step("ftb_orders")],
         factTables: [events, orders],
       }),
     ).toEqual([]);
-  });
-
-  it("rejects a conversion window on the first step", () => {
-    expect(
-      getPopulationRuleViolations({
-        datasource: "ds_main",
-        userIdTypes: ["user_id"],
-        steps: [step("ftb_events", "conversion")],
-        factTables: [events],
-      }),
-    ).toEqual(["The first step cannot use a conversion window."]);
   });
 
   it("reports a fact table that was not found", () => {
@@ -127,6 +125,142 @@ describe("getPopulationRuleViolations", () => {
         factTables: [],
       }),
     ).toEqual(["Fact table ftb_missing not found."]);
+  });
+
+  it("reports a saved filter the fact table doesn't have", () => {
+    const savedFilter = (id: string): PopulationStep => ({
+      ...step("ftb_events"),
+      rowFilters: [{ operator: "saved_filter", values: [id] }],
+    });
+    const check = (id: string) =>
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [savedFilter(id)],
+        factTables: [events],
+      });
+    expect(check("flt_mobile")).toEqual([]);
+    expect(check("flt_deleted")).toEqual([
+      "Row filter 1 uses saved filter flt_deleted, which isn't on Fact Table ftb_events.",
+    ]);
+  });
+
+  it("reports row filters that would add no SQL", () => {
+    const check = (rowFilters: PopulationStep["rowFilters"]) =>
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [{ ...step("ftb_events"), rowFilters }],
+        factTables: [events],
+      });
+    expect(
+      check([
+        { operator: "=", column: "country", values: ["US"] },
+        { operator: "=", values: ["US"] },
+        { operator: "sql_expr", values: ["  "] },
+        { operator: "in", column: "country", values: [] },
+        { operator: "is_null", column: "country" },
+      ]),
+    ).toEqual([
+      "Row filter 2 needs a column.",
+      "Row filter 3 has no SQL expression.",
+      "Row filter 4 needs a value.",
+    ]);
+  });
+
+  it("reports a date filter whose values are all blank", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "=", column: "signup_date", values: [" "] },
+              { operator: ">=", column: "signup_date", values: ["2026-01-01"] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual(["Row filter 1 needs a value."]);
+  });
+
+  it("reports a range whose two bounds are blank on any column", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "between", column: "country", values: [" ", ""] },
+              { operator: "not_between", column: "country", values: [" "] },
+              { operator: "between", column: "country", values: ["", "", "5"] },
+              { operator: "between", column: "country", values: ["", "M"] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual([
+      "Row filter 1 needs a value.",
+      "Row filter 2 needs a value.",
+      "Row filter 3 needs a value.",
+    ]);
+  });
+
+  it("reports the filters the editor leaves untouched", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "=", column: "country", values: [""] },
+              { operator: "saved_filter", values: [""] },
+              { operator: "=", column: "country", values: [" "] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual([
+      "Row filter 1 needs a value.",
+      "Row filter 2 has no saved filter.",
+    ]);
+  });
+
+  it("reports filters missing the parts getRowFilterSQL reads", () => {
+    expect(
+      getPopulationRuleViolations({
+        datasource: "ds_main",
+        userIdTypes: ["user_id"],
+        steps: [
+          {
+            ...step("ftb_events"),
+            rowFilters: [
+              { operator: "is_null" },
+              { operator: "sql_expr", values: [] },
+              { operator: "sql_expr", values: ["", "a = 1"] },
+              { operator: "saved_filter", values: ["  "] },
+              { operator: "saved_filter", values: ["", "flt_mobile"] },
+            ],
+          },
+        ],
+        factTables: [events],
+      }),
+    ).toEqual([
+      "Row filter 1 needs a column.",
+      "Row filter 2 has no SQL expression.",
+      "Row filter 3 has no SQL expression.",
+      "Row filter 4 has no saved filter.",
+      "Row filter 5 has no saved filter.",
+    ]);
   });
 
   it("reports a fact table from a different Data Source", () => {
@@ -172,6 +306,7 @@ describe("getPopulationRuleViolations", () => {
         datasource: "ds_main",
         userIdTypes: ["user_id"],
         columns: [],
+        filters: [],
       }),
     );
     const atCap = tables.slice(0, MAX_POPULATION_FACT_TABLES);
@@ -291,6 +426,23 @@ describe("getPopulationRuleViolations", () => {
       ]);
     });
 
+    it("rejects JSON sub-fields when the fact table has no jsonFields", () => {
+      const slimEvents: PopulationRuleFactTable = {
+        ...events,
+        columns: events.columns.map((c) => ({ ...c, jsonFields: undefined })),
+      };
+      expect(
+        getPopulationRuleViolations({
+          datasource: "ds_main",
+          userIdTypes: ["user_id"],
+          steps: [withAggregate("props.quantity")],
+          factTables: [slimEvents],
+        }),
+      ).toEqual([
+        `Aggregate filter column 'props.quantity' must be a numeric column or "$$count".`,
+      ]);
+    });
+
     it("leaves a missing fact table to the existence check", () => {
       expect(
         getPopulationRuleViolations({
@@ -308,15 +460,10 @@ describe("getPopulationRuleViolations", () => {
       getPopulationRuleViolations({
         datasource: "ds_main",
         userIdTypes: ["anonymous_id"],
-        steps: [
-          step("ftb_events", "conversion"),
-          step("ftb_orders"),
-          step("ftb_other"),
-        ],
+        steps: [step("ftb_events"), step("ftb_orders"), step("ftb_other")],
         factTables: [events, orders, otherWarehouse],
       }),
     ).toEqual([
-      "The first step cannot use a conversion window.",
       "Fact table ftb_orders does not support identifier types: anonymous_id.",
       "Fact table ftb_other is not in Data Source ds_main.",
     ]);
@@ -343,6 +490,22 @@ describe("population step limits in validators", () => {
       apiCreatePopulationBody.safeParse(createBody(MAX_POPULATION_STEPS + 1))
         .success,
     ).toBe(false);
+  });
+
+  it("trims the name and rejects one that is only spaces", () => {
+    const parsed = apiCreatePopulationBody.parse({
+      ...createBody(1),
+      name: "  Purchasers  ",
+    });
+    expect(parsed.name).toBe("Purchasers");
+    expect(
+      apiCreatePopulationBody.safeParse({ ...createBody(1), name: "   " })
+        .success,
+    ).toBe(false);
+    expect(apiUpdatePopulationBody.safeParse({ name: "   " }).success).toBe(
+      false,
+    );
+    expect(apiUpdatePopulationBody.safeParse({}).success).toBe(true);
   });
 
   it("caps steps on the stored document", () => {

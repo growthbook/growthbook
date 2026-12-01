@@ -6,10 +6,13 @@ import { auditDetailsCreate } from "back-end/src/services/audit";
 import { addTags } from "back-end/src/models/TagModel";
 import { syncManagedWarehouseIdentifiersOnAttributeChange } from "back-end/src/services/clickhouse";
 import { syncEventForwarderAfterAttributeSchemaChange } from "back-end/src/services/eventForwarder/attributeSync";
+import { assertValidAttributeName } from "back-end/src/services/attributes";
 import { validatePayload } from "./validations";
 
 export const postAttribute = createApiRequestHandler(postAttributeValidator)(
   async (req) => {
+    // Create only: an update can't rename, so it must not reject a stored name
+    assertValidAttributeName(req.body.property);
     const attribute = {
       ...req.body,
       ...(await validatePayload(req.context, req.body)),

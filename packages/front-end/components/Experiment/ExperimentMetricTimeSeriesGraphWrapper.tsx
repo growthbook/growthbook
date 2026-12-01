@@ -1,3 +1,4 @@
+import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import { captureException as sentryCaptureException } from "@sentry/nextjs";
 import { useMemo } from "react";
 import { ErrorBoundary } from "react-error-boundary";
@@ -10,7 +11,7 @@ import {
 import { daysBetween, getValidDate } from "shared/dates";
 import { addDays, min } from "date-fns";
 import { filterInvalidMetricTimeSeries } from "shared/util";
-import { ExperimentMetricDefinition, getAdjustedCI } from "shared/experiments";
+import { ExperimentMetricDefinition } from "shared/experiments";
 import useApi from "@/hooks/useApi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
@@ -18,6 +19,11 @@ import {
   formatPercent,
 } from "@/services/metrics";
 import { findTimeSeriesVariation } from "@/services/timeSeriesVariations";
+import {
+  getClusterSubUnitsLabel,
+  getClusterUnitsLabel,
+} from "@/services/experiments";
+import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
 import { useCurrency } from "@/hooks/useCurrency";
 import type { GraphVariation } from "./ExperimentDateGraph";
 import ExperimentTimeSeriesGraph, {
@@ -56,32 +62,18 @@ function mapTimeSeriesPointToVariationCells({
   differenceType,
   metricValueFormatter,
   formatterOptions,
-  pValueThreshold,
 }: {
   point: MetricTimeSeries["dataPoints"][number];
   variations: GraphVariation[];
   differenceType: DifferenceType;
   metricValueFormatter: ReturnType<typeof getExperimentMetricFormatter>;
   formatterOptions: { currency: string };
-  pValueThreshold: number;
 }): (DataPointVariation | null)[] {
   return variations.map((gv) => {
     const variation = findTimeSeriesVariation(point.variations, gv);
     if (!variation) return null;
 
     const liftSlice = getLiftSlice(variation, differenceType);
-
-    let adjustedCI: [number, number] | undefined;
-    const pValueAdjusted = liftSlice?.pValueAdjusted;
-    const lift = liftSlice?.expected;
-    const ci = liftSlice?.ci;
-    if (
-      pValueAdjusted !== undefined &&
-      lift !== undefined &&
-      ci !== undefined
-    ) {
-      adjustedCI = getAdjustedCI(pValueAdjusted, lift, pValueThreshold, ci);
-    }
 
     return {
       v: variation.stats?.mean ?? 0,
@@ -90,10 +82,13 @@ function mapTimeSeriesPointToVariationCells({
         formatterOptions,
       ),
       users: variation.stats?.users ?? 0,
+      subUnits: variation.stats?.sub_count,
       up: liftSlice?.expected ?? 0,
       ctw: liftSlice?.chanceToWin ?? undefined,
-      ci: adjustedCI ?? liftSlice?.ci ?? undefined,
-      p: liftSlice?.pValueAdjusted ?? liftSlice?.pValue,
+      // The series is plotted unadjusted; the corrected values are stored
+      // alongside but not shown.
+      ci: liftSlice?.ci ?? undefined,
+      p: liftSlice?.pValue,
     };
   });
 }
@@ -121,7 +116,6 @@ function buildZeroEffectPadPoint(
 
 interface ExperimentMetricTimeSeriesGraphWrapperProps {
   experimentId: string;
-  pValueThreshold: number;
   phase: number;
   metric: ExperimentMetricDefinition;
   differenceType: DifferenceType;
@@ -138,6 +132,8 @@ interface ExperimentMetricTimeSeriesGraphWrapperProps {
   dimensionId?: string;
   dimensionValue?: string;
   oneSided?: boolean;
+  // Callers pass the snapshot they render; the experiment page's is the fallback.
+  snapshotSettings?: ExperimentSnapshotSettings;
 }
 
 export default function ExperimentMetricTimeSeriesGraphWrapperWithErrorBoundary(
@@ -159,7 +155,6 @@ export default function ExperimentMetricTimeSeriesGraphWrapperWithErrorBoundary(
 
 function ExperimentMetricTimeSeriesGraphWrapper({
   experimentId,
-  pValueThreshold,
   phase,
   metric,
   differenceType,
@@ -176,8 +171,11 @@ function ExperimentMetricTimeSeriesGraphWrapper({
   dimensionId,
   dimensionValue,
   oneSided = false,
+  snapshotSettings,
 }: ExperimentMetricTimeSeriesGraphWrapperProps) {
   const { getFactTableById } = useDefinitions();
+  const { snapshot } = useSnapshot();
+  const settings = snapshotSettings ?? snapshot?.settings;
 
   const displayCurrency = useCurrency();
   const formatterOptions = { currency: displayCurrency };
@@ -276,7 +274,6 @@ function ExperimentMetricTimeSeriesGraphWrapper({
     differenceType,
     metricValueFormatter,
     formatterOptions,
-    pValueThreshold,
   });
 
   const preRolloutPadPoints: ExperimentTimeSeriesGraphDataPoint[] = [];
@@ -318,7 +315,6 @@ function ExperimentMetricTimeSeriesGraphWrapper({
         differenceType,
         metricValueFormatter,
         formatterOptions,
-        pValueThreshold,
       });
 
       const parsedPoint: ExperimentTimeSeriesGraphDataPoint = {
@@ -367,6 +363,8 @@ function ExperimentMetricTimeSeriesGraphWrapper({
       statsEngine={statsEngine}
       usesPValueAdjustment={pValueAdjustmentEnabled}
       oneSided={oneSided}
+      unitsLabel={getClusterUnitsLabel(settings)}
+      subUnitsLabel={getClusterSubUnitsLabel(settings, metric.id)}
     />
   );
 }

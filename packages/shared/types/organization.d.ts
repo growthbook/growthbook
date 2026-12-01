@@ -227,6 +227,10 @@ export type ExperimentUpdateSchedule = {
   type: "cron" | "never" | "stale";
   cron?: string;
   hours?: number;
+  analysisEndDateMode?: "runTime" | "lag" | "fixedTime";
+  analysisEndDateLagHours?: number;
+  // "HH:MM" in UTC; only used with a cron schedule
+  analysisEndDateTime?: string;
 };
 
 export type Environment = z.infer<typeof environment>;
@@ -245,10 +249,13 @@ export type ApprovalFlowConfiguration = {
   blockSelfApproval?: boolean;
   autopublishOnApproval?: boolean;
   resetReviewOnChange?: boolean;
+  // SDK connections only. Empty or omitted means all.
+  environments?: string[];
 };
 
 export type ApprovalFlowConfigurations = {
   savedGroups: ApprovalFlowConfiguration[];
+  sdkConnections?: ApprovalFlowConfiguration[];
 };
 
 // Team requirements are deliberately absent here: a multi-project entity has
@@ -258,8 +265,16 @@ export type ApprovalFlowPolicy = Omit<
   "projects" | "requiredApproverTeams"
 >;
 
+export type AutoExperimentFeature =
+  | "visualEditor"
+  | "urlRedirects"
+  | "customJs"
+  | "crossOriginRedirects";
+
 export interface OrganizationSettings {
-  visualEditorEnabled?: boolean;
+  // Opt-ins for experiments that SDKs apply to pages on their own. A feature
+  // left unset is on: the organization predates the opt-in.
+  autoExperiments?: Partial<Record<AutoExperimentFeature, boolean>>;
   confidenceLevel?: number;
   northStar?: NorthStarMetric;
   namespaces?: Namespaces[];
@@ -274,6 +289,9 @@ export interface OrganizationSettings {
   sdkInstructionsViewed?: boolean;
   videoInstructionsViewed?: boolean;
   multipleExposureMinPercent?: number;
+  // Cluster experiments: share of clusters with mixed assignment, or of
+  // subunits in more than one cluster, that triggers a health warning.
+  clusterIssueMinPercent?: number;
   defaultRole?: MemberRoleWithProjects;
   statsEngine?: StatsEngine;
   pValueThreshold?: number;
@@ -334,14 +352,14 @@ export interface OrganizationSettings {
   // flag). true (default) blocks the publish; false surfaces a bypassable soft
   // warning instead. Absent = true.
   blockPublishOnSchemaError?: boolean;
-  // When enabled, a feature draft whose base version is behind the current
+  // When enabled, a draft whose base version is behind the current
   // live version (or whose approval has gone stale) must be rebased
   // ("Rebase with live") before it can be published.
   requireRebaseBeforePublish?: boolean;
   // When enabled, anyone with publish permission can revert to a previously
   // published revision and publish it immediately, even when approvals are
   // otherwise required. Reverts restore an already-reviewed state, so the
-  // revert UI defaults to "Publish now". Applies to features and saved groups.
+  // revert UI defaults to "Publish now". Applies to every revisioned entity.
   revertsBypassApproval?: boolean;
   // Soft cap on active (unpublished, non-discarded) drafts per feature.
   // Advisory only: the UI warns and asks for confirmation, REST returns an
@@ -367,6 +385,8 @@ export interface OrganizationSettings {
   // Only affects new rules on eligible JSON features; off by default.
   sparseJSONRulesByDefault?: boolean;
   requireProjectForFeatures?: boolean;
+  // New Feature Flag rules for all environments and all projects need an explicit override.
+  requireScopedFeatureRules?: boolean;
   requireProjectForSdkConnections?: boolean;
   // When true, saving a feature rule or experiment rejects hashAttribute,
   // fallbackAttribute, or condition keys that don't appear (unarchived) in
@@ -395,7 +415,12 @@ export interface OrganizationSettings {
   banditScheduleUnit?: "hours" | "days";
   banditBurnInValue?: number;
   banditBurnInUnit?: "hours" | "days";
+  banditPeriodWeighting?: boolean;
   requireExperimentTemplates?: boolean;
+  disableResultsUpdateForStoppedExperiments?: boolean;
+  disableResultsUpdateForStoppedExperimentGraceHours?: number;
+  // 0 turns the default new-metrics update off.
+  newMetricsUpdateWindowHours?: number;
   requireUniqueExperimentTrackingKeys?: boolean;
   experimentKeyExample?: string;
   experimentKeyRegexValidator?: string; // Enforced on user-entered keys only; system-generated keys are exempt
@@ -405,7 +430,8 @@ export interface OrganizationSettings {
   defaultDecisionCriteriaId?: string;
   disableLegacyMetricCreation?: boolean;
   blockFileUploads?: boolean;
-  defaultFeatureRulesInAllEnvs?: boolean;
+  // Kill switch: public links stop resolving; shareLevel is left as-is.
+  disablePublicSharing?: boolean;
   savedGroupSizeLimit?: number;
   // Opt-in validation of Saved Group scope at consuming Feature Flags.
   enforceSavedGroupProjectScope?: boolean;
@@ -592,6 +618,7 @@ export type DailyUsage = {
   requests: number;
   bandwidth: number;
   managedClickhouseEvents: number;
+  eventForwarderEvents: number;
 };
 
 // One row per day, SDK key and request type; empty key is image traffic.
@@ -603,6 +630,7 @@ export type UsageLimits = {
   cdnRequests: UsageLimit;
   cdnBandwidth: UsageLimit;
   managedClickhouseEvents?: UsageLimit;
+  eventForwarderEvents?: UsageLimit;
 };
 
 export type OrganizationUsage = {
@@ -610,6 +638,8 @@ export type OrganizationUsage = {
     requests: UsageLimit;
     bandwidth: UsageLimit;
     managedClickhouseEvents?: UsageLimit;
+    tracesBytes?: UsageLimit;
+    eventForwarderEvents?: UsageLimit;
   };
   cdn: {
     lastUpdated: Date;
@@ -618,5 +648,15 @@ export type OrganizationUsage = {
   managedClickhouse?: {
     lastUpdated: Date;
     status: "under" | "approaching" | "over";
+  };
+  traces?: {
+    lastUpdated: Date;
+    status: "under" | "approaching" | "over";
+  };
+  eventForwarder?: {
+    lastUpdated: Date;
+    status: "under" | "approaching" | "over";
+    // Past the license server's hidden hard limit; forwarding has stopped
+    blocked?: boolean;
   };
 };

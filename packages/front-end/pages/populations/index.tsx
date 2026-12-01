@@ -1,6 +1,6 @@
+import { useRouter } from "next/router";
 import { date, datetime } from "shared/dates";
 import { useGrowthBook } from "@growthbook/growthbook-react";
-import { AppFeatures } from "shared/types/app-features";
 import { truncateString } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
@@ -18,6 +18,7 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import TextField from "@/ui/TextField";
+import Tooltip from "@/ui/Tooltip";
 import PageHead from "@/components/Layout/PageHead";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import EmptyState from "@/components/EmptyState";
@@ -27,7 +28,8 @@ import PopulationSearchFilters from "@/components/Search/PopulationSearchFilters
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import { useAddComputedFields, useSearch } from "@/services/search";
-import { usePopulations } from "@/hooks/usePopulations";
+import { usePopulations, useRefreshPopulations } from "@/hooks/usePopulations";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import PopulationMoreMenu from "@/components/Populations/PopulationMoreMenu";
 import Custom404 from "@/pages/404";
 
@@ -35,7 +37,8 @@ const CREATE_POPULATION_DOCS =
   "https://docs.growthbook.io/api/Populations/operation/createPopulation";
 
 export default function PopulationsPage() {
-  const gb = useGrowthBook<AppFeatures>();
+  const router = useRouter();
+  const gb = useGrowthBook();
   const populationsEnabled = !!gb?.isOn("populations");
   const { project, projects, getDatasourceById, getProjectById } =
     useDefinitions();
@@ -43,6 +46,29 @@ export default function PopulationsPage() {
   const { populations, loading, error, mutate } = usePopulations(project, {
     enabled: populationsEnabled,
   });
+  const refreshPopulations = useRefreshPopulations();
+  const permissionsUtil = usePermissionsUtil();
+  const canCreate = permissionsUtil.canViewCreatePopulation(project, projects);
+  const addPopulationButton = (
+    <Tooltip
+      content={
+        project
+          ? "You don't have permission to create Populations in this Project"
+          : "You don't have permission to create Populations"
+      }
+      enabled={!canCreate}
+    >
+      {/* A disabled button gets no hover events, so the span triggers the tooltip. */}
+      <span tabIndex={!canCreate ? 0 : undefined}>
+        <Button
+          disabled={!canCreate}
+          onClick={() => router.push("/populations/new")}
+        >
+          Add Population
+        </Button>
+      </span>
+    </Tooltip>
+  );
   const populationsWithLabels = useAddComputedFields(
     populations,
     (p) => ({
@@ -113,12 +139,13 @@ export default function PopulationsPage() {
           </Heading>
           <Box style={{ maxWidth: 640 }}>
             <Text color="text-mid">
-              Groups of users defined by steps against your fact tables. Use
-              them to filter and compare charts in Product Analytics. Membership
-              is recalculated each time a Population refreshes.
+              Groups of users defined by the rows they have in your fact tables.
+              Use them to filter and compare charts in Product Analytics.
+              Membership is recalculated each time a Population refreshes.
             </Text>
           </Box>
         </Box>
+        {populations.length > 0 && addPopulationButton}
       </Flex>
 
       {error ? (
@@ -140,7 +167,7 @@ export default function PopulationsPage() {
       ) : !populations.length ? (
         <EmptyState
           title="No Populations yet"
-          description="Define a group of users by the steps they take in your fact tables."
+          description="Define a group of users by the rows they have in your fact tables."
           leftButton={
             <LinkButton
               href={CREATE_POPULATION_DOCS}
@@ -150,7 +177,7 @@ export default function PopulationsPage() {
               View the API docs
             </LinkButton>
           }
-          rightButton={null}
+          rightButton={addPopulationButton}
         />
       ) : (
         <>
@@ -194,49 +221,84 @@ export default function PopulationsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {items.map((p) => (
-                <TableRow key={p.id}>
-                  <TableCell>
-                    <Flex direction="column">
-                      <Text weight="medium">{p.name}</Text>
-                      {p.description && (
-                        <Text size="sm" color="text-low">
-                          {truncateString(p.description, 80)}
-                        </Text>
-                      )}
-                    </Flex>
-                  </TableCell>
-                  <TableCell>{p.datasourceName}</TableCell>
-                  <TableCell>
-                    <ProjectBadges
-                      resourceType="population"
-                      projectIds={
-                        p.projects.length > 0 ? p.projects : undefined
+              {items.map((p) => {
+                const href = `/populations/${p.id}`;
+                return (
+                  <TableRow
+                    key={p.id}
+                    className="cursor-pointer"
+                    onClick={(e) => {
+                      if (
+                        e.target instanceof HTMLElement &&
+                        e.target.closest("a, button, [role=menu]")
+                      ) {
+                        return;
                       }
-                    />
-                  </TableCell>
-                  <TableCell>
-                    <Flex gap="1" wrap="wrap">
-                      {p.userIdTypes.map((t) => (
-                        <Badge key={t} label={t} color="gray" variant="solid" />
-                      ))}
-                    </Flex>
-                  </TableCell>
-                  <TableCell title={datetime(p.dateUpdated)}>
-                    {date(p.dateUpdated)}
-                  </TableCell>
-                  <TableCell>
-                    <Owner ownerId={p.owner} />
-                  </TableCell>
-                  <TableCell style={{ width: 40 }}>
-                    <PopulationMoreMenu
-                      population={p}
-                      onDuplicated={() => mutate()}
-                      onDeleted={() => mutate()}
-                    />
-                  </TableCell>
-                </TableRow>
-              ))}
+                      if (
+                        e.metaKey ||
+                        e.ctrlKey ||
+                        e.shiftKey ||
+                        e.button === 1
+                      ) {
+                        window.open(href, "_blank");
+                        return;
+                      }
+                      e.preventDefault();
+                      router.push(href);
+                    }}
+                  >
+                    <TableCell>
+                      <Flex direction="column">
+                        <Link href={href} weight="medium">
+                          {p.name}
+                        </Link>
+                        {p.description && (
+                          <Text size="sm" color="text-low">
+                            {truncateString(p.description, 80)}
+                          </Text>
+                        )}
+                      </Flex>
+                    </TableCell>
+                    <TableCell>{p.datasourceName}</TableCell>
+                    <TableCell>
+                      <ProjectBadges
+                        resourceType="population"
+                        projectIds={
+                          p.projects.length > 0 ? p.projects : undefined
+                        }
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <Flex gap="1" wrap="wrap">
+                        {p.userIdTypes.map((t) => (
+                          <Badge
+                            key={t}
+                            label={t}
+                            color="gray"
+                            variant="solid"
+                          />
+                        ))}
+                      </Flex>
+                    </TableCell>
+                    <TableCell title={datetime(p.dateUpdated)}>
+                      {date(p.dateUpdated)}
+                    </TableCell>
+                    <TableCell>
+                      <Owner ownerId={p.owner} />
+                    </TableCell>
+                    <TableCell
+                      style={{ width: 40 }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <PopulationMoreMenu
+                        population={p}
+                        onDuplicated={() => refreshPopulations()}
+                        onDeleted={() => refreshPopulations()}
+                      />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
               {!items.length && isFiltered && (
                 <TableRow>
                   <TableCell colSpan={7} style={{ textAlign: "center" }}>

@@ -9,27 +9,20 @@ import {
 import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
+import { NotFoundError } from "back-end/src/util/errors";
 import { toReportApiInterface } from "./toReportApiInterface";
 
 export const getReport = createApiRequestHandler(getReportValidator)(async (
   req,
 ) => {
-  const { org } = req.context;
-
-  const report = await getReportById(org.id, req.params.id);
+  const report = await getReportById(req.context, req.params.id);
   if (!report) {
-    throw new Error("Could not find report with that id");
+    throw new NotFoundError("Could not find report with that id");
   }
 
   const experiment = report.experimentId
     ? await getExperimentById(req.context, report.experimentId)
     : null;
-
-  // getExperimentById returns null if the caller can't read the project,
-  // so reject here to avoid leaking report metadata across projects.
-  if (report.experimentId && !experiment) {
-    throw new Error("Could not find report with that id");
-  }
 
   if (report.type === "experiment-snapshot") {
     const snapshot = await findSnapshotById(req.context, report.snapshot);

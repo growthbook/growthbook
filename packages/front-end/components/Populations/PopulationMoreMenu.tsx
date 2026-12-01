@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useRouter } from "next/router";
 import { populationEndpoints } from "shared/api-endpoints";
 import { ApiPopulation } from "shared/validators";
 import { IconButton } from "@radix-ui/themes";
@@ -16,18 +17,22 @@ export default function PopulationMoreMenu({
   population,
   onDuplicated,
   onDeleted,
+  onAuditLog,
 }: {
   population: ApiPopulation;
   onDuplicated: (copy: ApiPopulation) => Promise<unknown> | void;
   onDeleted: () => Promise<unknown> | void;
+  onAuditLog?: () => void;
 }) {
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const restApiCall = useRestApiCall();
   const permissionsUtil = usePermissionsUtil();
 
+  const canEdit = permissionsUtil.canUpdatePopulation(population, {});
   const canDuplicate = permissionsUtil.canCreatePopulation(population);
   const canDelete = permissionsUtil.canDeletePopulation(population);
-  if (!canDuplicate && !canDelete) return null;
+  if (!canEdit && !canDuplicate && !canDelete && !onAuditLog) return null;
 
   return (
     <DropdownMenu
@@ -48,6 +53,26 @@ export default function PopulationMoreMenu({
       menuPlacement="end"
       variant="soft"
     >
+      {canEdit && (
+        <DropdownMenuItem
+          onClick={() => {
+            setOpen(false);
+            router.push(`/populations/${population.id}/edit`);
+          }}
+        >
+          Edit
+        </DropdownMenuItem>
+      )}
+      {onAuditLog && (
+        <DropdownMenuItem
+          onClick={() => {
+            setOpen(false);
+            onAuditLog();
+          }}
+        >
+          Audit log
+        </DropdownMenuItem>
+      )}
       {canDuplicate && (
         <DropdownMenuItem
           onClick={async () => {
@@ -71,7 +96,9 @@ export default function PopulationMoreMenu({
           Duplicate
         </DropdownMenuItem>
       )}
-      {canDuplicate && canDelete && <DropdownMenuSeparator />}
+      {(canEdit || onAuditLog || canDuplicate) && canDelete && (
+        <DropdownMenuSeparator />
+      )}
       {canDelete && (
         <DropdownMenuItem
           color="red"

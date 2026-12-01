@@ -9,6 +9,7 @@ import {
 import React, { forwardRef, ReactNode } from "react";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import { PiX } from "react-icons/pi";
+import clsx from "clsx";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { radixSize } from "@/ui/sizes";
 import { RadixStatusIcon, Status, getRadixColor, Size } from "./HelperText";
@@ -35,8 +36,8 @@ export default forwardRef<
     style?: React.CSSProperties;
     icon?: ReactNode | null;
     action?: ReactNode;
-    // Aligns the icon against the body only, independent of the action's height.
-    align?: "start" | "center";
+    // "center" aligns icon, body and action on the middle, not the first line.
+    contentAlign?: "start" | "center";
     // "nowrap" keeps the action on the same line as the body always.
     wrap?: "wrap" | "nowrap";
     role?: string;
@@ -50,7 +51,7 @@ export default forwardRef<
     style,
     icon,
     action,
-    align = "start",
+    contentAlign = "start",
     wrap = "wrap",
     dismissible = false,
     id,
@@ -79,6 +80,8 @@ export default forwardRef<
     return <RadixStatusIcon status={status} size={size} />;
   })();
 
+  const slotClass =
+    contentAlign === "center" ? styles.centeredSlot : styles.firstLineSlot;
   const lineHeight =
     size === "sm" ? "var(--line-height-1)" : "var(--line-height-2)";
 
@@ -96,7 +99,6 @@ export default forwardRef<
       style={
         {
           display: "flex",
-          alignItems: align === "center" ? "center" : "flex-start",
           position: "relative",
           "--callout-line-height": lineHeight,
           ...style,
@@ -104,39 +106,40 @@ export default forwardRef<
       }
       variant="soft"
     >
+      {renderedIcon ? (
+        // Centred: shrink to the glyph so flexbox can centre it.
+        <RadixCallout.Icon
+          style={
+            contentAlign === "center"
+              ? { height: "auto", alignSelf: "center", flexShrink: 0 }
+              : { height: lineHeight, flexShrink: 0 }
+          }
+        >
+          {renderedIcon}
+        </RadixCallout.Icon>
+      ) : null}
       <Flex
         wrap={wrap}
-        align={align}
+        align={contentAlign}
         gapX="3"
         gapY="3"
         flexGrow="1"
         minWidth="0"
         justify={action ? "between" : undefined}
       >
-        {/* Grouped so icon and body align to each other, not to the action. */}
-        <Flex
-          align={align}
-          gap="3"
-          wrap="nowrap"
-          flexGrow="1"
-          minWidth="0"
-          className={action ? styles.bodyWithAction : undefined}
+        {/* Rendered as a div (not the default <p>) so block-level children
+            and nested layout don't produce invalid <div>-inside-<p> nesting. */}
+        <Text
+          as="div"
+          size={radixSize(size)}
+          className={clsx(styles.body, action && styles.bodyWithAction)}
         >
-          {renderedIcon ? (
-            <RadixCallout.Icon style={{ height: lineHeight, flexShrink: 0 }}>
-              {renderedIcon}
-            </RadixCallout.Icon>
-          ) : null}
-          {/* Rendered as a div (not the default <p>) so block-level children
-              and nested layout don't produce invalid <div>-inside-<p> nesting. */}
-          <Text as="div" size={radixSize(size)} className={styles.body}>
-            {children}
-          </Text>
-        </Flex>
-        {action ? <Box className={styles.firstLineSlot}>{action}</Box> : null}
+          {children}
+        </Text>
+        {action ? <Box className={slotClass}>{action}</Box> : null}
       </Flex>
       {dismissible && id ? (
-        <Box className={styles.firstLineSlot}>
+        <Box className={slotClass}>
           <Tooltip content="Dismiss">
             <IconButton
               variant="ghost"

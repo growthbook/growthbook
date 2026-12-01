@@ -240,7 +240,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
               <Callout
                 status={isTimeoutError ? "error" : "info"}
                 size="sm"
-                align="center"
+                contentAlign="center"
                 wrap="nowrap"
                 icon={
                   loading ? (
@@ -296,6 +296,7 @@ export default function ExplorerMainSection({
     draftExploreState,
     handleSubmit,
     isSubmittable,
+    missingInlineFilterValue,
     collapseFunnelStepsForAnalyze,
   } = useExplorerContext();
 
@@ -462,7 +463,9 @@ export default function ExplorerMainSection({
             <>
               <PiChartLineUp size={48} style={{ color: "var(--gray-a9)" }} />
               <Text size="lg" weight="medium">
-                Configure your explorer to visualize data
+                {missingInlineFilterValue
+                  ? "Choose a value for each required filter to visualize data"
+                  : "Configure your explorer to visualize data"}
               </Text>
             </>
           )}
@@ -480,7 +483,13 @@ export default function ExplorerMainSection({
       py={isSql ? "2" : "3"}
       gap="4"
       id="main-section-wrapper"
-      style={{ flex: "1", minHeight: 0 }}
+      style={{
+        flex: "1",
+        minHeight: 0,
+        // The explorer pages set it so the card ends 32px above the window,
+        // level with the sidebar (Explorer.tsx).
+        paddingBottom: `var(--explorer-page-bottom, ${isSql ? "8px" : "12px"})`,
+      }}
     >
       {showDataSourceSelector ? (
         <Flex align="center" flexShrink="0" height="32px">

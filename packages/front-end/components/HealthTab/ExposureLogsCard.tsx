@@ -1,5 +1,5 @@
-import { useCallback, useMemo } from "react";
-import { Flex } from "@radix-ui/themes";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import { Box, Flex } from "@radix-ui/themes";
 import { isEqual } from "lodash";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
@@ -14,7 +14,10 @@ import type {
   ExplorationDateRange,
 } from "shared/validators";
 import { getLatestPhaseVariations } from "shared/experiments";
+import { MULTIPLE_EXPOSURES_ROW_FILTER_ID } from "shared/constants";
+import type { RowFilter } from "shared/types/fact-table";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { getIdentifierDisplayName } from "@/services/experiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
@@ -24,12 +27,13 @@ import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/Manag
 import RecordsPanel from "@/components/Diagnostics/RecordsPanel";
 import useRecordsQuery from "@/components/Diagnostics/useRecordsQuery";
 import { formatTimestamp } from "@/components/Diagnostics/format";
-import { RecordsColumn } from "@/components/Diagnostics/types";
+import RecordDetail from "@/components/Diagnostics/RecordDetail";
+import { flattenRecord, RecordsColumn } from "@/components/Diagnostics/types";
 import type {
   ColumnTopValue,
   FilterColumnSource,
 } from "@/components/FactTables/rowFilterUtils";
-import { datasourcesWithoutHealthData } from "./constants";
+import { hasHealthData } from "./constants";
 import {
   entirePhaseRange,
   getPhaseBounds,
@@ -52,6 +56,18 @@ interface ExposuresResponse {
   noCachedResult?: boolean;
 }
 
+const MULTIPLE_EXPOSURES_FILTER: RowFilter = {
+  operator: "saved_filter",
+  values: [MULTIPLE_EXPOSURES_ROW_FILTER_ID],
+};
+
+function isMultipleExposuresFilter(filter: RowFilter): boolean {
+  return (
+    filter.operator === "saved_filter" &&
+    filter.values?.[0] === MULTIPLE_EXPOSURES_ROW_FILTER_ID
+  );
+}
+
 const VARIATION_COLUMN = "variation_id";
 const TIMESTAMP_COLUMN = "timestamp";
 const DEFAULT_USER_ID_COLUMN = "user_id";
@@ -64,21 +80,53 @@ function Empty() {
   );
 }
 
+function IdCell({ value }: { value?: string | null }) {
+  if (!value) return <Empty />;
+  return (
+    <Text size="sm" mono title={value}>
+      {truncateString(value, 24)}
+    </Text>
+  );
+}
+
 export interface Props {
   experiment: ExperimentInterfaceStringDates;
   isTabActive: boolean;
   /** The phase selected on the Health tab, so the log compiles the exposure
    * query for the same phase the snapshot cards show. */
   phase: number;
+  /** Bumped each time another card asks to see the multiply-exposed units. */
+  multipleExposuresRequest?: number;
+}
+
+export function useCanRunExposureLogs(
+  experiment: ExperimentInterfaceStringDates,
+): boolean {
+  const { getDatasourceById } = useDefinitions();
+  const permissionsUtil = usePermissionsUtil();
+
+  const datasource = getDatasourceById(experiment.datasource);
+  const exposureQuery = datasource?.settings?.queries?.exposure?.find(
+    (e) => e.id === experiment.exposureQueryId,
+  );
+
+  return (
+    !!datasource &&
+    hasHealthData(datasource) &&
+    !isManagedWarehouseUnavailable(datasource) &&
+    !!exposureQuery &&
+    permissionsUtil.canRunHealthQueries(datasource)
+  );
 }
 
 export default function ExposureLogsCard({
   experiment,
   isTabActive,
   phase,
+  multipleExposuresRequest = 0,
 }: Props) {
   const { getDatasourceById } = useDefinitions();
-  const permissionsUtil = usePermissionsUtil();
+  const canRun = useCanRunExposureLogs(experiment);
 
   const datasource = getDatasourceById(experiment.datasource);
   const exposureQuery = datasource?.settings?.queries?.exposure?.find(
@@ -88,18 +136,14 @@ export default function ExposureLogsCard({
     () => exposureQuery?.dimensions ?? [],
     [exposureQuery?.dimensions],
   );
-  const userIdColumn =
+  const unitIdColumn =
     resolveAnalysisIdentifierType(
       exposureQuery,
       experiment.exposureQueryIdentifierType,
     ) || DEFAULT_USER_ID_COLUMN;
-
-  const canRun =
-    !!datasource &&
-    !datasourcesWithoutHealthData.has(datasource.type) &&
-    !isManagedWarehouseUnavailable(datasource) &&
-    !!exposureQuery &&
-    permissionsUtil.canRunHealthQueries(datasource);
+  const subUnitIdColumn =
+    (experiment.isClusterExperiment && experiment.clusterSubUnitIdentifier) ||
+    null;
 
   // GrowthBook owns the compute for a managed warehouse, so results can be
   // fetched on sight. A customer's warehouse bills them per query, so it waits
@@ -131,6 +175,9 @@ export default function ExposureLogsCard({
           : null,
     }),
     selectNoCachedResult: (data) => data.noCachedResult === true,
+    // Which units qualify depends on the whole window, so a shorter one has to
+    // be checked by the warehouse.
+    canNarrowTimeframe: (filters) => !filters.some(isMultipleExposuresFilter),
     buildParams: ({
       startDate,
       endDate,
@@ -146,6 +193,32 @@ export default function ExposureLogsCard({
       cache,
     }),
   });
+  const multipleExposuresOnly = (query.appliedRowFilters ?? []).some(
+    isMultipleExposuresFilter,
+  );
+
+  // The check counts over the whole phase, so a shorter window would miss
+  // units whose conflicting exposures are further apart.
+  const containerRef = useRef<HTMLDivElement>(null);
+  const handledRequest = useRef(multipleExposuresRequest);
+  const scrolledRequest = useRef(multipleExposuresRequest);
+  useEffect(() => {
+    if (multipleExposuresRequest === handledRequest.current) return;
+    if (multipleExposuresRequest !== scrolledRequest.current) {
+      scrolledRequest.current = multipleExposuresRequest;
+      containerRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+    // A running query would swallow the request; this re-runs once it lands.
+    if (query.isRefreshing) return;
+    handledRequest.current = multipleExposuresRequest;
+    query.applyControls({
+      rowFilters: query.rowFilters.some(isMultipleExposuresFilter)
+        ? query.rowFilters
+        : [...query.rowFilters, MULTIPLE_EXPOSURES_FILTER],
+      dateRange: entirePhaseRange(phaseBounds) ?? undefined,
+      run: true,
+    });
+  }, [multipleExposuresRequest, query, phaseBounds]);
 
   // Indexed off the latest phase so the number matches the traffic card legend.
   // The warehouse returns v.key when variation keys are configured, and the
@@ -170,17 +243,21 @@ export default function ExposureLogsCard({
         ),
       },
       {
-        key: "userId",
-        header: "User ID",
-        render: (r) =>
-          r.userId ? (
-            <Text size="sm" mono title={r.userId}>
-              {truncateString(r.userId, 24)}
-            </Text>
-          ) : (
-            <Empty />
-          ),
+        key: "unitId",
+        header: getIdentifierDisplayName(unitIdColumn),
+        render: (r) => <IdCell value={r.unitId} />,
       },
+      ...(subUnitIdColumn
+        ? [
+            {
+              key: "subUnitId",
+              header: getIdentifierDisplayName(subUnitIdColumn),
+              render: (r: ExperimentExposureRecord) => (
+                <IdCell value={r.subUnitId} />
+              ),
+            },
+          ]
+        : []),
       {
         key: "variationId",
         header: "Variation",
@@ -208,7 +285,7 @@ export default function ExposureLogsCard({
           r.dimensions[dim] ? <>{r.dimensions[dim]}</> : <Empty />,
       })),
     ],
-    [dimensions, variationsById],
+    [dimensions, variationsById, subUnitIdColumn, unitIdColumn],
   );
 
   // A filter names the warehouse column, because that is what the query has to
@@ -216,11 +293,12 @@ export default function ExposureLogsCard({
   const getFilterValue = useCallback(
     (row: ExperimentExposureRecord, column: string) => {
       if (column === TIMESTAMP_COLUMN) return row.timestamp;
-      if (column === userIdColumn) return row.userId;
+      if (column === unitIdColumn) return row.unitId;
+      if (column === subUnitIdColumn) return row.subUnitId ?? null;
       if (column === VARIATION_COLUMN) return row.variationId;
       return row.dimensions[column];
     },
-    [userIdColumn],
+    [unitIdColumn, subUnitIdColumn],
   );
 
   const getSearchText = useCallback(
@@ -228,7 +306,8 @@ export default function ExposureLogsCard({
       [
         row.timestamp,
         formatTimestamp(row.timestamp),
-        row.userId ?? "",
+        row.unitId ?? "",
+        row.subUnitId ?? "",
         row.variationId,
         variationsById.get(row.variationId)?.name ?? "",
         ...Object.values(row.dimensions).map((v) => v ?? ""),
@@ -240,7 +319,10 @@ export default function ExposureLogsCard({
   // actually holds — the same values the table is showing.
   const columnSource: FilterColumnSource = useMemo(() => {
     const columnLabels: [string, string][] = [
-      [userIdColumn, userIdColumn],
+      [unitIdColumn, unitIdColumn],
+      ...(subUnitIdColumn
+        ? [[subUnitIdColumn, subUnitIdColumn] as [string, string]]
+        : []),
       [VARIATION_COLUMN, "Variation"],
       ...dimensions.map((d): [string, string] => [d, d]),
     ];
@@ -264,7 +346,15 @@ export default function ExposureLogsCard({
 
     return {
       columns: columnLabels.map(([value, label]) => ({ label, value })),
-      savedFilters: [],
+      savedFilters: [
+        {
+          id: MULTIPLE_EXPOSURES_ROW_FILTER_ID,
+          name: subUnitIdColumn
+            ? "Subunit multiple exposures in timeframe"
+            : "Multiple exposures in timeframe",
+        },
+      ],
+      savedFiltersLabel: "Health checks",
       getColumnInfo: (column) => ({
         // Every value is coerced to a string by shapeExposureRows, so the
         // string operator set is the honest one to offer.
@@ -272,7 +362,30 @@ export default function ExposureLogsCard({
         topValues: (column && topValues.get(column)) || [],
       }),
     };
-  }, [dimensions, experiment, query.rows, userIdColumn]);
+  }, [dimensions, experiment, query.rows, unitIdColumn, subUnitIdColumn]);
+
+  // Keyed by identifier type to match the column headers
+  const renderDetail = useCallback(
+    (row: ExperimentExposureRecord) => (
+      <RecordDetail
+        title="Full exposure record"
+        fields={flattenRecord(
+          {
+            [TIMESTAMP_COLUMN]: row.timestamp,
+            [unitIdColumn]: row.unitId,
+            ...(subUnitIdColumn
+              ? { [subUnitIdColumn]: row.subUnitId ?? null }
+              : {}),
+            [VARIATION_COLUMN]: row.variationId,
+            dimensions: row.dimensions,
+            extra: row.extra,
+          },
+          { flattenKeys: ["dimensions", "extra"] },
+        )}
+      />
+    ),
+    [unitIdColumn, subUnitIdColumn],
+  );
 
   if (!canRun) return null;
 
@@ -335,23 +448,31 @@ export default function ExposureLogsCard({
       </Flex>
     ) : null;
 
+  const unitNoun = subUnitIdColumn ? "subunits" : "units";
+
   return (
-    <RecordsPanel
-      title="Exposure Logs"
-      query={query}
-      columns={columns}
-      getRowId={(r, i) =>
-        `${r.timestamp}-${r.userId ?? ""}-${r.variationId}-${i}`
-      }
-      getSearchText={getSearchText}
-      getFilterValue={getFilterValue}
-      columnSource={columnSource}
-      detailFlattenKeys={["dimensions", "extra"]}
-      detailTitle="Full exposure record"
-      searchPlaceholder="Search exposures..."
-      emptyMessage="No exposures found for this time range."
-      idleMessage="No recent results. Click Refresh to load exposure records."
-      warning={warning}
-    />
+    <Box ref={containerRef} style={{ scrollMarginTop: "100px" }}>
+      <RecordsPanel
+        title="Exposure Logs"
+        query={query}
+        columns={columns}
+        getRowId={(r, i) =>
+          `${r.timestamp}-${r.unitId ?? ""}-${r.subUnitId ?? ""}-${r.variationId}-${i}`
+        }
+        getSearchText={getSearchText}
+        getFilterValue={getFilterValue}
+        columnSource={columnSource}
+        truncatedMessage={
+          multipleExposuresOnly
+            ? `Row limit exceeded. Only some of the ${unitNoun} with multiple exposures are shown. Add a filter to narrow the results.`
+            : undefined
+        }
+        renderDetail={renderDetail}
+        searchPlaceholder="Search exposures..."
+        emptyMessage="No exposures found for this time range."
+        idleMessage="No recent results. Click Refresh to load exposure records."
+        warning={warning}
+      />
+    </Box>
   );
 }
