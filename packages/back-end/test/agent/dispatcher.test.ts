@@ -1,8 +1,10 @@
-import type { RequestHandler } from "express";
 import type { ZodType } from "zod";
 import { z } from "zod";
 import type { ReqContext } from "back-end/types/request";
-import type { OpenApiRoute } from "back-end/src/util/handler";
+import {
+  createRouteRateLimit,
+  type OpenApiRoute,
+} from "back-end/src/util/handler";
 import { MergeConflictError } from "back-end/src/util/errors";
 import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 
@@ -452,31 +454,40 @@ describe("dispatchInternal", () => {
     expect(result).toEqual({ status: 200, body: { q: { sort: "name" } } });
   });
 
-  it("runs the route's own middleware, stopping where one ends the request", async () => {
+  it("treats a disabled route as an unknown endpoint", async () => {
     const handler = jest.fn(() => ({ ok: true }));
-    const route = (middleware: RequestHandler[]) =>
-      ({
-        ...makeRoute("get", "/guarded", handler),
-        middleware,
-      }) as OpenApiRoute;
-
     _setRoutesForTests([
-      route([
-        (_req, _res, next) => next(),
-        (_req, res) => {
-          res.status(404).json({ message: "Unknown API endpoint" });
-        },
-      ]),
+      { ...makeRoute("get", "/guarded", handler), enabled: false },
     ]);
-    expect(
-      await dispatchInternal(makeCtx(), { method: "GET", path: "/guarded" }),
-    ).toEqual({ status: 404, body: { message: "Unknown API endpoint" } });
-    expect(handler).not.toHaveBeenCalled();
 
-    _setRoutesForTests([route([async (_req, _res, next) => next()])]);
-    expect(
-      await dispatchInternal(makeCtx(), { method: "GET", path: "/guarded" }),
-    ).toEqual({ status: 200, body: { ok: true } });
+    const result = await dispatchInternal(makeCtx(), {
+      method: "GET",
+      path: "/guarded",
+    });
+
+    expect(result.status).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("applies the route's rate limit per caller", async () => {
+    _setRoutesForTests([
+      {
+        ...makeRoute("get", "/limited", () => ({ ok: true })),
+        rateLimit: createRouteRateLimit(1),
+      },
+    ]);
+    const call = (org: string) =>
+      dispatchInternal(makeCtx({ org: { id: org } } as never), {
+        method: "GET",
+        path: "/limited",
+      });
+
+    expect((await call("org_a")).status).toBe(200);
+    expect(await call("org_a")).toEqual({
+      status: 429,
+      body: { message: "Too many requests, limit to 1 per minute" },
+    });
+    expect((await call("org_b")).status).toBe(200);
   });
 
   it("gives a session caller no API key, so the API-key review bypass doesn't apply", async () => {

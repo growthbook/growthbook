@@ -1,4 +1,3 @@
-import type { Request, RequestHandler, Response } from "express";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiRequestLocals } from "back-end/types/api";
 import { type OpenApiRoute, runApiHandler } from "back-end/src/util/handler";
@@ -14,7 +13,7 @@ import { runAsRequestSource } from "back-end/src/services/growthbook";
  * REST API.
  *
  * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware.
- * A route's own `middleware` (feature switches, per-route rate limits) runs.
+ * A route's own guards (`enabled`, `rateLimitPerMinute`) apply.
  *
  * Fidelity gap: `query`/`params` are forwarded as-is, so callers should send
  * query values as strings to match how Zod validates real HTTP requests.
@@ -159,9 +158,8 @@ async function executeRoute(
 ): Promise<DispatchResult> {
   const fakeReq = buildFakeReq(ctx, input, params);
   try {
-    const refused = await runRouteMiddleware(route.middleware ?? [], fakeReq);
-    if (refused)
-      return { status: refused.status, body: toJsonWire(refused.body) };
+    const limited = await route.rateLimit?.check(fakeReq);
+    if (limited) return { status: 429, body: limited };
     // Same helper the Express wrapper uses: validates params/query/body, runs
     // the route's `rawHandler`, and maps success/errors to {status, body}.
     const { status, body } = await runApiHandler(
@@ -173,41 +171,6 @@ async function executeRoute(
   } catch (err) {
     return unexpectedErrorResult(err);
   }
-}
-
-// The stub response covers only what route middleware uses today (status, json, send, sendStatus).
-async function runRouteMiddleware(
-  middleware: RequestHandler[],
-  req: FakeApiRequest,
-): Promise<DispatchResult | null> {
-  for (const handler of middleware) {
-    const ended = await new Promise<DispatchResult | null>(
-      (resolve, reject) => {
-        let status = 200;
-        const end = (body?: unknown) => {
-          res.headersSent = res.writableEnded = true;
-          resolve({ status, body });
-          return res;
-        };
-        const res = {
-          headersSent: false,
-          writableEnded: false,
-          status: (code: number) => ((status = code), res),
-          json: end,
-          send: end,
-          sendStatus: (code: number) => ((status = code), end()),
-          setHeader: () => res,
-          on: () => res,
-        };
-        const next = (err?: unknown) => (err ? reject(err) : resolve(null));
-        Promise.resolve(
-          handler(req as unknown as Request, res as unknown as Response, next),
-        ).catch(reject);
-      },
-    );
-    if (ended) return ended;
-  }
-  return null;
 }
 
 /**
@@ -466,6 +429,7 @@ function matchRoute(
   const cleanPath = normalizePath(path);
   for (const c of compileRoutes()) {
     if (c.method !== m) continue;
+    if (c.route.enabled === false) continue;
     if (c.route.deprecated && !includeDeprecated) continue;
     const match = c.re.exec(cleanPath);
     if (match) {
