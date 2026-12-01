@@ -271,5 +271,17 @@ export interface SqlDialect {
    * semantics (1-based vs 0-based, native array vs JSON).
    */
   arrayElement: (arrayCol: string, index: number) => string;
+  /**
+   * `LAG` or `LEAD` of `column`, `offset` rows away, over `window` (the
+   * window spec without its parentheses, e.g. `PARTITION BY u ORDER BY ts`).
+   * Past the edge of the partition it reads what the engine's own LAG/LEAD
+   * would: NULL, or on ClickHouse the type's default ('' for a String).
+   */
+  lagLead: (
+    fn: "lag" | "lead",
+    column: string,
+    offset: number,
+    window: string,
+  ) => string;
   approxTopValuesCTEBody?: (params: ApproxTopValuesParams) => string;
 }
