@@ -5,7 +5,17 @@ import {
   PowerCalculationResponse,
   UpdatePowerCalculationBody,
 } from "shared/types/power-calculation";
+import { getPowerSyncStatus } from "shared/power";
+import { ExperimentMetricInterface } from "shared/experiments";
 import { ReqContext } from "back-end/types/request";
+import { getMetricMap } from "back-end/src/models/MetricModel";
+import { POWER_CALCULATION_EXPERIMENT_INDEX } from "back-end/src/models/PowerCalculationModel";
+import {
+  assertPowerCalculationEditable,
+  getPowerCalculationExperimentContext,
+  PowerCalculationExperimentContext,
+} from "back-end/src/services/powerCalculationExperiment";
+import { isDuplicateKeyErrorForIndex } from "back-end/src/util/mongo.util";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { computePowerCalculation } from "back-end/src/services/power";
 import {
@@ -19,12 +29,14 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 type ResponseBody = { status: 200 } & PowerCalculationResponse;
 
 // Queried populations are a Pro feature; entering every value by hand is not.
+// The in-experiment flow is Pro as a whole.
 function assertCanUsePopulation(
   context: ReqContext,
   population: PowerCalculationInterface["population"],
+  experimentId?: string,
 ) {
   if (
-    population.type !== "manual" &&
+    (population.type !== "manual" || experimentId) &&
     !context.hasPremiumFeature("historical-power")
   ) {
     context.throwPlanDoesNotAllowError(
@@ -33,14 +45,33 @@ function assertCanUsePopulation(
   }
 }
 
+// The experiment a calculation belongs to, read as it is stored now.
+async function getExperimentContext(
+  context: ReqContext,
+  experimentId: string | undefined,
+  metricMap: Map<string, ExperimentMetricInterface>,
+): Promise<PowerCalculationExperimentContext | undefined> {
+  if (!experimentId) return undefined;
+  return getPowerCalculationExperimentContext(context, experimentId, metricMap);
+}
+
 async function getResponseBody(
+  context: ReqContext,
   calc: PowerCalculationInterface,
+  experimentContext?: PowerCalculationExperimentContext,
 ): Promise<ResponseBody> {
+  const linked =
+    experimentContext ??
+    (await getExperimentContext(
+      context,
+      calc.experimentId,
+      await getMetricMap(context),
+    ));
   return {
     status: 200,
     powerCalculation: calc,
     results: computePowerCalculation(calc),
-    syncStatus: null,
+    syncStatus: linked ? getPowerSyncStatus(calc, linked.sync) : null,
   };
 }
 
@@ -57,13 +88,29 @@ async function applyUpdate(
   context: ReqContext,
   existing: PowerCalculationInterface,
   body: CreatePowerCalculationBody | UpdatePowerCalculationBody,
+  {
+    experimentContext,
+    metricMap,
+    forceRun = false,
+  }: {
+    experimentContext?: PowerCalculationExperimentContext;
+    metricMap: Map<string, ExperimentMetricInterface>;
+    forceRun?: boolean;
+  },
 ): Promise<PowerCalculationInterface> {
-  const { settings, needsRun, metricMap, factTableMap } =
-    await buildPowerCalculationSettings(context, { body, existing });
-  assertCanUsePopulation(context, settings.population);
+  const { settings, needsRun, factTableMap } =
+    await buildPowerCalculationSettings(context, {
+      body,
+      existing,
+      experimentContext,
+      metricMap,
+    });
+  assertCanUsePopulation(context, settings.population, existing.experimentId);
+
+  const run = needsRun || forceRun;
 
   // Stop the queries of a run this update replaces.
-  if (needsRun && existing.status === "running") {
+  if (run && existing.status === "running") {
     existing = await cancelPowerCalculation(context, existing);
   }
 
@@ -73,7 +120,7 @@ async function applyUpdate(
     datasourceId: settings.datasourceId,
   });
 
-  if (needsRun || settings.population.type === "manual") {
+  if (run || settings.population.type === "manual") {
     return runPowerCalculation(context, updated, { metricMap, factTableMap });
   }
   // Settings-only change: the stored measurements still apply, and results
@@ -88,26 +135,97 @@ export const postPowerCalculation = async (
   const context = getContextFromReq(req);
   const body = req.body;
 
-  if (body.experimentId) {
-    context.throwBadRequestError(
-      "Linking a Power Calculation to an experiment is not supported yet",
-    );
+  const metricMap = await getMetricMap(context);
+  const experimentContext = await getExperimentContext(
+    context,
+    body.experimentId,
+    metricMap,
+  );
+  if (experimentContext) {
+    assertPowerCalculationEditable(experimentContext.experiment);
   }
 
-  const { settings, metricMap, factTableMap } =
-    await buildPowerCalculationSettings(context, { body });
-  assertCanUsePopulation(context, settings.population);
+  // An experiment has at most one calculation: posting again replaces it.
+  const existing = body.experimentId
+    ? await context.models.powerCalculations.getByExperimentId(
+        body.experimentId,
+      )
+    : null;
+  if (existing) {
+    const calc = await applyUpdate(context, existing, body, {
+      experimentContext,
+      metricMap,
+    });
+    return res
+      .status(200)
+      .json(await getResponseBody(context, calc, experimentContext));
+  }
 
-  const created = await context.models.powerCalculations.create({
-    ...settings,
-    status: "running",
-  });
+  const { settings, factTableMap } = await buildPowerCalculationSettings(
+    context,
+    { body, experimentContext, metricMap },
+  );
+  assertCanUsePopulation(context, settings.population, body.experimentId);
 
-  const calc = await runPowerCalculation(context, created, {
-    metricMap,
-    factTableMap,
-  });
-  res.status(200).json(await getResponseBody(calc));
+  let calc: PowerCalculationInterface;
+  try {
+    const created = await context.models.powerCalculations.create({
+      ...settings,
+      ...(body.experimentId ? { experimentId: body.experimentId } : {}),
+      status: "running",
+    });
+    calc = await runPowerCalculation(context, created, {
+      metricMap,
+      factTableMap,
+    });
+  } catch (e) {
+    // Lost a race with another request creating this experiment's
+    // calculation: update the one that won.
+    const winner =
+      body.experimentId &&
+      isDuplicateKeyErrorForIndex(e, POWER_CALCULATION_EXPERIMENT_INDEX)
+        ? await context.models.powerCalculations.getByExperimentId(
+            body.experimentId,
+          )
+        : null;
+    if (!winner) throw e;
+    calc = await applyUpdate(context, winner, body, {
+      experimentContext,
+      metricMap,
+    });
+  }
+
+  res.status(200).json(await getResponseBody(context, calc, experimentContext));
+};
+
+export const getPowerCalculationByExperiment = async (
+  req: AuthRequest<null, Record<string, never>, { experimentId: string }>,
+  res: Response<
+    | ResponseBody
+    | { status: 200; powerCalculation: null; results: null; syncStatus: null }
+  >,
+) => {
+  const context = getContextFromReq(req);
+  const calc = await context.models.powerCalculations.getByExperimentId(
+    req.query.experimentId,
+  );
+  if (!calc) {
+    return res.status(200).json({
+      status: 200,
+      powerCalculation: null,
+      results: null,
+      syncStatus: null,
+    });
+  }
+
+  res
+    .status(200)
+    .json(
+      await getResponseBody(
+        context,
+        await finalizePowerCalculation(context, calc),
+      ),
+    );
 };
 
 export const getPowerCalculation = async (
@@ -120,7 +238,12 @@ export const getPowerCalculation = async (
   // Covers a completion this process never saw, e.g. after a restart.
   res
     .status(200)
-    .json(await getResponseBody(await finalizePowerCalculation(context, calc)));
+    .json(
+      await getResponseBody(
+        context,
+        await finalizePowerCalculation(context, calc),
+      ),
+    );
 };
 
 export const putPowerCalculation = async (
@@ -130,8 +253,21 @@ export const putPowerCalculation = async (
   const context = getContextFromReq(req);
   const existing = await getCalculationOrThrow(context, req.params.id);
 
-  const calc = await applyUpdate(context, existing, req.body);
-  res.status(200).json(await getResponseBody(calc));
+  const metricMap = await getMetricMap(context);
+  const experimentContext = await getExperimentContext(
+    context,
+    existing.experimentId,
+    metricMap,
+  );
+  if (experimentContext) {
+    assertPowerCalculationEditable(experimentContext.experiment);
+  }
+
+  const calc = await applyUpdate(context, existing, req.body, {
+    experimentContext,
+    metricMap,
+  });
+  res.status(200).json(await getResponseBody(context, calc, experimentContext));
 };
 
 export const deletePowerCalculation = async (
@@ -153,16 +289,31 @@ export const postPowerCalculationRefresh = async (
   res: Response<ResponseBody>,
 ) => {
   const context = getContextFromReq(req);
-  let calc = await getCalculationOrThrow(context, req.params.id);
-  assertCanUsePopulation(context, calc.population);
+  const existing = await getCalculationOrThrow(context, req.params.id);
 
-  if (calc.status === "running") {
-    calc = await cancelPowerCalculation(context, calc);
+  const metricMap = await getMetricMap(context);
+  const experimentContext = await getExperimentContext(
+    context,
+    existing.experimentId,
+    metricMap,
+  );
+  if (experimentContext) {
+    assertPowerCalculationEditable(experimentContext.experiment);
   }
-  calc = await runPowerCalculation(context, calc);
-  res.status(200).json(await getResponseBody(calc));
+
+  // An empty update picks up the experiment's current goal metrics and the
+  // current stats settings before the queries run again.
+  const calc = await applyUpdate(
+    context,
+    existing,
+    {},
+    { experimentContext, metricMap, forceRun: true },
+  );
+  res.status(200).json(await getResponseBody(context, calc, experimentContext));
 };
 
+// Always allowed, including after the experiment has started, so a running
+// query can be stopped.
 export const postPowerCalculationCancel = async (
   req: AuthRequest<null, { id: string }>,
   res: Response<ResponseBody>,
@@ -172,5 +323,10 @@ export const postPowerCalculationCancel = async (
 
   res
     .status(200)
-    .json(await getResponseBody(await cancelPowerCalculation(context, calc)));
+    .json(
+      await getResponseBody(
+        context,
+        await cancelPowerCalculation(context, calc),
+      ),
+    );
 };

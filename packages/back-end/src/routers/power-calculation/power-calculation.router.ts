@@ -24,6 +24,15 @@ router.post(
   powerCalculationController.postPowerCalculation,
 );
 
+// The calculation that belongs to an experiment, or null if it has none.
+router.get(
+  "/power-calculation",
+  validateRequestMiddleware({
+    query: z.object({ experimentId: z.string() }).strict(),
+  }),
+  powerCalculationController.getPowerCalculationByExperiment,
+);
+
 router.get(
   "/power-calculation/:id",
   validateRequestMiddleware({ params: idParams }),

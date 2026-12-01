@@ -25,6 +25,7 @@ import {
   getIntegrationFromDatasourceId,
   getSourceIntegrationObject,
 } from "back-end/src/services/datasource";
+import { PowerCalculationExperimentContext } from "back-end/src/services/powerCalculationExperiment";
 import {
   buildPowerCalculationMetric,
   derivePopulationInputs,
@@ -33,6 +34,8 @@ import {
 } from "back-end/src/services/power";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { logger } from "back-end/src/util/logger";
+
+const RUN_START_GRACE_MS = 2 * 60 * 1000;
 
 // TODO customizable lookback window
 const POPULATION_LOOKBACK_DAYS = 7 * 8;
@@ -192,9 +195,13 @@ export async function buildPowerCalculationSettings(
   {
     body,
     existing,
+    experimentContext,
+    metricMap: providedMetricMap,
   }: {
     body: CreatePowerCalculationBody | UpdatePowerCalculationBody;
     existing?: PowerCalculationInterface;
+    experimentContext?: PowerCalculationExperimentContext;
+    metricMap?: Map<string, ExperimentMetricInterface>;
   },
 ): Promise<{
   settings: SettingsFields;
@@ -207,14 +214,32 @@ export async function buildPowerCalculationSettings(
     return context.throwBadRequestError("A population is required");
   }
 
-  const metricMap = await getMetricMap(context);
+  const metricMap = providedMetricMap ?? (await getMetricMap(context));
   const factTableMap = await getFactTableMap(context);
 
-  const project =
-    ("project" in body ? body.project : undefined) ?? existing?.project;
+  const experiment = experimentContext?.experiment;
 
-  // The data source follows from the population where it can.
-  let datasourceId = body.datasourceId ?? existing?.datasourceId;
+  // An experiment-linked calculation lives in the experiment's Project.
+  const project = experiment
+    ? experiment.project || undefined
+    : (("project" in body ? body.project : undefined) ?? existing?.project);
+
+  // The data source is the experiment's, or follows from the population.
+  if (experiment) {
+    if (!experiment.datasource) {
+      return context.throwBadRequestError(
+        "The experiment needs a Data Source before power can be calculated",
+      );
+    }
+    if (body.datasourceId && body.datasourceId !== experiment.datasource) {
+      return context.throwBadRequestError(
+        "The Data Source must be the experiment's Data Source",
+      );
+    }
+  }
+  let datasourceId = experiment
+    ? experiment.datasource
+    : (body.datasourceId ?? existing?.datasourceId);
   switch (population.type) {
     case "manual":
       break;
@@ -226,6 +251,11 @@ export async function buildPowerCalculationSettings(
       if (!factTable.userIdTypes.includes(population.userIdType)) {
         return context.throwBadRequestError(
           `Fact Table "${factTable.name}" does not have identifier type "${population.userIdType}"`,
+        );
+      }
+      if (experiment && factTable.datasource !== experiment.datasource) {
+        return context.throwBadRequestError(
+          "The Fact Table is not in the experiment's Data Source",
         );
       }
       if (body.datasourceId && body.datasourceId !== factTable.datasource) {
@@ -268,12 +298,31 @@ export async function buildPowerCalculationSettings(
       );
   }
 
-  // Metrics: the ones named in the request, or the existing set.
-  const metricIds = body.metrics
-    ? Object.keys(body.metrics)
-    : Object.keys(existing?.metrics ?? {});
-  if (!metricIds.length) {
-    return context.throwBadRequestError("Select at least one metric");
+  // Metrics: an experiment's goal metrics, as stored on the experiment now.
+  // Otherwise the ones named in the request, or the existing set.
+  let metricIds: string[];
+  if (experimentContext) {
+    metricIds = experimentContext.sync.goalMetricIds;
+    if (!metricIds.length) {
+      return context.throwBadRequestError(
+        "Add goal metrics to the experiment before calculating power",
+      );
+    }
+    const others = Object.keys(body.metrics ?? {}).filter(
+      (id) => !metricIds.includes(id),
+    );
+    if (others.length) {
+      return context.throwBadRequestError(
+        `Not goal metrics of this experiment: ${others.join(", ")}`,
+      );
+    }
+  } else {
+    metricIds = body.metrics
+      ? Object.keys(body.metrics)
+      : Object.keys(existing?.metrics ?? {});
+    if (!metricIds.length) {
+      return context.throwBadRequestError("Select at least one metric");
+    }
   }
 
   const metrics: Record<string, PowerCalculationMetric> = {};
@@ -297,6 +346,7 @@ export async function buildPowerCalculationSettings(
       organization: context.org,
       input: body.metrics?.[id],
       existing: existing?.metrics[id],
+      defaultEffectSize: experimentContext?.defaultEffectSizes[id],
     });
   });
 
@@ -309,9 +359,16 @@ export async function buildPowerCalculationSettings(
     ...(datasourceId ? { datasourceId } : {}),
     population,
     metrics,
+    // Default to the experiment's split; changing it here is a what-if that
+    // is never written back to the experiment.
     variationWeights: body.variationWeights ??
-      existing?.variationWeights ?? [0.5, 0.5],
-    coverage: body.coverage ?? existing?.coverage ?? 1,
+      existing?.variationWeights ??
+      experimentContext?.sync.variationWeights ?? [0.5, 0.5],
+    coverage:
+      body.coverage ??
+      existing?.coverage ??
+      experimentContext?.sync.coverage ??
+      1,
     overrides: pruneOverrides(
       mergePowerCalculationOverrides(
         existing?.overrides ?? {},
@@ -322,6 +379,7 @@ export async function buildPowerCalculationSettings(
     ...resolveInheritedSettings({
       organization: context.org,
       project: projectDoc,
+      experiment,
     }),
   };
 
@@ -377,7 +435,19 @@ export async function finalizePowerCalculation(
   context: ReqContext,
   calc: PowerCalculationInterface,
 ): Promise<PowerCalculationInterface> {
-  if (calc.status !== "running" || !calc.populationDataId) return calc;
+  if (calc.status !== "running") return calc;
+
+  if (!calc.populationDataId) {
+    // Created but its queries never started, e.g. the process stopped in
+    // between. Give a request in flight time to get there first.
+    if (Date.now() - calc.dateUpdated.getTime() < RUN_START_GRACE_MS) {
+      return calc;
+    }
+    return context.models.powerCalculations.update(calc, {
+      status: "error",
+      error: "The queries for this calculation did not start. Run it again.",
+    });
+  }
 
   const populationData = await context.models.populationData.getById(
     calc.populationDataId,
@@ -432,27 +502,39 @@ export async function runPowerCalculation(
     });
   }
 
-  const integration = await getIntegrationFromDatasourceId(
-    context,
-    calc.datasourceId,
-    true,
-  );
-  if (
-    !context.permissions.canRunPopulationDataQueries(integration.datasource)
-  ) {
-    context.permissions.throwPermissionError();
-  }
+  let queryRunner: PopulationDataQueryRunner;
+  try {
+    const integration = await getIntegrationFromDatasourceId(
+      context,
+      calc.datasourceId,
+      true,
+    );
+    if (
+      !context.permissions.canRunPopulationDataQueries(integration.datasource)
+    ) {
+      context.permissions.throwPermissionError();
+    }
 
-  const queryRunner = await startPopulationDataRun(
-    context,
-    integration,
-    {
-      ...source,
-      datasourceId: calc.datasourceId,
-      metricIds: Object.keys(calc.metrics),
-    },
-    maps,
-  );
+    queryRunner = await startPopulationDataRun(
+      context,
+      integration,
+      {
+        ...source,
+        datasourceId: calc.datasourceId,
+        metricIds: Object.keys(calc.metrics),
+      },
+      maps,
+    );
+  } catch (e) {
+    // Record the failure on the calculation so it is not left in running.
+    await context.models.powerCalculations.update(calc, {
+      status: "error",
+      error: e.message || "The queries could not be started",
+      populationDataId: undefined,
+      measured: undefined,
+    });
+    throw e;
+  }
 
   const running = await context.models.powerCalculations.update(calc, {
     status: "running",
