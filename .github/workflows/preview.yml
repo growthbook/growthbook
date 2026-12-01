@@ -101,7 +101,7 @@ jobs:
           push: true
           context: .
           file: preview/Dockerfile.generated
-          project: vmp2ssvj9r
+          project: sx6b0bx2bm
           build-args: |
             NODE_OPTIONS=--max-old-space-size=14336
           tags: registry.fly.io/${{ env.APP_NAME }}:${{ github.sha }}
