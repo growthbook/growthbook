@@ -595,6 +595,46 @@ describe("dataSourceModel", () => {
         updateDataSource(context, datasource, updates),
       ).rejects.toThrow("Cannot update. Data sources managed by config.yml");
     });
+
+    it("treats queries rebuilt without the derived dimension settings as unchanged", async () => {
+      mockedUsingFileConfig.mockReturnValue(false);
+      const exposure = [
+        {
+          id: "user_id",
+          userIdType: "user_id",
+          userIdTypes: ["user_id"],
+          dimensions: ["device"],
+          dimensionMetadata: [
+            { dimension: "device", specifiedSlices: ["mobile", "desktop"] },
+          ],
+          name: "Logged in Users",
+          query: "SELECT user_id FROM experiment_viewed",
+        },
+      ];
+      const stored: DataSourceInterface = {
+        ...datasource,
+        settings: {
+          dimensionSettings: [{ dimension: "exp:device", precompute: true }],
+          queries: {
+            exposure: [
+              {
+                ...exposure[0],
+                postStratificationDimensions: ["exp:device"],
+              },
+            ],
+          },
+        },
+      };
+      const updates: Partial<DataSourceInterface> = {
+        settings: { queries: { exposure } },
+      };
+
+      // Resolves without a database only because nothing is written
+      await updateDataSource(context, stored, updates);
+
+      expect(hasActualChanges(stored, updates)).toEqual(false);
+      expect(testQueryValidity).not.toHaveBeenCalled();
+    });
   });
 });
 

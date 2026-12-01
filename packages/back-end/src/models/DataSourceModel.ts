@@ -18,6 +18,7 @@ import {
   resolveAnalysisIdentifierType,
   parseOptionalInt,
 } from "shared/util";
+import { applyDerivedDimensionSettings } from "shared/experiments";
 import {
   DataSourceInterface,
   DataSourceParams,
@@ -865,10 +866,14 @@ export async function updateDataSource(
   }
 
   if (updates.settings) {
+    // The stored copy was read with its derived dimension settings, so a writer
+    // that rebuilds its queries without them would always look changed.
+    const settings = cloneDeep(updates.settings);
+    applyDerivedDimensionSettings(settings);
     updates.settings = await validateExposureQueriesAndAddMissingIds(
       context,
       datasource,
-      updates.settings,
+      settings,
       skipExposureQueryValidation
         ? "skip"
         : forceCheckValidity
