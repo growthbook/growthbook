@@ -636,6 +636,14 @@ const DataSourcePage: FC = () => {
           />
         ) : null}
       </Flex>
+      {d.verifyServerCert === false && (
+        <Callout status="warning" mt="3">
+          The database&apos;s SSL certificate could not be verified against the
+          CA Cert saved for this Data Source, so the connection is encrypted but
+          the server&apos;s identity is not checked. Fix the CA Cert or host in
+          the connection settings, or remove the CA Cert.
+        </Callout>
+      )}
       {d.type === "mixpanel" && (
         <Callout status="warning" mt="3">
           Using Mixpanel as a direct data source is deprecated and no longer

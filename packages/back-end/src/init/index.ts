@@ -1,6 +1,8 @@
 import { logger } from "back-end/src/util/logger";
 import { ensureDefinitionsVersionIndex } from "back-end/src/models/DefinitionsVersionModel";
 import { lowercaseLegacyUserEmails } from "back-end/src/models/UserModel";
+import { backfillAutoExperimentSettings } from "back-end/src/services/autoExperimentsBackfill";
+import { IS_CLOUD } from "back-end/src/util/secrets";
 import mongoInit from "./mongo";
 import { queueInit } from "./queue";
 
@@ -17,6 +19,15 @@ export async function init() {
       await lowercaseLegacyUserEmails().catch((e) =>
         logger.error(e, "Failed to lowercase legacy user emails"),
       );
+      // Cloud runs this from the super admin page instead. A failure leaves organizations
+      // on what they had before, so it must not stop the server.
+      if (!IS_CLOUD) {
+        try {
+          await backfillAutoExperimentSettings();
+        } catch (e) {
+          logger.error(e, "Failed to backfill auto experiment settings");
+        }
+      }
       await queueInit();
     })();
   }

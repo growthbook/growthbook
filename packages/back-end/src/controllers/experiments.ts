@@ -80,6 +80,10 @@ import {
   validateExperimentData,
 } from "back-end/src/services/experiments";
 import {
+  assertUrlRedirectAllowed,
+  assertVisualChangesAllowed,
+} from "back-end/src/services/autoExperiments";
+import {
   assertRegisteredAttributesScoped,
   lazyAttributeScope,
 } from "back-end/src/services/attributes";
@@ -175,7 +179,10 @@ import {
 } from "back-end/src/util/errors";
 import { legacyDocDescribesPhase } from "back-end/src/enterprise/services/data-pipeline";
 import { getFeaturesByIds } from "back-end/src/models/FeatureModel";
-import { generateExperimentReportSSRData } from "back-end/src/services/reports";
+import {
+  canReadSnapshot,
+  generateExperimentReportSSRData,
+} from "back-end/src/services/reports";
 import {
   cosineSimilarity,
   generateEmbeddings,
@@ -1029,13 +1036,17 @@ async function _getSuccessfulSnapshot({
     phase = String(experimentObj.phases.length - 1);
   }
 
-  return await getLatestSuccessfulSnapshot({
+  const snapshot = await getLatestSuccessfulSnapshot({
     context,
     experiment: experimentObj.id,
     phase: parseInt(phase),
     dimension,
     type,
   });
+  // The experiment is readable, so only a report snapshot needs checking.
+  return snapshot?.report && !(await canReadSnapshot(context, snapshot))
+    ? null
+    : snapshot;
 }
 
 export async function getSnapshotWithDimension(
@@ -1148,7 +1159,7 @@ export async function getSnapshotById(
   const { id } = req.params;
 
   const snapshot = await findSnapshotById(context, id);
-  if (!snapshot) {
+  if (!snapshot || !(await canReadSnapshot(context, snapshot))) {
     return res.status(400).json({
       status: 400,
       message: "No snapshot found with that id",
@@ -1533,6 +1544,16 @@ export async function postExperiments(
     if (originalVisualChangesets.length || originalUrlRedirects.length) {
       assertCanRunLinkedChanges(context, obj);
     }
+
+    // Also checked on each write; here so a refused copy creates nothing.
+    if (originalVisualChangesets.length) {
+      assertVisualChangesAllowed(
+        context,
+        originalVisualChangesets.flatMap((c) => c.visualChanges),
+        { always: true },
+      );
+    }
+    originalUrlRedirects.forEach((r) => assertUrlRedirectAllowed(context, r));
 
     const experiment = await createExperiment({
       data: obj,
