@@ -1,6 +1,7 @@
 import React, { FC, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { ArchetypeInterface } from "shared/types/archetype";
+import { Trans, useLingui } from "@lingui/react/macro";
 import Link from "@/ui/Link";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
@@ -34,6 +35,7 @@ export const ArchetypeList: FC<{
   archetypeErrors: Error | undefined;
   mutate: () => void;
 }> = ({ archetypes, archetypeErrors, mutate }) => {
+  const { t } = useLingui();
   const [editArchetype, setEditArchetype] =
     useState<Partial<ArchetypeInterface> | null>(null);
   const permissionsUtil = usePermissionsUtil();
@@ -49,7 +51,7 @@ export const ArchetypeList: FC<{
   if (archetypeErrors) {
     return (
       <Callout status="error">
-        An error occurred fetching the lists of archetypes.
+        <Trans>An error occurred fetching the lists of archetypes.</Trans>
       </Callout>
     );
   }
@@ -58,8 +60,8 @@ export const ArchetypeList: FC<{
     return (
       <div className="mb-3">
         <PremiumEmptyState
-          title="Create Reusable Archetypes"
-          description="Archetypes are named sets of attributes that help you test your features."
+          title={t`Create Reusable Archetypes`}
+          description={t`Archetypes are named sets of attributes that help you test your features.`}
           commercialFeature="archetypes"
           learnMoreLink="https://docs.growthbook.io/features/rules#archetype"
         />
@@ -71,7 +73,9 @@ export const ArchetypeList: FC<{
     <>
       <div className="row mb-3">
         <div className="col">
-          <h1>Archetypes</h1>
+          <h1>
+            <Trans>Archetypes</Trans>
+          </h1>
         </div>
         {canCreateGlobal && (
           <div className="col-auto">
@@ -80,25 +84,37 @@ export const ArchetypeList: FC<{
                 setEditArchetype({});
               }}
             >
-              Add Archetype
+              <Trans>Add Archetype</Trans>
             </Button>
           </div>
         )}
       </div>
       <p className="text-gray mb-3">
-        Archetypes are named sets of attributes that help you test your
-        features.
+        <Trans>
+          Archetypes are named sets of attributes that help you test your
+          features.
+        </Trans>
       </p>
       <div className="mb-3">
         <div className={`mb-3`}>
           <Table variant="list" stickyHeader={false} roundedCorners>
             <TableHeader>
               <TableRow>
-                <TableColumnHeader>Archetype</TableColumnHeader>
-                <TableColumnHeader>Projects</TableColumnHeader>
-                <TableColumnHeader>Environments</TableColumnHeader>
-                <TableColumnHeader>Owner</TableColumnHeader>
-                <TableColumnHeader>Public</TableColumnHeader>
+                <TableColumnHeader>
+                  <Trans>Archetype</Trans>
+                </TableColumnHeader>
+                <TableColumnHeader>
+                  <Trans>Projects</Trans>
+                </TableColumnHeader>
+                <TableColumnHeader>
+                  <Trans>Environments</Trans>
+                </TableColumnHeader>
+                <TableColumnHeader>
+                  <Trans>Owner</Trans>
+                </TableColumnHeader>
+                <TableColumnHeader>
+                  <Trans>Public</Trans>
+                </TableColumnHeader>
                 <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
               </TableRow>
             </TableHeader>
@@ -106,11 +122,15 @@ export const ArchetypeList: FC<{
               {archetypes.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} justify="center">
-                    No archetypes created. Click the &ldquo;Add Archetype&rdquo;
-                    button to create one.
+                    <Trans>
+                      No archetypes created. Click the &ldquo;Add
+                      Archetype&rdquo; button to create one.
+                    </Trans>
                     {!canCreateGlobal && (
                       <Text as="div" size="sm" color="text-mid">
-                        (You do not have permissions to create archetypes)
+                        <Trans>
+                          (You do not have permissions to create archetypes)
+                        </Trans>
                       </Text>
                     )}
                   </TableCell>
@@ -174,17 +194,17 @@ export const ArchetypeList: FC<{
                           />
                         ))
                       ) : (
-                        <Badge label="All environments" color="gray" />
+                        <Badge label={t`All environments`} color="gray" />
                       )}
                     </TableCell>
                     <TableCell>{getOwnerDisplay(archetype.owner)}</TableCell>
-                    <TableCell>{archetype.isPublic ? "Yes" : "No"}</TableCell>
+                    <TableCell>{archetype.isPublic ? t`Yes` : t`No`}</TableCell>
                     <TableCell justify="end">
                       {canEdit || canDelete ? (
                         <DropdownMenu
                           trigger={
                             <RowMenuTrigger
-                              label={`Actions for ${archetype.name}`}
+                              label={t`Actions for ${archetype.name}`}
                             />
                           }
                           menuPlacement="end"
@@ -195,7 +215,7 @@ export const ArchetypeList: FC<{
                               <DropdownMenuItem
                                 onClick={() => setEditArchetype(archetype)}
                               >
-                                Edit
+                                <Trans>Edit</Trans>
                               </DropdownMenuItem>
                             )}
                             {canDelete && (
@@ -209,13 +229,13 @@ export const ArchetypeList: FC<{
                                     );
                                     await mutate();
                                   },
-                                  confirmationTitle: "Delete Archetype",
-                                  cta: "Delete",
+                                  confirmationTitle: t`Delete Archetype`,
+                                  cta: t`Delete`,
                                   getConfirmationContent: async () =>
-                                    "Are you sure? This action cannot be undone.",
+                                    t`Are you sure? This action cannot be undone.`,
                                 }}
                               >
-                                Delete
+                                <Trans>Delete</Trans>
                               </DropdownMenuItem>
                             )}
                           </DropdownMenuGroup>
@@ -236,8 +256,8 @@ export const ArchetypeList: FC<{
               initialValues={editArchetype}
               header={
                 Object.keys(editArchetype).length === 0
-                  ? "Create Archetype"
-                  : "Edit Archetype"
+                  ? t`Create Archetype`
+                  : t`Edit Archetype`
               }
               source={"archetype-list"}
             />
