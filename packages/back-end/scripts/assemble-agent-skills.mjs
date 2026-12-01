@@ -49,7 +49,12 @@ const outputDir = join(packageRoot, "generated", "agent-skills");
 const localSkillsDir = join(packageRoot, "src", "agent", "skills-local");
 
 const SKILLS_REPOSITORY = "https://github.com/growthbook/skills";
-const CANONICAL_SKILLS = ["feature-flags", "experiments", "analytics"];
+const CANONICAL_SKILLS = [
+  "feature-flags",
+  "experiments",
+  "analytics",
+  "growthbook-docs",
+];
 const LOCAL_CONFIG_NAME = "agent-skills.local.json";
 const localConfigPath = join(packageRoot, LOCAL_CONFIG_NAME);
 const skillsSrcDir = resolve(repoRoot, "skills-src");

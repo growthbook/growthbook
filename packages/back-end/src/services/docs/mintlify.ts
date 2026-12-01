@@ -1,0 +1,67 @@
+import { z } from "zod";
+import { fetch } from "back-end/src/util/http.util";
+import {
+  MINTLIFY_ASSISTANT_API_KEY,
+  MINTLIFY_DOCS_DOMAIN,
+} from "back-end/src/util/secrets";
+
+const BASE_URL = "https://api.mintlify.com/discovery/v1";
+const TIMEOUT_MS = 10000;
+
+const searchResponse = z.array(
+  z.object({
+    content: z.string(),
+    path: z.string(),
+    metadata: z.object({ title: z.string().optional() }).passthrough(),
+  }),
+);
+
+const pageResponse = z.object({ path: z.string(), content: z.string() });
+
+export type MintlifySearchHit = z.infer<typeof searchResponse>[number];
+
+export class DocsUnavailableError extends Error {
+  status = 503;
+  constructor(message: string) {
+    super(message);
+    this.name = "DocsUnavailableError";
+  }
+}
+
+async function post(kind: "search" | "page", body: unknown): Promise<unknown> {
+  if (!MINTLIFY_ASSISTANT_API_KEY) {
+    throw new DocsUnavailableError(
+      "Docs search is not configured on this server",
+    );
+  }
+  const res = await fetch(`${BASE_URL}/${kind}/${MINTLIFY_DOCS_DOMAIN}`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${MINTLIFY_ASSISTANT_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS) as NonNullable<
+      Parameters<typeof fetch>[1]
+    >["signal"],
+  });
+  // Mintlify answers 404 for "no results" as well as unknown pages.
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new DocsUnavailableError(`Docs provider returned ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function mintlifySearch(
+  query: string,
+  pageSize: number,
+): Promise<MintlifySearchHit[]> {
+  const data = await post("search", { query, pageSize });
+  return data === null ? [] : searchResponse.parse(data);
+}
+
+export async function mintlifyPage(path: string): Promise<string | null> {
+  const data = await post("page", { path });
+  return data === null ? null : pageResponse.parse(data).content;
+}

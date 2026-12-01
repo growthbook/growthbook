@@ -422,6 +422,10 @@ export const SECRET_API_KEY = secretAPIKey;
 
 // Fallback provider API keys, so a self-hosted install can be configured
 // entirely from the environment. See services/aiCredentials.ts for precedence.
+export const MINTLIFY_ASSISTANT_API_KEY =
+  process.env.MINTLIFY_ASSISTANT_API_KEY || "";
+export const MINTLIFY_DOCS_DOMAIN =
+  process.env.MINTLIFY_DOCS_DOMAIN || "growthbook-ea15456d";
 export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
 export const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || "";
 export const XAI_API_KEY = process.env.XAI_API_KEY || "";
