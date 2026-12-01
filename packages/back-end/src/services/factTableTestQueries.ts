@@ -141,6 +141,7 @@ export async function testRowFiltersQuery(
   }`;
   const result = await runNarrowThenWiden(
     context.org.settings?.testQueryDays ?? DEFAULT_TEST_QUERY_DAYS,
+    SAMPLE_ROWS_LIMIT,
     (testDays) =>
       runFactTableTestQuery(
         context,
@@ -157,15 +158,19 @@ export async function testRowFiltersQuery(
 /**
  * Sample rows try the last day first. `LIMIT` doesn't cut bytes billed on
  * scan-priced warehouses (BigQuery, Athena), so a narrow window is cheaper.
- * Only a run with no rows and no error retries over the org's full window.
+ * A run with fewer rows than `limit` and no error retries over the org's full
+ * window. If that retry fails, the narrow rows are kept.
  */
 export async function runNarrowThenWiden(
   orgWindow: number,
+  limit: number,
   run: (testDays: number) => Promise<FactFilterTestResults>,
 ): Promise<FactFilterTestResults> {
   const narrow = await run(Math.min(1, orgWindow));
-  if (narrow.error || narrow.results?.length || orgWindow <= 1) return narrow;
-  return run(orgWindow);
+  const narrowCount = narrow.results?.length ?? 0;
+  if (narrow.error || narrowCount >= limit || orgWindow <= 1) return narrow;
+  const wide = await run(orgWindow);
+  return wide.error && narrowCount ? narrow : wide;
 }
 
 export async function testVirtualColumnQuery(
