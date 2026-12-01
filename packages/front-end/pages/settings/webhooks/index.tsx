@@ -28,6 +28,7 @@ import Table, {
 } from "@/ui/Table";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
+import Badge from "@/ui/Badge";
 
 const WebhooksPage: FC = () => {
   const permissionsUtil = usePermissionsUtil();
@@ -116,7 +117,7 @@ const WebhooksPage: FC = () => {
                   {secret.allowedOrigins?.length ? (
                     secret.allowedOrigins.join(", ")
                   ) : (
-                    <em>None, so it isn&apos;t sent</em>
+                    <Badge label="Needs origins" color="amber" />
                   )}
                 </TableCell>
                 <TableCell>{datetime(secret.dateCreated)}</TableCell>

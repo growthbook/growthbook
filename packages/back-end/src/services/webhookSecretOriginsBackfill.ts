@@ -1,16 +1,11 @@
-import { referencedWebhookSecrets } from "shared/validators";
+import {
+  referencedWebhookSecrets,
+  WebhookSecretInterface,
+} from "shared/validators";
 import { touchDefinitionsVersion } from "back-end/src/models/DefinitionsVersionModel";
 import { logger } from "back-end/src/util/logger";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { renderedWebhookOrigin } from "back-end/src/util/secrets";
-
-type Secret = {
-  id: string;
-  organization: string;
-  key: string;
-  value: string;
-  allowedOrigins?: string[];
-};
 
 // Before origins were required, a secret without them went to any origin.
 const NO_ORIGINS = {
@@ -22,6 +17,16 @@ const NO_ORIGINS = {
 
 // Marks an org done, so a webhook added later can't widen an empty list.
 const DONE_FIELD = "webhookSecretOriginsBackfilledAt";
+
+// The header names and values sending fills in, as it parses them first.
+function headerStrings(headers: unknown): string[] {
+  try {
+    const parsed = typeof headers === "string" ? JSON.parse(headers) : headers;
+    return Object.entries(parsed ?? {}).flatMap(([k, v]) => [k, String(v)]);
+  } catch {
+    return [];
+  }
+}
 
 // The origins sending would use for the webhooks referencing each secret.
 async function getOriginsBySecret(
@@ -43,15 +48,19 @@ async function getOriginsBySecret(
     ...eventWebhooks.map((w) => ({ url: w.url, headers: w.headers })),
     ...sdkWebhooks.map((w) => ({ url: w.endpoint, headers: w.headers })),
   ];
+  const placeholders = Object.fromEntries(
+    Object.keys(values).map((key) => [key, "x"]),
+  );
   const origins = new Map<string, Set<string>>();
   for (const { url, headers } of webhooks) {
     if (!url) continue;
     const origin = renderedWebhookOrigin(url, values);
-    if (!origin) continue;
-    const text = `${url} ${
-      typeof headers === "string" ? headers : JSON.stringify(headers ?? {})
-    }`;
-    for (const key of referencedWebhookSecrets(text)) {
+    // A secret in the host would be published as part of the origin
+    if (!origin || origin !== renderedWebhookOrigin(url, placeholders)) {
+      continue;
+    }
+    const strings = [url, ...headerStrings(headers)];
+    for (const key of strings.flatMap((s) => referencedWebhookSecrets(s))) {
       origins.set(key, (origins.get(key) ?? new Set()).add(origin));
     }
   }
@@ -59,7 +68,13 @@ async function getOriginsBySecret(
 }
 
 async function backfillOrganization(organization: string): Promise<void> {
-  const secrets = await getCollection<Secret>("webhooksecrets")
+  // Claimed up front, so two servers starting together can't both grant
+  const claim = await getCollection("organizations").updateOne(
+    { id: organization, [DONE_FIELD]: { $exists: false } },
+    { $set: { [DONE_FIELD]: new Date() } },
+  );
+  if (!claim.modifiedCount) return;
+  const secrets = await getCollection<WebhookSecretInterface>("webhooksecrets")
     .find({ organization })
     .toArray();
   const origins = await getOriginsBySecret(
@@ -95,10 +110,6 @@ async function backfillOrganization(organization: string): Promise<void> {
     );
     await touchDefinitionsVersion(organization);
   }
-  await getCollection("organizations").updateOne(
-    { id: organization },
-    { $set: { [DONE_FIELD]: new Date() } },
-  );
 }
 
 // Gives secrets without origins those of the webhooks already using them.
@@ -107,20 +118,8 @@ export async function backfillWebhookSecretOrigins(): Promise<void> {
     "organization",
     NO_ORIGINS,
   );
-  if (!pending.length) return;
-  const done = new Set(
-    (
-      await getCollection<{ id: string }>("organizations")
-        .find(
-          { id: { $in: pending }, [DONE_FIELD]: { $exists: true } },
-          { projection: { id: 1 } },
-        )
-        .toArray()
-    ).map((org) => org.id),
-  );
   for (const organization of pending) {
-    if (done.has(organization)) continue;
-    // One organization that fails stays pending and must not stop the rest.
+    // A failed org keeps its empty secrets unsent; the rest carry on
     try {
       await backfillOrganization(organization);
     } catch (e) {

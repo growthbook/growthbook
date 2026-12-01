@@ -20,28 +20,32 @@ const organization = "org";
 
 async function setup() {
   await getCollection("organizations").insertOne({ id: organization });
-  const secret = (id: string, allowedOrigins?: string[]) => ({
+  const secret = (id: string, allowedOrigins?: string[], key = id) => ({
     id,
     organization,
-    key: id.toUpperCase(),
+    key,
     value: "v",
     ...(allowedOrigins ? { allowedOrigins } : {}),
   });
   await getCollection("webhooksecrets").insertMany([
     secret("in_url"),
-    secret("in_header", []),
+    secret("in_header", [], "IN\\HEADER"),
+    secret("in_host"),
     secret("unused"),
     secret("listed", ["https://kept.example"]),
   ]);
-  await getCollection("eventwebhooks").insertOne({
-    organizationId: organization,
-    url: "https://events.example/hook?t={{IN_URL}}",
-    headers: { Authorization: "Bearer {{ LISTED }}" },
-  });
+  await getCollection("eventwebhooks").insertMany([
+    {
+      organizationId: organization,
+      url: "https://events.example/hook?t={{in_url}}",
+      headers: { Authorization: "Bearer {{ listed }}" },
+    },
+    { organizationId: organization, url: "https://{{in_host}}.example/hook" },
+  ]);
   await getCollection("webhooks").insertOne({
     organization,
     endpoint: "https://sdk.example/hook",
-    headers: JSON.stringify({ "X-Token": "{{IN_HEADER}}" }),
+    headers: JSON.stringify({ "X-Token": "{{IN\\HEADER}}" }),
   });
 }
 
@@ -63,6 +67,7 @@ describe("backfillWebhookSecretOrigins", () => {
     expect(await originsById()).toEqual({
       in_url: ["https://events.example"],
       in_header: ["https://sdk.example"],
+      in_host: [],
       unused: [],
       listed: ["https://kept.example"],
     });
@@ -73,7 +78,7 @@ describe("backfillWebhookSecretOrigins", () => {
     await backfillWebhookSecretOrigins();
     await getCollection("eventwebhooks").insertOne({
       organizationId: organization,
-      url: "https://later.example/hook?t={{UNUSED}}",
+      url: "https://later.example/hook?t={{unused}}",
     });
     await backfillWebhookSecretOrigins();
     expect((await originsById()).unused).toEqual([]);

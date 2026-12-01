@@ -91,6 +91,7 @@ export default function WebhookSecretModal({
         {...form.register("key")}
         label="Key"
         required
+        markRequired
         disabled={!!existingId}
         helpText="This is what you reference within your webhook endpoint or headers"
       />
@@ -100,6 +101,7 @@ export default function WebhookSecretModal({
         {...form.register("value")}
         label="Value"
         required={!existingId}
+        markRequired={!existingId}
         placeholder={existingId ? KEEP_EXISTING_PLACEHOLDER : ""}
       />
       <Field
@@ -115,6 +117,7 @@ export default function WebhookSecretModal({
         onChange={(value) => form.setValue("allowedOrigins", value)}
         label="Allowed origins"
         required
+        markRequired
         helpText="This secret is only sent in requests to these origins, such as https://example.com"
       />
     </ModalStandard>
