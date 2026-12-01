@@ -9,6 +9,7 @@ import React, {
 } from "react";
 import { DifferenceType, StatsEngine } from "shared/types/stats";
 import { Box, Flex, Separator } from "@radix-ui/themes";
+import { PiSlidersHorizontal } from "react-icons/pi";
 import {
   expandMetricGroups,
   getAllMetricIdsFromExperiment,
@@ -79,10 +80,19 @@ import Metadata from "@/ui/Metadata";
 import Tooltip from "@/ui/Tooltip";
 import ResultsFilter from "@/components/Experiment/ResultsFilter/ResultsFilter";
 import { filterMetricsByTags } from "@/hooks/useExperimentTableRows";
-import DimensionChooser from "@/components/Dimensions/DimensionChooser";
+import DimensionChooser, {
+  getDimensionDisplayName,
+} from "@/components/Dimensions/DimensionChooser";
+import UsersTable from "@/components/Experiment/UsersTable";
+import Link from "@/ui/Link";
+import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
+import Badge from "@/ui/Badge";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
 import UpdateDimensionBreakdownModal from "@/components/Experiment/UpdateDimensionBreakdownModal";
+import SplitButton from "@/ui/SplitButton";
+import ResultsViewOptions from "./ResultsViewOptions";
 
 export interface Props {
   experiment: ExperimentInterfaceStringDates;
@@ -115,9 +125,26 @@ export interface Props {
   sortBy?: "significance" | "change" | "custom" | null;
   sortDirection?: "asc" | "desc" | null;
   onSnapshotSuccessfulUpdate?: () => void;
+  showValue?: boolean;
+  setShowValue?: (show: boolean) => void;
+  setBaselineRow?: (baselineRow: number) => void;
+  setVariationFilter?: (variationFilter: number[]) => void;
 }
 
 const numberFormatter = Intl.NumberFormat();
+
+function ToolbarGroup({
+  joined,
+  children,
+}: {
+  joined: boolean;
+  children: NonNullable<React.ReactNode>;
+}) {
+  if (joined) {
+    return <SplitButton variant="outline">{children}</SplitButton>;
+  }
+  return <Flex align="center">{children}</Flex>;
+}
 
 export default function AnalysisSettingsSummary({
   experiment,
@@ -142,9 +169,15 @@ export default function AnalysisSettingsSummary({
   sortBy,
   sortDirection,
   onSnapshotSuccessfulUpdate,
+  showValue = true,
+  setShowValue,
+  setBaselineRow,
+  setVariationFilter,
 }: Props) {
+  const resultsRedesign = useResultsRedesign();
   const {
     getDatasourceById,
+    getDimensionById,
     getExperimentMetricById,
     getFactTableById,
     factTables,
@@ -743,8 +776,41 @@ export default function AnalysisSettingsSummary({
   // Render if filters are active OR at least one filter type is available
   const shouldRenderMetricFilter = hasActiveFilters || hasAnyAvailableFilter;
 
+  // Hidden variations and a baseline other than the default count as changes,
+  // like filters do.
+  const otherViewChanges =
+    (variationFilter?.length ?? 0) + (baselineRow ? 1 : 0);
+  // Units per dimension value, where the results break down by one.
+  const breakdownDimensionId =
+    analysis?.settings?.dimensions?.[0] ?? snapshot?.dimension ?? "";
+  const showDimensionBreakdown =
+    resultsRedesign &&
+    hasData &&
+    !!breakdownDimensionId &&
+    !breakdownDimensionId.startsWith("pre:date");
+  const breakdownDimensionName = getDimensionDisplayName(
+    breakdownDimensionId,
+    (id) => getDimensionById(id)?.name || undefined,
+  );
+  const unitCount = (label: string, count: number) =>
+    resultsRedesign ? (
+      <Text size="sm" color="text-low" whiteSpace="nowrap">
+        <Text color="text-high">{numberFormatter.format(count)}</Text> {label}
+      </Text>
+    ) : (
+      <Metadata
+        label={label}
+        value={numberFormatter.format(count)}
+        style={{ whiteSpace: "nowrap" }}
+      />
+    );
+
   return (
-    <Box px="3" pt="3" mb="3">
+    <Box
+      px={resultsRedesign ? "0" : "3"}
+      pt={resultsRedesign ? "0" : "3"}
+      mb="3"
+    >
       <Flex
         align="center"
         justify="between"
@@ -762,29 +828,35 @@ export default function AnalysisSettingsSummary({
           }}
         >
           <Flex align="center" gap="4">
+            {showDimensionBreakdown ? (
+              <Popover
+                align="start"
+                trigger={<Link type="button">Dimension traffic</Link>}
+                content={
+                  <UsersTable
+                    dimension={breakdownDimensionName}
+                    results={analysis?.results ?? []}
+                    variations={variations}
+                    settings={orgSettings}
+                  />
+                }
+              />
+            ) : null}
             {snapshot && clusterSubUnitIdentifier ? (
               <>
-                {overallClusterUnits !== null && (
-                  <Metadata
-                    label={getUnitDisplayName(clusterIdentifier)}
-                    value={numberFormatter.format(overallClusterUnits)}
-                    style={{ whiteSpace: "nowrap" }}
-                  />
-                )}
-                {overallSubUnits !== null && (
-                  <Metadata
-                    label={getUnitDisplayName(clusterSubUnitIdentifier)}
-                    value={numberFormatter.format(overallSubUnits)}
-                    style={{ whiteSpace: "nowrap" }}
-                  />
-                )}
+                {overallClusterUnits !== null &&
+                  unitCount(
+                    getUnitDisplayName(clusterIdentifier),
+                    overallClusterUnits,
+                  )}
+                {overallSubUnits !== null &&
+                  unitCount(
+                    getUnitDisplayName(clusterSubUnitIdentifier),
+                    overallSubUnits,
+                  )}
               </>
             ) : snapshot ? (
-              <Metadata
-                label={getUnitDisplayName(userIdType)}
-                value={numberFormatter.format(totalUnits)}
-                style={{ whiteSpace: "nowrap" }}
-              />
+              unitCount(getUnitDisplayName(userIdType), totalUnits)
             ) : null}
 
             <Flex align="center" gap="2">
@@ -946,9 +1018,10 @@ export default function AnalysisSettingsSummary({
         </Box>
 
         <Box style={{ flex: "1 0 auto", order: -1, whiteSpace: "nowrap" }}>
-          <Flex align="center">
+          <ToolbarGroup joined={resultsRedesign}>
             {setDimension && (
               <DimensionChooser
+                buttonTrigger={resultsRedesign}
                 value={dimension ?? ""}
                 setValue={setDimension}
                 precomputedDimensions={precomputedDimensions}
@@ -966,9 +1039,9 @@ export default function AnalysisSettingsSummary({
                 setSnapshotDimension={setSnapshotDimension}
               />
             )}
-            {shouldRenderMetricFilter && (
+            {(shouldRenderMetricFilter || resultsRedesign) && (
               <>
-                {setDimension && (
+                {setDimension && !resultsRedesign && (
                   <Separator orientation="vertical" ml="5" mr="2" />
                 )}
                 <ResultsFilter
@@ -984,10 +1057,55 @@ export default function AnalysisSettingsSummary({
                   showMetricFilter={showMetricFilter}
                   setShowMetricFilter={setShowMetricFilter}
                   dimension={dimension}
+                  {...(resultsRedesign
+                    ? {
+                        title: "View Options",
+                        extraChangeCount: otherViewChanges,
+                        onClearExtras: () => {
+                          setBaselineRow?.(0);
+                          setVariationFilter?.([]);
+                        },
+                        trigger: (activeFilterCount: number) => (
+                          <Button
+                            variant="outline"
+                            color="gray"
+                            size="md"
+                            aria-label="View options"
+                            title="View options"
+                          >
+                            <Flex align="center" gap="1">
+                              <PiSlidersHorizontal size={16} />
+                              {activeFilterCount + otherViewChanges > 0 ? (
+                                <Badge
+                                  color="indigo"
+                                  variant="solid"
+                                  radius="full"
+                                  label={String(
+                                    activeFilterCount + otherViewChanges,
+                                  )}
+                                  style={{ minWidth: 18, height: 18 }}
+                                />
+                              ) : null}
+                            </Flex>
+                          </Button>
+                        ),
+                        children: (
+                          <ResultsViewOptions
+                            variations={variations}
+                            baselineRow={baselineRow ?? 0}
+                            setBaselineRow={setBaselineRow}
+                            variationFilter={variationFilter ?? []}
+                            setVariationFilter={setVariationFilter}
+                            showValue={showValue}
+                            setShowValue={setShowValue}
+                          />
+                        ),
+                      }
+                    : {})}
                 />
               </>
             )}
-          </Flex>
+          </ToolbarGroup>
         </Box>
       </Flex>
 

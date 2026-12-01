@@ -38,6 +38,7 @@ import Metadata from "@/ui/Metadata";
 import Link from "@/ui/Link";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import AnalysisSettingInfo from "@/components/AnalysisSettingInfo";
+import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import AnalysisSettingsSummary from "./AnalysisSettingsSummary";
 import { ExperimentTab } from ".";
 
@@ -75,6 +76,8 @@ export interface Props {
   setSortBy: (s: "significance" | "change" | null) => void;
   sortDirection: "asc" | "desc" | null;
   setSortDirection: (d: "asc" | "desc" | null) => void;
+  showValue: boolean;
+  setShowValue: (show: boolean) => void;
 }
 
 export default function ResultsTab({
@@ -100,6 +103,8 @@ export default function ResultsTab({
   sortDirection,
   setSortDirection,
   holdoutProjects,
+  showValue,
+  setShowValue,
 }: Props) {
   const {
     getDatasourceById,
@@ -116,6 +121,7 @@ export default function ResultsTab({
   const [analysisSettingsOpen, setAnalysisSettingsOpen] = useState(false);
 
   const router = useRouter();
+  const resultsRedesign = useResultsRedesign();
 
   const {
     snapshot,
@@ -258,6 +264,68 @@ export default function ResultsTab({
     !!analysis?.settings?.postStratificationEnabled &&
     !organization?.settings?.disablePrecomputedDimensions;
 
+  const toolbar = (
+    <AnalysisSettingsSummary
+      experiment={experiment}
+      newMetricIds={newMetricIds}
+      mutate={mutate}
+      statsEngine={statsEngine}
+      editMetrics={editMetrics ?? undefined}
+      variationFilter={analysisBarSettings.variationFilter}
+      baselineRow={analysisBarSettings.baselineRow}
+      differenceType={analysisBarSettings.differenceType}
+      dimension={analysisBarSettings.dimension}
+      setDimension={(d: string, resetOtherSettings?: boolean) =>
+        setAnalysisBarSettings({
+          ...analysisBarSettings,
+          dimension: d,
+          ...(resetOtherSettings
+            ? {
+                baselineRow: 0,
+                differenceType: "relative",
+                variationFilter: [],
+              }
+            : {}),
+        })
+      }
+      metricTagFilter={metricTagFilter}
+      setMetricTagFilter={setMetricTagFilter}
+      metricsFilter={metricsFilter}
+      setMetricsFilter={setMetricsFilter}
+      availableMetricsFilters={availableMetricsFilters}
+      availableMetricTags={availableMetricTags}
+      availableSliceTags={availableSliceTags}
+      sliceTagsFilter={sliceTagsFilter}
+      setSliceTagsFilter={setSliceTagsFilter}
+      sortBy={sortBy}
+      sortDirection={sortDirection}
+      onSnapshotSuccessfulUpdate={onSnapshotSuccessfulUpdate}
+      showValue={showValue}
+      setShowValue={setShowValue}
+      setBaselineRow={(baselineRow) =>
+        setAnalysisBarSettings((prev) => ({ ...prev, baselineRow }))
+      }
+      setVariationFilter={(variationFilter) =>
+        setAnalysisBarSettings((prev) => ({ ...prev, variationFilter }))
+      }
+    />
+  );
+
+  const editSettingsLink =
+    !(
+      experiment.type === "multi-armed-bandit" &&
+      experiment.status === "running"
+    ) && permissionsUtil.canUpdateExperiment(experiment, {}) ? (
+      <Link
+        type="button"
+        onClick={() => setAnalysisSettingsOpen(true)}
+        mr="2"
+        aria-label="Edit analysis settings"
+      >
+        {resultsRedesign ? "Edit" : "Edit Settings"}
+      </Link>
+    ) : null;
+
   return (
     <div>
       {isBandit && hasResults ? (
@@ -269,18 +337,7 @@ export default function ResultsTab({
 
       <Box>
         <Flex direction="row" align="start" gap="3" mx="1" mb="4">
-          {!(
-            experiment.type === "multi-armed-bandit" &&
-            experiment.status === "running"
-          ) && permissionsUtil.canUpdateExperiment(experiment, {}) ? (
-            <Link
-              type="button"
-              onClick={() => setAnalysisSettingsOpen(true)}
-              mr="2"
-            >
-              Edit Settings
-            </Link>
-          ) : null}
+          {resultsRedesign ? null : editSettingsLink}
           {hasData && (
             <>
               <Flex align="center" gap="1">
@@ -421,10 +478,12 @@ export default function ResultsTab({
               ) : null}
             </>
           )}
+          {resultsRedesign ? editSettingsLink : null}
         </Flex>
       </Box>
 
-      <div className="appbox">
+      {resultsRedesign ? toolbar : null}
+      <div className={resultsRedesign ? undefined : "appbox"}>
         {analysisSettingsOpen ? (
           <AnalysisForm
             cancel={() => setAnalysisSettingsOpen(false)}
@@ -440,42 +499,7 @@ export default function ResultsTab({
           />
         ) : null}
         <div style={{ overflowX: "initial" }}>
-          <AnalysisSettingsSummary
-            experiment={experiment}
-            newMetricIds={newMetricIds}
-            mutate={mutate}
-            statsEngine={statsEngine}
-            editMetrics={editMetrics ?? undefined}
-            variationFilter={analysisBarSettings.variationFilter}
-            baselineRow={analysisBarSettings.baselineRow}
-            differenceType={analysisBarSettings.differenceType}
-            dimension={analysisBarSettings.dimension}
-            setDimension={(d: string, resetOtherSettings?: boolean) =>
-              setAnalysisBarSettings({
-                ...analysisBarSettings,
-                dimension: d,
-                ...(resetOtherSettings
-                  ? {
-                      baselineRow: 0,
-                      differenceType: "relative",
-                      variationFilter: [],
-                    }
-                  : {}),
-              })
-            }
-            metricTagFilter={metricTagFilter}
-            setMetricTagFilter={setMetricTagFilter}
-            metricsFilter={metricsFilter}
-            setMetricsFilter={setMetricsFilter}
-            availableMetricsFilters={availableMetricsFilters}
-            availableMetricTags={availableMetricTags}
-            availableSliceTags={availableSliceTags}
-            sliceTagsFilter={sliceTagsFilter}
-            setSliceTagsFilter={setSliceTagsFilter}
-            sortBy={sortBy}
-            sortDirection={sortDirection}
-            onSnapshotSuccessfulUpdate={onSnapshotSuccessfulUpdate}
-          />
+          {resultsRedesign ? null : toolbar}
           {experiment.status === "draft" ? (
             <Callout status="info" contentAlign="center" mx="3" my="3">
               This experiment is still a draft. Start it to see results.
@@ -533,6 +557,7 @@ export default function ResultsTab({
                   setSortBy={setSortBy}
                   sortDirection={sortDirection}
                   setSortDirection={setSortDirection}
+                  showValue={showValue}
                 />
               )}
             </>
