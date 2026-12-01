@@ -68,7 +68,11 @@ const TemplateForm: FC<Props> = ({
     useState(false);
   const canSubmit = !prerequisiteTargetingSdkIssues;
 
-  const { useStickyBucketing, statsEngine: orgStatsEngine } = useOrgSettings();
+  const {
+    useStickyBucketing,
+    statsEngine: orgStatsEngine,
+    excludeInProgressConversionsByDefault,
+  } = useOrgSettings();
   const permissionsUtils = usePermissionsUtil();
   const { mutateTemplates } = useTemplates();
 
@@ -119,7 +123,10 @@ const TemplateForm: FC<Props> = ({
       secondaryMetrics: initialValue?.secondaryMetrics || [],
       guardrailMetrics: initialValue?.guardrailMetrics || [],
       statsEngine: initialValue?.statsEngine || orgStatsEngine,
-      skipPartialData: initialValue.skipPartialData ? "strict" : "loose",
+      skipPartialData:
+        (initialValue.skipPartialData ?? excludeInProgressConversionsByDefault)
+          ? "strict"
+          : "loose",
       segment: initialValue.segment || "",
       targeting: {
         coverage: initialValue.targeting?.coverage ?? 1,

@@ -728,7 +728,13 @@ export default function ExperimentRefNewFields({
                   size="legacy"
                   label="Metric Conversion Windows"
                   labelClassName="font-weight-bold"
-                  value={form.watch("skipPartialData")}
+                  // Left unset, the experiment gets the org default.
+                  value={
+                    form.watch("skipPartialData") ??
+                    (settings.excludeInProgressConversionsByDefault
+                      ? "strict"
+                      : "loose")
+                  }
                   onChange={(value) => form.setValue("skipPartialData", value)}
                   options={[
                     {
