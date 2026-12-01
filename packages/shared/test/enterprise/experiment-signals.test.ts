@@ -1,8 +1,9 @@
 import {
+  ExperimentSignalRow,
+  experimentSignalRow,
   getDimensionSignalRows,
   getExperimentSignals,
-} from "shared/experiments";
-import { ExperimentSignalRow, experimentSignalRow } from "shared/validators";
+} from "shared/enterprise";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
 import { ExperimentReportResultDimension } from "shared/types/report";
 

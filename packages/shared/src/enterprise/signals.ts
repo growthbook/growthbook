@@ -1,11 +1,11 @@
 import normal from "@stdlib/stats/base/dists/normal";
+import { ExperimentReportResultDimension } from "shared/types/report";
+import { IndexedPValue } from "shared/types/stats";
+import { adjustPValuesBenjaminiHochberg } from "../experiments/experiments";
 import type {
   ExperimentSignalRow,
   ExperimentSignalTier,
-} from "shared/validators";
-import { ExperimentReportResultDimension } from "shared/types/report";
-import { IndexedPValue } from "shared/types/stats";
-import { adjustPValuesBenjaminiHochberg } from "../experiments";
+} from "./validators/experiment-signals";
 
 const HIGH_TIER_P_VALUE = 0.01;
 const SOME_TIER_P_VALUE = 0.05;
