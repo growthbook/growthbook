@@ -115,13 +115,15 @@ function getTestedSlices(
  *
  * A value whose SRM p-value is below `srmThreshold` gets no rows. A value is
  * not tested when it or the rest is below the metric's entry in
- * `minSampleSizes`; a metric without an entry has no minimum.
+ * `minSampleSizes`; a metric without an entry has no minimum. The metrics in
+ * `quantileMetricIds` are never tested.
  */
 export function getDimensionSignalRows({
   dimension,
   results,
   overall,
   metricIds,
+  quantileMetricIds,
   minSampleSizes,
   srmThreshold,
 }: {
@@ -129,6 +131,7 @@ export function getDimensionSignalRows({
   results: ExperimentReportResultDimension[];
   overall: ExperimentReportResultDimension;
   metricIds: string[];
+  quantileMetricIds: string[];
   minSampleSizes: Record<string, number>;
   srmThreshold: number;
 }): ExperimentSignalRow[] {
@@ -154,7 +157,10 @@ export function getDimensionSignalRows({
       const overallBounds = getBounds(
         overallStats?.errorMessage ? undefined : overallStats?.ci,
       );
-      const tested = getTestedSlices(results, metricId, variationIndex);
+      // The quantile lifts of slices do not average to the lift of the rest.
+      const tested = quantileMetricIds.includes(metricId)
+        ? []
+        : getTestedSlices(results, metricId, variationIndex);
 
       results.forEach((result, resultIndex) => {
         if (result.srm < srmThreshold) return;
