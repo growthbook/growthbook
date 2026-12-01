@@ -76,6 +76,13 @@ function FeaturePublish({
       rampSchedules={data.rampSchedules}
       mutate={() => void refresh()}
       onPublish={() => void refresh()}
+      serverRights={{
+        ...view.permissions,
+        // A draft that needs approval sends its date with the request for
+        // review; every other arm saves at once.
+        canArmDraft:
+          !view.publish.requiresReview || view.permissions.canRequestReview,
+      }}
     />
   );
 }
