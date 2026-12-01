@@ -1,6 +1,6 @@
 import type { DateRange } from "shared/enterprise";
 import type {
-  RemoteSavedGroupImportInterface,
+  SavedGroupWarehouseImportInterface,
   ResolvedExplorationPopulation,
 } from "shared/validators";
 import type { FactTableMap } from "shared/types/fact-table";
@@ -18,12 +18,12 @@ import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { uploadFile } from "back-end/src/services/files";
 import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
-  MAX_POPULATION_EXPORT_MEMBERS,
+  MAX_WAREHOUSE_IMPORT_MEMBERS,
   toMembersCsv,
-} from "back-end/src/services/remoteSavedGroupImports.util";
+} from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner, QueryMap } from "./QueryRunner";
 
-export interface PopulationExportParams {
+export interface PopulationImportParams {
   population: ResolvedExplorationPopulation;
   factTableMap: FactTableMap;
   dateRange: DateRange;
@@ -32,7 +32,7 @@ export interface PopulationExportParams {
   stagingKey: string;
 }
 
-export interface PopulationExportResult {
+export interface PopulationImportResult {
   memberCount: number;
   uploadVersion: number;
 }
@@ -40,16 +40,16 @@ export interface PopulationExportResult {
 /**
  * Lists a Population's members and records them as the next upload version of
  * a remote Saved Group. The whole result is held in memory, so the query
- * returns at most one row past MAX_POPULATION_EXPORT_MEMBERS, and the members
+ * returns at most one row past MAX_WAREHOUSE_IMPORT_MEMBERS, and the members
  * are written to storage by the query itself: only their count is saved with
  * the query, never the ids.
  */
-export class PopulationExportQueryRunner extends QueryRunner<
-  RemoteSavedGroupImportInterface,
-  PopulationExportParams,
-  PopulationExportResult
+export class PopulationImportQueryRunner extends QueryRunner<
+  SavedGroupWarehouseImportInterface,
+  PopulationImportParams,
+  PopulationImportResult
 > {
-  private params: PopulationExportParams | null = null;
+  private params: PopulationImportParams | null = null;
   // The query's own error, which says more than the runner's generic one
   private queryError: string | null = null;
 
@@ -60,7 +60,7 @@ export class PopulationExportQueryRunner extends QueryRunner<
     );
   }
 
-  async startQueries(params: PopulationExportParams): Promise<Queries> {
+  async startQueries(params: PopulationImportParams): Promise<Queries> {
     if (!(this.integration instanceof SqlIntegration)) {
       throw new Error("Populations only support SQL Data Sources");
     }
@@ -69,7 +69,7 @@ export class PopulationExportQueryRunner extends QueryRunner<
       params.population,
       params.factTableMap,
       params.dateRange,
-      MAX_POPULATION_EXPORT_MEMBERS + 1,
+      MAX_WAREHOUSE_IMPORT_MEMBERS + 1,
     );
     return [
       await this.startQuery({
@@ -78,13 +78,13 @@ export class PopulationExportQueryRunner extends QueryRunner<
         dependencies: [],
         run: (query, setExternalId, queryMetadata) =>
           this.writeMembers(params, query, setExternalId, queryMetadata),
-        queryType: "populationExport",
+        queryType: "populationImport",
       }),
     ];
   }
 
   private async writeMembers(
-    params: PopulationExportParams,
+    params: PopulationImportParams,
     query: string,
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
@@ -93,9 +93,9 @@ export class PopulationExportQueryRunner extends QueryRunner<
       const { rows, statistics } = await (
         this.integration as SqlIntegration
       ).runQuery(query, setExternalId, queryMetadata);
-      if (rows.length > MAX_POPULATION_EXPORT_MEMBERS) {
+      if (rows.length > MAX_WAREHOUSE_IMPORT_MEMBERS) {
         throw new Error(
-          `This Population has more than ${MAX_POPULATION_EXPORT_MEMBERS.toLocaleString("en-US")} members in the selected date range, the most that can be exported. Choose a shorter date range.`,
+          `This Population has more than ${MAX_WAREHOUSE_IMPORT_MEMBERS.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
         );
       }
       if (!rows.length) {
@@ -115,12 +115,12 @@ export class PopulationExportQueryRunner extends QueryRunner<
     }
   }
 
-  async runAnalysis(queryMap: QueryMap): Promise<PopulationExportResult> {
+  async runAnalysis(queryMap: QueryMap): Promise<PopulationImportResult> {
     const rows = queryMap.get("populationMembers")?.result as
       | { memberCount: number }[]
       | undefined;
     if (!rows?.length || !this.params) {
-      throw new Error("Population export query result not found");
+      throw new Error("Warehouse import query result not found");
     }
     // Safe to repeat: the same staged file always returns the same upload.
     const upload = await createRemoteSavedGroupUpload(
@@ -128,16 +128,16 @@ export class PopulationExportQueryRunner extends QueryRunner<
       this.model.savedGroupId,
       this.params.stagingKey,
       undefined,
-      { type: "warehouse", importId: this.model.id },
+      { type: "warehouseImport", warehouseImportId: this.model.id },
     );
     return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
   }
 
-  async getLatestModel(): Promise<RemoteSavedGroupImportInterface> {
-    const model = await this.context.models.remoteSavedGroupImports.getById(
+  async getLatestModel(): Promise<SavedGroupWarehouseImportInterface> {
+    const model = await this.context.models.savedGroupWarehouseImports.getById(
       this.model.id,
     );
-    if (!model) throw new Error("Population export not found");
+    if (!model) throw new Error("Warehouse import not found");
     return model;
   }
 
@@ -151,10 +151,10 @@ export class PopulationExportQueryRunner extends QueryRunner<
     status: QueryStatus;
     queries: Queries;
     runStarted?: Date | undefined;
-    result?: PopulationExportResult | undefined;
+    result?: PopulationImportResult | undefined;
     error?: string | undefined;
-  }): Promise<RemoteSavedGroupImportInterface> {
-    const updates: UpdateProps<RemoteSavedGroupImportInterface> = {
+  }): Promise<SavedGroupWarehouseImportInterface> {
+    const updates: UpdateProps<SavedGroupWarehouseImportInterface> = {
       queries,
       status:
         status === "running"
@@ -169,6 +169,9 @@ export class PopulationExportQueryRunner extends QueryRunner<
     if (runStarted) updates.runStarted = runStarted;
 
     const latest = await this.getLatestModel();
-    return this.context.models.remoteSavedGroupImports.update(latest, updates);
+    return this.context.models.savedGroupWarehouseImports.update(
+      latest,
+      updates,
+    );
   }
 }

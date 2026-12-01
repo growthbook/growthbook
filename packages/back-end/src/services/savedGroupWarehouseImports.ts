@@ -4,8 +4,8 @@ import {
   resolveSavedPopulation,
 } from "shared/enterprise";
 import type {
-  RemoteSavedGroupImportInterface,
-  RemoteSavedGroupImportSource,
+  SavedGroupWarehouseImportInterface,
+  SavedGroupWarehouseImportSource,
 } from "shared/validators";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
@@ -13,7 +13,7 @@ import { getFactTable } from "back-end/src/models/FactTableModel";
 import { getQueryStatusesByIds } from "back-end/src/models/QueryModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { PopulationExportQueryRunner } from "back-end/src/queryRunners/PopulationExportQueryRunner";
+import { PopulationImportQueryRunner } from "back-end/src/queryRunners/PopulationImportQueryRunner";
 import {
   getRemoteSavedGroup,
   getRemoteSavedGroupForUpload,
@@ -31,11 +31,11 @@ import {
  * same access as a CSV upload, plus permission to query the Population's Data
  * Source.
  */
-export async function startPopulationExport(
+export async function startWarehouseImport(
   context: ReqContext,
   savedGroupId: string,
-  source: RemoteSavedGroupImportSource,
-): Promise<RemoteSavedGroupImportInterface> {
+  source: SavedGroupWarehouseImportSource,
+): Promise<SavedGroupWarehouseImportInterface> {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
   await assertNoImportRunning(context, group.id);
 
@@ -76,7 +76,7 @@ export async function startPopulationExport(
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  const record = await context.models.remoteSavedGroupImports.create({
+  const record = await context.models.savedGroupWarehouseImports.create({
     savedGroupId: group.id,
     createdBy: context.actorId,
     source: {
@@ -94,7 +94,7 @@ export async function startPopulationExport(
   });
 
   // No cache: a cached query's staged file was already handed off and deleted.
-  const runner = new PopulationExportQueryRunner(
+  const runner = new PopulationImportQueryRunner(
     context,
     record,
     integration,
@@ -110,7 +110,7 @@ export async function startPopulationExport(
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.
-    await context.models.remoteSavedGroupImports.update(record, {
+    await context.models.savedGroupWarehouseImports.update(record, {
       status: "error",
       error: e.message,
     });
@@ -131,7 +131,7 @@ async function assertNoImportRunning(
   savedGroupId: string,
 ): Promise<void> {
   const running =
-    await context.models.remoteSavedGroupImports.getRunning(savedGroupId);
+    await context.models.savedGroupWarehouseImports.getRunning(savedGroupId);
   if (!running) return;
 
   const cutoff = Date.now() - ABANDONED_AFTER_MS;
@@ -148,25 +148,26 @@ async function assertNoImportRunning(
     : running.dateUpdated.getTime() < cutoff;
   if (!abandoned) {
     throw new ConflictError(
-      "This Saved Group already has an import running. Wait for it to finish.",
+      "This Saved Group already has a warehouse import running. Wait for it to finish.",
     );
   }
-  await context.models.remoteSavedGroupImports.update(running, {
+  await context.models.savedGroupWarehouseImports.update(running, {
     status: "error",
-    error: "The import was interrupted. Please try again.",
+    error: "The warehouse import was interrupted. Please try again.",
   });
 }
 
 /** One of a remote Saved Group's imports, for polling. */
-export async function getRemoteSavedGroupImport(
+export async function getWarehouseImport(
   context: ReqContext,
   savedGroupId: string,
   importId: string,
-): Promise<RemoteSavedGroupImportInterface> {
+): Promise<SavedGroupWarehouseImportInterface> {
   const group = await getRemoteSavedGroup(context, savedGroupId);
-  const found = await context.models.remoteSavedGroupImports.getById(importId);
+  const found =
+    await context.models.savedGroupWarehouseImports.getById(importId);
   if (!found || found.savedGroupId !== group.id) {
-    throw new NotFoundError("Could not find that import");
+    throw new NotFoundError("Could not find that warehouse import");
   }
   return found;
 }

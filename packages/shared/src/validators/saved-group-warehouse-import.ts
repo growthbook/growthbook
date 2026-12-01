@@ -5,7 +5,7 @@ import { explorationDateRangeValidator } from "./product-analytics";
 import { populationStepValidator } from "./population";
 
 /** What a warehouse import reads. Populations are the only source for now. */
-export const remoteSavedGroupImportSourceValidator = z.strictObject({
+export const savedGroupWarehouseImportSourceValidator = z.strictObject({
   type: z.literal("population"),
   populationId: z.string(),
   // One of the Population's `userIdTypes`; its IDs fill the group's attribute
@@ -13,8 +13,8 @@ export const remoteSavedGroupImportSourceValidator = z.strictObject({
   dateRange: explorationDateRangeValidator,
 });
 
-export type RemoteSavedGroupImportSource = z.infer<
-  typeof remoteSavedGroupImportSourceValidator
+export type SavedGroupWarehouseImportSource = z.infer<
+  typeof savedGroupWarehouseImportSourceValidator
 >;
 
 /**
@@ -22,10 +22,10 @@ export type RemoteSavedGroupImportSource = z.infer<
  * writes the members to the group's staging location, and a successful import
  * hands that file to the upload pipeline as the group's next version.
  */
-export const remoteSavedGroupImportValidator = baseSchema.safeExtend({
+export const savedGroupWarehouseImportValidator = baseSchema.safeExtend({
   savedGroupId: z.string(),
   createdBy: z.string(),
-  source: remoteSavedGroupImportSourceValidator.safeExtend({
+  source: savedGroupWarehouseImportSourceValidator.safeExtend({
     // The UTC dates the range resolved to when the import was requested
     dateStart: z.string(),
     dateEnd: z.string(),
@@ -41,10 +41,10 @@ export const remoteSavedGroupImportValidator = baseSchema.safeExtend({
   uploadVersion: z.number().int().positive().nullable(),
 });
 
-export type RemoteSavedGroupImportInterface = z.infer<
-  typeof remoteSavedGroupImportValidator
+export type SavedGroupWarehouseImportInterface = z.infer<
+  typeof savedGroupWarehouseImportValidator
 >;
 
-export const postRemoteSavedGroupImportBodyValidator = z.strictObject({
-  source: remoteSavedGroupImportSourceValidator,
+export const postSavedGroupWarehouseImportBodyValidator = z.strictObject({
+  source: savedGroupWarehouseImportSourceValidator,
 });

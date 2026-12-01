@@ -1,5 +1,5 @@
 import { parseRemoteGroupCsv } from "@growthbook/remote-saved-groups-csv-parser";
-import { toMembersCsv } from "back-end/src/services/remoteSavedGroupImports.util";
+import { toMembersCsv } from "back-end/src/services/savedGroupWarehouseImports.util";
 
 async function parseIds(csv: string, attributeKey: string, numeric = false) {
   const ids: string[] = [];

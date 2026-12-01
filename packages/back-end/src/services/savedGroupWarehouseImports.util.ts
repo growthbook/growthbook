@@ -1,7 +1,7 @@
 // shortcut: the whole query result is held in memory, so exports are capped by
 // member count. To go higher, stream rows to storage (see the RFC's Warehouse
 // streaming tab).
-export const MAX_POPULATION_EXPORT_MEMBERS = 500_000;
+export const MAX_WAREHOUSE_IMPORT_MEMBERS = 500_000;
 
 /**
  * A remote Saved Group CSV of the given ids. The first line is the attribute

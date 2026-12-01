@@ -1,10 +1,10 @@
-import { remoteSavedGroupImportValidator } from "shared/validators";
+import { savedGroupWarehouseImportValidator } from "shared/validators";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
-  schema: remoteSavedGroupImportValidator,
-  collectionName: "remotesavedgroupimports",
-  idPrefix: "rsgimp_",
+  schema: savedGroupWarehouseImportValidator,
+  collectionName: "savedgroupwarehouseimports",
+  idPrefix: "sgwimp_",
   globallyUniquePrimaryKeys: true,
   readonlyFields: ["savedGroupId", "createdBy", "source"],
   additionalIndexes: [
@@ -14,9 +14,9 @@ const BaseClass = MakeModelClass({
 
 /**
  * Imports of warehouse data into remote Saved Groups. Access is checked on the
- * Saved Group by `services/remoteSavedGroupImports.ts`, the only caller.
+ * Saved Group by `services/savedGroupWarehouseImports.ts`, the only caller.
  */
-export class RemoteSavedGroupImportModel extends BaseClass {
+export class SavedGroupWarehouseImportModel extends BaseClass {
   protected canRead(): boolean {
     return true;
   }
