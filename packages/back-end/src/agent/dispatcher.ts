@@ -175,10 +175,7 @@ async function executeRoute(
   }
 }
 
-/**
- * Run a route's own middleware in order, as Express would. Resolves to the
- * response a middleware ended the request with, or null once all called next().
- */
+// The stub response covers only what route middleware uses today (status, json, send, sendStatus).
 async function runRouteMiddleware(
   middleware: RequestHandler[],
   req: FakeApiRequest,
