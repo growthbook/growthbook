@@ -57,10 +57,14 @@ type SignalRowsArgs = Parameters<typeof getDimensionSignalRows>[0];
 
 // Without gates unless a test sets them.
 function signalRows(
-  args: Omit<SignalRowsArgs, "minSampleSizes" | "srmThreshold"> &
+  args: Omit<
+    SignalRowsArgs,
+    "quantileMetricIds" | "minSampleSizes" | "srmThreshold"
+  > &
     Partial<SignalRowsArgs>,
 ) {
   return getDimensionSignalRows({
+    quantileMetricIds: [],
     minSampleSizes: {},
     srmThreshold: 0,
     ...args,
@@ -259,6 +263,37 @@ describe("getDimensionSignalRows", () => {
     expect(rows.Brazil.z).toBeNull();
     expect(rows.Brazil.gap).toBeCloseTo(0.32, 2);
     expect(rows.US.z).toBeCloseTo(3.94, 2);
+  });
+
+  it("keeps the row and gap of a quantile metric but runs no test", () => {
+    const rows = signalRows({
+      dimension: "country",
+      results: country.map((result) => ({
+        ...result,
+        variations: result.variations.map((variation) => ({
+          ...variation,
+          metrics: { ...variation.metrics, p90: variation.metrics.goal },
+        })),
+      })),
+      overall: overallOf({
+        goal: { ...stat(6.65, 0.8), ci: [5.08, 8.22] },
+        p90: { ...stat(6.65, 0.8), ci: [5.08, 8.22] },
+      }),
+      metricIds: ["goal", "p90"],
+      quantileMetricIds: ["p90"],
+    });
+    const quantile = rowsByValue(rows.filter((row) => row.metricId === "p90"));
+    const goal = rowsByValue(rows.filter((row) => row.metricId === "goal"));
+
+    expect(Object.values(quantile).map((row) => row.z)).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+    expect(quantile.Germany.pValue).toBeNull();
+    expect(quantile.Germany.gap).toBeCloseTo(6.02, 2);
+    expect(goal.Germany.z).toBeCloseTo(-6.11, 2);
   });
 
   it("runs no test without metric totals in both arms", () => {
