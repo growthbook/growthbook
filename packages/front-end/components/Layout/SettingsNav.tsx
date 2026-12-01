@@ -19,7 +19,6 @@ import {
   SETTINGS_SECTIONS,
   tokenizeSettingsQuery,
 } from "@/components/GeneralSettings/settingsSections";
-import { useSettingsForm } from "@/components/GeneralSettings/SettingsFormProvider";
 import sectionStyles from "@/components/GeneralSettings/SettingsSection.module.scss";
 import {
   buildSidebarLinkFilterProps,
@@ -85,8 +84,8 @@ export function useSettingsSearchShortcut(onShortcut: () => void) {
 
 export function SettingsNavBody({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
-  const { query, setQuery, counts, searchRef, pinSection } = useSettingsNav();
-  const { dirtySectionIds } = useSettingsForm();
+  const { query, setQuery, counts, searchRef, pinSection, dirtySectionIds } =
+    useSettingsNav();
   const permissionsUtils = usePermissionsUtil();
   const current = useCurrentSettingsItem();
   const onGeneral = router.route === "/settings";

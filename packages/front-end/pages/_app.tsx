@@ -7,7 +7,7 @@ import "@/styles/global.scss";
 import { AppProps } from "next/app";
 import Head from "next/head";
 import clsx from "clsx";
-import React, { Fragment, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { GrowthBookProvider } from "@growthbook/growthbook-react";
 import { growthbookTrackingPlugin } from "@growthbook/growthbook/plugins";
 import { Inter } from "next/font/google";
@@ -135,8 +135,6 @@ function App({
   const liteLayout = Component.liteLayout || false;
   const noLoadingOverlay = Component.noLoadingOverlay || false;
   const inSettings = isSettingsRoute(router.route);
-  // The Settings draft only exists while inside Settings; leaving unmounts it.
-  const SettingsForm = inSettings ? SettingsFormProvider : Fragment;
 
   const { orgId } = useAuth();
 
@@ -217,6 +215,12 @@ function App({
   };
 
   const page = <Component {...{ ...pageProps, envReady: ready }} />;
+  const framedPage =
+    Component.noPageWrapper || liteLayout ? (
+      page
+    ) : (
+      <PageFrame settings={inSettings}>{page}</PageFrame>
+    );
 
   return (
     <>
@@ -247,42 +251,33 @@ function App({
                                   <FeatureHealthStatesProvider>
                                     <AgentPanelProvider>
                                       <SettingsNavProvider>
-                                        <SettingsForm>
-                                          <AppShellGate>
-                                            <AppShellLayout lite={liteLayout} />
-                                            <CommandPaletteLauncher />
-                                            <AgentLauncher />
-                                            <main
-                                              className={clsx(
-                                                "main",
-                                                parts[0],
-                                                {
-                                                  "settings-layout": inSettings,
-                                                },
-                                              )}
-                                            >
-                                              <OrgSuspendedBannerContainer />
-                                              <OrganizationMessagesContainer />
-                                              <DemoDataSourceGlobalBannerContainer />
-                                              <NPSSurvey />
-                                              <OrgPageContent>
-                                                <GuidedGetStartedBar />
-                                                <DefinitionsGuard>
-                                                  {Component.noPageWrapper ||
-                                                  liteLayout ? (
-                                                    page
-                                                  ) : (
-                                                    <PageFrame
-                                                      settings={inSettings}
-                                                    >
-                                                      {page}
-                                                    </PageFrame>
-                                                  )}
-                                                </DefinitionsGuard>
-                                              </OrgPageContent>
-                                            </main>
-                                          </AppShellGate>
-                                        </SettingsForm>
+                                        <AppShellGate inSettings={inSettings}>
+                                          <AppShellLayout lite={liteLayout} />
+                                          <CommandPaletteLauncher />
+                                          <AgentLauncher />
+                                          <main
+                                            className={clsx("main", parts[0], {
+                                              "settings-layout": inSettings,
+                                            })}
+                                          >
+                                            <OrgSuspendedBannerContainer />
+                                            <OrganizationMessagesContainer />
+                                            <DemoDataSourceGlobalBannerContainer />
+                                            <NPSSurvey />
+                                            <OrgPageContent>
+                                              <GuidedGetStartedBar />
+                                              <DefinitionsGuard>
+                                                {inSettings ? (
+                                                  <SettingsFormProvider>
+                                                    {framedPage}
+                                                  </SettingsFormProvider>
+                                                ) : (
+                                                  framedPage
+                                                )}
+                                              </DefinitionsGuard>
+                                            </OrgPageContent>
+                                          </main>
+                                        </AppShellGate>
                                       </SettingsNavProvider>
                                     </AgentPanelProvider>
                                   </FeatureHealthStatesProvider>

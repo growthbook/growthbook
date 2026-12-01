@@ -30,6 +30,9 @@ type SettingsNavContextValue = {
   pinSection: (id: string) => void;
   counts: Record<string, number>;
   setCount: (sectionId: string, count: number | null) => void;
+  /** Sections with unsaved edits, published by SettingsFormProvider. */
+  dirtySectionIds: string[];
+  setDirtySectionIds: (ids: string[]) => void;
   searchRef: RefObject<HTMLInputElement>;
   navMode: "column" | "jumpMenu";
   /** The docked AI panel narrows Settings (html.settings-narrow). */
@@ -85,6 +88,15 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const [dirtySectionIds, setDirty] = useState<string[]>([]);
+  const setDirtySectionIds = useCallback((ids: string[]) => {
+    setDirty((prev) =>
+      prev.length === ids.length && prev.every((id, i) => id === ids[i])
+        ? prev
+        : ids,
+    );
+  }, []);
+
   const value = useMemo(
     () => ({
       query,
@@ -95,6 +107,8 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
       pinSection,
       counts,
       setCount,
+      dirtySectionIds,
+      setDirtySectionIds,
       searchRef,
       navMode,
       crowded: crowdedSettings,
@@ -104,6 +118,8 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
       activeSection,
       counts,
       setCount,
+      dirtySectionIds,
+      setDirtySectionIds,
       pinSection,
       navMode,
       crowdedSettings,

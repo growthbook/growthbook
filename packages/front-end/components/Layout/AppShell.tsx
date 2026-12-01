@@ -1,4 +1,4 @@
-import { ReactNode, useInsertionEffect, useState } from "react";
+import { Fragment, ReactNode, useInsertionEffect, useState } from "react";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -54,8 +54,19 @@ export function AppShellProvider({
   );
 }
 
-export function AppShellGate({ children }: { children: ReactNode }) {
-  return useNewAppShell() === null ? <LoadingOverlay /> : <>{children}</>;
+export function AppShellGate({
+  inSettings,
+  children,
+}: {
+  inSettings: boolean;
+  children: ReactNode;
+}) {
+  const newShell = useNewAppShell();
+  if (newShell === null) return <LoadingOverlay />;
+  // The old shell remounts when entering or leaving Settings.
+  return (
+    <Fragment key={newShell ? "new" : String(inSettings)}>{children}</Fragment>
+  );
 }
 
 export function AppShellLayout({ lite }: { lite: boolean }) {

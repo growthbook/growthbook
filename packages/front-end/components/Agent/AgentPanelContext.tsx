@@ -130,7 +130,7 @@ export function AgentPanelProvider({
       : "closed";
   // On for the whole slide in and out, so what moves on its own timing (the
   // side nav, the page) follows the panel's. Written here, not by the panel,
-  // which remounts on entering or leaving Settings.
+  // which renders nothing while closed.
   const dockMotion = docked && presence !== "closed";
   useIsomorphicLayoutEffect(() => {
     if (!dockMotion) return;

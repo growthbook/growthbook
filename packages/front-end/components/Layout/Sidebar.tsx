@@ -2,7 +2,6 @@ import {
   CSSProperties,
   Dispatch,
   MouseEvent as ReactMouseEvent,
-  MutableRefObject,
   ReactNode,
   SetStateAction,
   useEffect,
@@ -66,7 +65,7 @@ import {
   SidebarLinkFilterProps,
   SidebarLinkProps,
 } from "./sidebarNav";
-import { SidebarMemory, useSidebarOpen } from "./SidebarOpenProvider";
+import { useSidebarOpen } from "./SidebarOpenProvider";
 import {
   AutoCollapseTrigger,
   isCollapsed as isSidebarCollapsed,
@@ -174,15 +173,10 @@ function snapWithoutTransition(): () => void {
 }
 
 /** Your saved choice: only the Collapse/Expand button changes it. */
-function useSidebarCollapsed(
-  memory: MutableRefObject<SidebarMemory>,
-): [boolean, (collapsed: boolean) => void] {
+function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
   const { userId } = useUser();
   const key = userId ? `gb-sidebar-collapsed:${userId}` : null;
-  // Remounted, it starts from what it last read rather than expanded.
-  const [collapsed, setCollapsed] = useState(
-    memory.current.preferCollapsed ?? false,
-  );
+  const [collapsed, setCollapsed] = useState(false);
 
   useIsomorphicLayoutEffect(() => {
     if (!key) return;
@@ -192,16 +186,13 @@ function useSidebarCollapsed(
     } catch (e) {
       // Storage blocked: start expanded.
     }
-    const firstRead = memory.current.preferCollapsed === null;
-    memory.current.preferCollapsed = saved;
     setCollapsed(saved);
     // Something earlier in the load may have measured the sidebar open, so its
     // width would ease from there.
-    return saved && firstRead ? snapWithoutTransition() : undefined;
-  }, [key, memory]);
+    return saved ? snapWithoutTransition() : undefined;
+  }, [key]);
 
   const save = (next: boolean) => {
-    memory.current.preferCollapsed = next;
     setCollapsed(next);
     try {
       if (key) window.localStorage.setItem(key, String(next));
@@ -596,10 +587,9 @@ export default function Sidebar() {
     open: drawerOpen,
     setOpen: setDrawerOpen,
     memory,
-    navCollapsed,
     setNavCollapsed,
   } = useSidebarOpen();
-  const [collapsedPref, setCollapsedPref] = useSidebarCollapsed(memory);
+  const [collapsedPref, setCollapsedPref] = useSidebarCollapsed();
 
   // Below 1180px the sidebar is a drawer, always expanded.
   const isNarrow = useMediaQuery(
@@ -637,12 +627,6 @@ export default function Sidebar() {
     expandedOver,
   };
   const sidebarCollapsed = isSidebarCollapsed(autoCollapseState);
-  // Where a remount eases from: what it last showed, when that differs.
-  const [remountFrom] = useState(() =>
-    navCollapsed !== null && navCollapsed !== sidebarCollapsed
-      ? navCollapsed
-      : null,
-  );
   // Crossing that width briefly turns transitions off (global.scss), so
   // nothing slides. In a layout effect, so it lands before the frame's styles.
   const switchedFrom = useRef(isNarrow);
@@ -784,39 +768,23 @@ export default function Sidebar() {
     };
   }, [drawer, setDrawerOpen]);
 
-  const easeFrom = useRef(remountFrom);
   useIsomorphicLayoutEffect(() => {
-    const root = document.documentElement;
-    // A remount's sidebar is a new element, which won't transition from
-    // nothing: lay it out at what the old one showed (still on the page, see
-    // below), then change it.
-    if (easeFrom.current !== null && navRef.current) {
-      root.classList.toggle(COLLAPSED_CLASS, easeFrom.current);
-      void navRef.current.offsetWidth;
-    }
-    easeFrom.current = null;
-    root.classList.toggle(COLLAPSED_CLASS, sidebarCollapsed);
+    document.documentElement.classList.toggle(
+      COLLAPSED_CLASS,
+      sidebarCollapsed,
+    );
     setNavCollapsed(sidebarCollapsed);
   }, [sidebarCollapsed, setNavCollapsed]);
-  // Cleared when it goes away, but not when it's remounting (entering or
-  // leaving Settings): the new sidebar starts from it and eases on.
-  useIsomorphicLayoutEffect(() => {
-    memory.current.mounted = true;
-    return () => {
-      memory.current.mounted = false;
-      requestAnimationFrame(() => {
-        if (!memory.current.mounted) {
-          document.documentElement.classList.remove(COLLAPSED_CLASS);
-        }
-      });
-    };
-  }, [memory]);
+  useIsomorphicLayoutEffect(
+    () => () => document.documentElement.classList.remove(COLLAPSED_CLASS),
+    [],
+  );
 
   const noHover = useMediaQuery("(hover: none)");
 
   // Collapsing, the labels stay while the sidebar narrows; expanding, they
   // follow at once.
-  const userToggled = useRef(remountFrom !== null);
+  const userToggled = useRef(false);
   const toggleAnimated = () => {
     userToggled.current = true;
     // Before the width changes, so the page's padding moves with it
@@ -842,10 +810,7 @@ export default function Sidebar() {
     if (wasCollapsed !== sidebarCollapsed) userToggled.current = true;
     // Only when the triggers change.
   }, [activeTriggers]);
-  // A remount that eases keeps the labels it had while the width moves.
-  const [contentCollapsed, setContentCollapsed] = useState(
-    remountFrom !== null && !isNarrow ? remountFrom : collapsed,
-  );
+  const [contentCollapsed, setContentCollapsed] = useState(collapsed);
   // While the sidebar's width moves, the section rows' chevrons hide, so they
   // never slide over the icons as the rows resize (Sidebar.module.scss).
   const [resizing, setResizing] = useState(false);
