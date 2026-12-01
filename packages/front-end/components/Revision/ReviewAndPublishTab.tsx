@@ -1674,9 +1674,13 @@ function ReviewAndPublishRevision<T>({
                         canPublishEntity ??
                         canEditEntity
                       }
-                      // Arming on a draft rides the request for review.
-                      canDraft={
-                        serverRights?.canRequestReview ?? canDraftOrEdit
+                      canDraft={canDraftOrEdit}
+                      // A draft that needs approval sends its date with the
+                      // request for review; every other arm saves at once.
+                      canArmDraft={
+                        serverRights
+                          ? !requiresApproval || serverRights.canRequestReview
+                          : undefined
                       }
                       onStagedScheduleChange={(staged) => {
                         stagedSchedule.current = staged;

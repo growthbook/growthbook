@@ -76,7 +76,6 @@ function FeaturePublish({
       rampSchedules={data.rampSchedules}
       mutate={() => void refresh()}
       onPublish={() => void refresh()}
-      serverRights={view.permissions}
     />
   );
 }
