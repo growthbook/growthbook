@@ -173,6 +173,10 @@ export async function postIdea(
     });
     return;
   }
+  if (!context.permissions.canReadSingleProjectResource(idea.project)) {
+    res.status(403).json({ status: 404, message: "Idea not found" });
+    return;
+  }
 
   if (!context.permissions.canUpdateIdea(idea, data)) {
     context.permissions.throwPermissionError();
@@ -225,6 +229,10 @@ export async function deleteIdea(
     });
     return;
   }
+  if (!context.permissions.canReadSingleProjectResource(idea.project)) {
+    res.status(403).json({ status: 404, message: "Idea not found" });
+    return;
+  }
 
   if (!context.permissions.canDeleteIdea(idea)) {
     context.permissions.throwPermissionError();
@@ -251,11 +259,7 @@ export async function postVote(
   const context = getContextFromReq(req);
   const { org, userId } = context;
 
-  if (
-    !idea ||
-    (idea.organization === org.id &&
-      !context.permissions.canReadSingleProjectResource(idea.project))
-  ) {
+  if (!idea) {
     res.status(403).json({
       status: 404,
       message: "Idea not found",
@@ -267,6 +271,10 @@ export async function postVote(
       status: 403,
       message: "You do not have access to this idea",
     });
+    return;
+  }
+  if (!context.permissions.canReadSingleProjectResource(idea.project)) {
+    res.status(403).json({ status: 404, message: "Idea not found" });
     return;
   }
 
@@ -330,10 +338,8 @@ export async function getRecentIdeas(
       query.project = req.query.project;
     }
 
-    // since deletes can update the dateUpdated, we want to give ourselves a bit of buffer.
-    const ideas = await getIdeasByQuery(query)
-      .sort({ dateUpdated: -1 })
-      .limit(intNum + 5);
+    // Not limited in the query: the read filter below may drop any of them
+    const ideas = await getIdeasByQuery(query).sort({ dateUpdated: -1 });
 
     const recentIdeas = ideas
       .filter((idea) =>
