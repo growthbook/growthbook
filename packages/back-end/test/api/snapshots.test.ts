@@ -4,6 +4,7 @@ import { findDimensionById } from "back-end/src/models/DimensionModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
   findLatestSuccessfulSnapshotEndDate,
+  findQueuedSnapshotId,
   findSnapshotById,
   getLatestSuccessfulSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -34,6 +35,7 @@ jest.mock("back-end/src/models/ExperimentModel", () => ({
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   findLatestSuccessfulSnapshotEndDate: jest.fn(),
+  findQueuedSnapshotId: jest.fn(),
   findSnapshotById: jest.fn(),
   getLatestSuccessfulSnapshot: jest.fn(),
 }));
@@ -883,6 +885,43 @@ describe("snapshots API", () => {
       expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
     },
   );
+
+  it("returns 409 snapshot_in_progress, naming the queued snapshot, for a dimension that is queued", async () => {
+    setReqContext({
+      org,
+      permissions: {
+        canCreateExperimentSnapshot: () => true,
+        canReadSingleProjectResource: () => true,
+      },
+    });
+
+    const snapshot = snapshotFactory.build({ organization: org.id });
+    getExperimentById.mockReturnValueOnce({
+      id: snapshot.experiment,
+      datasource: "ds_123",
+      exposureQueryId: "eq_1",
+      phases: [{}],
+    });
+    getDataSourceById.mockReturnValueOnce(incrementalDatasource);
+    findQueuedSnapshotId.mockResolvedValueOnce("snp_queued");
+
+    const response = await request(app)
+      .post(`/api/v1/experiments/${snapshot.experiment}/snapshot`)
+      .set("Authorization", "Bearer foo")
+      .send({ dimension: "exp:country" });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({
+      code: "snapshot_in_progress",
+      details: { snapshotId: "snp_queued" },
+    });
+    expect(findQueuedSnapshotId).toHaveBeenCalledWith(
+      expect.objectContaining({ org }),
+      { experiment: snapshot.experiment, phase: 0, dimension: "exp:country" },
+    );
+    // Not planned, so it is never refused as already up to date instead
+    expect(planExperimentSnapshot).not.toHaveBeenCalled();
+  });
 
   it("recomputes a dimension from the same Overall Results when its analysis settings changed", async () => {
     setReqContext({
