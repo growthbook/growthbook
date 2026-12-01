@@ -13,6 +13,7 @@ import {
   removeMongooseFields,
 } from "back-end/src/util/mongo.util";
 import { IS_CLOUD } from "back-end/src/util/secrets";
+import { logger } from "back-end/src/util/logger";
 
 const userSchema = new mongoose.Schema({
   id: {
@@ -244,6 +245,38 @@ export async function getUserIdsAndEmailsForAllUsersInDb() {
     id: u.id,
     email: u.email,
   }));
+}
+
+// Accounts created before emails were lowercased on signup (#5806) aren't found
+// by their lowercase address. A clash is left alone: two real accounts can't be
+// merged automatically.
+export async function lowercaseLegacyUserEmails(): Promise<void> {
+  if (IS_CLOUD) return;
+
+  const collection = getCollection(COLLECTION);
+  const legacyUsers = await collection
+    .find({ email: { $regex: "[A-Z]" } }, { projection: { id: 1, email: 1 } })
+    .toArray();
+
+  for (const user of legacyUsers) {
+    const email = String(user.email).toLowerCase();
+    const clash = await collection.findOne(
+      { email: { $eq: email } },
+      { projection: { id: 1 } },
+    );
+    if (clash) {
+      logger.warn(
+        `Left the email of user ${user.id} as is: user ${clash.id} already has it in lowercase`,
+      );
+      continue;
+    }
+    try {
+      await collection.updateOne({ id: user.id }, { $set: { email } });
+    } catch (e) {
+      // Another server can lowercase a matching email between the check and here.
+      logger.warn(e, `Could not lowercase the email of user ${user.id}`);
+    }
+  }
 }
 
 export async function getEmailFromUserId(userId: string) {
