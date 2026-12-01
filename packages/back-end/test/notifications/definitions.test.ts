@@ -2,6 +2,7 @@ import {
   notificationTypes,
   recipientKey,
   type NotificationRecipient,
+  type ReviewerRef,
 } from "shared/validators";
 import {
   getDefinition,
@@ -489,7 +490,140 @@ describe("fulfilledTeamIds", () => {
   });
 });
 
+// A late event finds no row a newer event closed; the live revision says
+// whether that newer event settled the ask.
+describe("asks against the live revision", () => {
+  const before = new Date("2026-10-22T08:00:00Z");
+  const since = new Date("2026-10-22T09:00:00Z");
+  const after = new Date("2026-10-22T10:00:00Z");
+  const asked = (r: ReviewerRef, dateRemoved: Date | null = null) => ({
+    ...r,
+    requestedByUserId: "u_priya",
+    dateRequested: since,
+    dateRemoved,
+  });
+  const verdict = (
+    userId: string,
+    dateCreated: Date | null,
+    stale = false,
+  ) => ({
+    userId,
+    decision: "approved" as const,
+    stale,
+    dateCreated,
+  });
+  const membersOf = (teamId: string) =>
+    teamId === "team_platform" ? ["u_guy", "u_ann"] : [];
+  const inReview = (over: Partial<Hydrated> = {}) =>
+    hydrated({
+      status: "pending-review",
+      asks: [asked(guy), asked(platform)],
+      verdicts: [],
+      ...over,
+    });
+  const open = (type: string, recipient: ReviewerRef, live: Hydrated) =>
+    def(type).stillOpen?.({ recipient, since, live, membersOf });
+
+  it("keeps a review ask open until answered since, withdrawn or out of review", () => {
+    const type = "reviews.requested";
+    expect(open(type, guy, inReview())).toBe(true);
+    // A verdict from before the ask: asked again.
+    expect(
+      open(type, guy, inReview({ verdicts: [verdict("u_guy", before)] })),
+    ).toBe(true);
+    expect(
+      open(type, guy, inReview({ verdicts: [verdict("u_guy", null)] })),
+    ).toBe(true);
+    expect(
+      open(type, guy, inReview({ verdicts: [verdict("u_guy", after)] })),
+    ).toBe(false);
+    expect(
+      open(type, guy, inReview({ verdicts: [verdict("u_guy", after, true)] })),
+    ).toBe(false);
+    // Any member answers the team's ask.
+    expect(
+      open(type, platform, inReview({ verdicts: [verdict("u_ann", after)] })),
+    ).toBe(false);
+    expect(
+      open(type, platform, inReview({ verdicts: [verdict("u_bob", after)] })),
+    ).toBe(true);
+    expect(
+      open(type, guy, inReview({ asks: [asked(guy, after), asked(platform)] })),
+    ).toBe(false);
+    expect(open(type, ana, inReview())).toBe(false);
+    for (const status of ["draft", "published", "merged", "discarded"]) {
+      expect(open(type, guy, inReview({ status }))).toBe(false);
+    }
+    expect(open(type, guy, inReview({ exists: false }))).toBe(false);
+    // What the factory did not load settles nothing.
+    expect(
+      open(type, guy, hydrated({ status: undefined, asks: undefined })),
+    ).toBe(true);
+  });
+
+  it("keeps a mention open until the person, or a member of a team asked to review, answers since", () => {
+    const type = "mentions.created";
+    expect(open(type, ana, inReview())).toBe(true);
+    expect(
+      open(type, guy, inReview({ verdicts: [verdict("u_guy", after)] })),
+    ).toBe(false);
+    expect(
+      open(type, guy, inReview({ verdicts: [verdict("u_guy", before)] })),
+    ).toBe(true);
+    expect(
+      open(type, platform, inReview({ verdicts: [verdict("u_ann", after)] })),
+    ).toBe(false);
+    expect(
+      open(
+        type,
+        platform,
+        inReview({ asks: [asked(guy)], verdicts: [verdict("u_ann", after)] }),
+      ),
+    ).toBe(true);
+    // A mention on a published draft still stands.
+    expect(open(type, ana, inReview({ status: "published" }))).toBe(true);
+  });
+
+  it("has no live test for an info row", () => {
+    for (const d of getDefinitions().filter((d) => d.kind === "info")) {
+      expect(d.stillOpen).toBeUndefined();
+    }
+  });
+
+  it("lazily settles an ask answered since its row's event, withdrawn or out of review", () => {
+    const live = (over: Partial<Hydrated> = {}) =>
+      new Map([["feature:feat_x@5", inReview(over)]]);
+    const rows = [
+      row({ id: "ntf_g", recipient: guy, eventDate: since }),
+      row({
+        id: "ntf_m",
+        recipient: ana,
+        type: "mentions.created",
+        commentId: "c1",
+        eventDate: before,
+        stateEventDate: since,
+      }),
+    ];
+    const settle = (over: Partial<Hydrated>) =>
+      rowsToLazySettle(rows, live(over), membersOf);
+    expect(settle({})).toEqual([]);
+    expect(
+      settle({
+        verdicts: [verdict("u_guy", after), verdict("u_ana", after)],
+      }),
+    ).toEqual(["ntf_g", "ntf_m"]);
+    expect(
+      settle({
+        verdicts: [verdict("u_guy", before), verdict("u_ana", before)],
+      }),
+    ).toEqual([]);
+    expect(settle({ asks: [asked(platform)] })).toEqual(["ntf_g"]);
+    expect(settle({ status: "draft" })).toEqual(["ntf_g"]);
+  });
+});
+
 describe("center read helpers", () => {
+  const noTeams = () => [];
   const team = row({ id: "ntf_t", recipient: platform });
   const mine = row({ id: "ntf_u", recipient: guy });
   const other = row({
@@ -618,7 +752,7 @@ describe("center read helpers", () => {
         }),
       ],
     ]);
-    expect(rowsToLazySettle(rows, map)).toEqual(["ntf_t"]);
+    expect(rowsToLazySettle(rows, map, noTeams)).toEqual(["ntf_t"]);
   });
 
   it("lazily settles open asks whose entity is finished", () => {
@@ -627,12 +761,14 @@ describe("center read helpers", () => {
       rowsToLazySettle(
         rows,
         new Map([["feature:feat_x@5", hydrated({ status: "published" })]]),
+        noTeams,
       ),
     ).toEqual(["ntf_u"]);
     expect(
       rowsToLazySettle(
         rows,
         new Map([["feature:feat_x@5", hydrated({ status: "pending-review" })]]),
+        noTeams,
       ),
     ).toEqual([]);
   });
@@ -643,10 +779,15 @@ describe("center read helpers", () => {
       rowsToLazySettle(
         [mine],
         new Map([["feature:feat_x@5", hydrated({ ...gone, failed: true })]]),
+        noTeams,
       ),
     ).toEqual([]);
     expect(
-      rowsToLazySettle([mine], new Map([["feature:feat_x@5", hydrated(gone)]])),
+      rowsToLazySettle(
+        [mine],
+        new Map([["feature:feat_x@5", hydrated(gone)]]),
+        noTeams,
+      ),
     ).toEqual(["ntf_u"]);
   });
 });

@@ -12,6 +12,7 @@ import {
   hasEventListener,
   registerEventListener,
 } from "back-end/src/events/listeners";
+import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 
 jest.mock("back-end/src/events/handlers/webhooks/webHooksEventHandler", () => ({
   webHooksEventHandler: jest.fn(),
@@ -130,6 +131,73 @@ describe("eventCreated job", () => {
       attempt: 2,
     });
     await expect(run(job.attrs.data, job)).rejects.toThrow("test-failing");
+    expect(job.save).not.toHaveBeenCalled();
+    expect(job.attrs.nextRunAt).toBe(null);
+  });
+
+  const nothingRan = () => {
+    expect(webHooksEventHandler).not.toHaveBeenCalled();
+    expect(slackEventHandler).not.toHaveBeenCalled();
+    expect(handle).not.toHaveBeenCalled();
+    expect(failing).not.toHaveBeenCalled();
+  };
+
+  it("runs the whole job again when the event cannot be loaded", async () => {
+    jest
+      .spyOn(EventModel, "findOne")
+      .mockRejectedValueOnce(new Error("database down"));
+    const job = jobOf({ eventId: "event-1" });
+    const before = Date.now();
+    await expect(run(job.attrs.data, job)).rejects.toThrow("database down");
+    nothingRan();
+    expect(job.attrs.data).toEqual({ eventId: "event-1", attempt: 1 });
+    expect(job.attrs.nextRunAt?.getTime()).toBeGreaterThanOrEqual(
+      before + 30_000,
+    );
+    expect(job.save).toHaveBeenCalledTimes(1);
+
+    await run(job.attrs.data, job);
+    expect(webHooksEventHandler).toHaveBeenCalledTimes(1);
+    expect(slackEventHandler).toHaveBeenCalledTimes(1);
+    expect(handle).toHaveBeenCalledTimes(1);
+  });
+
+  it("runs the whole job again when the organization cannot be loaded", async () => {
+    jest
+      .mocked(getContextForAgendaJobByOrgId)
+      .mockRejectedValueOnce(new Error("database down"));
+    const job = jobOf({ eventId: "event-1" });
+    await expect(run(job.attrs.data, job)).rejects.toThrow("database down");
+    nothingRan();
+    expect(job.attrs.data).toEqual({ eventId: "event-1", attempt: 1 });
+    expect(job.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a listener retry to its listeners when its load fails", async () => {
+    jest
+      .spyOn(EventModel, "findOne")
+      .mockRejectedValueOnce(new Error("database down"));
+    const job = jobOf({
+      eventId: "event-1",
+      listeners: ["test-failing"],
+      attempt: 1,
+    });
+    await expect(run(job.attrs.data, job)).rejects.toThrow("database down");
+    nothingRan();
+    expect(job.attrs.data).toEqual({
+      eventId: "event-1",
+      listeners: ["test-failing"],
+      attempt: 2,
+    });
+    expect(job.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a load failure without another retry after the last attempt", async () => {
+    jest
+      .spyOn(EventModel, "findOne")
+      .mockRejectedValueOnce(new Error("database down"));
+    const job = jobOf({ eventId: "event-1", attempt: 2 });
+    await expect(run(job.attrs.data, job)).rejects.toThrow("database down");
     expect(job.save).not.toHaveBeenCalled();
     expect(job.attrs.nextRunAt).toBe(null);
   });

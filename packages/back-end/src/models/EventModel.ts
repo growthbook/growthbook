@@ -310,18 +310,21 @@ export const getEventsByIds = async (
   return docs.map(toInterface) as EventInterface[];
 };
 
-export const hasCommentEventSince = async (
+// Oldest first.
+export const getCommentEventsSince = async (
   organizationId: string,
   commentId: string,
   events: string[],
   since: Date,
-): Promise<boolean> =>
-  !!(await EventModel.exists({
+): Promise<EventInterface[]> => {
+  const docs = await EventModel.find({
     organizationId,
     dateCreated: { $gt: since },
     event: { $in: events },
     "data.data.object.commentId": commentId,
-  }));
+  }).sort({ dateCreated: 1 });
+  return docs.map(toInterface) as EventInterface[];
+};
 
 /**
  * Get all events for an organization, and allow for pagination

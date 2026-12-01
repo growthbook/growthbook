@@ -1,6 +1,7 @@
 import {
   liveReviewers,
   askFulfilled,
+  sameReviewer,
   type ReviewerVerdict,
 } from "shared/enterprise";
 import {
@@ -182,3 +183,32 @@ export function fulfilledTeamIds(
 
 // Subject states after which no ask about it can still be answered.
 export const TERMINAL_STATUSES = new Set(["published", "merged", "discarded"]);
+
+export function liveAsk(
+  recipient: ReviewerRef,
+  asks: RequestedReviewer[],
+): RequestedReviewer | null {
+  return liveReviewers(asks).find((a) => sameReviewer(a, recipient)) ?? null;
+}
+
+// A verdict after `since` from the recipient, or for a team from any member:
+// what closesOnVerdict closes on, so a verdict gone stale since still counts.
+// A verdict with no date is older than any event.
+export function answeredSince(
+  recipient: ReviewerRef,
+  verdicts: ReviewerVerdict[] | undefined,
+  membersOf: (teamId: string) => string[],
+  since: Date,
+): boolean {
+  const by = new Set(
+    recipient.type === "user"
+      ? [recipient.userId]
+      : membersOf(recipient.teamId),
+  );
+  return (verdicts ?? []).some(
+    (v) =>
+      by.has(v.userId) &&
+      !!v.dateCreated &&
+      new Date(v.dateCreated).getTime() > since.getTime(),
+  );
+}

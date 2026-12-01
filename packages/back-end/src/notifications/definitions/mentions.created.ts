@@ -4,10 +4,12 @@ import {
 } from "back-end/src/notifications/define";
 import {
   actorName,
+  answeredSince,
   closesOnVerdict,
   closesWithDraft,
   commentExcerpt,
   followsComment,
+  liveAsk,
   newlyMentioned,
   said,
   teamName,
@@ -37,6 +39,11 @@ export const mentionCreated = defineNotification({
     );
   },
   closesOn: [closesWithDraft, closesOnVerdict],
+  // closesOnVerdict reaches a team only through its review ask. A closed
+  // draft does not settle a mention: a comment can follow the publish.
+  stillOpen: ({ recipient, since, live, membersOf }) =>
+    !answeredSince(recipient, live.verdicts, membersOf, since) ||
+    (recipient.type === "team" && !liveAsk(recipient, live.asks ?? [])),
   ...followsComment,
   render: (e, entity, { recipient, actor, team }) =>
     said({

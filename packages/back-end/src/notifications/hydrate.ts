@@ -29,17 +29,22 @@ const FAILED: Hydrated = { ...MISSING, failed: true };
 // Per-request memo, so a feature referenced by ten rows loads once.
 const memo = new WeakMap<object, Map<string, Hydrated>>();
 
-// A row whose event is gone (or no longer validates) is simply absent; a failed
-// query throws, so it never reads as gone.
+// The event whose words a row shows: the newest edit of its event's comment,
+// else that event.
+export function shownEventId(
+  row: Pick<NotificationInterface, "eventId" | "editEventId">,
+): string {
+  return row.editEventId ?? row.eventId;
+}
+
+// Keyed by shownEventId. A row whose event is gone (or no longer validates) is
+// simply absent; a failed query throws, so it never reads as gone.
 export async function loadRowEvents(
   ctx: Context,
-  rows: Pick<NotificationInterface, "eventId">[],
+  rows: Pick<NotificationInterface, "eventId" | "editEventId">[],
 ): Promise<Map<string, RevisionEvent>> {
   const out = new Map<string, RevisionEvent>();
-  const events = await getEventsByIds(
-    ctx.org.id,
-    rows.map((r) => r.eventId),
-  );
+  const events = await getEventsByIds(ctx.org.id, rows.map(shownEventId));
   for (const e of events) {
     const parsed = toRevisionEvent(e);
     if (parsed) out.set(e.id, parsed);

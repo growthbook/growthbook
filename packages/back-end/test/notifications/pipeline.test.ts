@@ -11,7 +11,7 @@ import {
   rowsToReopen,
   ruleFilter,
 } from "back-end/src/notifications/pipeline";
-import { foldOps } from "back-end/src/models/NotificationModel";
+import { foldOps } from "back-end/src/notifications/rowQueries";
 import {
   entityFilter,
   foldFilter,
@@ -138,6 +138,7 @@ describe("foldOps", () => {
       },
     });
     // The state date only moves forward: a newer event may hold the row open.
+    // The new event shows as written, not under an edit of the one before.
     expect(fold).toEqual({
       updateOne: {
         filter: {
@@ -145,7 +146,11 @@ describe("foldOps", () => {
           eventId: { $ne: "event-9" },
           eventDate: { $not: { $gt: eventDate } },
         },
-        update: { $set: written, $max: { stateEventDate: eventDate } },
+        update: {
+          $set: written,
+          $max: { stateEventDate: eventDate },
+          $unset: { editEventId: "", editEventDate: "" },
+        },
       },
     });
     // The filter's embedded documents become the inserted row: fixed order.
@@ -233,6 +238,18 @@ describe("reopen", () => {
       [],
     );
     expect(reopenRecipients([guy], undefined)).toEqual([]);
+  });
+
+  it("reopens no ask that was withdrawn, nor on a draft out of review", () => {
+    const asks = [guy, platform].map((r) => ({
+      ...r,
+      requestedByUserId: "u_priya",
+      dateRequested: new Date(),
+    }));
+    expect(reopenRecipients([guy, ana], { ...live, asks })).toEqual([guy]);
+    expect(reopenRecipients([guy], { ...live, asks, status: "draft" })).toEqual(
+      [],
+    );
   });
 
   it("reopens each recipient's latest settled ask, unless one is open", () => {

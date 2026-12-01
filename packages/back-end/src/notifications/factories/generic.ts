@@ -1,4 +1,5 @@
 import {
+  liveReviewers,
   revisionTargetType,
   teamMembersLookup,
   verdictsFromRevisionReviews,
@@ -105,6 +106,7 @@ export function genericFactory(
                 membersOf,
               ),
               verdicts,
+              asks: liveReviewers(revision.requestedReviewers),
               exists: true,
               canView: !!entity,
             },

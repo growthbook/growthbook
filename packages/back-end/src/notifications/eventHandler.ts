@@ -1,6 +1,7 @@
+import type { NotificationInterface } from "shared/validators";
 import type { EventInterface } from "shared/types/events/event";
 import type { Context } from "back-end/src/models/BaseModel";
-import { hasCommentEventSince } from "back-end/src/models/EventModel";
+import { getCommentEventsSince } from "back-end/src/models/EventModel";
 import { revisionEvents } from "back-end/src/notifications/define";
 import {
   getBackendFeatureValue,
@@ -15,11 +16,19 @@ import { countEvent } from "back-end/src/notifications/metrics";
 import {
   applyRules,
   buildRows,
+  openDrafts,
   persist,
   route,
 } from "back-end/src/notifications/pipeline";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
-import type { RevisionEvent } from "back-end/src/notifications/types";
+import {
+  notClosedAfter,
+  type RowDraft,
+} from "back-end/src/notifications/rowQueries";
+import type {
+  NotificationDefinition,
+  RevisionEvent,
+} from "back-end/src/notifications/types";
 // The handler can run without app.ts (jobs, scripts, tests): register here too.
 import "back-end/src/notifications/definitions";
 
@@ -31,23 +40,31 @@ export function notificationsEnabled(ctx: Context): boolean {
   );
 }
 
-// A delete leaves no row to carry a date, so a late event about the comment
-// asks the events instead.
-async function commentDeletedSince(
+// Edits and deletes of the event's comment stored after it, oldest first.
+async function laterCommentEvents(
   ctx: Context,
   event: RevisionEvent,
-): Promise<boolean> {
-  if (!event.commentId) return false;
-  return hasCommentEventSince(
+): Promise<RevisionEvent[]> {
+  if (!event.commentId) return [];
+  const events = await getCommentEventsSince(
     ctx.org.id,
     event.commentId,
-    revisionEvents(["commentDeleted"]),
+    revisionEvents(["commentEdited", "commentDeleted"]),
     event.date,
   );
+  return events.flatMap((e) => toRevisionEvent(e) ?? []);
 }
 
-// Safe to run twice for one event. Rows that follow a comment are not written
-// again once a newer event deleted the comment.
+type Write = {
+  def: NotificationDefinition;
+  drafts: RowDraft[];
+  rows: NotificationInterface[];
+};
+
+// Safe to run twice for one event, and late. An ask a newer event settled is
+// not opened, and rows that follow a deleted comment are not written. Edits
+// and deletes of the comment handled before the writes found none of these
+// rows, so their rules run again over them.
 export async function handleRevisionEvent(
   ctx: Context,
   event: RevisionEvent,
@@ -55,15 +72,34 @@ export async function handleRevisionEvent(
 ): Promise<void> {
   const defs = getDefinitions();
   await applyRules(ctx, defs, event, now);
-  const writers = defs.filter((d) => d.on.includes(event.name));
+  const writes: Write[] = defs
+    .filter((def) => def.on.includes(event.name))
+    .map((def) => ({ def, drafts: buildRows(event, def), rows: [] }));
   const deleted =
-    writers.some((d) => d.perComment) &&
-    (await commentDeletedSince(ctx, event));
-  for (const def of writers) {
-    if (deleted && def.perComment) continue;
-    const rows = await persist(ctx, buildRows(event, def), event, now);
-    await route(ctx, def, event, rows);
+    writes.some((w) => w.def.perComment && w.drafts.length > 0) &&
+    (await laterCommentEvents(ctx, event)).some(
+      (e) => e.verb === "commentDeleted",
+    );
+  for (const w of writes) {
+    if (deleted && w.def.perComment) continue;
+    const drafts = await openDrafts(ctx, w.def, event, w.drafts);
+    w.rows = await persist(ctx, drafts, event, now);
   }
+  const written = writes.flatMap((w) => w.rows.map((r) => r.id));
+  const later = written.length ? await laterCommentEvents(ctx, event) : [];
+  if (later.length) {
+    for (const e of later) await applyRules(ctx, defs, e, now);
+    const standing = new Set(
+      (
+        await ctx.models.notifications.dangerousFind({
+          id: { $in: written },
+          ...notClosedAfter(event.date),
+        })
+      ).map((r) => r.id),
+    );
+    for (const w of writes) w.rows = w.rows.filter((r) => standing.has(r.id));
+  }
+  for (const w of writes) await route(ctx, w.def, event, w.rows);
 }
 
 export async function notificationsEventHandler(

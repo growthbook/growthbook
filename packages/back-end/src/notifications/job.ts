@@ -1,4 +1,5 @@
 import type { Agenda, Job } from "agenda";
+import { teamMembersLookup } from "shared/enterprise";
 import { findOrganizationById } from "back-end/src/models/OrganizationModel";
 import {
   getContextForAgendaJobByOrgObject,
@@ -28,6 +29,12 @@ import {
   countSend,
   type SendOutcome,
 } from "back-end/src/notifications/metrics";
+import { refKey } from "back-end/src/notifications/entities";
+import {
+  closedAfter,
+  rowStateDate,
+  settledSince,
+} from "back-end/src/notifications/readSettle";
 
 export const MAX_NOTIFICATION_ATTEMPTS = 3;
 const RETRY_DELAYS_MS = [30_000, 300_000];
@@ -84,7 +91,16 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
     const def = row ? getDefinition(row.type) : null;
     if (!row || !def) return;
     type = row.type;
-    if (kindOf(row.type) === "action" && !row.open) {
+    // What happened, from the event this send was queued for: a later event
+    // on the row queued a send of its own.
+    const event =
+      (await loadRowEvents(systemCtx, [{ eventId }])).get(eventId) ?? null;
+    // An event after this one closed the ask. A close on read does not count:
+    // the bell showed the row, and what it says still stands.
+    if (
+      kindOf(row.type) === "action" &&
+      (event ? closedAfter(row, event.date) : !row.open)
+    ) {
       recordSend(organization, row.type, channelId, "skipped_settled");
       return;
     }
@@ -113,13 +129,26 @@ export async function runSendJob(job: Job<NotificationSendJobData>) {
       recordSend(organization, row.type, channelId, "skipped_unavailable");
       return;
     }
-    // What happened from the event this send was queued for: a later event
-    // on the row queued a send of its own. What is true now, as the recipient.
-    const event =
-      (await loadRowEvents(userCtx, [{ eventId }])).get(eventId) ?? null;
+    // What is true now, as the recipient.
     const hydrated = await hydrateRefs(userCtx, rowRefs(row, event));
     if ([...hydrated.values()].some((h) => h.failed)) {
       throw new Error("notifications: hydration failed");
+    }
+    // Answered or withdrawn, though the event that closes the row is not
+    // handled yet.
+    const live = hydrated.get(refKey(row.entity));
+    if (
+      live &&
+      settledSince(
+        def,
+        row.recipient,
+        event?.date ?? rowStateDate(row),
+        live,
+        teamMembersLookup(org),
+      )
+    ) {
+      recordSend(organization, row.type, channelId, "skipped_settled");
+      return;
     }
     const { rendered, path, context } = renderRow(row, event, hydrated);
     const delivery = await channel.deliver(userCtx, {

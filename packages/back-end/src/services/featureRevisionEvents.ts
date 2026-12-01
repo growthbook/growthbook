@@ -30,6 +30,7 @@ import {
   defaultSnapshotAction,
   isReviewVerb,
   requestedReviewerRefs,
+  reviewEntryComment,
   reviewEventFields,
   type ReviewSnapshotAction,
 } from "back-end/src/events/reviewSnapshots";
@@ -171,10 +172,7 @@ export async function dispatchRevisionReviewEvent(
   entry: { id?: string; anchor?: ReviewAnchor | null } = {},
 ): Promise<void> {
   const reviewer = webhookActor(ctx.auditUser);
-  const commentInput =
-    comment && entry.id
-      ? { id: entry.id, body: comment, anchor: entry.anchor ?? null }
-      : null;
+  const commentInput = reviewEntryComment(entry, comment);
   switch (review) {
     case "Approved":
       await ctx.auditLog({

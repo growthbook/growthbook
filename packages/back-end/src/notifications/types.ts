@@ -5,6 +5,7 @@ import type {
   NotificationKind,
   NotificationRecipient,
   NotificationType,
+  RequestedReviewer,
   ReviewAnchor,
   ReviewerRef,
 } from "shared/validators";
@@ -80,6 +81,8 @@ export type Hydrated = {
   fulfilledTeams?: string[];
   // The verdicts given on the revision.
   verdicts?: ReviewerVerdict[];
+  // The review asks on the revision that were not withdrawn.
+  asks?: RequestedReviewer[];
   exists: boolean;
   canView: boolean;
   // The lookup failed: unknown, not missing. Nothing is settled or sent on it.
@@ -124,7 +127,16 @@ export type RenderView = {
   team: Hydrated | null;
 };
 
-// Declarative: maps events to rows. No database reads, no domain rules.
+// An ask as the live entity shows it. `since` is the date of the event that
+// made the ask (or of the row's state).
+export type AskCheck = {
+  recipient: NotificationRecipient;
+  since: Date;
+  live: Hydrated;
+  membersOf: (teamId: string) => string[];
+};
+
+// Declarative: maps events to rows. No database reads.
 export interface NotificationDefinition {
   type: NotificationType;
   kind: NotificationKind;
@@ -137,10 +149,13 @@ export interface NotificationDefinition {
   closesOn?: EventRule[];
   // Reopen the reviewer's latest settled row, when the entity still wants it.
   reopensOn?: EventRule<"reviewer">[];
-  // Point the comment's rows at this event, so they show its text.
+  // Show this edit on the comment's rows, in place of the text they show.
   updatesOn?: EventRule<"comment" | "note">[];
   // Delete the rows that came from the comment.
   removesOn?: EventRule<"comment" | "mentioned">[];
+  // For an ask: false once the live entity shows that an event closesOn names
+  // happened since. Handled first, that event found no row to close.
+  stillOpen?(ask: AskCheck): boolean;
   // A null event is one that could not be loaded: render without detail.
   render(
     event: RevisionEvent | null,

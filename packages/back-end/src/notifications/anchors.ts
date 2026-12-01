@@ -22,13 +22,19 @@ const SAYS_SOMETHING = new Set<RevisionEvent["verb"]>([
 ]);
 
 // Where a notification's link lands: the event's own anchor (a rule, or the
-// comment a reply answers), else the comment the event itself carries.
+// comment a reply answers), else the comment the event itself carries. A
+// verdict with no note names its log entry, but the page shows no comment there.
 export function rowAnchor(
-  event: Pick<RevisionEvent, "verb" | "anchor" | "commentId"> | null,
+  event: Pick<
+    RevisionEvent,
+    "verb" | "anchor" | "commentId" | "reviewComment"
+  > | null,
 ): ReviewAnchor | null {
   if (!event) return null;
   if (event.anchor) return event.anchor;
-  return event.commentId && SAYS_SOMETHING.has(event.verb)
+  return event.commentId &&
+    event.reviewComment &&
+    SAYS_SOMETHING.has(event.verb)
     ? { type: "comment", id: event.commentId }
     : null;
 }

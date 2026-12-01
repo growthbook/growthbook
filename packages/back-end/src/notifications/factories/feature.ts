@@ -1,4 +1,5 @@
 import {
+  liveReviewers,
   teamMembersLookup,
   verdictsFromFeatureReviews,
 } from "shared/enterprise";
@@ -71,6 +72,7 @@ export const featureFactory: EntityFactory<FeatureEntity> = {
                     membersOf,
                   ),
                   verdicts,
+                  asks: liveReviewers(revision.requestedReviewers),
                 }
               : {}),
             exists,

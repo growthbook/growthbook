@@ -11,8 +11,8 @@ import { logger } from "back-end/src/util/logger";
 
 let jobDefined = false;
 
-const MAX_LISTENER_ATTEMPTS = 3;
-const LISTENER_RETRY_DELAYS_MS = [30_000, 300_000];
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAYS_MS = [30_000, 300_000];
 
 interface Notifier {
   perform(): void;
@@ -60,13 +60,22 @@ export class EventNotifier implements Notifier {
   static async jobHandler(job: Job<EventNotificationData>): Promise<void> {
     const { eventId, deliver = true, listeners: retrying } = job.attrs.data;
 
-    const event = await getEvent(eventId);
-    if (!event) {
-      // We should never get here
-      throw new Error(`jobHandler -> No event for ID ${eventId}`);
+    let event: EventInterface;
+    let context: Context;
+    try {
+      const found = await getEvent(eventId);
+      if (!found) {
+        // We should never get here
+        throw new Error(`jobHandler -> No event for ID ${eventId}`);
+      }
+      event = found;
+      context = await getContextForAgendaJobByOrgId(event.organizationId);
+    } catch (e) {
+      // Nothing ran yet, so the same work runs again: the whole job, or the
+      // listeners a retry names.
+      await EventNotifier.scheduleRetry(job);
+      throw e;
     }
-
-    const context = await getContextForAgendaJobByOrgId(event.organizationId);
 
     if (deliver && !retrying) {
       webHooksEventHandler(event, context);
@@ -85,28 +94,28 @@ export class EventNotifier implements Notifier {
         );
       }
     }
-    if (failed.length) await EventNotifier.retryListeners(job, failed);
+    if (failed.length) {
+      await EventNotifier.scheduleRetry(job, failed);
+      throw new Error(`Event listeners failed: ${failed.join(", ")}`);
+    }
   }
 
-  // Schedules the failed listeners alone to run again, then throws so Agenda
-  // records the failure. After the last attempt the failed job is the record.
-  private static async retryListeners(
+  // The caller then throws, so Agenda records the failure. A retry after a
+  // listener failed runs those listeners alone: webhooks and Slack already
+  // ran. After the last attempt the failed job is the record.
+  private static async scheduleRetry(
     job: Job<EventNotificationData>,
-    failed: string[],
-  ): Promise<never> {
+    failedListeners?: string[],
+  ): Promise<void> {
     const attempt = job.attrs.data.attempt ?? 0;
-    if (attempt + 1 < MAX_LISTENER_ATTEMPTS) {
-      job.attrs.data.listeners = failed;
-      job.attrs.data.attempt = attempt + 1;
-      job.attrs.nextRunAt = new Date(
-        Date.now() +
-          LISTENER_RETRY_DELAYS_MS[
-            Math.min(attempt, LISTENER_RETRY_DELAYS_MS.length - 1)
-          ],
-      );
-      await job.save();
-    }
-    throw new Error(`Event listeners failed: ${failed.join(", ")}`);
+    if (attempt + 1 >= MAX_ATTEMPTS) return;
+    if (failedListeners) job.attrs.data.listeners = failedListeners;
+    job.attrs.data.attempt = attempt + 1;
+    job.attrs.nextRunAt = new Date(
+      Date.now() +
+        RETRY_DELAYS_MS[Math.min(attempt, RETRY_DELAYS_MS.length - 1)],
+    );
+    await job.save();
   }
 
   async perform() {

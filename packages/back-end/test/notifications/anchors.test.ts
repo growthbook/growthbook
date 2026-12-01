@@ -20,7 +20,9 @@ describe("rowAnchor", () => {
       "approved",
       "changesRequested",
     ] as const) {
-      expect(rowAnchor(ev(verb, { commentId: "c9" }))).toEqual({
+      expect(
+        rowAnchor(ev(verb, { commentId: "c9", reviewComment: "Note" })),
+      ).toEqual({
         type: "comment",
         id: "c9",
       });
@@ -29,6 +31,8 @@ describe("rowAnchor", () => {
 
   it("has nowhere to land without a comment, or for other events", () => {
     expect(rowAnchor(ev("approved"))).toBeNull();
+    // A verdict with no note still names its log entry.
+    expect(rowAnchor(ev("approved", { commentId: "log_1" }))).toBeNull();
     expect(rowAnchor(ev("reviewRequested", { commentId: "c9" }))).toBeNull();
     expect(rowAnchor(null)).toBeNull();
   });
@@ -38,7 +42,7 @@ describe("rowAnchor", () => {
       reviewTabPath(
         "/features/my-flag",
         4,
-        rowAnchor(ev("commented", { commentId: "c9" })),
+        rowAnchor(ev("commented", { commentId: "c9", reviewComment: "Hi" })),
       ),
     ).toBe("/features/my-flag?v=4&anchor=comment%3Ac9#review");
     expect(reviewTabPath("/saved-groups/grp_1", 2, null)).toBe(

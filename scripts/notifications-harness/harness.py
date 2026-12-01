@@ -393,7 +393,7 @@ class Draft:
     def rows(self, extra=None):
         q = {"organization": self.h.org, **self.entity_q(), **(extra or {})}
         return mq(
-            f"db.notifications.find({j(q)},{{_id:0,id:1,type:1,recipient:1,entity:1,commentId:1,eventId:1,open:1,readBy:1,resolvedAt:1,dateCreated:1,dateUpdated:1}}).sort({{dateCreated:1}}).toArray()"
+            f"db.notifications.find({j(q)},{{_id:0,id:1,type:1,recipient:1,entity:1,commentId:1,eventId:1,editEventId:1,open:1,readBy:1,resolvedAt:1,dateCreated:1,dateUpdated:1}}).sort({{dateCreated:1}}).toArray()"
         )
 
     def bell_rows(self, user):
@@ -666,10 +666,10 @@ def sc_edit_adds_mention(h, s, d):
     rows = d.rows({"commentId": cid, "type": "mentions.created"})
     rb, rd = by_recipient(rows, f"user:{bob}"), by_recipient(rows, f"user:{dave}")
     s.check(len(rb) == 1 and rb[0]["open"] and rb[0]["eventId"] == ev["id"], "new mention row for bob, from the edit", rows)
-    s.check(len(rd) == 1 and rd[0]["eventId"] == ev["id"], "dave keeps one row, now pointing at the edit", rows)
+    s.check(len(rd) == 1 and rd[0].get("editEventId") == ev["id"], "dave keeps one row, now showing the edit", rows)
     s.check(len(rows) == 2, "no mention rows for anyone else", rows)
     ca = by_recipient(d.rows({"commentId": cid, "type": "reviews.commented"}), f"user:{alice}")
-    s.check(len(ca) == 1 and ca[0]["eventId"] == ev["id"], "author's comment row points at the edit", ca)
+    s.check(len(ca) == 1 and ca[0].get("editEventId") == ev["id"], "author's comment row shows the edit", ca)
     bb = [n for n in d.bell_rows("bob") if n["type"] == "mentions.created"]
     s.check(any("and @Bob edited" in (n["detail"] or "") for n in bb), "bob's bell detail shows the edited text", bb)
 

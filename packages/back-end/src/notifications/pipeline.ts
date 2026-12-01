@@ -1,3 +1,4 @@
+import { isInReviewCycle, teamMembersLookup } from "shared/enterprise";
 import { recipientKey, toRecipient } from "shared/validators";
 import type {
   ChannelId,
@@ -10,18 +11,20 @@ import type {
 import type { Document, Filter } from "mongodb";
 import type { Context } from "back-end/src/models/BaseModel";
 import {
+  notClosedAfter,
   stateNewerThan,
   type RowDraft,
-} from "back-end/src/models/NotificationModel";
+} from "back-end/src/notifications/rowQueries";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { logger } from "back-end/src/util/logger";
 import { getFactory, kindOf } from "back-end/src/notifications/registry";
 import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
 import { loadRowEvents } from "back-end/src/notifications/hydrate";
 import {
-  TERMINAL_STATUSES,
+  liveAsk,
   newlyMentioned,
 } from "back-end/src/notifications/definitions/reviews.shared";
+import { settledSince } from "back-end/src/notifications/readSettle";
 import {
   entityFilter,
   foldFilter,
@@ -37,8 +40,6 @@ import type {
 } from "back-end/src/notifications/types";
 
 export const NOTIFICATION_SEND_JOB = "notificationSend";
-
-export type { RowDraft };
 
 // Teams stay teams; a member named directly is collapsed against the team row
 // at read time, since the rest of the team needs it.
@@ -112,8 +113,10 @@ export function ruleFilter(
     : null;
 }
 
-// ruleFilter, and for "note" the rows whose current event carries the event's
-// comment: one verdict row per draft shows the latest verdict's note.
+// ruleFilter, and for "note" the rows whose event carries the event's comment:
+// one verdict row per draft shows the latest verdict's note. Each row is pinned
+// to the event it was matched on, so a verdict that folds in before the write
+// keeps its own note.
 async function rowFilter(
   ctx: Context,
   def: Pick<NotificationDefinition, "type">,
@@ -126,11 +129,19 @@ async function rowFilter(
     type: def.type,
     ...entityFilter(event.entity),
   });
-  const shown = await loadRowEvents(ctx, rows);
-  const ids = rows
-    .filter((r) => shown.get(r.eventId)?.commentId === event.commentId)
-    .map((r) => r.id);
-  return ids.length ? { type: def.type, id: { $in: ids } } : null;
+  const decided = await loadRowEvents(
+    ctx,
+    rows.map((r) => ({ eventId: r.eventId })),
+  );
+  const hits = rows.filter(
+    (r) => decided.get(r.eventId)?.commentId === event.commentId,
+  );
+  return hits.length
+    ? {
+        type: def.type,
+        $or: hits.map((r) => ({ id: r.id, eventId: r.eventId })),
+      }
+    : null;
 }
 
 // Each rule is idempotent, so a retried event changes nothing twice, and each
@@ -166,16 +177,21 @@ export async function applyRules(
   }
 }
 
+// Only asks that still stand: in review, not withdrawn, and for a team not
+// fulfilled by another member.
 export function reopenRecipients(
   recipients: ReviewerRef[],
   hydrated: Hydrated | undefined,
 ): ReviewerRef[] {
   if (!hydrated?.exists) return [];
-  if (hydrated.status !== undefined && TERMINAL_STATUSES.has(hydrated.status))
+  if (hydrated.status !== undefined && !isInReviewCycle(hydrated.status))
     return [];
+  const asks = hydrated.asks;
   const fulfilled = new Set(hydrated.fulfilledTeams ?? []);
   return recipients.filter(
-    (r) => r.type !== "team" || !fulfilled.has(r.teamId),
+    (r) =>
+      (asks === undefined || !!liveAsk(r, asks)) &&
+      (r.type !== "team" || !fulfilled.has(r.teamId)),
   );
 }
 
@@ -230,6 +246,29 @@ export async function reopen(
   return model.dangerousReopen(rowsToReopen(rows, recipients), now, event.date);
 }
 
+// Drops the asks an event after this one already settled (see stillOpen).
+// That event found no row to close or date: this one is a retry, or ran late.
+// A failed lookup throws, so the event runs again.
+export async function openDrafts(
+  ctx: Context,
+  def: Pick<NotificationDefinition, "stillOpen">,
+  event: Pick<RevisionEvent, "entity" | "date">,
+  drafts: RowDraft[],
+): Promise<RowDraft[]> {
+  const factory = getFactory(event.entity.type);
+  if (!def.stillOpen || !factory || !drafts.length) return drafts;
+  const loaded = await factory.loadMany(ctx, [event.entity]);
+  const live = loaded.get(refKey(event.entity)) ?? {
+    name: "",
+    exists: false,
+    canView: false,
+  };
+  const membersOf = teamMembersLookup(ctx.org);
+  return drafts.filter(
+    (d) => !settledSince(def, d.recipient, event.date, live, membersOf),
+  );
+}
+
 // Indexes of ops that lost an insert race on the partial-unique fold index.
 export function duplicateKeyOpIndexes(err: unknown): number[] {
   if (!err || typeof err !== "object") return [];
@@ -275,11 +314,13 @@ export function supersededFilter(
 // Drafts in foldOps' op order: op 2i inserts draft i, op 2i+1 folds it.
 const draftOfOp = (opIndex: number) => Math.floor(opIndex / 2);
 
-// Writes or folds the drafts in one bulk write, then returns the open rows
-// this event wrote. A row this event already wrote is skipped, so a retried
-// event writes nothing twice and only re-routes. An event older than the one
-// a row already shows changes nothing: the fold is guarded on eventDate, and
-// a row closed after a newer event is not opened again by an older one.
+// Writes or folds the drafts in one bulk write, then returns the rows this
+// event wrote that no later event closed: a row closed on read still stands,
+// so a retried event still routes it. A row this event already wrote is
+// skipped, so a retried event writes nothing twice and only re-routes. An
+// event older than the one that decided a row changes nothing: the fold is
+// guarded on eventDate, and a row closed after a newer event is not opened
+// again by an older one.
 export async function persist(
   ctx: Context,
   drafts: RowDraft[],
@@ -324,9 +365,8 @@ export async function persist(
   const wanted = new Set(drafts.map(draftKey));
   const rows = (
     await model.dangerousFind({
-      open: true,
       eventId: event.id,
-      ...foldFilter(drafts),
+      $and: [foldFilter(drafts), notClosedAfter(event.date)],
     })
   ).filter((r) => wanted.has(draftKey(r)));
   rows

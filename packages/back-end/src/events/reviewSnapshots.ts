@@ -177,15 +177,27 @@ export function commentTextChanged(
   return before.body !== after.body;
 }
 
+// The log entry a verdict or comment wrote, as the comment its event carries.
+// A verdict with no note names its entry too: an edit can add a note later,
+// and the rows that show the verdict find it by this id.
+export function reviewEntryComment(
+  entry: { id?: string; anchor?: ReviewAnchor | null } | undefined,
+  text: string | null | undefined,
+): CommentInput | null {
+  return entry?.id
+    ? { id: entry.id, body: text ?? "", anchor: entry.anchor ?? null }
+    : null;
+}
+
 // A verdict or comment just appended to a generic revision's reviews.
 export function latestReviewComment(
   revision: Pick<Revision, "reviews">,
   text: string | null | undefined,
 ): CommentInput | null {
-  const entry = revision.reviews[revision.reviews.length - 1];
-  return text && entry
-    ? { id: entry.id, body: text, anchor: entry.anchor ?? null }
-    : null;
+  return reviewEntryComment(
+    revision.reviews[revision.reviews.length - 1],
+    text,
+  );
 }
 
 export function reviewEventFields(

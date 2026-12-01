@@ -117,11 +117,16 @@ export const notificationSchema = z
     entity: notificationEntitySchema,
     // The review comment the row came from, on comment and mention rows.
     commentId: z.string().nullable(),
-    // The event that last wrote the row.
+    // The event that decided what the row shows: the one that wrote it, or
+    // the newest one that folded into it.
     eventId: z.string(),
-    // When that event happened. An older event never folds over a newer one.
-    // Absent on rows written before it was stored.
+    // When that event happened. An older event never folds over a newer one,
+    // and an edit never moves it. Absent on rows written before it was stored.
     eventDate: z.date().optional(),
+    // The newest edit of that event's comment, shown in its place. A fold
+    // clears it, and an older edit never replaces a newer one.
+    editEventId: z.string().optional(),
+    editEventDate: z.date().optional(),
     // When the newest event that opened, closed or kept open the row
     // happened. An older event never changes whether the row is open. Absent
     // on rows written before it was stored: eventDate stands in.

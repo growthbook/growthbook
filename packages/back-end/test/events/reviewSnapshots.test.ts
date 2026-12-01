@@ -5,6 +5,7 @@ import {
   commentTextChanged,
   latestReviewComment,
   retractedFields,
+  reviewEntryComment,
   reviewEventFields,
   standingDecision,
   verdictFields,
@@ -53,6 +54,37 @@ describe("review event fields", () => {
     expect(verdictFields(context, requested, null)).toEqual({
       fulfilledTeamIds: ["team_platform"],
     });
+  });
+
+  it("carries the log entry of a verdict with no note", () => {
+    expect(
+      verdictFields(
+        context,
+        requested,
+        reviewEntryComment({ id: "log_2" }, undefined),
+      ),
+    ).toEqual({
+      commentId: "log_2",
+      anchor: null,
+      mentionedUserIds: [],
+      mentionedTeamIds: [],
+      fulfilledTeamIds: ["team_platform"],
+    });
+  });
+
+  it("reads a review's log entry as the comment its event carries", () => {
+    const anchor = { type: "rule" as const, env: "prod", ruleId: "fr_1" };
+    expect(reviewEntryComment({ id: "log_1", anchor }, "hi")).toEqual({
+      id: "log_1",
+      body: "hi",
+      anchor,
+    });
+    expect(reviewEntryComment({ id: "log_1" }, null)).toEqual({
+      id: "log_1",
+      body: "",
+      anchor: null,
+    });
+    expect(reviewEntryComment({}, "hi")).toBe(null);
   });
 
   it("records the withdrawn verdict", () => {
@@ -138,14 +170,19 @@ describe("review event fields", () => {
     ).toEqual(change);
   });
 
-  it("finds the comment a generic review just appended", () => {
+  it("finds the entry a generic review just appended, with or without text", () => {
     const reviews = [{ id: "r1" }, { id: "r2", anchor: null }] as never;
     expect(latestReviewComment({ reviews }, "hi")).toEqual({
       id: "r2",
       body: "hi",
       anchor: null,
     });
-    expect(latestReviewComment({ reviews }, "")).toBe(null);
+    expect(latestReviewComment({ reviews }, "")).toEqual({
+      id: "r2",
+      body: "",
+      anchor: null,
+    });
+    expect(latestReviewComment({ reviews: [] }, "hi")).toBe(null);
   });
 });
 

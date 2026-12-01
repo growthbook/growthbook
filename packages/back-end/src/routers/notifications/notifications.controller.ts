@@ -16,6 +16,7 @@ import {
   loadRowEvents,
   renderRow,
   rowRefs,
+  shownEventId,
 } from "back-end/src/notifications/hydrate";
 import { settleLazily } from "back-end/src/notifications/readSettle";
 import { plainDetail } from "back-end/src/notifications/mentions";
@@ -58,7 +59,7 @@ function withActors<T extends NotificationInterface>(
   events: Map<string, RevisionEvent>,
 ) {
   return rows.map((row) => {
-    const event = events.get(row.eventId) ?? null;
+    const event = events.get(shownEventId(row)) ?? null;
     const actor = event ? eventActor(event.actor) : null;
     return {
       row,

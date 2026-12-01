@@ -1,13 +1,16 @@
+import { isInReviewCycle } from "shared/enterprise";
 import {
   defineNotification,
   revisionEvents,
 } from "back-end/src/notifications/define";
 import {
   actorName,
+  answeredSince,
   closesOnVerdict,
   closesWithDraft,
   commentExcerpt,
   isReRequested,
+  liveAsk,
   said,
   teamName,
 } from "./reviews.shared";
@@ -30,6 +33,12 @@ export const reviewRequested = defineNotification({
   reopensOn: [
     { events: revisionEvents(["reviewRetracted"]), match: "reviewer" },
   ],
+  // A field the factory did not load settles nothing.
+  stillOpen: ({ recipient, since, live, membersOf }) =>
+    live.exists &&
+    (live.status === undefined || isInReviewCycle(live.status)) &&
+    (live.asks === undefined || !!liveAsk(recipient, live.asks)) &&
+    !answeredSince(recipient, live.verdicts, membersOf, since),
   render: (e, entity, { recipient, actor, team }) =>
     said({
       actor: actorName(actor),

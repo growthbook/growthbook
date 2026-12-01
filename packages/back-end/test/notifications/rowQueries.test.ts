@@ -5,6 +5,7 @@ import {
   holdOpenWrite,
   isDuplicateKey,
   myMentionsFilter,
+  notClosedAfter,
   myRowsLikeFilter,
   openRowsQuery,
   pageQuery,
@@ -14,7 +15,7 @@ import {
   reopenWrite,
   stateNewerThan,
   stateNotNewerThan,
-} from "back-end/src/models/NotificationModel";
+} from "back-end/src/notifications/rowQueries";
 import { supersededFilter } from "back-end/src/notifications/pipeline";
 import { ORG, entity, guy, platform } from "./fixtures";
 
@@ -258,20 +259,24 @@ describe("dated pipeline writes", () => {
     });
   });
 
-  it("point rows at an edit only when it is not older than what they show", () => {
+  it("show an edit once, and only when neither the row's event nor its edit is newer", () => {
     expect(
       pointAtWrite(ORG, { commentId: "c1" }, { id: "event-9", date: at }, now),
     ).toEqual({
       filter: {
         commentId: "c1",
         eventDate: { $not: { $gt: at } },
+        editEventId: { $ne: "event-9" },
+        editEventDate: { $not: { $gt: at } },
         organization: ORG,
       },
-      update: { $set: { eventId: "event-9", eventDate: at, dateUpdated: now } },
+      update: {
+        $set: { editEventId: "event-9", editEventDate: at, dateUpdated: now },
+      },
     });
   });
 
-  it("never let a state write move the event a row shows, nor an edit its state", () => {
+  it("never let a state write or an edit move the event that decides a row", () => {
     const { close, date } = closeWrites(ORG, filter, now, at);
     for (const write of [
       close,
@@ -284,7 +289,16 @@ describe("dated pipeline writes", () => {
       expect(set).not.toContain("eventDate");
     }
     const edit = pointAtWrite(ORG, filter, { id: "event-9", date: at }, now);
-    expect(Object.keys(edit.update.$set ?? {})).not.toContain("stateEventDate");
+    const set = Object.keys(edit.update.$set ?? {});
+    expect(set).not.toContain("stateEventDate");
+    expect(set).not.toContain("eventId");
+    expect(set).not.toContain("eventDate");
+  });
+
+  it("route the rows of an event that no event after it closed", () => {
+    expect(notClosedAfter(at)).toEqual({
+      $or: [{ open: true }, stateNotNewerThan(at)],
+    });
   });
 
   it("let no older event open a row beside one a newer event settled", () => {

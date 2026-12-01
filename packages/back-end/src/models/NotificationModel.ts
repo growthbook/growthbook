@@ -1,11 +1,4 @@
-import type {
-  AnyBulkWriteOperation,
-  Filter,
-  Document,
-  SetFields,
-  UpdateFilter,
-} from "mongodb";
-import uniqid from "uniqid";
+import type { Filter, Document } from "mongodb";
 import { teamsForMember } from "shared/permissions";
 import {
   NotificationInterface,
@@ -15,54 +8,26 @@ import {
   toRecipient,
 } from "shared/validators";
 import { dbSafeBulkWrite } from "back-end/src/util/mongo.util";
-import {
-  foldFilter,
-  type FoldFields,
-} from "back-end/src/notifications/entities";
+import type { FoldFields } from "back-end/src/notifications/entities";
 import { invalidateOrgBadges } from "back-end/src/notifications/center";
-import { MakeModelClass, type IndexableFieldPath } from "./BaseModel";
-
-export const NOTIFICATION_FOLD_INDEX = "ntf_open_fold";
-const TTL_SECONDS = 90 * 24 * 60 * 60;
-
-type NotificationIndex = {
-  fields: Partial<Record<IndexableFieldPath<NotificationInterface>, 1 | -1>>;
-  unique?: boolean;
-  name?: string;
-  partialFilterExpression?: Record<string, unknown>;
-  expireAfterSeconds?: number;
-};
-
-export const NOTIFICATION_INDEXES: NotificationIndex[] = [
-  // One open row per recipient, type, entity and comment: new events fold in.
-  {
-    fields: {
-      organization: 1,
-      recipient: 1,
-      type: 1,
-      entity: 1,
-      commentId: 1,
-    },
-    unique: true,
-    name: NOTIFICATION_FOLD_INDEX,
-    partialFilterExpression: { open: true },
-  },
-  // The badge.
-  { fields: { organization: 1, recipient: 1, open: 1, dateCreated: 1 } },
-  // The bell list.
-  { fields: { organization: 1, recipient: 1, dateCreated: -1, id: -1 } },
-  // Closing everything about one draft; the variant field filters on top.
-  { fields: { organization: 1, "entity.id": 1, open: 1 } },
-  // Comment edits and deletes.
-  {
-    fields: { organization: 1, commentId: 1 },
-    name: "ntf_comment",
-    partialFilterExpression: { commentId: { $type: "string" } },
-  },
-  // A retried event finds the rows it already wrote.
-  { fields: { organization: 1, eventId: 1 } },
-  { fields: { dateCreated: 1 }, expireAfterSeconds: TTL_SECONDS },
-];
+import {
+  NOTIFICATION_INDEXES,
+  closeWrites,
+  foldOps,
+  holdOpenWrite,
+  isDuplicateKey,
+  myMentionsFilter,
+  myRowsLikeFilter,
+  openRowsQuery,
+  pageQuery,
+  pointAtWrite,
+  readWrites,
+  recipientsOf,
+  reopenWrite,
+  type NotificationCursor,
+  type RowDraft,
+} from "back-end/src/notifications/rowQueries";
+import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
   schema: notificationSchema,
@@ -78,305 +43,6 @@ const BaseClass = MakeModelClass({
     "organization_1_target.id_1_kind_1_resolvedAt_1",
   ],
 });
-
-export type NotificationCursor = { dateCreated: Date; id: string };
-
-export type RowDraft = Pick<
-  NotificationInterface,
-  "recipient" | "type" | "entity" | "commentId" | "eventId"
-> & { eventDate: Date };
-
-export type RowWrite = {
-  filter: Filter<Document>;
-  update: UpdateFilter<Document>;
-};
-
-// Matches rows whose event is not newer than `date`, and rows from before
-// eventDate was stored.
-export const notNewerThan = (date: Date) => ({
-  eventDate: { $not: { $gt: date } },
-});
-
-// Matches rows whose open or closed state no event newer than `date` decided.
-// A row from before stateEventDate was stored goes by its eventDate.
-export const stateNotNewerThan = (date: Date): Filter<Document> => ({
-  $or: [
-    { stateEventDate: { $lte: date } },
-    { stateEventDate: null, ...notNewerThan(date) },
-  ],
-});
-
-export const stateNewerThan = (date: Date): Filter<Document> => ({
-  $or: [
-    { stateEventDate: { $gt: date } },
-    { stateEventDate: null, eventDate: { $gt: date } },
-  ],
-});
-
-// Two ops per draft on its open fold row. The first inserts the row when there
-// is none open; the second folds a different, not newer event into the open
-// row, so a replayed older event never moves a row back. A fold makes the row
-// float (dateCreated) and empties readBy so it is unread again for everyone;
-// the row's state date moves only forward. Recipient and entity are rebuilt in
-// their fixed field order, since the filter's equality fields become the
-// inserted document. Op 2i inserts draft i.
-export function foldOps(
-  organization: string,
-  drafts: RowDraft[],
-  now: Date,
-  newId: () => string = () => uniqid("ntf_"),
-): AnyBulkWriteOperation<Document>[] {
-  return drafts.flatMap((d) => {
-    const key = {
-      organization,
-      recipient: toRecipient(d.recipient),
-      type: d.type,
-      entity: toEntity(d.entity),
-      commentId: d.commentId,
-      open: true,
-    };
-    const written = {
-      eventId: d.eventId,
-      eventDate: d.eventDate,
-      readBy: [],
-      dateCreated: now,
-      dateUpdated: now,
-    };
-    return [
-      {
-        updateOne: {
-          filter: key,
-          update: {
-            $setOnInsert: {
-              id: newId(),
-              resolvedAt: null,
-              ...written,
-              stateEventDate: d.eventDate,
-            },
-          },
-          upsert: true,
-        },
-      },
-      {
-        updateOne: {
-          filter: {
-            ...key,
-            eventId: { $ne: d.eventId },
-            ...notNewerThan(d.eventDate),
-          },
-          update: { $set: written, $max: { stateEventDate: d.eventDate } },
-        },
-      },
-    ];
-  });
-}
-
-// The writes that settle rows. With the date of the event that settles them,
-// a row a newer event decided keeps its state, and every row reached, open or
-// settled, records the date: an older event handled later can then neither
-// reopen nor refill it. Without one (a read-time settle), open rows close.
-export function closeWrites(
-  organization: string,
-  filter: Filter<Document>,
-  now: Date,
-  eventDate: Date | null,
-): { close: RowWrite; date: RowWrite | null } {
-  const scope = eventDate
-    ? { $and: [filter, stateNotNewerThan(eventDate)], organization }
-    : { ...filter, organization };
-  const dated = eventDate ? { stateEventDate: eventDate } : {};
-  return {
-    close: {
-      filter: { ...scope, open: true },
-      update: {
-        $set: { open: false, resolvedAt: now, dateUpdated: now, ...dated },
-      },
-    },
-    date: eventDate
-      ? { filter: { ...scope, open: false }, update: { $set: dated } }
-      : null,
-  };
-}
-
-// Records a newer event on open rows it keeps open, so an older event that
-// would settle them, handled later, leaves them open.
-export function holdOpenWrite(
-  organization: string,
-  ids: string[],
-  eventDate: Date,
-  now: Date,
-): RowWrite {
-  return {
-    filter: {
-      organization,
-      id: { $in: ids },
-      open: true,
-      ...stateNotNewerThan(eventDate),
-    },
-    update: { $set: { stateEventDate: eventDate, dateUpdated: now } },
-  };
-}
-
-// Reopens one settled row, unless an event newer than `eventDate` settled it.
-export function reopenWrite(
-  organization: string,
-  id: string,
-  now: Date,
-  eventDate: Date | null,
-): RowWrite {
-  return {
-    filter: {
-      organization,
-      id,
-      open: false,
-      ...(eventDate ? stateNotNewerThan(eventDate) : {}),
-    },
-    update: {
-      $set: {
-        open: true,
-        resolvedAt: null,
-        dateUpdated: now,
-        ...(eventDate ? { stateEventDate: eventDate } : {}),
-      },
-    },
-  };
-}
-
-// Rows already at a newer event keep it. Whether a row is open does not change.
-export function pointAtWrite(
-  organization: string,
-  filter: Filter<Document>,
-  event: { id: string; date: Date },
-  now: Date,
-): RowWrite {
-  return {
-    filter: { ...filter, ...notNewerThan(event.date), organization },
-    update: {
-      $set: { eventId: event.id, eventDate: event.date, dateUpdated: now },
-    },
-  };
-}
-
-// Reading my own row of an info type also closes it; an ask stays open until
-// answered, and a team row stays open for the members who have not read it yet.
-// Plain updates rather than a pipeline update, for DocumentDB/CosmosDB.
-export function readWrites({
-  organization,
-  userId,
-  mine,
-  infoTypes,
-  scope,
-  now,
-}: {
-  organization: string;
-  userId: string;
-  mine: NotificationRecipient[];
-  infoTypes: string[];
-  scope: Filter<Document>;
-  now: Date;
-}): { own: RowWrite; rest: RowWrite } {
-  const unread = { ...scope, organization, readBy: { $ne: userId } };
-  const read: SetFields<NotificationInterface> = { readBy: userId };
-  return {
-    own: {
-      filter: {
-        ...unread,
-        recipient: toRecipient({ type: "user", userId }),
-        type: { $in: infoTypes },
-      },
-      update: { $addToSet: read, $set: { open: false, dateUpdated: now } },
-    },
-    rest: {
-      filter: { ...unread, recipient: { $in: mine } },
-      update: { $addToSet: read, $set: { dateUpdated: now } },
-    },
-  };
-}
-
-export function pageQuery(
-  organization: string,
-  mine: NotificationRecipient[],
-  cursor: NotificationCursor | null,
-) {
-  return {
-    filter: {
-      organization,
-      recipient: { $in: mine },
-      ...(cursor
-        ? {
-            $or: [
-              { dateCreated: { $lt: cursor.dateCreated } },
-              { dateCreated: cursor.dateCreated, id: { $lt: cursor.id } },
-            ],
-          }
-        : {}),
-    },
-    sort: { dateCreated: -1, id: -1 } as const,
-  };
-}
-
-export function openRowsQuery(
-  organization: string,
-  mine: NotificationRecipient[],
-  types: string[],
-) {
-  return {
-    filter: {
-      organization,
-      recipient: { $in: mine },
-      open: true,
-      type: { $in: types },
-    },
-    sort: { dateCreated: -1 } as const,
-  };
-}
-
-export function myRowsLikeFilter(
-  organization: string,
-  userId: string,
-  rows: FoldFields[],
-): Filter<Document> {
-  return {
-    organization,
-    recipient: toRecipient({ type: "user", userId }),
-    ...foldFilter(rows),
-  };
-}
-
-export function myMentionsFilter(
-  organization: string,
-  userId: string,
-  commentIds: string[],
-): Filter<Document> {
-  return {
-    organization,
-    commentId: { $in: commentIds },
-    recipient: toRecipient({ type: "user", userId }),
-    type: "mentions.created",
-  };
-}
-
-export function recipientsOf(
-  userId: string,
-  org: Parameters<typeof teamsForMember>[1],
-  teams: Parameters<typeof teamsForMember>[2],
-): NotificationRecipient[] {
-  return [
-    toRecipient({ type: "user", userId }),
-    ...teamsForMember(userId, org, teams).map((t) =>
-      toRecipient({ type: "team", teamId: t.id }),
-    ),
-  ];
-}
-
-// The fold index refused the write: another open row for the key stands.
-export function isDuplicateKey(err: unknown): boolean {
-  return (
-    !!err &&
-    typeof err === "object" &&
-    (err as { code?: unknown }).code === 11000
-  );
-}
 
 // Rows are written only by the notification pipeline; the API reads them.
 export class NotificationModel extends BaseClass {
@@ -637,7 +303,7 @@ export class NotificationModel extends BaseClass {
     return this.changed(reopened);
   }
 
-  // Every row this event wrote or last pointed at.
+  // Every row this event wrote or last folded into. An edit is not one.
   public async dangerousFindEventRows(
     eventId: string,
   ): Promise<NotificationInterface[]> {
