@@ -1,6 +1,7 @@
 import type { ObjectId } from "mongodb";
 import { hasCustomJs, isCrossOriginRedirect } from "shared/util";
 import type { AutoExperimentFeature } from "shared/types/organization";
+import { logger } from "back-end/src/util/logger";
 import { getCollection } from "back-end/src/util/mongo.util";
 
 type Settings = Record<AutoExperimentFeature, boolean>;
@@ -169,6 +170,24 @@ async function backfillConnections(organization: string, usage: Settings) {
     )
     .toArray();
   if (!docs.length) return;
+  // The only record of what a connection had: the write below replaces it.
+  const turnedOff = docs
+    .filter(
+      (doc) =>
+        (!!doc.includeVisualExperiments && !usage.visualEditor) ||
+        (!!doc.includeRedirectExperiments && !usage.urlRedirects),
+    )
+    .map((doc) => ({
+      id: doc.id,
+      includeVisualExperiments: !!doc.includeVisualExperiments,
+      includeRedirectExperiments: !!doc.includeRedirectExperiments,
+    }));
+  if (turnedOff.length) {
+    logger.info(
+      { organization, usage, connections: turnedOff },
+      "Auto experiment backfill is turning off unused settings on SDK Connections; these are the previous values",
+    );
+  }
   await connections.bulkWrite(
     docs.map((doc) => {
       const visual = !!doc.includeVisualExperiments && usage.visualEditor;
@@ -234,15 +253,24 @@ export async function backfillAutoExperimentSettings({
     for (const { _id, id } of batch) {
       after = _id;
       if (!id) continue;
-      const usage = await getUsage(id);
-      // Connections first: a crash in between leaves the organization
-      // pending, and the next run finishes it.
-      await backfillConnections(id, usage);
-      const res = await orgs.updateOne(
-        { id, ...PENDING },
-        { $set: { "settings.autoExperiments": usage } },
-      );
-      updated += res.modifiedCount;
+      // One organization that can't be read or written must not stop the
+      // rest. It stays pending, on what it had before.
+      try {
+        const usage = await getUsage(id);
+        // Connections first: a crash in between leaves the organization
+        // pending, and the next run finishes it.
+        await backfillConnections(id, usage);
+        const res = await orgs.updateOne(
+          { id, ...PENDING },
+          { $set: { "settings.autoExperiments": usage } },
+        );
+        updated += res.modifiedCount;
+      } catch (e) {
+        logger.error(
+          { err: e, organization: id },
+          "Failed to backfill auto experiment settings for an organization",
+        );
+      }
       if (Date.now() >= deadline) break;
     }
   }

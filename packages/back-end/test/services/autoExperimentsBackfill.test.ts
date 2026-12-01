@@ -226,4 +226,18 @@ describe("backfillAutoExperimentSettings", () => {
     });
     expect((await backfill({})).settings).toEqual(NONE);
   });
+
+  it("skips an organization that fails and updates the rest", async () => {
+    // `settings: null` can't take a nested $set.
+    await getCollection("organizations").insertMany([
+      { id: "broken", settings: null },
+      { id: "fine" },
+    ]);
+    const res = await backfillAutoExperimentSettings();
+    expect(res).toEqual({ updated: 1, remaining: 1 });
+    const fine = await getCollection<{
+      settings: { autoExperiments: Record<string, boolean> };
+    }>("organizations").findOne({ id: "fine" });
+    expect(fine?.settings.autoExperiments.visualEditor).toBe(false);
+  });
 });
