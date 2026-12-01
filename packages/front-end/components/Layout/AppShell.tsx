@@ -1,5 +1,4 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { useFeatureIsOn, useGrowthBook } from "@growthbook/growthbook-react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -10,17 +9,9 @@ import LayoutLite from "./LayoutLite";
 import LegacyLayout from "./legacy/Layout";
 import LegacyLayoutLite from "./legacy/LayoutLite";
 import { NewAppShellContext, useNewAppShell } from "./newAppShellContext";
-import {
-  forgetFlagServiceTimeout,
-  readFlagServiceTimeout,
-  rememberFlagServiceTimeout,
-  skipFlagServiceWait,
-} from "./flagServiceTimeout";
 
 export { useNewAppShell };
 
-// Past this, with the user and org loaded, the old shell renders.
-const DECISION_TIMEOUT_MS = 400;
 // Sets the new shell's sizes in global.scss.
 const NEW_SHELL_CLASS = "app-shell-new";
 
@@ -33,62 +24,32 @@ export function AppShellProvider({
   organizationRequired: boolean;
   children: ReactNode;
 }) {
-  const growthbook = useGrowthBook();
-  const flagOn = useFeatureIsOn("new-app-shell");
-  const { ready: userReady, hashedOrganizationId } = useUser();
+  const { ready: userReady, newAppShell: orgNewAppShell } = useUser();
   const { orgId, organizations } = useAuth();
   const [newShell, setNewShell] = useState<boolean | null>(null);
   const decided = useRef(false);
 
-  const orgKnown =
-    !!userReady &&
-    (orgId ? hashedOrganizationId !== "" : !organizations?.length);
-  // UserContext gives the SDK the org's attributes in an effect, after the
-  // org loads, so the flag is only targeted once the SDK holds them.
-  const attributesApplied =
-    hashedOrganizationId === "" ||
-    growthbook.getAttributes().organizationId === hashedOrganizationId;
-  const decidable = orgKnown && growthbook.ready && attributesApplied;
+  // The back-end evaluates the flag and answers with the org (GET
+  // /organization), so there is nothing more to wait for. A user with no
+  // org gets the old shell.
+  let answer: boolean | null = null;
+  if (userReady) {
+    if (orgId) answer = orgNewAppShell;
+    else if (!organizations?.length) answer = false;
+  }
 
-  const decide = useCallback(
-    (on: boolean) => {
-      if (decided.current) return false;
-      decided.current = true;
-      // Before the shell renders, so nothing under it measures the wrong
-      // header; the effect below only keeps it in step.
-      document.documentElement.classList.toggle(
-        NEW_SHELL_CLASS,
-        on && organizationRequired,
-      );
-      setNewShell(on);
-      return true;
-    },
-    [organizationRequired],
-  );
-
+  // Once: a refetched org with a changed answer applies on the next load.
   useEffect(() => {
-    if (decidable && decide(flagOn)) forgetFlagServiceTimeout();
-  }, [decidable, flagOn, decide]);
-
-  useEffect(() => {
-    if (!orgKnown || newShell !== null) return;
-    if (
-      skipFlagServiceWait({
-        now: Date.now(),
-        stored: readFlagServiceTimeout(),
-        sdkReady: growthbook.ready,
-      })
-    ) {
-      decide(false);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      if (decide(false) && !growthbook.ready) {
-        rememberFlagServiceTimeout(Date.now());
-      }
-    }, DECISION_TIMEOUT_MS);
-    return () => window.clearTimeout(timer);
-  }, [orgKnown, newShell, decide, growthbook]);
+    if (answer === null || decided.current) return;
+    decided.current = true;
+    // Before the shell renders, so nothing under it measures the wrong
+    // header; the effect below only keeps it in step.
+    document.documentElement.classList.toggle(
+      NEW_SHELL_CLASS,
+      answer && organizationRequired,
+    );
+    setNewShell(answer);
+  }, [answer, organizationRequired]);
 
   useEffect(() => {
     if (newShell === null) return;
