@@ -1,0 +1,515 @@
+import isEqual from "lodash/isEqual";
+import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
+import { ExperimentMetricInterface } from "shared/experiments";
+import { mergePowerCalculationOverrides } from "shared/power";
+import { getExposureQueryIdentifierTypes } from "shared/util";
+import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
+import { PopulationDataInterface } from "shared/types/population-data";
+import {
+  CreatePowerCalculationBody,
+  PowerCalculationInterface,
+  PowerCalculationMetric,
+  PowerCalculationOverrides,
+  UpdatePowerCalculationBody,
+} from "shared/types/power-calculation";
+import type { PopulationDataQuerySettings } from "shared/types/query";
+import { ReqContext } from "back-end/types/request";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import {
+  FactTableMap,
+  getFactTableMap,
+} from "back-end/src/models/FactTableModel";
+import { getMetricMap } from "back-end/src/models/MetricModel";
+import { PopulationDataQueryRunner } from "back-end/src/queryRunners/PopulationDataQueryRunner";
+import {
+  getIntegrationFromDatasourceId,
+  getSourceIntegrationObject,
+} from "back-end/src/services/datasource";
+import {
+  buildPowerCalculationMetric,
+  derivePopulationInputs,
+  isPowerCalculationMetric,
+  resolveInheritedSettings,
+} from "back-end/src/services/power";
+import { SourceIntegrationInterface } from "back-end/src/types/Integration";
+import { logger } from "back-end/src/util/logger";
+
+// TODO customizable lookback window
+const POPULATION_LOOKBACK_DAYS = 7 * 8;
+
+export type PopulationDataRunProps = Pick<
+  PopulationDataInterface,
+  | "datasourceId"
+  | "sourceType"
+  | "sourceId"
+  | "userIdType"
+  | "rowFilters"
+  | "trackingKey"
+  | "populationId"
+> & { metricIds: string[] };
+
+/**
+ * Creates a PopulationData document and starts its queries. Shared by the
+ * legacy POST /population-data route and power calculations. Whether an
+ * earlier result can be reused is the caller's decision.
+ */
+export async function startPopulationDataRun(
+  context: ReqContext,
+  integration: SourceIntegrationInterface,
+  {
+    metricIds,
+    datasourceId,
+    sourceType,
+    sourceId,
+    userIdType,
+    rowFilters,
+    trackingKey,
+    populationId,
+  }: PopulationDataRunProps,
+  {
+    metricMap,
+    factTableMap,
+  }: {
+    metricMap?: Map<string, ExperimentMetricInterface>;
+    factTableMap?: FactTableMap;
+  } = {},
+): Promise<PopulationDataQueryRunner> {
+  const today = new Date();
+  const lookbackStart = new Date(today);
+  lookbackStart.setDate(lookbackStart.getDate() - POPULATION_LOOKBACK_DAYS);
+
+  const snapshotSettings: ExperimentSnapshotSettings = {
+    dimensions: [],
+    metricSettings: [],
+    goalMetrics: metricIds,
+    secondaryMetrics: [],
+    guardrailMetrics: [],
+    activationMetric: null,
+    defaultMetricPriorSettings: {
+      proper: false,
+      mean: 0,
+      stddev: DEFAULT_PROPER_PRIOR_STDDEV,
+      override: false,
+    },
+    regressionAdjustmentEnabled: false,
+    attributionModel: "firstExposure",
+    experimentId: "",
+    queryFilter: "",
+    segment: "",
+    skipPartialData: false,
+    datasourceId,
+    exposureQueryId: "",
+    startDate: lookbackStart,
+    endDate: today,
+    variations: [],
+  };
+
+  const populationSettings: PopulationDataQuerySettings = {
+    startDate: lookbackStart,
+    endDate: today,
+    userIdType,
+    sourceType,
+    sourceId,
+    ...(rowFilters?.length ? { rowFilters } : {}),
+    ...(trackingKey ? { trackingKey } : {}),
+  };
+
+  const model = await context.models.populationData.create({
+    ...populationSettings,
+    ...(populationId ? { populationId } : {}),
+
+    datasourceId,
+    queries: [],
+    runStarted: null,
+    status: "running",
+
+    units: [],
+    metrics: [],
+  });
+  const queryRunner = new PopulationDataQueryRunner(
+    context,
+    model,
+    integration,
+    true,
+  );
+
+  await queryRunner
+    .startAnalysis({
+      populationSettings,
+      snapshotSettings,
+      metricMap: metricMap ?? (await getMetricMap(context)),
+      factTableMap: factTableMap ?? (await getFactTableMap(context)),
+    })
+    .catch((e) => {
+      context.models.populationData.updateById(model.id, {
+        status: "error",
+        error: e.message,
+      });
+    });
+
+  return queryRunner;
+}
+
+/* -------------------------------------------------- settings from a request */
+
+type SettingsFields = Pick<
+  PowerCalculationInterface,
+  | "project"
+  | "datasourceId"
+  | "population"
+  | "metrics"
+  | "variationWeights"
+  | "coverage"
+  | "overrides"
+  | "statsEngineSettings"
+  | "alpha"
+>;
+
+function pruneOverrides(
+  overrides: PowerCalculationOverrides,
+  metricIds: string[],
+): PowerCalculationOverrides {
+  const metrics = Object.fromEntries(
+    Object.entries(overrides.metrics ?? {}).filter(([id]) =>
+      metricIds.includes(id),
+    ),
+  );
+  return {
+    ...(overrides.usersPerWeek !== undefined
+      ? { usersPerWeek: overrides.usersPerWeek }
+      : {}),
+    ...(Object.keys(metrics).length ? { metrics } : {}),
+  };
+}
+
+/**
+ * Resolves a create or update body into the fields that get stored: checks
+ * the population against its data source, fills each metric from its
+ * definition, and resolves stats settings on the server.
+ */
+export async function buildPowerCalculationSettings(
+  context: ReqContext,
+  {
+    body,
+    existing,
+  }: {
+    body: CreatePowerCalculationBody | UpdatePowerCalculationBody;
+    existing?: PowerCalculationInterface;
+  },
+): Promise<{
+  settings: SettingsFields;
+  needsRun: boolean;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  factTableMap: FactTableMap;
+}> {
+  const population = body.population ?? existing?.population;
+  if (!population) {
+    return context.throwBadRequestError("A population is required");
+  }
+
+  const metricMap = await getMetricMap(context);
+  const factTableMap = await getFactTableMap(context);
+
+  const project =
+    ("project" in body ? body.project : undefined) ?? existing?.project;
+
+  // The data source follows from the population where it can.
+  let datasourceId = body.datasourceId ?? existing?.datasourceId;
+  switch (population.type) {
+    case "manual":
+      break;
+    case "factTable": {
+      const factTable = factTableMap.get(population.factTableId);
+      if (!factTable) {
+        return context.throwBadRequestError("Fact Table not found");
+      }
+      if (!factTable.userIdTypes.includes(population.userIdType)) {
+        return context.throwBadRequestError(
+          `Fact Table "${factTable.name}" does not have identifier type "${population.userIdType}"`,
+        );
+      }
+      if (body.datasourceId && body.datasourceId !== factTable.datasource) {
+        return context.throwBadRequestError(
+          "The Fact Table is not in the selected Data Source",
+        );
+      }
+      datasourceId = factTable.datasource;
+      break;
+    }
+    case "exposureQuery": {
+      if (!datasourceId) {
+        return context.throwBadRequestError(
+          "A Data Source is required for an experiment assignment query",
+        );
+      }
+      const datasource = await getDataSourceById(context, datasourceId);
+      const exposureQuery = datasource?.settings?.queries?.exposure?.find(
+        (q) => q.id === population.exposureQueryId,
+      );
+      if (!exposureQuery) {
+        return context.throwBadRequestError(
+          "Experiment assignment query not found",
+        );
+      }
+      if (
+        !getExposureQueryIdentifierTypes(exposureQuery).includes(
+          population.userIdType,
+        )
+      ) {
+        return context.throwBadRequestError(
+          `Experiment assignment query "${exposureQuery.name}" does not have identifier type "${population.userIdType}"`,
+        );
+      }
+      break;
+    }
+    case "population":
+      return context.throwBadRequestError(
+        "Saved Populations are not supported for power calculations yet",
+      );
+  }
+
+  // Metrics: the ones named in the request, or the existing set.
+  const metricIds = body.metrics
+    ? Object.keys(body.metrics)
+    : Object.keys(existing?.metrics ?? {});
+  if (!metricIds.length) {
+    return context.throwBadRequestError("Select at least one metric");
+  }
+
+  const metrics: Record<string, PowerCalculationMetric> = {};
+  metricIds.forEach((id) => {
+    const metric = metricMap.get(id);
+    if (!metric) {
+      return context.throwBadRequestError(`Metric not found: ${id}`);
+    }
+    if (!isPowerCalculationMetric(metric)) {
+      return context.throwBadRequestError(
+        `Quantile metrics are not supported: ${metric.name}`,
+      );
+    }
+    if (datasourceId && metric.datasource !== datasourceId) {
+      return context.throwBadRequestError(
+        `Metric "${metric.name}" is not in the population's Data Source`,
+      );
+    }
+    metrics[id] = buildPowerCalculationMetric({
+      metric,
+      organization: context.org,
+      input: body.metrics?.[id],
+      existing: existing?.metrics[id],
+    });
+  });
+
+  const projectDoc = project
+    ? ((await context.models.projects.getById(project)) ?? undefined)
+    : undefined;
+
+  const settings: SettingsFields = {
+    ...(project ? { project } : {}),
+    ...(datasourceId ? { datasourceId } : {}),
+    population,
+    metrics,
+    variationWeights: body.variationWeights ??
+      existing?.variationWeights ?? [0.5, 0.5],
+    coverage: body.coverage ?? existing?.coverage ?? 1,
+    overrides: pruneOverrides(
+      mergePowerCalculationOverrides(
+        existing?.overrides ?? {},
+        body.overrides ?? {},
+      ),
+      metricIds,
+    ),
+    ...resolveInheritedSettings({
+      organization: context.org,
+      project: projectDoc,
+    }),
+  };
+
+  // A query is needed when the population changed, a metric was added that
+  // has never been measured, or the last run did not succeed.
+  const needsRun =
+    population.type !== "manual" &&
+    (!existing ||
+      existing.status !== "success" ||
+      !existing.measured ||
+      !isEqual(existing.population, population) ||
+      existing.datasourceId !== datasourceId ||
+      metricIds.some((id) => !(id in (existing.measured?.metrics ?? {}))));
+
+  return { settings, needsRun, metricMap, factTableMap };
+}
+
+/* ------------------------------------------------------------------ running */
+
+function getPopulationDataSource(
+  calc: PowerCalculationInterface,
+): Pick<
+  PopulationDataRunProps,
+  "sourceType" | "sourceId" | "userIdType" | "rowFilters" | "trackingKey"
+> | null {
+  const { population } = calc;
+  switch (population.type) {
+    case "factTable":
+      return {
+        sourceType: "factTable",
+        sourceId: population.factTableId,
+        userIdType: population.userIdType,
+        rowFilters: population.rowFilters,
+      };
+    case "exposureQuery":
+      return {
+        sourceType: "exposureQuery",
+        sourceId: population.exposureQueryId,
+        userIdType: population.userIdType,
+        trackingKey: population.trackingKey,
+      };
+    case "manual":
+    case "population":
+      return null;
+  }
+}
+
+/**
+ * Brings a running calculation up to date with its PopulationData. Safe to
+ * call any number of times; does nothing unless the queries have finished.
+ */
+export async function finalizePowerCalculation(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+): Promise<PowerCalculationInterface> {
+  if (calc.status !== "running" || !calc.populationDataId) return calc;
+
+  const populationData = await context.models.populationData.getById(
+    calc.populationDataId,
+  );
+  if (!populationData) {
+    return context.models.powerCalculations.update(calc, {
+      status: "error",
+      error: "The query results for this calculation could not be found",
+    });
+  }
+  if (populationData.status === "running") return calc;
+  if (populationData.status === "error") {
+    return context.models.powerCalculations.update(calc, {
+      status: "error",
+      error: populationData.error || "Error running one or more queries",
+    });
+  }
+
+  const metricTypes = Object.fromEntries(
+    Object.entries(calc.metrics).map(([id, m]) => [id, m.type]),
+  );
+  return context.models.powerCalculations.update(calc, {
+    status: "success",
+    error: undefined,
+    measured: derivePopulationInputs(populationData, metricTypes),
+  });
+}
+
+/**
+ * Starts the population queries for a calculation and returns it in its new
+ * state. The query runner keeps driving the queries after the request has
+ * been answered; when they finish the calculation is finalized here, and GET
+ * finalizes it too in case this process is gone by then.
+ */
+export async function runPowerCalculation(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+  maps: {
+    metricMap?: Map<string, ExperimentMetricInterface>;
+    factTableMap?: FactTableMap;
+  } = {},
+): Promise<PowerCalculationInterface> {
+  const source = getPopulationDataSource(calc);
+
+  // Nothing to query: every value comes from the overrides.
+  if (!source || !calc.datasourceId) {
+    return context.models.powerCalculations.update(calc, {
+      status: "success",
+      error: undefined,
+      populationDataId: undefined,
+      measured: undefined,
+    });
+  }
+
+  const integration = await getIntegrationFromDatasourceId(
+    context,
+    calc.datasourceId,
+    true,
+  );
+  if (
+    !context.permissions.canRunPopulationDataQueries(integration.datasource)
+  ) {
+    context.permissions.throwPermissionError();
+  }
+
+  const queryRunner = await startPopulationDataRun(
+    context,
+    integration,
+    {
+      ...source,
+      datasourceId: calc.datasourceId,
+      metricIds: Object.keys(calc.metrics),
+    },
+    maps,
+  );
+
+  const running = await context.models.powerCalculations.update(calc, {
+    status: "running",
+    error: undefined,
+    populationDataId: queryRunner.model.id,
+    measured: undefined,
+  });
+
+  const finalize = async () => {
+    try {
+      const latest = await context.models.powerCalculations.getById(calc.id);
+      if (latest) await finalizePowerCalculation(context, latest);
+    } catch (e) {
+      logger.error(e, "Failed to finalize power calculation " + calc.id);
+    }
+  };
+  // Not awaited. Failures are stored on the PopulationData, which finalize
+  // reads, so both outcomes take the same path.
+  queryRunner.waitForResults().then(finalize, finalize);
+
+  // Cached queries can finish before startAnalysis returns.
+  return finalizePowerCalculation(context, running);
+}
+
+export async function cancelPowerCalculation(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+): Promise<PowerCalculationInterface> {
+  if (calc.status !== "running" || !calc.populationDataId) return calc;
+
+  const populationData = await context.models.populationData.getById(
+    calc.populationDataId,
+  );
+  if (populationData) {
+    const datasource = await getDataSourceById(
+      context,
+      populationData.datasourceId,
+    );
+    if (!datasource) {
+      return context.throwNotFoundError(
+        "Could not cancel query, Data Source not found",
+      );
+    }
+    const integration = getSourceIntegrationObject(context, datasource);
+    const queryRunner = new PopulationDataQueryRunner(
+      context,
+      populationData,
+      integration,
+    );
+    await queryRunner.cancelQueries();
+  }
+
+  const latest =
+    (await context.models.powerCalculations.getById(calc.id)) ?? calc;
+  if (latest.status !== "running") return latest;
+  return context.models.powerCalculations.update(latest, {
+    status: "error",
+    error: "The queries were cancelled",
+  });
+}
