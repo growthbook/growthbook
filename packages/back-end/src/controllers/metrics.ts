@@ -177,7 +177,10 @@ export async function getMetricUsage(
           organization: org.id,
           "estimateParams.estimate": es.id,
         });
-        if (idea && idea[0]) {
+        if (
+          idea?.[0] &&
+          context.permissions.canReadSingleProjectResource(idea[0].project)
+        ) {
           ideas.push(idea[0]);
         }
       }),

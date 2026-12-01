@@ -305,7 +305,7 @@ import {
 } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError } from "back-end/src/util/errors";
+import { NotFoundError, UnrecoverableApiError } from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -7918,6 +7918,9 @@ export async function getFeatureWatchers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getFeature(context, id))) {
+    throw new NotFoundError("Could not find feature");
+  }
   const watchers = await context.models.watch.getFeatureWatchers(id);
   res.status(200).json({
     status: 200,

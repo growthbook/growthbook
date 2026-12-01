@@ -92,7 +92,9 @@ export const getSegmentUsage = async (
     organization: org.id,
     "estimateParams.segment": id,
   };
-  const ideas = await getIdeasByQuery(query);
+  const ideas = (await getIdeasByQuery(query)).filter((idea) =>
+    context.permissions.canReadSingleProjectResource(idea.project),
+  );
 
   // metricSchema
   const metrics = await getMetricsUsingSegment(context, id);

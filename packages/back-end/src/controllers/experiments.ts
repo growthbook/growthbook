@@ -815,6 +815,8 @@ export async function getExperiment(
         organization: experiment.organization,
         id: experiment.ideaSource,
       })) || undefined;
+    if (idea && !context.permissions.canReadSingleProjectResource(idea.project))
+      idea = undefined;
   }
 
   const visualChangesets = await findVisualChangesetsByExperiment(
@@ -1275,6 +1277,18 @@ export async function postExperiments(
     );
   }
 
+  if (data.ideaSource) {
+    const idea = await IdeaModel.findOne({
+      organization: org.id,
+      id: data.ideaSource,
+    });
+    if (
+      !idea ||
+      !context.permissions.canReadSingleProjectResource(idea.project)
+    )
+      throw new NotFoundError("Idea not found");
+  }
+
   const experimentType = data.type ?? "standard";
   const holdoutId = data.holdoutId;
 
@@ -1400,6 +1414,14 @@ export async function postExperiments(
     });
   }
 
+  // Copies only from a source the caller can read; the lookups below aren't read-checked
+  const original = req.query.originalId
+    ? await getExperimentById(context, req.query.originalId)
+    : null;
+  if (req.query.originalId && !original) {
+    throw new NotFoundError("Experiment not found");
+  }
+
   try {
     validateVariationIds(obj.variations);
 
@@ -1478,11 +1500,11 @@ export async function postExperiments(
       phasePrerequisites(obj.phases),
     );
 
-    const originalVisualChangesets = req.query.originalId
-      ? await findVisualChangesetsByExperiment(req.query.originalId, org.id)
+    const originalVisualChangesets = original
+      ? await findVisualChangesetsByExperiment(original.id, org.id)
       : [];
-    const originalUrlRedirects = req.query.originalId
-      ? await context.models.urlRedirects.findByExperiment(req.query.originalId)
+    const originalUrlRedirects = original
+      ? await context.models.urlRedirects.findByExperiment(original.id)
       : [];
     // Copied redirects and changesets serve everywhere; checked before any write.
     if (originalVisualChangesets.length || originalUrlRedirects.length) {
@@ -2391,6 +2413,9 @@ export async function getWatchingUsers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getExperimentById(context, id))) {
+    throw new NotFoundError("Experiment not found");
+  }
   const watchers = await context.models.watch.getExperimentWatchers(id);
   res.status(200).json({
     status: 200,

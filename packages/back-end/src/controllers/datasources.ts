@@ -1846,14 +1846,18 @@ export async function getDimensionSlices(
   req: AuthRequest<null, { id: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
   const { id } = req.params;
 
-  const dimensionSlices = await getDimensionSlicesById(org.id, id);
+  const dimensionSlices = await getDimensionSlicesById(context.org.id, id);
+  // An unreadable Data Source answers like an unknown id, which the app expects
+  const readable =
+    dimensionSlices &&
+    (await getDataSourceById(context, dimensionSlices.datasource));
 
   res.status(200).json({
     status: 200,
-    dimensionSlices,
+    dimensionSlices: readable ? dimensionSlices : null,
   });
 }
 

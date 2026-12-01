@@ -42,9 +42,12 @@ export const getArchetype = async (
   req: AuthRequest,
   res: Response<GetArchetypeResponse>,
 ) => {
-  const { org, userId } = getContextFromReq(req);
+  const context = getContextFromReq(req);
+  const { org, userId } = context;
 
-  const archetype = await getAllArchetypes(org.id, userId);
+  const archetype = (await getAllArchetypes(org.id, userId)).filter((arch) =>
+    context.permissions.canReadMultiProjectResource(arch.projects),
+  );
 
   return res.status(200).json({
     status: 200,
@@ -113,7 +116,9 @@ export const getArchetypeAndEval = async (
     throw new Error("Could not find feature revision");
   }
 
-  const archetype = await getAllArchetypes(org.id, userId, project);
+  const archetype = (await getAllArchetypes(org.id, userId, project)).filter(
+    (arch) => context.permissions.canReadMultiProjectResource(arch.projects),
+  );
   const featureResults: { [key: string]: FeatureTestResult[] } = {};
 
   if (archetype.length) {
