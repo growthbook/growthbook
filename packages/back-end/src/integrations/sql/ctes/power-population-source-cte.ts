@@ -1,7 +1,15 @@
 import {
+  getColumnRefWhereClause,
   getFactTableIdColumnExpression,
   getFactTableTimestampColumn,
 } from "shared/experiments";
+import {
+  getExposureQueryExperimentIdColumn,
+  getExposureQueryIdentifierColumn,
+  getExposureQueryIdentifierTypes,
+  getExposureQueryTimestampColumn,
+} from "shared/util";
+import type { ExposureQuery } from "shared/types/datasource";
 import type { PopulationDataQuerySettings } from "shared/types/query";
 import { SegmentInterface } from "shared/types/segment";
 import type { SqlDialect } from "shared/types/sql";
@@ -16,10 +24,12 @@ export function getPowerPopulationSourceCTE(
     settings,
     factTableMap,
     segment,
+    exposureQuery,
   }: {
     settings: PopulationDataQuerySettings;
     factTableMap: FactTableMap;
     segment: SegmentInterface | null;
+    exposureQuery?: ExposureQuery | null;
   },
 ): string {
   switch (settings.sourceType) {
@@ -54,6 +64,23 @@ export function getPowerPopulationSourceCTE(
           settings.userIdType,
           dialect,
         );
+        // A malformed filter compiles to a condition that matches no rows.
+        const filters = settings.rowFilters?.length
+          ? getColumnRefWhereClause({
+              factTable,
+              columnRef: {
+                factTableId: factTable.id,
+                column: "",
+                rowFilters: settings.rowFilters,
+              },
+              escapeStringLiteral: dialect.escapeStringLiteral,
+              stringMatch: dialect.stringMatch,
+              jsonExtract: dialect.jsonExtract,
+              evalBoolean: dialect.evalBoolean,
+              castToTimestamp: dialect.castToTimestamp,
+              identifierQuote: dialect.identifierQuote,
+            })
+          : [];
         return compileSqlTemplate(
           `
           __source AS (
@@ -62,7 +89,12 @@ export function getPowerPopulationSourceCTE(
               , ${getFactTableTimestampColumn(factTable)} AS timestamp
             FROM (
               ${sql}
-            ) ft
+            ) ft${
+              filters.length
+                ? `
+            WHERE ${filters.join("\n              AND ")}`
+                : ""
+            }
           )`,
           {
             startDate: settings.startDate,
@@ -74,6 +106,50 @@ export function getPowerPopulationSourceCTE(
       } else {
         throw new Error("Fact Table not found");
       }
+    }
+    case "exposureQuery": {
+      if (!exposureQuery) {
+        throw new Error(
+          `Unknown experiment assignment query: ${settings.sourceId}`,
+        );
+      }
+      if (
+        !getExposureQueryIdentifierTypes(exposureQuery).includes(
+          settings.userIdType,
+        )
+      ) {
+        throw new Error(
+          `Experiment assignment query "${exposureQuery.id}" does not declare identifier type "${settings.userIdType}"`,
+        );
+      }
+      // Qualified, so a column named like a function (`user`) stays a column
+      const idColumn = `e.${getExposureQueryIdentifierColumn(
+        exposureQuery,
+        settings.userIdType,
+      )}`;
+      const timestampColumn = `e.${getExposureQueryTimestampColumn(exposureQuery)}`;
+      const experimentIdColumn = `e.${getExposureQueryExperimentIdColumn(exposureQuery)}`;
+      return `
+          __source AS (
+            SELECT
+              ${idColumn} AS ${settings.userIdType}
+              , ${timestampColumn} AS timestamp
+            FROM (
+              ${compileSqlTemplate(
+                exposureQuery.query,
+                {
+                  startDate: settings.startDate,
+                  endDate: settings.endDate ?? undefined,
+                },
+                dialect,
+              )}
+            ) e${
+              settings.trackingKey
+                ? `
+            WHERE ${experimentIdColumn} = '${dialect.escapeStringLiteral(settings.trackingKey)}'`
+                : ""
+            }
+          )`;
     }
   }
 }

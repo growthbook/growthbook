@@ -218,5 +218,11 @@ export interface QueryInterface {
 }
 export type PopulationDataQuerySettings = Pick<
   PopulationDataInterface,
-  "startDate" | "endDate" | "sourceId" | "sourceType" | "userIdType"
+  | "startDate"
+  | "endDate"
+  | "sourceId"
+  | "sourceType"
+  | "userIdType"
+  | "rowFilters"
+  | "trackingKey"
 >;
