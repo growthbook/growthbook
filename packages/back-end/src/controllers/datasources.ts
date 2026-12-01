@@ -11,6 +11,7 @@ import {
   getSavedQueriesSharingId,
   MANAGED_WAREHOUSE_RECREATABLE_TABLES,
 } from "shared/util";
+import { syncDimensionSettingsWithSavedValues } from "shared/experiments";
 import {
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   getPipelineValidationCreateTableQuery,
@@ -1378,10 +1379,22 @@ export async function updateExposureQuery(
   }
   // Only dimension metadata; the rest of the query is edited through the data
   // source save, which validates it.
-  copy.settings.queries.exposure[exposureQueryIndex] = {
+  const updatedExposureQuery = {
     ...exposureQuery,
     ...pick(updates, ["dimensions", "dimensionSlicesId", "dimensionMetadata"]),
   };
+  copy.settings.queries.exposure[exposureQueryIndex] = updatedExposureQuery;
+  // Unconfirmed settings follow saved values on their own
+  if (copy.settings.dimensionSettingsConfirmed) {
+    const synced = syncDimensionSettingsWithSavedValues({
+      settings: copy.settings,
+      previous: exposureQuery,
+      updated: updatedExposureQuery,
+    });
+    copy.settings.dimensionSettings = synced.dimensionSettings;
+    updatedExposureQuery.postStratificationDimensions =
+      synced.postStratificationDimensions;
+  }
 
   try {
     const updates: Partial<DataSourceInterface> = {
