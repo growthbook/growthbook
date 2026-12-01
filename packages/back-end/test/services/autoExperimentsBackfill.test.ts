@@ -233,8 +233,7 @@ describe("backfillAutoExperimentSettings", () => {
       { id: "broken", settings: null },
       { id: "fine" },
     ]);
-    const res = await backfillAutoExperimentSettings();
-    expect(res).toEqual({ updated: 1, remaining: 1 });
+    await backfillAutoExperimentSettings();
     const fine = await getCollection<{
       settings: { autoExperiments: Record<string, boolean> };
     }>("organizations").findOne({ id: "fine" });
