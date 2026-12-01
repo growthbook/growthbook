@@ -7,8 +7,7 @@ const req = (
   method: string,
   path: string,
   query: Record<string, unknown> = {},
-  headers: Record<string, unknown> = {},
-) => ({ method, path, query, headers });
+) => ({ method, path, query });
 
 describe("isCrossOrgRequest", () => {
   it("allows only the instance-wide endpoints", () => {
@@ -47,8 +46,7 @@ describe("isProxyRequest", () => {
   });
 
   it("rejects everything else", () => {
-    const org = { "x-organization": "org_1" };
-    expect(isProxyRequest(req("GET", "/v1/features", {}, org))).toBe(false);
+    expect(isProxyRequest(req("GET", "/v1/features"))).toBe(false);
     expect(isProxyRequest(req("GET", "/v1/organizations"))).toBe(false);
     expect(isProxyRequest(req("GET", "/v1/sdk-connections/sdk_1"))).toBe(false);
     expect(isProxyRequest(req("POST", "/v1/sdk-connections"))).toBe(false);

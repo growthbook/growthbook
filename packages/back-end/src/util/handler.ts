@@ -41,6 +41,7 @@ import {
   MergeConflictError,
   SoftWarningError,
   UnscopedRuleError,
+  ForbiddenError,
 } from "./errors";
 import { IS_MULTI_ORG } from "./secrets";
 
@@ -558,7 +559,7 @@ export async function validateIsSuperUserRequest(
   }
 
   if (!hasSuperAdminPermission(req.user.superAdmin, permission)) {
-    throw new Error(
+    throw new ForbiddenError(
       `This endpoint requires a super admin token with the ${permission} permission.`,
     );
   }

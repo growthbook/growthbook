@@ -2,7 +2,6 @@ type RequestShape = {
   method: string;
   path: string;
   query: Record<string, unknown>;
-  headers: Record<string, unknown>;
 };
 
 // `/v1/organizations/` -> `/organizations`

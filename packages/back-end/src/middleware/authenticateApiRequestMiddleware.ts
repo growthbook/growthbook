@@ -322,7 +322,7 @@ function authenticateWithApiKey(
         }
         if (!hasSuperAdminPermission(req.user?.superAdmin, "impersonate")) {
           throw new Error(
-            "Only super admins with the impersonate permission can use the x-organization header",
+            "Personal access tokens can't use the x-organization header. Use a super admin token with the impersonate permission instead.",
           );
         } else {
           asOrg = xOrganizationHeader;
