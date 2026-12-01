@@ -435,17 +435,7 @@ const SimpleNewExperimentForm: FC<SimpleNewExperimentFormProps> = ({
       : undefined;
 
     if (template) {
-      const templateAsExperiment = convertTemplateToExperiment(template);
-      // skipPartialData is stored as a boolean on templates but the experiment
-      // expects a "strict" | "loose" enum
-      if (templateAsExperiment.skipPartialData === true) {
-        // @ts-expect-error Mangled types
-        templateAsExperiment.skipPartialData = "strict";
-      } else if (templateAsExperiment.skipPartialData === false) {
-        // @ts-expect-error Mangled types
-        templateAsExperiment.skipPartialData = "loose";
-      }
-      data = templateAsExperiment;
+      data = convertTemplateToExperiment(template);
     } else {
       const variations = getDefaultVariations(2);
       data = {
