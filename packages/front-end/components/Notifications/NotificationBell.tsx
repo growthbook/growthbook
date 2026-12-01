@@ -105,7 +105,8 @@ function Panel({
   const { data, error, mutate } =
     useApi<NotificationsResponse>("/notifications");
 
-  // Pages after the first, loaded on request, kept when the first refreshes.
+  // Pages after the first, loaded on request, kept while the first one's end
+  // stays.
   const [pages, setPages] = useState<BellPages>({ first: null, older: null });
   const [loadError, setLoadError] = useState<string | null>(null);
   useEffect(() => {
