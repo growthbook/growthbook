@@ -123,6 +123,24 @@ export type InboxResponse = {
   nextCursor: string | null;
 };
 
+export type InboxNeighbor = Pick<
+  InboxItem,
+  "engine" | "ref" | "parent" | "version"
+>;
+
+// Where a review sits in the whole inbox (every lane, newest first), for the
+// review page's previous and next arrows. Null when the inbox does not list it.
+export type InboxPositionResponse = {
+  position: {
+    index: number;
+    total: number;
+    lane: InboxLane;
+    lastActivityAt: string;
+    previous: InboxNeighbor | null;
+    next: InboxNeighbor | null;
+  } | null;
+};
+
 export type Person = { id: string; name: string };
 
 export type RuleChange = {

@@ -17,13 +17,17 @@ import type {
   NotificationsResponse,
 } from "./types";
 import { useNotificationCenter } from "./useNotificationCenter";
+import {
+  bellRows,
+  type BellPages,
+  isOpenAsk,
+  nextPageCursor,
+  withFirstPage,
+  withOlderPage,
+} from "./bellPages";
 import styles from "./NotificationBell.module.scss";
 
 const TERMINAL = new Set(["published", "merged", "discarded", "closed"]);
-
-function isOpenAsk(n: NotificationRow) {
-  return n.kind === "action" && n.open;
-}
 
 function isSettled(n: NotificationRow) {
   return TERMINAL.has(n.state ?? "") || (!n.open && !!n.resolvedAt);
@@ -101,33 +105,25 @@ function Panel({
   const { data, error, mutate } =
     useApi<NotificationsResponse>("/notifications");
 
-  // Pages after the first, loaded on request. They start where the first page
-  // ended, so they are dropped when that end moves.
-  const [older, setOlder] = useState<{
-    rows: NotificationRow[];
-    nextCursor: string | null;
-  } | null>(null);
+  // Pages after the first, loaded on request, kept when the first refreshes.
+  const [pages, setPages] = useState<BellPages>({ first: null, older: null });
   const [loadError, setLoadError] = useState<string | null>(null);
-  const firstPageEnd = data?.nextCursor ?? null;
-  useEffect(() => setOlder(null), [firstPageEnd]);
-  const nextCursor = older ? older.nextCursor : firstPageEnd;
+  useEffect(() => {
+    if (data) setPages((p) => withFirstPage(p, data));
+  }, [data]);
+  // The view the effect stores, so no render shows a refresh half applied.
+  const current = data ? withFirstPage(pages, data) : pages;
+  const nextCursor = nextPageCursor(current);
 
   const loadMore = async () => {
     if (!nextCursor) return;
     const page = await apiCall<NotificationsResponse>(
       `/notifications?cursor=${encodeURIComponent(nextCursor)}`,
     );
-    setOlder((prev) => ({
-      rows: [...(prev?.rows ?? []), ...page.notifications],
-      nextCursor: page.nextCursor,
-    }));
+    setPages((p) => withOlderPage(p, nextCursor, page));
   };
 
-  const byId = new Map<string, NotificationRow>();
-  for (const n of [...(data?.notifications ?? []), ...(older?.rows ?? [])]) {
-    if (!byId.has(n.id)) byId.set(n.id, n);
-  }
-  const rows = [...byId.values()];
+  const rows = bellRows(current);
   const ordered = [
     ...rows.filter(isOpenAsk),
     ...rows.filter((n) => !isOpenAsk(n)),
@@ -165,13 +161,13 @@ function Panel({
           size="sm"
           onClick={async () => {
             await apiCall("/notifications/read-all", { method: "POST" });
-            setOlder(
-              (prev) =>
-                prev && {
-                  ...prev,
-                  rows: prev.rows.map((n) => ({ ...n, unread: false })),
-                },
-            );
+            setPages((p) => ({
+              ...p,
+              older: p.older && {
+                ...p.older,
+                rows: p.older.rows.map((n) => ({ ...n, unread: false })),
+              },
+            }));
             await refresh();
           }}
         >

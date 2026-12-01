@@ -28,7 +28,8 @@ import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import EditRevisionDescriptionModal from "@/components/Reviews/EditRevisionDescriptionModal";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import type {
-  InboxResponse,
+  InboxNeighbor,
+  InboxPositionResponse,
   ReviewEngine,
   ReviewRequestView,
 } from "@/components/Notifications/types";
@@ -219,7 +220,18 @@ function ReviewContent({
   const router = useRouter();
   const { apiCall } = useAuth();
   const { userId } = useUser();
-  const { data: inbox } = useApi<InboxResponse>("/reviews/inbox");
+  // Only this review's place and neighbours, not the inbox's rows.
+  const { data: around } = useApi<InboxPositionResponse>(
+    `/reviews/inbox/position?engine=${engine}&ref=${encodeURIComponent(refKey)}`,
+  );
+  const position = around?.position ?? null;
+  // An action can take this review out of the inbox. Its last neighbours stay,
+  // so the reviewer can still move on.
+  const [lastPosition, setLastPosition] = useState(position);
+  useEffect(() => {
+    if (position) setLastPosition(position);
+  }, [position]);
+  const arrows = position ?? lastPosition;
   const history = useReviewHistory(view);
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
@@ -306,11 +318,8 @@ function ReviewContent({
   const active = ACTIVE.includes(view.status);
   const changesFrom = reviewVersions(view);
 
-  const items = inbox?.items ?? [];
-  const index = items.findIndex((i) => i.engine === engine && i.ref === refKey);
-  const go = (delta: number) => {
-    const next = items[index + delta];
-    const href = next ? reviewHref(next.parent, next.version) : null;
+  const go = (to: InboxNeighbor | null) => {
+    const href = to ? reviewHref(to.parent, to.version) : null;
     if (href) void router.push(href);
   };
 
@@ -322,7 +331,7 @@ function ReviewContent({
   const canDiscard = p.canDiscard && active;
   const canReopen = p.canReopen && view.status === "discarded";
   // Review leads for whoever it's asked of; for everyone else it's secondary.
-  const lane = index >= 0 ? items[index].lane : null;
+  const lane = position?.lane ?? null;
   const reviewAskedOfMe =
     lane === "need" ||
     lane === "again" ||
@@ -330,7 +339,7 @@ function ReviewContent({
       (r) => r.type === "user" && r.userId === userId && r.state === "awaiting",
     );
   const lastActivity = [
-    index >= 0 ? items[index].lastActivityAt : null,
+    position?.lastActivityAt ?? null,
     view.opened,
     ...view.comments.map((c) => c.dateCreated),
     ...history.events.map((e) => e.date),
@@ -462,32 +471,34 @@ function ReviewContent({
             flexShrink="0"
             minHeight="var(--space-6)"
           >
-            {index >= 0 && (
+            {arrows && (
               <Flex align="center" gap="2">
                 <IconButton
                   variant="ghost"
                   color="gray"
                   size="1"
                   aria-label="Previous review"
-                  disabled={index === 0}
-                  onClick={() => go(-1)}
+                  disabled={!arrows.previous}
+                  onClick={() => go(arrows.previous)}
                 >
                   <PiCaretLeft />
                 </IconButton>
-                <Tooltip content="Your open requests and the ones you are asked to review">
-                  <span>
-                    <Text size="sm" color="text-mid">
-                      {index + 1} of {items.length}
-                    </Text>
-                  </span>
-                </Tooltip>
+                {position && (
+                  <Tooltip content="Your open requests and the ones you are asked to review">
+                    <span>
+                      <Text size="sm" color="text-mid">
+                        {position.index + 1} of {position.total}
+                      </Text>
+                    </span>
+                  </Tooltip>
+                )}
                 <IconButton
                   variant="ghost"
                   color="gray"
                   size="1"
                   aria-label="Next review"
-                  disabled={index === items.length - 1}
-                  onClick={() => go(1)}
+                  disabled={!arrows.next}
+                  onClick={() => go(arrows.next)}
                 >
                   <PiCaretRight />
                 </IconButton>

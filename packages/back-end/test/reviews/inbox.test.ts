@@ -1,18 +1,72 @@
 import type { RequestedReviewer } from "shared/validators";
-import type { ReviewerVerdict } from "shared/enterprise";
+import {
+  type ReviewerVerdict,
+  verdictsFromRevisionReviews,
+} from "shared/enterprise";
 import { ANY_REVIEW_FOOTPRINT } from "shared/util";
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import type { Context } from "back-end/src/models/BaseModel";
+import type { FeatureReviewInboxRow } from "back-end/src/models/FeatureRevisionModel";
+import type { ReviewInboxRevisionRow } from "back-end/src/reviews/inboxRevisionRow";
+import {
+  getFeatureReviewInboxFootprints,
+  getFeatureReviewInboxRows,
+} from "back-end/src/models/FeatureRevisionModel";
+import {
+  getFeatureReadScopesByIds,
+  getFeaturesByIds,
+} from "back-end/src/models/FeatureModel";
+import { hydrateRefs } from "back-end/src/notifications/hydrate";
+import { refKey } from "back-end/src/notifications/entities";
+import type { EntityRef, Hydrated } from "back-end/src/notifications/types";
 import {
   classifyRow,
   decodeInboxCursor,
+  getInbox,
+  getInboxPosition,
   groupByParent,
   InboxItem,
+  inboxPosition,
+  listInboxRows,
   matchesInboxQuery,
   mayReviewUnasked,
   selectInboxPage,
   sortAndPage,
 } from "back-end/src/reviews/inbox";
-import { reviewInboxFilter } from "back-end/src/models/reviewInboxFilter";
+import { reviewInboxFilter } from "back-end/src/reviews/inboxFilter";
+import {
+  REVISION_INBOX_PROJECTION,
+  toReviewInboxRevisionRow,
+} from "back-end/src/reviews/inboxRevisionRow";
+import { migrateRevision } from "back-end/src/revisions/migrateRevision";
+
+// Lazy, so the real module loads on first use and the model import cycles
+// resolve as they do without the mock.
+function mockPartly(path: string, names: string[]) {
+  const fakes = new Map(names.map((name) => [name, jest.fn()]));
+  return new Proxy(
+    {},
+    {
+      get: (...[, prop]: [object, string]) =>
+        fakes.get(prop) ?? jest.requireActual(path)[prop],
+    },
+  );
+}
+jest.mock("back-end/src/models/FeatureRevisionModel", () =>
+  mockPartly("back-end/src/models/FeatureRevisionModel", [
+    "getFeatureReviewInboxRows",
+    "getFeatureReviewInboxFootprints",
+  ]),
+);
+jest.mock("back-end/src/models/FeatureModel", () =>
+  mockPartly("back-end/src/models/FeatureModel", [
+    "getFeatureReadScopesByIds",
+    "getFeaturesByIds",
+  ]),
+);
+jest.mock("back-end/src/notifications/hydrate", () =>
+  mockPartly("back-end/src/notifications/hydrate", ["hydrateRefs"]),
+);
 
 const ask = (
   type: "user" | "team",
@@ -427,5 +481,441 @@ describe("matchesInboxQuery", () => {
     expect(
       matchesInboxQuery({ name: "x", title: null, author: null }, "y"),
     ).toBe(false);
+  });
+});
+
+const genericRow = (
+  i: number,
+  extra: Partial<ReviewInboxRevisionRow> = {},
+): ReviewInboxRevisionRow => ({
+  id: `rev_${String(i).padStart(3, "0")}`,
+  version: 2,
+  status: "pending-review",
+  authorId: `u_${String(i).padStart(3, "0")}`,
+  dateUpdated: new Date(Date.UTC(2026, 0, 1, 0, 0, i)),
+  target: { type: "constant", id: `const_${i}`, projects: ["prj_a"] },
+  requestedReviewers: [],
+  reviews: [],
+  reviewRequestedAt: null,
+  lastActivityAt: null,
+  ...extra,
+});
+
+const featureRow = (
+  featureId: string,
+  extra: Partial<FeatureReviewInboxRow> = {},
+): FeatureReviewInboxRow => ({
+  featureId,
+  version: 3,
+  status: "pending-review",
+  createdBy: { type: "dashboard", id: "u_priya", email: "", name: "Priya" },
+  requestedReviewers: [],
+  reviews: [],
+  reviewRequestedAt: null,
+  lastActivityAt: null,
+  dateUpdated: new Date("2026-01-02T00:00:00Z"),
+  ...extra,
+});
+
+const constantEntity = (
+  id: string,
+  entity: Partial<Hydrated> = {},
+): [string, Hydrated] => [
+  refKey({ type: "constant", id }),
+  { name: `name-${id}`, exists: true, canView: true, ...entity },
+];
+
+const reviewer = (allowed: boolean) => ({
+  canReviewFeatureDrafts: jest.fn(() => allowed),
+  canRevisionAction: jest.fn(() => allowed),
+  canUpdateSDKConnection: jest.fn(() => allowed),
+});
+
+describe("listInboxRows", () => {
+  const viewer = (allowed: boolean) => ({
+    me: "u_guy",
+    myTeamIds: [],
+    membersOf: () => [],
+    permissions: reviewer(allowed),
+  });
+
+  it("lists only rows whose live entity the viewer can read", () => {
+    const rows = listInboxRows(
+      {
+        features: [featureRow("readable"), featureRow("hidden")],
+        generic: [genericRow(1), genericRow(2), genericRow(3)],
+      },
+      {
+        features: new Map([["readable", { id: "readable", project: "" }]]),
+        entities: new Map([
+          constantEntity("const_1"),
+          constantEntity("const_2", { canView: false }),
+          constantEntity("const_3", { exists: false, canView: false }),
+        ]),
+      },
+      viewer(true),
+    );
+    expect(rows.map((r) => r.ref).sort()).toEqual(["readable:3", "rev_001"]);
+  });
+
+  it("names a row from the lookup: a Feature Flag by its id, a Constant by its key", () => {
+    const rows = listInboxRows(
+      { features: [featureRow("checkout")], generic: [genericRow(1)] },
+      {
+        features: new Map([["checkout", { id: "checkout", project: "" }]]),
+        entities: new Map([constantEntity("const_1", { key: "max-items" })]),
+      },
+      viewer(true),
+    );
+    expect(
+      rows.map((r) => ({ ref: r.ref, name: r.name, parent: r.parent })),
+    ).toEqual([
+      {
+        ref: "checkout:3",
+        name: "checkout",
+        parent: { type: "feature", key: "checkout", name: "checkout" },
+      },
+      {
+        ref: "rev_001",
+        name: "name-const_1",
+        parent: { type: "constant", key: "max-items", name: "name-const_1" },
+      },
+    ]);
+  });
+
+  it("asks a request that asks nobody for review rights on the live Feature Flag's Project and the draft's Projects", () => {
+    const lookups = {
+      features: new Map([["checkout", { id: "checkout", project: "prj_a" }]]),
+      entities: new Map([constantEntity("const_1")]),
+    };
+    const lean = {
+      features: [featureRow("checkout")],
+      generic: [genericRow(1)],
+    };
+
+    const allowed = viewer(true);
+    expect(listInboxRows(lean, lookups, allowed).map((r) => r.lane)).toEqual([
+      "need",
+      "need",
+    ]);
+    expect(allowed.permissions.canReviewFeatureDrafts).toHaveBeenCalledWith(
+      { project: "prj_a" },
+      ANY_REVIEW_FOOTPRINT,
+      [],
+    );
+    expect(allowed.permissions.canRevisionAction).toHaveBeenCalledWith(
+      "constant",
+      "review",
+      { projects: ["prj_a"] },
+      NO_ENVIRONMENT_BINDING,
+    );
+    expect(listInboxRows(lean, lookups, viewer(false))).toEqual([]);
+  });
+});
+
+describe("inboxPosition", () => {
+  const row = (ref: string, iso: string, lane: InboxItem["lane"]) => ({
+    engine: "generic" as const,
+    ref,
+    lastActivityAt: new Date(iso),
+    lane,
+    parent: { type: "constant", key: ref, name: ref },
+    version: 1,
+  });
+  const rows = [
+    row("rev_b", "2026-10-02T00:00:00Z", "yours"),
+    row("rev_a", "2026-10-03T00:00:00Z", "need"),
+    row("rev_c", "2026-10-01T00:00:00Z", "need"),
+  ];
+
+  it("places a request in the whole inbox, every lane, newest first", () => {
+    expect(inboxPosition(rows, "generic", "rev_b")).toEqual({
+      index: 1,
+      total: 3,
+      lane: "yours",
+      lastActivityAt: new Date("2026-10-02T00:00:00Z"),
+      previous: {
+        engine: "generic",
+        ref: "rev_a",
+        parent: { type: "constant", key: "rev_a", name: "rev_a" },
+        version: 1,
+      },
+      next: {
+        engine: "generic",
+        ref: "rev_c",
+        parent: { type: "constant", key: "rev_c", name: "rev_c" },
+        version: 1,
+      },
+    });
+  });
+
+  it("has no neighbour past either end, and no place for a request it does not list", () => {
+    expect(inboxPosition(rows, "generic", "rev_a")?.previous).toBeNull();
+    expect(inboxPosition(rows, "generic", "rev_c")?.next).toBeNull();
+    expect(inboxPosition(rows, "feature", "rev_a")).toBeNull();
+  });
+});
+
+describe("the inbox reads", () => {
+  // 120 requests that ask nobody, each by its own author, one a second.
+  const generic = Array.from({ length: 120 }, (_, i) => genericRow(i));
+  const getInboxPageRevisions = jest.fn();
+  const hydrated = jest.mocked(hydrateRefs);
+  const userRefs = () =>
+    hydrated.mock.calls
+      .flatMap(([, refs]) => refs as EntityRef[])
+      .filter((r) => r.type === "user")
+      .map((r) => r.id);
+  const context = {
+    userId: "u_guy",
+    org: { id: "org_1", members: [], settings: {} },
+    teams: [],
+    permissions: reviewer(true),
+    models: {
+      revisions: {
+        getReviewInboxRows: jest.fn(async () => generic),
+        getInboxPageRevisions,
+      },
+      featureRevisionLogs: {
+        getReviewEntriesForRevisions: jest.fn(async () => []),
+      },
+    },
+  } as unknown as Context;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getFeatureReviewInboxRows).mockResolvedValue([]);
+    jest.mocked(getFeatureReviewInboxFootprints).mockResolvedValue([]);
+    jest.mocked(getFeatureReadScopesByIds).mockResolvedValue([]);
+    jest.mocked(getFeaturesByIds).mockResolvedValue([]);
+    getInboxPageRevisions.mockResolvedValue([]);
+    hydrated.mockImplementation(async (...[, refs]) => {
+      return new Map(
+        refs.map((r): [string, Hydrated] => [
+          refKey(r),
+          {
+            name: r.type === "user" ? `Person ${r.id.slice(2)}` : r.id,
+            exists: true,
+            canView: true,
+          },
+        ]),
+      );
+    });
+  });
+
+  it("loads authors, reviewers and the revisions themselves for the page alone", async () => {
+    const inbox = await getInbox(context, {
+      lane: "need",
+      group: "none",
+      cursor: undefined,
+    });
+    expect(inbox.counts).toMatchObject({ need: 120 });
+    expect(inbox.items).toHaveLength(50);
+    expect(inbox.items[0].ref).toBe("rev_119");
+    const page = inbox.items.map((i) => i.ref);
+    expect(getInboxPageRevisions).toHaveBeenCalledTimes(1);
+    expect(getInboxPageRevisions).toHaveBeenCalledWith(page);
+    expect(new Set(userRefs())).toEqual(
+      new Set(page.map((ref) => `u_${ref.slice(4)}`)),
+    );
+    expect(inbox.items[0].author).toEqual({
+      id: "u_119",
+      name: "Person 119",
+    });
+  });
+
+  it("searches the authors of the whole lane, past the first page", async () => {
+    const inbox = await getInbox(context, {
+      lane: "need",
+      group: "none",
+      cursor: undefined,
+      q: "person 005",
+    });
+    expect(inbox.items.map((i) => i.ref)).toEqual(["rev_005"]);
+    expect(new Set(userRefs()).size).toBe(120);
+    expect(getInboxPageRevisions).toHaveBeenCalledWith(["rev_005"]);
+  });
+
+  it("places a request for the review page without loading any row", async () => {
+    const position = await getInboxPosition(context, {
+      engine: "generic",
+      ref: "rev_005",
+    });
+    expect(position).toMatchObject({
+      index: 114,
+      total: 120,
+      lane: "need",
+      previous: { ref: "rev_006" },
+      next: { ref: "rev_004" },
+    });
+    expect(getInboxPageRevisions).not.toHaveBeenCalled();
+    expect(userRefs()).toEqual([]);
+  });
+});
+
+// A MongoDB inclusion projection: dotted paths, applied to each object of an
+// array.
+type ProjectionTree = { [key: string]: ProjectionTree | true };
+function project(doc: unknown, projection: Record<string, 1>): unknown {
+  const tree: ProjectionTree = {};
+  for (const path of Object.keys(projection)) {
+    const parts = path.split(".");
+    let node = tree;
+    for (const part of parts.slice(0, -1)) {
+      const next = node[part];
+      node[part] = next && next !== true ? next : {};
+      node = node[part] as ProjectionTree;
+    }
+    node[parts[parts.length - 1]] = true;
+  }
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" &&
+    v !== null &&
+    !Array.isArray(v) &&
+    !(v instanceof Date);
+  const apply = (value: unknown, node: ProjectionTree | true): unknown => {
+    if (node === true) return value;
+    if (Array.isArray(value)) {
+      return value.filter(isObject).map((v) => apply(v, node));
+    }
+    if (!isObject(value)) return undefined;
+    return Object.fromEntries(
+      Object.entries(node).flatMap(([key, sub]) =>
+        key in value ? [[key, apply(value[key], sub)]] : [],
+      ),
+    );
+  };
+  return apply(doc, tree);
+}
+
+describe("the inbox's read of a generic revision", () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 10, 1, 9, minute));
+  const snapshot = {
+    id: "const_1",
+    key: "max-items",
+    value: "a long value",
+    project: "prj_a",
+  };
+  // From before verdicts carried `stale`: u_guy approved in a cycle that a
+  // later review request replaced, and only the activity log says so.
+  const legacy = {
+    id: "rev_legacy",
+    organization: "org_1",
+    version: 2,
+    title: "Revision 2",
+    authorId: "u_priya",
+    status: "pending-review",
+    target: {
+      type: "constant",
+      id: "const_1",
+      snapshot,
+      proposedChanges: [{ op: "replace", path: "/value", value: "b" }],
+    },
+    reviews: [
+      {
+        id: "rev_verdict",
+        userId: "u_guy",
+        decision: "approve",
+        comment: "LGTM",
+        dateCreated: at(4),
+      },
+      {
+        id: "rev_comment",
+        userId: "u_sam",
+        decision: "comment",
+        comment: "A comment the inbox has no use for",
+        dateCreated: at(5),
+      },
+    ],
+    activityLog: [
+      {
+        id: "act_1",
+        userId: "u_priya",
+        action: "created",
+        dateCreated: at(1),
+        targetSnapshot: snapshot,
+      },
+      {
+        id: "act_2",
+        userId: "u_priya",
+        action: "review-requested",
+        dateCreated: at(2),
+      },
+      { id: "act_3", userId: "u_guy", action: "approved", dateCreated: at(4) },
+      {
+        id: "act_4",
+        userId: "u_priya",
+        action: "reopened",
+        dateCreated: at(6),
+      },
+      {
+        id: "act_5",
+        userId: "u_priya",
+        action: "review-requested",
+        dateCreated: at(7),
+      },
+    ],
+    dateCreated: at(1),
+    dateUpdated: at(7),
+  };
+  const lanes = (projection: Record<string, 1>) =>
+    listInboxRows(
+      {
+        features: [],
+        generic: [toReviewInboxRevisionRow(project(legacy, projection))],
+      },
+      { features: new Map(), entities: new Map([constantEntity("const_1")]) },
+      {
+        me: "u_guy",
+        myTeamIds: [],
+        membersOf: () => [],
+        permissions: reviewer(true),
+      },
+    ).map((r) => r.lane);
+
+  it("reads no comment text, proposed change or log snapshot", () => {
+    expect(project(legacy, REVISION_INBOX_PROJECTION)).toMatchObject({
+      reviews: [
+        { userId: "u_guy", decision: "approve", dateCreated: at(4) },
+        { userId: "u_sam", decision: "comment", dateCreated: at(5) },
+      ],
+      activityLog: legacy.activityLog.map(({ action, dateCreated }) => ({
+        action,
+        dateCreated,
+      })),
+      target: {
+        type: "constant",
+        id: "const_1",
+        snapshot: { project: "prj_a" },
+      },
+    });
+    expect(
+      JSON.stringify(project(legacy, REVISION_INBOX_PROJECTION)),
+    ).not.toMatch(/LGTM|a long value|proposedChanges|targetSnapshot/);
+  });
+
+  it("migrates the projected fields as it migrates the whole revision", () => {
+    const row = toReviewInboxRevisionRow(
+      project(legacy, REVISION_INBOX_PROJECTION),
+    );
+    const whole = migrateRevision(legacy);
+    expect(row.title).toBeUndefined();
+    expect(whole.title).toBeUndefined();
+    expect(verdictsFromRevisionReviews(row.reviews)).toEqual(
+      verdictsFromRevisionReviews(whole.reviews),
+    );
+    expect(row.reviews[0].stale).toBe(true);
+    expect(row.target.projects).toEqual(["prj_a"]);
+  });
+
+  it("gives a legacy revision its lane only when migrate sees the projected log", () => {
+    expect(lanes(REVISION_INBOX_PROJECTION)).toEqual(["again"]);
+    const withoutLog = Object.fromEntries(
+      Object.entries(REVISION_INBOX_PROJECTION).filter(
+        ([path]) => !path.startsWith("activityLog."),
+      ),
+    ) as Record<string, 1>;
+    // The old approval then reads as current, and the request leaves my lanes.
+    expect(lanes(withoutLog)).toEqual([]);
   });
 });

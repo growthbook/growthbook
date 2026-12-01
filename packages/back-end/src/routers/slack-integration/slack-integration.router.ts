@@ -32,15 +32,16 @@ router.post(
   slackIntegrationController.postSlackTest,
 );
 
-// The notifications app ships with the notification center; the Slack
-// integrations above and below do not.
-router.use("/notifications", requireNotificationCenter);
+// The notifications app installs only with the notification center. Listing
+// and disconnecting stay open, so an organization that loses the flag can
+// still remove the app.
 router.get(
   "/notifications",
   slackIntegrationController.getSlackNotificationsApp,
 );
 router.post(
   "/notifications/connect",
+  requireNotificationCenter,
   validateRequestMiddleware({
     body: z.object({ teamId: z.string().optional() }).strict(),
   }),
@@ -48,6 +49,7 @@ router.post(
 );
 router.post(
   "/notifications/oauth-callback",
+  requireNotificationCenter,
   validateRequestMiddleware({
     body: z
       .object({ code: z.string().min(1), state: z.string().min(1) })
@@ -57,6 +59,7 @@ router.post(
 );
 router.post(
   "/notifications/oauth-install",
+  requireNotificationCenter,
   validateRequestMiddleware({
     body: z.object({ code: z.string().min(1) }).strict(),
   }),

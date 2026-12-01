@@ -12,7 +12,11 @@ import {
 import { saveReviewers } from "back-end/src/reviews/reviewersPatch";
 import { NonApproverReviewerError } from "back-end/src/reviews/requestedReviewers";
 import type { ReqContext } from "back-end/types/request";
-import { getInbox, InboxLane } from "back-end/src/reviews/inbox";
+import {
+  getInbox,
+  getInboxPosition,
+  InboxLane,
+} from "back-end/src/reviews/inbox";
 import { buildReviewView } from "back-end/src/reviews/view";
 import { featureEngineReview } from "back-end/src/reviews/adapters/feature";
 import { genericEngineReview } from "back-end/src/reviews/adapters/generic";
@@ -87,6 +91,19 @@ export async function getInboxRoute(
     q: req.query.q,
   });
   res.status(200).json({ status: 200, ...inbox });
+}
+
+export async function getInboxPositionRoute(
+  req: AuthRequest<
+    unknown,
+    unknown,
+    { engine: "feature" | "generic"; ref: string }
+  >,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const position = await getInboxPosition(context, req.query);
+  res.status(200).json({ status: 200, position });
 }
 
 export async function getReviewView(

@@ -93,8 +93,8 @@ import {
   isDuplicateKeyErrorForIndex,
 } from "back-end/src/util/mongo.util";
 import { runValidateFeatureRevisionHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
+import { reviewInboxFilter } from "back-end/src/reviews/inboxFilter";
 import { runCasLoop } from "./casLoop";
-import { reviewInboxFilter } from "./reviewInboxFilter";
 import {
   migrateRampScheduleEndCondition,
   migrateRampStepTriggers,
@@ -2374,15 +2374,21 @@ export type FeatureReviewInboxRow = Pick<
   | "status"
   | "createdBy"
   | "requestedReviewers"
-  | "reviews"
   | "reviewRequestedAt"
   | "lastActivityAt"
   | "dateUpdated"
-> &
+> & {
+  reviews: Pick<RevisionReview, "userId" | "status" | "timestamp">[];
   // Which Projects govern the review of a draft nobody was asked to review.
-  Partial<Pick<FeatureRevisionInterface, "metadata">>;
+  metadata?: Pick<
+    RevisionMetadata,
+    "targetingProjects" | "targetingAllProjects"
+  >;
+};
 
-// Read access is applied by the caller through the feature factory.
+// Only what decides lane and order: the inbox reads every match and loads the
+// rest for its page (getFeatureReviewInboxFootprints). Read access is the
+// caller's, from the parent feature.
 export async function getFeatureReviewInboxRows(
   organization: string,
   // Reviewer keys ("user:<id>", "team:<id>"), same as the generic engine.
@@ -2394,7 +2400,7 @@ export async function getFeatureReviewInboxRows(
     ...reviewInboxFilter({ keys, userId, authorField: "createdBy.id" }),
   })
     .select(
-      "featureId version title status createdBy requestedReviewers reviews reviewRequestedAt lastActivityAt dateUpdated metadata",
+      "featureId version title status createdBy requestedReviewers reviews.userId reviews.status reviews.timestamp reviewRequestedAt lastActivityAt dateUpdated metadata.targetingProjects metadata.targetingAllProjects",
     )
     .lean();
   return docs.map((d) => ({
@@ -2408,7 +2414,7 @@ export async function getFeatureReviewInboxRows(
     reviewRequestedAt: d.reviewRequestedAt ?? null,
     lastActivityAt: d.lastActivityAt ?? null,
     dateUpdated: d.dateUpdated,
-    metadata: d.metadata,
+    ...(d.metadata ? { metadata: d.metadata } : {}),
   }));
 }
 

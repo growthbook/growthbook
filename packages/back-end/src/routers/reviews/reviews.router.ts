@@ -47,6 +47,13 @@ router.get(
   reviewsController.getInboxRoute,
 );
 
+// Before /:engine/:ref, which would take it.
+router.get(
+  "/inbox/position",
+  validateRequestMiddleware({ query: refParams }),
+  reviewsController.getInboxPositionRoute,
+);
+
 router.get(
   "/:engine/:ref",
   validateRequestMiddleware({ params: refParams }),

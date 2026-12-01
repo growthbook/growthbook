@@ -1,8 +1,8 @@
 import { REVIEW_CYCLE_STATUSES } from "shared/enterprise";
 import { ACTIVE_DRAFT_STATUSES } from "shared/validators";
 
-// Lanes and read access are decided in memory (reviews/inbox.ts), over every
-// match: a cap here would hide whatever falls past it.
+// Shared by both engines' inbox reads. Lanes and read access are decided in
+// memory (reviews/inbox.ts), over every match.
 export function reviewInboxFilter({
   keys,
   userId,

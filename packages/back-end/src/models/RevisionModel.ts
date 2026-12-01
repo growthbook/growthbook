@@ -39,7 +39,15 @@ import {
   type CasAuthority,
 } from "back-end/src/models/casLoop";
 import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
-import { reviewInboxFilter } from "back-end/src/models/reviewInboxFilter";
+import type { MergePin } from "back-end/src/revisions/mergePin";
+import { withoutRecoveryLeases } from "back-end/src/revisions/recoveryLease";
+import { migrateRevision } from "back-end/src/revisions/migrateRevision";
+import {
+  REVISION_INBOX_PROJECTION,
+  type ReviewInboxRevisionRow,
+  toReviewInboxRevisionRow,
+} from "back-end/src/reviews/inboxRevisionRow";
+import { reviewInboxFilter } from "back-end/src/reviews/inboxFilter";
 import { assertAnchorFor } from "back-end/src/notifications/anchors";
 import { Context, MakeModelClass } from "back-end/src/models/BaseModel";
 import {
@@ -436,43 +444,7 @@ export class RevisionModel extends BaseClass {
   }
 
   protected migrate(legacyDoc: unknown): Revision {
-    let doc = legacyDoc as Revision;
-    // Clear the legacy synthetic `Revision N` title so it's treated as
-    // uncustomized (the UI falls back to "Revision N" on its own).
-    if (doc.title && doc.title === `Revision ${doc.version}`) {
-      doc = { ...doc, title: undefined };
-    }
-    // Backfill verdict staleness for revisions written before the `stale` flag.
-    // Only genuine multi-cycle legacy docs need it: a verdict predating the
-    // latest cycle-start entry (review-requested / reopened) belongs to an
-    // earlier cycle. New docs already carry the flag on demoted verdicts, and a
-    // single-cycle doc has no prior cycle — both are skipped, so this never runs
-    // on the normal read path.
-    const reviews = doc.reviews ?? [];
-    const cycleStarts = (doc.activityLog ?? [])
-      .filter(
-        (e) =>
-          e.action === "review-requested" ||
-          e.action === "reopened" ||
-          e.action === "recalled",
-      )
-      .map((e) => e.dateCreated);
-    const isLegacyMultiCycle =
-      cycleStarts.length > 1 &&
-      reviews.some((r) => r.decision !== "comment") &&
-      reviews.every((r) => r.stale === undefined);
-    if (isLegacyMultiCycle) {
-      const cs = cycleStarts.reduce((a, b) => (b > a ? b : a));
-      doc = {
-        ...doc,
-        reviews: reviews.map((r) =>
-          r.decision !== "comment" && r.dateCreated < cs
-            ? { ...r, stale: true }
-            : r,
-        ),
-      };
-    }
-    return doc;
+    return migrateRevision(legacyDoc);
   }
 
   protected async beforeCreate(doc: Revision) {
@@ -1382,15 +1354,35 @@ export class RevisionModel extends BaseClass {
   }
 
   // Every open revision that asks me or my teams, asks nobody, or is my own
-  // (see reviewInboxFilter); read-filtered. `keys` are reviewer keys
-  // ("user:<id>", "team:<id>"), same as features.
-  async getReviewInbox(keys: string[], userId: string) {
+  // (see reviewInboxFilter), with only what decides lane and order: the inbox
+  // reads all of them and loads the rest for its page (getInboxPageRevisions).
+  // Not read-filtered: the caller decides from the live entity, as
+  // findReadablePage does. Unsorted: a sort would hold whole documents, as
+  // the projection runs after it. `keys` are reviewer keys ("user:<id>",
+  // "team:<id>"), same as features.
+  async getReviewInboxRows(
+    keys: string[],
+    userId: string,
+  ): Promise<ReviewInboxRevisionRow[]> {
+    const docs = await this._dangerousGetCollection()
+      .find(
+        {
+          organization: this.context.org.id,
+          ...reviewInboxFilter({ keys, userId, authorField: "authorId" }),
+        },
+        { projection: REVISION_INBOX_PROJECTION },
+      )
+      .toArray();
+    return docs.map(toReviewInboxRevisionRow);
+  }
+
+  // The inbox page's revisions, less the activity log. Visibility was decided
+  // from the live entity, as findReadablePage does.
+  async getInboxPageRevisions(ids: string[]): Promise<Revision[]> {
+    if (!ids.length) return [];
     return this._find(
-      reviewInboxFilter({
-        keys,
-        userId,
-        authorField: "authorId",
-      }) as Parameters<typeof this._find>[0],
+      { id: { $in: ids } },
+      { projection: { activityLog: 0 }, bypassReadPermissionChecks: true },
     );
   }
 
@@ -2020,8 +2012,12 @@ export class RevisionModel extends BaseClass {
             userId,
             dateCreated: mergeStamp,
           },
+          // A recovery lease belongs to an earlier merge, which ended when this
+          // revision reopened; left here, it would block this merge's rollback.
           activityLog: [
-            ...this.cleanActivityLog(existing.activityLog),
+            ...withoutRecoveryLeases(
+              this.cleanActivityLog(existing.activityLog),
+            ),
             {
               id: uniqid("act_"),
               user: this.context.auditUser,
@@ -2106,13 +2102,14 @@ export class RevisionModel extends BaseClass {
   // failure kills it instead of retrying), and restores the guard acknowledgment.
   //
   // Guarded raw write: applies only while the doc is still "merged" from this
-  // failed publish. `expectedDateUpdated` pins it to that exact merge, so a
-  // concurrent reopen-and-republish is not clobbered.
+  // failed publish. `pin` holds it to that exact merge, so a concurrent
+  // reopen-and-republish is not clobbered, while a comment on the merged
+  // revision does not block the rollback.
   async reopenAfterFailedApply(
     id: string,
     userId: string,
     prior: Revision,
-    expectedDateUpdated?: Date | null,
+    pin: MergePin | null,
   ): Promise<Revision | null> {
     const now = new Date();
     const buildSet = (lockOthers: boolean): Record<string, unknown> => ({
@@ -2161,7 +2158,20 @@ export class RevisionModel extends BaseClass {
       organization: this.context.org.id,
       id,
       status: "merged" as const,
-      ...(expectedDateUpdated ? { dateUpdated: expectedDateUpdated } : {}),
+      ...(pin
+        ? {
+            $or: [
+              { "resolution.dateCreated": pin.mergedAt },
+              {
+                "resolution.dateCreated": { $exists: false },
+                dateUpdated: pin.mergedAt,
+              },
+            ],
+          }
+        : {}),
+      // A recovery that claimed this merge is landing it: reopening would leave
+      // a draft whose changes are live.
+      "activityLog.action": { $ne: "merge-recovered" },
     };
     const update = (lockOthers: boolean) => ({
       $set: buildSet(lockOthers),
@@ -2290,9 +2300,7 @@ export class RevisionModel extends BaseClass {
       }
       // Status-guarded like the arm below: a revision published or discarded
       // since the read above is no longer ours to touch. Cancelling it anyway
-      // rewrites terminal history and bumps `dateUpdated` — the stamp a failed
-      // landing's recovery compares — so a stray cancel could make that
-      // recovery disown its own merge.
+      // would rewrite terminal history.
       await coll.updateOne(
         { ...filter, status: { $in: [...ACTIVE_DRAFT_STATUSES] } },
         {

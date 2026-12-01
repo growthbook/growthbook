@@ -1,11 +1,9 @@
 import {
-  entityProjects,
   isInReviewCycle,
   liveReviewers,
   reviewerEntries,
   reviewerKey,
   reviewerRef,
-  type Revision,
   type RevisionTargetType,
   reviewerState,
   ReviewerState,
@@ -26,6 +24,7 @@ import {
   featureReviewCandidateProjects,
 } from "shared/util";
 import type { FeatureInterface } from "shared/types/feature";
+import type { OrganizationSettings } from "shared/types/organization";
 import {
   eventUserPersonId,
   type NotificationEntity,
@@ -38,12 +37,17 @@ import {
   getFeatureReviewInboxFootprints,
   getFeatureReviewInboxRows,
 } from "back-end/src/models/FeatureRevisionModel";
-import { getFeaturesByIds } from "back-end/src/models/FeatureModel";
+import {
+  getFeatureReadScopesByIds,
+  getFeaturesByIds,
+} from "back-end/src/models/FeatureModel";
+import type { ReviewInboxRevisionRow } from "back-end/src/reviews/inboxRevisionRow";
 import { hydrateRefs } from "back-end/src/notifications/hydrate";
 import { refKey, reviewerEntity } from "back-end/src/notifications/entities";
 import type { EntityRef, Hydrated } from "back-end/src/notifications/types";
 import { featurePublishEnvironmentIds } from "back-end/src/services/featurePublishGates";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
+import { logger } from "back-end/src/util/logger";
 import { featureLogComment } from "back-end/src/reviews/adapters/feature";
 import { revisionComments } from "back-end/src/reviews/adapters/generic";
 import {
@@ -59,6 +63,11 @@ export const inboxLanes = [
   "ready",
 ] as const;
 export type InboxLane = (typeof inboxLanes)[number];
+
+// Many times what any organization has open. Past it the inbox still lists
+// every request (a capped read would hide some, and a stable cap needs a sort
+// of whole documents), and logs the organization.
+const INBOX_CANDIDATES_EXPECTED = 5000;
 
 export type ClassifyInput = {
   status: string;
@@ -161,28 +170,24 @@ export type InboxItem = {
   commentCount: number;
 };
 
-type Candidate = Omit<
+type Candidate = Pick<
   InboxItem,
-  | "lane"
-  | "name"
-  | "title"
-  | "parent"
-  | "version"
-  | "author"
-  | "reviewers"
-  | "environments"
-  | "commentCount"
+  "ref" | "target" | "status" | "reviewRequestedAt" | "lastActivityAt"
 > & {
   authorId: string | null;
   requestedReviewers: RequestedReviewer[];
   verdicts: ReviewerVerdict[];
 } & (
     | { engine: "feature"; draft: FeatureReviewInboxRow }
-    | { engine: "generic"; draft: Revision }
+    | { engine: "generic"; draft: ReviewInboxRevisionRow }
   );
 
-type Listed = Candidate &
-  Pick<InboxItem, "lane" | "name" | "title" | "author"> & { entity: Hydrated };
+// A listed request: what decides its lane, visibility and order, and what a
+// search reads. The rest loads for the page alone (inboxItems).
+export type InboxRow = Candidate &
+  Pick<InboxItem, "lane" | "name" | "title" | "author" | "version"> & {
+    parent: NonNullable<InboxItem["parent"]>;
+  };
 
 type Sortable = Pick<InboxItem, "engine" | "ref" | "lastActivityAt">;
 
@@ -212,17 +217,22 @@ export function decodeInboxCursor(
   }
 }
 
+const sortKey = (i: Sortable) => `${i.engine}:${i.ref}`;
+
+// Newest activity first; the key breaks ties, so the order is stable.
+function compareInbox(a: Sortable, b: Sortable): number {
+  return (
+    b.lastActivityAt.getTime() - a.lastActivityAt.getTime() ||
+    (sortKey(a) < sortKey(b) ? 1 : sortKey(a) > sortKey(b) ? -1 : 0)
+  );
+}
+
 export function sortAndPage<T extends Sortable>(
   items: T[],
   cursor: InboxCursor | null,
   limit: number,
 ): { items: T[]; nextCursor: string | null } {
-  const key = (i: Sortable) => `${i.engine}:${i.ref}`;
-  const sorted = [...items].sort(
-    (a, b) =>
-      b.lastActivityAt.getTime() - a.lastActivityAt.getTime() ||
-      (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0),
-  );
+  const sorted = [...items].sort(compareInbox);
   const start = cursor
     ? sorted.findIndex(
         (i) =>
@@ -230,7 +240,7 @@ export function sortAndPage<T extends Sortable>(
             new Date(cursor.lastActivityAt).getTime() ||
           (i.lastActivityAt.getTime() ===
             new Date(cursor.lastActivityAt).getTime() &&
-            key(i) < cursor.ref),
+            sortKey(i) < cursor.ref),
       )
     : 0;
   if (start < 0) return { items: [], nextCursor: null };
@@ -244,111 +254,177 @@ export function sortAndPage<T extends Sortable>(
   };
 }
 
-async function loadCandidates(
-  context: Context,
-  reviewerKeys: string[],
-  me: string,
-): Promise<Candidate[]> {
-  const [features, generic] = await Promise.all([
-    getFeatureReviewInboxRows(context.org.id, reviewerKeys, me),
-    context.models.revisions.getReviewInbox(reviewerKeys, me),
-  ]);
-  return [
-    ...features.map(
-      (r): Candidate => ({
-        engine: "feature",
-        draft: r,
-        ref: `${r.featureId}:${r.version}`,
-        target: { type: "feature", id: r.featureId, version: r.version },
-        status: r.status,
-        authorId: eventUserPersonId(r.createdBy),
-        requestedReviewers: r.requestedReviewers ?? [],
-        verdicts: verdictsFromFeatureReviews(r.reviews),
-        reviewRequestedAt: r.reviewRequestedAt ?? null,
-        lastActivityAt: r.lastActivityAt ?? r.dateUpdated,
-      }),
-    ),
-    ...generic.map(
-      (r): Candidate => ({
-        engine: "generic",
-        draft: r,
-        ref: r.id,
-        target: {
-          type: r.target.type,
-          id: r.target.id,
-          revisionId: r.id,
-        },
-        status: r.status,
-        authorId: r.authorId ?? null,
-        requestedReviewers: r.requestedReviewers ?? [],
-        verdicts: verdictsFromRevisionReviews(r.reviews),
-        reviewRequestedAt: r.reviewRequestedAt ?? null,
-        lastActivityAt: r.lastActivityAt ?? r.dateUpdated,
-      }),
-    ),
+function featureCandidate(r: FeatureReviewInboxRow): Candidate {
+  return {
+    engine: "feature",
+    draft: r,
+    ref: `${r.featureId}:${r.version}`,
+    target: { type: "feature", id: r.featureId, version: r.version },
+    status: r.status,
+    authorId: eventUserPersonId(r.createdBy),
+    requestedReviewers: r.requestedReviewers ?? [],
+    verdicts: verdictsFromFeatureReviews(r.reviews),
+    reviewRequestedAt: r.reviewRequestedAt ?? null,
+    lastActivityAt: r.lastActivityAt ?? r.dateUpdated,
+  };
+}
+
+function genericCandidate(r: ReviewInboxRevisionRow): Candidate {
+  return {
+    engine: "generic",
+    draft: r,
+    ref: r.id,
+    target: { type: r.target.type, id: r.target.id, revisionId: r.id },
+    status: r.status,
+    authorId: r.authorId ?? null,
+    requestedReviewers: r.requestedReviewers,
+    verdicts: verdictsFromRevisionReviews(r.reviews),
+    reviewRequestedAt: r.reviewRequestedAt,
+    lastActivityAt: r.lastActivityAt ?? r.dateUpdated,
+  };
+}
+
+export type FeatureReadScope = Pick<
+  FeatureInterface,
+  "id" | "project" | "targetingProjects" | "targetingAllProjects"
+>;
+
+export type InboxViewer = {
+  me: string;
+  myTeamIds: string[];
+  membersOf: (teamId: string) => string[];
+  permissions: Parameters<typeof mayReviewUnasked>[0];
+  settings?: OrganizationSettings;
+};
+
+// Lanes and read access for every candidate, from the lean rows and one cheap
+// lookup per entity: the readable features' scopes, and each generic entity
+// as the live entity reads (keyed by refKey).
+export function listInboxRows(
+  lean: {
+    features: FeatureReviewInboxRow[];
+    generic: ReviewInboxRevisionRow[];
+  },
+  lookups: {
+    features: Map<string, FeatureReadScope>;
+    entities: Map<string, Hydrated>;
+  },
+  viewer: InboxViewer,
+): InboxRow[] {
+  const candidates = [
+    ...lean.features.map(featureCandidate),
+    ...lean.generic.map(genericCandidate),
   ];
-}
-
-function entityRef(c: Candidate): EntityRef {
-  return c.engine === "feature"
-    ? { type: "feature", id: c.draft.featureId }
-    : { type: c.target.type, id: c.target.id };
-}
-
-async function loadFeatures(
-  context: Context,
-  cache: Map<string, FeatureInterface | null>,
-  ids: string[],
-): Promise<void> {
-  const missing = [...new Set(ids)].filter((id) => !cache.has(id));
-  if (!missing.length) return;
-  const loaded = await getFeaturesByIds(context, missing);
-  for (const id of missing) cache.set(id, null);
-  for (const f of loaded) cache.set(f.id, f);
-}
-
-async function reviewableUnasked(
-  context: Context,
-  candidates: Candidate[],
-  me: string,
-  features: Map<string, FeatureInterface | null>,
-): Promise<Set<string>> {
-  const unasked = candidates.filter(
-    (c) =>
+  return candidates.flatMap((c): InboxRow[] => {
+    const unasked =
       isInReviewCycle(c.status) &&
-      c.authorId !== me &&
-      !liveReviewers(c.requestedReviewers).length,
-  );
-  await loadFeatures(
-    context,
-    features,
-    unasked.flatMap((c) => (c.engine === "feature" ? [c.draft.featureId] : [])),
-  );
-  const reviewable = new Set<string>();
-  for (const c of unasked) {
-    let may: boolean;
+      c.authorId !== viewer.me &&
+      !liveReviewers(c.requestedReviewers).length;
+    let name: string;
+    let key: string;
+    let canReview: boolean;
     if (c.engine === "feature") {
-      const feature = features.get(c.draft.featureId);
-      may =
-        !!feature &&
-        mayReviewUnasked(context.permissions, {
+      const scope = lookups.features.get(c.draft.featureId);
+      if (!scope) return [];
+      name = c.draft.featureId;
+      key = c.draft.featureId;
+      canReview =
+        unasked &&
+        mayReviewUnasked(viewer.permissions, {
           engine: "feature",
           projects: featureReviewCandidateProjects(
-            feature,
-            context.org.settings,
+            scope,
+            viewer.settings,
             c.draft,
           ),
         });
     } else {
-      may = mayReviewUnasked(context.permissions, {
-        engine: "generic",
-        type: c.draft.target.type,
-        projects: entityProjects(c.draft.target.snapshot),
-      });
+      const entity = lookups.entities.get(
+        refKey({ type: c.draft.target.type, id: c.draft.target.id }),
+      );
+      if (!entity?.exists || !entity.canView) return [];
+      name = entity.name;
+      key = entity.key ?? c.draft.target.id;
+      canReview =
+        unasked &&
+        mayReviewUnasked(viewer.permissions, {
+          engine: "generic",
+          type: c.draft.target.type,
+          projects: c.draft.target.projects,
+        });
     }
-    if (may) reviewable.add(`${c.engine}:${c.ref}`);
+    const lane = classifyRow({
+      status: c.status,
+      authorId: c.authorId,
+      reviewers: c.requestedReviewers,
+      verdicts: c.verdicts,
+      me: viewer.me,
+      myTeamIds: viewer.myTeamIds,
+      membersOf: viewer.membersOf,
+      canReview,
+    });
+    if (!lane) return [];
+    return [
+      {
+        ...c,
+        lane,
+        name,
+        title: c.draft.title ?? null,
+        parent: { type: c.target.type, key, name },
+        version: c.draft.version ?? null,
+        author: c.authorId ? { id: c.authorId, name: "" } : null,
+      },
+    ];
+  });
+}
+
+async function loadInboxRows(
+  context: Context,
+  me: string,
+): Promise<{ rows: InboxRow[]; membersOf: (teamId: string) => string[] }> {
+  const myTeamIds = teamsForMember(me, context.org, context.teams ?? []).map(
+    (t) => t.id,
+  );
+  const membersOf = teamMembersLookup(context.org);
+  const keys = [
+    reviewerKey({ type: "user", userId: me }),
+    ...myTeamIds.map((teamId) => reviewerKey({ type: "team", teamId })),
+  ];
+  const [features, generic] = await Promise.all([
+    getFeatureReviewInboxRows(context.org.id, keys, me),
+    context.models.revisions.getReviewInboxRows(keys, me),
+  ]);
+  if (features.length + generic.length > INBOX_CANDIDATES_EXPECTED) {
+    logger.warn(
+      {
+        organization: context.org.id,
+        features: features.length,
+        generic: generic.length,
+      },
+      "Review inbox read more candidates than expected",
+    );
   }
-  return reviewable;
+  const [scopes, entities] = await Promise.all([
+    getFeatureReadScopesByIds(context, [
+      ...new Set(features.map((r) => r.featureId)),
+    ]),
+    hydrateRefs(
+      context,
+      generic.map((r) => ({ type: r.target.type, id: r.target.id })),
+    ),
+  ]);
+  const rows = listInboxRows(
+    { features, generic },
+    { features: new Map(scopes.map((s) => [s.id, s])), entities },
+    {
+      me,
+      myTeamIds,
+      membersOf,
+      permissions: context.permissions,
+      settings: context.org.settings,
+    },
+  );
+  return { rows, membersOf };
 }
 
 export function matchesInboxQuery(
@@ -391,6 +467,33 @@ export function selectInboxPage<
   return { counts, ...sortAndPage(found, cursor, limit) };
 }
 
+const userRef = (id: string): EntityRef => ({ type: "user", id });
+
+// A search matches author names, so it names the authors of the lane it reads.
+async function withAuthorNames(
+  context: Context,
+  rows: InboxRow[],
+  lane: InboxLane | null,
+): Promise<InboxRow[]> {
+  const people = await hydrateRefs(
+    context,
+    rows.flatMap((r) =>
+      r.author && (!lane || r.lane === lane) ? [userRef(r.author.id)] : [],
+    ),
+  );
+  return rows.map((r) =>
+    r.author
+      ? {
+          ...r,
+          author: {
+            id: r.author.id,
+            name: people.get(refKey(userRef(r.author.id)))?.name ?? "",
+          },
+        }
+      : r,
+  );
+}
+
 export async function getInbox(
   context: Context,
   {
@@ -410,73 +513,12 @@ export async function getInbox(
 ) {
   const me = context.userId;
   if (!me) return { items: [], counts: {}, groups: null, nextCursor: null };
-  const myTeamIds = teamsForMember(me, context.org, context.teams ?? []).map(
-    (t) => t.id,
+  const { rows, membersOf } = await loadInboxRows(context, me);
+  const page = selectInboxPage(
+    q?.trim() ? await withAuthorNames(context, rows, lane) : rows,
+    { lane, q, cursor: decodeInboxCursor(cursor), limit },
   );
-  const membersOf = teamMembersLookup(context.org);
-  // Every candidate, not a first batch: the lane counts and the search need
-  // them all, and a capped list would hide whatever fell past the cap.
-  const candidates = await loadCandidates(
-    context,
-    [
-      reviewerKey({ type: "user", userId: me }),
-      ...myTeamIds.map((teamId) => reviewerKey({ type: "team", teamId })),
-    ],
-    me,
-  );
-  const features = new Map<string, FeatureInterface | null>();
-  const reviewable = await reviewableUnasked(context, candidates, me, features);
-
-  const classified = candidates.flatMap((c) => {
-    const l = classifyRow({
-      status: c.status,
-      authorId: c.authorId,
-      reviewers: c.requestedReviewers,
-      verdicts: c.verdicts,
-      me,
-      myTeamIds,
-      membersOf,
-      canReview: reviewable.has(`${c.engine}:${c.ref}`),
-    });
-    return l ? [{ ...c, lane: l }] : [];
-  });
-
-  // Read access and names from the live entities: one load per entity and
-  // per author, for the whole list.
-  const hydrated = await hydrateRefs(context, [
-    ...classified.map(entityRef),
-    ...classified.flatMap((c): EntityRef[] =>
-      c.authorId ? [{ type: "user", id: c.authorId }] : [],
-    ),
-  ]);
-  const get = (ref: EntityRef): Hydrated | undefined =>
-    hydrated.get(refKey(ref));
-  const listed: Listed[] = classified.flatMap((c) => {
-    const entity = get(entityRef(c));
-    if (!entity?.exists || !entity.canView) return [];
-    return [
-      {
-        ...c,
-        entity,
-        name: entity.name,
-        title: c.draft.title ?? null,
-        author: c.authorId
-          ? {
-              id: c.authorId,
-              name: get({ type: "user", id: c.authorId })?.name ?? "",
-            }
-          : null,
-      },
-    ];
-  });
-
-  const page = selectInboxPage(listed, {
-    lane,
-    q,
-    cursor: decodeInboxCursor(cursor),
-    limit,
-  });
-  const items = await inboxItems(context, page.items, membersOf, features);
+  const items = await inboxItems(context, page.items, membersOf);
   const groups = group === "parent" ? groupByParent(items) : null;
   return {
     items,
@@ -486,43 +528,92 @@ export async function getInbox(
   };
 }
 
+export type InboxNeighbor = Pick<
+  InboxItem,
+  "engine" | "ref" | "parent" | "version"
+>;
+
+export type InboxPosition = {
+  // In the whole inbox, every lane, newest first.
+  index: number;
+  total: number;
+  lane: InboxLane;
+  lastActivityAt: Date;
+  previous: InboxNeighbor | null;
+  next: InboxNeighbor | null;
+};
+
+export function inboxPosition(
+  rows: (Sortable & Pick<InboxItem, "lane" | "parent" | "version">)[],
+  engine: InboxItem["engine"],
+  ref: string,
+): InboxPosition | null {
+  const sorted = [...rows].sort(compareInbox);
+  const index = sorted.findIndex((r) => r.engine === engine && r.ref === ref);
+  if (index < 0) return null;
+  const neighbor = (r: (typeof sorted)[number] | undefined) =>
+    r
+      ? { engine: r.engine, ref: r.ref, parent: r.parent, version: r.version }
+      : null;
+  return {
+    index,
+    total: sorted.length,
+    lane: sorted[index].lane,
+    lastActivityAt: sorted[index].lastActivityAt,
+    previous: neighbor(sorted[index - 1]),
+    next: neighbor(sorted[index + 1]),
+  };
+}
+
+// For the review page's previous and next arrows: the lanes and order of the
+// whole inbox, with nothing loaded for any row.
+export async function getInboxPosition(
+  context: Context,
+  { engine, ref }: { engine: InboxItem["engine"]; ref: string },
+): Promise<InboxPosition | null> {
+  const me = context.userId;
+  if (!me) return null;
+  const { rows } = await loadInboxRows(context, me);
+  return inboxPosition(rows, engine, ref);
+}
+
 async function inboxItems(
   context: Context,
-  page: Listed[],
+  page: InboxRow[],
   membersOf: (teamId: string) => string[],
-  features: Map<string, FeatureInterface | null>,
 ): Promise<InboxItem[]> {
   const [people, extras] = await Promise.all([
     hydrateRefs(
       context,
-      page.flatMap((c) => [
-        ...liveReviewers(c.requestedReviewers).map(reviewerEntity),
-        ...c.verdicts.map((v): EntityRef => ({ type: "user", id: v.userId })),
+      page.flatMap((r) => [
+        ...liveReviewers(r.requestedReviewers).map(reviewerEntity),
+        ...r.verdicts.map((v) => userRef(v.userId)),
+        ...(r.author ? [userRef(r.author.id)] : []),
       ]),
     ),
-    footprintsAndCounts(context, page, features),
+    footprintsAndCounts(context, page),
   ]);
-  return page.map((c) => {
-    const extra = extras.get(`${c.engine}:${c.ref}`);
+  return page.map((r) => {
+    const extra = extras.get(`${r.engine}:${r.ref}`);
     return {
-      engine: c.engine,
-      ref: c.ref,
-      target: c.target,
-      lane: c.lane,
-      status: c.status,
-      name: c.name,
-      title: c.title,
-      parent: {
-        type: c.target.type,
-        key: c.entity.key ?? c.target.id,
-        name: c.name,
-      },
-      version:
-        c.engine === "feature" ? c.draft.version : (c.draft.version ?? null),
-      author: c.author,
+      engine: r.engine,
+      ref: r.ref,
+      target: r.target,
+      lane: r.lane,
+      status: r.status,
+      name: r.name,
+      title: r.title,
+      parent: r.parent,
+      version: r.version,
+      author: r.author
+        ? {
+            id: r.author.id,
+            name: people.get(refKey(userRef(r.author.id)))?.name ?? "",
+          }
+        : null,
       reviewers: reviewerEntries({
-        asks: c.requestedReviewers,
-        verdicts: c.verdicts,
+        asks: r.requestedReviewers,
+        verdicts: r.verdicts,
         membersOf,
       }).map((e): InboxReviewer => {
         const ref: ReviewerRef =
@@ -536,8 +627,8 @@ async function inboxItems(
           previousState: e.kind === "ask" ? e.previousState : null,
         };
       }),
-      reviewRequestedAt: c.reviewRequestedAt,
-      lastActivityAt: new Date(c.lastActivityAt),
+      reviewRequestedAt: r.reviewRequestedAt,
+      lastActivityAt: r.lastActivityAt,
       environments: extra?.environments ?? [],
       commentCount: extra?.commentCount ?? 0,
     };
@@ -547,30 +638,30 @@ async function inboxItems(
 // One query per collection for the page, however many rows it shows.
 async function footprintsAndCounts(
   context: Context,
-  page: Candidate[],
-  features: Map<string, FeatureInterface | null>,
+  page: InboxRow[],
 ): Promise<Map<string, { environments: string[]; commentCount: number }>> {
   const out = new Map<
     string,
     { environments: string[]; commentCount: number }
   >();
-  const pairs = page.flatMap((c) =>
-    c.engine === "feature"
-      ? [{ featureId: c.draft.featureId, version: c.draft.version }]
+  const pairs = page.flatMap((r) =>
+    r.engine === "feature"
+      ? [{ featureId: r.draft.featureId, version: r.draft.version }]
       : [],
   );
-  const [drafts, logs] = await Promise.all([
+  const [drafts, logs, features, revisions] = await Promise.all([
     getFeatureReviewInboxFootprints(context.org.id, pairs),
     context.models.featureRevisionLogs.getReviewEntriesForRevisions(pairs),
-    loadFeatures(
-      context,
-      features,
-      pairs.map((p) => p.featureId),
+    getFeaturesByIds(context, [...new Set(pairs.map((p) => p.featureId))]),
+    context.models.revisions.getInboxPageRevisions(
+      page.flatMap((r) => (r.engine === "generic" ? [r.draft.id] : [])),
     ),
   ]);
   const draftByRef = new Map(
     drafts.map((d) => [`${d.featureId}:${d.version}`, d]),
   );
+  const featureById = new Map(features.map((f) => [f.id, f]));
+  const revisionById = new Map(revisions.map((r) => [r.id, r]));
   const commentsByRef = new Map<string, number>();
   for (const log of logs) {
     if (!featureLogComment(log)) continue;
@@ -579,11 +670,11 @@ async function footprintsAndCounts(
   }
   const orgEnvironments = getEnvironmentIdsFromOrg(context.org);
 
-  for (const c of page) {
-    const key = `${c.engine}:${c.ref}`;
-    if (c.engine === "feature") {
-      const feature = features.get(c.draft.featureId);
-      const draft = draftByRef.get(c.ref);
+  for (const r of page) {
+    const key = `${r.engine}:${r.ref}`;
+    if (r.engine === "feature") {
+      const feature = featureById.get(r.draft.featureId);
+      const draft = draftByRef.get(r.ref);
       out.set(key, {
         environments:
           feature && draft
@@ -593,17 +684,20 @@ async function footprintsAndCounts(
                 featurePublishEnvironmentIds(context.org, feature),
               )
             : [],
-        commentCount: commentsByRef.get(c.ref) ?? 0,
+        commentCount: commentsByRef.get(r.ref) ?? 0,
       });
     } else {
+      const revision = revisionById.get(r.draft.id);
       out.set(key, {
-        environments: genericDraftEnvironments(
-          c.draft.target.type,
-          c.draft.target.snapshot,
-          c.draft.target.proposedChanges,
-          orgEnvironments,
-        ),
-        commentCount: revisionComments(c.draft).length,
+        environments: revision
+          ? genericDraftEnvironments(
+              revision.target.type,
+              revision.target.snapshot,
+              revision.target.proposedChanges,
+              orgEnvironments,
+            )
+          : [],
+        commentCount: revision ? revisionComments(revision).length : 0,
       });
     }
   }
