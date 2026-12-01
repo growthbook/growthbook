@@ -7,6 +7,11 @@ import {
 } from "back-end/src/reviews/requestedReviewers";
 import { parseReviewRef, reviewRefKey } from "back-end/src/reviews/targets";
 
+// Asks are built only while the notification center is on.
+jest.mock("back-end/src/middleware/requireNotificationCenter", () => ({
+  notificationCenterOnFor: () => true,
+}));
+
 describe("validateReviewers", () => {
   const exists = (r: { type: string; userId?: string }) =>
     r.userId !== "u_ghost";

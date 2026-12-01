@@ -71,8 +71,7 @@ function featureTarget(
       ],
     },
     requestedReviewers,
-    permissionModel: "feature",
-    projects: [],
+    reviewerScope: { model: "feature", feature: { project: "" }, projects: [] },
     setRequestedReviewers: async (
       compute: (c: RequestedReviewer[]) => RequestedReviewer[] | null,
     ) => {
@@ -203,8 +202,7 @@ describe("saveReviewers", () => {
       status: "pending-review",
       revision: { id: "rev_1", target: { type: "saved-group" }, reviews: [] },
       requestedReviewers: stored,
-      permissionModel: "saved-group",
-      projects: [],
+      reviewerScope: { model: "saved-group", projects: [] },
       setRequestedReviewers: async (
         compute: (c: RequestedReviewer[]) => RequestedReviewer[] | null,
       ) => {

@@ -230,11 +230,8 @@ function FeatureChanges({
     view.status === "merged" ||
     view.status === "discarded";
   const baseVersion = view.versions.base;
-  // An open draft also merges over live, as publishing does.
-  const pastRevisions = useFeatureRevisions(featureId, [
-    baseVersion,
-    closed ? null : view.versions.live,
-  ]);
+  // Live comes with the feature it belongs to, in the same response.
+  const pastRevisions = useFeatureRevisions(featureId, [baseVersion]);
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -279,11 +276,9 @@ function FeatureChanges({
         pastRevisions.get(v) ??
         null);
   const base = revisionAt(baseVersion);
+  // An open draft merges over live, as publishing does.
   const live = closed ? null : revisionAt(feature.version);
-  if (
-    (baseVersion !== null && !base && pastRevisions.isLoading(baseVersion)) ||
-    (!closed && !live && pastRevisions.isLoading(feature.version))
-  ) {
+  if (baseVersion !== null && !base && pastRevisions.isLoading(baseVersion)) {
     return <LoadingSpinner />;
   }
   const environments = filterEnvironmentsByFeature(allEnvironments, feature);
@@ -459,6 +454,12 @@ function FeatureChanges({
 
   return (
     <RuleConflictGroups before={beforeRules} after={afterRules}>
+      {sides.asDrafted && (
+        <Text as="div" size="sm" color="text-low" mb="2">
+          Could not merge this draft with live. The rules below are the draft as
+          written.
+        </Text>
+      )}
       {defaultValue && (
         <Box
           data-review-target="field:defaultValue"

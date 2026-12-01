@@ -35,8 +35,8 @@ import {
   canRevisionOwnedAction,
 } from "back-end/src/revisions/revisionActions";
 
-// One right per review control, each asked the way that control's endpoint
-// asks it, so a control is never offered where its endpoint refuses.
+// One right per review control. The endpoints call the helpers below, so a
+// control is never offered where its endpoint refuses.
 export type ReviewRights = {
   canApprove: boolean;
   canRequestChanges: boolean;
@@ -49,117 +49,198 @@ export type ReviewRights = {
   canEditDescription: boolean;
 };
 
-// Both verdicts need a revision in review, review authority and someone other
-// than its author; approving also refuses a contributor blockSelfApproval bars.
-export function verdictRights({
-  inReview,
-  ownDraft,
-  holdsReview,
-  blockedFromApproving,
-}: {
+export type Verdict = "approve" | "request-changes";
+
+export type VerdictFacts = {
   inReview: boolean;
   ownDraft: boolean;
   holdsReview: boolean;
   blockedFromApproving: boolean;
-}): Pick<ReviewRights, "canApprove" | "canRequestChanges"> {
-  const canRequestChanges = inReview && !ownDraft && holdsReview;
+};
+
+export type VerdictRefusal =
+  | "no-review-authority"
+  | "own-draft"
+  | "blocked-contributor"
+  | "not-in-review";
+
+// Every reason a verdict is refused. Each endpoint reports them in its own
+// order and words.
+export function verdictRefusals(
+  verdict: Verdict,
+  facts: VerdictFacts,
+): VerdictRefusal[] {
+  const refusals: VerdictRefusal[] = [];
+  if (!facts.holdsReview) refusals.push("no-review-authority");
+  if (facts.ownDraft) refusals.push("own-draft");
+  if (verdict === "approve" && facts.blockedFromApproving) {
+    refusals.push("blocked-contributor");
+  }
+  if (!facts.inReview) refusals.push("not-in-review");
+  return refusals;
+}
+
+export function verdictRights(
+  facts: VerdictFacts,
+): Pick<ReviewRights, "canApprove" | "canRequestChanges"> {
   return {
-    canRequestChanges,
-    canApprove: canRequestChanges && !blockedFromApproving,
+    canApprove: !verdictRefusals("approve", facts).length,
+    canRequestChanges: !verdictRefusals("request-changes", facts).length,
   };
 }
 
-// As postFeatureReviewOrComment and the feature draft endpoints ask.
+export function featureBlocksSelfApproval(
+  context: Context,
+  feature: FeatureInterface,
+): boolean {
+  const requireReviews = context.org.settings?.requireReviews;
+  return Array.isArray(requireReviews)
+    ? !!getReviewSetting(requireReviews, feature)?.blockSelfApproval
+    : false;
+}
+
+// Asked before the revision is read, so a caller with no review rights cannot
+// probe which versions exist.
+export function holdsAnyFeatureReview(
+  context: Context,
+  feature: FeatureInterface,
+): boolean {
+  return context.permissions.canReviewFeatureDrafts(
+    feature,
+    ANY_REVIEW_FOOTPRINT,
+    featureReviewCandidateProjects(feature, context.org.settings),
+  );
+}
+
+// Feature revisions carry no origin snapshot, so this asks about live.
+export function canCommentOnFeatureReview(
+  context: Context,
+  feature: FeatureInterface,
+): boolean {
+  return canCommentOnRevisionEntity(context.permissions, "feature", null, {
+    project: feature.project,
+  });
+}
+
+// `revisions` are live and the draft's base, as the caller read them.
+export async function featureVerdictFacts(
+  context: Context,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+  revisions: { live: FeatureRevisionInterface; base: FeatureRevisionInterface },
+): Promise<VerdictFacts> {
+  const holdsReview =
+    holdsAnyFeatureReview(context, feature) &&
+    context.permissions.canReviewFeatureDrafts(
+      feature,
+      await getFeatureReviewFootprint({
+        context,
+        feature,
+        revision,
+        loaded: revisions,
+      }),
+      await getFeatureReviewApproverProjects({
+        context,
+        feature,
+        revision,
+        loadedLive: revisions.live,
+      }),
+    );
+  return {
+    inReview: isInReviewCycle(revision.status),
+    ownDraft: eventUserIdentity(revision.createdBy) === context.actorId,
+    holdsReview,
+    // Drafts from before contributor tracking have no contributors, so only
+    // the author check above covers them.
+    blockedFromApproving:
+      featureBlocksSelfApproval(context, feature) &&
+      (revision.contributors ?? []).some((id) => id === context.userId),
+  };
+}
+
+// The early refusals of POST /revision/:id/review. Its CAS asks the same of the
+// row it writes.
+export function genericVerdictFacts(
+  context: Context,
+  revision: Revision,
+): VerdictFacts {
+  return {
+    inReview: isInReviewCycle(revision.status),
+    ownDraft:
+      mayBeRevisionAuthor(revision.authorId, context.userId) ||
+      isOwnRevision(context, revision),
+    holdsReview: canRevisionOwnedAction(context, revision, "review"),
+    blockedFromApproving:
+      context.hasPremiumFeature("require-approvals") &&
+      isUserBlockedFromApproving({
+        settings: context.org.settings,
+        entityType: revision.target.type,
+        revision,
+        userId: context.userId,
+      }),
+  };
+}
+
+// Recall and reopen: the author, or draft authority over the revision.
+export function canRecallRevision(
+  context: Context,
+  revision: Revision,
+): boolean {
+  return (
+    isRevisionAuthor(revision.authorId, context.userId) ||
+    canRevisionOwnedAction(context, revision, "draft")
+  );
+}
+
+export const canReopenRevision = canRecallRevision;
+
 export async function featureReviewRights(
   context: Context,
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
+  revisions: { live: FeatureRevisionInterface; base: FeatureRevisionInterface },
 ): Promise<ReviewRights> {
-  const inReview = isInReviewCycle(revision.status);
-  const holdsReview = async () =>
-    context.permissions.canReviewFeatureDrafts(
-      feature,
-      ANY_REVIEW_FOOTPRINT,
-      featureReviewCandidateProjects(feature, context.org.settings),
-    ) &&
-    context.permissions.canReviewFeatureDrafts(
-      feature,
-      await getFeatureReviewFootprint({ context, feature, revision }),
-      await getFeatureReviewApproverProjects({ context, feature, revision }),
-    );
-  const requireReviews = context.org.settings?.requireReviews;
-  const blockSelfApproval = Array.isArray(requireReviews)
-    ? !!getReviewSetting(requireReviews, feature)?.blockSelfApproval
-    : false;
-  const canComment = canCommentOnRevisionEntity(
-    context.permissions,
-    "feature",
-    null,
-    { project: feature.project },
-  );
   const draft = { context, feature, draft: revision };
-  const [canRequestReview, canRecall, canDiscard, canReopen] =
+  const [facts, canRequestReview, canRecall, canDiscard, canReopen] =
     await Promise.all([
+      featureVerdictFacts(context, feature, revision, revisions),
       canAdvanceFeatureDraft(draft),
       canRecallFeatureReview(draft),
       canDiscardFeatureDraft(draft),
       canReopenFeatureDraft(draft),
     ]);
+  const canDraft = context.permissions.canEditFeatureDrafts(feature);
   return {
-    ...verdictRights({
-      inReview,
-      ownDraft: eventUserIdentity(revision.createdBy) === context.actorId,
-      // Only asked in review: the footprint needs a base revision to measure.
-      holdsReview: inReview && (await holdsReview()),
-      blockedFromApproving:
-        blockSelfApproval &&
-        (revision.contributors ?? []).some((id) => id === context.userId),
-    }),
-    canComment,
+    ...verdictRights(facts),
+    canComment: canCommentOnFeatureReview(context, feature),
     canRequestReview,
     canRecall,
     canDiscard,
     canReopen,
-    canEditTitle: context.permissions.canEditFeatureDrafts(feature),
-    // The endpoint takes comment authority; offered, as on the Feature Flag
+    canEditTitle: canDraft,
+    // The endpoint takes comment authority. Offered, as on the Feature Flag
     // page, to draft authority, which always holds it.
-    canEditDescription: context.permissions.canEditFeatureDrafts(feature),
+    canEditDescription: canDraft,
   };
 }
 
-// As the /revision/:id endpoints ask, and the CAS each one re-asks on the row.
 export async function genericReviewRights(
   context: Context,
   revision: Revision,
 ): Promise<ReviewRights> {
   const snapshot = revision.target.snapshot as Record<string, unknown>;
   const canDraft = canRevisionOwnedAction(context, revision, "draft");
-  const isAuthor = isRevisionAuthor(revision.authorId, context.userId);
   const [canRequestReview, canDiscard] = await Promise.all([
     canAdvanceRevision(context, revision),
     canDiscardRevision(context, revision),
   ]);
   return {
-    ...verdictRights({
-      inReview: isInReviewCycle(revision.status),
-      ownDraft:
-        mayBeRevisionAuthor(revision.authorId, context.userId) ||
-        isOwnRevision(context, revision),
-      holdsReview: canRevisionOwnedAction(context, revision, "review"),
-      blockedFromApproving:
-        context.hasPremiumFeature("require-approvals") &&
-        isUserBlockedFromApproving({
-          settings: context.org.settings,
-          entityType: revision.target.type,
-          revision,
-          userId: context.userId,
-        }),
-    }),
+    ...verdictRights(genericVerdictFacts(context, revision)),
     canComment: canCommentOnRevision(revision.target.type, context, snapshot),
     canRequestReview,
-    canRecall: isAuthor || canDraft,
+    canRecall: canRecallRevision(context, revision),
     canDiscard,
-    canReopen: isAuthor || canDraft,
+    canReopen: canReopenRevision(context, revision),
     canEditTitle: canDraft,
     canEditDescription: canDraft,
   };

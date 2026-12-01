@@ -22,6 +22,8 @@ import {
   liveEnvironments,
 } from "back-end/src/reviews/footprint";
 import { featureReviewRights } from "back-end/src/reviews/rights";
+import { featurePolicyRules } from "back-end/src/reviews/requestedReviewers";
+import { requiredApproverTeamIds } from "back-end/src/reviews/targets";
 import {
   reviewSchedule,
   type EngineReview,
@@ -123,7 +125,7 @@ export async function featureEngineReview(
         optedOut,
       }),
     ),
-    featureReviewRights(context, feature, revision),
+    featureReviewRights(context, feature, revision, { live, base }),
   ]);
 
   const changes = featureChangeSet(sides.before, sides.after);
@@ -176,6 +178,9 @@ export async function featureEngineReview(
     owner: feature.owner || null,
     environments,
     rights,
+    policyTeamIds: requiredApproverTeamIds(
+      featurePolicyRules(context, feature, revision, live),
+    ),
     canPublish,
     canBypassApproval: context.permissions.canBypassFlagApprovalChecks(
       feature,

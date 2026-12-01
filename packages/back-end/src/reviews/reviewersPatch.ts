@@ -73,7 +73,7 @@ export async function saveReviewers(
     throw new BadRequestError("Request a review before asking reviewers again");
   }
   validateReviewers(add, {
-    ...reviewerChecks(context, target.permissionModel, target.projects),
+    ...reviewerChecks(context, target.reviewerScope),
     allowNonApprovers: !!patch.allowNonApprovers,
   });
   const policyTeams = remove.length

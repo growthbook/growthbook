@@ -1,148 +1,311 @@
-import { ANY_REVIEW_FOOTPRINT } from "shared/util";
+import mongoose from "mongoose";
+import { getRolePermissions, Permissions } from "shared/permissions";
 import type { Revision } from "shared/enterprise";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
-import type { ReqContext } from "back-end/types/request";
+import type { OrganizationInterface } from "shared/types/organization";
+import type { Context } from "back-end/src/models/BaseModel";
+import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
+import { getRevision } from "back-end/src/models/FeatureRevisionModel";
 import {
   featureReviewRights,
   genericReviewRights,
+  verdictRefusals,
   verdictRights,
+  type VerdictFacts,
+  type VerdictRefusal,
 } from "back-end/src/reviews/rights";
 
-const FOOTPRINT = { scope: "environments", environments: ["production"] };
+// Every revision read goes through this; none should happen.
+const findOne = jest
+  .spyOn(mongoose.Model, "findOne")
+  .mockImplementation(
+    () =>
+      ({ select: async () => null }) as unknown as ReturnType<
+        typeof mongoose.Model.findOne
+      >,
+  );
 
-jest.mock("back-end/src/services/features", () => ({
-  getFeatureReviewFootprint: jest.fn(async () => FOOTPRINT),
-  getFeatureReviewApproverProjects: jest.fn(async () => ["prj_target"]),
-}));
-jest.mock("back-end/src/models/FeatureRevisionModel", () => ({
-  getRevision: jest.fn(async () => null),
-}));
-
-describe("verdictRights", () => {
-  const open = {
+describe("verdictRefusals", () => {
+  const open: VerdictFacts = {
     inReview: true,
     ownDraft: false,
     holdsReview: true,
     blockedFromApproving: false,
   };
+  const cases: {
+    name: string;
+    change: Partial<VerdictFacts>;
+    approve: VerdictRefusal[];
+    requestChanges: VerdictRefusal[];
+  }[] = [
+    {
+      name: "nothing to a reviewer",
+      change: {},
+      approve: [],
+      requestChanges: [],
+    },
+    {
+      name: "a caller with no review rights",
+      change: { holdsReview: false },
+      approve: ["no-review-authority"],
+      requestChanges: ["no-review-authority"],
+    },
+    {
+      name: "the author",
+      change: { ownDraft: true },
+      approve: ["own-draft"],
+      requestChanges: ["own-draft"],
+    },
+    {
+      name: "only the approval of a barred contributor",
+      change: { blockedFromApproving: true },
+      approve: ["blocked-contributor"],
+      requestChanges: [],
+    },
+    {
+      name: "a revision that is not in review",
+      change: { inReview: false },
+      approve: ["not-in-review"],
+      requestChanges: ["not-in-review"],
+    },
+  ];
 
-  it("offers both verdicts to a reviewer", () => {
-    expect(verdictRights(open)).toEqual({
-      canApprove: true,
-      canRequestChanges: true,
+  it.each(cases)("refuses $name", ({ change, approve, requestChanges }) => {
+    const facts = { ...open, ...change };
+    expect(verdictRefusals("approve", facts)).toEqual(approve);
+    expect(verdictRefusals("request-changes", facts)).toEqual(requestChanges);
+    expect(verdictRights(facts)).toEqual({
+      canApprove: !approve.length,
+      canRequestChanges: !requestChanges.length,
     });
-  });
-
-  it("keeps request-changes for a contributor barred from approving", () => {
-    expect(verdictRights({ ...open, blockedFromApproving: true })).toEqual({
-      canApprove: false,
-      canRequestChanges: true,
-    });
-  });
-
-  it("offers neither to the author, outside review, or without review rights", () => {
-    const none = { canApprove: false, canRequestChanges: false };
-    expect(verdictRights({ ...open, ownDraft: true })).toEqual(none);
-    expect(verdictRights({ ...open, inReview: false })).toEqual(none);
-    expect(verdictRights({ ...open, holdsReview: false })).toEqual(none);
   });
 });
 
-type Atoms = {
-  draft?: boolean;
-  comment?: boolean;
-  review?: boolean;
-  revert?: boolean;
-  delete?: boolean;
-};
+const ENV = "production";
 
-function contextWith({
-  atoms = {},
-  userId = "u_me",
-  requireReviews = [],
-  reviewFeature,
-}: {
-  atoms?: Atoms;
-  userId?: string;
-  requireReviews?: unknown[];
-  reviewFeature?: (footprint: unknown, projects: string[]) => boolean;
-}) {
-  const canReviewFeatureDrafts = jest.fn(
-    (_feature: unknown, footprint: unknown, projects: string[] = []) =>
-      reviewFeature ? reviewFeature(footprint, projects) : !!atoms.review,
-  );
-  const context = {
+const member = (id: string, role: string, project?: string) => ({
+  id,
+  role: project ? "noaccess" : role,
+  limitAccessByEnvironment: false,
+  environments: [],
+  projectRoles: project
+    ? [{ project, role, limitAccessByEnvironment: false, environments: [] }]
+    : [],
+});
+
+const reviewRule = (
+  projects: string[],
+  extra: Record<string, unknown> = {},
+) => ({
+  requireReviewOn: true,
+  resetReviewOnChange: false,
+  environments: [],
+  projects,
+  ...extra,
+});
+
+function orgWith(requireReviews: unknown[]): OrganizationInterface {
+  return {
+    id: "org_rights",
+    name: "Rights",
+    ownerEmail: "owner@test.com",
+    url: "",
+    dateCreated: new Date(),
+    customRoles: [
+      {
+        id: "flag_reviewer",
+        description: "",
+        policies: ["ReadData", "FlagsReview"],
+      },
+      {
+        id: "flag_commenter",
+        description: "",
+        policies: ["ReadData", "Comments"],
+      },
+    ],
+    members: [
+      member("u_author", "flag_reviewer"),
+      member("u_reviewer", "flag_reviewer"),
+      member("u_commenter", "flag_commenter"),
+      member("u_target", "flag_reviewer", "prj_target"),
+      member("u_other", "flag_reviewer", "prj_other"),
+    ],
+    settings: {
+      environments: [{ id: ENV, description: "" }],
+      requireReviews,
+    },
+  } as unknown as OrganizationInterface;
+}
+
+// What a signed-in member's request context answers, without the models a
+// full context opens.
+function contextAs(org: OrganizationInterface, userId: string): Context {
+  const member = org.members.find((m) => m.id === userId);
+  if (!member) throw new Error(`no member ${userId}`);
+  return {
+    org,
     userId,
     actorId: userId,
-    org: { id: "org", settings: { requireReviews } },
+    keyActingAsItself: null,
     teams: [],
-    authorRightsAllow: () => true,
+    environments: getEnvironmentIdsFromOrg(org),
+    permissions: new Permissions(getRolePermissions(member, org, [])),
     hasPremiumFeature: () => true,
-    permissions: {
-      canReviewFeatureDrafts,
-      canEditFeatureDrafts: () => !!atoms.draft,
-      canRevertFeature: () => !!atoms.revert,
-      canDeleteFeature: () => !!atoms.delete,
-      canAddComment: () => !!atoms.comment,
-      canRevisionAction: (_model: string, action: keyof Atoms) =>
-        !!atoms[action],
-      throwPermissionError: () => {
-        throw new Error("permission denied");
-      },
-    },
-  } as unknown as ReqContext;
-  return { context, canReviewFeatureDrafts };
+    authorRightsAllow: () => true,
+  } as unknown as Context;
 }
+
+// Strict mode is the default: the Targeting Project's own rule governs.
+const targetingOrg = orgWith([
+  reviewRule(["prj_target"]),
+  reviewRule(["prj_other"]),
+]);
 
 const feature = {
   id: "flag",
-  organization: "org",
+  organization: "org_rights",
   project: "prj_main",
   targetingProjects: ["prj_target"],
+  version: 2,
   archived: false,
   defaultValue: "false",
   valueType: "boolean",
+  owner: "",
   rules: [],
-  environmentSettings: { production: { enabled: true, rules: [] } },
+  environmentSettings: { [ENV]: { enabled: true, rules: [] } },
 } as unknown as FeatureInterface;
+
+const live = {
+  organization: "org_rights",
+  featureId: "flag",
+  version: 2,
+  baseVersion: 1,
+  status: "published",
+  defaultValue: "false",
+  rules: [],
+  environmentsEnabled: { [ENV]: true },
+  createdBy: { type: "dashboard", id: "u_admin", name: "A", email: "a@x" },
+} as unknown as FeatureRevisionInterface;
 
 function featureDraft(
   overrides: Partial<FeatureRevisionInterface> = {},
 ): FeatureRevisionInterface {
   return {
-    organization: "org",
-    featureId: "flag",
+    ...live,
     version: 3,
     baseVersion: 2,
     status: "pending-review",
     createdBy: { type: "dashboard", id: "u_author", name: "A", email: "a@x" },
     contributors: ["u_author"],
+    rules: [
+      {
+        id: "fr_1",
+        type: "force",
+        value: "true",
+        description: "",
+        enabled: true,
+        condition: "",
+        environments: [ENV],
+      },
+    ],
     ...overrides,
   } as unknown as FeatureRevisionInterface;
 }
 
+const rightsFor = (
+  org: OrganizationInterface,
+  userId: string,
+  draft = featureDraft(),
+) =>
+  featureReviewRights(contextAs(org, userId), feature, draft, {
+    live,
+    base: live,
+  });
+
+beforeEach(() => findOne.mockClear());
+
 describe("featureReviewRights", () => {
-  it("lets a Targeting Project's reviewer rule, asked with the endpoint's footprint and projects", async () => {
-    // Review rights in the targeting project only, as in strict mode.
-    const { context, canReviewFeatureDrafts } = contextWith({
-      reviewFeature: (footprint, projects) =>
-        footprint === ANY_REVIEW_FOOTPRINT || projects.includes("prj_target"),
-    });
-    const rights = await featureReviewRights(context, feature, featureDraft());
+  it("lets a strict-mode Targeting Project's reviewer rule, as the endpoint asks", async () => {
+    const rights = await rightsFor(targetingOrg, "u_target");
     expect(rights.canApprove).toBe(true);
     expect(rights.canRequestChanges).toBe(true);
-    expect(canReviewFeatureDrafts).toHaveBeenLastCalledWith(
+  });
+
+  it("refuses a reviewer of a Project the flag does not target", async () => {
+    // Passes the endpoint's coarse gate, which counts every strict Project
+    // with its own rule, and fails the check against the change.
+    const rights = await rightsFor(targetingOrg, "u_other");
+    expect(rights.canApprove).toBe(false);
+    expect(rights.canRequestChanges).toBe(false);
+  });
+
+  it("reads no revision: the adapter's live and base are enough", async () => {
+    await rightsFor(targetingOrg, "u_target");
+    expect(findOne).not.toHaveBeenCalled();
+    // The spy does see a revision read.
+    await getRevision({
+      context: contextAs(targetingOrg, "u_target"),
+      organization: "org_rights",
+      featureId: "flag",
       feature,
-      FOOTPRINT,
-      ["prj_target"],
-    );
+      version: 2,
+    });
+    expect(findOne).toHaveBeenCalledTimes(1);
+  });
+
+  it("bars a contributor from approving under blockSelfApproval only", async () => {
+    const contributed = featureDraft({
+      contributors: ["u_author", "u_reviewer"],
+    });
+    const blocking = orgWith([
+      reviewRule(["prj_main"], { blockSelfApproval: true }),
+    ]);
+    expect(await rightsFor(blocking, "u_reviewer", contributed)).toMatchObject({
+      canApprove: false,
+      canRequestChanges: true,
+    });
+    const open = orgWith([reviewRule(["prj_main"])]);
+    expect(await rightsFor(open, "u_reviewer", contributed)).toMatchObject({
+      canApprove: true,
+      canRequestChanges: true,
+    });
+  });
+
+  it("gives the author no verdict, even with review rights", async () => {
+    const rights = await rightsFor(targetingOrg, "u_author");
+    expect(rights.canApprove).toBe(false);
+    expect(rights.canRequestChanges).toBe(false);
+  });
+
+  // Every review page asks, whatever the revision's state.
+  it.each(["draft", "published", "discarded"] as const)(
+    "answers for a %s revision with no verdict",
+    async (status) => {
+      expect(
+        await rightsFor(targetingOrg, "u_target", featureDraft({ status })),
+      ).toMatchObject({ canApprove: false, canRequestChanges: false });
+    },
+  );
+
+  it("answers for the first revision, which is its own base", async () => {
+    const first = featureDraft({
+      version: 1,
+      baseVersion: 0,
+      status: "published",
+    });
+    expect(
+      await featureReviewRights(
+        contextAs(targetingOrg, "u_target"),
+        feature,
+        first,
+        { live, base: first },
+      ),
+    ).toMatchObject({ canApprove: false, canRequestChanges: false });
   });
 
   it("lets a comment-only member comment, never rule", async () => {
-    const { context } = contextWith({ atoms: { comment: true } });
-    const rights = await featureReviewRights(context, feature, featureDraft());
-    expect(rights).toMatchObject({
+    expect(await rightsFor(targetingOrg, "u_commenter")).toMatchObject({
       canComment: true,
       canApprove: false,
       canRequestChanges: false,
@@ -151,56 +314,8 @@ describe("featureReviewRights", () => {
     });
   });
 
-  it("bars a contributor from approving under blockSelfApproval only", async () => {
-    const { context } = contextWith({
-      atoms: { review: true },
-      requireReviews: [
-        {
-          requireReviewOn: true,
-          blockSelfApproval: true,
-          environments: [],
-          projects: [],
-        },
-      ],
-    });
-    const rights = await featureReviewRights(
-      context,
-      feature,
-      featureDraft({ contributors: ["u_author", "u_me"] }),
-    );
-    expect(rights.canApprove).toBe(false);
-    expect(rights.canRequestChanges).toBe(true);
-  });
-
-  it("gives the author no verdict", async () => {
-    const { context } = contextWith({
-      atoms: { review: true },
-      userId: "u_author",
-    });
-    const rights = await featureReviewRights(context, feature, featureDraft());
-    expect(rights.canApprove).toBe(false);
-    expect(rights.canRequestChanges).toBe(false);
-  });
-
-  it("asks nothing about review outside the review cycle", async () => {
-    const { context, canReviewFeatureDrafts } = contextWith({
-      atoms: { review: true, draft: true },
-    });
-    const rights = await featureReviewRights(
-      context,
-      feature,
-      featureDraft({ status: "draft" }),
-    );
-    expect(rights.canRequestChanges).toBe(false);
-    expect(rights.canRequestReview).toBe(true);
-    expect(canReviewFeatureDrafts).not.toHaveBeenCalled();
-  });
-
-  it("splits draft-only rights the way the feature endpoints do", async () => {
-    // The author without draft authority keeps discard, recall and reopen.
-    const { context } = contextWith({ userId: "u_author" });
-    const rights = await featureReviewRights(context, feature, featureDraft());
-    expect(rights).toMatchObject({
+  it("keeps discard, recall and reopen for an author with no draft authority", async () => {
+    expect(await rightsFor(targetingOrg, "u_author")).toMatchObject({
       canRecall: true,
       canDiscard: true,
       canReopen: true,
@@ -227,49 +342,41 @@ describe("genericReviewRights", () => {
       },
       ...overrides,
     }) as unknown as Revision;
+  const blocking = orgWith([reviewRule([], { blockSelfApproval: true })]);
 
   it("lets a reviewer rule and bars a blocked contributor from approving", async () => {
-    const { context } = contextWith({
-      atoms: { review: true },
-      requireReviews: [
-        {
-          requireReviewOn: true,
-          blockSelfApproval: true,
-          environments: [],
-          projects: [],
-        },
-      ],
-    });
-    expect(await genericReviewRights(context, revision())).toMatchObject({
-      canApprove: true,
-      canRequestChanges: true,
-    });
-    const asContributor = await genericReviewRights(
-      context,
-      revision({ contributors: ["u_author", "u_me"] }),
-    );
-    expect(asContributor.canApprove).toBe(false);
-    expect(asContributor.canRequestChanges).toBe(true);
+    expect(
+      await genericReviewRights(contextAs(blocking, "u_reviewer"), revision()),
+    ).toMatchObject({ canApprove: true, canRequestChanges: true });
+    expect(
+      await genericReviewRights(
+        contextAs(blocking, "u_reviewer"),
+        revision({ contributors: ["u_author", "u_reviewer"] }),
+      ),
+    ).toMatchObject({ canApprove: false, canRequestChanges: true });
   });
 
-  it("lets a comment-only member comment, never rule", async () => {
-    const { context } = contextWith({ atoms: { comment: true } });
-    expect(await genericReviewRights(context, revision())).toMatchObject({
-      canComment: true,
+  it("keeps recall, reopen and discard for the author, and no verdict", async () => {
+    expect(
+      await genericReviewRights(contextAs(blocking, "u_author"), revision()),
+    ).toMatchObject({
       canApprove: false,
       canRequestChanges: false,
-    });
-  });
-
-  it("keeps title and description edits to draft authority", async () => {
-    const { context } = contextWith({ userId: "u_author" });
-    expect(await genericReviewRights(context, revision())).toMatchObject({
-      canApprove: false,
       canRecall: true,
       canReopen: true,
       canDiscard: true,
       canEditTitle: false,
       canEditDescription: false,
+    });
+  });
+
+  it("lets a comment-only member comment, never rule", async () => {
+    expect(
+      await genericReviewRights(contextAs(blocking, "u_commenter"), revision()),
+    ).toMatchObject({
+      canComment: true,
+      canApprove: false,
+      canRequestChanges: false,
     });
   });
 });

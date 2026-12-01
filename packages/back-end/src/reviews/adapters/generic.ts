@@ -21,6 +21,10 @@ import {
 } from "back-end/src/reviews/footprint";
 import { genericReviewRights } from "back-end/src/reviews/rights";
 import {
+  genericPolicyRules,
+  requiredApproverTeamIds,
+} from "back-end/src/reviews/targets";
+import {
   reviewSchedule,
   type EngineReview,
   type RawComment,
@@ -153,6 +157,9 @@ export async function genericEngineReview(
       getEnvironmentIdsFromOrg(context.org),
     ),
     rights,
+    policyTeamIds: requiredApproverTeamIds(
+      genericPolicyRules(context, revision),
+    ),
     canPublish,
     canBypassApproval: adapter.canBypassApproval(context, live ?? snapshot),
   };

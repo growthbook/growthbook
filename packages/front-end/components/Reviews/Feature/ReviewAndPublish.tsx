@@ -216,6 +216,14 @@ export interface Props {
   // With actionsOnly: the host's current description, sent with a request or
   // a publish in place of this section's own copy of the draft.
   description?: string;
+  // The server's answers for this revision, when the host has them. They
+  // replace this section's own predictions.
+  serverRights?: {
+    canRequestReview: boolean;
+    canRecall: boolean;
+    canDiscard: boolean;
+    canBypassApproval: boolean;
+  };
 }
 
 // The feature-page "Review & Publish" tab. Consolidates the former DraftModal
@@ -240,6 +248,7 @@ export default function ReviewAndPublish({
   actionsOnly = false,
   reviewTodo = null,
   description,
+  serverRights,
 }: Props) {
   const allEnvironments = useEnvironments();
   const environments = filterEnvironmentsByFeature(allEnvironments, feature);
@@ -891,10 +900,9 @@ export default function ReviewAndPublish({
     );
   }, [revision, baseRevision, liveRevision, envIds, strategies, feature]);
 
-  const canAdminPublish = permissionsUtil.canBypassFlagApprovalChecks(
-    feature,
-    "feature",
-  );
+  const canAdminPublish =
+    serverRights?.canBypassApproval ??
+    permissionsUtil.canBypassFlagApprovalChecks(feature, "feature");
   const featureLockedByRamp =
     rampSchedules?.some(
       (rs) => rs.lockdownConfig?.mode === "locked" && rs.status === "running",
@@ -962,10 +970,11 @@ export default function ReviewAndPublish({
   const draftStagesArchive =
     !!revision && isPureFeatureArchive({ feature, draft: revision });
   const canAdvanceDraft =
-    permissionsUtil.canEditFeatureDrafts(feature) ||
-    (authoredDraft && (hasRevertAuthority || hasDeleteAuthority)) ||
-    (hasRevertAuthority && draftStagesRevert) ||
-    (hasDeleteAuthority && draftStagesArchive);
+    serverRights?.canRequestReview ??
+    (permissionsUtil.canEditFeatureDrafts(feature) ||
+      (authoredDraft && (hasRevertAuthority || hasDeleteAuthority)) ||
+      (hasRevertAuthority && draftStagesRevert) ||
+      (hasDeleteAuthority && draftStagesArchive));
   const approved = revision?.status === "approved" || adminPublish;
 
   const autopublishOnApproval =
@@ -1016,7 +1025,8 @@ export default function ReviewAndPublish({
     holdsSchedulePublish &&
     !launchesExperiments &&
     (revision?.status !== "draft" ||
-      permissionsUtil.canEditFeatureDrafts(feature));
+      (serverRights?.canRequestReview ??
+        permissionsUtil.canEditFeatureDrafts(feature)));
   // Only while an approval is still needed; once it can publish, Publish does that.
   const canArmWhenApproved =
     autopublishOnApproval &&
@@ -1951,6 +1961,9 @@ export default function ReviewAndPublish({
     checklistAcknowledged,
     governanceCanPublish: governance ? governance.canPublish : true,
   });
+  const canRecallReview = serverRights
+    ? serverRights.canRecall && isInReviewCycle(revision.status)
+    : state.canRecallReview;
 
   const doSubmit = async () => {
     setSubmitError(null);
@@ -2471,12 +2484,13 @@ export default function ReviewAndPublish({
   // work that isn't its own — the same rule the generic tab applies.
   const canDiscardDraft =
     !!revision &&
-    canDiscardFeatureDraftControl({
-      permissions: permissionsUtil,
-      feature,
-      draft: revision,
-      userId,
-    });
+    (serverRights?.canDiscard ??
+      canDiscardFeatureDraftControl({
+        permissions: permissionsUtil,
+        feature,
+        draft: revision,
+        userId,
+      }));
   const discardConfirmModal = confirmDiscard ? (
     <DiscardDraftModal
       trackingEventModalType="discard-feature-revision"
@@ -2741,9 +2755,7 @@ export default function ReviewAndPublish({
             </Heading>
           </Flex>
 
-          {(state.canRecallReview ||
-            state.canUndoReview ||
-            canDiscardDraft) && (
+          {(canRecallReview || state.canUndoReview || canDiscardDraft) && (
             <Box ml="auto" style={{ marginRight: -6 }}>
               <DropdownMenu
                 trigger={
@@ -2765,7 +2777,7 @@ export default function ReviewAndPublish({
                 variant="soft"
               >
                 <DropdownMenuGroup>
-                  {state.canRecallReview && (
+                  {canRecallReview && (
                     <DropdownMenuItem
                       disabled={secondaryLoading !== null}
                       onClick={() => {
@@ -2888,7 +2900,7 @@ export default function ReviewAndPublish({
               unmetProjects={requiredProjects.unmet}
               coverageMessage={coverageBlockMessage}
               showSelfApprovalNote={!!isBlockedContributor && canReview}
-              canRecallReview={state.canRecallReview}
+              canRecallReview={canRecallReview}
               recallDisabled={secondaryLoading !== null}
               onRecallReview={doRecallReview}
             />

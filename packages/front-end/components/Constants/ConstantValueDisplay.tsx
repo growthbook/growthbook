@@ -3,10 +3,6 @@ import { ConstantInterface } from "shared/types/constant";
 import ValueDisplay from "@/components/Features/ValueDisplay";
 import Text from "@/ui/Text";
 
-// Renders a constant value with the same formatter as feature flag values
-// (JSON syntax highlighting, overflow-truncated with copy + fullscreen). Shows
-// "(empty)" for an empty value so an intentional empty reads as such rather than
-// looking like a render bug.
 export default function ConstantValueDisplay({
   value,
   type,

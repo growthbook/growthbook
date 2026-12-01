@@ -9,6 +9,7 @@ import {
   holdsSdkConnectionDraftDestination,
   interleavingEnvsForChange,
   revertFootprint,
+  revisionPanelAtoms,
   serveFootprint,
   NO_ENVIRONMENT_BINDING,
 } from "shared/permissions";
@@ -350,6 +351,43 @@ describe("the cancel footprint is the entity's own scope, unwidened", () => {
 
   it("a Constant answers unbound when no environment override changes", () => {
     expect(constantPublishEnvironments()).toEqual(NO_ENVIRONMENT_BINDING);
+  });
+});
+
+// The review page's publish panel, as ReviewPublishPanel asks it of a Config.
+describe("the review page's publish panel binds only the cancel to environments", () => {
+  const limitedToDev = (granted: string) =>
+    new Permissions({
+      global: {
+        permissions: { [granted]: true },
+        limitAccessByEnvironment: true,
+        environments: ["dev"],
+      },
+      projects: {},
+    });
+  const config = (environments: string[]) => ({
+    project: "",
+    scopedConfig: { environments },
+  });
+  const panel = (granted: string, environments: string[]) => {
+    const scoped = config(environments);
+    return revisionPanelAtoms(
+      limitedToDev(granted),
+      "config",
+      scoped,
+      configPublishEnvironments(scoped),
+    );
+  };
+
+  it("cancels a schedule only within the publisher's environments", () => {
+    expect(panel("publishConfigs", ["production"]).cancelSchedule).toBe(false);
+    expect(panel("publishConfigs", ["dev"]).cancelSchedule).toBe(true);
+  });
+
+  it("stages a revert or an archive whatever the environment limit", () => {
+    expect(panel("revertConfigs", ["production"]).revert).toBe(true);
+    expect(panel("deleteConfigs", ["production"]).delete).toBe(true);
+    expect(panel("editConfigDrafts", ["production"]).draft).toBe(true);
   });
 });
 

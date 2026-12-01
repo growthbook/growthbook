@@ -1,6 +1,6 @@
 import { useRouter } from "next/router";
 import type { Revision } from "shared/enterprise";
-import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import { NO_ENVIRONMENT_BINDING, revisionPanelAtoms } from "shared/permissions";
 import { configPublishEnvironments } from "shared/util";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -76,6 +76,7 @@ function FeaturePublish({
       rampSchedules={data.rampSchedules}
       mutate={() => void refresh()}
       onPublish={() => void refresh()}
+      serverRights={view.permissions}
     />
   );
 }
@@ -133,14 +134,12 @@ function GenericPublish<T extends ProjectScoped>({
     await Promise.all([refetch(), refreshView()]);
   };
   const p = view.permissions;
-  // Project-scoped atoms on live, asked as the entity pages ask them.
-  const holds = (action: "draft" | "revert" | "delete") =>
-    permissionsUtil.canRevisionAction(
-      revision.target.type,
-      action,
-      currentState,
-      NO_ENVIRONMENT_BINDING,
-    );
+  const atoms = revisionPanelAtoms(
+    permissionsUtil,
+    revision.target.type,
+    currentState,
+    entity.publishScope?.(currentState) ?? NO_ENVIRONMENT_BINDING,
+  );
   return (
     <ReviewAndPublishTab<T>
       actionsOnly
@@ -152,10 +151,10 @@ function GenericPublish<T extends ProjectScoped>({
       entityName={view.parent?.name || view.name}
       entityNoun={entity.noun}
       requiresApproval={view.publish.requiresReview}
-      canEditEntity={holds("draft")}
-      canManageDraftsEntity={holds("draft")}
-      canRevertEntity={holds("revert")}
-      canDeleteEntity={holds("delete")}
+      canEditEntity={atoms.draft}
+      canManageDraftsEntity={atoms.draft}
+      canRevertEntity={atoms.revert}
+      canDeleteEntity={atoms.delete}
       // The publish endpoint's own answer for this change already demands
       // delete authority to archive and covers a pure revert.
       canLandArchiveEntity={p.canPublish}
@@ -164,14 +163,9 @@ function GenericPublish<T extends ProjectScoped>({
       canCommentOnEntity={p.canComment}
       canReviewEntity={p.canRequestChanges}
       canPublishEntity={p.canPublish}
-      // Cancelling a schedule is judged on the live entity's own scope.
-      canPublishEntityCoarse={permissionsUtil.canRevisionAction(
-        revision.target.type,
-        "publish",
-        currentState,
-        entity.publishScope?.(currentState) ?? NO_ENVIRONMENT_BINDING,
-      )}
+      canPublishEntityCoarse={atoms.cancelSchedule}
       canBypassApproval={p.canBypassApproval}
+      serverRights={p}
       publishBlockedReason={publishBlockedReason}
       selectRevision={() => undefined}
       onPublish={async (id) => {

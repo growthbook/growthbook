@@ -1,16 +1,29 @@
 import { z } from "zod";
-import type { ReviewRequestView } from "@/components/Notifications/types";
+import type {
+  ReviewEngine,
+  ReviewRequestView,
+} from "@/components/Notifications/types";
 
-// A draft's asks reach nobody until review is requested. When the approval
-// rules require no review, the publish panel offers Publish only, so the
-// request is offered beside the asks. Requesting review stands a pending
+// The statuses each engine's request-review endpoint takes. Editing a Feature
+// Flag draft returns it to draft; a generic revision is re-submitted from
+// changes-requested.
+const REQUESTABLE: Record<ReviewEngine, readonly string[]> = {
+  feature: ["draft"],
+  generic: ["draft", "changes-requested"],
+};
+
+// Asks reach nobody until review is requested. When the approval rules require
+// no review, the publish panel offers Publish only, so the request is offered
+// beside the asks. After changes were requested, the request starts a new round
+// that asks the same reviewers again. Requesting review stands a pending
 // schedule down, so it is not offered while one is armed.
 export function canSendOptionalReview(view: ReviewRequestView): boolean {
   return (
-    view.status === "draft" &&
+    REQUESTABLE[view.engine].includes(view.status) &&
     !view.publish.requiresReview &&
     view.permissions.canRequestReview &&
-    view.reviewers.some((r) => r.kind === "ask") &&
+    (view.status === "changes-requested" ||
+      view.reviewers.some((r) => r.kind === "ask")) &&
     !view.schedule.autoPublishOnApproval &&
     view.schedule.scheduledPublishAt === null
   );

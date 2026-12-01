@@ -1,10 +1,9 @@
-import { entityProjects, Revision, reviewCycleOf } from "shared/enterprise";
+import { Revision, reviewCycleOf } from "shared/enterprise";
 import {
   eventUserIdentity,
   type NotificationEntity,
   type RequestedReviewer,
 } from "shared/validators";
-import type { RevisionModel as RevisionPermissionModel } from "shared/permissions";
 import type { FeatureInterface } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { Context } from "back-end/src/models/BaseModel";
@@ -16,7 +15,12 @@ import {
 import { getAdapter } from "back-end/src/revisions";
 import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
 import { getLiveRevisionForFeature } from "back-end/src/services/features";
-import { featurePolicyRules } from "back-end/src/reviews/requestedReviewers";
+import {
+  featurePolicyRules,
+  featureReviewerScope,
+  genericReviewerScope,
+  type ReviewerScope,
+} from "back-end/src/reviews/requestedReviewers";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
 export const reviewEngines = ["feature", "generic"] as const;
@@ -60,8 +64,7 @@ export type ReviewTarget = {
   authorId: string | null;
   contributors: string[];
   requestedReviewers: RequestedReviewer[];
-  permissionModel: RevisionPermissionModel;
-  projects: string[];
+  reviewerScope: ReviewerScope;
   // Author, contributor, or draft authority over the object. Never review authority.
   canManageAsks: boolean;
   setRequestedReviewers(
@@ -105,8 +108,7 @@ export async function loadReviewTarget(
       authorId,
       contributors,
       requestedReviewers: revision.requestedReviewers ?? [],
-      permissionModel: "feature",
-      projects: feature.project ? [feature.project] : [],
+      reviewerScope: featureReviewerScope(context, feature, revision),
       canManageAsks:
         (!!actorId &&
           (authorId === actorId || contributors.includes(actorId))) ||
@@ -144,8 +146,7 @@ export async function loadReviewTarget(
     authorId: revision.authorId ?? null,
     contributors,
     requestedReviewers: revision.requestedReviewers ?? [],
-    permissionModel: revision.target.type,
-    projects: entityProjects(revision.target.snapshot),
+    reviewerScope: genericReviewerScope(revision),
     canManageAsks,
     setRequestedReviewers: async (compute) => {
       let skipped = false;
@@ -166,22 +167,38 @@ export async function loadReviewTarget(
   };
 }
 
+export function requiredApproverTeamIds(
+  rules: { requiredApproverTeams?: string[] }[],
+): string[] {
+  return [...new Set(rules.flatMap((r) => r.requiredApproverTeams ?? []))];
+}
+
+export function genericPolicyRules(
+  context: Context,
+  revision: Revision,
+): { requiredApproverTeams?: string[] }[] {
+  return (
+    getAdapter(revision.target.type).reviewRequirementForRevision?.(
+      context,
+      revision,
+    )?.rules ?? []
+  );
+}
+
 // Judged with the same rule evaluation the publish gate uses. Never stored on
 // an ask.
 export async function policyRequiredTeamIds(
   context: Context,
   target: ReviewTarget,
 ): Promise<Set<string>> {
-  let rules: { requiredApproverTeams?: string[] }[];
-  if (target.engine === "feature") {
-    const live = await getLiveRevisionForFeature(context, target.feature);
-    rules = featurePolicyRules(context, target.feature, target.revision, live);
-  } else {
-    rules =
-      getAdapter(target.revision.target.type).reviewRequirementForRevision?.(
-        context,
-        target.revision,
-      )?.rules ?? [];
-  }
-  return new Set(rules.flatMap((r) => r.requiredApproverTeams ?? []));
+  const rules =
+    target.engine === "feature"
+      ? featurePolicyRules(
+          context,
+          target.feature,
+          target.revision,
+          await getLiveRevisionForFeature(context, target.feature),
+        )
+      : genericPolicyRules(context, target.revision);
+  return new Set(requiredApproverTeamIds(rules));
 }

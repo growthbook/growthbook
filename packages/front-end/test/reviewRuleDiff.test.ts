@@ -173,11 +173,28 @@ describe("featureReviewSides", () => {
     expect(after.defaultValue).toBe("b");
     expect(after.enabled("production")).toBe(true);
     expect(after.enabled("dev")).toBe(true);
+    expect(sides(draft).asDrafted).toBe(false);
   });
 
-  it("shows the draft itself while a conflict is unresolved", () => {
+  it("shows the draft itself while a conflict is unresolved, and says so", () => {
     const draft = revision(3, [rule("A", "1"), rule("B", "3")]);
-    expect(sides(draft).after.rules).toEqual(draft.rules);
+    const { after, asDrafted } = sides(draft);
+    expect(after.rules).toEqual(draft.rules);
+    expect(asDrafted).toBe(true);
+  });
+
+  it("says so when live is missing, rather than merging over nothing", () => {
+    const draft = revision(3, [rule("A", "9"), rule("B", "1")]);
+    const { after, asDrafted } = featureReviewSides({
+      closed: false,
+      feature,
+      draft,
+      base: v1,
+      live: null,
+      environmentIds: ["dev", "production"],
+    });
+    expect(after.rules).toEqual(draft.rules);
+    expect(asDrafted).toBe(true);
   });
 
   it("compares a closed draft with its base", () => {
@@ -188,5 +205,6 @@ describe("featureReviewSides", () => {
     expect(before.rules).toEqual(v1.rules);
     expect(before.defaultValue).toBe("a");
     expect(after.rules).toEqual(draft.rules);
+    expect(sides(draft, true).asDrafted).toBe(false);
   });
 });

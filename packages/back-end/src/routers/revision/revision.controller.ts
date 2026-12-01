@@ -12,9 +12,6 @@ import {
   checkMergeConflicts,
   JsonPatchOperation,
   normalizeProposedChanges,
-  isUserBlockedFromApproving,
-  entityProjects,
-  REVIEW_CYCLE_STATUSES,
   sdkConnectionSettingsAfter,
 } from "shared/enterprise";
 import {
@@ -24,9 +21,17 @@ import {
   sdkWebhookSnapshotValidator,
 } from "shared/validators";
 import {
+  genericReviewerScope,
   reviewerChecks,
   validateReviewers,
 } from "back-end/src/reviews/requestedReviewers";
+import { notificationCenterOnFor } from "back-end/src/middleware/requireNotificationCenter";
+import {
+  canRecallRevision,
+  canReopenRevision,
+  genericVerdictFacts,
+  verdictRefusals,
+} from "back-end/src/reviews/rights";
 import { holdsMoveDestination } from "back-end/src/revisions/moveAuthority";
 import { buildRevisionStatusFilter } from "back-end/src/api/revisionValidations";
 import {
@@ -82,7 +87,6 @@ import {
   canDiscardRevision,
   canRebaseRevision,
   isRevisionAuthor,
-  mayBeRevisionAuthor,
   retractAuthorityOnRow,
   reviewAuthorityOnRow,
 } from "back-end/src/revisions/revisionAuthority";
@@ -642,14 +646,14 @@ export const postSubmit = async (
     context.permissions.throwPermissionError();
   }
 
-  validateReviewers(reviewers, {
-    ...reviewerChecks(
-      context,
-      existingRevision.target.type,
-      entityProjects(existingRevision.target.snapshot),
-    ),
-    allowNonApprovers: !!allowNonApprovers,
-  });
+  // With the notification center off the model adds no asks (it writes the
+  // stored list back), so names are not checked either.
+  if (notificationCenterOnFor(context)) {
+    validateReviewers(reviewers, {
+      ...reviewerChecks(context, genericReviewerScope(existingRevision)),
+      allowNonApprovers: !!allowNonApprovers,
+    });
+  }
 
   const liveEntity = await loadLiveEntityForRevision(context, existingRevision);
   const enableAutoPublish =
@@ -785,58 +789,40 @@ export const postReview = async (
       .json({ message: "Cannot review a discarded or merged revision" });
   }
 
-  // ...nor one that is not in review at all. Early refusal only — the model's
-  // CAS re-check is what actually closes the recall race.
-  if (
-    decision !== "comment" &&
-    !(REVIEW_CYCLE_STATUSES as readonly string[]).includes(
-      existingRevision.status,
+  // Early refusals only — the model's CAS re-check is what closes the recall
+  // race. The review view offers each verdict from these same facts.
+  if (decision !== "comment") {
+    const refused = verdictRefusals(
+      decision,
+      genericVerdictFacts(context, existingRevision),
+    );
+    if (refused.includes("not-in-review")) {
+      return res.status(400).json({
+        message: `Can only submit a review when review has been requested (status is "${existingRevision.status}")`,
+      });
+    }
+    if (refused.includes("own-draft")) {
+      return res.status(403).json({
+        message: "Cannot approve or request changes on your own revision",
+      });
+    }
+    // Only `approve` is barred from contributors; request-changes stays open.
+    if (refused.includes("blocked-contributor")) {
+      return res.status(403).json({
+        message:
+          "You contributed to this revision and cannot approve it. A separate reviewer is required.",
+      });
+    }
+    if (refused.includes("no-review-authority")) {
+      context.permissions.throwPermissionError();
+    }
+  } else if (
+    !canCommentOnRevision(
+      existingRevision.target.type,
+      context,
+      existingRevision.target.snapshot as Record<string, unknown>,
     )
   ) {
-    return res.status(400).json({
-      message: `Can only submit a review when review has been requested (status is "${existingRevision.status}")`,
-    });
-  }
-
-  // Prevent self-review (author cannot approve or request changes on own revision)
-  if (
-    mayBeRevisionAuthor(existingRevision.authorId, userId) &&
-    decision !== "comment"
-  ) {
-    return res.status(403).json({
-      message: "Cannot approve or request changes on your own revision",
-    });
-  }
-
-  // When `blockSelfApproval` is enabled for this entity type, anyone in the
-  // contributors[] list (in addition to the author) is barred from approving.
-  // Only `approve` is gated; `request-changes` and `comment` remain open.
-  // Legacy revisions with no `contributors` field fall back to `[authorId]`,
-  // which means the existing author check above is the only effective guard.
-  if (
-    decision === "approve" &&
-    context.hasPremiumFeature("require-approvals") &&
-    isUserBlockedFromApproving({
-      settings: context.org.settings,
-      entityType: existingRevision.target.type,
-      revision: existingRevision,
-      userId,
-    })
-  ) {
-    return res.status(403).json({
-      message:
-        "You contributed to this revision and cannot approve it. A separate reviewer is required.",
-    });
-  }
-
-  // A verdict needs review authority; a plain comment is participation.
-  const snapshot = existingRevision.target.snapshot as Record<string, unknown>;
-  const type = existingRevision.target.type;
-  const allowed =
-    decision === "comment"
-      ? canCommentOnRevision(type, context, snapshot)
-      : canRevisionOwnedAction(context, existingRevision, "review");
-  if (!allowed) {
     context.permissions.throwPermissionError();
   }
 
@@ -1669,11 +1655,8 @@ export const postReopen = async (
     });
   }
 
-  if (!isRevisionAuthor(existingRevision.authorId, userId)) {
-    // Not the author: reopening someone else's revision takes draft authority.
-    if (!canRevisionOwnedAction(context, existingRevision, "draft")) {
-      context.permissions.throwPermissionError();
-    }
+  if (!canReopenRevision(context, existingRevision)) {
+    context.permissions.throwPermissionError();
   }
 
   const revision = await revisionModel.reopen(
@@ -1736,11 +1719,8 @@ export const postRecallReview = async (
     });
   }
 
-  // Author can always recall; otherwise require draft-authoring permission.
-  if (!isRevisionAuthor(existingRevision.authorId, userId)) {
-    if (!canRevisionOwnedAction(context, existingRevision, "draft")) {
-      context.permissions.throwPermissionError();
-    }
+  if (!canRecallRevision(context, existingRevision)) {
+    context.permissions.throwPermissionError();
   }
 
   // Re-asked inside the CAS on the row each attempt reads — a retry after a

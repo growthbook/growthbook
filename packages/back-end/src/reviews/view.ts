@@ -20,11 +20,7 @@ import type { EntityRef } from "back-end/src/notifications/types";
 import { reviewerChecks } from "back-end/src/reviews/requestedReviewers";
 import type { ChangeSet } from "back-end/src/reviews/changeSet";
 import { withRuleCommentCounts } from "back-end/src/reviews/changeSet";
-import {
-  policyRequiredTeamIds,
-  reviewRefKey,
-  type ReviewTarget,
-} from "back-end/src/reviews/targets";
+import { reviewRefKey, type ReviewTarget } from "back-end/src/reviews/targets";
 import type { LiveEnvironment } from "back-end/src/reviews/footprint";
 import type { ReviewRights } from "back-end/src/reviews/rights";
 
@@ -110,6 +106,8 @@ export type EngineReview = {
   owner: string | null;
   environments: string[];
   rights: ReviewRights;
+  // Teams the approval rules require, judged on the state the engine read.
+  policyTeamIds: string[];
   canPublish: boolean;
   canBypassApproval: boolean;
 };
@@ -201,7 +199,7 @@ export async function buildReviewView(
     ...(engine.liveNow.publishedById ? [engine.liveNow.publishedById] : []),
     ...(ownerIsMember && engine.owner ? [engine.owner] : []),
   ];
-  const [hydrated, project, policyTeams] = await Promise.all([
+  const [hydrated, project] = await Promise.all([
     hydrateRefs(context, [
       target.target,
       ...personIds.map((id): EntityRef => ({ type: "user", id })),
@@ -210,19 +208,15 @@ export async function buildReviewView(
     engine.projectId
       ? context.models.projects.getById(engine.projectId)
       : Promise.resolve(null),
-    policyRequiredTeamIds(context, target),
   ]);
+  const policyTeams = new Set(engine.policyTeamIds);
   const nameOf = (type: "user" | "team", id: string) =>
     hydrated.get(refKey({ type, id }))?.name ?? "";
   const person = (id: string | null): Person | null =>
     id ? { id, name: nameOf("user", id) } : null;
   const hydratedTarget = hydrated.get(refKey(target.target));
   const membersOf = teamMembersLookup(context.org);
-  const { canReview } = reviewerChecks(
-    context,
-    target.permissionModel,
-    target.projects,
-  );
+  const { canReview } = reviewerChecks(context, target.reviewerScope);
   const placed = placeComments(engine.comments, engine.ruleIds);
   const closed = !(ACTIVE_DRAFT_STATUSES as readonly string[]).includes(
     target.status,
