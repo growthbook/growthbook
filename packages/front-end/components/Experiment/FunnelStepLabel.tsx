@@ -1,4 +1,5 @@
 import { ReactElement } from "react";
+import { Flex } from "@radix-ui/themes";
 import { ExperimentTableRow } from "@/services/experiments";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
@@ -21,18 +22,13 @@ export default function FunnelStepLabel({
 
   if (redesign) {
     return (
-      <div
-        style={{
-          position: "relative",
-          paddingLeft: indent,
-          display: "-webkit-box",
-          WebkitLineClamp: 1,
-          WebkitBoxOrient: "vertical",
-          overflow: "hidden",
-        }}
+      <Flex
+        align="baseline"
+        gap="1"
+        style={{ position: "relative", paddingLeft: indent, minWidth: 0 }}
       >
-        <Text weight="regular" color="text-mid">
-          {step}:{" "}
+        <Text weight="regular" color="text-mid" whiteSpace="nowrap">
+          {step}:
         </Text>
         {typeof name === "string" ? (
           <TruncatedText text={name} weight="semibold" color="text-high" />
@@ -41,7 +37,7 @@ export default function FunnelStepLabel({
             {name}
           </Text>
         )}
-      </div>
+      </Flex>
     );
   }
 
@@ -57,7 +53,7 @@ export default function FunnelStepLabel({
           color: "var(--color-text-high)",
         }}
       >
-        {row?.label ?? label}
+        {name}
       </div>
       <div
         className="ml-2"

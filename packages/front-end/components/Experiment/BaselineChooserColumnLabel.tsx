@@ -43,33 +43,25 @@ export interface BaselineChooserColumnLabelProps {
   selectContainer?: HTMLElement | null;
 }
 
-export default function BaselineChooserColumnLabel({
-  variations,
+export function useBaselineChange({
   baselineRow,
   setBaselineRow,
   snapshot,
   analysis,
   setAnalysisSettings,
   mutate,
-  dropdownEnabled,
-  isHoldout = false,
-  labelMaxWidth = 75,
-  asSelect = false,
-  selectContainer,
-}: BaselineChooserColumnLabelProps) {
+}: Pick<
+  BaselineChooserColumnLabelProps,
+  | "baselineRow"
+  | "setBaselineRow"
+  | "snapshot"
+  | "analysis"
+  | "setAnalysisSettings"
+  | "mutate"
+>) {
   const { apiCall } = useAuth();
-
   const [postLoading, setPostLoading] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
   const [desiredBaselineRow, setDesiredBaselineRow] = useState(baselineRow);
-
-  const indexedVariations = variations.map<VariationWithIndex>((v, i) => ({
-    ...v,
-    index: i,
-  }));
-  const baselineVariation =
-    indexedVariations.find((v) => v.index === desiredBaselineRow) ??
-    indexedVariations[0];
 
   const triggerAnalysisUpdate = useCallback(analysisUpdate, [
     analysis,
@@ -133,6 +125,42 @@ export default function BaselineChooserColumnLabel({
       baselineRow,
     ],
   );
+
+  return { handleBaselineChange, postLoading, desiredBaselineRow };
+}
+
+export default function BaselineChooserColumnLabel({
+  variations,
+  baselineRow,
+  setBaselineRow,
+  snapshot,
+  analysis,
+  setAnalysisSettings,
+  mutate,
+  dropdownEnabled,
+  isHoldout = false,
+  labelMaxWidth = 75,
+  asSelect = false,
+  selectContainer,
+}: BaselineChooserColumnLabelProps) {
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const { handleBaselineChange, postLoading, desiredBaselineRow } =
+    useBaselineChange({
+      baselineRow,
+      setBaselineRow,
+      snapshot,
+      analysis,
+      setAnalysisSettings,
+      mutate,
+    });
+
+  const indexedVariations = variations.map<VariationWithIndex>((v, i) => ({
+    ...v,
+    index: i,
+  }));
+  const baselineVariation =
+    indexedVariations.find((v) => v.index === desiredBaselineRow) ??
+    indexedVariations[0];
 
   if (asSelect) {
     return (

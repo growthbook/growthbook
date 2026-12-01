@@ -714,21 +714,25 @@ export function getRenderLabelColumn({
 
     if (isSliceRow && redesign) {
       return (
-        <div
+        <Flex
+          align="baseline"
+          gap="1"
           style={{
             position: "relative",
             paddingLeft: REDESIGN_SLICE_INDENT,
-            display: "-webkit-box",
-            WebkitLineClamp: 1,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
+            minWidth: 0,
           }}
         >
           {row?.sliceLevels
             ? row.sliceLevels.map((dl, index) => (
-                <span key={`${dl.column}-${index}`}>
-                  <UIText weight="regular" color="text-mid">
-                    {dl.column}:{" "}
+                <Flex
+                  align="baseline"
+                  gap="1"
+                  key={`${dl.column}-${index}`}
+                  style={{ minWidth: 0 }}
+                >
+                  <UIText weight="regular" color="text-mid" whiteSpace="nowrap">
+                    {dl.column}:
                   </UIText>
                   {dl.levels.length ? (
                     <TruncatedText
@@ -737,7 +741,11 @@ export function getRenderLabelColumn({
                       color="text-high"
                     />
                   ) : (
-                    <UIText weight="semibold" color="text-high">
+                    <UIText
+                      weight="semibold"
+                      color="text-high"
+                      whiteSpace="nowrap"
+                    >
                       <span style={{ fontVariant: "small-caps" }}>
                         {dl.datatype === "string" ? "other" : "null"}
                       </span>
@@ -745,14 +753,13 @@ export function getRenderLabelColumn({
                   )}
                   {index < (row.sliceLevels?.length || 0) - 1 ? (
                     <UIText weight="regular" color="text-mid">
-                      {" "}
-                      +{" "}
+                      +
                     </UIText>
                   ) : null}
-                </span>
+                </Flex>
               ))
             : label}
-        </div>
+        </Flex>
       );
     }
 

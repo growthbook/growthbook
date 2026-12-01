@@ -88,6 +88,7 @@ import Link from "@/ui/Link";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
+import { useBaselineChange } from "@/components/Experiment/BaselineChooserColumnLabel";
 import { useResultsRedesign } from "@/components/Experiment/ResultsRedesign";
 import MigrateResultsToDashboardModal from "@/components/Experiment/ResultsFilter/MigrateResultsToDashboardModal";
 import UpdateDimensionBreakdownModal from "@/components/Experiment/UpdateDimensionBreakdownModal";
@@ -226,6 +227,15 @@ export default function AnalysisSettingsSummary({
     setDimension: setSnapshotDimension,
     phase,
   } = useSnapshot();
+
+  const { handleBaselineChange } = useBaselineChange({
+    baselineRow: baselineRow ?? 0,
+    setBaselineRow,
+    snapshot,
+    analysis,
+    setAnalysisSettings,
+    mutate: () => mutate({ inPlace: true }),
+  });
 
   // Track previous latest status to detect transition from "running" to "success"
   const previousLatestStatusRef = useRef<string | undefined>(latest?.status);
@@ -1062,7 +1072,7 @@ export default function AnalysisSettingsSummary({
                         title: "View Options",
                         extraChangeCount: otherViewChanges,
                         onClearExtras: () => {
-                          setBaselineRow?.(0);
+                          if (baselineRow) handleBaselineChange(0);
                           setVariationFilter?.([]);
                         },
                         trigger: (activeFilterCount: number) => (
