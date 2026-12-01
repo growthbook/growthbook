@@ -134,11 +134,16 @@ export async function getAllDiscussionsByOrgFromDate(
   });
 }
 
-export async function getLastNDiscussions(organization: string, num: number) {
+export async function getLastNDiscussions(
+  organization: string,
+  num: number,
+  skip = 0,
+) {
   return await DiscussionModel.find({
     organization,
   })
     .sort({ dateUpdated: -1 })
+    .skip(skip)
     .limit(num);
 }
 

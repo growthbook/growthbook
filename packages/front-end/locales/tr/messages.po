@@ -2526,6 +2526,13 @@ msgstr "action şunlardan biri olmalıdır: 'append', 'set' veya 'remove'"
 msgid "Actions"
 msgstr "İşlemler"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "{0} için işlemler"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "{property} özniteliği için işlemler"
@@ -3601,6 +3608,10 @@ msgstr "Tahsis"
 msgid "Allow celebration"
 msgstr "Kutlamalara izin ver"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "Özel JavaScript'e izin ver"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -3623,6 +3634,10 @@ msgstr "Diğer ekip üyelerinin test için bu arketip kullanıcıyı görmesine 
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "Çakışmaya izin ver"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "Farklı bir kaynağa yönlendirmelere izin ver"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -3693,6 +3708,10 @@ msgstr "Önceden hesaplanmış boyutlar gibi her yenilemede her zaman hesaplanı
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "Ön koşul özellik bayraklarını her zaman dahil et"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "Bunu kuruluşunuz için bir yöneticinin etkinleştirmesi gerekir"
 
 #: components/ContextualBandit/ContextualBanditDetailPage.tsx
 msgid "an AI Visual Editor change to be saved for each of them"
@@ -4474,6 +4493,7 @@ msgstr "Bu hariç tutulan grubu arşivden çıkarmak istediğinizden emin misini
 msgid "Are you sure?"
 msgstr "Emin misiniz?"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -4525,6 +4545,10 @@ msgstr "Şu anki atamaya göre"
 #: components/Experiment/ResultsFilter/MigrateResultsToDashboardModalPages.tsx
 msgid "Ascending"
 msgstr "Artan"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "Ask an admin to enable this."
+msgstr "Bunu etkinleştirmesi için bir yöneticiye başvurun."
 
 #: components/Layout/TopNav.tsx
 msgid "Ask GrowthBook AI"
@@ -7843,6 +7867,10 @@ msgstr "{envId} ortamını sil"
 msgid "Delete <0>{0}</0>"
 msgstr "<0>{0}</0> öğesini sil"
 
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "Arketipi sil"
+
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
 msgid "Delete Attribute"
@@ -9500,6 +9528,7 @@ msgstr "boş"
 msgid "empty list"
 msgstr "boş liste"
 
+#: components/Experiment/TabbedPage/StartSections.tsx
 #: components/Features/JSONValidation.tsx
 #: components/Features/Rule.tsx
 #: components/Features/StaleDetectionModal.tsx
@@ -11784,6 +11813,10 @@ msgstr "sağlık"
 msgid "Health"
 msgstr "Sağlık"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Health checks"
+msgstr "Sağlık kontrolleri"
+
 #: components/RampSchedule/SafeRolloutRuleDashboard/MetricSection.tsx
 msgid "Health Checks"
 msgstr "Sağlık kontrolleri"
@@ -13492,8 +13525,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "Hadi biraz deney yapalım! Başlamak için bilgilerinizi girin."
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "OpenTelemetry dışa aktarıcılarının bu bağlantının istemci anahtarıyla GrowthBook'a iz göndermesine olanak tanır. İstemci anahtarları gizli değildir; bu nedenle bu anahtara sahip herkes iz gönderebilir."
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "Bu istemci anahtarına sahip herkesin GrowthBook'a OpenTelemetry izleri göndermesine olanak tanır"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -14646,6 +14679,10 @@ msgstr "Birden fazla maruziyet kontrolü"
 #: components/RampSchedule/RampMonitoringSignals.tsx
 msgid "multiple exposures detected"
 msgstr "birden fazla maruziyet algılandı"
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Multiple exposures in timeframe"
+msgstr "Zaman aralığındaki çoklu maruziyetler"
 
 #: components/SafeRollout/DecisionHelpText.tsx
 msgid "Multiple Exposures Warning - {exposedUsers} users ({exposedPercent}) saw multiple variations and were automatically removed from results."
@@ -19588,6 +19625,14 @@ msgstr "Ağacın kökü, herhangi bir bölünmeden önce."
 msgid "Row actions"
 msgstr "Satır işlemleri"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the subunits with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "Satır sınırı aşıldı. Çoklu maruziyeti olan alt birimlerin yalnızca bir kısmı gösteriliyor. Sonuçları daraltmak için bir filtre ekleyin."
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the units with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "Satır sınırı aşıldı. Çoklu maruziyeti olan birimlerin yalnızca bir kısmı gösteriliyor. Sonuçları daraltmak için bir filtre ekleyin."
+
 #: ui/RichTextEditorTableControls.tsx
 msgid "Row options"
 msgstr "Satır seçenekleri"
@@ -22484,6 +22529,10 @@ msgstr "Alt birimde birden fazla maruziyet"
 msgid "Subunit Multiple Exposures Check"
 msgstr "Alt birimde birden fazla maruziyet kontrolü"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Subunit multiple exposures in timeframe"
+msgstr "Zaman aralığındaki alt birim çoklu maruziyetleri"
+
 #: components/Experiment/TabbedPage/AnalysisSettings.tsx
 msgid "Subunit:"
 msgstr "Alt birim:"
@@ -24004,8 +24053,24 @@ msgid "This experiment belongs to holdout \"{holdoutName}\", which is unavailabl
 msgstr "Bu deney, seçili özelliğin projesinde kullanılamayan \"{holdoutName}\" hariç tutulan grubuna ait. Hariç tutulan grubun proje kapsamını güncelleyin veya hariç tutulan grubun kapsadığı bir projedeki özelliği seçin."
 
 #: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains a URL redirect to a different origin, which is not enabled for your organization."
+msgstr "Bu deney, kuruluşunuz için etkinleştirilmemiş, farklı bir kaynağa giden bir URL yönlendirmesi içeriyor."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains AI Visual Editor changes, which are not enabled for your organization."
+msgstr "Bu deney, kuruluşunuz için etkinleştirilmemiş AI görsel düzenleyici değişiklikleri içeriyor."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains AI Visual Editor changes, which require a paid plan."
 msgstr "Bu deney, ücretli plan gerektiren AI görsel düzenleyici değişiklikleri içeriyor."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains custom JavaScript, which is not enabled for your organization."
+msgstr "Bu deney, kuruluşunuz için etkinleştirilmemiş özel JavaScript içeriyor."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains URL redirects, which are not enabled for your organization."
+msgstr "Bu deney, kuruluşunuz için etkinleştirilmemiş URL yönlendirmeleri içeriyor."
 
 #: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains URL redirects, which require a paid plan."
@@ -25537,6 +25602,7 @@ msgstr "Yayınlanmamış taslak"
 msgid "Unsaved"
 msgstr "Kaydedilmedi"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "Kaydedilmemiş değişiklikler"
@@ -26761,6 +26827,10 @@ msgstr "Belgeleri görüntüle"
 msgid "View experiment"
 msgstr "Deneyi görüntüle"
 
+#: components/HealthTab/MultipleExposuresCard.tsx
+msgid "View exposures"
+msgstr "Maruziyetleri görüntüle"
+
 #: components/OpenVisualEditorLink.tsx
 msgid "View extension"
 msgstr "Uzantıyı görüntüle"
@@ -26914,8 +26984,8 @@ msgid "Visual changes"
 msgstr "Görsel değişiklikler"
 
 #: components/Experiment/TabbedPage/Implementation.tsx
-msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your staged changes."
-msgstr "Görsel değişiklikler kaydedilmiş deneye eklenir, bu nedenle önce varyasyon değişikliklerinin kaydedilmesi gerekir. Bu, hazırlanan tüm değişikliklerinizi kaydeder."
+msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your unsaved changes."
+msgstr "Görsel değişiklikler kaydedilmiş deneye eklenir, bu nedenle önce varyasyon değişikliklerinin kaydedilmesi gerekir. Bu, kaydedilmemiş tüm değişikliklerinizi kaydeder."
 
 #: components/Experiment/VisualChangesetColumn.tsx
 msgid "Visual Changes: {variationName}"

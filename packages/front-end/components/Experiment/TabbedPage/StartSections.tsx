@@ -1,6 +1,6 @@
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { hasAttributeCondition } from "shared/experiments";
-import { ReactNode } from "react";
+import { ReactNode, useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import { PiArrowSquareOut } from "react-icons/pi";
 import type { MessageDescriptor } from "@lingui/core";
@@ -10,6 +10,9 @@ import PremiumCallout from "@/ui/PremiumCallout";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
+import Button from "@/ui/Button";
+import EnableAutoExperimentDialog from "@/components/AutoExperiments/EnableAutoExperimentDialog";
+import useAutoExperiments from "@/hooks/useAutoExperiments";
 import HoldoutTrafficBreakdown from "@/components/Holdout/HoldoutTrafficBreakdown";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
 import SavedGroupTargetingDisplay from "@/components/Features/SavedGroupTargetingDisplay";
@@ -20,7 +23,7 @@ import type { CheckListItem } from "@/components/PreLaunchChecklist/PreLaunchChe
 import { percentFormatter } from "./DecisionMakingSettings";
 import { ServerChecklistItem } from "./startActions";
 import { revisionHref } from "./draftPicks";
-import { StartUpgrade } from "./useStartGate";
+import { StartNotEnabled, StartUpgrade } from "./useStartGate";
 import { PendingDraftFailure } from "./useStartExperiment";
 
 const PENDING_DRAFT_FAILURE_LABELS: Record<
@@ -219,13 +222,65 @@ export function StartUpgradeCallout({
   );
 }
 
+const NOT_ENABLED_REASONS: Record<StartNotEnabled, MessageDescriptor> = {
+  visualEditor: msg`This experiment contains AI Visual Editor changes, which are not enabled for your organization.`,
+  urlRedirects: msg`This experiment contains URL redirects, which are not enabled for your organization.`,
+  customJs: msg`This experiment contains custom JavaScript, which is not enabled for your organization.`,
+  crossOriginRedirects: msg`This experiment contains a URL redirect to a different origin, which is not enabled for your organization.`,
+};
+
+export function StartNotEnabledCallout({
+  notEnabled,
+  project,
+}: {
+  notEnabled: StartNotEnabled | null;
+  project?: string;
+}) {
+  const { i18n } = useLingui();
+  const [open, setOpen] = useState(false);
+  const { canManage } = useAutoExperiments();
+  if (!notEnabled) return null;
+  return (
+    <>
+      <Callout
+        status="warning"
+        size="sm"
+        action={
+          canManage ? (
+            <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+              <Trans>Enable</Trans>
+            </Button>
+          ) : undefined
+        }
+      >
+        {i18n._(NOT_ENABLED_REASONS[notEnabled])}
+        {canManage ? null : (
+          <>
+            {" "}
+            <Trans>Ask an admin to enable this.</Trans>
+          </>
+        )}
+      </Callout>
+      {open ? (
+        <EnableAutoExperimentDialog
+          feature={notEnabled}
+          project={project}
+          close={() => setOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}
+
 /** What blocks a start the viewer can't bypass, read only. */
 export function StartBlockers({
   items,
   upgrade,
+  notEnabled,
 }: {
   items: CheckListItem[];
   upgrade: StartUpgrade | null;
+  notEnabled: StartNotEnabled | null;
 }) {
   const { i18n } = useLingui();
   return (
@@ -236,6 +291,11 @@ export function StartBlockers({
       {upgrade ? (
         <Text size="sm" color="text-mid">
           {i18n._(UPGRADE_REASONS[upgrade])}
+        </Text>
+      ) : null}
+      {notEnabled ? (
+        <Text size="sm" color="text-mid">
+          {i18n._(NOT_ENABLED_REASONS[notEnabled])}
         </Text>
       ) : null}
       <ReadOnlyChecklistRows items={items} />

@@ -2526,6 +2526,13 @@ msgstr "action 必须是 'append'、'set' 或 'remove' 之一"
 msgid "Actions"
 msgstr "操作"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "{0} 的操作"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "属性 {property} 的操作"
@@ -3601,6 +3608,10 @@ msgstr "分配"
 msgid "Allow celebration"
 msgstr "允许庆祝效果"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "允许自定义 JavaScript"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -3623,6 +3634,10 @@ msgstr "允许其他团队成员查看此原型用户以进行测试"
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "允许重叠"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "允许重定向到其他源"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -3693,6 +3708,10 @@ msgstr "与预计算维度一样，每次刷新时都会计算。最多 {MAX_PRE
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "始终包含前置功能开关"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "需要管理员为您的组织启用此功能"
 
 #: components/ContextualBandit/ContextualBanditDetailPage.tsx
 msgid "an AI Visual Editor change to be saved for each of them"
@@ -4474,6 +4493,7 @@ msgstr "确定要取消归档此保留组吗？"
 msgid "Are you sure?"
 msgstr "确定吗？"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -4525,6 +4545,10 @@ msgstr "按当前分配"
 #: components/Experiment/ResultsFilter/MigrateResultsToDashboardModalPages.tsx
 msgid "Ascending"
 msgstr "升序"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "Ask an admin to enable this."
+msgstr "请让管理员启用此功能。"
 
 #: components/Layout/TopNav.tsx
 msgid "Ask GrowthBook AI"
@@ -7843,6 +7867,10 @@ msgstr "删除 {envId} 环境"
 msgid "Delete <0>{0}</0>"
 msgstr "删除 <0>{0}</0>"
 
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "删除用户原型"
+
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
 msgid "Delete Attribute"
@@ -9500,6 +9528,7 @@ msgstr "空"
 msgid "empty list"
 msgstr "空列表"
 
+#: components/Experiment/TabbedPage/StartSections.tsx
 #: components/Features/JSONValidation.tsx
 #: components/Features/Rule.tsx
 #: components/Features/StaleDetectionModal.tsx
@@ -11784,6 +11813,10 @@ msgstr "健康状况"
 msgid "Health"
 msgstr "健康状况"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Health checks"
+msgstr "健康检查"
+
 #: components/RampSchedule/SafeRolloutRuleDashboard/MetricSection.tsx
 msgid "Health Checks"
 msgstr "健康检查"
@@ -13492,8 +13525,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "来做实验吧！输入信息即可开始。"
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "允许 OpenTelemetry 导出器使用此连接的客户端密钥向 GrowthBook 发送追踪数据。客户端密钥并非机密，因此任何拥有该密钥的人都可以发送追踪数据。"
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "允许任何拥有此客户端密钥的人向 GrowthBook 发送 OpenTelemetry 追踪数据"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -14646,6 +14679,10 @@ msgstr "多次曝光检查"
 #: components/RampSchedule/RampMonitoringSignals.tsx
 msgid "multiple exposures detected"
 msgstr "检测到多次曝光"
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Multiple exposures in timeframe"
+msgstr "时间范围内的多次曝光"
 
 #: components/SafeRollout/DecisionHelpText.tsx
 msgid "Multiple Exposures Warning - {exposedUsers} users ({exposedPercent}) saw multiple variations and were automatically removed from results."
@@ -19588,6 +19625,14 @@ msgstr "树的根节点，尚未进行任何分裂。"
 msgid "Row actions"
 msgstr "行操作"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the subunits with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "已超出行数上限。仅显示部分存在多次曝光的子单元。请添加筛选条件以缩小结果范围。"
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the units with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "已超出行数上限。仅显示部分存在多次曝光的单元。请添加筛选条件以缩小结果范围。"
+
 #: ui/RichTextEditorTableControls.tsx
 msgid "Row options"
 msgstr "行选项"
@@ -22484,6 +22529,10 @@ msgstr "子单元多次曝光"
 msgid "Subunit Multiple Exposures Check"
 msgstr "子单元多次曝光检查"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Subunit multiple exposures in timeframe"
+msgstr "时间范围内子单元的多次曝光"
+
 #: components/Experiment/TabbedPage/AnalysisSettings.tsx
 msgid "Subunit:"
 msgstr "子单元："
@@ -24004,8 +24053,24 @@ msgid "This experiment belongs to holdout \"{holdoutName}\", which is unavailabl
 msgstr "此实验属于保留组“{holdoutName}”，该保留组在所选功能的项目中不可用。请更新保留组的项目范围，或选择该保留组所覆盖项目中的功能。"
 
 #: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains a URL redirect to a different origin, which is not enabled for your organization."
+msgstr "此实验包含指向其他源的 URL 重定向，但您的组织尚未启用此功能。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains AI Visual Editor changes, which are not enabled for your organization."
+msgstr "此实验包含 AI 可视化编辑器更改，但您的组织尚未启用此功能。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains AI Visual Editor changes, which require a paid plan."
 msgstr "此实验包含 AI 可视化编辑器更改，需要付费套餐。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains custom JavaScript, which is not enabled for your organization."
+msgstr "此实验包含自定义 JavaScript，但您的组织尚未启用此功能。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains URL redirects, which are not enabled for your organization."
+msgstr "此实验包含 URL 重定向，但您的组织尚未启用此功能。"
 
 #: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains URL redirects, which require a paid plan."
@@ -25537,6 +25602,7 @@ msgstr "未发布的草稿"
 msgid "Unsaved"
 msgstr "未保存"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "未保存的更改"
@@ -26761,6 +26827,10 @@ msgstr "查看文档"
 msgid "View experiment"
 msgstr "查看实验"
 
+#: components/HealthTab/MultipleExposuresCard.tsx
+msgid "View exposures"
+msgstr "查看曝光"
+
 #: components/OpenVisualEditorLink.tsx
 msgid "View extension"
 msgstr "查看扩展"
@@ -26914,8 +26984,8 @@ msgid "Visual changes"
 msgstr "可视化变更"
 
 #: components/Experiment/TabbedPage/Implementation.tsx
-msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your staged changes."
-msgstr "可视化变更会添加到已保存的实验中，因此需要先保存其变体更改。这将保存您所有暂存的更改。"
+msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your unsaved changes."
+msgstr "可视化变更会添加到已保存的实验中，因此需要先保存其变体更改。这将保存您所有未保存的更改。"
 
 #: components/Experiment/VisualChangesetColumn.tsx
 msgid "Visual Changes: {variationName}"

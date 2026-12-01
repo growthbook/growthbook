@@ -7,7 +7,7 @@ import {
   LegacyVariation,
 } from "shared/types/experiment";
 import { dangerousLookupOrganizationByApiKey } from "back-end/src/util/api-key.util";
-import { APP_ORIGIN } from "back-end/src/util/secrets";
+import { APP_ORIGIN, AUTO_EXPERIMENTS_MODE } from "back-end/src/util/secrets";
 import { ErrorResponse, ExperimentOverridesResponse } from "back-end/types/api";
 import {
   getContextForAgendaJobByOrgId,
@@ -120,7 +120,11 @@ export async function getExperimentsScript(
     }
 
     const context = await getContextForAgendaJobByOrgId(organization);
-    const experiments = await getAllExperiments(context);
+    // Turning auto experiments off stops these too, including running ones.
+    const experiments =
+      AUTO_EXPERIMENTS_MODE === "disabled"
+        ? []
+        : await getAllExperiments(context);
 
     const experimentData: ExperimentData[] = [];
 

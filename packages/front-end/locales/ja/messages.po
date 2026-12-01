@@ -2526,6 +2526,13 @@ msgstr "actionは'append'、'set'、'remove'のいずれかである必要があ
 msgid "Actions"
 msgstr "アクション"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "{0}のアクション"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "属性{property}のアクション"
@@ -3601,6 +3608,10 @@ msgstr "割り当て"
 msgid "Allow celebration"
 msgstr "お祝い演出を許可"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "カスタムJavaScriptを許可"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -3623,6 +3634,10 @@ msgstr "テスト用に、他のチームメンバーがこのアーキタイプ
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "重複を許可"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "別のオリジンへのリダイレクトを許可"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -3693,6 +3708,10 @@ msgstr "事前計算されたディメンションと同様に、更新のたび
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "前提条件のフィーチャーフラグを常に含める"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "組織の管理者がこれを有効にする必要があります"
 
 #: components/ContextualBandit/ContextualBanditDetailPage.tsx
 msgid "an AI Visual Editor change to be saved for each of them"
@@ -4474,6 +4493,7 @@ msgstr "このホールドアウトのアーカイブを解除してもよろし
 msgid "Are you sure?"
 msgstr "本当によろしいですか？"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -4525,6 +4545,10 @@ msgstr "現在の割り当てどおり"
 #: components/Experiment/ResultsFilter/MigrateResultsToDashboardModalPages.tsx
 msgid "Ascending"
 msgstr "昇順"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "Ask an admin to enable this."
+msgstr "管理者に有効化を依頼してください。"
 
 #: components/Layout/TopNav.tsx
 msgid "Ask GrowthBook AI"
@@ -7843,6 +7867,10 @@ msgstr "環境{envId}を削除"
 msgid "Delete <0>{0}</0>"
 msgstr "<0>{0}</0>を削除"
 
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "アーキタイプを削除"
+
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
 msgid "Delete Attribute"
@@ -9500,6 +9528,7 @@ msgstr "空"
 msgid "empty list"
 msgstr "空のリスト"
 
+#: components/Experiment/TabbedPage/StartSections.tsx
 #: components/Features/JSONValidation.tsx
 #: components/Features/Rule.tsx
 #: components/Features/StaleDetectionModal.tsx
@@ -11784,6 +11813,10 @@ msgstr "ヘルス"
 msgid "Health"
 msgstr "ヘルス"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Health checks"
+msgstr "ヘルスチェック"
+
 #: components/RampSchedule/SafeRolloutRuleDashboard/MetricSection.tsx
 msgid "Health Checks"
 msgstr "ヘルスチェック"
@@ -13492,8 +13525,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "実験を始めましょう！まずは情報を入力してください。"
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "OpenTelemetryエクスポーターが、この接続のクライアントキーを使ってGrowthBookにトレースを送信できるようにします。クライアントキーは秘密情報ではないため、このキーを持つ誰もがトレースを送信できます。"
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "このクライアントキーを持つ誰もがGrowthBookにOpenTelemetryトレースを送信できるようにします"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -14646,6 +14679,10 @@ msgstr "複数回露出のチェック"
 #: components/RampSchedule/RampMonitoringSignals.tsx
 msgid "multiple exposures detected"
 msgstr "複数回の露出を検出"
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Multiple exposures in timeframe"
+msgstr "期間内の複数露出"
 
 #: components/SafeRollout/DecisionHelpText.tsx
 msgid "Multiple Exposures Warning - {exposedUsers} users ({exposedPercent}) saw multiple variations and were automatically removed from results."
@@ -19588,6 +19625,14 @@ msgstr "ツリーのルート（分岐前）。"
 msgid "Row actions"
 msgstr "行のアクション"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the subunits with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "行数の上限を超えました。複数露出のあるサブユニットの一部のみが表示されています。フィルターを追加して結果を絞り込んでください。"
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the units with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "行数の上限を超えました。複数露出のあるユニットの一部のみが表示されています。フィルターを追加して結果を絞り込んでください。"
+
 #: ui/RichTextEditorTableControls.tsx
 msgid "Row options"
 msgstr "行のオプション"
@@ -22484,6 +22529,10 @@ msgstr "サブユニットの複数回露出"
 msgid "Subunit Multiple Exposures Check"
 msgstr "サブユニットの複数回露出のチェック"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Subunit multiple exposures in timeframe"
+msgstr "期間内のサブユニットの複数露出"
+
 #: components/Experiment/TabbedPage/AnalysisSettings.tsx
 msgid "Subunit:"
 msgstr "サブユニット："
@@ -24004,8 +24053,24 @@ msgid "This experiment belongs to holdout \"{holdoutName}\", which is unavailabl
 msgstr "この実験はホールドアウト「{holdoutName}」に属していますが、このホールドアウトは選択した機能のプロジェクトでは利用できません。ホールドアウトのプロジェクトの範囲を更新するか、ホールドアウトの対象プロジェクト内の機能を選択してください。"
 
 #: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains a URL redirect to a different origin, which is not enabled for your organization."
+msgstr "この実験には別のオリジンへのURLリダイレクトが含まれていますが、組織で有効になっていません。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains AI Visual Editor changes, which are not enabled for your organization."
+msgstr "この実験にはAIビジュアルエディターの変更が含まれていますが、組織で有効になっていません。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains AI Visual Editor changes, which require a paid plan."
 msgstr "この実験にはAIビジュアルエディターの変更が含まれており、有料プランが必要です。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains custom JavaScript, which is not enabled for your organization."
+msgstr "この実験にはカスタムJavaScriptが含まれていますが、組織で有効になっていません。"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains URL redirects, which are not enabled for your organization."
+msgstr "この実験にはURLリダイレクトが含まれていますが、組織で有効になっていません。"
 
 #: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains URL redirects, which require a paid plan."
@@ -25537,6 +25602,7 @@ msgstr "未公開の下書き"
 msgid "Unsaved"
 msgstr "未保存"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "未保存の変更"
@@ -26761,6 +26827,10 @@ msgstr "ドキュメントを見る"
 msgid "View experiment"
 msgstr "実験を見る"
 
+#: components/HealthTab/MultipleExposuresCard.tsx
+msgid "View exposures"
+msgstr "露出を表示"
+
 #: components/OpenVisualEditorLink.tsx
 msgid "View extension"
 msgstr "拡張機能を表示"
@@ -26914,8 +26984,8 @@ msgid "Visual changes"
 msgstr "ビジュアル変更"
 
 #: components/Experiment/TabbedPage/Implementation.tsx
-msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your staged changes."
-msgstr "ビジュアル変更は保存済みの実験に追加されるため、先にバリエーションの変更を保存する必要があります。これにより、ステージングされたすべての変更が保存されます。"
+msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your unsaved changes."
+msgstr "ビジュアル変更は保存済みの実験に追加されるため、先にバリエーションの変更を保存する必要があります。これにより、未保存の変更がすべて保存されます。"
 
 #: components/Experiment/VisualChangesetColumn.tsx
 msgid "Visual Changes: {variationName}"

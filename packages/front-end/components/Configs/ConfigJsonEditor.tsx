@@ -1069,7 +1069,12 @@ export default function ConfigJsonEditor({
     holdsPage && ribbonEl
       ? createPortal(
           <StagedEditsBar
-            changes={null}
+            // Value edits rewrite the schema, so they're discarded together.
+            changes={
+              <Text weight="medium">
+                <Trans>Unsaved changes</Trans>
+              </Text>
+            }
             saving={saving}
             saveDisabled={!canSave}
             onDiscard={handleCancel}

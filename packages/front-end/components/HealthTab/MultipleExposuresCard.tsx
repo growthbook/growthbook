@@ -6,6 +6,7 @@ import {
   DEFAULT_MULTIPLE_EXPOSURES_THRESHOLD,
 } from "shared/constants";
 import useOrgSettings from "@/hooks/useOrgSettings";
+import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HealthCard from "./HealthCard";
 import { IssueValue } from "./IssueTags";
@@ -21,6 +22,8 @@ interface Props {
   isBandit?: boolean;
   isClusterExperiment?: boolean;
   error?: string;
+  /** Filters the exposure logs down to the units this check counted. */
+  onViewExposures?: () => void;
 }
 
 const percentFormatter = new Intl.NumberFormat(undefined, {
@@ -37,6 +40,7 @@ export default function MultipleExposuresCard({
   isBandit = false,
   isClusterExperiment = false,
   error,
+  onViewExposures,
 }: Props) {
   const { t } = useLingui();
   const settings = useOrgSettings();
@@ -93,17 +97,23 @@ export default function MultipleExposuresCard({
   const exposuresCount = numberFormatter.format(multipleExposures);
   const threshold = percentFormatter.format(minPercentThreshold);
   const share = percentFormatter.format(health.rawDecimal);
+  const viewExposures =
+    onViewExposures && multipleExposures > 0 ? (
+      <Button variant="ghost" size="sm" onClick={onViewExposures}>
+        <Trans>View exposures</Trans>
+      </Button>
+    ) : undefined;
 
   return (
     <HealthCard title={title} description={description} status={health.status}>
       {health.status === "healthy" ? (
-        <Callout status="success">
+        <Callout status="success" contentAlign="center" action={viewExposures}>
           {multipleExposures === 0
             ? t`Multiple exposures were not detected.`
             : t`${exposuresCount} multiple exposures detected, but that is below your threshold of ${threshold}`}
         </Callout>
       ) : (
-        <Callout status="warning">
+        <Callout status="warning" contentAlign="center" action={viewExposures}>
           {isBandit ? (
             isClusterExperiment ? (
               <Trans>

@@ -37,6 +37,7 @@ import {
 import VisualChangesetColumn from "@/components/Experiment/VisualChangesetColumn";
 import VariationsTable from "@/components/Experiment/VariationsTable";
 import UrlRedirectModal from "@/components/Experiment/UrlRedirectModal";
+import { useAutoExperimentGate } from "@/components/AutoExperiments/EnableAutoExperimentDialog";
 import {
   ColumnLayout,
   ImplementationColumn,
@@ -404,16 +405,22 @@ export default function Implementation({
       .map((v) => v.id)
       .join();
   const [saveBeforeVisual, setSaveBeforeVisual] = useState(false);
+  const enableGate = useAutoExperimentGate(experiment.project);
   const addImplementation = canAddAny ? (
     <AddImplementationMenu
       experiment={experiment}
       onAdd={{
         feature: () => setFeatureModal(true),
         visual: () =>
-          variationsUnsaved
-            ? setSaveBeforeVisual(true)
-            : setVisualEditorModal(true),
-        urlredirect: () => setRedirectModal({ target: null }),
+          enableGate.guard("visualEditor", () =>
+            variationsUnsaved
+              ? setSaveBeforeVisual(true)
+              : setVisualEditorModal(true),
+          ),
+        urlredirect: () =>
+          enableGate.guard("urlRedirects", () =>
+            setRedirectModal({ target: null }),
+          ),
       }}
       // In priority order, the first kind it already has.
       primary={shownKinds[0] ?? null}
@@ -491,10 +498,11 @@ export default function Implementation({
           }
         />
       ) : null}
+      {enableGate.dialog}
       {saveBeforeVisual ? (
         <ConfirmDialog
           title={t`Save changes first?`}
-          content={t`Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your staged changes.`}
+          content={t`Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your unsaved changes.`}
           yesText={t`Save and continue`}
           onConfirm={async () => {
             setSaveBeforeVisual(false);

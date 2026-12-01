@@ -1,5 +1,12 @@
 import { FeatureInterface } from "shared/types/feature";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PiPlusBold, PiMagnifyingGlass } from "react-icons/pi";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import {
@@ -18,6 +25,7 @@ import RuleModal, {
   type RampToNewValueSeed,
 } from "@/components/Features/RuleModal/index";
 import RuleList from "@/components/Features/RuleList";
+import { RuleCardSideColor } from "@/components/Features/RuleCard";
 import track, { entityTrackingHash } from "@/services/track";
 import {
   getRules,
@@ -64,6 +72,7 @@ export default function FeatureRules({
   rulesEnv,
   setRulesEnv,
   stickyHeaderTop,
+  renderDefaultValueCard,
 }: {
   environments: Environment[];
   feature: FeatureInterface;
@@ -92,6 +101,8 @@ export default function FeatureRules({
   // Where the header, with its tabs and add button, sticks while the rules
   // scroll under it.
   stickyHeaderTop: number;
+  // Last under the rules, as what anyone no rule matches gets.
+  renderDefaultValueCard: (sideColor: RuleCardSideColor) => ReactNode;
 }) {
   const { t } = useLingui();
   const envs = environments.map((e) => e.id);
@@ -536,11 +547,15 @@ export default function FeatureRules({
                 draftRevision={draftRevision}
                 baseRevision={baseRevision}
                 hiddenRuleIds={showOrphaned ? undefined : orphanedRuleIds}
+                renderDefaultValueCard={renderDefaultValueCard}
               />
             ) : (
-              <Text as="p" color="text-low" mb="0">
-                <Trans>No rules yet. Everyone gets the default value.</Trans>
-              </Text>
+              <>
+                <Text as="p" color="text-low" mb="0">
+                  <Trans>No rules yet. Everyone gets the default value.</Trans>
+                </Text>
+                <Box mt="5">{renderDefaultValueCard("active")}</Box>
+              </>
             )}
           </>
         ) : activeEnv ? (
@@ -569,14 +584,18 @@ export default function FeatureRules({
                 rampSchedules={rampSchedules}
                 draftRevision={draftRevision}
                 baseRevision={baseRevision}
+                renderDefaultValueCard={renderDefaultValueCard}
               />
             ) : (
-              <Text as="p" color="text-low" mb="0">
-                <Trans>
-                  No rules in {activeEnvId}. Everyone there gets the default
-                  value.
-                </Trans>
-              </Text>
+              <>
+                <Text as="p" color="text-low" mb="0">
+                  <Trans>
+                    No rules in {activeEnvId}. Everyone there gets the default
+                    value.
+                  </Trans>
+                </Text>
+                <Box mt="5">{renderDefaultValueCard("active")}</Box>
+              </>
             )}
           </>
         ) : null}

@@ -31,6 +31,8 @@ const TagsInput: FC<{
   customClassName?: string;
   size?: MultiSelectFieldSize;
   legacyLabelFormatting?: boolean;
+  disabled?: boolean;
+  id?: string;
 }> = ({
   onChange,
   value,
@@ -43,6 +45,8 @@ const TagsInput: FC<{
   customClassName,
   size,
   legacyLabelFormatting,
+  disabled,
+  id,
 }) => {
   const { t } = useLingui();
   const promptText = prompt === undefined ? t`Tags...` : prompt;
@@ -153,6 +157,8 @@ const TagsInput: FC<{
       placeholder={promptText}
       creatable={creatable}
       customClassName={customClassName}
+      disabled={disabled}
+      id={id}
     />
   );
 };

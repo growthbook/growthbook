@@ -309,7 +309,6 @@ export default function SavedGroupTargetingField({
                         }}
                         options={options}
                         formatOptionLabel={formatSavedGroupOptionLabel}
-                        valueTitles={false}
                         required
                         placeholder={t`Select groups...`}
                         closeMenuOnSelect={true}

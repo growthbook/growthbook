@@ -2526,6 +2526,13 @@ msgstr "action은 'append', 'set', 'remove' 중 하나여야 합니다"
 msgid "Actions"
 msgstr "작업"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "{0}에 대한 작업"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "{property} 속성에 대한 작업"
@@ -3601,6 +3608,10 @@ msgstr "할당"
 msgid "Allow celebration"
 msgstr "축하 효과 허용"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "사용자 지정 JavaScript 허용"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -3623,6 +3634,10 @@ msgstr "다른 팀원이 테스트용으로 이 아키타입 사용자를 볼 �
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "중복 허용"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "다른 출처로의 리디렉션 허용"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -3693,6 +3708,10 @@ msgstr "사전 계산된 디멘션처럼 새로고침할 때마다 항상 계산
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "선행 조건 피처 플래그 항상 포함"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "관리자가 조직에 이 기능을 활성화해야 합니다"
 
 #: components/ContextualBandit/ContextualBanditDetailPage.tsx
 msgid "an AI Visual Editor change to be saved for each of them"
@@ -4474,6 +4493,7 @@ msgstr "이 홀드아웃을 보관 해제하시겠습니까?"
 msgid "Are you sure?"
 msgstr "계속하시겠습니까?"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -4525,6 +4545,10 @@ msgstr "현재 할당 기준"
 #: components/Experiment/ResultsFilter/MigrateResultsToDashboardModalPages.tsx
 msgid "Ascending"
 msgstr "오름차순"
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "Ask an admin to enable this."
+msgstr "관리자에게 활성화를 요청하세요."
 
 #: components/Layout/TopNav.tsx
 msgid "Ask GrowthBook AI"
@@ -7843,6 +7867,10 @@ msgstr "{envId} 환경 삭제"
 msgid "Delete <0>{0}</0>"
 msgstr "<0>{0}</0> 삭제"
 
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "아키타입 삭제"
+
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
 msgid "Delete Attribute"
@@ -9500,6 +9528,7 @@ msgstr "비어 있음"
 msgid "empty list"
 msgstr "빈 목록"
 
+#: components/Experiment/TabbedPage/StartSections.tsx
 #: components/Features/JSONValidation.tsx
 #: components/Features/Rule.tsx
 #: components/Features/StaleDetectionModal.tsx
@@ -11784,6 +11813,10 @@ msgstr "건강 상태"
 msgid "Health"
 msgstr "건강 상태"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Health checks"
+msgstr "상태 점검"
+
 #: components/RampSchedule/SafeRolloutRuleDashboard/MetricSection.tsx
 msgid "Health Checks"
 msgstr "상태 점검"
@@ -13492,8 +13525,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "실험을 진행해 보세요! 시작하려면 정보를 입력하세요."
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "OpenTelemetry 익스포터가 이 연결의 클라이언트 키로 GrowthBook에 트레이스를 보낼 수 있게 합니다. 클라이언트 키는 비밀이 아니므로 이 키를 가진 누구나 트레이스를 보낼 수 있습니다."
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "이 클라이언트 키를 가진 누구나 GrowthBook에 OpenTelemetry 트레이스를 보낼 수 있게 합니다"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -14646,6 +14679,10 @@ msgstr "여러 번 노출 검사"
 #: components/RampSchedule/RampMonitoringSignals.tsx
 msgid "multiple exposures detected"
 msgstr "여러 번 노출 감지됨"
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Multiple exposures in timeframe"
+msgstr "기간 내 다중 노출"
 
 #: components/SafeRollout/DecisionHelpText.tsx
 msgid "Multiple Exposures Warning - {exposedUsers} users ({exposedPercent}) saw multiple variations and were automatically removed from results."
@@ -19588,6 +19625,14 @@ msgstr "분할 전 트리의 루트입니다."
 msgid "Row actions"
 msgstr "행 작업"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the subunits with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "행 한도를 초과했습니다. 다중 노출이 있는 하위 유닛 중 일부만 표시됩니다. 필터를 추가해 결과를 좁히세요."
+
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Row limit exceeded. Only some of the units with multiple exposures are shown. Add a filter to narrow the results."
+msgstr "행 한도를 초과했습니다. 다중 노출이 있는 유닛 중 일부만 표시됩니다. 필터를 추가해 결과를 좁히세요."
+
 #: ui/RichTextEditorTableControls.tsx
 msgid "Row options"
 msgstr "행 옵션"
@@ -22484,6 +22529,10 @@ msgstr "하위 유닛 여러 번 노출"
 msgid "Subunit Multiple Exposures Check"
 msgstr "하위 유닛 여러 번 노출 검사"
 
+#: components/HealthTab/ExposureLogsCard.tsx
+msgid "Subunit multiple exposures in timeframe"
+msgstr "기간 내 하위 유닛 다중 노출"
+
 #: components/Experiment/TabbedPage/AnalysisSettings.tsx
 msgid "Subunit:"
 msgstr "하위 유닛:"
@@ -24004,8 +24053,24 @@ msgid "This experiment belongs to holdout \"{holdoutName}\", which is unavailabl
 msgstr "이 실험은 홀드아웃 \"{holdoutName}\"에 속해 있으며, 이 홀드아웃은 선택한 기능의 프로젝트에서 사용할 수 없습니다. 홀드아웃의 프로젝트 범위를 업데이트하거나 홀드아웃이 적용되는 프로젝트의 기능을 선택하세요."
 
 #: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains a URL redirect to a different origin, which is not enabled for your organization."
+msgstr "이 실험에는 조직에서 활성화되지 않은 다른 출처로의 URL 리디렉션이 포함되어 있습니다."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains AI Visual Editor changes, which are not enabled for your organization."
+msgstr "이 실험에는 조직에서 활성화되지 않은 AI 비주얼 에디터 변경 사항이 포함되어 있습니다."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains AI Visual Editor changes, which require a paid plan."
 msgstr "이 실험에는 유료 플랜이 필요한 AI 비주얼 에디터 변경 사항이 포함되어 있습니다."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains custom JavaScript, which is not enabled for your organization."
+msgstr "이 실험에는 조직에서 활성화되지 않은 사용자 지정 JavaScript가 포함되어 있습니다."
+
+#: components/Experiment/TabbedPage/StartSections.tsx
+msgid "This experiment contains URL redirects, which are not enabled for your organization."
+msgstr "이 실험에는 조직에서 활성화되지 않은 URL 리디렉션이 포함되어 있습니다."
 
 #: components/Experiment/TabbedPage/StartSections.tsx
 msgid "This experiment contains URL redirects, which require a paid plan."
@@ -25537,6 +25602,7 @@ msgstr "게시되지 않은 초안"
 msgid "Unsaved"
 msgstr "저장되지 않음"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "저장되지 않은 변경 사항"
@@ -26761,6 +26827,10 @@ msgstr "문서 보기"
 msgid "View experiment"
 msgstr "실험 보기"
 
+#: components/HealthTab/MultipleExposuresCard.tsx
+msgid "View exposures"
+msgstr "노출 보기"
+
 #: components/OpenVisualEditorLink.tsx
 msgid "View extension"
 msgstr "확장 프로그램 보기"
@@ -26914,8 +26984,8 @@ msgid "Visual changes"
 msgstr "비주얼 변경"
 
 #: components/Experiment/TabbedPage/Implementation.tsx
-msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your staged changes."
-msgstr "비주얼 변경은 저장된 실험에 추가되므로 먼저 변형 변경 사항을 저장해야 합니다. 준비된 변경 사항이 모두 저장됩니다."
+msgid "Visual changes are added to the saved experiment, so its variation changes need saving first. This saves all your unsaved changes."
+msgstr "비주얼 변경은 저장된 실험에 추가되므로 먼저 변형 변경 사항을 저장해야 합니다. 저장하지 않은 변경 사항이 모두 저장됩니다."
 
 #: components/Experiment/VisualChangesetColumn.tsx
 msgid "Visual Changes: {variationName}"

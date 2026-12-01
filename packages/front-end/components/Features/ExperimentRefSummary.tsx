@@ -197,13 +197,15 @@ export default function ExperimentRefSummary({
         )
       : null;
 
-  if (experiment.status === "stopped" && !releasedValue) {
+  // The rule predates the released variation. A stop without a rollout falls
+  // through and shows the experiment as it ran, faded by the card.
+  if (
+    experiment.status === "stopped" &&
+    !releasedValue &&
+    !experiment.excludeFromPayload &&
+    experiment.releasedVariationId
+  ) {
     const resultsHref = `/experiment/${experiment.id}#results`;
-    // The ribbon covers a stop without a rollout; this rule just predates the
-    // variation that was released.
-    if (experiment.excludeFromPayload || !experiment.releasedVariationId) {
-      return null;
-    }
     return (
       <Callout status="warning">
         <Trans>

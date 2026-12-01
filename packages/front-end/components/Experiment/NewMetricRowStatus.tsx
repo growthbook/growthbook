@@ -54,12 +54,8 @@ export default function NewMetricRowStatus({
                     <Trans>Show error</Trans>
                   </Link>
                 }
-                contentStyle={{
-                  maxWidth: 400,
-                  maxHeight: 300,
-                  overflowY: "auto",
-                  padding: "12px 16px",
-                }}
+                contentStyle={{ maxWidth: 400, padding: "12px 16px" }}
+                maxHeight={300}
                 content={
                   <Text size="md" overflowWrap="anywhere" whiteSpace="pre-wrap">
                     {state.error}

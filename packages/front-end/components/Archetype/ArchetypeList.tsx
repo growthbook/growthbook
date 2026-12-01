@@ -1,4 +1,5 @@
 import React, { FC, useState } from "react";
+import { Flex } from "@radix-ui/themes";
 import { ArchetypeInterface } from "shared/types/archetype";
 import { Trans, useLingui } from "@lingui/react/macro";
 import Link from "@/ui/Link";
@@ -6,9 +7,6 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import Code from "@/components/SyntaxHighlighting/Code";
-import styles from "@/components/Archetype/ArchetypeResults.module.scss";
-import MoreMenu from "@/components/Dropdown/MoreMenu";
-import DeleteButton from "@/components/DeleteButton/DeleteButton";
 import ArchetypeAttributesModal from "@/components/Archetype/ArchetypeAttributesModal";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
@@ -16,6 +14,21 @@ import { useUser } from "@/services/UserContext";
 import PremiumEmptyState from "@/components/PremiumEmptyState";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import {
+  ROW_MENU_COLUMN_WIDTH,
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  RowMenuTrigger,
+} from "@/ui/DropdownMenu";
 
 export const ArchetypeList: FC<{
   archetypes: ArchetypeInterface[];
@@ -84,48 +97,44 @@ export const ArchetypeList: FC<{
       </p>
       <div className="mb-3">
         <div className={`mb-3`}>
-          <table className="table gbtable appbox ">
-            <thead>
-              <tr>
-                <th>
+          <Table variant="list" stickyHeader={false} roundedCorners>
+            <TableHeader>
+              <TableRow>
+                <TableColumnHeader>
                   <Trans>Archetype</Trans>
-                </th>
-                <th>
+                </TableColumnHeader>
+                <TableColumnHeader>
                   <Trans>Projects</Trans>
-                </th>
-                <th>
+                </TableColumnHeader>
+                <TableColumnHeader>
                   <Trans>Environments</Trans>
-                </th>
-                <th>
+                </TableColumnHeader>
+                <TableColumnHeader>
                   <Trans>Owner</Trans>
-                </th>
-                <th>
+                </TableColumnHeader>
+                <TableColumnHeader>
                   <Trans>Public</Trans>
-                </th>
-                <th style={{ width: "40px" }}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {archetypes.length === 0 ? (
-                <tr>
-                  <td colSpan={6}>
-                    <div className="text-center p-3 ">
-                      <Trans>
-                        No archetypes created. Click the &ldquo;Add
-                        Archetype&rdquo; button to create one.
-                      </Trans>
-                      {!canCreateGlobal && (
-                        <div className="text-muted small">
-                          <Trans>
-                            (You do not have permissions to create archetypes)
-                          </Trans>
-                        </div>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                <></>
+                </TableColumnHeader>
+                <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {archetypes.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={6} justify="center">
+                    <Trans>
+                      No archetypes created. Click the &ldquo;Add
+                      Archetype&rdquo; button to create one.
+                    </Trans>
+                    {!canCreateGlobal && (
+                      <Text as="div" size="sm" color="text-mid">
+                        <Trans>
+                          (You do not have permissions to create archetypes)
+                        </Trans>
+                      </Text>
+                    )}
+                  </TableCell>
+                </TableRow>
               )}
               {archetypes.map((archetype: ArchetypeInterface) => {
                 const canEdit = permissionsUtil.canUpdateArchetype(
@@ -143,49 +152,37 @@ export const ArchetypeList: FC<{
                 }
                 const canDelete = permissionsUtil.canDeleteArchetype(archetype);
                 return (
-                  <tr key={archetype.id} className={``}>
-                    <td>
+                  <TableRow key={archetype.id} align="start">
+                    <TableCell>
                       <Tooltip
                         body={
-                          <>
-                            <Code
-                              code={JSON.stringify(parsedAttributes, null, 2)}
-                              language="json"
-                            />
-                          </>
+                          <Code
+                            code={JSON.stringify(parsedAttributes, null, 2)}
+                            language="json"
+                          />
                         }
                       >
                         {archetype.name}
                         {archetype.description && (
-                          <>
-                            <br />
-                            <span className="small text-muted">
-                              {archetype.description}
-                            </span>
-                          </>
+                          <Text as="div" size="sm" color="text-mid">
+                            {archetype.description}
+                          </Text>
                         )}
                       </Tooltip>
-                    </td>
-                    <td>
-                      {archetype?.projects ? (
-                        archetype.projects.map((project) => {
-                          const pObj = getProjectById(project);
-                          if (!pObj) {
-                            return null;
-                          }
-                          return (
-                            <div key={pObj.id} className="small">
-                              <Link href={`/project/${pObj.id}`}>
-                                {pObj.name}
-                              </Link>
-                            </div>
-                          );
-                        })
-                      ) : (
-                        <></>
-                      )}
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell>
+                      <Flex direction="column">
+                        {(archetype.projects ?? []).map((id) => {
+                          const pObj = getProjectById(id);
+                          return pObj ? (
+                            <Link key={pObj.id} href={`/project/${pObj.id}`}>
+                              {pObj.name}
+                            </Link>
+                          ) : null;
+                        })}
+                      </Flex>
+                    </TableCell>
+                    <TableCell>
                       {archetype.environments &&
                       archetype.environments.length > 0 ? (
                         archetype.environments.map((env, i) => (
@@ -199,53 +196,57 @@ export const ArchetypeList: FC<{
                       ) : (
                         <Badge label={t`All environments`} color="gray" />
                       )}
-                    </td>
-                    <td>{getOwnerDisplay(archetype.owner)}</td>
-                    <td>
-                      {archetype.isPublic ? (
-                        <span className="text-muted">
-                          <Trans>Yes</Trans>
-                        </span>
-                      ) : (
-                        <span className="text-muted">
-                          <Trans>No</Trans>
-                        </span>
-                      )}
-                    </td>
-                    <td className={styles.showOnHover}>
-                      <MoreMenu useRadix={false}>
-                        {canEdit ? (
-                          <button
-                            className="dropdown-item"
-                            onClick={() => {
-                              setEditArchetype(archetype);
-                            }}
-                          >
-                            <Trans>Edit</Trans>
-                          </button>
-                        ) : null}
-                        {canDelete ? (
-                          <DeleteButton
-                            useRadix={false}
-                            className="dropdown-item"
-                            displayName={t`Archetype`}
-                            text={t`Delete`}
-                            useIcon={false}
-                            onClick={async () => {
-                              await apiCall(`/archetype/${archetype.id}`, {
-                                method: "DELETE",
-                              });
-                              await mutate();
-                            }}
-                          />
-                        ) : null}
-                      </MoreMenu>
-                    </td>
-                  </tr>
+                    </TableCell>
+                    <TableCell>{getOwnerDisplay(archetype.owner)}</TableCell>
+                    <TableCell>{archetype.isPublic ? t`Yes` : t`No`}</TableCell>
+                    <TableCell justify="end">
+                      {canEdit || canDelete ? (
+                        <DropdownMenu
+                          trigger={
+                            <RowMenuTrigger
+                              label={t`Actions for ${archetype.name}`}
+                            />
+                          }
+                          menuPlacement="end"
+                          variant="soft"
+                        >
+                          <DropdownMenuGroup>
+                            {canEdit && (
+                              <DropdownMenuItem
+                                onClick={() => setEditArchetype(archetype)}
+                              >
+                                <Trans>Edit</Trans>
+                              </DropdownMenuItem>
+                            )}
+                            {canDelete && (
+                              <DropdownMenuItem
+                                color="red"
+                                confirmation={{
+                                  submit: async () => {
+                                    await apiCall(
+                                      `/archetype/${archetype.id}`,
+                                      { method: "DELETE" },
+                                    );
+                                    await mutate();
+                                  },
+                                  confirmationTitle: t`Delete Archetype`,
+                                  cta: t`Delete`,
+                                  getConfirmationContent: async () =>
+                                    t`Are you sure? This action cannot be undone.`,
+                                }}
+                              >
+                                <Trans>Delete</Trans>
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuGroup>
+                        </DropdownMenu>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
           {editArchetype && (
             <ArchetypeAttributesModal
               close={async () => {

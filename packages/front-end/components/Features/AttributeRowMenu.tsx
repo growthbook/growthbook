@@ -1,12 +1,11 @@
 import React, { FC, useState } from "react";
-import { IconButton } from "@radix-ui/themes";
-import { PiDotsThreeVertical } from "react-icons/pi";
 import { SDKAttribute } from "shared/types/organization";
 import { Trans, useLingui } from "@lingui/react/macro";
 import {
   DropdownMenu,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
@@ -186,18 +185,7 @@ const AttributeRowMenu: FC<{
 
   return (
     <DropdownMenu
-      trigger={
-        <IconButton
-          variant="ghost"
-          color="gray"
-          radius="full"
-          size="2"
-          highContrast
-          aria-label={t`Actions for attribute ${property}`}
-        >
-          <PiDotsThreeVertical size={18} />
-        </IconButton>
-      }
+      trigger={<RowMenuTrigger label={t`Actions for attribute ${property}`} />}
       open={menuOpen}
       onOpenChange={setMenuOpen}
       menuPlacement="end"
