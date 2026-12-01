@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { ReactNode, useInsertionEffect, useState } from "react";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -8,12 +8,10 @@ import Layout from "./Layout";
 import LayoutLite from "./LayoutLite";
 import LegacyLayout from "./legacy/Layout";
 import LegacyLayoutLite from "./legacy/LayoutLite";
+import { NEW_SHELL_CLASS } from "./constants";
 import { NewAppShellContext, useNewAppShell } from "./newAppShellContext";
 
 export { useNewAppShell };
-
-// Sets the new shell's sizes in global.scss.
-const NEW_SHELL_CLASS = "app-shell-new";
 
 // Decides once per mount; ProtectedPage remounts it with each org.
 export function AppShellProvider({
@@ -26,9 +24,6 @@ export function AppShellProvider({
 }) {
   const { ready: userReady, newAppShell: orgNewAppShell } = useUser();
   const { orgId, organizations } = useAuth();
-  const [newShell, setNewShell] = useState<boolean | null>(null);
-  const decided = useRef(false);
-
   // The back-end evaluates the flag and answers with the org (GET
   // /organization), so there is nothing more to wait for. A user with no
   // org gets the old shell.
@@ -38,20 +33,14 @@ export function AppShellProvider({
     else if (!organizations?.length) answer = false;
   }
 
-  // Once: a refetched org with a changed answer applies on the next load.
-  useEffect(() => {
-    if (answer === null || decided.current) return;
-    decided.current = true;
-    // Before the shell renders, so nothing under it measures the wrong
-    // header; the effect below only keeps it in step.
-    document.documentElement.classList.toggle(
-      NEW_SHELL_CLASS,
-      answer && organizationRequired,
-    );
-    setNewShell(answer);
-  }, [answer, organizationRequired]);
+  // The first answer holds: a refetched org with a changed one applies on
+  // the next load.
+  const [newShell, setNewShell] = useState(answer);
+  if (newShell === null && answer !== null) setNewShell(answer);
 
-  useEffect(() => {
+  // An insertion effect, so the class is on before any layout effect under
+  // the shell measures against the header.
+  useInsertionEffect(() => {
     if (newShell === null) return;
     const root = document.documentElement;
     root.classList.toggle(NEW_SHELL_CLASS, newShell && organizationRequired);
