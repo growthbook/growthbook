@@ -86,11 +86,6 @@ export function parseMetricTemplate(raw: string): TemplateMetric {
   return templateMetricValidator.parse(normalized);
 }
 
-// A template's numerator/denominator carry placeholder column names, not
-// real ones - collect them split by which kind of real column can fill each
-// slot (matches FactMetricModal's own FieldMappingModal exactly: a count-
-// distinct aggregation column and a row-filter column both resolve against
-// the same inline-filterable string-column list, not two different ones).
 // ?rowFilters=<json> seeds a new metric's row filters. Anything that isn't a
 // valid list of row filters is ignored (null) so the form starts blank.
 export function parseRowFiltersParam(raw: unknown): RowFilter[] | null {
@@ -103,6 +98,11 @@ export function parseRowFiltersParam(raw: unknown): RowFilter[] | null {
   }
 }
 
+// A template's numerator/denominator carry placeholder column names, not
+// real ones - collect them split by which kind of real column can fill each
+// slot (matches FactMetricModal's own FieldMappingModal exactly: a count-
+// distinct aggregation column and a row-filter column both resolve against
+// the same inline-filterable string-column list, not two different ones).
 export function placeholderColumns(seed: IncompleteFactMetricSeed) {
   const numeric = new Set<string>();
   const string = new Set<string>();
