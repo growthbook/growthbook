@@ -1087,7 +1087,7 @@ def combine_core_and_supplemental_results(
                             FrequentistVariationResponseIndividual,
                         ),
                     ):
-                        # Only the main result's effect moments are used.
+                        # Omitted for space as this is unused
                         supplemental_variation.effectMoments = None
                     setattr(
                         variation_response.supplementalResults,
