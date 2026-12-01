@@ -1647,8 +1647,8 @@ export async function importConfig(
           const existing = await findDimensionById(k, organization.id);
           if (
             existing
-              ? !context.permissions.canUpdateDimension()
-              : !context.permissions.canCreateDimension()
+              ? !context.permissions.canUpdateDimension(existing, d)
+              : !context.permissions.canCreateDimension(d)
           ) {
             context.permissions.throwPermissionError();
           }

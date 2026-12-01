@@ -10,10 +10,6 @@ import { NotFoundError } from "back-end/src/util/errors";
 export const deleteDimension = createApiRequestHandler(
   deleteDimensionValidator,
 )(async (req) => {
-  if (!req.context.permissions.canDeleteDimension()) {
-    req.context.permissions.throwPermissionError();
-  }
-
   const organization = req.organization.id;
   const dimension = await findDimensionById(req.params.id, organization);
 
@@ -22,6 +18,9 @@ export const deleteDimension = createApiRequestHandler(
     !(await hasDimensionDatasourceAccess(req.context, dimension))
   ) {
     throw new NotFoundError("Could not find dimension with that id");
+  }
+  if (!req.context.permissions.canDeleteDimension(dimension)) {
+    req.context.permissions.throwPermissionError();
   }
 
   await deleteDimensionById(req.context, dimension);
