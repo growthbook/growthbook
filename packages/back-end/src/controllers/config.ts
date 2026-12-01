@@ -28,7 +28,7 @@ export function canAutoAssignExperiment(
   );
 }
 
-// Drafts are for QA, so a production key doesn't get them
+// Drafts are for QA, so a production key doesn't get their details
 function servesDrafts(environment?: string): boolean {
   return (environment || "production") !== "production";
 }
