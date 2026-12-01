@@ -283,7 +283,11 @@ export class CustomHookModel extends BaseClass {
     // Falls back to the stored config's bases.
     configBases?: { parent?: string; extends?: string[] },
   ) {
-    const hooks = await this._find({ hook, enabled: true });
+    // Which hooks run must never depend on who is asking, so no read filter
+    const hooks = await this._find(
+      { hook, enabled: true },
+      { bypassReadPermissionChecks: true },
+    );
 
     // The ancestor walk reads the whole config collection — only pay for it
     // when a config-scoped hook could match this target as a descendant.
