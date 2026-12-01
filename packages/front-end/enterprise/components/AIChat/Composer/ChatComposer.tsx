@@ -104,6 +104,10 @@ export interface ChatComposerProps {
   quickSuggestions?: readonly string[];
   /** Ids of what explains the box to screen readers, e.g. why it's disabled. */
   describedBy?: string;
+  /** Hero only: controls shown in the box's bottom-left corner. Keep them no taller than the send button. */
+  heroToolbar?: React.ReactNode;
+  /** Text on the send button, beside its arrow. Wide and hero only: compact has no room for it. */
+  sendLabel?: string;
 }
 
 type ActiveSuggestion =
@@ -168,6 +172,8 @@ function ChatComposer(
     suggestedReply,
     quickSuggestions,
     describedBy,
+    heroToolbar,
+    sendLabel,
   }: ChatComposerProps,
   ref: React.ForwardedRef<ChatComposerHandle>,
 ) {
@@ -508,7 +514,11 @@ function ChatComposer(
     : PiArrowRightBold;
   const action = isLocalStream
     ? { onClick: onCancel, label: "Cancel generation", disabled: false }
-    : { onClick: submit, label: "Send message", disabled: !canSend };
+    : {
+        onClick: submit,
+        label: "Send message",
+        disabled: !canSend,
+      };
 
   const sendButton =
     isCompact && seamless && !isLocalStream ? (
@@ -533,6 +543,16 @@ function ChatComposer(
       >
         <Icon size={16} />
       </button>
+    ) : sendLabel && !isLocalStream ? (
+      <Button
+        className={styles.labelledSend}
+        onClick={submit}
+        disabled={!canSend}
+        icon={<Icon size={12} />}
+        iconPosition="right"
+      >
+        {sendLabel}
+      </Button>
     ) : (
       <Button
         className={styles.wideSendButton}
@@ -621,7 +641,19 @@ function ChatComposer(
         onBlur={handleBlur}
       />
       {isHero ? (
-        <div className={styles.heroSendButton}>{buttons}</div>
+        <Flex
+          align="center"
+          justify="between"
+          gap="3"
+          className={styles.heroBar}
+        >
+          <Flex align="center" gap="2">
+            {heroToolbar}
+          </Flex>
+          <Flex align="center" gap="2">
+            {buttons}
+          </Flex>
+        </Flex>
       ) : (
         buttons
       )}

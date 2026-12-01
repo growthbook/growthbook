@@ -20,10 +20,12 @@ import {
   SDKLanguage,
 } from "shared/types/sdk-connection";
 import { WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD } from "shared/constants";
+import { connectionServesAutoExperimentFeature } from "shared/util";
 import {
   savedGroupFormatFromConnection,
   withLegacySavedGroupFlag,
 } from "shared/sdk-versioning";
+import { assertConnectionAutoExperimentsAllowed } from "back-end/src/services/autoExperiments";
 import {
   cancellableFetch,
   trimTrailingSlashes,
@@ -39,6 +41,7 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { addCloudSDKMapping } from "back-end/src/services/licenseServerManagedClickhouse";
 import { logger } from "back-end/src/util/logger";
+import type { EmbeddedFeatureMetadata } from "back-end/src/util/features";
 import { purgeCDNCache } from "back-end/src/util/cdn.util";
 import { getSDKPayloadCacheLocation } from "back-end/src/models/SdkConnectionCacheModel";
 import { queueSDKPayloadRefresh } from "back-end/src/services/features";
@@ -87,6 +90,8 @@ const sdkConnectionSchema = new mongoose.Schema({
   includeDraftExperimentRefs: Boolean,
   includeExperimentNames: Boolean,
   includeRedirectExperiments: Boolean,
+  allowCustomJs: Boolean,
+  allowCrossOriginRedirects: Boolean,
   includeRuleIds: Boolean,
   includeProjectIdInMetadata: Boolean,
   includeCustomFieldsInMetadata: Boolean,
@@ -116,6 +121,8 @@ const sdkConnectionSchema = new mongoose.Schema({
     error: String,
     lastError: Date,
     consecutiveFailures: Number,
+    failingSince: Date,
+    failureAlertedAt: Date,
   },
   payloadSize: {
     bytes: Number,
@@ -218,6 +225,35 @@ function readableConnections(
     .filter((conn) =>
       context.permissions.canReadMultiProjectResource(conn.projects),
     );
+}
+
+// Not filtered by read access: decides which payloads a feature change alters.
+export async function getEmbeddedFeatureMetadata(
+  context: ReqContext | ApiReqContext,
+): Promise<EmbeddedFeatureMetadata> {
+  const docs = await SDKConnectionModel.find(
+    {
+      organization: context.org.id,
+      archived: { $ne: true },
+      $or: [
+        { includeTagsInMetadata: true },
+        { includeCustomFieldsInMetadata: true },
+      ],
+    },
+    {
+      environment: 1,
+      includeTagsInMetadata: 1,
+      includeCustomFieldsInMetadata: 1,
+      allowedCustomFieldsInMetadata: 1,
+    },
+  ).lean();
+  return docs.map((d) => ({
+    environment: d.environment,
+    tags: !!d.includeTagsInMetadata,
+    customFields: d.includeCustomFieldsInMetadata
+      ? (d.allowedCustomFieldsInMetadata ?? [])
+      : [],
+  }));
 }
 
 // For super admin views of another org, which have no ReqContext for it
@@ -324,6 +360,8 @@ export const createSDKConnectionValidator = z
     includeDraftExperimentRefs: z.boolean().optional(),
     includeExperimentNames: z.boolean().optional(),
     includeRedirectExperiments: z.boolean().optional(),
+    allowCustomJs: z.boolean().optional(),
+    allowCrossOriginRedirects: z.boolean().optional(),
     includeRuleIds: z.boolean().optional(),
     includeProjectIdInMetadata: z.boolean().optional(),
     includeCustomFieldsInMetadata: z.boolean().optional(),
@@ -368,6 +406,7 @@ export async function createSDKConnection(
   const { proxyEnabled, proxyHost, languages, ...otherParams } =
     withNewSdkConnectionDefaults(createSDKConnectionValidator.parse(params));
   if (otherParams.tracesEnabled) assertCanEnableTraces(context);
+  assertConnectionAutoExperimentsAllowed(context, otherParams);
 
   // TODO: if using a proxy, try to validate the connection
   const connection: SDKConnectionInterface = {
@@ -452,6 +491,8 @@ export const editSDKConnectionValidator = z
     includeDraftExperimentRefs: z.boolean().optional(),
     includeExperimentNames: z.boolean().optional(),
     includeRedirectExperiments: z.boolean().optional(),
+    allowCustomJs: z.boolean().optional(),
+    allowCrossOriginRedirects: z.boolean().optional(),
     includeRuleIds: z.boolean().optional(),
     includeProjectIdInMetadata: z.boolean().optional(),
     includeCustomFieldsInMetadata: z.boolean().optional(),
@@ -484,6 +525,12 @@ export async function editSDKConnection(
     assertCanEnableTraces(context);
   }
 
+  assertConnectionAutoExperimentsAllowed(
+    context,
+    { ...connection, ...omitBy(rest, isUndefined) },
+    connection,
+  );
+
   // Keep only the fields that were sent. A field that was left out comes
   // through as `undefined`, and the payload rebuild below would use that
   // instead of the saved value.
@@ -502,11 +549,13 @@ export async function editSDKConnection(
     newProxy.enabled = proxyEnabled;
     if (proxyEnabled) {
       newProxy.consecutiveFailures = 0;
+      newProxy.failingSince = null;
     }
   }
   if (proxyHost !== undefined && proxyHost !== connection.proxy.host) {
     newProxy.host = proxyHost;
     newProxy.consecutiveFailures = 0;
+    newProxy.failingSince = null;
 
     if (addEnvProxySettings(newProxy).host) {
       const res = await testProxyConnection(
@@ -542,6 +591,8 @@ export async function editSDKConnection(
     "includeDraftExperimentRefs",
     "includeExperimentNames",
     "includeRedirectExperiments",
+    "allowCustomJs",
+    "allowCrossOriginRedirects",
     "includeRuleIds",
     "includeProjectIdInMetadata",
     "includeCustomFieldsInMetadata",
@@ -722,12 +773,29 @@ export async function claimSDKConnectionNotifiedPayloadSizeLevel(
   return result.modifiedCount === 1;
 }
 
+export interface ProxyErrorResult {
+  /** This failure disabled the proxy. */
+  disabled: boolean;
+  consecutiveFailures: number;
+  failingSince: Date;
+}
+
+/**
+ * @param countFailure - When false, the error is saved but doesn't count toward disabling the proxy.
+ */
 export async function setProxyError(
   context: ReqContext | ApiReqContext,
   connection: SDKConnectionInterface,
   error: string,
-) {
-  const consecutiveFailures = (connection.proxy.consecutiveFailures || 0) + 1;
+  { countFailure = true }: { countFailure?: boolean } = {},
+): Promise<ProxyErrorResult> {
+  const now = new Date();
+  const consecutiveFailures =
+    (connection.proxy.consecutiveFailures || 0) + (countFailure ? 1 : 0);
+  const disabled =
+    connection.proxy.enabled &&
+    consecutiveFailures >= WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD;
+  const failingSince = connection.proxy.failingSince ?? now;
   await SDKConnectionModel.updateOne(
     {
       organization: context.org.id,
@@ -737,19 +805,24 @@ export async function setProxyError(
       $set: {
         "proxy.error": error,
         "proxy.connected": false,
-        "proxy.lastError": new Date(),
+        "proxy.lastError": now,
         "proxy.consecutiveFailures": consecutiveFailures,
-        ...(consecutiveFailures >= WEBHOOK_CONSECUTIVE_FAILURES_THRESHOLD
-          ? { "proxy.enabled": false }
-          : {}),
+        "proxy.failingSince": failingSince,
+        ...(disabled ? { "proxy.enabled": false } : {}),
       },
     },
   );
+  return { disabled, consecutiveFailures, failingSince };
 }
 
+/**
+ * @param clearFailureAlert - When false, keeps `failureAlertedAt` so a
+ * `proxy.recovered` alert that couldn't be sent is tried again.
+ */
 export async function clearProxyError(
   context: ReqContext | ApiReqContext,
   connection: SDKConnectionInterface,
+  { clearFailureAlert = true }: { clearFailureAlert?: boolean } = {},
 ) {
   await SDKConnectionModel.updateOne(
     {
@@ -761,8 +834,24 @@ export async function clearProxyError(
         "proxy.error": "",
         "proxy.connected": true,
         "proxy.consecutiveFailures": 0,
+        "proxy.failingSince": null,
+        ...(clearFailureAlert ? { "proxy.failureAlertedAt": null } : {}),
       },
     },
+  );
+}
+
+export async function setProxyFailureAlertedAt(
+  context: ReqContext | ApiReqContext,
+  connection: SDKConnectionInterface,
+  failureAlertedAt: Date,
+) {
+  await SDKConnectionModel.updateOne(
+    {
+      organization: context.org.id,
+      id: connection.id,
+    },
+    { $set: { "proxy.failureAlertedAt": failureAlertedAt } },
   );
 }
 
@@ -842,6 +931,9 @@ export async function testProxyConnection(
             "proxy.version": version,
             "proxy.error": "",
             "proxy.consecutiveFailures": 0,
+            // failureAlertedAt stays, so the next successful push still sends
+            // proxy.recovered
+            "proxy.failingSince": null,
             ...(reenable ? { "proxy.enabled": true } : {}),
           },
         },
@@ -889,6 +981,14 @@ export function toApiSDKConnectionInterface(
     includeDraftExperimentRefs: !!connection.includeDraftExperimentRefs,
     includeExperimentNames: !!connection.includeExperimentNames,
     includeRedirectExperiments: !!connection.includeRedirectExperiments,
+    allowCustomJs: connectionServesAutoExperimentFeature(
+      connection,
+      "customJs",
+    ),
+    allowCrossOriginRedirects: connectionServesAutoExperimentFeature(
+      connection,
+      "crossOriginRedirects",
+    ),
     includeRuleIds: !!connection.includeRuleIds,
     includeProjectIdInMetadata: !!connection.includeProjectIdInMetadata,
     includeCustomFieldsInMetadata: !!connection.includeCustomFieldsInMetadata,

@@ -45,6 +45,7 @@ import type { ClickHouseConnectionParams } from "shared/types/integrations/click
 import { SDKAttributeSchema } from "shared/types/organization";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import { getNextVerifyServerCert } from "back-end/src/services/postgres";
 import {
   getSourceIntegrationObject,
   mergeParams,
@@ -58,13 +59,13 @@ import {
   findGoogleAnalytics4Exports,
 } from "back-end/src/services/datasource";
 import {
+  assertEventForwarderKeyStaysWithDestination,
   assertNoEventForwarderEnvironmentOverlap,
   setEventForwarderEnvironments,
   createUnconfiguredEventForwarderConfig,
   recordEventForwarderCreateFailure,
   getEventForwarderForDatasource,
   hasAnyEventForwarderConfig,
-  migrateEventForwarderToInHouseConsumer,
   syncEventForwarderConfigFromDatasource,
   toEventForwarderConfigDraft,
 } from "back-end/src/services/eventForwarder/config";
@@ -92,6 +93,7 @@ import {
   createDataSource,
   getDataSourcesByOrganization,
   getDataSourceById,
+  getDataSourcesByIds,
   updateDataSource,
 } from "back-end/src/models/DataSourceModel";
 import { getMetricsByDatasource } from "back-end/src/models/MetricModel";
@@ -438,7 +440,10 @@ export async function postTestDataSourceConnection(
 
     // The browser never receives saved secrets, so blank fields keep them.
     mergeParams(integration, params);
-    datasource = { ...existing, params: encryptParams(integration.params) };
+    datasource = {
+      ...integration.datasource,
+      params: encryptParams(integration.params),
+    };
   } else {
     if (!context.permissions.canCreateDataSource({ projects, type })) {
       context.permissions.throwPermissionError();
@@ -454,6 +459,7 @@ export async function postTestDataSourceConnection(
       params: encryptParams(params as DataSourceParams),
       projects,
       settings: {},
+      verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
     } as DataSourceInterface;
   }
 
@@ -639,6 +645,13 @@ export async function putEventForwarderForDataSource(
     const updates: Partial<DataSourceInterface> = { dateUpdated: new Date() };
 
     if (parsed.data.params) {
+      await assertEventForwarderKeyStaysWithDestination(
+        context,
+        datasource,
+        integration.params,
+        parsed.data.params,
+        parsed.data.eventForwarderConfig as EventForwarderConfigDraft,
+      );
       mergeParams(integration, parsed.data.params as Partial<DataSourceParams>);
       await integration.testConnection();
       updates.params = encryptParams(integration.params);
@@ -927,6 +940,13 @@ export async function postTestEventForwarderAccessForDatasource(
 
   const integration = getSourceIntegrationObject(context, datasource);
   if (parsed.data.params) {
+    await assertEventForwarderKeyStaysWithDestination(
+      context,
+      datasource,
+      integration.params,
+      parsed.data.params,
+      parsed.data.eventForwarderConfig as EventForwarderConfigDraft | undefined,
+    );
     mergeParams(integration, parsed.data.params as Partial<DataSourceParams>);
   }
 
@@ -1423,8 +1443,19 @@ export async function getQueries(
   const queries = ids.split(",");
 
   const docs = await getQueriesByIds(context, queries);
+  // Queries on a data source the caller can't read look the same as unknown ids
+  const readable = new Set(
+    (
+      await getDataSourcesByIds(
+        context,
+        docs.map((d) => d.datasource),
+      )
+    ).map((d) => d.id),
+  );
   // Lookup table so we can return queries in the same order we received them
-  const map = new Map(docs.map((d) => [d.id, d]));
+  const map = new Map(
+    docs.filter((d) => readable.has(d.datasource)).map((d) => [d.id, d]),
+  );
 
   res.status(200).json({
     queries: queries.map((id) => map.get(id) || null),
@@ -1682,14 +1713,18 @@ export async function getDimensionSlices(
   req: AuthRequest<null, { id: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
   const { id } = req.params;
 
-  const dimensionSlices = await getDimensionSlicesById(org.id, id);
+  const dimensionSlices = await getDimensionSlicesById(context.org.id, id);
+  // An unreadable Data Source answers like an unknown id, which the app expects
+  const readable =
+    dimensionSlices &&
+    (await getDataSourceById(context, dimensionSlices.datasource));
 
   res.status(200).json({
     status: 200,
-    dimensionSlices,
+    dimensionSlices: readable ? dimensionSlices : null,
   });
 }
 
@@ -2025,118 +2060,6 @@ export async function putEventForwarderEnvironments(
     res.status(200).json({ status: 200 });
   } catch (e) {
     req.log.error(e, "Failed to set event forwarder environments");
-    res.status(400).json({
-      status: 400,
-      message: e.message || "An error occurred",
-    });
-  }
-}
-
-// Super admin only: moves a Confluent-connector forwarder onto the in-house
-// consumer and provisions it. Confluent resources are torn down manually later.
-export async function postMigrateEventForwarder(
-  req: AuthRequest<{ environments?: string[] } | null, { id: string }>,
-  res: Response<{ status: 200 } | { status: 400 | 404; message: string }>,
-) {
-  const context = getContextFromReq(req);
-  if (!hasSuperAdminPermission(context.superAdmin, "provision")) {
-    context.permissions.throwPermissionError();
-  }
-  const datasource = await getDataSourceById(context, req.params.id);
-  if (!datasource) {
-    res.status(404).json({ status: 404, message: "Cannot find Data Source" });
-    return;
-  }
-  const existing = await getEventForwarderForDatasource(context, datasource.id);
-  if (!existing) {
-    res
-      .status(404)
-      .json({ status: 404, message: "Cannot find event forwarder config" });
-    return;
-  }
-
-  try {
-    const datasourceParams = getEventForwarderDatasourceParams(
-      datasource.type,
-      getSourceIntegrationObject(context, datasource).params,
-    );
-    const { migrated, previous } = await migrateEventForwarderToInHouseConsumer(
-      context,
-      existing,
-      datasourceParams,
-      Array.isArray(req.body?.environments) &&
-        req.body.environments.every((e) => typeof e === "string")
-        ? req.body.environments
-        : undefined,
-    );
-    try {
-      await provisionEventForwarderThroughLicenseServer(
-        context,
-        migrated,
-        datasourceParams,
-      );
-    } catch (e) {
-      // Restore the pre-migrate row so the Confluent connector keeps serving it
-      // and Migrate can be retried; lastProvisioningError keeps the cause.
-      // - Environments go back only if that no longer overlaps: another
-      //   forwarder may have been added while this one was narrowed
-      let environments = migrated.environments ?? [];
-      try {
-        await assertNoEventForwarderEnvironmentOverlap(
-          context,
-          previous.environments,
-          { current: migrated },
-        );
-        environments = previous.environments ?? [];
-      } catch (overlapError) {
-        req.log.warn(
-          { err: overlapError, datasourceId: previous.datasourceId },
-          "Keeping the migrated environments on revert",
-        );
-      }
-      const ids = {
-        topic: previous.topic,
-        status: previous.status,
-        environments,
-        schemaId: previous.schemaId,
-        connectorName: previous.connectorName,
-        connectorId: previous.connectorId,
-      };
-      try {
-        await context.models.eventForwarderConfigs.update(migrated, {
-          ...ids,
-          config: previous.config,
-        });
-      } catch (revertError) {
-        req.log.error(
-          { err: revertError, ...ids },
-          "Failed to revert event forwarder migration",
-        );
-      }
-      throw e;
-    }
-    // Logged only once provisioning succeeded: manual Confluent teardown is
-    // driven from this entry, so a failed migrate must not appear here.
-    try {
-      await context.auditLog({
-        entity: { object: "eventForwarderConfig", id: previous.id, name: "" },
-        event: "eventForwarderConfig.migrate",
-        details: JSON.stringify({
-          datasourceId: previous.datasourceId,
-          topic: previous.topic,
-          connectorName: previous.connectorName,
-          connectorId: previous.connectorId,
-        }),
-      });
-    } catch (auditError) {
-      req.log.error(
-        { err: auditError, datasourceId: existing.datasourceId },
-        "Failed to audit log event forwarder migration",
-      );
-    }
-    res.status(200).json({ status: 200 });
-  } catch (e) {
-    req.log.error(e, "Failed to migrate event forwarder");
     res.status(400).json({
       status: 400,
       message: e.message || "An error occurred",

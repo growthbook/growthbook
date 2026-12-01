@@ -44,6 +44,7 @@ export * from "./event-forwarder-destination";
 export * from "./event-forwarder-warehouse-region";
 export * from "./event-forwarder-region-inference";
 export * from "./features";
+export * from "./datadog";
 export * from "./featureHealth";
 export * from "./threeWayMerge";
 export * from "./tracking";
@@ -66,12 +67,14 @@ export * from "./namespaces";
 export * from "./custom-fields";
 export * from "./holdouts";
 export * from "./experiment-cleanup";
+export * from "./auto-experiments";
 export * from "./sortObjectKeys";
 export * from "./interleaving";
 export * from "./diffFormats";
 export * from "./format-json";
 export * from "./datasource";
 export * from "./event-forwarder-fact-table";
+export * from "./qa-overrides";
 export * from "./event-forwarder-warehouse-queries";
 
 // URL Redirects and Visual Editor changes serve in every environment. Never

@@ -19,7 +19,10 @@ type UseAITokenUsageResult = {
   error: Error | undefined;
   isLoading: boolean;
   refresh: () => void;
+  mutate: () => Promise<unknown>;
 };
+
+const noRefresh = async () => undefined;
 
 /** `enabled: false` skips the request, as off Cloud. */
 export function useAITokenUsage({
@@ -39,6 +42,7 @@ export function useAITokenUsage({
       error: undefined,
       isLoading: false,
       refresh,
+      mutate: noRefresh,
     };
   }
 
@@ -47,5 +51,6 @@ export function useAITokenUsage({
     error,
     isLoading: !data && !error,
     refresh,
+    mutate,
   };
 }
