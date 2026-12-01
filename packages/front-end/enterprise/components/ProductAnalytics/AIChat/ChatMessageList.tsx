@@ -3,6 +3,7 @@ import { Flex, Box } from "@radix-ui/themes";
 import { PiSparkle } from "react-icons/pi";
 import { toolResultPreviewLabel, getMessageText } from "shared/ai-chat";
 import { datetime } from "shared/dates";
+import type { AIChatToolMessage } from "shared/ai-chat";
 import Markdown from "@/components/Markdown/Markdown";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
@@ -29,6 +30,7 @@ import CollapsedSteps, {
 } from "@/enterprise/components/AIChat/CollapsedSteps";
 import { useCollapsibleActiveTurnItems } from "@/enterprise/components/AIChat/useCollapsibleActiveTurnItems";
 import MessageTokens from "@/enterprise/components/AIChat/MessageTokens";
+import { classifyAssistantBlockMessages } from "./classifyAssistantBlockMessages";
 import ExplorationBubble, {
   chartDataFromToolResult,
   chartDataFromRecord,
@@ -61,56 +63,12 @@ function groupIntoBlocks(
   return blocks;
 }
 
-/**
- * Splits an assistant block's messages into pre-work (collapsible) and final
- * content. Final content = the last assistant text message + any tool messages
- * that produced charts. Everything else is pre-work.
- */
-function classifyAssistantBlockMessages(msgs: AIChatMessage[]): {
-  preWork: AIChatMessage[];
-  finalContent: AIChatMessage[];
-} {
-  let lastTextMsgIdx = -1;
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const m = msgs[i];
-    if (m.role === "assistant" && getMessageText(m).trim()) {
-      lastTextMsgIdx = i;
-      break;
-    }
-  }
-
-  const preWork: AIChatMessage[] = [];
-  const finalContent: AIChatMessage[] = [];
-
-  for (let i = 0; i < msgs.length; i++) {
-    const msg = msgs[i];
-
-    if (i === lastTextMsgIdx) {
-      finalContent.push(msg);
-      continue;
-    }
-
-    if (msg.role === "tool") {
-      const hasChart = msg.content.some(
-        (part) =>
-          (part.toolName === "runExploration" ||
-            part.toolName === "runQuery") &&
-          chartDataFromToolResult(part.result) !== null,
-      );
-      if (hasChart) {
-        finalContent.push(msg);
-        continue;
-      }
-    }
-
-    preWork.push(msg);
-  }
-
-  if (finalContent.length === 0) {
-    return { preWork: [], finalContent: msgs };
-  }
-
-  return { preWork, finalContent };
+function isChartToolMessage(msg: AIChatToolMessage): boolean {
+  return msg.content.some(
+    (part) =>
+      (part.toolName === "runExploration" || part.toolName === "runQuery") &&
+      chartDataFromToolResult(part.result) !== null,
+  );
 }
 
 interface ChatMessageListProps {
@@ -529,6 +487,7 @@ export default function ChatMessageList({
 
           const { preWork, finalContent } = classifyAssistantBlockMessages(
             block.msgs,
+            isChartToolMessage,
           );
 
           const renderMsgs = (msgs: AIChatMessage[]) =>
