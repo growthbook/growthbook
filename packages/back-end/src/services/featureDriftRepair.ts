@@ -3,12 +3,16 @@ import { getRulesForEnvironment } from "shared/util";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { ReqContext } from "back-end/types/request";
-import { updateFeature } from "back-end/src/models/FeatureModel";
+import {
+  scrubDeadProjectScopes,
+  updateFeature,
+} from "back-end/src/models/FeatureModel";
 import { getFeatureValuesForDriftRepair } from "back-end/src/util/featureValues";
 import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { CasConflictError } from "back-end/src/models/BaseModel";
 import { LandingConflictError } from "back-end/src/revisions/landingSequence";
 import { logger } from "back-end/src/util/logger";
+import { getErrorMessage } from "back-end/src/util/errors";
 
 // Detect drift between the live revision (source of truth) and the persisted
 // `feature.rules` / `feature.defaultValue`. If found, repair in place by
@@ -28,7 +32,11 @@ export async function repairFeatureDriftIfNeeded(
   if (!live) return;
 
   const repairValues = getFeatureValuesForDriftRepair(feature, live);
-  const liveRulesFlat: FeatureRule[] = repairValues.rules ?? [];
+  // The live record keeps a deleted project's id; don't count it as drift.
+  const scrubbedLive = await scrubDeadProjectScopes(context, {
+    rules: repairValues.rules ?? [],
+  });
+  const liveRulesFlat: FeatureRule[] = scrubbedLive.rules ?? [];
   const featureRulesFlat: FeatureRule[] = feature.rules ?? [];
   const defaultValueDrift = repairValues.defaultValue !== feature.defaultValue;
   const driftedEnvs = environmentIds.filter(
@@ -62,7 +70,11 @@ export async function repairFeatureDriftIfNeeded(
           : {}),
         rules: liveRulesFlat,
       },
-      { preserveStoredValues: true, casOnDateUpdated: feature.dateUpdated },
+      {
+        preserveStoredValues: true,
+        casOnDateUpdated: feature.dateUpdated,
+        restoresLiveRevision: live.status === "published",
+      },
     );
     Object.assign(feature, repaired);
 
@@ -109,7 +121,7 @@ export async function repairFeatureDriftIfNeeded(
     // (e.g. getFeatureById) tolerate the stale response.
     if (throwOnFailure) {
       throw new Error(
-        "Could not reconcile feature with its live revision. Please retry.",
+        `Could not reconcile feature with its live revision: ${getErrorMessage(e)}`,
       );
     }
   }

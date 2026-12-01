@@ -26,6 +26,9 @@ import { getApiHost, getAppOrigin, isCloud, isSentryEnabled } from "./env";
 import { getGrowthBookTrackingHeaders } from "./utils";
 import { useProject, LOCALSTORAGE_PROJECT_KEY } from "./DefinitionsContext";
 import { captureAttribution } from "./attribution-capture";
+import { recordLastActive } from "./last-active-cookie";
+import { ApiCallError } from "./apiCallError";
+import { isSameOriginRelativePath } from "./redirectPath";
 
 export type UserOrganizations = { id: string; name: string }[];
 // eslint-disable-next-line
@@ -70,6 +73,7 @@ export interface AuthContextValue {
   setSpecialOrg?: (org: null | Partial<OrganizationInterface>) => void;
   initialPlanSelection?: InitialPlanOptions;
   setInitialPlanSelection?: (value: InitialPlanOptions) => void;
+  initialPlanFromUrl?: InitialPlanOptions;
 }
 
 export const AuthContext = React.createContext<AuthContextValue>({
@@ -176,6 +180,9 @@ const addCloudRegisterParam = (uri: string) => {
 };
 
 export const INITIAL_PLAN_SELECTION_SESSION_KEY = "gb-initial-plan-selection";
+// The ?plan= value from the URL. Kept apart from the selection, which changes
+// when the user picks a different plan, so events can be grouped by it.
+export const INITIAL_PLAN_FROM_URL_SESSION_KEY = "gb-initial-plan-from-url";
 
 function getDetailedError(error: string): string | ReactElement {
   const curUrl = window.location.origin;
@@ -214,6 +221,18 @@ export async function safeLogout() {
   await redirectWithTimeout(json?.redirectURI || window.location.origin);
 }
 
+// Ends this session and starts sign-in through an Enterprise SSO connection.
+// Skips the current IdP's logout page, which would drop the ssoId hint.
+export async function switchToSSO(ssoConnectionId: string) {
+  await fetch(getApiHost() + `/auth/logout`, {
+    method: "POST",
+    credentials: "include",
+  });
+  await redirectWithTimeout(
+    `${window.location.origin}/?ssoId=${encodeURIComponent(ssoConnectionId)}`,
+  );
+}
+
 // Where to land once login completes; only a same-origin relative path is trusted
 export function getPostAuthRedirectPath({ consume = false } = {}): string {
   try {
@@ -221,8 +240,7 @@ export function getPostAuthRedirectPath({ consume = false } = {}): string {
     if (consume) {
       window.sessionStorage.removeItem("postAuthRedirectPath");
     }
-    // Reject protocol-relative (//host) and backslash (/\host) escapes
-    return /^\/(?![/\\])/.test(path) ? path : "/";
+    return isSameOriginRelativePath(path) ? path : "/";
   } catch (e) {
     return "/";
   }
@@ -276,6 +294,11 @@ export const AuthProvider: React.FC<{
       INITIAL_PLAN_SELECTION_SESSION_KEY,
       "",
     );
+  const [initialPlanFromUrl, setInitialPlanFromUrl] =
+    useSessionStorage<InitialPlanOptions>(
+      INITIAL_PLAN_FROM_URL_SESSION_KEY,
+      "",
+    );
   const router = useRouter();
   const initialOrgId = router.query.org ? router.query.org + "" : null;
 
@@ -292,10 +315,13 @@ export const AuthProvider: React.FC<{
       const plan = new URLSearchParams(window.location.search).get("plan");
       if ((plan === "pro" || plan === "starter") && isCloud()) {
         setInitialPlanSelection(plan);
+        setInitialPlanFromUrl(plan);
       }
     }
     const resp = await refreshToken();
     if ("token" in resp) {
+      // Let the marketing site and docs know this browser uses the app
+      recordLastActive();
       setInitError("");
       setToken(resp.token);
       if (resp.ssoConnectionId) {
@@ -558,7 +584,7 @@ export const AuthProvider: React.FC<{
               if (errorHandler) {
                 errorHandler(responseData);
               }
-              throw new Error(responseData.message || "There was an error");
+              throw new ApiCallError(responseData);
             }
             return responseData;
           }
@@ -568,7 +594,7 @@ export const AuthProvider: React.FC<{
         if (errorHandler) {
           errorHandler(responseData);
         }
-        throw new Error(responseData.message || "There was an error");
+        throw new ApiCallError(responseData);
       }
 
       return responseData;
@@ -672,6 +698,7 @@ export const AuthProvider: React.FC<{
           setToken("");
           setSsoConnectionId("");
           setInitialPlanSelection("");
+          setInitialPlanFromUrl("");
           if (isSentryEnabled()) {
             sentrySetUser(null);
           }
@@ -701,6 +728,7 @@ export const AuthProvider: React.FC<{
         setSpecialOrg,
         initialPlanSelection,
         setInitialPlanSelection,
+        initialPlanFromUrl,
       }}
     >
       <>

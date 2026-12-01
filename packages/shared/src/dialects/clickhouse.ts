@@ -13,8 +13,25 @@ const SAFE_CH_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 // (may contain spaces/dots/etc.), so backtick-quote it as one identifier when
 // it isn't a safe bare identifier — `attributes.company id` is invalid SQL,
 // `attributes.\`company id\`` is correct.
+// Native JSON stores a literal `a.b` key and nested `a` → `b` as one path.
 const quoteClickHouseJsonPath = (path: string): string =>
   SAFE_CH_IDENTIFIER.test(path) ? path : `\`${path.replace(/`/g, "``")}\``;
+
+// A dotted path reads the literal key when present, else the nested keys
+const clickHouseStringJsonExtract = (
+  fn: "JSONExtractString" | "JSONExtractFloat",
+  jsonCol: string,
+  path: string,
+): string => {
+  const literalKey = `'${clickHouseEscapeStringLiteral(path)}'`;
+  const literal = `${fn}(${jsonCol}, ${literalKey})`;
+  if (!path.includes(".")) return literal;
+  const nestedKeys = path
+    .split(".")
+    .map((key) => `'${clickHouseEscapeStringLiteral(key)}'`)
+    .join(", ");
+  return `if(JSONHas(${jsonCol}, ${literalKey}), ${literal}, ${fn}(${jsonCol}, ${nestedKeys}))`;
+};
 
 export const clickHouseDialect: SqlDialect = {
   ...baseDialect,
@@ -81,6 +98,7 @@ export const clickHouseDialect: SqlDialect = {
     return `if(length(${filtered}) > 0, arrayMin(${filtered}), NULL)`;
   },
   castToString: (col: string) => `toString(${col})`,
+  lowerString: (col: string) => `lowerUTF8(${col})`,
   castToFloat: (col: string) => `toFloat64(${col})`,
   hasCountDistinctHLL: () => true,
   hllAggregate: (col: string) => `uniqState(${col})`,
@@ -99,7 +117,7 @@ export const clickHouseDialect: SqlDialect = {
 if(
   toTypeName(${jsonCol}) = 'JSON',
   toFloat64OrNull(${jsonCol}.${quoteClickHouseJsonPath(path)}::Nullable(String)),
-  JSONExtractFloat(${jsonCol}, '${path}')
+  ${clickHouseStringJsonExtract("JSONExtractFloat", jsonCol, path)}
 )
       `;
     }
@@ -110,9 +128,16 @@ if(
 if(
   toTypeName(${jsonCol}) = 'JSON',
   ${jsonCol}.${quoteClickHouseJsonPath(path)}::Nullable(String),
-  JSONExtractString(${jsonCol}, '${path}')
+  ${clickHouseStringJsonExtract("JSONExtractString", jsonCol, path)}
 )
       `;
+  },
+  // toString so a native JSON column is unnested via its text form like a
+  // String column; JSON_VALUE returns scalars (incl. bools) unquoted
+  jsonArray: {
+    unnest: (jsonColumn, itemAlias) =>
+      `ARRAY JOIN JSONExtractArrayRaw(toString(${jsonColumn})) AS ${itemAlias}`,
+    fieldText: (itemAlias, field) => `JSON_VALUE(${itemAlias}, '$.${field}')`,
   },
   evalBoolean: (col: string, value: boolean) =>
     `${col} = ${value ? "true" : "false"}`,
@@ -141,10 +166,10 @@ if(
   // than JS .length but fine for the document-size guard.
   stringLength: (column: string) => `length(${column})`,
 
-  // topK(k)(expr) returns the k most frequent values in descending-frequency
-  // order with NO counts. Since the outer query sorts by `count DESC`, we
-  // synthesize a `count` from the inverse array position (`limit - i + 1`) to
-  // preserve topK's ordering; it's an internal sort key, never projected out.
+  // topK(k, 3, 'counts')(expr) returns the k most frequent values as
+  // (value, approximate count, error) tuples, in descending-count order.
+  // The 'counts' argument needs ClickHouse 24.3+; 3 is topK's default
+  // load_factor.
   //
   // One aggregation row holds an array of (column_name, topK-array) tuples;
   // aggregation and ARRAY JOIN live in separate query levels so the aggregate
@@ -159,7 +184,7 @@ if(
     const tuples = pairs
       .map(
         (p) =>
-          `('${p.keyLiteral}', topK(${limit})(${eligibleTopValueExpr(
+          `('${p.keyLiteral}', topK(${limit}, 3, 'counts')(${eligibleTopValueExpr(
             clickHouseDialect,
             p.valueSql,
             maxValueLength,
@@ -169,8 +194,8 @@ if(
     return `
   SELECT
     column_name,
-    tupleElement(__valueCount, 1) AS value,
-    tupleElement(__valueCount, 2) AS count
+    tupleElement(__item, 1) AS value,
+    toInt64(tupleElement(__item, 2)) AS count
   FROM (
     SELECT
       tupleElement(__col, 1) AS column_name,
@@ -184,12 +209,7 @@ if(
     )
     ARRAY JOIN __cols AS __col
   )
-  ARRAY JOIN arrayMap(
-    -- (value, synthetic count): inverse array position, NOT a real frequency
-    (v, i) -> (v, toInt64(${limit}) - i + 1),
-    __values,
-    arrayEnumerate(__values)
-  ) AS __valueCount
+  ARRAY JOIN __values AS __item
   WHERE value IS NOT NULL`;
   },
 };

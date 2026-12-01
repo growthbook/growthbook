@@ -27,6 +27,7 @@ export const docSections = {
   clusterExperiments: "/experimentation-analysis/cluster-experiments",
   preLaunchChecklist: "/app/pre-launch-checklist",
   banditsConfig: "/bandits/config",
+  interleaving: "/experimentation-analysis/interleaving",
   banditsResults: "/bandits/results",
   stickyBucketing: "/app/sticky-bucketing",
   metrics: "/app/metrics",
@@ -42,6 +43,12 @@ export const docSections = {
   productAnalytics: "/app/product-analytics",
   "sdkWebhooks#payload-format": "/app/webhooks/sdk-webhooks#payload-format",
   webhookSecrets: "/app/webhooks#webhook-secrets",
+  datadogChangeEvents: "/integrations/datadog#send-changes-to-datadog",
+  datadogRollbacks: "/integrations/datadog#roll-back-ramp-ups",
+  slackTroubleshooting: "/integrations/slack#troubleshooting",
+  slackLegacyWebhooks:
+    "/integrations/slack/legacy-webhooks#move-to-the-slack-app",
+  discord: "/integrations/discord",
   bandits: "/bandits/overview",
   contextualBandits: "/bandits/contextual",
   targeting: "/features/targeting",
@@ -64,8 +71,13 @@ export const docSections = {
   "customHooks#validateconfigrevision":
     "/features/custom-hooks#validateconfigrevision",
   "customHooks#validateexperiment": "/features/custom-hooks#validateexperiment",
+  "customHooks#validatesdkconnection":
+    "/features/custom-hooks#validatesdkconnection",
+  "customHooks#validatesdkconnectionrevision":
+    "/features/custom-hooks#validatesdkconnectionrevision",
   customRoles: "/account/user-permissions#custom-roles",
   //DataSourceType
+  warehouses: "/warehouses",
   athena: "/warehouses/athena",
   mixpanel: "/guide/mixpanel",
   bigquery: "/guide/bigquery",
@@ -115,7 +127,7 @@ export const docSections = {
   env_prod: "/self-host/env#production-settings",
   visual_editor: "/app/visual",
   url_redirects: "/app/url-redirects",
-  temporaryRollout: "/app/visual/legacy#stopping-an-experiment",
+  temporaryRollout: "/app/experiment-configuration#temporary-rollouts",
   encryptedSDKEndpoints: "/lib/js#loading-features-and-experiments",
   hashSecureAttributes: "/lib/js#secure-attributes",
   autoMetrics: "/app/metrics/legacy#auto-generate-metrics",
@@ -144,11 +156,14 @@ export const docSections = {
     "/guide/google-tag-manager-and-growthbook#4-tracking-via-datalayer-and-gtm",
   apiPostEnvironment: "/api/environments/operation/postEnvironment",
   idLists: "/features/targeting#id-lists",
+  // The saved groups section until a remote saved groups page is written
+  remoteSavedGroups: "/features/remote-saved-groups",
   queryOptimization: "/app/query-optimization",
   metricGroups: "/app/metrics#metric-groups",
   managedWarehouseTracking: "/app/managed-warehouse#sending-events",
   managedWarehouseIngestionApi: "/app/managed-warehouse#ingestion-api",
   eventForwarder: "/app/event-forwarder",
+  eventForwarderSnowflake: "/app/event-forwarder#snowflake",
   eventForwarderZerobus: "/app/event-forwarder#finding-your-zerobus-endpoint",
   chooseDataPath: "/app/choose-data-path",
   devTools: "/tools/chrome-extension",

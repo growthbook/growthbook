@@ -14,6 +14,7 @@ import {
   ExperimentMetricInterface,
   getAllExpandedMetricIdsFromExperiment,
   getAllMetricSettingsForSnapshot,
+  getClusterSubUnit,
   expandMetricGroups,
   generateSliceString,
   expandDerivedMetricsInMap,
@@ -27,6 +28,7 @@ import {
 import {
   assertExposureQueryDeclaresIdentifierType,
   resolveAnalysisIdentifierType,
+  validateClusterExperimentIdentifiers,
   isDefined,
 } from "shared/util";
 import { differenceInMinutes } from "date-fns";
@@ -38,6 +40,7 @@ import {
   ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
   ExperimentReportSSRData,
+  ReportInterface,
 } from "shared/types/report";
 import {
   ExperimentDecisionFrameworkSettings,
@@ -76,6 +79,11 @@ import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/Experime
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
+  canReadReport,
+  dangerouslyGetReportByIdBypassPermission,
+  isReportSharedForEditing,
+} from "back-end/src/models/ReportModel";
+import {
   createExperimentSnapshotModel,
   getLatestSuccessfulSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -84,7 +92,9 @@ import {
   getExperimentQueryMetadata,
   getSnapshotQueryMetadata,
   getDefaultExperimentAnalysisSettings,
-  isJoinableMetric,
+  createMetricEligibilityResolver,
+  assertValidClusterExperimentConfig,
+  ClusterExperimentConfigFields,
 } from "back-end/src/services/experiments";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findDimensionsByOrganization } from "back-end/src/models/DimensionModel";
@@ -176,6 +186,7 @@ export function getSnapshotSettingsFromReportArgs(
     experimentId: args.trackingKey,
     exposureQueryId: args.exposureQueryId,
     exposureQueryIdentifierType: args.exposureQueryIdentifierType,
+    isClusterExperiment: false,
     segment: args.segment || "",
     queryFilter: args.queryFilter || "",
     skipPartialData: !!args.skipPartialData,
@@ -263,26 +274,38 @@ function generateWindowSettings(
     };
   }
 
+  // Overrides store each length in hours; metrics store a value and a unit.
+  // Take both halves of a length from the same source.
+  const delayHours = overrides?.delayHours ?? null;
+  const windowHours = overrides?.windowHours ?? null;
+  const { delayValue, delayUnit } =
+    delayHours !== null
+      ? { delayValue: delayHours, delayUnit: "hours" as const }
+      : {
+          delayValue:
+            metric.windowSettings.delayValue ??
+            DEFAULT_METRIC_WINDOW_DELAY_HOURS,
+          delayUnit: metric.windowSettings.delayUnit ?? "hours",
+        };
+  const { windowValue, windowUnit } =
+    windowHours !== null
+      ? { windowValue: windowHours, windowUnit: "hours" as const }
+      : {
+          // Some legacy metrics without a window store no windowValue.
+          windowValue:
+            metric.windowSettings.windowValue ?? DEFAULT_METRIC_WINDOW_HOURS,
+          windowUnit: metric.windowSettings.windowUnit,
+        };
+
   return {
-    delayValue:
-      overrides?.delayHours ??
-      metric.windowSettings.delayValue ??
-      DEFAULT_METRIC_WINDOW_DELAY_HOURS,
-    delayUnit: overrides?.delayHours
-      ? "hours"
-      : (metric.windowSettings.delayUnit ?? "hours"),
+    delayValue,
+    delayUnit,
     type:
       overrides?.windowType ??
       metric.windowSettings.type ??
       DEFAULT_METRIC_WINDOW,
-    windowUnit:
-      overrides?.windowHours || overrides?.windowType
-        ? "hours"
-        : metric.windowSettings.windowUnit,
-    windowValue:
-      overrides?.windowHours ??
-      metric.windowSettings.windowValue ??
-      DEFAULT_METRIC_WINDOW_HOURS,
+    windowUnit,
+    windowValue,
   };
 }
 
@@ -360,6 +383,23 @@ export function getMetricForSnapshot({
         DEFAULT_TARGET_MDE,
     },
   };
+}
+
+export async function assertValidReportClusterConfig(
+  context: ReqContext | ApiReqContext,
+  current: ClusterExperimentConfigFields,
+  previous: ClusterExperimentConfigFields,
+) {
+  if (!current.isClusterExperiment) return;
+  const datasource = current.datasource
+    ? await getDataSourceById(context, current.datasource)
+    : null;
+  await assertValidClusterExperimentConfig({
+    context,
+    datasource,
+    current,
+    previous,
+  });
 }
 
 export async function createReportSnapshot({
@@ -470,6 +510,7 @@ export async function createReportSnapshot({
     postStratificationEnabled,
     dimension: report.experimentAnalysisSettings.dimension,
     pValueThreshold: settings.pValueThreshold.value,
+    pValueCorrection: settings.pValueCorrection.value,
     metricGroups,
   });
 
@@ -510,6 +551,11 @@ export async function createReportSnapshot({
     queries: [],
     unknownVariations: [],
     multipleExposures: 0,
+    // Report snapshots don't run health queries, so drop the health carried
+    // over from the experiment; warnings then use the report's own results.
+    health: undefined,
+    // A report refresh queries every metric itself.
+    updateScope: undefined,
     hasChunkedAnalyses: false,
     chunkedAnalysesMeta: {},
     analyses: [
@@ -522,13 +568,6 @@ export async function createReportSnapshot({
       },
     ],
   };
-  if (
-    snapshotData?.health?.traffic &&
-    !snapshotData?.health?.traffic?.dimension
-  ) {
-    // fix a weird corruption in the model where formerly-empty Mongoose Map comes back missing:
-    snapshotData.health.traffic.dimension = {};
-  }
 
   const snapshot = await createExperimentSnapshotModel({
     context,
@@ -608,43 +647,45 @@ export function getReportSnapshotSettings({
     report.experimentAnalysisSettings.exposureQueryIdentifierType,
   );
 
-  // expand metric groups and scrub unjoinable metrics
+  const clusterSubUnitIdentifier =
+    getClusterSubUnit(report.experimentAnalysisSettings) ?? undefined;
+  const isClusterExperiment = clusterSubUnitIdentifier !== undefined;
+
+  if (isClusterExperiment && exposureQuery) {
+    const clusterValidation = validateClusterExperimentIdentifiers(
+      exposureQuery,
+      datasource,
+      exposureQueryIdentifierType,
+      clusterSubUnitIdentifier,
+    );
+    if (!clusterValidation.ok) {
+      throw new Error(clusterValidation.error);
+    }
+  }
+
+  // Re-check metric eligibility as the snapshot is built (not just at save
+  // time). Memoized so filtering and clusterLevelMetricIds share a single pass.
+  const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
+    metricMap,
+    factTableMap,
+    datasource,
+    exposureQueryIdentifierType,
+    clusterSubUnitIdentifier,
+  });
+
+  // expand metric groups and scrub metrics that can't be analyzed
   const goalMetrics = expandMetricGroups(
     report.experimentAnalysisSettings.goalMetrics,
     metricGroups,
-  ).filter((m) =>
-    isJoinableMetric({
-      metricId: m,
-      metricMap,
-      factTableMap,
-      identifierType: exposureQueryIdentifierType,
-      datasource,
-    }),
-  );
+  ).filter(isEligible);
   const secondaryMetrics = expandMetricGroups(
     report.experimentAnalysisSettings.secondaryMetrics,
     metricGroups,
-  ).filter((m) =>
-    isJoinableMetric({
-      metricId: m,
-      metricMap,
-      factTableMap,
-      identifierType: exposureQueryIdentifierType,
-      datasource,
-    }),
-  );
+  ).filter(isEligible);
   const guardrailMetrics = expandMetricGroups(
     report.experimentAnalysisSettings.guardrailMetrics,
     metricGroups,
-  ).filter((m) =>
-    isJoinableMetric({
-      metricId: m,
-      metricMap,
-      factTableMap,
-      identifierType: exposureQueryIdentifierType,
-      datasource,
-    }),
-  );
+  ).filter(isEligible);
 
   const endDate = report.experimentAnalysisSettings.dateEnded || new Date();
   const lookbackOverride = getEffectiveLookbackOverride(
@@ -704,6 +745,12 @@ export function getReportSnapshotSettings({
     )
     .filter(isDefined);
 
+  const clusterLevelMetricIds = isClusterExperiment
+    ? metricSettings
+        .map((m) => m.id)
+        .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
+    : [];
+
   const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
     activationMetric:
@@ -733,6 +780,9 @@ export function getReportSnapshotSettings({
     defaultMetricPriorSettings: defaultPriorSettings,
     exposureQueryId: report.experimentAnalysisSettings.exposureQueryId,
     exposureQueryIdentifierType,
+    isClusterExperiment,
+    clusterSubUnitIdentifier,
+    ...(clusterLevelMetricIds.length ? { clusterLevelMetricIds } : {}),
     metricSettings,
     variations: report.experimentMetadata.variations.map((v, i) => ({
       id: v.key || i + "",
@@ -965,4 +1015,40 @@ export async function generateExperimentReportSSRData({
     dimensions,
     commercialFeatures,
   };
+}
+
+// Owners can edit their reports; others need edit sharing and update rights.
+export async function assertCanUpdateReport(
+  context: ReqContext | ApiReqContext,
+  report: ReportInterface,
+): Promise<ExperimentInterface | null> {
+  const experiment = report.experimentId
+    ? await getExperimentById(context, report.experimentId)
+    : null;
+  const canUpdate = (c: ReqContext | ApiReqContext) =>
+    c.permissions.canUpdateReport(experiment || {});
+  // A token or org key acting as the owner needs its own role to allow it too.
+  const allowed =
+    !!report.userId && report.userId === context.actingUserId
+      ? context.authorRightsAllow(canUpdate)
+      : isReportSharedForEditing(report) && canUpdate(context);
+  if ((report.experimentId && !experiment) || !allowed) {
+    context.permissions.throwPermissionError();
+  }
+  return experiment;
+}
+
+// A report's snapshot is only as readable as its report.
+export async function canReadSnapshot(
+  context: ReqContext | ApiReqContext,
+  snapshot: Pick<ExperimentSnapshotInterface, "experiment" | "report">,
+): Promise<boolean> {
+  if (!(await getExperimentById(context, snapshot.experiment))) return false;
+  const report = snapshot.report
+    ? await dangerouslyGetReportByIdBypassPermission(
+        context.org.id,
+        snapshot.report,
+      )
+    : null;
+  return !report || (await canReadReport(context, report));
 }

@@ -14,6 +14,7 @@ export {
   getEventForwarderSinkTypeForDatasource,
   getEventForwarderUserIdTypeSourceAttribute,
   isEventForwarderManaged,
+  isEventForwarderSetupStepComplete,
   normalizeUserIdTypeName,
   resolveEventForwarderManagedName,
   resolveEventForwarderManagedUserIdTypes,
@@ -30,6 +31,7 @@ export {
   secretParamKeys,
   redactSecretParams,
   mergeDataSourceParams,
+  dataSourceDestinationChanged,
   isSecretDatasourceParamKey,
 } from "./datasource-params";
 export type {
@@ -37,6 +39,16 @@ export type {
   ParamClassification,
   ParamSensitivity,
 } from "./datasource-params";
+
+export {
+  USER_ID_TYPE_NAME_PATTERN,
+  USER_ID_TYPE_NAME_RULE,
+  addAttributeToUserIdTypes,
+  attributeToUserIdTypeName,
+  findSimilarUserIdType,
+  isValidUserIdTypeName,
+  renameAttributeInUserIdTypes,
+} from "./user-id-types";
 
 export type { DataRegion } from "./data-regions";
 

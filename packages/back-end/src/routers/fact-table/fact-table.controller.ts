@@ -4,8 +4,7 @@ import {
   canInlineFilterColumn,
   getFactTableTimestampColumn,
 } from "shared/experiments";
-import { DEFAULT_MAX_METRIC_SLICE_LEVELS } from "shared/settings";
-import { cloneDeep } from "lodash";
+import { cloneDeep, omit } from "lodash";
 import {
   CreateVirtualColumnProps,
   CreateFactFilterProps,
@@ -22,6 +21,8 @@ import {
   FactFilterTestResults,
   ColumnInterface,
   FactTableColumnType,
+  FullFactTableColumns,
+  ColumnCachedExplorations,
 } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import { QueryStatus } from "shared/types/query";
@@ -29,13 +30,17 @@ import { CreateProps, UpdateProps } from "shared/types/base-model";
 import { ReqContext } from "back-end/types/request";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   createFactTable,
+  buildColumnInterface,
   mergeUpsertColumns,
   getAllFactTablesForOrganization,
   getFactTable,
+  getFactTablesByIds,
   createColumn,
   updateColumn,
+  updateColumnsTopValues,
   deleteColumn as deleteColumnInDb,
   updateFactTable,
   updateFactTableColumns,
@@ -47,19 +52,25 @@ import {
 import { addTags, addTagsDiff } from "back-end/src/models/TagModel";
 import {
   getSourceIntegrationObject,
-  getIntegrationIdentifierQuote,
+  getDatasourceIdentifierQuote,
 } from "back-end/src/services/datasource";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getColumnCachedExplorations } from "back-end/src/enterprise/services/product-analytics";
 import { queueFactTableColumnsRefresh } from "back-end/src/jobs/refreshFactTableColumns";
 import {
   runColumnDetectionQuery,
   refreshColumnTopValues,
-  runColumnsTopValuesQuery,
-  populateAutoSlices,
+  runColumnsTopValueCountsQuery,
 } from "back-end/src/services/factTableColumns";
 import {
+  getTopValueFields,
+  type TopValuesUpdate,
+} from "back-end/src/util/topValues";
+import {
+  applyColumnUpdates,
   buildColumnTypeMaps,
   deriveUserIdTypesFromColumns,
+  pruneAggregatedFactTableSettings,
   validateAggregatedFactTableSettings,
   validateColumnMappingTargets,
   validateNewUserIdColumnKeys,
@@ -85,18 +96,38 @@ import {
   testRowFiltersQuery,
   testVirtualColumnQuery,
 } from "back-end/src/services/factTableTestQueries";
+import { NotFoundError } from "back-end/src/util/errors";
 
+// Optional `ids` narrows the list to a specific set (e.g. the Explorer's
+// dimension picker, which needs full jsonFields that definitions strip) and
+// returns only the fields needed to resolve columns — no `sql`.
 export const getFactTables = async (
-  req: AuthRequest,
-  res: Response<{ status: 200; factTables: FactTableInterface[] }>,
+  req: AuthRequest<null, Record<string, never>, { ids?: string }>,
+  res: Response<{
+    status: 200;
+    factTables: FactTableInterface[] | FullFactTableColumns[];
+  }>,
 ) => {
   const context = getContextFromReq(req);
 
-  const factTables = await getAllFactTablesForOrganization(context);
+  if (req.query.ids !== undefined) {
+    const factTables = await getFactTablesByIds(
+      context,
+      parseIdsQuery(req.query.ids) ?? [],
+    );
+    return res.status(200).json({
+      status: 200,
+      factTables: factTables.map(({ id, columns, userIdTypes }) => ({
+        id,
+        columns,
+        userIdTypes,
+      })),
+    });
+  }
 
   res.status(200).json({
     status: 200,
-    factTables,
+    factTables: await getAllFactTablesForOrganization(context),
   });
 };
 
@@ -108,7 +139,7 @@ export const getFactTableById = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   res.status(200).json({
@@ -168,6 +199,8 @@ function mergeColumnsWithTypeMap(
 
 export type RefreshColumnsResult = {
   columns: ColumnInterface[];
+  // Persisted with updateColumnsTopValues after the columns are saved
+  topValuesUpdates: TopValuesUpdate[];
   needsBackgroundRefresh: boolean;
 };
 
@@ -176,8 +209,16 @@ export async function refreshColumns(
   datasource: DataSourceInterface,
   factTable: Pick<
     FactTableInterface,
-    "sql" | "eventName" | "columns" | "userIdTypes" | "timestampColumn"
-  >,
+    | "sql"
+    | "eventName"
+    | "columns"
+    | "userIdTypes"
+    | "userIdColumns"
+    | "timestampColumn"
+  > & {
+    // null only when the fact table hasn't been created yet
+    id: string | null;
+  },
   forceColumnRefresh?: boolean,
 ): Promise<RefreshColumnsResult> {
   if (!context.permissions.canRunFactQueries(datasource)) {
@@ -205,6 +246,7 @@ export async function refreshColumns(
       sql,
       [timestampColumn],
       "factTableValidation",
+      factTable.id,
     );
 
     if (!result.columns?.length) {
@@ -218,12 +260,20 @@ export async function refreshColumns(
       integration.columnNamesAreCaseSensitive,
     );
 
-    return { columns, needsBackgroundRefresh: true };
+    return { columns, topValuesUpdates: [], needsBackgroundRefresh: true };
   }
 
   const columns = await runColumnDetectionQuery(context, datasource, factTable);
-  await refreshColumnTopValues(context, datasource, factTable, columns);
-  return { columns, needsBackgroundRefresh: false };
+  return {
+    columns,
+    topValuesUpdates: await refreshColumnTopValues(
+      context,
+      datasource,
+      factTable,
+      columns,
+    ),
+    needsBackgroundRefresh: false,
+  };
 }
 
 export const postFactTable = async (
@@ -241,19 +291,26 @@ export const postFactTable = async (
     throw new Error("Could not find datasource");
   }
 
+  let topValuesUpdates: TopValuesUpdate[] = [];
   if (!data.columns?.length) {
-    const { columns, needsBackgroundRefresh } = await refreshColumns(
-      context,
-      datasource,
-      data as FactTableInterface,
-    );
+    const refreshed = await refreshColumns(context, datasource, {
+      // createFactTable generates the id when the request doesn't supply one
+      id: data.id || null,
+      sql: data.sql,
+      eventName: data.eventName,
+      userIdTypes: data.userIdTypes,
+      userIdColumns: data.userIdColumns,
+      timestampColumn: data.timestampColumn,
+      columns: [],
+    });
 
-    if (!columns.length) {
+    if (!refreshed.columns.length) {
       throw new Error("SQL did not return any columns");
     }
 
-    data.columns = columns;
-    data.columnRefreshPending = needsBackgroundRefresh;
+    data.columns = refreshed.columns;
+    data.columnRefreshPending = refreshed.needsBackgroundRefresh;
+    topValuesUpdates = refreshed.topValuesUpdates;
   }
 
   // Columns are resolved synchronously above, so a mapping is always checked
@@ -286,6 +343,11 @@ export const postFactTable = async (
   }
 
   const factTable = await createFactTable(context, data);
+  await updateColumnsTopValues({
+    context,
+    factTable,
+    updates: topValuesUpdates,
+  });
 
   if (data.columnRefreshPending) {
     await queueFactTableColumnsRefresh(factTable);
@@ -308,12 +370,12 @@ export const putFactTable = async (
   >,
   res: Response<{ status: 200 }>,
 ) => {
-  const data = req.body;
+  const { columnUpdates, ...data } = req.body;
   const context = getContextFromReq(req);
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   const datasource = await getDataSourceById(context, factTable.datasource);
@@ -321,6 +383,12 @@ export const putFactTable = async (
     throw new Error("Could not find datasource");
   }
   const forceColumnRefresh = !!req.query?.forceColumnRefresh;
+  // A column that isn't stored yet, like one added in the warehouse since the
+  // last refresh, is detected before it's updated
+  const updatesUnstoredColumn = Object.keys(columnUpdates ?? {}).some(
+    (column) =>
+      !factTable.columns.some((c) => c.column === column && !c.deleted),
+  );
 
   let columnRefreshResults: Partial<
     Pick<
@@ -328,15 +396,26 @@ export const putFactTable = async (
       "columns" | "columnsError" | "columnRefreshPending" | "userIdTypes"
     >
   > | null = null;
+  let refreshedTopValues: TopValuesUpdate[] = [];
 
-  if (forceColumnRefresh || needsColumnRefresh(factTable, data)) {
-    const updatedFactTable = { ...factTable, ...data } as FactTableInterface;
-    const { columns, needsBackgroundRefresh } = await refreshColumns(
-      context,
-      datasource,
-      updatedFactTable,
-      forceColumnRefresh,
-    );
+  if (
+    forceColumnRefresh ||
+    needsColumnRefresh(factTable, data) ||
+    updatesUnstoredColumn
+  ) {
+    const updatedFactTable = {
+      ...factTable,
+      ...data,
+      // Request columns are input-shaped; normalize them like createFactTable does
+      columns: data.columns?.map(buildColumnInterface) ?? factTable.columns,
+    };
+    const { columns, needsBackgroundRefresh, topValuesUpdates } =
+      await refreshColumns(
+        context,
+        datasource,
+        updatedFactTable,
+        forceColumnRefresh,
+      );
 
     if (!columns.some((col) => !col.deleted)) {
       throw new Error("SQL did not return any columns");
@@ -347,6 +426,7 @@ export const putFactTable = async (
       columnsError: null,
       columnRefreshPending: needsBackgroundRefresh,
     };
+    refreshedTopValues = topValuesUpdates;
 
     columnRefreshResults.userIdTypes = deriveUserIdTypesFromColumns(
       datasource,
@@ -354,6 +434,11 @@ export const putFactTable = async (
       updatedFactTable.userIdColumns,
     );
   }
+
+  const effectiveUserIdTypes =
+    columnRefreshResults?.userIdTypes ??
+    data.userIdTypes ??
+    factTable.userIdTypes;
 
   if (data.aggregatedFactTableSettings) {
     if (!context.hasPremiumFeature("pipeline-mode")) {
@@ -365,14 +450,28 @@ export const putFactTable = async (
       context.permissions.throwPermissionError();
     }
     // Validate against the effective userIdTypes after any column refresh.
-    const effectiveUserIdTypes =
-      columnRefreshResults?.userIdTypes ??
-      data.userIdTypes ??
-      factTable.userIdTypes;
     validateAggregatedFactTableSettings(
       data.aggregatedFactTableSettings,
       effectiveUserIdTypes,
     );
+  }
+
+  // Removing an identifier also stops its scheduled aggregation, without
+  // requiring permission to configure new aggregation jobs. Only for an edit
+  // of the Fact Table itself: a column-only refresh would otherwise need the
+  // edit permission, and fail on a table managed by the API or dbt.
+  if (
+    data.aggregatedFactTableSettings === undefined &&
+    factTable.aggregatedFactTableSettings &&
+    (data.userIdTypes || needsColumnRefresh(factTable, data))
+  ) {
+    const settings = pruneAggregatedFactTableSettings(
+      factTable.aggregatedFactTableSettings,
+      effectiveUserIdTypes,
+    );
+    if (settings !== factTable.aggregatedFactTableSettings) {
+      data.aggregatedFactTableSettings = settings;
+    }
   }
 
   // A mapping change forces a refresh above, so this sees the new column list;
@@ -391,13 +490,61 @@ export const putFactTable = async (
     existing: factTable,
   });
 
-  await updateFactTable(context, factTable, data);
+  let updatedColumns: ColumnInterface[] | null = null;
+  if (columnUpdates) {
+    // The column endpoint's gates
+    if (!context.permissions.canUpdateFactTable(factTable, { columns: [] })) {
+      context.permissions.throwPermissionError();
+    }
+    const updated = Object.keys(columnUpdates);
+    if (
+      factTable.columns.some(
+        (c) => c.isVirtual && updated.includes(c.column),
+      ) &&
+      !context.permissions.canManageFactTableVirtualColumn(factTable)
+    ) {
+      context.permissions.throwPermissionError();
+    }
+    updatedColumns = applyColumnUpdates(
+      columnRefreshResults?.columns ?? factTable.columns,
+      columnUpdates,
+    );
+    if (columnRefreshResults) columnRefreshResults.columns = updatedColumns;
+  }
+
+  await updateFactTable(
+    context,
+    factTable,
+    updatedColumns && !columnRefreshResults
+      ? { ...data, columns: updatedColumns }
+      : data,
+  );
 
   if (columnRefreshResults) {
     await updateFactTableColumns(factTable, columnRefreshResults, context);
   }
+  await updateColumnsTopValues({
+    context,
+    factTable,
+    updates: refreshedTopValues,
+  });
 
-  if (columnRefreshResults?.columnRefreshPending) {
+  // The refresh job loads a newly prompted column's values. The job runs as an
+  // admin, so like the column endpoint it's skipped for a user who can't run
+  // queries; a foreground refresh already checked.
+  // ponytail: re-detects every column for one; a top-values query for just that
+  // column if warehouse cost matters
+  const loadPromptValues =
+    context.permissions.canRunFactQueries(datasource) &&
+    Object.entries(columnUpdates ?? {}).some(
+      ([column, changes]) =>
+        changes.alwaysInlineFilter &&
+        !factTable.columns.some(
+          (c) => c.column === column && c.alwaysInlineFilter,
+        ),
+    );
+
+  if (columnRefreshResults?.columnRefreshPending || loadPromptValues) {
     await queueFactTableColumnsRefresh({
       id: factTable.id,
       organization: factTable.organization,
@@ -419,7 +566,7 @@ export const archiveFactTable = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canUpdateFactTable(factTable, { archived: true })) {
@@ -441,7 +588,7 @@ export const unarchiveFactTable = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canUpdateFactTable(factTable, { archived: false })) {
@@ -463,7 +610,7 @@ export const deleteFactTable = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   // check if for fact segments using this before deleting
@@ -496,7 +643,7 @@ export const getAggregatedFactTables = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   const idTypes = factTable.aggregatedFactTableSettings?.idTypes ?? [];
@@ -554,7 +701,7 @@ export const getAggregatedFactTableRuns = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   const { idType } = req.params;
@@ -603,7 +750,7 @@ export const refreshAggregatedFactTables = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.hasPremiumFeature("pipeline-mode")) {
@@ -668,7 +815,7 @@ export const cancelAggregatedFactTableRun = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
   const factTableDatasource = await getDataSourceById(
     context,
@@ -751,13 +898,18 @@ export const postColumnTopValues = async (
     { id: string; column: string },
     { forceAutoSlice?: string }
   >,
-  res: Response<{ status: 200 }>,
+  // values is missing when the warehouse can't count them
+  res: Response<{
+    status: 200;
+    values?: ColumnInterface["topValueCounts"];
+    refreshedAt?: Date;
+  }>,
 ) => {
   const context = getContextFromReq(req);
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canUpdateFactTable(factTable, { columns: [] })) {
@@ -773,7 +925,7 @@ export const postColumnTopValues = async (
     (col) => col.column === req.params.column,
   );
   if (!databaseColumn) {
-    throw new Error("Could not find column");
+    throw new NotFoundError("Could not find column");
   }
 
   // forceAutoSlice allows fetching when the front end demands top values
@@ -788,42 +940,33 @@ export const postColumnTopValues = async (
       }
     : databaseColumn;
 
+  let values: ColumnInterface["topValueCounts"] = [];
+  let refreshedAt: Date | undefined;
+
   if (
     forceAutoSlice ||
     (canInlineFilterColumn(factTable, column.column) &&
       column.datatype === "string")
   ) {
     try {
-      const topValuesByColumn = await runColumnsTopValuesQuery(
+      const countsByColumn = await runColumnsTopValueCountsQuery(
         context,
         datasource,
         factTable,
         [column],
       );
 
-      const topValues = topValuesByColumn[column.column] || [];
-      const maxSliceLevels =
-        context.org.settings?.maxMetricSliceLevels ??
-        DEFAULT_MAX_METRIC_SLICE_LEVELS;
-
-      const changes: UpdateColumnProps = {
-        topValues,
+      const snapshot = {
+        values: countsByColumn[column.column] || [],
+        refreshedAt: new Date(),
       };
+      values = getTopValueFields(snapshot).topValueCounts;
+      refreshedAt = snapshot.refreshedAt;
 
-      if (column.isAutoSliceColumn) {
-        changes.autoSlices = populateAutoSlices(
-          column,
-          topValues,
-          maxSliceLevels,
-        );
-      }
-
-      // Update the column with new top values
-      await updateColumn({
+      await updateColumnsTopValues({
         context,
         factTable,
-        column: column.column,
-        changes,
+        updates: [{ column: column.column, snapshot, slices: "fill" }],
       });
     } catch (e) {
       logger.error(
@@ -843,6 +986,8 @@ export const postColumnTopValues = async (
 
   res.status(200).json({
     status: 200,
+    values,
+    refreshedAt,
   });
 };
 
@@ -855,7 +1000,7 @@ export const putColumn = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canUpdateFactTable(factTable, { columns: [] })) {
@@ -864,10 +1009,10 @@ export const putColumn = async (
 
   const col = factTable.columns.find((c) => c.column === req.params.column);
   if (!col) {
-    throw new Error("Could not find column");
+    throw new NotFoundError("Could not find column");
   }
 
-  if (!data.name) {
+  if (data.name !== undefined && !data.name) {
     data.name = col.column;
   }
 
@@ -921,16 +1066,20 @@ export const putColumn = async (
     }
 
     if (context.permissions.canRunFactQueries(datasource)) {
-      runColumnsTopValuesQuery(context, datasource, factTable, [col])
-        .then(async (topValuesByColumn) => {
-          const values = topValuesByColumn[col.column] || [];
-          if (!values.length) return;
-          await updateColumn({
+      runColumnsTopValueCountsQuery(context, datasource, factTable, [col])
+        .then(async (countsByColumn) => {
+          await updateColumnsTopValues({
+            context,
             factTable,
-            column: col.column,
-            changes: {
-              topValues: values,
-            },
+            updates: [
+              {
+                column: col.column,
+                snapshot: {
+                  values: countsByColumn[col.column] || [],
+                  refreshedAt: new Date(),
+                },
+              },
+            ],
           });
         })
         .catch((e) => {
@@ -966,7 +1115,7 @@ export const postFactFilterTest = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canCreateAndUpdateFactFilter(factTable)) {
@@ -1002,7 +1151,7 @@ export const postRowFiltersTest = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   const datasource = await getDataSourceById(context, factTable.datasource);
@@ -1033,7 +1182,7 @@ export const postFactFilter = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canCreateAndUpdateFactFilter(factTable)) {
@@ -1062,7 +1211,7 @@ export const putFactFilter = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canCreateAndUpdateFactFilter(factTable)) {
@@ -1084,7 +1233,7 @@ export const deleteFactFilter = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find filter table with that id");
+    throw new NotFoundError("Could not find filter table with that id");
   }
   if (!context.permissions.canDeleteFactFilter(factTable)) {
     context.permissions.throwPermissionError();
@@ -1119,7 +1268,7 @@ export const postVirtualColumn = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canManageFactTableVirtualColumn(factTable)) {
@@ -1147,7 +1296,7 @@ export const deleteColumn = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canUpdateFactTable(factTable, { columns: [] })) {
@@ -1166,20 +1315,41 @@ export const deleteColumn = async (
     context.permissions.throwPermissionError();
   }
 
-  const datasource = await getDataSourceById(context, factTable.datasource);
   await deleteColumnInDb(
     context,
     factTable,
     req.params.column,
-    datasource
-      ? getIntegrationIdentifierQuote(
-          getSourceIntegrationObject(context, datasource),
-        )
-      : '"',
+    await getDatasourceIdentifierQuote(context, factTable.datasource),
   );
 
   res.status(200).json({
     status: 200,
+  });
+};
+
+// Shown in the delete modal so the user can check the cached explorations that
+// use a virtual column before deleting it.
+export const getColumnCachedExplorationsForDelete = async (
+  req: AuthRequest<null, { id: string; column: string }>,
+  res: Response<{ status: 200 } & ColumnCachedExplorations>,
+) => {
+  const context = getContextFromReq(req);
+
+  const factTable = await getFactTable(context, req.params.id);
+  if (!factTable) {
+    throw new NotFoundError("Could not find fact table with that id");
+  }
+  if (!factTable.columns.some((c) => c.column === req.params.column)) {
+    throw new NotFoundError("Could not find that column");
+  }
+
+  res.status(200).json({
+    status: 200,
+    ...(await getColumnCachedExplorations(
+      context,
+      factTable,
+      req.params.column,
+    )),
   });
 };
 
@@ -1195,7 +1365,7 @@ export const postVirtualColumnTest = async (
 
   const factTable = await getFactTable(context, req.params.id);
   if (!factTable) {
-    throw new Error("Could not find fact table with that id");
+    throw new NotFoundError("Could not find fact table with that id");
   }
 
   if (!context.permissions.canManageFactTableVirtualColumn(factTable)) {
@@ -1235,19 +1405,25 @@ export const getFactMetrics = async (
   });
 };
 
+// Clients loaded before risk thresholds were retired may still send them.
+function withoutRiskThresholds<T extends object>(body: T): T {
+  return omit(body, ["winRisk", "loseRisk"]) as T;
+}
+
 export const postFactMetric = async (
   req: AuthRequest<CreateProps<FactMetricInterface>>,
   res: Response<{ status: 200; factMetric: FactMetricInterface }>,
 ) => {
   const context = getContextFromReq(req);
+  const body = withoutRiskThresholds(req.body);
 
   const factMetric = await context.models.factMetrics.create({
-    ...req.body,
+    ...body,
     cappingSettings:
-      req.body.cappingSettings === undefined
+      body.cappingSettings === undefined
         ? { type: "", value: 0 }
-        : req.body.cappingSettings,
-    ...resolveCappingSettingsPatch(req.body),
+        : body.cappingSettings,
+    ...resolveCappingSettingsPatch(body),
   });
 
   res.status(200).json({
@@ -1263,10 +1439,11 @@ export const putFactMetric = async (
   const context = getContextFromReq(req);
 
   const existing = await context.models.factMetrics.getById(req.params.id);
-  if (!existing) throw new Error("Fact Metric not found");
+  if (!existing) throw new NotFoundError("Fact Metric not found");
+  const body = withoutRiskThresholds(req.body);
   await context.models.factMetrics.update(existing, {
-    ...req.body,
-    ...resolveCappingSettingsPatch(req.body, existing),
+    ...body,
+    ...resolveCappingSettingsPatch(body, existing),
   });
 
   res.status(200).json({

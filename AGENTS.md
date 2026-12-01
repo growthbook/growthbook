@@ -35,6 +35,7 @@ pnpm --filter shared type-check
 
 # OpenAPI spec generation
 pnpm --filter back-end generate-openapi  # Regenerate spec from Zod validators
+pnpm doc-gen                             # Regenerate event webhook docs from shared event schemas
 
 # Testing
 pnpm test             # All packages
@@ -111,7 +112,7 @@ Three tiers: global (`manageTeam`, `manageBilling`), project-scoped (`manageFeat
 ## Code Conventions
 
 - **TypeScript strict mode** — never use `any`; use `unknown` for untrusted data and validate it with Zod.
-- **Environment variables** — only reference `process.env` in `back-end/src/util/secrets.ts` or `front-end/pages/api/init.ts`.
+- **Environment variables** — only reference `process.env` in `back-end/src/util/secrets.ts` or `front-end/pages/api/init.ts`. Standalone CLIs (such as `packages/dbt`) read theirs in their entry point only.
 - **Logging** — back-end uses `import { logger } from "util/logger"`, not `console.log`.
 - **Testing policy** — write tests for utility/helper functions; do not write tests for front-end components or back-end routers/controllers/models.
 - **Zod as source of truth** — infer types from schemas (`z.infer<typeof mySchema>`); do not duplicate type definitions.
@@ -128,6 +129,7 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - Permissions: `.agents/guides/permissions.md`
 - Flag-family authority (Feature Flags, Configs, Constants, Saved Groups): `.agents/guides/flag-family-authority.md`
 - How revisions become live state (both engines, landing, recovery): `.agents/guides/revisions-architecture.md`
+- Custom hooks on an entity (contract, checklist for a new entity): `.agents/guides/custom-hooks.md`
 - Design principles (designing or reviewing screens, flows, components): `.agents/guides/design-principles.md`
 - Front-end React/UI: `.agents/guides/frontend/react-patterns.md`
 - Front-end data fetching: `.agents/guides/frontend/data-fetching.md`
@@ -135,3 +137,4 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - Back-end models: `.agents/guides/backend/model-patterns.md`
 - Legacy model migrations: `.agents/guides/backend/legacy-model-migration-patterns.md`
 - Docs (Mintlify MDX): `.agents/guides/docs.md`
+- Backport (patch) releases: `.agents/guides/backport-releases.md`

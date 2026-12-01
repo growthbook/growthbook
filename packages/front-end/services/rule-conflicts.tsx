@@ -1,13 +1,13 @@
 import { useState, type ReactElement } from "react";
 import { Flex } from "@radix-ui/themes";
 import { FeatureRule } from "shared/types/feature";
+import { SavedGroupType } from "shared/types/saved-group";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { paddedVersionString } from "@growthbook/growthbook";
 import { ruleProjectScope } from "shared/util";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import { getRadixColor, RadixColor, RadixStatusIcon } from "@/ui/HelperText";
 import { getUpcomingScheduleRule } from "@/services/scheduleRules";
 import { isRuleInactive } from "@/services/features";
 
@@ -219,7 +219,7 @@ type Expr =
 // the front-end loads ID-list values lazily — until they arrive a list group is
 // opaque (its attribute is still tracked for soft overlap).
 export type SavedGroupForConflicts = {
-  type: "list" | "condition";
+  type: SavedGroupType;
   attributeKey?: string;
   values?: string[];
   condition?: string;
@@ -404,6 +404,10 @@ function savedGroupToExpr(
       };
     }
     // Values not loaded yet (or empty) — opaque, but track the attribute.
+    return opaque(group.attributeKey ? [group.attributeKey] : []);
+  }
+  // Remote IDs are never loaded.
+  if (group.type === "remote") {
     return opaque(group.attributeKey ? [group.attributeKey] : []);
   }
   if (
@@ -1320,6 +1324,17 @@ export type ScopeCell = {
 // (used when targeting all projects). Unscoped rules occupy it; never displayed.
 export const OTHER_PROJECT_BUCKET = " other";
 
+// The default value as an untargeted rule after the last one, so it reads as
+// unreachable once a rule above serves everyone.
+export const DEFAULT_VALUE_RULE: FeatureRule = {
+  id: "__default_value__",
+  type: "force",
+  value: "",
+  description: "",
+  enabled: true,
+  allEnvironments: true,
+};
+
 function ruleInProjectBucket(rule: FeatureRule, project: string): boolean {
   const scope = ruleProjectScope(rule); // null = all projects
   return scope === null || scope.includes(project);
@@ -1567,40 +1582,6 @@ function joinEnvNames(names: string[]): ReactElement {
   );
 }
 
-// The status badge for a rule's conflicts, mirroring the colour + icon of the
-// callout it summarizes so the top-right pill and the detail banner can never
-// disagree. Unreachable is the strongest tier (orange + the error/octagon icon);
-// any lesser conflict ("will not reach" / "may not reach") is an amber warning.
-// Returns null when the rule has no conflicts (no badge).
-export type ConflictBadge = {
-  color: RadixColor;
-  icon: ReactElement;
-  label: string;
-  title: string;
-};
-
-export function getConflictBadge(
-  banners: ConflictBanner[] | undefined,
-): ConflictBadge | null {
-  if (!banners?.length) return null;
-  if (banners.some((b) => b.isUnreachable)) {
-    return {
-      // Sourced from the "attention" status so the badge and the
-      // ConflictCallout always share the same orange + octagon icon.
-      color: getRadixColor("attention"),
-      icon: <RadixStatusIcon status="attention" size="sm" />,
-      label: "Unreachable",
-      title: "No matching traffic will reach this rule",
-    };
-  }
-  return {
-    color: "amber",
-    icon: <RadixStatusIcon status="warning" size="sm" />,
-    label: "Conflict",
-    title: "Some matching traffic may not reach this rule",
-  };
-}
-
 // Generic warning that some/all targeted traffic won't (or may not) reach this
 // rule, with an expandable explanation of which rule(s) consume it. In the
 // all-environments view `environments` / `allEnvironments` scope the banner to
@@ -1624,10 +1605,10 @@ export function ConflictCallout({
   const hasHard = conflicts.hard.length > 0;
   const hasSoft = conflicts.soft.length > 0;
   const base = isUnreachable
-    ? "No matching traffic will reach this rule"
+    ? "no matching traffic will reach this rule"
     : hasHard
-      ? "Some matching traffic will not reach this rule"
-      : "Some matching traffic may not reach this rule";
+      ? "some matching traffic will not reach this rule"
+      : "some matching traffic may not reach this rule";
   const envSuffix = allEnvironments ? (
     <> in all environments</>
   ) : environments.length > 0 ? (
@@ -1645,15 +1626,14 @@ export function ConflictCallout({
     ) : null;
   const headline = (
     <span>
-      {base}
+      <strong>{isUnreachable ? "Unreachable" : "Conflict"}</strong>: {base}
       {envSuffix}
       {projectSuffix}.
     </span>
   );
   const hasDetails = hasHard || hasSoft;
   // Unreachable uses the orange "attention" status (orange + the error octagon
-  // icon + alert role) so the banner matches its status badge; lesser conflicts
-  // stay amber "warning".
+  // icon + alert role); lesser conflicts stay amber "warning".
   const status = isUnreachable ? "attention" : "warning";
   return (
     <Callout status={status} size="sm">

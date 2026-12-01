@@ -7,7 +7,7 @@ import {
   DEFAULT_STICKY_BUCKETING_ON_BY_DEFAULT,
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
-import { stringifyFeatureValue } from "shared/util";
+import { stringifyFeatureValue, withIsProduction } from "shared/util";
 import { v4 as uuidv4 } from "uuid";
 import { accountFeatures } from "shared/enterprise";
 import {
@@ -170,6 +170,8 @@ export function upgradeMetricDoc(doc: LegacyMetricInterface): MetricInterface {
   delete newDoc.capValue;
   delete newDoc.conversionDelayHours;
   delete newDoc.conversionWindowHours;
+  delete newDoc.winRisk;
+  delete newDoc.loseRisk;
 
   return newDoc as MetricInterface;
 }
@@ -554,10 +556,13 @@ export function upgradeV0Feature(
   return newFeature;
 }
 
+// Runs on every organization read, and `doc` lists every user, so this copies
+// only the parts it may write to and shares the rest with `doc`. Copy a nested
+// value here before writing to it. Callers edit the result: never reuse `doc`.
 export function upgradeOrganizationDoc(
   doc: OrganizationInterface,
 ): OrganizationInterface {
-  const org = cloneDeep(doc);
+  const org: OrganizationInterface = { ...doc };
   const commercialFeatures = [...accountFeatures[getAccountPlan(org)]];
 
   // Add settings from config.json
@@ -567,12 +572,12 @@ export function upgradeOrganizationDoc(
   // Add default environments if there are none yet
   org.settings.environments = getEnvironments(org);
 
-  // Change old `implementationTypes` field to new `visualEditorEnabled` field
+  // Backfill isProduction for environments that predate the flag
+  if (org.settings.environments.some((e) => e.isProduction === undefined)) {
+    org.settings.environments = org.settings.environments.map(withIsProduction);
+  }
+
   if (org.settings.implementationTypes) {
-    if (!("visualEditorEnabled" in org.settings)) {
-      org.settings.visualEditorEnabled =
-        org.settings.implementationTypes.includes("visual");
-    }
     delete org.settings.implementationTypes;
   }
 
@@ -647,11 +652,11 @@ export function upgradeOrganizationDoc(
     designer: "collaborator",
     developer: "experimenter",
   };
-  org.members.forEach((m) => {
-    if (m.role in legacyRoleMap) {
-      m.role = legacyRoleMap[m.role];
-    }
-  });
+  if (org.members.some((m) => m.role in legacyRoleMap)) {
+    org.members = org.members.map((m) =>
+      m.role in legacyRoleMap ? { ...m, role: legacyRoleMap[m.role] } : m,
+    );
+  }
 
   // Make sure namespaces have labels, seeds, and format flags - if missing, use deterministic defaults.
   // Note: do NOT use uuidv4() here. This function runs on every DB read and is never
@@ -682,7 +687,14 @@ export function upgradeOrganizationDoc(
     delete org.settings.postStratificationDisabled;
   }
 
-  healPriorSettings(org.settings?.metricDefaults?.priorSettings);
+  // Copy first: healPriorSettings edits its argument in place
+  if (org.settings.metricDefaults?.priorSettings) {
+    org.settings.metricDefaults = {
+      ...org.settings.metricDefaults,
+      priorSettings: { ...org.settings.metricDefaults.priorSettings },
+    };
+    healPriorSettings(org.settings.metricDefaults.priorSettings);
+  }
 
   return org;
 }
@@ -809,6 +821,14 @@ export function upgradeExperimentDoc(
 
   if (experiment.decisionFrameworkSettings === undefined) {
     experiment.decisionFrameworkSettings = {};
+  }
+  // The old target MDE modal saved a cleared field as null, meaning the
+  // metric's own target MDE, which is what leaving the entry out says.
+  const targetMDEOverrides =
+    experiment.decisionFrameworkSettings.decisionFrameworkMetricOverrides;
+  if (targetMDEOverrides) {
+    experiment.decisionFrameworkSettings.decisionFrameworkMetricOverrides =
+      targetMDEOverrides.filter((o) => (o.targetMDE ?? null) !== null);
   }
 
   // releasedVariationId

@@ -10,6 +10,10 @@ export type {
   FeatureUsageCallbackWithUser,
   UserContext,
   Attributes,
+  Register,
+  RegisteredFeatures,
+  RegisteredAttributes,
+  RegisteredEvents,
   Polyfills,
   CacheSettings,
   FeatureApiResponse,
@@ -20,6 +24,8 @@ export type {
   FeatureDefinition,
   ContextualBanditDefinitions,
   ContextualBanditDefinition,
+  InterleavingDefinitions,
+  InterleavingDefinition,
   FeatureRule,
   FeatureResult,
   FeatureResultSource,
@@ -32,6 +38,7 @@ export type {
   SubscriptionFunction,
   LocalStorageCompat,
   WidenPrimitives,
+  FeatureValueOrFallback,
   VariationMeta,
   Filter,
   VariationRange,
@@ -56,9 +63,17 @@ export type {
   InitSyncOptions,
   Helpers,
   GrowthBookPayload,
+  Payload,
+  LocalFeatures,
+  LocalFeatureRule,
+  PayloadMetadata,
+  PayloadFilters,
+  ReducePayloadOptions,
   SavedGroupsValues,
   SavedGroupsPayload,
   SavedGroupPayloadEntry,
+  RemoteSavedGroup,
+  SavedGroupResolver,
   EventLogger,
   EventProperties,
   Plugin,
@@ -70,6 +85,9 @@ export type {
   ParentConditionInterface,
   SavedGroupReference,
   SavedGroupCondition,
+  ConditionTypeMismatch,
+  EvalConditionOptions,
+  TypeMismatchCallback,
 } from "./types/mongrule";
 
 export {
@@ -106,7 +124,15 @@ export type {
   ResponseCompat,
 } from "./sticky-bucket-service";
 
-export { evalCondition } from "./mongrule";
+export { evalCondition, pruneCondition } from "./mongrule";
+
+export {
+  getRemoteSavedGroups,
+  redisResolver,
+  resolveRemoteGroupIds,
+  REMOTE_GROUP_IDS_ATTRIBUTE,
+} from "./remoteSavedGroups";
+export type { RedisSetClient } from "./remoteSavedGroups";
 
 export {
   isURLTargeted,

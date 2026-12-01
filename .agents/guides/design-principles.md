@@ -84,6 +84,7 @@ Design reviews of full-page flows kept returning to the same themes. Treat these
 ### Choose the plainest control
 
 - Use a switch only when flipping it takes effect right away, with no Save or Apply step. In a form the user saves, use a checkbox, even when it reveals more fields, and indent the revealed fields beneath it so they read as its children.
+  - A switch may reveal fields only when those fields also apply immediately. If any revealed field needs a Save, use a checkbox.
 - Put descriptions and plan badges inside dropdown options, not in a separate line below the field.
 - Focus the first field when a creation flow opens.
 

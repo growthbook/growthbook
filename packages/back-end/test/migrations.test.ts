@@ -56,61 +56,70 @@ import {
   upgradeV0Feature,
 } from "back-end/src/util/migrations";
 import { flattenV1ToV2Rules } from "back-end/src/util/flattenRules";
+import { deepFreeze } from "back-end/test/test-helpers";
 
 describe("Fact Metric Migration", () => {
+  const baseFactMetric: LegacyFactMetricInterface = {
+    id: "",
+    organization: "",
+    owner: "",
+    datasource: "",
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+    name: "",
+    description: "",
+    tags: [],
+    projects: [],
+    inverse: false,
+
+    metricType: "proportion",
+    numerator: {
+      factTableId: "",
+      column: "",
+      rowFilters: [],
+    },
+    denominator: null,
+
+    windowSettings: {
+      type: "",
+      delayUnit: "hours",
+      delayValue: 0,
+      windowUnit: "hours",
+      windowValue: 0,
+    },
+    cappingSettings: {
+      type: "",
+      value: 0,
+    },
+    priorSettings: {
+      override: false,
+      proper: false,
+      mean: 0,
+      stddev: DEFAULT_PROPER_PRIOR_STDDEV,
+    },
+
+    maxPercentChange: 0.05,
+    minPercentChange: 500,
+    minSampleSize: 150,
+
+    regressionAdjustmentOverride: false,
+    regressionAdjustmentEnabled: true,
+    regressionAdjustmentDays: 14,
+
+    quantileSettings: null,
+  };
+
+  it("drops retired risk thresholds", () => {
+    expect(
+      FactMetricModel.upgradeFactMetricDoc({
+        ...baseFactMetric,
+        winRisk: 0.1,
+        loseRisk: 3,
+      }),
+    ).toEqual(baseFactMetric);
+  });
+
   it("upgrades delay hours", () => {
-    const baseFactMetric: LegacyFactMetricInterface = {
-      id: "",
-      organization: "",
-      owner: "",
-      datasource: "",
-      dateCreated: new Date(),
-      dateUpdated: new Date(),
-      name: "",
-      description: "",
-      tags: [],
-      projects: [],
-      inverse: false,
-
-      metricType: "proportion",
-      numerator: {
-        factTableId: "",
-        column: "",
-        rowFilters: [],
-      },
-      denominator: null,
-
-      windowSettings: {
-        type: "",
-        delayUnit: "hours",
-        delayValue: 0,
-        windowUnit: "hours",
-        windowValue: 0,
-      },
-      cappingSettings: {
-        type: "",
-        value: 0,
-      },
-      priorSettings: {
-        override: false,
-        proper: false,
-        mean: 0,
-        stddev: DEFAULT_PROPER_PRIOR_STDDEV,
-      },
-
-      maxPercentChange: 0.05,
-      minPercentChange: 500,
-      minSampleSize: 150,
-      winRisk: 0.1,
-      loseRisk: 3,
-
-      regressionAdjustmentOverride: false,
-      regressionAdjustmentEnabled: true,
-      regressionAdjustmentDays: 14,
-
-      quantileSettings: null,
-    };
-
     const delayHours: LegacyFactMetricInterface = {
       ...baseFactMetric,
       windowSettings: {
@@ -2202,9 +2211,34 @@ describe("Experiment Migration", () => {
       ],
     });
   });
+
+  it("drops target MDE overrides saved without a value", () => {
+    expect(
+      upgradeExperimentDoc({
+        ...exp,
+        decisionFrameworkSettings: {
+          decisionCriteriaId: "dcr_1",
+          decisionFrameworkMetricOverrides: [
+            { id: "met_a", targetMDE: null },
+            { id: "met_b" },
+            { id: "met_c", targetMDE: 0.02 },
+          ],
+        },
+      }).decisionFrameworkSettings,
+    ).toEqual({
+      decisionCriteriaId: "dcr_1",
+      decisionFrameworkMetricOverrides: [{ id: "met_c", targetMDE: 0.02 }],
+    });
+  });
 });
 
 describe("Organization Migration", () => {
+  // The upgrade shares nested values with its input, so a write to the input must throw
+  const upgradeFrozen = (doc: OrganizationInterface) => {
+    deepFreeze(doc as unknown as Record<string, unknown>);
+    return upgradeOrganizationDoc(doc);
+  };
+
   it("Upgrades old Organization objects", () => {
     const org: OrganizationInterface = {
       dateCreated: new Date(),
@@ -2217,7 +2251,7 @@ describe("Organization Migration", () => {
     };
 
     expect(
-      upgradeOrganizationDoc({
+      upgradeFrozen({
         ...org,
       }),
     ).toEqual({
@@ -2246,15 +2280,125 @@ describe("Organization Migration", () => {
             id: "dev",
             description: "",
             toggleOnList: true,
+            isProduction: false,
           },
           {
             id: "production",
             description: "",
             toggleOnList: true,
+            isProduction: true,
           },
         ],
       },
     });
+  });
+
+  it("fills a missing isProduction from the environment id without mutating the input", () => {
+    const testOrg: OrganizationInterface = {
+      id: "org_test",
+      name: "Test",
+      ownerEmail: "test@test.com",
+      url: "",
+      dateCreated: new Date(),
+      invites: [],
+      members: [],
+      settings: {
+        environments: [
+          { id: "staging", description: "" },
+          { id: "john_dev", description: "" },
+          { id: "production", description: "", isProduction: false },
+        ],
+      },
+    };
+    const result = upgradeFrozen(testOrg);
+    expect(result.settings.environments).toEqual([
+      { id: "staging", description: "", isProduction: false },
+      { id: "john_dev", description: "", isProduction: true },
+      { id: "production", description: "", isProduction: false },
+    ]);
+    expect(testOrg.settings?.environments?.[0]).toEqual({
+      id: "staging",
+      description: "",
+    });
+  });
+
+  it("keeps the environments array when every isProduction is already set", () => {
+    const environments = [
+      { id: "dev", description: "", isProduction: false },
+      { id: "production", description: "", isProduction: true },
+    ];
+    const testOrg: OrganizationInterface = {
+      id: "org_test",
+      name: "Test",
+      ownerEmail: "test@test.com",
+      url: "",
+      dateCreated: new Date(),
+      invites: [],
+      members: [],
+      settings: { environments },
+    };
+    const result = upgradeFrozen(testOrg);
+    expect(result.settings.environments).toBe(environments);
+  });
+
+  it("copies only the parts it upgrades and leaves the given document unchanged", () => {
+    const testOrg: OrganizationInterface = {
+      id: "org_test",
+      name: "Test",
+      ownerEmail: "test@test.com",
+      url: "",
+      dateCreated: new Date(0),
+      invites: [],
+      members: [
+        {
+          id: "u_1",
+          role: "designer",
+          dateCreated: new Date(0),
+          limitAccessByEnvironment: false,
+          environments: [],
+        },
+        {
+          id: "u_2",
+          role: "admin",
+          dateCreated: new Date(0),
+          limitAccessByEnvironment: false,
+          environments: [],
+        },
+      ] as OrganizationInterface["members"],
+      settings: {
+        implementationTypes: ["visual"],
+        requireReviews: true,
+        postStratificationDisabled: true,
+        namespaces: [{ name: "ns1", description: "", status: "active" }],
+        metricDefaults: {
+          priorSettings: {
+            override: false,
+            proper: true,
+            mean: 0,
+            stddev: -1,
+          },
+        },
+      } as OrganizationInterface["settings"],
+    };
+    const snapshot = cloneDeep(testOrg);
+
+    const result = upgradeFrozen(testOrg);
+
+    expect(testOrg).toStrictEqual(snapshot);
+    expect(result.members[0].role).toBe("collaborator");
+    expect(result.members[1]).toBe(testOrg.members[1]);
+    expect(result.settings.implementationTypes).toBeUndefined();
+    expect(result.settings.postStratificationEnabled).toBe(false);
+    expect(result.settings.postStratificationDisabled).toBeUndefined();
+    expect(Array.isArray(result.settings.requireReviews)).toBe(true);
+    expect(result.settings.namespaces?.[0]).toMatchObject({
+      label: "ns1",
+      seed: "ns1",
+      format: "legacy",
+    });
+    expect(result.settings.metricDefaults?.priorSettings?.stddev).toBe(
+      DEFAULT_PROPER_PRIOR_STDDEV,
+    );
   });
 
   it("backfills restApiBypassesReviews=true for orgs missing the setting", () => {
@@ -2268,7 +2412,7 @@ describe("Organization Migration", () => {
       members: [],
       settings: {},
     };
-    const result = upgradeOrganizationDoc(testOrg);
+    const result = upgradeFrozen(testOrg);
     expect(result.settings.restApiBypassesReviews).toBe(true);
   });
 
@@ -2283,7 +2427,7 @@ describe("Organization Migration", () => {
       members: [],
       settings: { restApiBypassesReviews: false },
     };
-    const result = upgradeOrganizationDoc(testOrg);
+    const result = upgradeFrozen(testOrg);
     expect(result.settings.restApiBypassesReviews).toBe(false);
   });
 
@@ -2300,7 +2444,7 @@ describe("Organization Migration", () => {
       members: [],
       settings: { restApiBypassesReviews: false },
     };
-    const result = upgradeOrganizationDoc(testOrg);
+    const result = upgradeFrozen(testOrg);
     expect(result.settings.restApiBypassesReviews).toBe(false);
   });
 
@@ -2315,7 +2459,7 @@ describe("Organization Migration", () => {
       members: [],
       settings: {},
     };
-    const result = upgradeOrganizationDoc(testOrg);
+    const result = upgradeFrozen(testOrg);
     expect(result.settings.stickyBucketingOnByDefault).toBe(true);
   });
 
@@ -2333,7 +2477,7 @@ describe("Organization Migration", () => {
         stickyBucketingOnByDefault: false,
       },
     };
-    const result = upgradeOrganizationDoc(testOrg);
+    const result = upgradeFrozen(testOrg);
     expect(result.settings.stickyBucketingOnByDefault).toBe(false);
   });
 
@@ -2351,7 +2495,7 @@ describe("Organization Migration", () => {
         stickyBucketingOnByDefault: true,
       },
     };
-    const result = upgradeOrganizationDoc(testOrg);
+    const result = upgradeFrozen(testOrg);
     expect(result.settings.stickyBucketingOnByDefault).toBe(true);
   });
 
@@ -2368,7 +2512,7 @@ describe("Organization Migration", () => {
         requireReviews: true,
       },
     };
-    const org = upgradeOrganizationDoc(testOrg);
+    const org = upgradeFrozen(testOrg);
     expect(org).toEqual({
       ...org,
       settings: {

@@ -2,9 +2,14 @@ import { webcrypto as crypto } from "node:crypto";
 import { createHash } from "crypto";
 import { z } from "zod";
 import uniqid from "uniqid";
+import groupBy from "lodash/groupBy";
 import isEqual from "lodash/isEqual";
 import omit from "lodash/omit";
+import uniqBy from "lodash/uniqBy";
+import uniqWith from "lodash/uniqWith";
+import type { Request } from "express";
 import {
+  Attributes,
   AutoExperiment,
   FeatureRule as FeatureDefinitionRule,
   GrowthBook,
@@ -27,9 +32,12 @@ import {
   getConfigBackingPatch,
   getDependentFeatures,
   getSavedGroupsValuesFromGroupMap,
+  isProductionEnvironment,
   getTargetingProjectIds,
   isDefined,
   namespacesToMap,
+  qaOverrideAppliesToConnection,
+  sortQaOverrides,
   recursiveWalk,
   ruleAppliesToEnv,
   TargetingScopedEntity,
@@ -37,7 +45,17 @@ import {
   stripConfigExtends,
   toApiNamespace,
   validateFeatureValue,
+  contextualBanditTargetingServes,
   monitoringConfigToApi,
+  getInterleavingFeatureDefId,
+  interleavingInPayloadScope,
+  interleavingPrerequisiteIds,
+  interleavingTargetingServes,
+  interleavingVariationsList,
+  parseInterleavingRankerConfig,
+  hasCustomJs,
+  hasNonHttpRedirect,
+  isCrossOriginRedirect,
 } from "shared/util";
 import {
   getConnectionSDKCapabilities,
@@ -45,6 +63,9 @@ import {
   getSavedGroupPayloadStrategy,
   withoutUnsupportedSavedGroupCapabilities,
   findAllReferencedSavedGroupIds,
+  forEachRemoteGroupIdInCondition,
+  getDerivedRemoteGroups,
+  parseDerivedGroupId,
   readSavedGroupReferenceId,
   savedGroupFormatFromConnection,
   SavedGroupPayloadStrategy,
@@ -77,10 +98,12 @@ import {
   ContextualBanditDefinitions,
   ExperimentMetadata,
   FeatureDefinition,
+  FeatureMetadata,
+  InterleavingDefinitions,
+  QaOverrideMetadata,
 } from "shared/types/sdk";
 import { ProjectInterface } from "shared/types/project";
 import {
-  ApiEventUser,
   ApiFeatureEnvironment,
   ApiFeatureEnvironmentV2,
   apiFeatureRevisionV2Validator,
@@ -91,9 +114,12 @@ import {
   ApiFeatureWithRevisionsV2,
   ContextualBanditInterface,
   EventUser,
+  eventUserLegacyLabel,
+  eventUserToApiEventUser,
   HoldoutInterface,
+  InterleavingInterface,
   resolveSavedGroupsInput,
-  reviewerKeyForEventUser,
+  eventUserIdentity,
   RevisionRampAction,
   SdkConnectionCacheAuditContext,
   RampScheduleInterface,
@@ -118,6 +144,7 @@ import {
   SDKAttributeSchema,
 } from "shared/types/organization";
 import { ExperimentInterface, ExperimentPhase } from "shared/types/experiment";
+import { ExperimentQaOverrideInterface } from "shared/types/experiment-qa-override";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { URLRedirectInterface } from "shared/types/url-redirect";
 import { SafeRolloutInterface } from "shared/types/safe-rollout";
@@ -133,7 +160,14 @@ import {
   type ReviewAuthorityFootprint,
   getEnvsForRampTarget,
 } from "shared/util";
-import { mapChangedFeatureValues } from "back-end/src/util/featureValues";
+import { measureSdkPayloadSize } from "shared/health";
+import { getAutoExperimentAccess } from "back-end/src/services/autoExperiments";
+import { assertStorableFeatureValue } from "back-end/src/util/storableFeatureValue";
+import { armerActor } from "back-end/src/util/armingApiKeyId";
+import {
+  FeatureValues,
+  mapChangedFeatureValues,
+} from "back-end/src/util/featureValues";
 import {
   FeatureDefinitionSources,
   getSafeRolloutIdsForFeatureDefinitions,
@@ -143,8 +177,14 @@ import {
 import { ApiReqContext } from "back-end/types/api";
 import { assertRegisteredAttributes } from "back-end/src/services/attributes";
 import {
+  buildCbVisualAutoExperiment,
   CB_PAYLOAD_WARN_BYTES,
   CB_PAYLOAD_WARN_FRACTION,
+  CbVisualExperiment,
+  filterCbVisualExperimentsByProject,
+  getContextualBanditPrerequisiteDependents,
+  filterServedCbVisualExperiments,
+  getCbVisualPrerequisiteIds,
   measureContextualBanditPayload,
   recordContextualBanditPayloadMetrics,
 } from "back-end/src/services/contextualBanditPayload";
@@ -160,20 +200,36 @@ import {
   getAllVisualExperiments,
 } from "back-end/src/models/ExperimentModel";
 import {
+  getAllCbVisualExperiments,
+  getContextualBanditsWithVisualChangesets,
+} from "back-end/src/models/VisualChangesetModel";
+import {
   applyNamespaceToPayload,
   buildPayloadMetadata,
   getFeatureDefinition,
   getHoldoutFeatureDefId,
   mergeConditionAndSavedGroups,
   pairedWeightsToPositional,
+  prerequisiteParentConditions,
   buildPrerequisiteProjectReach,
   expandPayloadKeysForPrerequisites,
   experimentMapForFeatures,
   featuresWithPrerequisiteClosure,
   getPrerequisiteIdsInFeatures,
+  getVisualExperimentPrerequisiteDependents,
+  getVisualExperimentPrerequisiteIds,
   getReferenceIdsInFeatures,
+  filterRefreshableSDKConnections,
 } from "back-end/src/util/features";
 import { bucketRulesByEnv } from "back-end/src/util/toLegacy";
+import {
+  QaPlans,
+  QaServing,
+  applyQaServing,
+  planQaOverridesByExperiment,
+  qaOverrideMetadata,
+  targetingOf,
+} from "back-end/src/util/qaOverrides";
 import { ReqContext } from "back-end/types/request";
 import { BadRequestError, SoftWarningError } from "back-end/src/util/errors";
 import { getSDKPayloadCacheLocation } from "back-end/src/models/SdkConnectionCacheModel";
@@ -195,6 +251,11 @@ import {
   normalizeRulesInputToV2,
 } from "back-end/src/models/FeatureRevisionModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
+import {
+  estimateCacheDocumentBytes,
+  getSdkPayloadSizeLimitBytes,
+  recordSdkPayloadSize,
+} from "back-end/src/services/sdkPayloadSize";
 import { RampMonitoredRuleInfo } from "back-end/src/models/RampScheduleModel";
 import {
   getContextForAgendaJobByOrgObject,
@@ -225,6 +286,7 @@ export function generateFeaturesPayload({
   includeExperimentNames,
   cbMap,
   includeDraftExperimentRefs,
+  qaPlans,
   rampMonitoredRuleMap,
   payloadProjects,
   carriedPrerequisiteIds,
@@ -257,6 +319,7 @@ export function generateFeaturesPayload({
   includeExperimentNames?: boolean;
   cbMap?: Map<string, ContextualBanditInterface>;
   includeDraftExperimentRefs?: boolean;
+  qaPlans?: QaPlans;
   rampMonitoredRuleMap?: Map<string, RampMonitoredRuleInfo>;
   payloadProjects?: string[];
   // Carried by prerequisite closure: built against their own delivery scope,
@@ -297,6 +360,7 @@ export function generateFeaturesPayload({
       includeRuleIds,
       includeExperimentNames,
       includeDraftExperimentRefs,
+      qaPlans,
       rampMonitoredRuleMap,
       metadataOptions: {
         includeProjectIdInMetadata,
@@ -428,6 +492,101 @@ export function generateHoldoutsPayload({
   return holdoutDefs;
 }
 
+export function generateInterleavingsPayload({
+  interleavings,
+  environment,
+  projects,
+  savedGroupStrategy,
+  metadataOptions,
+  projectsMap,
+}: {
+  interleavings: InterleavingInterface[];
+  environment: string;
+  projects: string[];
+  savedGroupStrategy: SavedGroupPayloadStrategy;
+  metadataOptions?: Parameters<typeof buildPayloadMetadata>[1];
+  projectsMap?: Map<string, ProjectInterface>;
+}): {
+  features: Record<string, FeatureDefinition>;
+  interleavings?: InterleavingDefinitions;
+} {
+  const features: Record<string, FeatureDefinition> = {};
+  // Null-prototype: an interleaving key may be `__proto__`, which on a plain
+  // object would set the prototype instead of adding an entry.
+  const defs: InterleavingDefinitions = Object.create(null);
+  interleavings.forEach((il) => {
+    if (!interleavingInPayloadScope(il, environment, projects)) return;
+
+    let variations: InterleavingDefinitions[string]["variations"];
+    try {
+      variations = interleavingVariationsList(il.variations).map((v) => ({
+        key: v.key,
+        config: parseInterleavingRankerConfig(v.config),
+      }));
+    } catch (e) {
+      logger.error(
+        { err: e, interleavingId: il.id },
+        "Skipping interleaving with an invalid ranker config",
+      );
+      return;
+    }
+    defs[il.key] = {
+      trackingKey: il.trackingKey,
+      hashAttribute: il.hashAttribute,
+      seed: il.seed,
+      variations,
+    };
+
+    const id = getInterleavingFeatureDefId(il.key);
+    const rule: FeatureDefinitionRule = {
+      id,
+      force: { interleave: true },
+      coverage: il.coverage,
+      hashAttribute: il.hashAttribute,
+      seed: il.seed,
+      hashVersion: 2,
+    };
+
+    const condition = mergeConditionAndSavedGroups({
+      savedGroupStrategy,
+      condition: il.condition,
+      savedGroups: il.savedGroups,
+    });
+    if (condition) {
+      savedGroupStrategy.finalizeCondition(condition);
+      rule.condition = condition;
+    }
+    if (il.prerequisites?.length) {
+      rule.parentConditions = prerequisiteParentConditions(
+        il.prerequisites,
+        savedGroupStrategy,
+      );
+      savedGroupStrategy.finalizeCondition(rule.parentConditions);
+    }
+
+    features[id] = {
+      defaultValue: il.variations.control.key,
+      rules: [rule],
+    };
+
+    // Without it reducePayload's project and tag filters drop the flag, which
+    // takes the interleaving's definition down with it
+    if (metadataOptions) {
+      const metadata = buildPayloadMetadata<FeatureMetadata>(
+        { project: il.project, tags: il.tags },
+        metadataOptions,
+        projectsMap,
+      );
+      if (metadata) features[id].metadata = metadata;
+    }
+  });
+
+  return {
+    features,
+    interleavings: Object.keys(defs).length > 0 ? defs : undefined,
+  };
+}
+
 export type VisualExperiment = {
   type: "visual";
   experiment: ExperimentInterface;
@@ -439,9 +598,16 @@ export type URLRedirectExperiment = {
   urlRedirect: URLRedirectInterface;
 };
 
+// An auto experiment split into one entry per QA override. `experiment` carries
+// the phase that override serves, `configuredPhase` the experiment's own.
+type QaExpanded<T> = T & {
+  qa?: { serving: QaServing; configuredPhase: ExperimentPhase };
+};
+
 export function generateAutoExperimentsPayload({
   visualExperiments,
   urlRedirectExperiments,
+  cbVisualExperiments,
   groupMap,
   features,
   environment,
@@ -457,9 +623,11 @@ export function generateAutoExperimentsPayload({
   organization,
   savedGroupStrategy: providedSavedGroupStrategy,
   includeExperimentNames,
+  qaPlans,
 }: {
   visualExperiments: VisualExperiment[];
   urlRedirectExperiments: URLRedirectExperiment[];
+  cbVisualExperiments: CbVisualExperiment[];
   groupMap: GroupMap;
   features: FeatureInterface[];
   environment: string;
@@ -475,6 +643,7 @@ export function generateAutoExperimentsPayload({
   organization?: OrganizationInterface;
   savedGroupStrategy?: SavedGroupPayloadStrategy;
   includeExperimentNames?: boolean;
+  qaPlans?: QaPlans;
 }): AutoExperimentWithMetadata[] {
   const savedGroupStrategy =
     providedSavedGroupStrategy ??
@@ -489,8 +658,32 @@ export function generateAutoExperimentsPayload({
     e: AutoExperimentWithMetadata | null,
   ): e is AutoExperimentWithMetadata => !!e;
 
+  // A draft with QA overrides is served as one auto experiment per override,
+  // each on the phase that override serves. Split here so the prerequisite
+  // reduction below sees the phase that is actually served.
+  const withQaServings = <T extends VisualExperiment | URLRedirectExperiment>(
+    experiments: T[],
+  ): QaExpanded<T>[] =>
+    experiments.flatMap((data) => {
+      const { experiment: e } = data;
+      const servings = e.status === "draft" ? qaPlans?.get(e.id) : undefined;
+      const configuredPhase = e.phases[e.phases.length - 1];
+      if (!servings?.length || !configuredPhase) return [data];
+      return servings.map((serving) => ({
+        ...data,
+        experiment: {
+          ...e,
+          // A copy: the prerequisite reduction below rewrites this phase, and
+          // for an override that serves the experiment as configured it is
+          // the same object as configuredPhase.
+          phases: [...e.phases.slice(0, -1), { ...serving.phase }],
+        },
+        qa: { serving, configuredPhase },
+      }));
+    });
+
   const newVisualExperiments = reduceExperimentsWithPrerequisites(
-    visualExperiments,
+    withQaServings(visualExperiments),
     features,
     environment,
     savedGroups,
@@ -498,7 +691,7 @@ export function generateAutoExperimentsPayload({
   );
 
   const newURLRedirectExperiments = reduceExperimentsWithPrerequisites(
-    urlRedirectExperiments,
+    withQaServings(urlRedirectExperiments),
     features,
     environment,
     savedGroups,
@@ -510,162 +703,356 @@ export function generateAutoExperimentsPayload({
     ...newVisualExperiments,
   ];
 
-  const sdkExperiments: Array<AutoExperimentWithMetadata | null> =
-    sortedAutoExperiments.map((data) => {
-      const { experiment: e } = data;
-      if (e.status === "stopped" && e.excludeFromPayload) return null;
+  // Everything the auto experiment takes from a phase.
+  const autoExperimentForPhase = (
+    data: VisualExperiment | URLRedirectExperiment,
+    phase: ExperimentPhase,
+  ): AutoExperimentWithMetadata => {
+    const { experiment: e } = data;
 
-      const phase: ExperimentPhase | null = e.phases?.slice(-1)?.[0] ?? null;
+    const variations = getLatestPhaseVariations(e);
 
-      const variations = getLatestPhaseVariations(e);
+    const hasForcedVariation = e.status === "stopped" && e.releasedVariationId;
 
-      const hasForcedVariation =
-        e.status === "stopped" && e.releasedVariationId;
+    const forcedVariation = hasForcedVariation
+      ? variations.find((v) => v.id === e.releasedVariationId)
+      : null;
 
-      const forcedVariation = hasForcedVariation
-        ? variations.find((v) => v.id === e.releasedVariationId)
-        : null;
+    const condition = mergeConditionAndSavedGroups({
+      savedGroupStrategy,
+      condition: phase.condition,
+      savedGroups: phase.savedGroups,
+    });
 
-      const condition = mergeConditionAndSavedGroups({
-        savedGroupStrategy,
-        condition: phase?.condition,
-        savedGroups: phase?.savedGroups,
-      });
+    const prerequisites = (phase.prerequisites ?? [])
+      .map((p) => {
+        const condition = mergeConditionAndSavedGroups({
+          savedGroupStrategy,
+          condition: p.condition,
+        });
+        if (!condition) return null;
+        return {
+          id: p.id,
+          condition,
+        };
+      })
+      .filter(isDefined);
 
-      const prerequisites = (phase?.prerequisites ?? [])
-        ?.map((p) => {
-          const condition = mergeConditionAndSavedGroups({
-            savedGroupStrategy,
-            condition: p.condition,
-          });
-          if (!condition) return null;
-          return {
-            id: p.id,
-            condition,
-          };
-        })
-        .filter(isDefined);
+    const implementationId =
+      data.type === "redirect" ? data.urlRedirect.id : data.visualChangeset.id;
 
-      if (!phase) return null;
-
-      if (capabilities !== undefined) {
-        if (!capabilities.includes("redirects") && data.type === "redirect")
-          return null;
-        if (!capabilities.includes("prerequisites") && prerequisites.length > 0)
-          return null;
-      }
-
-      const implementationId =
-        data.type === "redirect"
-          ? data.urlRedirect.id
-          : data.visualChangeset.id;
-
-      const exp: AutoExperimentWithMetadata = {
-        key: e.trackingKey,
-        changeId: sha256(
-          `${e.trackingKey}_${data.type}_${implementationId}`,
-          "",
-        ),
-        status: e.status,
-        variations: variations.map((v) => {
-          if (data.type === "redirect") {
-            const match = data.urlRedirect.destinationURLs.find(
-              (d) => d.variation === v.id,
-            );
-            return {
-              urlRedirect: match?.url || "",
-            };
-          }
-
-          const match = data.visualChangeset.visualChanges.find(
-            (vc) => vc.variation === v.id,
+    const exp: AutoExperimentWithMetadata = {
+      key: e.trackingKey,
+      changeId: sha256(`${e.trackingKey}_${data.type}_${implementationId}`, ""),
+      status: e.status,
+      variations: variations.map((v) => {
+        if (data.type === "redirect") {
+          const match = data.urlRedirect.destinationURLs.find(
+            (d) => d.variation === v.id,
           );
           return {
-            css: match?.css || "",
-            js: match?.js || "",
-            domMutations: match?.domMutations || [],
+            urlRedirect: match?.url || "",
           };
-        }) as AutoExperiment["variations"],
-        hashVersion: e.hashVersion,
-        hashAttribute: e.hashAttribute,
-        fallbackAttribute: e.fallbackAttribute,
-        disableStickyBucketing: e.disableStickyBucketing,
-        bucketVersion: e.bucketVersion,
-        minBucketVersion: e.minBucketVersion,
-        urlPatterns:
-          data.type === "redirect"
-            ? [
-                {
-                  include: true,
-                  pattern: data.urlRedirect.urlPattern,
-                  type: "simple",
-                },
-              ]
-            : data.visualChangeset.urlPatterns,
-        weights: phase.variationWeights,
-        meta: variations.map((v) =>
-          includeExperimentNames === true
-            ? { key: v.key, name: v.name }
-            : { key: v.key },
-        ),
-        seed: phase.seed,
-        ...(includeExperimentNames === true ? { name: e.name } : {}),
-        phase: `${e.phases.length - 1}`,
-        force: forcedVariation
-          ? variations.indexOf(forcedVariation)
-          : undefined,
-        condition,
-        coverage: phase.coverage,
-      };
-
-      // Handle namespace
-      if (phase?.namespace?.enabled && phase.namespace.name) {
-        applyNamespaceToPayload(
-          exp,
-          phase.namespace,
-          namespacesToMap(organization?.settings?.namespaces),
-        );
-      }
-
-      if (prerequisites.length) {
-        exp.parentConditions = prerequisites;
-      }
-
-      if (data.type === "redirect" && data.urlRedirect.persistQueryString) {
-        exp.persistQueryString = true;
-      }
-
-      const metadata = buildPayloadMetadata<ExperimentMetadata>(
-        {
-          project: e.project,
-          customFields: e.customFields,
-          tags: e.tags,
-          statusUpdateSchedule: e.statusUpdateSchedule,
-        },
-        {
-          includeProjectIdInMetadata,
-          includeCustomFieldsInMetadata,
-          allowedCustomFieldsInMetadata,
-          includeTagsInMetadata,
-          includeExperimentScheduleInMetadata,
-        },
-        projectsMap,
-      );
-      if (metadata) exp.metadata = metadata;
-
-      savedGroupStrategy.finalizeCondition(exp.condition);
-      savedGroupStrategy.finalizeCondition(exp.parentConditions);
-
-      if (capabilities !== undefined) {
-        const { removedExperimentKeys } = getPayloadAllowedKeys(capabilities);
-        if (removedExperimentKeys.length) {
-          return omit(exp, removedExperimentKeys) as AutoExperimentWithMetadata;
         }
-      }
 
-      return exp;
+        const match = data.visualChangeset.visualChanges.find(
+          (vc) => vc.variation === v.id,
+        );
+        return {
+          css: match?.css || "",
+          js: match?.js || "",
+          domMutations: match?.domMutations || [],
+        };
+      }) as AutoExperiment["variations"],
+      hashVersion: e.hashVersion,
+      hashAttribute: e.hashAttribute,
+      fallbackAttribute: e.fallbackAttribute,
+      disableStickyBucketing: e.disableStickyBucketing,
+      bucketVersion: e.bucketVersion,
+      minBucketVersion: e.minBucketVersion,
+      urlPatterns:
+        data.type === "redirect"
+          ? [
+              {
+                include: true,
+                pattern: data.urlRedirect.urlPattern,
+                type: "simple",
+              },
+            ]
+          : data.visualChangeset.urlPatterns,
+      weights: phase.variationWeights,
+      meta: variations.map((v) =>
+        includeExperimentNames === true
+          ? { key: v.key, name: v.name }
+          : { key: v.key },
+      ),
+      seed: phase.seed,
+      ...(includeExperimentNames === true ? { name: e.name } : {}),
+      phase: `${e.phases.length - 1}`,
+      force: forcedVariation ? variations.indexOf(forcedVariation) : undefined,
+      condition,
+      coverage: phase.coverage,
+    };
+
+    // Handle namespace
+    if (phase.namespace?.enabled && phase.namespace.name) {
+      applyNamespaceToPayload(
+        exp,
+        phase.namespace,
+        namespacesToMap(organization?.settings?.namespaces),
+      );
+    }
+
+    if (prerequisites.length) {
+      exp.parentConditions = prerequisites;
+    }
+
+    if (data.type === "redirect" && data.urlRedirect.persistQueryString) {
+      exp.persistQueryString = true;
+    }
+
+    return exp;
+  };
+
+  const buildAutoExperiment = (
+    data: QaExpanded<VisualExperiment | URLRedirectExperiment>,
+  ): AutoExperimentWithMetadata | null => {
+    const { experiment: e, qa } = data;
+    if (e.status === "stopped" && e.excludeFromPayload) return null;
+
+    const phase = e.phases?.slice(-1)?.[0];
+    if (!phase) return null;
+
+    const exp = autoExperimentForPhase(data, phase);
+
+    if (capabilities !== undefined) {
+      if (!capabilities.includes("redirects") && data.type === "redirect")
+        return null;
+      if (
+        !capabilities.includes("prerequisites") &&
+        exp.parentConditions?.length
+      )
+        return null;
+    }
+
+    let qaOverride: QaOverrideMetadata | undefined;
+    if (qa) {
+      const configured = autoExperimentForPhase(data, qa.configuredPhase);
+      qaOverride = qaOverrideMetadata(configured, e, qa.serving);
+      applyQaServing(exp, e, qa.serving);
+      // Each override is its own auto experiment, and the SDK skips drafts.
+      exp.changeId = sha256(
+        `${configured.changeId}_${qa.serving.override.id}`,
+        "",
+      );
+      exp.status = "running";
+    }
+
+    return finalizeAutoExperiment(exp, {
+      metadataSource: {
+        project: e.project,
+        customFields: e.customFields,
+        tags: e.tags,
+        statusUpdateSchedule: e.statusUpdateSchedule,
+      },
+      metadataOptions: {
+        includeProjectIdInMetadata,
+        includeCustomFieldsInMetadata,
+        allowedCustomFieldsInMetadata,
+        includeTagsInMetadata,
+        includeExperimentScheduleInMetadata,
+      },
+      projectsMap,
+      savedGroupStrategy,
+      capabilities,
+      qaOverride,
     });
-  return sdkExperiments.filter(isValidSDKExperiment);
+  };
+
+  const sdkExperiments: Array<AutoExperimentWithMetadata | null> =
+    sortedAutoExperiments.map(buildAutoExperiment);
+
+  const cbSdkExperiments = generateCbVisualExperimentsPayload({
+    cbVisualExperiments,
+    features,
+    environment,
+    prereqStateCache,
+    capabilities,
+    includeProjectIdInMetadata,
+    includeTagsInMetadata,
+    projectsMap,
+    savedGroupStrategy,
+    includeExperimentNames,
+  });
+
+  return [...sdkExperiments, ...cbSdkExperiments].filter(isValidSDKExperiment);
+}
+
+function generateCbVisualExperimentsPayload({
+  cbVisualExperiments,
+  features,
+  environment,
+  prereqStateCache,
+  capabilities,
+  includeProjectIdInMetadata,
+  includeTagsInMetadata,
+  projectsMap,
+  savedGroupStrategy,
+  includeExperimentNames,
+}: {
+  cbVisualExperiments: CbVisualExperiment[];
+  features: FeatureInterface[];
+  environment: string;
+  prereqStateCache: Record<string, PrerequisiteStateResult>;
+  capabilities?: SDKCapability[];
+  includeProjectIdInMetadata?: boolean;
+  includeTagsInMetadata?: boolean;
+  projectsMap?: Map<string, ProjectInterface>;
+  savedGroupStrategy: SavedGroupPayloadStrategy;
+  includeExperimentNames?: boolean;
+}): Array<AutoExperimentWithMetadata | null> {
+  const served = filterServedCbVisualExperiments(
+    cbVisualExperiments,
+    capabilities,
+  );
+  if (!served.length) return [];
+
+  const featuresMap = new Map(features.map((f) => [f.id, f]));
+
+  return served.map((data) => {
+    const { contextualBandit: cb, visualChangeset } = data;
+
+    const { removeRule, newPrerequisites } =
+      getInlinePrerequisitesReductionInfo(
+        cb.prerequisites || [],
+        featuresMap,
+        environment,
+        { organization: cb.organization, gatedBy: cb.id },
+        prereqStateCache,
+      );
+    if (removeRule) return null;
+
+    const parsedPrerequisites = prerequisiteParentConditions(
+      newPrerequisites,
+      savedGroupStrategy,
+    );
+
+    if (
+      capabilities &&
+      !capabilities.includes("prerequisites") &&
+      parsedPrerequisites.length
+    ) {
+      return null;
+    }
+
+    const condition = mergeConditionAndSavedGroups({
+      savedGroupStrategy,
+      condition: cb.condition,
+      savedGroups: cb.savedGroups,
+    });
+
+    const exp = buildCbVisualAutoExperiment({
+      cbVisualExperiment: data,
+      changeId: sha256(`${cb.trackingKey}_cb-visual_${visualChangeset.id}`, ""),
+      condition,
+      includeExperimentNames,
+    });
+    if (!exp) return null;
+
+    if (parsedPrerequisites.length) {
+      exp.parentConditions = parsedPrerequisites;
+    }
+
+    return finalizeAutoExperiment(exp, {
+      metadataSource: {
+        project: cb.project,
+        tags: cb.tags,
+      },
+      metadataOptions: { includeProjectIdInMetadata, includeTagsInMetadata },
+      projectsMap,
+      savedGroupStrategy,
+      capabilities,
+    });
+  });
+}
+
+function finalizeAutoExperiment(
+  exp: AutoExperimentWithMetadata,
+  {
+    metadataSource,
+    metadataOptions,
+    projectsMap,
+    savedGroupStrategy,
+    capabilities,
+    qaOverride,
+  }: {
+    metadataSource: Parameters<typeof buildPayloadMetadata>[0];
+    metadataOptions: Parameters<typeof buildPayloadMetadata>[1];
+    projectsMap?: Map<string, ProjectInterface>;
+    savedGroupStrategy: SavedGroupPayloadStrategy;
+    capabilities?: SDKCapability[];
+    qaOverride?: QaOverrideMetadata;
+  },
+): AutoExperimentWithMetadata {
+  const metadata = buildPayloadMetadata<ExperimentMetadata>(
+    metadataSource,
+    metadataOptions,
+    projectsMap,
+  );
+  if (metadata) exp.metadata = metadata;
+  // Sent whatever the connection's metadata options are.
+  if (qaOverride) exp.metadata = { ...exp.metadata, qaOverride };
+
+  targetingOf(exp).forEach((targeting) => {
+    savedGroupStrategy.finalizeCondition(targeting.condition);
+    savedGroupStrategy.finalizeCondition(targeting.parentConditions);
+  });
+
+  if (capabilities !== undefined) {
+    const { removedExperimentKeys } = getPayloadAllowedKeys(capabilities);
+    if (removedExperimentKeys.length) {
+      return omit(exp, removedExperimentKeys) as AutoExperimentWithMetadata;
+    }
+  }
+
+  return exp;
+}
+
+// The saved groups these definitions can read, with values, plus any group
+// those reach through condition groups.
+export async function loadSavedGroupsForDefinitions(
+  context: ReqContext | ApiReqContext,
+  sources: FeatureDefinitionSources,
+): Promise<SavedGroupInterface[]> {
+  return loadSavedGroupsWithNested(
+    getSavedGroupIdsForFeatureDefinitions(sources),
+    (ids) => context.models.savedGroups.getByIdsWithValues(ids),
+  );
+}
+
+// Groups for evaluating one feature revision: what its rules and the
+// experiments they reference can read.
+export async function getSavedGroupMapForFeatureRevision(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+  experimentMap: Map<string, ExperimentInterface>,
+): Promise<GroupMap> {
+  const experiments = [...(feature.rules ?? []), ...(revision.rules ?? [])]
+    .map((rule) =>
+      rule?.type === "experiment-ref"
+        ? experimentMap.get(rule.experimentId)
+        : undefined,
+    )
+    .filter((e): e is ExperimentInterface => !!e);
+  return getSavedGroupMap(
+    context,
+    await loadSavedGroupsForDefinitions(context, {
+      features: [feature],
+      revisions: [revision],
+      experiments,
+    }),
+  );
 }
 
 export async function getSavedGroupMap(
@@ -768,26 +1155,48 @@ export function getUsedSavedGroupIds(
       });
     }
   };
+  // Remote groups can also appear as `__gb_remoteGroupIds` checks, for SDKs that
+  // can't read their references, e.g. {"__gb_remoteGroupIds": {"$in": ["grp_1"]}}.
+  // Their entries still tell the SDK which attribute to look up.
+  const addConditionToUsedGroupIds = (condition: unknown) => {
+    recursiveWalk(condition, addToUsedGroupIds);
+    forEachRemoteGroupIdInCondition(condition, groupMap, (id) =>
+      seedIds.add(id),
+    );
+  };
+  const addTargetingToUsedGroupIds = ({
+    condition,
+    parentConditions,
+  }: ReturnType<typeof targetingOf>[number]) => {
+    addConditionToUsedGroupIds(condition);
+    addConditionToUsedGroupIds(parentConditions);
+  };
   Object.values(features).forEach((feature) => {
     if (!feature.rules) {
       return;
     }
-    feature.rules.forEach((rule) => {
-      recursiveWalk(rule.condition, addToUsedGroupIds);
-      recursiveWalk(rule.parentConditions, addToUsedGroupIds);
-    });
+    feature.rules.flatMap(targetingOf).forEach(addTargetingToUsedGroupIds);
   });
-  experimentsDefinitions.forEach((experimentDefinition) => {
-    recursiveWalk(experimentDefinition.condition, addToUsedGroupIds);
-    recursiveWalk(experimentDefinition.parentConditions, addToUsedGroupIds);
-  });
+  experimentsDefinitions
+    .flatMap(targetingOf)
+    .forEach(addTargetingToUsedGroupIds);
 
-  return findAllReferencedSavedGroupIds(seedIds, groupMap);
+  const used = findAllReferencedSavedGroupIds(seedIds, groupMap);
+  // A derived group, e.g. "grp_vip:parent_id", needs its source group's entry
+  // too: its lookups use the source's attribute. Checked after following
+  // condition groups, which can name derived groups too. Sources are remote
+  // groups, so they reference nothing further.
+  [...used].forEach((id) => {
+    const derived = parseDerivedGroupId(id, groupMap);
+    if (derived) used.add(derived.sourceId);
+  });
+  return used;
 }
 
 export function filterUsedContextualBandits(
   cbMap: Map<string, ContextualBanditInterface> | undefined,
   features: Record<string, FeatureDefinition>,
+  experimentsDefinitions?: AutoExperiment[],
 ): ContextualBanditDefinitions | undefined {
   if (!cbMap || cbMap.size === 0) return undefined;
 
@@ -798,6 +1207,11 @@ export function filterUsedContextualBandits(
         usedIds.add(rule.contextualBanditRef);
       }
     });
+  });
+  experimentsDefinitions?.forEach((exp) => {
+    if (exp.contextualBanditRef) {
+      usedIds.add(exp.contextualBanditRef);
+    }
   });
 
   const map: ContextualBanditDefinitions = {};
@@ -870,31 +1284,83 @@ function recordSdkPayloadRefreshMetrics(durationMs: number) {
   }
 }
 
-// This is a synchronous wrapper around refreshSDKPayloadCache
-// We shouldn't need to await the refresh in most cases
-export function queueSDKPayloadRefresh(data: {
+type QueueSDKPayloadRefreshData = {
   context: ReqContext | ApiReqContext;
   payloadKeys: SDKPayloadKey[];
   sdkConnections?: SDKConnectionInterface[];
   skipRefreshForProject?: string;
   treatEmptyProjectAsGlobal?: boolean;
   auditContext?: { event: string; model: string; id?: string };
-}) {
+};
+
+// Keyed by request, not context: getContextFromReq builds a new context per call.
+const pendingRefreshByRequest = new WeakMap<
+  Request,
+  QueueSDKPayloadRefreshData & { stackTrace: string }
+>();
+
+// This is a synchronous wrapper around refreshSDKPayloadCache
+// We shouldn't need to await the refresh in most cases
+export function queueSDKPayloadRefresh(data: QueueSDKPayloadRefreshData) {
   // Bulk-publish side-effect buffer: while a multi-entity commit is applying,
   // collect the affected keys instead of refreshing per write — the publisher
   // flushes one deduped refresh (at most one rebuild per SDK connection) after
   // the whole commit lands, or none if it compensated. Buffered calls drop the
-  // narrowing options (skipRefreshForProject, explicit sdkConnections) but
-  // carry treatEmptyProjectAsGlobal so global-entity keys keep their reach.
+  // narrowing skipRefreshForProject but keep explicit sdkConnections (a
+  // connection's own settings change has no keys) and carry
+  // treatEmptyProjectAsGlobal so global-entity keys keep their reach.
   const buffer = data.context.sdkPayloadRefreshBuffer;
   if (buffer && !buffer.closed) {
     buffer.keys.push(...data.payloadKeys);
+    if (data.sdkConnections?.length) {
+      buffer.sdkConnections = [
+        ...(buffer.sdkConnections ?? []),
+        ...data.sdkConnections,
+      ];
+    }
     buffer.treatEmptyProjectAsGlobal ||= !!data.treatEmptyProjectAsGlobal;
     return;
   }
   // Capture stack trace at the entry point to include the original caller
   const rawStack = new Error().stack || "";
   const stackTrace = rawStack.replace(/^Error.*?\n/, "");
+
+  // Merge every refresh queued during one request into one rebuild when it ends.
+  const req = data.context.req;
+  const res = req?.res;
+  if (
+    req &&
+    res &&
+    !res.headersSent &&
+    !res.destroyed &&
+    !data.skipRefreshForProject
+  ) {
+    const pending = pendingRefreshByRequest.get(req);
+    if (pending) {
+      pending.context = data.context;
+      pending.payloadKeys = uniqWith(
+        [...pending.payloadKeys, ...data.payloadKeys],
+        isEqual,
+      );
+      pending.sdkConnections = uniqBy(
+        [...(pending.sdkConnections ?? []), ...(data.sdkConnections ?? [])],
+        "key",
+      );
+      pending.treatEmptyProjectAsGlobal ||= !!data.treatEmptyProjectAsGlobal;
+      return;
+    }
+    pendingRefreshByRequest.set(req, { ...data, stackTrace });
+    res.once("close", () => {
+      const merged = pendingRefreshByRequest.get(req);
+      pendingRefreshByRequest.delete(req);
+      if (!merged) return;
+      refreshSDKPayloadCache(merged).catch((e) => {
+        logger.error(e, "Error refreshing SDK Payload Cache");
+      });
+    });
+    return;
+  }
+
   refreshSDKPayloadCache({ ...data, stackTrace }).catch((e) => {
     logger.error(e, "Error refreshing SDK Payload Cache");
   });
@@ -954,21 +1420,67 @@ export async function getExperimentsDependingOnAsPrerequisite(
     .map((e) => e.id);
 }
 
+// Contextual bandits whose served targeting gates on `featureId`.
+export async function getContextualBanditsDependingOnAsPrerequisite(
+  context: ReqContext | ApiReqContext,
+  featureId: string,
+): Promise<string[]> {
+  const scanContext =
+    context.scanContextOverride ??
+    getContextForAgendaJobByOrgObject(context.org);
+  const bandits = await scanContext.models.contextualBandits.getAll();
+  return bandits
+    .filter(
+      (cb) =>
+        contextualBanditTargetingServes(cb) &&
+        cb.prerequisites?.some((p) => p.id === featureId),
+    )
+    .map((cb) => cb.id);
+}
+
+export async function getInterleavingsDependingOnAsPrerequisite(
+  context: ReqContext | ApiReqContext,
+  featureId: string,
+): Promise<string[]> {
+  const scanContext =
+    context.scanContextOverride ??
+    getContextForAgendaJobByOrgObject(context.org);
+  const interleavings = await scanContext.models.interleavings.getAll();
+  return interleavings
+    .filter(
+      (il) =>
+        interleavingTargetingServes(il) &&
+        il.prerequisites?.some((p) => p.id === featureId),
+    )
+    .map((il) => il.id);
+}
+
 export async function assertFeatureDeletable(
   context: ReqContext | ApiReqContext,
   featureId: string,
 ): Promise<void> {
-  const [features, experiments] = await Promise.all([
+  const [features, experiments, bandits, interleavings] = await Promise.all([
     getFeaturesDependingOnAsPrerequisite(context, featureId),
     getExperimentsDependingOnAsPrerequisite(context, featureId),
+    getContextualBanditsDependingOnAsPrerequisite(context, featureId),
+    getInterleavingsDependingOnAsPrerequisite(context, featureId),
   ]);
-  if (!features.length && !experiments.length) return;
+  if (
+    !features.length &&
+    !experiments.length &&
+    !bandits.length &&
+    !interleavings.length
+  ) {
+    return;
+  }
   // Count only — the dependent scan is org-wide (so a dependent in a project
   // the caller can't read still blocks), so naming ids would disclose
   // cross-project resources. Mirrors assertSavedGroupDeletable / assertConstantArchivable.
   const parts = [
     [features.length, "live Feature Flag(s)"],
     [experiments.length, "Experiment(s)"],
+    [bandits.length, "Contextual Bandit(s)"],
+    [interleavings.length, "Interleaving Experiment(s)"],
   ]
     .filter(([n]) => n)
     .map(([n, label]) => `${n} ${label}`)
@@ -976,6 +1488,58 @@ export async function assertFeatureDeletable(
   throw new BadRequestError(
     `Cannot delete Feature Flag: it is still used as a prerequisite by ${parts}. Remove these references first.`,
   );
+}
+
+function servedAutoExperiments(
+  experiments: Iterable<ExperimentInterface>,
+  {
+    includeVisualExperiments,
+    includeRedirectExperiments,
+  }: {
+    includeVisualExperiments?: boolean;
+    includeRedirectExperiments?: boolean;
+  },
+): ExperimentInterface[] {
+  return [...experiments].filter(
+    (e) =>
+      (includeVisualExperiments && e.hasVisualChangesets) ||
+      (includeRedirectExperiments && e.hasURLRedirects),
+  );
+}
+
+// Bandits behind contextual-bandit-ref rules and visual changesets. Their
+// targeting is compiled into the payload, so the saved groups it names must
+// load too.
+async function getPayloadContextualBandits(
+  context: ReqContext | ApiReqContext,
+  features: FeatureInterface[],
+  cbVisualExperiments: CbVisualExperiment[],
+): Promise<Map<string, ContextualBanditInterface>> {
+  const map = new Map(
+    cbVisualExperiments.map((e) => [e.contextualBandit.id, e.contextualBandit]),
+  );
+  const ids = getReferenceIdsInFeatures(
+    features,
+    "contextual-bandit-ref",
+  ).filter((id) => !map.has(id));
+  if (!ids.length) return map;
+  const bandits = await context.models.contextualBandits.getByIds(ids);
+  for (const cb of bandits) map.set(cb.id, cb);
+  return map;
+}
+
+// Holdout targeting lives on the holdout's experiment, which the payload
+// experiments never include.
+function getPayloadHoldoutExperiments(
+  holdoutsMaps: Iterable<SDKPayloadRawData["holdoutsMap"]>,
+): ExperimentInterface[] {
+  const experiments: ExperimentInterface[] = [];
+  for (const holdoutsMap of holdoutsMaps) {
+    for (const { holdoutExperiment } of holdoutsMap.values()) {
+      if (holdoutExperiment) experiments.push(holdoutExperiment);
+    }
+  }
+  return experiments;
 }
 
 export async function refreshSDKPayloadCache({
@@ -1065,6 +1629,12 @@ export async function refreshSDKPayloadCache({
       allFeatures,
       hasAllProjectsFeature ? await context.getAllProjectIds() : [],
       experimentMap,
+      [
+        ...getVisualExperimentPrerequisiteDependents(experimentMap.values()),
+        ...getContextualBanditPrerequisiteDependents(
+          await getContextualBanditsWithVisualChangesets(context),
+        ),
+      ],
     ),
   );
 
@@ -1077,9 +1647,11 @@ export async function refreshSDKPayloadCache({
 
   // Everything that decides which connections are affected (the widening above
   // and this match) must stay above the early returns below.
-  const sdkConnections = payloadKeys.length
-    ? await findSDKConnectionsByOrganization(context)
-    : sdkConnectionsToUpdate;
+  const sdkConnections = filterRefreshableSDKConnections(
+    payloadKeys.length
+      ? await findSDKConnectionsByOrganization(context)
+      : sdkConnectionsToUpdate,
+  );
 
   const connectionsUpdated = sdkConnections.filter(
     (connection) =>
@@ -1143,16 +1715,52 @@ export async function refreshSDKPayloadCache({
 
   const safeRolloutMap =
     await context.models.safeRollout.getAllPayloadSafeRollouts();
-  const savedGroups = await context.models.savedGroups.getAll();
+  const allEnvironmentsToUpdate = Array.from(
+    new Set(connectionsUpdated.map((c) => c.environment)),
+  );
+  const holdoutsMapByEnv: Record<string, SDKPayloadRawData["holdoutsMap"]> = {};
+  for (const environment of allEnvironmentsToUpdate) {
+    holdoutsMapByEnv[environment] =
+      await context.models.holdout.getAllPayloadHoldouts(environment);
+  }
+  const [
+    allVisualExperiments,
+    allURLRedirectExperiments,
+    allCbVisualExperiments,
+  ] = await Promise.all([
+    getAllVisualExperiments(context, experimentMap),
+    getAllURLRedirectExperiments(context, experimentMap),
+    getAllCbVisualExperiments(context),
+  ]);
+  const cbMap = await getPayloadContextualBandits(
+    context,
+    allFeatures,
+    allCbVisualExperiments,
+  );
+  const interleavings =
+    await context.models.interleavings.getAllPayloadInterleavings();
+  const orgEnvironments = getEnvironments(context.org);
+  const allQaOverrides = orgEnvironments.some(
+    (e) => !isProductionEnvironment(e),
+  )
+    ? await context.models.experimentQaOverrides.getAllForPayload()
+    : [];
+  // Holdouts, contextual bandits, interleavings and QA overrides carry
+  // targeting the features and experiments do not.
+  const savedGroups = await loadSavedGroupsForDefinitions(context, {
+    features: allFeatures,
+    experiments: [
+      ...experimentMap.values(),
+      ...getPayloadHoldoutExperiments(Object.values(holdoutsMapByEnv)),
+    ],
+    bandits: cbMap.values(),
+    interleavings,
+    qaOverrides: allQaOverrides.map((o) => o.filters),
+  });
   const groupMap = await getSavedGroupMap(context, savedGroups);
   const constants = await getResolvableValues(context);
   const rampMonitoredRuleMap =
     await context.models.rampSchedules.getPayloadRampMonitoredRuleMap();
-
-  const [allVisualExperiments, allURLRedirectExperiments] = await Promise.all([
-    getAllVisualExperiments(context, experimentMap),
-    getAllURLRedirectExperiments(context, experimentMap),
-  ]);
 
   // Only reached when payloads are built, i.e. allFeatures holds full documents.
   const rawData: Omit<SDKPayloadRawData, "holdoutsMap"> = {
@@ -1164,28 +1772,18 @@ export async function refreshSDKPayloadCache({
     savedGroups,
     visualExperiments: allVisualExperiments,
     urlRedirectExperiments: allURLRedirectExperiments,
+    cbVisualExperiments: allCbVisualExperiments,
     rampMonitoredRuleMap,
     constants,
+    cbMap,
+    interleavings,
   };
 
-  const allEnvironmentsToUpdate = Array.from(
-    new Set(connectionsUpdated.map((c) => c.environment)),
-  );
-
-  const holdoutsMapByEnv: Record<
-    string,
-    Map<
-      string,
-      { holdout: HoldoutInterface; holdoutExperiment: ExperimentInterface }
-    >
-  > = {};
   // Build the constant value map once per environment (parsing each JSON
   // constant once), shared across every connection in that env — rather than
   // rebuilding it inside generateFeaturesPayload per connection.
   const constantMapByEnv: Record<string, ConstantValueMap | null> = {};
   for (const environment of allEnvironmentsToUpdate) {
-    holdoutsMapByEnv[environment] =
-      await context.models.holdout.getAllPayloadHoldouts(environment);
     constantMapByEnv[environment] = constants.length
       ? buildConstantValueMap(constants, environment)
       : null;
@@ -1195,6 +1793,14 @@ export async function refreshSDKPayloadCache({
     const allProjects = await context.models.projects.getAll();
     rawData.projectsMap = new Map(allProjects.map((p) => [p.id, p]));
   }
+
+  if (allQaOverrides.length) {
+    rawData.qaOverridesByEnvironment = new Map(
+      Object.entries(groupBy(allQaOverrides, "environment")),
+    );
+  }
+
+  const payloadSizeLimitBytes = await getSdkPayloadSizeLimitBytes();
 
   const promises = connectionsUpdated.map((connection) => {
     const env = connection.environment;
@@ -1230,6 +1836,8 @@ export async function refreshSDKPayloadCache({
             includeDraftExperimentRefs: connection.includeDraftExperimentRefs,
             includeExperimentNames: connection.includeExperimentNames,
             includeRedirectExperiments: connection.includeRedirectExperiments,
+            allowCustomJs: connection.allowCustomJs,
+            allowCrossOriginRedirects: connection.allowCrossOriginRedirects,
             includeRuleIds: connection.includeRuleIds,
             hashSecureAttributes: connection.hashSecureAttributes,
             savedGroupFormat: savedGroupFormatFromConnection(connection),
@@ -1241,8 +1849,21 @@ export async function refreshSDKPayloadCache({
             includeTagsInMetadata: connection.includeTagsInMetadata,
             includeExperimentScheduleInMetadata:
               connection.includeExperimentScheduleInMetadata,
+            qaOverrides: qaOverridesForConnection({
+              overrides: rawData.qaOverridesByEnvironment?.get(env),
+              connection: {
+                id: connection.id,
+                environment: env,
+                projects: filteredProjects,
+              },
+              environments: orgEnvironments,
+            }),
           },
-          data: { ...rawData, holdoutsMap, constantMap: constantMapByEnv[env] },
+          data: {
+            ...rawData,
+            holdoutsMap,
+            constantMap: constantMapByEnv[env],
+          },
         });
 
         const auditContext: SdkConnectionCacheAuditContext | undefined =
@@ -1257,9 +1878,22 @@ export async function refreshSDKPayloadCache({
               }
             : undefined;
 
+        const json = JSON.stringify(contents);
+        if (payloadSizeLimitBytes !== null) {
+          await recordSdkPayloadSize(
+            context,
+            connection,
+            measureSdkPayloadSize(
+              contents,
+              estimateCacheDocumentBytes(json, auditContext),
+              payloadSizeLimitBytes,
+              connection.payloadSize ?? null,
+            ),
+          );
+        }
         await context.models.sdkConnectionCache.upsert(
           connection.key,
-          JSON.stringify(contents),
+          json,
           auditContext,
         );
       } catch (e) {
@@ -1290,6 +1924,7 @@ export type FeatureDefinitionsResponseArgs = {
   savedGroupFormat?: SavedGroupFormat;
   savedGroupStrategy?: SavedGroupPayloadStrategy;
   contextualBandits?: ContextualBanditDefinitions;
+  interleavings?: InterleavingDefinitions;
   organization: OrganizationInterface;
 };
 export async function getFeatureDefinitionsResponse({
@@ -1304,6 +1939,7 @@ export async function getFeatureDefinitionsResponse({
   capabilities,
   usedSavedGroups,
   contextualBandits,
+  interleavings,
   savedGroupFormat,
   savedGroupStrategy: providedSavedGroupStrategy,
   organization,
@@ -1317,6 +1953,8 @@ export async function getFeatureDefinitionsResponse({
   encryptedSavedGroups?: string;
   contextualBandits?: ContextualBanditDefinitions;
   encryptedContextualBandits?: string;
+  interleavings?: InterleavingDefinitions;
+  encryptedInterleavings?: string;
 }> {
   features = cloneDeep(features);
   let processedExperiments: AutoExperiment[] =
@@ -1363,11 +2001,13 @@ export async function getFeatureDefinitionsResponse({
     for (const k in features) {
       if (features[k]?.rules) {
         for (const rule of features[k].rules ?? []) {
-          if (rule.condition) {
-            inlineSavedGroups(rule.condition);
-          }
-          if (rule.parentConditions) {
-            inlineSavedGroups(rule.parentConditions);
+          for (const targeting of targetingOf(rule)) {
+            if (targeting.condition) {
+              inlineSavedGroups(targeting.condition);
+            }
+            if (targeting.parentConditions) {
+              inlineSavedGroups(targeting.parentConditions);
+            }
           }
         }
       }
@@ -1400,6 +2040,9 @@ export async function getFeatureDefinitionsResponse({
 
   const contextualBanditsForPayload = capabilities.includes("contextualBandits")
     ? contextualBandits
+    : undefined;
+  const interleavingsForPayload = capabilities.includes("interleaving")
+    ? interleavings
     : undefined;
 
   if (
@@ -1447,6 +2090,9 @@ export async function getFeatureDefinitionsResponse({
       ...(contextualBanditsForPayload !== undefined && {
         contextualBandits: contextualBanditsForPayload,
       }),
+      ...(interleavingsForPayload !== undefined && {
+        interleavings: interleavingsForPayload,
+      }),
     };
   }
 
@@ -1467,6 +2113,10 @@ export async function getFeatureDefinitionsResponse({
     ? await encrypt(JSON.stringify(contextualBanditsForPayload), encryptionKey)
     : undefined;
 
+  const encryptedInterleavings = interleavingsForPayload
+    ? await encrypt(JSON.stringify(interleavingsForPayload), encryptionKey)
+    : undefined;
+
   return {
     features: {},
     ...(experiments !== undefined && { experiments: [] }),
@@ -1476,6 +2126,9 @@ export async function getFeatureDefinitionsResponse({
     encryptedSavedGroups: encryptedSavedGroups,
     ...(encryptedContextualBandits !== undefined && {
       encryptedContextualBandits,
+    }),
+    ...(encryptedInterleavings !== undefined && {
+      encryptedInterleavings,
     }),
   };
 }
@@ -1492,6 +2145,8 @@ export type FeatureDefinitionArgs = {
   includeDraftExperimentRefs?: boolean;
   includeExperimentNames?: boolean;
   includeRedirectExperiments?: boolean;
+  allowCustomJs?: boolean;
+  allowCrossOriginRedirects?: boolean;
   includeRuleIds?: boolean;
   includeProjectIdInMetadata?: boolean;
   includeCustomFieldsInMetadata?: boolean;
@@ -1501,6 +2156,7 @@ export type FeatureDefinitionArgs = {
   hashSecureAttributes?: boolean;
   savedGroupFormat?: SavedGroupFormat;
   includeReferencedPrerequisites?: boolean;
+  sdkConnectionId?: string;
 };
 
 // Pre-fetched data to build one connection's payload. Bulk refresh shares this and adds holdoutsMap per env; may include visualExperiments/urlRedirectExperiments to avoid repeated DB queries.
@@ -1516,8 +2172,13 @@ export type SDKPayloadRawData = {
   >;
   visualExperiments?: VisualExperiment[];
   urlRedirectExperiments?: URLRedirectExperiment[];
+  cbVisualExperiments?: CbVisualExperiment[];
   projectsMap?: Map<string, ProjectInterface>;
   rampMonitoredRuleMap?: Map<string, RampMonitoredRuleInfo>;
+  // Bandits behind contextual-bandit-ref rules and visual changesets, loaded
+  // once for every connection a refresh builds.
+  cbMap?: Map<string, ContextualBanditInterface>;
+  interleavings?: InterleavingInterface[];
   constants?: ConstantInterface[];
   // Pre-built per-environment constant value map. Hoisted out of
   // generateFeaturesPayload so the bulk refresh builds it once per env (next to
@@ -1527,6 +2188,7 @@ export type SDKPayloadRawData = {
   // Hoisted for the same reason as `constantMap`: prerequisite closure needs it
   // per connection. Built in buildSDKPayloadForConnection when omitted.
   featuresMap?: Map<string, FeatureInterface>;
+  qaOverridesByEnvironment?: Map<string, ExperimentQaOverrideInterface[]>;
 };
 
 // Payload-relevant subset of SDK connection (plus derived capabilities). Pass through encryptPayload + encryptionKey; effective key is derived inside buildSDKPayloadForConnection.
@@ -1542,6 +2204,8 @@ export type ConnectionPayloadOptions = {
   includeDraftExperimentRefs?: boolean;
   includeExperimentNames?: boolean;
   includeRedirectExperiments?: boolean;
+  allowCustomJs?: boolean;
+  allowCrossOriginRedirects?: boolean;
   includeRuleIds?: boolean;
   hashSecureAttributes?: boolean;
   savedGroupFormat?: SavedGroupFormat;
@@ -1550,7 +2214,42 @@ export type ConnectionPayloadOptions = {
   allowedCustomFieldsInMetadata?: string[];
   includeTagsInMetadata?: boolean;
   includeExperimentScheduleInMetadata?: boolean;
+  qaOverrides?: Map<string, ExperimentQaOverrideInterface[]>;
 };
+
+// The production check is a second safeguard for overrides saved before
+// their environment became production.
+export function qaOverridesForConnection({
+  overrides,
+  connection,
+  environments,
+}: {
+  overrides: ExperimentQaOverrideInterface[] | undefined;
+  // [] serves every project, null serves none.
+  connection: {
+    id: string;
+    environment: string;
+    projects: string[] | null | undefined;
+  };
+  environments: Environment[];
+}): Map<string, ExperimentQaOverrideInterface[]> | undefined {
+  if (!overrides?.length) return undefined;
+  if (connection.projects === null) return undefined;
+  const env = environments.find((e) => e.id === connection.environment);
+  if (!env || isProductionEnvironment(env)) return undefined;
+  const scope = { ...connection, projects: connection.projects ?? [] };
+  const byExperiment = new Map(
+    Object.entries(
+      groupBy(
+        sortQaOverrides(overrides).filter((o) =>
+          qaOverrideAppliesToConnection(o, scope),
+        ),
+        "experiment",
+      ),
+    ),
+  );
+  return byExperiment.size ? byExperiment : undefined;
+}
 
 // Full input for building one connection's SDK payload
 export type SDKPayloadBuildInput = {
@@ -1587,10 +2286,8 @@ export async function buildSDKPayloadForConnection(
     includeReferencedPrerequisites,
     encryptPayload,
     encryptionKey,
-    includeVisualExperiments,
     includeDraftExperiments,
     includeExperimentNames,
-    includeRedirectExperiments,
     includeRuleIds,
     hashSecureAttributes,
     savedGroupFormat,
@@ -1599,7 +2296,19 @@ export async function buildSDKPayloadForConnection(
     allowedCustomFieldsInMetadata,
     includeTagsInMetadata,
     includeExperimentScheduleInMetadata,
+    qaOverrides,
   } = connection;
+  const autoExperimentAccess = getAutoExperimentAccess(context.org, connection);
+  const includeVisualExperiments = autoExperimentAccess.visualEditor;
+  const includeRedirectExperiments = autoExperimentAccess.urlRedirects;
+  // A changeset or redirect that needs what isn't allowed is left out whole,
+  // as the SDK does, rather than served with part of a variation missing.
+  const servesVisualChangeset = (changeset: VisualChangesetInterface) =>
+    autoExperimentAccess.customJs || !hasCustomJs(changeset.visualChanges);
+  const servesRedirect = (redirect: URLRedirectInterface) =>
+    !hasNonHttpRedirect(redirect) &&
+    (autoExperimentAccess.crossOriginRedirects ||
+      !isCrossOriginRedirect(redirect));
 
   if (projects === null) {
     return {
@@ -1618,20 +2327,13 @@ export async function buildSDKPayloadForConnection(
         )
       : data.features;
 
-  // Skipped when the connection can't evaluate prerequisites at all — those
-  // features are folded or excluded downstream, so carrying parents is waste.
-  const canEvaluatePrerequisites =
-    capabilities === undefined || capabilities.includes("prerequisites");
-  const { features: filteredFeatures, carried: carriedPrerequisiteIds } =
-    includeReferencedPrerequisites &&
-    canEvaluatePrerequisites &&
-    projectList.length > 0
-      ? featuresWithPrerequisiteClosure(
-          scopedFeatures,
-          data.featuresMap ?? new Map(data.features.map((f) => [f.id, f])),
-          data.experimentMap,
-        )
-      : { features: scopedFeatures, carried: new Set<string>() };
+  const allCbVisualExperiments = includeVisualExperiments
+    ? filterCbVisualExperimentsByProject(
+        data.cbVisualExperiments ?? (await getAllCbVisualExperiments(context)),
+        projectList,
+      ).filter((e) => servesVisualChangeset(e.visualChangeset))
+    : [];
+
   const filteredExperimentMap =
     projectList.length > 0
       ? new Map(
@@ -1640,6 +2342,39 @@ export async function buildSDKPayloadForConnection(
           ),
         )
       : data.experimentMap;
+
+  // Skipped when the connection can't evaluate prerequisites at all — those
+  // features are folded or excluded downstream, so carrying parents is waste.
+  const canEvaluatePrerequisites =
+    capabilities === undefined || capabilities.includes("prerequisites");
+  const { features: filteredFeatures, carried: carriedPrerequisiteIds } =
+    includeReferencedPrerequisites &&
+    canEvaluatePrerequisites &&
+    projectList.length > 0
+      ? featuresWithPrerequisiteClosure({
+          features: scopedFeatures,
+          featuresMap:
+            data.featuresMap ?? new Map(data.features.map((f) => [f.id, f])),
+          experimentMap: data.experimentMap,
+          seedIds: [
+            ...getVisualExperimentPrerequisiteIds(
+              servedAutoExperiments(filteredExperimentMap.values(), {
+                includeVisualExperiments,
+                includeRedirectExperiments,
+              }),
+            ),
+            ...getCbVisualPrerequisiteIds(allCbVisualExperiments, capabilities),
+            ...(capabilities.includes("interleaving")
+              ? interleavingPrerequisiteIds(
+                  data.interleavings ?? [],
+                  environment,
+                  projectList,
+                )
+              : []),
+          ],
+          environment,
+        })
+      : { features: scopedFeatures, carried: new Set<string>() };
 
   const featureExperimentMap = experimentMapForFeatures(
     data.experimentMap,
@@ -1650,18 +2385,20 @@ export async function buildSDKPayloadForConnection(
   // Fresh cache per connection (one env per connection); keyed by prereq id only
   const prereqStateCache: Record<string, PrerequisiteStateResult> = {};
 
-  const allVisualExperiments =
+  const allVisualExperiments = (
     data.visualExperiments != null
       ? data.visualExperiments.filter((e) =>
           filteredExperimentMap.has(e.experiment.id),
         )
-      : await getAllVisualExperiments(context, filteredExperimentMap);
-  const allURLRedirectExperiments =
+      : await getAllVisualExperiments(context, filteredExperimentMap)
+  ).filter((e) => servesVisualChangeset(e.visualChangeset));
+  const allURLRedirectExperiments = (
     data.urlRedirectExperiments != null
       ? data.urlRedirectExperiments.filter((e) =>
           filteredExperimentMap.has(e.experiment.id),
         )
-      : await getAllURLRedirectExperiments(context, filteredExperimentMap);
+      : await getAllURLRedirectExperiments(context, filteredExperimentMap)
+  ).filter((e) => servesRedirect(e.urlRedirect));
 
   const holdoutsMapForConnection = buildHoldoutsMapForProjects(
     data.holdoutsMap,
@@ -1675,21 +2412,13 @@ export async function buildSDKPayloadForConnection(
     projectsMap = new Map(allProjects.map((p) => [p.id, p]));
   }
 
-  let cbMap: Map<string, ContextualBanditInterface> | undefined;
-  const cbIds = getReferenceIdsInFeatures(
-    filteredFeatures,
-    "contextual-bandit-ref",
-  );
-  if (cbIds.length > 0) {
-    const cbDocs = await Promise.all(
-      cbIds.map((id) => context.models.contextualBandits.getById(id)),
-    );
-    cbMap = new Map(
-      cbDocs
-        .filter((cb): cb is ContextualBanditInterface => cb !== null)
-        .map((cb) => [cb.id, cb]),
-    );
-  }
+  const cbMap =
+    data.cbMap ??
+    (await getPayloadContextualBandits(
+      context,
+      filteredFeatures,
+      allCbVisualExperiments,
+    ));
 
   // One strategy for the whole payload, so every part uses the same format.
   const savedGroupStrategy = getSavedGroupPayloadStrategy({
@@ -1697,6 +2426,15 @@ export async function buildSDKPayloadForConnection(
     savedGroupFormat,
     groupMap: data.groupMap,
     organization: context.org,
+  });
+
+  // Planned once, so flag rules and auto experiments serve each override to
+  // the same testers.
+  const qaPlans = planQaOverridesByExperiment({
+    experiments: data.experimentMap,
+    overrides: qaOverrides,
+    compileTargeting: (targeting) =>
+      mergeConditionAndSavedGroups({ savedGroupStrategy, ...targeting }),
   });
 
   const featureDefinitions = generateFeaturesPayload({
@@ -1716,6 +2454,7 @@ export async function buildSDKPayloadForConnection(
     includeRuleIds,
     includeExperimentNames: connection.includeExperimentNames,
     includeDraftExperimentRefs: connection.includeDraftExperimentRefs,
+    qaPlans,
     includeProjectIdInMetadata,
     includeCustomFieldsInMetadata,
     allowedCustomFieldsInMetadata,
@@ -1739,6 +2478,7 @@ export async function buildSDKPayloadForConnection(
     urlRedirectExperiments: includeRedirectExperiments
       ? allURLRedirectExperiments
       : [],
+    cbVisualExperiments: allCbVisualExperiments,
     groupMap: data.groupMap,
     features: filteredFeatures,
     environment,
@@ -1748,6 +2488,7 @@ export async function buildSDKPayloadForConnection(
     organization: context.org,
     savedGroupStrategy,
     includeExperimentNames,
+    qaPlans,
     includeProjectIdInMetadata,
     includeCustomFieldsInMetadata,
     allowedCustomFieldsInMetadata,
@@ -1761,9 +2502,24 @@ export async function buildSDKPayloadForConnection(
     featureDefinitions,
   );
 
+  const interleavingsPayload = capabilities.includes("interleaving")
+    ? generateInterleavingsPayload({
+        interleavings: data.interleavings ?? [],
+        environment,
+        projects: projectList,
+        savedGroupStrategy,
+        metadataOptions: {
+          includeProjectIdInMetadata,
+          includeTagsInMetadata,
+        },
+        projectsMap,
+      })
+    : undefined;
+
   const featuresWithHoldouts = {
     ...featureDefinitions,
     ...holdoutsInUse,
+    ...interleavingsPayload?.features,
   };
 
   const usedSavedGroupIds = getUsedSavedGroupIds(
@@ -1771,13 +2527,16 @@ export async function buildSDKPayloadForConnection(
     experimentsDefinitions,
     data.groupMap,
   );
-  const usedSavedGroups = data.savedGroups.filter((sg) =>
-    usedSavedGroupIds.has(sg.id),
-  );
+  const usedSavedGroups = [
+    ...data.savedGroups.filter((sg) => usedSavedGroupIds.has(sg.id)),
+    // Remote groups checked against another attribute
+    ...getDerivedRemoteGroups(usedSavedGroupIds, data.savedGroups),
+  ];
 
   const contextualBanditsInUse = filterUsedContextualBandits(
     cbMap,
     featuresWithHoldouts,
+    experimentsDefinitions,
   );
 
   let attributes: SDKAttributeSchema | undefined = undefined;
@@ -1803,6 +2562,7 @@ export async function buildSDKPayloadForConnection(
     usedSavedGroups,
     savedGroupStrategy,
     contextualBandits: contextualBanditsInUse,
+    interleavings: interleavingsPayload?.interleavings,
     organization: context.org,
   });
 }
@@ -1817,6 +2577,8 @@ export type FeatureDefinitionSDKPayload = {
   encryptedSavedGroups?: string;
   contextualBandits?: ContextualBanditDefinitions;
   encryptedContextualBandits?: string;
+  interleavings?: InterleavingDefinitions;
+  encryptedInterleavings?: string;
 };
 
 // Bounds a pathological chain issuing a query per hop.
@@ -1825,16 +2587,25 @@ const MAX_PREREQUISITE_LOAD_ROUNDS = 10;
 // A project-filtered load can't see a prerequisite targeting other projects, so
 // closure would find nothing to carry. Costs no extra query when nothing crosses
 // a project boundary.
-async function loadMissingPrerequisites(
-  context: ReqContext | ApiReqContext,
-  features: FeatureInterface[],
-  seedIds: string[] = [],
-): Promise<FeatureInterface[]> {
+async function loadMissingPrerequisites({
+  context,
+  features,
+  seedIds = [],
+  environment,
+}: {
+  context: ReqContext | ApiReqContext;
+  features: FeatureInterface[];
+  seedIds?: string[];
+  environment: string;
+}): Promise<FeatureInterface[]> {
   const present = new Set(features.map((f) => f.id));
   const out = [...features];
 
   let wanted = [
-    ...new Set([...getPrerequisiteIdsInFeatures(features), ...seedIds]),
+    ...new Set([
+      ...getPrerequisiteIdsInFeatures({ features, environment }),
+      ...seedIds,
+    ]),
   ].filter((id) => !present.has(id));
 
   for (
@@ -1848,9 +2619,10 @@ async function loadMissingPrerequisites(
       present.add(f.id);
       out.push(f);
     });
-    wanted = getPrerequisiteIdsInFeatures(loaded).filter(
-      (id) => !present.has(id),
-    );
+    wanted = getPrerequisiteIdsInFeatures({
+      features: loaded,
+      environment,
+    }).filter((id) => !present.has(id));
   }
 
   return out;
@@ -1861,39 +2633,67 @@ export async function getFeatureDefinitions(
 ): Promise<FeatureDefinitionSDKPayload> {
   const { context, environment = "production", projects } = args;
   const projectFilter = projects && projects.length > 0 ? projects : undefined;
-  const allSavedGroups = await context.models.savedGroups.getAll();
   let allFeatures = await getAllFeatures(context, {
     projects: projectFilter,
   });
+  const interleavings =
+    await context.models.interleavings.getAllPayloadInterleavings();
+  const cbVisualExperiments = args.includeVisualExperiments
+    ? await getAllCbVisualExperiments(context)
+    : [];
   if (projectFilter && args.includeReferencedPrerequisites) {
-    allFeatures = await loadMissingPrerequisites(context, allFeatures);
+    allFeatures = await loadMissingPrerequisites({
+      context,
+      features: allFeatures,
+      seedIds: interleavingPrerequisiteIds(
+        interleavings,
+        environment,
+        projectFilter,
+      ),
+      environment,
+    });
   }
-  const groupMap = await getSavedGroupMap(context, allSavedGroups);
   let experimentMap = await getAllPayloadExperiments(
     context,
     projectFilter,
     getReferenceIdsInFeatures(allFeatures, "experiment-ref"),
   );
-  // Phase gates are only visible once the experiments are loaded.
+  // Phase gates are only visible once the experiments are loaded, and a
+  // carried parent can reference experiments with gates of their own.
   if (projectFilter && args.includeReferencedPrerequisites) {
-    const expanded = await loadMissingPrerequisites(
-      context,
-      allFeatures,
-      getPrerequisiteIdsInFeatures(allFeatures, experimentMap),
+    const cbSeeds = getCbVisualPrerequisiteIds(
+      filterCbVisualExperimentsByProject(cbVisualExperiments, projectFilter),
+      args.capabilities,
     );
-    if (expanded.length !== allFeatures.length) {
+    for (let round = 0; round < MAX_PREREQUISITE_LOAD_ROUNDS; round++) {
+      const expanded = await loadMissingPrerequisites({
+        context,
+        features: allFeatures,
+        seedIds: [
+          ...getPrerequisiteIdsInFeatures({
+            features: allFeatures,
+            experimentMap,
+            environment,
+          }),
+          ...getVisualExperimentPrerequisiteIds(
+            servedAutoExperiments(experimentMap.values(), args),
+          ),
+          ...cbSeeds,
+        ],
+        environment,
+      });
+      if (expanded.length === allFeatures.length) break;
       allFeatures = expanded;
       const referenced = getReferenceIdsInFeatures(
         allFeatures,
         "experiment-ref",
       );
-      if (referenced.some((id) => !experimentMap.has(id))) {
-        experimentMap = await getAllPayloadExperiments(
-          context,
-          projectFilter,
-          referenced,
-        );
-      }
+      if (!referenced.some((id) => !experimentMap.has(id))) break;
+      experimentMap = await getAllPayloadExperiments(
+        context,
+        projectFilter,
+        referenced,
+      );
     }
   }
   const safeRolloutMap =
@@ -1902,13 +2702,42 @@ export async function getFeatureDefinitions(
     await context.models.holdout.getAllPayloadHoldouts(environment);
   const rampMonitoredRuleMap =
     await context.models.rampSchedules.getPayloadRampMonitoredRuleMap();
+  const cbMap = await getPayloadContextualBandits(
+    context,
+    allFeatures,
+    cbVisualExperiments,
+  );
 
+  const qaOverrides = args.sdkConnectionId
+    ? qaOverridesForConnection({
+        overrides:
+          await context.models.experimentQaOverrides.findByEnvironment(
+            environment,
+          ),
+        connection: { id: args.sdkConnectionId, environment, projects },
+        environments: getEnvironments(context.org),
+      })
+    : undefined;
+  const allSavedGroups = await loadSavedGroupsForDefinitions(context, {
+    features: allFeatures,
+    experiments: [
+      ...experimentMap.values(),
+      ...getPayloadHoldoutExperiments([holdoutsMap]),
+    ],
+    bandits: cbMap.values(),
+    interleavings,
+    qaOverrides: [...(qaOverrides?.values() ?? [])]
+      .flat()
+      .map((o) => o.filters),
+  });
+  const groupMap = await getSavedGroupMap(context, allSavedGroups);
   return buildSDKPayloadForConnection({
     context,
     connection: {
       capabilities: args.capabilities,
       environment,
       projects: projects ?? null,
+      qaOverrides,
       includeReferencedPrerequisites: args.includeReferencedPrerequisites,
       encryptPayload: args.encryptPayload,
       encryptionKey: args.encryptionKey,
@@ -1917,6 +2746,8 @@ export async function getFeatureDefinitions(
       includeDraftExperimentRefs: args.includeDraftExperimentRefs,
       includeExperimentNames: args.includeExperimentNames,
       includeRedirectExperiments: args.includeRedirectExperiments,
+      allowCustomJs: args.allowCustomJs,
+      allowCrossOriginRedirects: args.allowCrossOriginRedirects,
       includeRuleIds: args.includeRuleIds,
       hashSecureAttributes: args.hashSecureAttributes,
       savedGroupFormat: args.savedGroupFormat,
@@ -1935,7 +2766,10 @@ export async function getFeatureDefinitions(
       savedGroups: allSavedGroups,
       holdoutsMap,
       rampMonitoredRuleMap,
+      cbVisualExperiments,
       constants: await getResolvableValues(context),
+      cbMap,
+      interleavings,
     },
   });
 }
@@ -2048,7 +2882,8 @@ export function evaluateFeature({
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const log: [string, any][] = [];
-        const gb = new GrowthBook({
+        // Evaluates a customer's feature, so opt out of our own registered types
+        const gb = new GrowthBook<Record<string, unknown>, Attributes>({
           features: {
             [feature.id]: definition,
           },
@@ -2152,8 +2987,9 @@ export async function evaluateAllFeatures({
       organization: context.org,
     });
 
-    // now we have all the definitions, lets evaluate them
-    const gb = new GrowthBook({
+    // now we have all the definitions, lets evaluate them. These are a
+    // customer's features, so opt out of our own registered types
+    const gb = new GrowthBook<Record<string, unknown>, Attributes>({
       features: featureDefinitions,
       savedGroups: savedGroups,
       attributes: attributeValues,
@@ -2396,46 +3232,7 @@ export async function encrypt(
   );
 }
 
-function eventUserToString(
-  user: FeatureRevisionInterface["createdBy"],
-): string | undefined {
-  if (!user) return undefined;
-  if (user.type === "api_key") return "API";
-  if (user.type === "system") return "SYSTEM";
-  return user.name || undefined;
-}
-
-// API-safe projection of the internal EventUser union. Deliberately never
-// exposes the api_key actor's `apiKey` field — only stable identifying fields.
-export function eventUserToApiEventUser(
-  user: FeatureRevisionInterface["createdBy"] | undefined,
-): ApiEventUser | undefined {
-  if (!user) return undefined;
-  switch (user.type) {
-    case "dashboard":
-      return {
-        type: "dashboard",
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      };
-    case "api_key":
-      return {
-        type: "api_key",
-        id: user.id,
-        name: user.name,
-        email: user.email,
-      };
-    case "system":
-      return {
-        type: "system",
-        id: user.id,
-      };
-  }
-  // Fail closed for legacy stored documents with an unrecognized type.
-  return undefined;
-}
-
+// v1's frozen string actor; v2 returns the structured actor instead.
 export function normalizeRuleForApi(rule: FeatureRule): ApiFeatureRule {
   const base = {
     description: rule.description,
@@ -2465,6 +3262,7 @@ export function normalizeRuleForApi(rule: FeatureRule): ApiFeatureRule {
         sparse: rule.sparse,
         coverage: rule.coverage ?? 1,
         hashAttribute: rule.hashAttribute,
+        fallbackAttribute: rule.fallbackAttribute,
         seed: rule.seed,
         // Emit so a GET→edit→PUT round-trip preserves it (else the rollout re-buckets).
         hashVersion: rule.hashVersion,
@@ -2569,8 +3367,8 @@ export function revisionToApiInterface(
       rev.dateCreated?.toISOString?.() ||
       new Date(rev.dateCreated).toISOString(),
     status: rev.status,
-    createdBy: eventUserToString(rev.createdBy),
-    publishedBy: eventUserToString(rev.publishedBy),
+    createdBy: eventUserLegacyLabel(rev.createdBy),
+    publishedBy: eventUserLegacyLabel(rev.publishedBy),
     defaultValue: rev.defaultValue,
     rules,
     ...(rev.environmentsEnabled !== undefined && {
@@ -2776,6 +3574,11 @@ export function revisionToApiInterfaceV2(
     // `autoPublishEnabledBy` it can't tell whose authority the publish will use.
     ...(rev.autoPublishEnabledBy !== undefined && {
       autoPublishEnabledBy: rev.autoPublishEnabledBy,
+    }),
+    ...(rev.autoPublishEnabledBy && {
+      autoPublishEnabledByUser: eventUserToApiEventUser(
+        armerActor(rev, rev.autoPublishEnabledBy),
+      ),
     }),
     ...(rev.scheduledPublishAttempts !== undefined && {
       scheduledPublishAttempts: rev.scheduledPublishAttempts,
@@ -3072,18 +3875,8 @@ export function getApiFeatureObj({
       );
     }
   });
-  const createdBy =
-    revision?.createdBy?.type === "api_key"
-      ? "API"
-      : revision?.createdBy?.type === "system"
-        ? "SYSTEM"
-        : revision?.createdBy?.name;
-  const publishedBy =
-    revision?.publishedBy?.type === "api_key"
-      ? "API"
-      : revision?.publishedBy?.type === "system"
-        ? "SYSTEM"
-        : revision?.publishedBy?.name;
+  const createdBy = eventUserLegacyLabel(revision?.createdBy);
+  const publishedBy = eventUserLegacyLabel(revision?.publishedBy);
 
   const revisionDefs = revisions?.map((rev) => {
     // Bucket twice: REST response shape (matches the feature env loop above)
@@ -3126,18 +3919,8 @@ export function getApiFeatureObj({
         scrubConfigExtends(definition),
       );
     });
-    const createdBy =
-      rev?.createdBy?.type === "api_key"
-        ? "API"
-        : rev?.createdBy?.type === "system"
-          ? "SYSTEM"
-          : rev?.createdBy?.name;
-    const publishedBy =
-      rev?.publishedBy?.type === "api_key"
-        ? "API"
-        : rev?.publishedBy?.type === "system"
-          ? "SYSTEM"
-          : rev?.publishedBy?.name;
+    const createdBy = eventUserLegacyLabel(rev?.createdBy);
+    const publishedBy = eventUserLegacyLabel(rev?.publishedBy);
     return {
       id: rev.id ?? featureRevisionId(rev.featureId, rev.version),
       featureId: rev.featureId,
@@ -3238,6 +4021,24 @@ export function getNextScheduledUpdate(
   return new Date(sortedFutureDates[0]);
 }
 
+// Attribute conditions only. A prerequisite's `id` is a Feature Flag key, and
+// hashing by attribute name would rewrite it when `id` is a secure attribute.
+function hashTargetingConditions(
+  rule: Parameters<typeof targetingOf>[0],
+  attributes: SDKAttributeSchema,
+  salt: string,
+) {
+  targetingOf(rule).forEach((targeting) => {
+    if (targeting.condition) {
+      targeting.condition = hashStrings({
+        obj: targeting.condition,
+        salt,
+        attributes,
+      });
+    }
+  });
+}
+
 // Specific hashing entrypoint for Feature rules
 export function applyFeatureHashing(
   features: Record<string, FeatureDefinition>,
@@ -3249,13 +4050,7 @@ export function applyFeatureHashing(
       const feature = features[key];
       if (feature?.rules) {
         feature.rules = feature.rules.map<FeatureDefinitionRule>((rule) => {
-          if (rule?.condition) {
-            rule.condition = hashStrings({
-              obj: rule.condition,
-              salt,
-              attributes,
-            });
-          }
+          if (rule) hashTargetingConditions(rule, attributes, salt);
           return rule;
         });
       }
@@ -3273,13 +4068,7 @@ export function applyExperimentHashing(
   salt: string,
 ): AutoExperiment[] {
   return experiments.map((experiment) => {
-    if (experiment?.condition) {
-      experiment.condition = hashStrings({
-        obj: experiment.condition,
-        salt,
-        attributes,
-      });
-    }
+    if (experiment) hashTargetingConditions(experiment, attributes, salt);
     return experiment;
   });
 }
@@ -3292,6 +4081,8 @@ export function applySavedGroupHashing(
 ): SavedGroupInterface[] {
   const clonedGroups = clone(savedGroups);
   clonedGroups.forEach((group) => {
+    // Remote IDs are not in the payload; resolvers look them up unhashed.
+    if (group.type === "remote") return;
     const attribute = attributes.find(
       (attr) => attr.property === group.attributeKey,
     );
@@ -3449,22 +4240,26 @@ export function validateFeatureRuleValues(
   switch (rule.type) {
     case "force":
     case "rollout":
-      validateFeatureValue(feature, rule.value, "Value");
+      assertStorableFeatureValue(feature, rule.value, "Value");
       break;
     case "experiment":
       (rule.values ?? []).forEach((v, i) =>
-        validateFeatureValue(feature, v.value, `Variation ${i + 1}`),
+        assertStorableFeatureValue(feature, v.value, `Variation ${i + 1}`),
       );
       break;
     case "experiment-ref":
     case "contextual-bandit-ref":
       (rule.variations ?? []).forEach((v, i) =>
-        validateFeatureValue(feature, v.value, `Variation ${i + 1}`),
+        assertStorableFeatureValue(feature, v.value, `Variation ${i + 1}`),
       );
       break;
     case "safe-rollout":
-      validateFeatureValue(feature, rule.controlValue, "Control value");
-      validateFeatureValue(feature, rule.variationValue, "Variation value");
+      assertStorableFeatureValue(feature, rule.controlValue, "Control value");
+      assertStorableFeatureValue(
+        feature,
+        rule.variationValue,
+        "Variation value",
+      );
       break;
   }
 }
@@ -3475,16 +4270,32 @@ export function validateFeatureRuleValues(
 export function assertFeatureValuesValid(
   context: ReqContext | ApiReqContext,
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
-  values: { defaultValue?: string; rules?: FeatureRule[] },
-  previous?: { defaultValue?: string; rules?: FeatureRule[] },
+  values: FeatureValues,
+  previous?: FeatureValues,
 ): void {
   const valueFeature = context.canSkipSchemaValidationFor("feature")
     ? { valueType: feature.valueType }
     : feature;
   mapChangedFeatureValues(
     values,
-    (value, label) => validateFeatureValue(valueFeature, value, label),
+    (value, label) => assertStorableFeatureValue(valueFeature, value, label),
     previous,
+  );
+}
+
+// A holdout's value as written, checked as other values are; one it keeps
+// unchanged isn't re-checked.
+export function assertHoldoutValueValid(
+  context: ReqContext | ApiReqContext,
+  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "holdout">,
+  holdout: FeatureInterface["holdout"] | null | undefined,
+): void {
+  if (!holdout) return;
+  assertFeatureValuesValid(
+    context,
+    feature,
+    { holdout },
+    { holdout: feature.holdout },
   );
 }
 
@@ -3500,8 +4311,8 @@ export function assertFeatureValuesValid(
 // the REST publish handler's gate collector.
 export function collectFeatureValueErrorsForPublish(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
-  values: { defaultValue?: string; rules?: FeatureRule[] },
-  previous?: { defaultValue?: string; rules?: FeatureRule[] },
+  values: FeatureValues,
+  previous?: FeatureValues,
 ): string[] {
   const errors: string[] = [];
   mapChangedFeatureValues(
@@ -3522,8 +4333,8 @@ export function collectFeatureValueErrorsForPublish(
 export function assertFeatureValuesValidForPublish(
   context: ReqContext | ApiReqContext,
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
-  values: { defaultValue?: string; rules?: FeatureRule[] },
-  previous?: { defaultValue?: string; rules?: FeatureRule[] },
+  values: FeatureValues,
+  previous?: FeatureValues,
 ): void {
   const typeErrors = collectFeatureValueErrorsForPublish(
     { valueType: feature.valueType },
@@ -3713,6 +4524,9 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],
           enabled: r.enabled != null ? r.enabled : true,
+          ...(r.fallbackAttribute && {
+            fallbackAttribute: r.fallbackAttribute,
+          }),
           // Preserve on round-trips — dropping seed/hashVersion re-buckets the rollout.
           ...(r.seed !== undefined && { seed: r.seed }),
           ...(r.hashVersion !== undefined && { hashVersion: r.hashVersion }),
@@ -3817,6 +4631,28 @@ function prerequisiteListsDiffer(
   return false;
 }
 
+type PrerequisiteGatedItem = { organization: string; gatedBy: string };
+
+const logMalformedPrerequisiteCondition =
+  (
+    prereq: FeaturePrerequisite,
+    { organization, gatedBy }: PrerequisiteGatedItem,
+    environment: string,
+  ) =>
+  (err: unknown) => {
+    logger.warn(
+      {
+        err,
+        organization,
+        gatedBy,
+        prerequisite: prereq.id,
+        condition: prereq.condition,
+        environment,
+      },
+      "Malformed prerequisite condition during SDK payload generation; the gated feature or rule is omitted",
+    );
+  };
+
 const logCyclicPrerequisite = (
   prereqFeature: FeatureInterface,
   environment: string,
@@ -3882,6 +4718,11 @@ export const reduceFeaturesWithPrerequisites = (
           const evaled = evalDeterministicPrereqValue(
             state.value ?? null,
             prereq.condition,
+            logMalformedPrerequisiteCondition(
+              prereq,
+              { organization: feature.organization, gatedBy: feature.id },
+              environment,
+            ),
           );
           if (evaled === "fail") {
             removeFeature = true;
@@ -3912,6 +4753,7 @@ export const reduceFeaturesWithPrerequisites = (
           rule.prerequisites || [],
           featuresMap,
           environment,
+          { organization: feature.organization, gatedBy: feature.id },
           prereqStateCache,
         );
       if (removeRule) {
@@ -3971,6 +4813,10 @@ export const reduceExperimentsWithPrerequisites = <
         phase.prerequisites || [],
         featuresMap,
         environment,
+        {
+          organization: data.experiment.organization,
+          gatedBy: data.experiment.id,
+        },
         prereqStateCache,
       );
     if (!removeRule) {
@@ -3985,6 +4831,7 @@ const getInlinePrerequisitesReductionInfo = (
   prerequisites: FeaturePrerequisite[],
   featuresMap: Map<string, FeatureInterface>,
   environment: string,
+  gatedItem: PrerequisiteGatedItem,
   prereqStateCache: Record<string, PrerequisiteStateResult> = {},
 ): {
   removeRule: boolean;
@@ -4029,6 +4876,7 @@ const getInlinePrerequisitesReductionInfo = (
         const evaled = evalDeterministicPrereqValue(
           state.value ?? null,
           pc.condition,
+          logMalformedPrerequisiteCondition(pc, gatedItem, environment),
         );
         if (evaled === "fail") {
           // remove the rule
@@ -4144,7 +4992,7 @@ export async function getFeatureReviewFootprint({
 // the way the review panel judges it.
 // Who may retract a verdict on a draft: anyone who could review it now, or the
 // verdict's own author even after the draft or their role moved them out of
-// its reviewer set.
+// its reviewer set. A key assuming the author's role must be able to review.
 export async function assertCanUndoFeatureReview({
   context,
   feature,
@@ -4156,17 +5004,27 @@ export async function assertCanUndoFeatureReview({
   revision: FeatureRevisionInterface;
   user: EventUser;
 }): Promise<void> {
-  const ownVerdict = (revision.reviews ?? []).some(
-    (r) => r.userId === reviewerKeyForEventUser(user),
-  );
-  if (ownVerdict) return;
-  if (
-    !context.permissions.canReviewFeatureDrafts(
+  const footprint = await getFeatureReviewFootprint({
+    context,
+    feature,
+    revision,
+  });
+  const approverProjects = await getFeatureReviewApproverProjects({
+    context,
+    feature,
+    revision,
+  });
+  const canReview = (reviewer: ReqContext | ApiReqContext) =>
+    reviewer.permissions.canReviewFeatureDrafts(
       feature,
-      await getFeatureReviewFootprint({ context, feature, revision }),
-      await getFeatureReviewApproverProjects({ context, feature, revision }),
-    )
-  ) {
+      footprint,
+      approverProjects,
+    );
+  const ownVerdict =
+    !!context.actorId &&
+    (revision.reviews ?? []).some((r) => r.userId === eventUserIdentity(user));
+  if (ownVerdict && context.authorRightsAllow(canReview)) return;
+  if (!canReview(context)) {
     context.permissions.throwPermissionError();
   }
 }
