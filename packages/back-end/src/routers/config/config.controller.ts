@@ -307,6 +307,14 @@ export const getConfigResolved = async (
 
   const chain = linearizeConfigDag(config.key, byKey);
   const { effectiveSchema, fields } = resolveConfigChain(chain);
+  // A base the caller can't read lends its values, but not its name
+  const visibleChain = chain.map((node) =>
+    context.permissions.canReadSingleProjectResource(
+      byKey.get(node.key)?.project,
+    )
+      ? node
+      : { ...node, name: undefined },
+  );
 
   // Whether the family allows extra keys — governed by the `parent`-spine root's
   // checkbox (mixin bases' extensibility is ignored) / org default.
@@ -478,7 +486,7 @@ export const getConfigResolved = async (
   return res.status(200).json({
     status: 200,
     config,
-    chain,
+    chain: visibleChain,
     effectiveSchema,
     extensible,
     fields,
