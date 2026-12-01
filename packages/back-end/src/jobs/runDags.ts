@@ -412,7 +412,7 @@ async function applyExperimentSignalsNodeAction(
       }
       return;
     case "drop":
-      return signals.deleteQueued({ ids: [node.targetId] });
+      return signals.deleteQueued([node.targetId]);
     case "fail-stalled":
       // Signals are computed within a tick, so they have no running state
       throw new Error("An experiment signals node cannot stall");

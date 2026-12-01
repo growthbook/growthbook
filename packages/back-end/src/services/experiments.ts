@@ -2529,8 +2529,7 @@ async function cleanUpFailedSnapshotStart({
 }
 
 // Plans and creates, as queued, the breakdowns that run once this Overall
-// Results update succeeds and the signals computed from them, plus the DAG
-// that starts them.
+// Results update succeeds, plus the DAG that starts them.
 async function createQueuedBreakdowns({
   plan,
   context,
@@ -2549,10 +2548,6 @@ async function createQueuedBreakdowns({
   const { phase } = plan.snapshot;
   // Whatever is still queued belongs to the cycle this update supersedes
   await deleteQueuedSnapshots(context, { experiment: experiment.id, phase });
-  await context.models.experimentSignals.deleteQueued({
-    experiment: experiment.id,
-    phase,
-  });
 
   const mainAnalysisSettings = plan.snapshot.analyses[0]?.settings;
   if (!mainAnalysisSettings) return;
@@ -2627,16 +2622,6 @@ async function createQueuedBreakdowns({
       maxAttempts: 3,
     });
   }
-  const signalsId = generateId("sig_");
-  nodes.push({
-    id: "signals",
-    dependsOn: dimensionIds,
-    type: "experiment-signals",
-    targetId: signalsId,
-    previousTargetIds: [],
-    maxAttempts: 2,
-    startWhen: "any-succeeded",
-  });
 
   // Create the DAG before any snapshots that it contains start
   await context.models.dags.create({ status: "active", nodes });
@@ -2646,13 +2631,6 @@ async function createQueuedBreakdowns({
       data: { ...snapshot, status: "queued", runStarted: null },
     });
   }
-  await context.models.experimentSignals.create({
-    id: signalsId,
-    experiment: experiment.id,
-    phase,
-    snapshotId: plan.snapshot.id,
-    status: "queued",
-  });
 }
 
 export async function createSnapshotFromPlan({

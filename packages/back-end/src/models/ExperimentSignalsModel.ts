@@ -12,19 +12,14 @@ const BaseClass = MakeModelClass({
   collectionName: COLLECTION_NAME,
   idPrefix: "sig_",
   globallyUniquePrimaryKeys: true,
-  additionalIndexes: [{ fields: { organization: 1, experiment: 1, phase: 1 } }],
 });
 
 export class ExperimentSignalsModel extends BaseClass {
-  public async deleteQueued(
-    filter: { ids: string[] } | { experiment: string; phase: number },
-  ): Promise<void> {
+  public async deleteQueued(ids: string[]): Promise<void> {
     await this._dangerousGetCollection().deleteMany({
       organization: this.context.org.id,
+      id: { $in: ids },
       status: "queued",
-      ...("ids" in filter
-        ? { id: { $in: filter.ids } }
-        : { experiment: filter.experiment, phase: filter.phase }),
     });
   }
 

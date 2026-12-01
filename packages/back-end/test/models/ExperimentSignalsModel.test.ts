@@ -28,7 +28,7 @@ describe("ExperimentSignalsModel", () => {
 
   const seed = (
     id: string,
-    overrides: { status?: string; phase?: number; organization?: string } = {},
+    overrides: { status?: string; organization?: string } = {},
   ) =>
     collection().insertOne({
       id,
@@ -72,30 +72,14 @@ describe("ExperimentSignalsModel", () => {
     expect(await model.getById("sig_1")).toBeNull();
   });
 
-  it("deletes only what is still queued for the experiment phase", async () => {
+  it("deletes only what is still queued, in its own organization", async () => {
     await seed("sig_queued");
     await seed("sig_done", { status: "success" });
-    await seed("sig_failed", { status: "error" });
-    await seed("sig_other_phase", { phase: 1 });
     await seed("sig_other_org", { organization: "org_2" });
 
-    await model.deleteQueued({ experiment: "exp_1", phase: 0 });
+    await model.deleteQueued(["sig_queued", "sig_done", "sig_other_org"]);
 
-    expect(await ids()).toEqual([
-      "sig_done",
-      "sig_failed",
-      "sig_other_org",
-      "sig_other_phase",
-    ]);
-  });
-
-  it("deletes by ID only what is still queued", async () => {
-    await seed("sig_queued");
-    await seed("sig_done", { status: "success" });
-
-    await model.deleteQueued({ ids: ["sig_queued", "sig_done"] });
-
-    expect(await ids()).toEqual(["sig_done"]);
+    expect(await ids()).toEqual(["sig_done", "sig_other_org"]);
   });
 
   it("reads statuses and deletes queued documents across organizations", async () => {
