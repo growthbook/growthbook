@@ -119,12 +119,13 @@ export function isReportSharedWithUser(
     : report.shareLevel !== "private";
 }
 
-// Legacy reports have no edit level; ownerless ones come from API keys.
+// Legacy reports have no edit level; ownerless ones come from API keys. A
+// missing edit level is shown as "organization" in the app.
 export function isReportSharedForEditing(report: ReportInterface): boolean {
   return (
     !report.userId ||
     report.type === "experiment" ||
-    report.editLevel === "organization"
+    report.editLevel !== "private"
   );
 }
 

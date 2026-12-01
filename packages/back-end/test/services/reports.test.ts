@@ -116,6 +116,7 @@ describe("isReportSharedForEditing", () => {
   it("shares organization-editable, ownerless and legacy reports", () => {
     for (const fields of [
       { type: "experiment-snapshot", editLevel: "organization" },
+      { type: "experiment-snapshot" },
       { type: "experiment-snapshot", editLevel: "private", userId: undefined },
       { type: "experiment" },
     ]) {
@@ -123,12 +124,11 @@ describe("isReportSharedForEditing", () => {
     }
   });
 
-  it("keeps other owned reports to their owner", () => {
-    for (const fields of [
-      { type: "experiment-snapshot", editLevel: "private" },
-      { type: "experiment-snapshot" },
-    ]) {
-      expect(isReportSharedForEditing(report(fields))).toBe(false);
-    }
+  it("keeps privately editable reports to their owner", () => {
+    expect(
+      isReportSharedForEditing(
+        report({ type: "experiment-snapshot", editLevel: "private" }),
+      ),
+    ).toBe(false);
   });
 });
