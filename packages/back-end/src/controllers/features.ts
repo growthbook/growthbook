@@ -5091,10 +5091,13 @@ export async function getDraftandReviewRevisions(
   const featureIds = Array.from(new Set(revisions.map((r) => r.featureId)));
   const featureMeta = await getFeatureMetaInfoByIds(context, featureIds);
   const featureMetaMap = new Map(featureMeta.map((f) => [f.id, f]));
-  const revisionsWithMeta = revisions.map((r) => ({
-    ...r,
-    featureMeta: featureMetaMap.get(r.featureId),
-  }));
+  // getFeatureMetaInfoByIds only returns features the caller can read.
+  const revisionsWithMeta = revisions
+    .filter((r) => featureMetaMap.has(r.featureId))
+    .map((r) => ({
+      ...r,
+      featureMeta: featureMetaMap.get(r.featureId),
+    }));
 
   res.status(200).json({
     status: 200,

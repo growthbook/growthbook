@@ -1,10 +1,12 @@
 import { postReportRefreshValidator } from "shared/validators";
 import { getReportById, updateReport } from "back-end/src/models/ReportModel";
-import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
-import { createReportSnapshot } from "back-end/src/services/reports";
+import {
+  assertCanUpdateReport,
+  createReportSnapshot,
+} from "back-end/src/services/reports";
 import { toSnapshotApiInterface } from "back-end/src/services/experiments";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { createApiRequestHandler } from "back-end/src/util/handler";
@@ -16,7 +18,7 @@ export const postReportRefresh = createApiRequestHandler(
 )(async (req) => {
   const { org } = req.context;
 
-  const report = await getReportById(org.id, req.params.id);
+  const report = await getReportById(req.context, req.params.id);
   if (!report) {
     throw new Error("Could not find report with that id");
   }
@@ -25,19 +27,7 @@ export const postReportRefresh = createApiRequestHandler(
     throw new Error("Only experiment-snapshot reports can be refreshed");
   }
 
-  const experiment = report.experimentId
-    ? await getExperimentById(req.context, report.experimentId)
-    : null;
-
-  // getExperimentById returns null if the caller can't read the project.
-  // canUpdateReport({}) would otherwise degrade to an org-level check.
-  if (report.experimentId && !experiment) {
-    throw new Error("Could not find report with that id");
-  }
-
-  if (!req.context.permissions.canUpdateReport(experiment || {})) {
-    req.context.permissions.throwPermissionError();
-  }
+  const experiment = await assertCanUpdateReport(req.context, report);
 
   const previousSnapshot = report.snapshot
     ? (await findSnapshotById(req.context, report.snapshot)) || undefined

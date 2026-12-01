@@ -90,7 +90,7 @@ const reportAnalysisSettingsSchema = z
 export const reportShareLevelSchema = z
   .enum(["public", "organization", "private"])
   .describe(
-    "Visibility of the report. `private` (default) restricts access to the API caller and admins. `organization` makes it visible to all members of the organization in the GrowthBook UI. `public` additionally exposes it via a shareable URL (returned as `shareUrl`); anyone with the URL can view it without authentication.",
+    "Visibility of the report. `private` (default) restricts access to the report's owner. `organization` makes it visible to all members of the organization in the GrowthBook UI. `public` additionally exposes it via a shareable URL (returned as `shareUrl`); anyone with the URL can view it without authentication.",
   );
 
 export const apiReportValidator = namedSchema(

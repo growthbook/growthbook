@@ -20,8 +20,8 @@ import {
 import { UPLOAD_METHOD } from "back-end/src/util/secrets";
 import { getExperimentByUid } from "back-end/src/models/ExperimentModel";
 import {
+  getPublicReportsByExperimentId,
   getReportByUid,
-  getReportsByExperimentId,
 } from "back-end/src/models/ReportModel";
 import { getOrgScopedPath } from "back-end/src/routers/upload/upload.util";
 
@@ -364,12 +364,9 @@ export async function getSignedPublicImageToken(
 
     // Check public reports associated with this experiment for image references
     if (!imageFound) {
-      const reports = await getReportsByExperimentId(
+      const publicReports = await getPublicReportsByExperimentId(
         experiment.organization,
         experiment.id,
-      );
-      const publicReports = reports.filter(
-        (r) => r.type === "experiment-snapshot" && r.shareLevel === "public",
       );
 
       for (const report of publicReports) {
