@@ -6,6 +6,7 @@ import {
   savedGroupIdsInTargeting,
 } from "shared/sdk-versioning";
 import { Box, Flex } from "@radix-ui/themes";
+import { Trans } from "@lingui/react/macro";
 import {
   DndContext,
   DragOverlay,
@@ -405,7 +406,9 @@ export default function RuleList(props: RuleListProps) {
     return (
       <Flex direction="column" gap="5">
         <Box px="3">
-          <em>None</em>
+          <em>
+            <Trans>None</Trans>
+          </em>
         </Box>
         {defaultValueCard}
       </Flex>
@@ -498,7 +501,9 @@ export default function RuleList(props: RuleListProps) {
       >
         {inactiveRules.length === items.length && hideInactive && (
           <div className="px-3 mb-3">
-            <em>No Active Rules</em>
+            <em>
+              <Trans>No Active Rules</Trans>
+            </em>
           </div>
         )}
         {(holdout || holdoutIsDeleted || holdoutIsPendingAdd) && (

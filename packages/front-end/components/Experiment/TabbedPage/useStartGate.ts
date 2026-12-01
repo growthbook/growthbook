@@ -7,6 +7,7 @@ import type { AutoExperimentFeature } from "shared/types/organization";
 import type { VisualChangesetInterface } from "shared/types/visual-changeset";
 import type { URLRedirectInterface } from "shared/types/url-redirect";
 import { hasCustomJs, isCrossOriginRedirect } from "shared/util";
+import { useLingui } from "@lingui/react/macro";
 import { useUser } from "@/services/UserContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useAutoExperiments from "@/hooks/useAutoExperiments";
@@ -41,6 +42,7 @@ export default function useStartGate({
   >;
   bypassed: boolean;
 }) {
+  const { i18n } = useLingui();
   const permissionsUtil = usePermissionsUtil();
   const { hasCommercialFeature } = useUser();
   const { summary, checklistItemsRemaining } = usePreLaunchChecklist();
@@ -99,6 +101,7 @@ export default function useStartGate({
     canBypassApproval,
     needsUpgrade: !!upgrade,
     bypassed,
+    i18n,
   });
   // What still stands in the way once this viewer's bypass is counted.
   const blockers = summary.incomplete.blocking.filter(

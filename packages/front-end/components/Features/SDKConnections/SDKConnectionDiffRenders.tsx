@@ -1,6 +1,9 @@
 import { ReactNode } from "react";
 import isEqual from "lodash/isEqual";
 import { Box } from "@radix-ui/themes";
+import type { MessageDescriptor } from "@lingui/core";
+import { msg } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import {
   SDKConnectionRevisionSnapshot,
   SDKConnectionSettingsRevisionSnapshot,
@@ -12,9 +15,9 @@ import { isCloud } from "@/services/env";
 import Text from "@/ui/Text";
 import { ChangeField } from "@/components/AuditHistoryExplorer/DiffRenderUtils";
 import {
-  CATEGORY_TITLES,
   SAVED_GROUP_FORMAT_LABELS,
   SETTING_TITLES,
+  SettingText,
 } from "@/components/Features/SDKConnections/sdkConnectionSettingLabels";
 import { PAYLOAD_FORMAT_LABELS } from "@/components/Features/SDKConnections/SdkWebhooks";
 import { TRACES_TITLE } from "@/components/Features/SDKConnections/SDKConnectionAdvancedSettings";
@@ -40,12 +43,12 @@ function postConn(
 // On/Off, as the settings cards read.
 function boolDisplay(v: boolean | undefined | null): ReactNode {
   if ((v ?? null) === null) return <em>—</em>;
-  return v ? "On" : "Off";
+  return v ? <Trans>On</Trans> : <Trans>Off</Trans>;
 }
 
 type BoolField = {
   key: keyof SDKConnectionSettingsRevisionSnapshot;
-  label: string;
+  label: MessageDescriptor;
   // Shown the other way round, as its setting is worded.
   inverted?: boolean;
 };
@@ -66,7 +69,7 @@ function boolRows(
     rows.push(
       <ChangeField
         key={key}
-        label={label}
+        label={<SettingText text={label} />}
         changed
         oldNode={boolDisplay(flip(preVal))}
         newNode={boolDisplay(flip(postVal))}
@@ -76,19 +79,20 @@ function boolRows(
   return rows;
 }
 
+// A badge's English label (its key) with the text shown for it.
+type BadgeText = { label: string; displayLabel: MessageDescriptor };
+
 // A boolean setting that changed, as an on or off badge.
 function toggleBadge(
   p0: Partial<SDKConnectionSettingsRevisionSnapshot> | null,
   p1: Partial<SDKConnectionSettingsRevisionSnapshot>,
   key: keyof SDKConnectionSettingsRevisionSnapshot,
-  on: string,
-  off: string,
+  on: BadgeText,
+  off: BadgeText,
 ): DiffBadge[] {
   const v = p1[key];
   if (v === undefined || isEqual(p0?.[key], v)) return [];
-  return [
-    v ? { label: on, action: "added" } : { label: off, action: "removed" },
-  ];
+  return [v ? { ...on, action: "added" } : { ...off, action: "removed" }];
 }
 
 function strDisplay(v: string | undefined | null): ReactNode {
@@ -114,7 +118,7 @@ function renderSDKConnectionScope(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="environment"
-        label="Environment"
+        label={<Trans>Environment</Trans>}
         changed
         oldNode={strDisplay(p0?.environment)}
         newNode={strDisplay(p1.environment)}
@@ -126,7 +130,7 @@ function renderSDKConnectionScope(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="projects"
-        label="Projects"
+        label={<Trans>Projects</Trans>}
         changed
         oldNode={arrayDisplay(p0?.projects)}
         newNode={arrayDisplay(p1.projects)}
@@ -138,7 +142,7 @@ function renderSDKConnectionScope(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="languages"
-        label="Languages / SDKs"
+        label={<Trans>Languages / SDKs</Trans>}
         changed
         oldNode={arrayDisplay(p0?.languages)}
         newNode={arrayDisplay(p1.languages)}
@@ -150,7 +154,7 @@ function renderSDKConnectionScope(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="sdkVersion"
-        label="SDK version"
+        label={<Trans>SDK version</Trans>}
         changed
         oldNode={strDisplay(p0?.sdkVersion)}
         newNode={strDisplay(p1.sdkVersion)}
@@ -184,7 +188,11 @@ function getSDKConnectionScopeBadges(pre: Pre, post: Post): DiffBadge[] {
     !isEqual(p0?.environment, p1.environment) &&
     p1.environment !== undefined
   ) {
-    badges.push({ label: "Edit environment", action: "edit environment" });
+    badges.push({
+      label: "Edit environment",
+      displayLabel: msg`Edit environment`,
+      action: "edit environment",
+    });
   }
 
   if (!isEqual(p0?.projects, p1.projects) && p1.projects !== undefined) {
@@ -192,26 +200,48 @@ function getSDKConnectionScopeBadges(pre: Pre, post: Post): DiffBadge[] {
     const postProjects = p1.projects;
     const added = postProjects.filter((p) => !preProjects.includes(p));
     const removed = preProjects.filter((p) => !postProjects.includes(p));
-    if (added.length)
+    const addedCount = added.length;
+    const removedCount = removed.length;
+    if (addedCount)
       badges.push({
-        label: `+${added.length} project${added.length !== 1 ? "s" : ""}`,
+        label: `+${addedCount} project${addedCount !== 1 ? "s" : ""}`,
+        displayLabel:
+          addedCount === 1
+            ? msg`+${addedCount} project`
+            : msg`+${addedCount} projects`,
         action: "add project",
       });
-    if (removed.length)
+    if (removedCount)
       badges.push({
-        label: `-${removed.length} project${removed.length !== 1 ? "s" : ""}`,
+        label: `-${removedCount} project${removedCount !== 1 ? "s" : ""}`,
+        displayLabel:
+          removedCount === 1
+            ? msg`-${removedCount} project`
+            : msg`-${removedCount} projects`,
         action: "remove project",
       });
-    if (!added.length && !removed.length)
-      badges.push({ label: "Edit projects", action: "edit projects" });
+    if (!addedCount && !removedCount)
+      badges.push({
+        label: "Edit projects",
+        displayLabel: msg`Edit projects`,
+        action: "edit projects",
+      });
   }
 
   if (!isEqual(p0?.languages, p1.languages) && p1.languages !== undefined) {
-    badges.push({ label: "Edit languages", action: "edit languages" });
+    badges.push({
+      label: "Edit languages",
+      displayLabel: msg`Edit languages`,
+      action: "edit languages",
+    });
   }
 
   if (!isEqual(p0?.sdkVersion, p1.sdkVersion) && p1.sdkVersion !== undefined) {
-    badges.push({ label: "Edit SDK version", action: "edit SDK version" });
+    badges.push({
+      label: "Edit SDK version",
+      displayLabel: msg`Edit SDK version`,
+      action: "edit SDK version",
+    });
   }
 
   badges.push(
@@ -219,8 +249,14 @@ function getSDKConnectionScopeBadges(pre: Pre, post: Post): DiffBadge[] {
       p0,
       p1,
       "includeReferencedPrerequisites",
-      "Prerequisite flags included",
-      "Prerequisite flags excluded",
+      {
+        label: "Prerequisite flags included",
+        displayLabel: msg`Prerequisite flags included`,
+      },
+      {
+        label: "Prerequisite flags excluded",
+        displayLabel: msg`Prerequisite flags excluded`,
+      },
     ),
   );
 
@@ -238,7 +274,7 @@ function renderSDKConnectionSecurity(pre: Pre, post: Post): ReactNode | null {
         key: "hashSecureAttributes",
         label: SETTING_TITLES.hashSecureAttributes,
       },
-      { key: "remoteEvalEnabled", label: "Remote evaluation" },
+      { key: "remoteEvalEnabled", label: msg`Remote evaluation` },
     ],
     p0,
     p1,
@@ -256,15 +292,27 @@ function getSDKConnectionSecurityBadges(pre: Pre, post: Post): DiffBadge[] {
       p0,
       p1,
       "encryptPayload",
-      "Encrypt payload enabled",
-      "Encrypt payload disabled",
+      {
+        label: "Encrypt payload enabled",
+        displayLabel: msg`Encrypt payload enabled`,
+      },
+      {
+        label: "Encrypt payload disabled",
+        displayLabel: msg`Encrypt payload disabled`,
+      },
     ),
     ...toggleBadge(
       p0,
       p1,
       "hashSecureAttributes",
-      "Hash secure attributes enabled",
-      "Hash secure attributes disabled",
+      {
+        label: "Hash secure attributes enabled",
+        displayLabel: msg`Hash secure attributes enabled`,
+      },
+      {
+        label: "Hash secure attributes disabled",
+        displayLabel: msg`Hash secure attributes disabled`,
+      },
     ),
   ];
 }
@@ -353,16 +401,20 @@ function renderSDKConnectionMetadata(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="savedGroupFormat"
-        label={SETTING_TITLES.savedGroupReferences}
+        label={<SettingText text={SETTING_TITLES.savedGroupReferences} />}
         changed
         oldNode={
           p0?.savedGroupFormat ? (
-            SAVED_GROUP_FORMAT_LABELS[p0.savedGroupFormat]
+            <SettingText
+              text={SAVED_GROUP_FORMAT_LABELS[p0.savedGroupFormat]}
+            />
           ) : (
             <em>—</em>
           )
         }
-        newNode={SAVED_GROUP_FORMAT_LABELS[p1.savedGroupFormat]}
+        newNode={
+          <SettingText text={SAVED_GROUP_FORMAT_LABELS[p1.savedGroupFormat]} />
+        }
       />,
     );
   }
@@ -377,7 +429,7 @@ function renderSDKConnectionMetadata(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="allowedCustomFieldsInMetadata"
-        label="Allowed custom fields"
+        label={<Trans>Allowed custom fields</Trans>}
         changed
         oldNode={arrayDisplay(p0?.allowedCustomFieldsInMetadata)}
         newNode={arrayDisplay(p1.allowedCustomFieldsInMetadata)}
@@ -393,7 +445,7 @@ function renderSDKConnectionProxy(pre: Pre, post: Post): ReactNode | null {
   const p1 = postConn(post);
   if (!p1) return null;
   const rows = boolRows(
-    [{ key: "proxyEnabled", label: "GrowthBook Proxy" }],
+    [{ key: "proxyEnabled", label: msg`GrowthBook Proxy` }],
     p0,
     p1,
   );
@@ -402,7 +454,7 @@ function renderSDKConnectionProxy(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="proxyHost"
-        label="Proxy host"
+        label={<Trans>Proxy host</Trans>}
         changed
         oldNode={strDisplay(p0?.proxyHost)}
         newNode={strDisplay(p1.proxyHost)}
@@ -420,11 +472,21 @@ function getSDKConnectionProxyBadges(pre: Pre, post: Post): DiffBadge[] {
   const badges: DiffBadge[] = [];
 
   badges.push(
-    ...toggleBadge(p0, p1, "proxyEnabled", "Proxy enabled", "Proxy disabled"),
+    ...toggleBadge(
+      p0,
+      p1,
+      "proxyEnabled",
+      { label: "Proxy enabled", displayLabel: msg`Proxy enabled` },
+      { label: "Proxy disabled", displayLabel: msg`Proxy disabled` },
+    ),
   );
 
   if (p1.proxyHost !== undefined && !isEqual(p0?.proxyHost, p1.proxyHost)) {
-    badges.push({ label: "Edit proxy host", action: "edit proxy host" });
+    badges.push({
+      label: "Edit proxy host",
+      displayLabel: msg`Edit proxy host`,
+      action: "edit proxy host",
+    });
   }
 
   return badges;
@@ -439,7 +501,7 @@ function renderSDKConnectionName(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="name"
-        label="Name"
+        label={<Trans>Name</Trans>}
         changed
         oldNode={strDisplay(p0?.name)}
         newNode={strDisplay(p1.name)}
@@ -452,7 +514,7 @@ function renderSDKConnectionName(pre: Pre, post: Post): ReactNode | null {
     rows.push(
       <ChangeField
         key="eventTracker"
-        label="Event tracker"
+        label={<Trans>Event tracker</Trans>}
         changed
         oldNode={strDisplay(p0?.eventTracker)}
         newNode={strDisplay(p1.eventTracker)}
@@ -467,7 +529,9 @@ function getSDKConnectionNameBadges(pre: Pre, post: Post): DiffBadge[] {
   const p1 = postConn(post);
   if (!p1) return [];
   if (!isEqual(p0?.name, p1.name) && p1.name !== undefined) {
-    return [{ label: "Rename", action: "edit name" }];
+    return [
+      { label: "Rename", displayLabel: msg`Rename`, action: "edit name" },
+    ];
   }
   return [];
 }
@@ -483,16 +547,16 @@ function renderSDKConnectionArchived(pre: Pre, post: Post): ReactNode | null {
   return (
     <Box mt="1">
       <ChangeField
-        label="Status"
+        label={<Trans>Status</Trans>}
         changed
         oldNode={
           <Text color={preArchived ? "text-low" : "text-mid"}>
-            {preArchived ? "Archived" : "Active"}
+            {preArchived ? <Trans>Archived</Trans> : <Trans>Active</Trans>}
           </Text>
         }
         newNode={
           <Text color={postArchived ? "text-low" : "text-mid"}>
-            {postArchived ? "Archived" : "Active"}
+            {postArchived ? <Trans>Archived</Trans> : <Trans>Active</Trans>}
           </Text>
         }
       />
@@ -508,12 +572,24 @@ function getSDKConnectionArchivedBadges(pre: Pre, post: Post): DiffBadge[] {
   const postArchived = !!p1.archived;
   if (p1.archived === undefined || preArchived === postArchived) return [];
   return postArchived
-    ? [{ label: "Archive", action: "archive" }]
-    : [{ label: "Unarchive", action: "unarchive" }];
+    ? [{ label: "Archive", displayLabel: msg`Archive`, action: "archive" }]
+    : [
+        {
+          label: "Unarchive",
+          displayLabel: msg`Unarchive`,
+          action: "unarchive",
+        },
+      ];
 }
 
 function timeoutDisplay(v: number | null | undefined): ReactNode {
-  return (v ?? null) === null ? <em>Default</em> : `${v}s`;
+  return (v ?? null) === null ? (
+    <em>
+      <Trans>Default</Trans>
+    </em>
+  ) : (
+    `${v}s`
+  );
 }
 
 function webhookLabel(wh: SDKWebhookRevisionSnapshot): string {
@@ -523,42 +599,59 @@ function webhookLabel(wh: SDKWebhookRevisionSnapshot): string {
 // Headers can carry secrets, so their change is shown without the values.
 const WEBHOOK_DIFF_FIELDS: {
   key: keyof SDKWebhookRevisionSnapshot;
-  label: string;
+  // The row's label, after the webhook's name.
+  label: (webhook: string) => MessageDescriptor;
   display: (value: unknown) => ReactNode;
 }[] = [
-  { key: "name", label: "name", display: (v) => strDisplay(v as string) },
+  {
+    key: "name",
+    label: (webhook) => msg`${webhook} name`,
+    display: (v) => strDisplay(v as string),
+  },
   {
     key: "endpoint",
-    label: "endpoint",
+    label: (webhook) => msg`${webhook} endpoint`,
     display: (v) => strDisplay(v as string),
   },
   {
     key: "httpMethod",
-    label: "method",
+    label: (webhook) => msg`${webhook} method`,
     display: (v) => strDisplay(v as string),
   },
   {
     key: "payloadFormat",
-    label: "payload format",
-    display: (v) =>
-      strDisplay(PAYLOAD_FORMAT_LABELS[v as string] ?? (v as string)),
+    label: (webhook) => msg`${webhook} payload format`,
+    display: (v) => {
+      const formatLabel = PAYLOAD_FORMAT_LABELS[v as string];
+      return formatLabel ? (
+        <SettingText text={formatLabel} />
+      ) : (
+        strDisplay(v as string)
+      );
+    },
   },
   {
     key: "payloadKey",
-    label: "payload key",
+    label: (webhook) => msg`${webhook} payload key`,
     display: (v) => strDisplay(v as string),
   },
   {
     key: "timeoutSeconds",
-    label: "timeout",
+    label: (webhook) => msg`${webhook} timeout`,
     display: (v) => timeoutDisplay(v as number | undefined),
   },
   {
     key: "headers",
-    label: "headers",
+    label: (webhook) => msg`${webhook} headers`,
     display: (v) => {
       const names = headerNames(v);
-      return names.length ? names.join(", ") : <em>none</em>;
+      return names.length ? (
+        names.join(", ")
+      ) : (
+        <em>
+          <Trans>none</Trans>
+        </em>
+      );
     },
   },
 ];
@@ -605,10 +698,18 @@ function renderSDKConnectionWebhooks(pre: Pre, post: Post): ReactNode | null {
       rows.push(
         <ChangeField
           key={`${key}-${wh.id}`}
-          label={`${webhookLabel(wh)} ${label}`}
+          label={<SettingText text={label(webhookLabel(wh))} />}
           changed
           oldNode={display(old[key])}
-          newNode={valuesOnly ? <em>values changed</em> : display(wh[key])}
+          newNode={
+            valuesOnly ? (
+              <em>
+                <Trans>values changed</Trans>
+              </em>
+            ) : (
+              display(wh[key])
+            )
+          }
         />,
       );
     }
@@ -649,20 +750,29 @@ function getSDKConnectionWebhookBadges(pre: Pre, post: Post): DiffBadge[] {
   if (added)
     badges.push({
       label: `+${added} webhook${added !== 1 ? "s" : ""}`,
+      displayLabel:
+        added === 1 ? msg`+${added} webhook` : msg`+${added} webhooks`,
       action: "add webhook",
     });
   if (removed)
     badges.push({
       label: `-${removed} webhook${removed !== 1 ? "s" : ""}`,
+      displayLabel:
+        removed === 1 ? msg`-${removed} webhook` : msg`-${removed} webhooks`,
       action: "remove webhook",
     });
   if (changed && !added && !removed)
-    badges.push({ label: "Edit webhook", action: "edit webhook" });
+    badges.push({
+      label: "Edit webhook",
+      displayLabel: msg`Edit webhook`,
+      action: "edit webhook",
+    });
   return badges;
 }
 
 // Settings sections share the `sdkConnection` key; each renders null when its
-// own fields are unchanged.
+// own fields are unchanged. Section labels also key the diff, so they stay
+// plain English strings; `displayLabel` is what's shown.
 export const REVISION_SDK_CONNECTION_DIFF_CONFIG: RevisionDiffConfig<SDKConnectionRevisionSnapshot> =
   {
     // Rows skip a setting the newer side lacks, so fill both sides first.
@@ -673,51 +783,60 @@ export const REVISION_SDK_CONNECTION_DIFF_CONFIG: RevisionDiffConfig<SDKConnecti
     sections: [
       {
         label: "Connection",
+        displayLabel: msg`Connection`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionName,
         getBadges: getSDKConnectionNameBadges,
       },
       {
         label: "Scope",
+        displayLabel: msg`Scope`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionScope,
         getBadges: getSDKConnectionScopeBadges,
       },
       {
-        label: CATEGORY_TITLES.payloadSecurity,
+        label: "Payload Security",
+        displayLabel: msg`Payload Security`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionSecurity,
         getBadges: getSDKConnectionSecurityBadges,
       },
       {
-        label: CATEGORY_TITLES.experiments,
+        label: "Experiments",
+        displayLabel: msg`Experiments`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionExperiments,
       },
       {
-        label: CATEGORY_TITLES.payloadMetadata,
+        label: "Payload Metadata",
+        displayLabel: msg`Payload Metadata`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionMetadata,
       },
       {
-        label: CATEGORY_TITLES.observability,
+        label: "Observability and QA",
+        displayLabel: msg`Observability and QA`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionObservability,
       },
       {
         label: "Proxy",
+        displayLabel: msg`Proxy`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionProxy,
         getBadges: getSDKConnectionProxyBadges,
       },
       {
         label: "Archived",
+        displayLabel: msg`Archived`,
         keys: ["sdkConnection"],
         render: renderSDKConnectionArchived,
         getBadges: getSDKConnectionArchivedBadges,
       },
       {
         label: "Webhooks",
+        displayLabel: msg`Webhooks`,
         keys: ["sdkWebhooks"],
         render: renderSDKConnectionWebhooks,
         getBadges: getSDKConnectionWebhookBadges,

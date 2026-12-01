@@ -67,7 +67,7 @@ export default function ConfigRevertModal({ config, ...rest }: Props) {
           approvalRequired={approvalRequired}
           hideExisting
           defaultExpanded
-          triggerPrefix="Revert will be"
+          action="revert"
         />
       )}
       {...rest}
