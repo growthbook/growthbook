@@ -117,7 +117,11 @@ const WebhooksPage: FC = () => {
                   {secret.allowedOrigins?.length ? (
                     secret.allowedOrigins.join(", ")
                   ) : (
-                    <Badge label="Needs origins" color="amber" />
+                    <Badge
+                      label="Needs origins"
+                      color="amber"
+                      title="This secret isn't sent until it has an allowed origin."
+                    />
                   )}
                 </TableCell>
                 <TableCell>{datetime(secret.dateCreated)}</TableCell>
