@@ -1,0 +1,305 @@
+import {
+  computePowerCalculationResults,
+  getAttachedTargetMDEOverrides,
+  getEffectiveNumberOfVariations,
+  getPowerSyncStatus,
+  mergePowerCalculationOverrides,
+  PowerCalculationSettings,
+  powerMetricWeeks,
+  toPowerCalculationParams,
+} from "../src/power";
+import {
+  createPowerCalculationBodyValidator,
+  powerCalculationPopulationValidator,
+  powerCalculationValidator,
+} from "../src/validators/power-calculation";
+
+const metricBase = {
+  effectSize: 0.05,
+  overrideMetricLevelSettings: false,
+  overridePriorLiftMean: 0,
+  overridePriorLiftStandardDeviation: 0.3,
+  overrideProper: false,
+  metricPriorLiftMean: 0,
+  metricPriorLiftStandardDeviation: 0.3,
+  metricProper: false,
+};
+
+const settings = (
+  overrides: Partial<PowerCalculationSettings> = {},
+): PowerCalculationSettings => ({
+  population: {
+    type: "factTable",
+    factTableId: "ftb_1",
+    userIdType: "user_id",
+    rowFilters: [],
+  },
+  datasourceId: "ds_1",
+  populationDataId: "popdat_1",
+  metrics: {
+    met_rev: { ...metricBase, name: "Revenue", type: "mean" },
+    met_conv: { ...metricBase, name: "Conversion", type: "binomial" },
+  },
+  variationWeights: [0.5, 0.5],
+  coverage: 1,
+  overrides: {},
+  statsEngineSettings: { type: "frequentist", sequentialTesting: false },
+  alpha: 0.05,
+  measured: {
+    usersPerWeek: 10000,
+    metrics: {
+      met_rev: { mean: 10, standardDeviation: 20 },
+      met_conv: { conversionRate: 0.1 },
+    },
+  },
+  ...overrides,
+});
+
+describe("power calculation validators", () => {
+  it.each([
+    [{ type: "manual" }],
+    [
+      {
+        type: "factTable",
+        factTableId: "ftb_1",
+        userIdType: "user_id",
+        rowFilters: [{ operator: "=", column: "country", values: ["US"] }],
+      },
+    ],
+    [
+      {
+        type: "exposureQuery",
+        exposureQueryId: "user_id",
+        userIdType: "user_id",
+      },
+    ],
+    [
+      {
+        type: "exposureQuery",
+        exposureQueryId: "user_id",
+        userIdType: "user_id",
+        trackingKey: "checkout-v2",
+      },
+    ],
+    [{ type: "population", populationId: "pop_1", userIdType: "user_id" }],
+  ])("round-trips population %j", (population) => {
+    expect(powerCalculationPopulationValidator.parse(population)).toEqual(
+      population,
+    );
+  });
+
+  it("rejects fields from another population type", () => {
+    expect(
+      powerCalculationPopulationValidator.safeParse({
+        type: "manual",
+        factTableId: "ftb_1",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("round-trips a stored calculation", () => {
+    const doc = {
+      id: "powcalc_1",
+      organization: "org_1",
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      experimentId: "exp_1",
+      status: "success",
+      ...settings(),
+    };
+    expect(powerCalculationValidator.parse(doc)).toEqual(doc);
+  });
+
+  it("does not accept stats settings in a create body", () => {
+    expect(
+      createPowerCalculationBodyValidator.safeParse({
+        population: { type: "manual" },
+        alpha: 0.5,
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe("toPowerCalculationParams", () => {
+  it("matches the inputs the calculator builds today for an even split", () => {
+    const params = toPowerCalculationParams(settings());
+    expect(params.nVariations).toBe(2);
+    expect(params.usersPerWeek).toBe(10000);
+    expect(params.nWeeks).toBe(9);
+    expect(params.targetPower).toBe(0.8);
+    expect(params.metrics.met_rev).toMatchObject({
+      type: "mean",
+      mean: 10,
+      standardDeviation: 20,
+    });
+    expect(params.metrics.met_conv).toMatchObject({
+      type: "binomial",
+      conversionRate: 0.1,
+    });
+    expect(params.metricValuesData).toEqual({
+      source: "factTable",
+      identifierType: "user_id",
+      datasource: "ds_1",
+      populationId: "popdat_1",
+    });
+    expect(params.customizedMetrics).toBe(false);
+  });
+
+  it.each([
+    [[0.3, 0.7], 1 / 0.3],
+    [[0.95, 0.05], 20],
+    [[1 / 3, 1 / 3, 1 / 3], 3],
+    [[50, 50], 2],
+  ])("sizes arms by the smallest weight %j", (weights, expected) => {
+    expect(getEffectiveNumberOfVariations(weights)).toBeCloseTo(expected, 10);
+  });
+
+  it("gives a lopsided split the power of its smallest arm", () => {
+    const lopsided = computePowerCalculationResults(
+      settings({ variationWeights: [0.95, 0.05] }),
+    );
+    const twentyArms = powerMetricWeeks({
+      ...toPowerCalculationParams(settings()),
+      nVariations: 20,
+    });
+    expect(lopsided).toEqual(twentyArms);
+  });
+
+  it("applies coverage to traffic", () => {
+    expect(
+      toPowerCalculationParams(settings({ coverage: 0.25 })).usersPerWeek,
+    ).toBe(2500);
+  });
+
+  it("lets overrides win over measured values", () => {
+    const params = toPowerCalculationParams(
+      settings({
+        overrides: {
+          usersPerWeek: 4000,
+          metrics: { met_conv: { conversionRate: 0.2 } },
+        },
+      }),
+    );
+    expect(params.usersPerWeek).toBe(4000);
+    expect(params.metrics.met_conv).toMatchObject({ conversionRate: 0.2 });
+    expect(params.metrics.met_rev).toMatchObject({ mean: 10 });
+    expect(params.customizedMetrics).toBe(true);
+  });
+
+  it("reports an error instead of computing with missing values", () => {
+    expect(
+      computePowerCalculationResults(settings({ measured: undefined })).type,
+    ).toBe("error");
+    expect(computePowerCalculationResults(settings({ metrics: {} })).type).toBe(
+      "error",
+    );
+    expect(computePowerCalculationResults(settings()).type).toBe("success");
+  });
+});
+
+describe("mergePowerCalculationOverrides", () => {
+  it("sets, keeps and clears values", () => {
+    expect(
+      mergePowerCalculationOverrides(
+        {
+          usersPerWeek: 100,
+          metrics: {
+            a: { mean: 1, standardDeviation: 2 },
+            b: { conversionRate: 0.1 },
+            c: { conversionRate: 0.3 },
+          },
+        },
+        {
+          usersPerWeek: null,
+          metrics: {
+            a: { mean: null, standardDeviation: 3 },
+            b: { conversionRate: null },
+            c: null,
+            d: { mean: 5 },
+          },
+        },
+      ),
+    ).toEqual({
+      metrics: { a: { standardDeviation: 3 }, d: { mean: 5 } },
+    });
+  });
+});
+
+describe("getPowerSyncStatus", () => {
+  const experiment = {
+    goalMetricIds: ["met_rev", "met_conv"],
+    variationWeights: [0.5, 0.5],
+    coverage: 1,
+    targetMDEOverrides: [] as { id: string; targetMDE?: number }[],
+  };
+
+  it("lists the target MDEs Attach would write", () => {
+    const status = getPowerSyncStatus(settings(), experiment);
+    expect(status.stale).toBe(false);
+    expect(status.attached).toBe(false);
+    expect(status.targetMDEChanges).toEqual([
+      { metricId: "met_rev", next: 0.05 },
+      { metricId: "met_conv", next: 0.05 },
+    ]);
+  });
+
+  it("is attached once every override matches", () => {
+    const status = getPowerSyncStatus(settings(), {
+      ...experiment,
+      targetMDEOverrides: [
+        { id: "met_rev", targetMDE: 0.05 },
+        { id: "met_conv", targetMDE: 0.05 },
+        { id: "met_other", targetMDE: 0.2 },
+      ],
+    });
+    expect(status.attached).toBe(true);
+    expect(status.targetMDEChanges).toEqual([]);
+  });
+
+  it("goes stale when goal metrics change", () => {
+    const status = getPowerSyncStatus(settings(), {
+      ...experiment,
+      goalMetricIds: ["met_rev", "met_new"],
+    });
+    expect(status.stale).toBe(true);
+    expect(status.missingMetricIds).toEqual(["met_new"]);
+    expect(status.extraMetricIds).toEqual(["met_conv"]);
+    expect(status.targetMDEChanges.map((c) => c.metricId)).toEqual(["met_rev"]);
+  });
+
+  it("flags weights, variation count and coverage without going stale", () => {
+    const weights = getPowerSyncStatus(
+      settings({ variationWeights: [0.3, 0.7] }),
+      experiment,
+    );
+    expect(weights).toMatchObject({
+      stale: false,
+      weightsDiffer: true,
+      variationCountDiffers: false,
+    });
+    const count = getPowerSyncStatus(
+      settings({ variationWeights: [0.34, 0.33, 0.33], coverage: 0.5 }),
+      experiment,
+    );
+    expect(count).toMatchObject({
+      weightsDiffer: true,
+      variationCountDiffers: true,
+      coverageDiffers: true,
+    });
+  });
+
+  it("merges effect sizes into the experiment's overrides", () => {
+    expect(
+      getAttachedTargetMDEOverrides(settings(), {
+        goalMetricIds: ["met_rev"],
+        targetMDEOverrides: [
+          { id: "met_rev", targetMDE: 0.2 },
+          { id: "met_other", targetMDE: 0.3 },
+        ],
+      }),
+    ).toEqual([
+      { id: "met_rev", targetMDE: 0.05 },
+      { id: "met_other", targetMDE: 0.3 },
+    ]);
+  });
+});
