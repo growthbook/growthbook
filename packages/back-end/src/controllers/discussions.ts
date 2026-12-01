@@ -323,7 +323,14 @@ export async function getRecentDiscussions(
           ),
         ),
       );
-      discussions.push(...batch.filter((d, i) => readable[i]));
+      // A comment landing mid-scan shifts the offsets, so a discussion can
+      // come back on a later page.
+      discussions.push(
+        ...batch.filter(
+          (d, i) =>
+            readable[i] && !discussions.some((seen) => seen.id === d.id),
+        ),
+      );
       if (batch.length < wanted) break;
     }
 
