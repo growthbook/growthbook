@@ -1,14 +1,17 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import { ExperimentReportResultDimension } from "shared/types/report";
-import { IndexedPValue } from "shared/types/stats";
-import { adjustPValuesBenjaminiHochberg } from "../experiments/experiments";
 import type {
+  ExperimentSignalComputedRow,
   ExperimentSignalRow,
   ExperimentSignalTier,
+  ExperimentSignalsDimension,
+  ExperimentSignalsSettings,
 } from "./validators/experiment-signals";
 
-const HIGH_TIER_P_VALUE = 0.01;
-const SOME_TIER_P_VALUE = 0.05;
+export const DEFAULT_EXPERIMENT_SIGNALS_SETTINGS: ExperimentSignalsSettings = {
+  fdrHigh: 0.01,
+  fdrSome: 0.05,
+};
 
 type Bounds = [number | null, number | null];
 
@@ -45,11 +48,15 @@ function meetsMinSampleSize(
   return Math.max(baselineTotal, variationTotal) >= minSampleSize;
 }
 
+function getPValue(z: number): number {
+  return 2 * normal.cdf(-Math.abs(z), 0, 1);
+}
+
 function testSliceAgainstRest(
   slices: TestedSlice[],
   k: number,
   minSampleSize: number,
-): { z: number; pValue: number } | null {
+): number | null {
   let weightRest = 0;
   let variationTotalRest = 0;
   let effectRest = 0;
@@ -77,8 +84,7 @@ function testSliceAgainstRest(
   const z =
     (slices[k].pointEstimate - effectRest) /
     Math.sqrt(slices[k].variance + varianceRest);
-  if (!Number.isFinite(z)) return null;
-  return { z, pValue: 2 * normal.cdf(-Math.abs(z), 0, 1) };
+  return Number.isFinite(z) ? z : null;
 }
 
 // The slices of one metric and variation that can be tested against each
@@ -109,46 +115,59 @@ function getTestedSlices(
 }
 
 /**
- * One row per metric, non-baseline variation and value of a dimension, testing
- * the value's effect against the rest of the dimension. `results` and `overall`
- * must be the same analysis with the first variation as its baseline.
+ * What one dimension stores: a row per metric, non-baseline variation and
+ * value, testing the value's effect against the rest of the dimension, and the
+ * counts of the tests run on goal and guardrail metrics. `results` and
+ * `overall` must be the same analysis with the first variation as its baseline,
+ * and `variationIds` must be in the order of their variations.
  *
  * A value whose SRM p-value is below `srmThreshold` gets no rows. A value is
  * not tested when it or the rest is below the metric's entry in
  * `minSampleSizes`; a metric without an entry has no minimum. The metrics in
  * `quantileMetricIds` are never tested.
+ *
+ * A row is only kept when a later read could show it: its interval is apart
+ * from the overall one, or it is a counted test with a p-value at or below
+ * `fdrSome`. Correcting never lowers a p-value, so no other row can get a tier.
  */
 export function getDimensionSignalRows({
-  dimension,
   results,
   overall,
+  variationIds,
   metricIds,
+  goalMetricIds,
+  guardrailMetricIds,
   quantileMetricIds,
   minSampleSizes,
   srmThreshold,
+  fdrSome,
 }: {
-  dimension: string;
   results: ExperimentReportResultDimension[];
   overall: ExperimentReportResultDimension;
+  variationIds: string[];
   metricIds: string[];
+  goalMetricIds: string[];
+  guardrailMetricIds: string[];
   quantileMetricIds: string[];
   minSampleSizes: Record<string, number>;
   srmThreshold: number;
-}): ExperimentSignalRow[] {
+  fdrSome: number;
+}): Pick<ExperimentSignalsDimension, "testsRun" | "testsByMetric"> & {
+  signals: ExperimentSignalRow[];
+} {
   const units = results.map((result) =>
     result.variations.reduce((sum, variation) => sum + variation.users, 0),
   );
   const totalUnits = units.reduce((sum, n) => sum + n, 0);
-  const numVariations = Math.max(
-    0,
-    ...results.map((result) => result.variations.length),
-  );
+  const familyMetricIds = new Set([...goalMetricIds, ...guardrailMetricIds]);
 
-  const rows: ExperimentSignalRow[] = [];
+  let testsRun = 0;
+  const testsByMetric: Record<string, number> = {};
+  const signals: ExperimentSignalRow[] = [];
   metricIds.forEach((metricId) => {
     for (
       let variationIndex = 1;
-      variationIndex < numVariations;
+      variationIndex < variationIds.length;
       variationIndex++
     ) {
       const overallStats =
@@ -171,88 +190,108 @@ export function getDimensionSignalRows({
         const k = tested.findIndex(
           (slice) => slice.resultIndex === resultIndex,
         );
-        const test =
+        const z =
           k === -1
             ? null
             : testSliceAgainstRest(tested, k, minSampleSizes[metricId] ?? 0);
+        const gap = getIntervalGap(bounds, overallBounds);
 
-        rows.push({
-          dimension,
-          dimensionValue: result.name,
+        const counted = z !== null && familyMetricIds.has(metricId);
+        if (counted) {
+          testsRun += 1;
+          testsByMetric[metricId] = (testsByMetric[metricId] ?? 0) + 1;
+        }
+        if (!(gap > 0) && !(counted && getPValue(z) <= fdrSome)) return;
+
+        signals.push({
           metricId,
-          variationIndex,
+          variationId: variationIds[variationIndex],
+          value: result.name,
+          unitShare: totalUnits > 0 ? units[resultIndex] / totalUnits : 0,
+          z,
+          gap,
           lift: stats.expected ?? null,
           ciLower: bounds[0],
           ciUpper: bounds[1],
-          unitShare: totalUnits > 0 ? units[resultIndex] / totalUnits : 0,
-          z: test?.z ?? null,
-          pValue: test?.pValue ?? null,
-          pValueAdjusted: null,
-          gap: getIntervalGap(bounds, overallBounds),
-          tier: null,
         });
       });
     }
   });
-  return rows;
+  return { testsRun, testsByMetric, signals };
 }
 
-function getTier(pValueAdjusted: number | null): ExperimentSignalTier | null {
+function getTier(
+  pValueAdjusted: number | null,
+  settings: ExperimentSignalsSettings,
+): ExperimentSignalTier | null {
   if (pValueAdjusted === null) return null;
-  if (pValueAdjusted <= HIGH_TIER_P_VALUE) return "high";
-  if (pValueAdjusted <= SOME_TIER_P_VALUE) return "some";
+  if (pValueAdjusted <= settings.fdrHigh) return "high";
+  if (pValueAdjusted <= settings.fdrSome) return "some";
   return null;
 }
 
 /**
- * Corrects the tests of every dimension together and keeps the rows worth
- * showing. Only goal and guardrail metrics are in the corrected family.
+ * Corrects the tests of every finished dimension together and keeps the rows
+ * worth showing. A row is a corrected test when it has a `z` and its dimension
+ * counted tests for its metric. The rows must have been stored with
+ * `settings.fdrSome`.
  */
 export function getExperimentSignals({
-  rows,
-  goalMetricIds,
-  guardrailMetricIds,
+  dimensions,
+  settings,
 }: {
-  rows: ExperimentSignalRow[];
-  goalMetricIds: string[];
-  guardrailMetricIds: string[];
+  dimensions: Record<string, ExperimentSignalsDimension>;
+  settings: ExperimentSignalsSettings;
 }): {
-  rows: ExperimentSignalRow[];
+  status: "analyzing" | "done";
   familySize: number;
   testsByMetric: Record<string, number>;
-  testsRun: Record<string, number>;
+  rows: ExperimentSignalComputedRow[];
 } {
-  const familyMetricIds = new Set([...goalMetricIds, ...guardrailMetricIds]);
+  const entries = Object.entries(dimensions);
+  let familySize = 0;
   const testsByMetric: Record<string, number> = {};
-  const testsRun: Record<string, number> = {};
-  const pValues: IndexedPValue[] = [];
-  rows.forEach((row, i) => {
-    testsRun[row.dimension] ??= 0;
-    if (row.pValue === null || !familyMetricIds.has(row.metricId)) return;
-    pValues.push({
-      pValue: row.pValue,
-      index: [i, row.variationIndex, row.metricId],
+  const stored: (ExperimentSignalRow & { dimensionId: string })[] = [];
+  const tests: { index: number; pValue: number }[] = [];
+  entries.forEach(([dimensionId, entry]) => {
+    if (entry.status !== "done") return;
+    familySize += entry.testsRun;
+    const countedMetricIds = new Set(Object.keys(entry.testsByMetric));
+    countedMetricIds.forEach((metricId) => {
+      testsByMetric[metricId] =
+        (testsByMetric[metricId] ?? 0) + entry.testsByMetric[metricId];
     });
-    testsByMetric[row.metricId] = (testsByMetric[row.metricId] ?? 0) + 1;
-    testsRun[row.dimension] += 1;
+    (entry.signals ?? []).forEach((row) => {
+      if (row.z !== null && countedMetricIds.has(row.metricId)) {
+        tests.push({ index: stored.length, pValue: getPValue(row.z) });
+      }
+      stored.push({ ...row, dimensionId });
+    });
   });
 
+  // Benjamini-Hochberg over the whole family, of which only the smallest
+  // p-values are stored. Their ranks are those in the whole family, and a
+  // dropped test cannot bring an adjusted p-value to fdrSome or below, so
+  // every adjusted p-value at or below fdrSome is exact.
+  tests.sort((a, b) => a.pValue - b.pValue);
   const adjusted = new Map<number, number>();
-  if (pValues.length > 0) {
-    adjustPValuesBenjaminiHochberg(pValues).forEach((p) =>
-      adjusted.set(p.index[0], p.pValue),
-    );
+  let smallest = 1;
+  for (let i = tests.length - 1; i >= 0; i--) {
+    smallest = Math.min(smallest, (tests[i].pValue * familySize) / (i + 1));
+    if (smallest <= settings.fdrSome) adjusted.set(tests[i].index, smallest);
   }
 
-  const signals = rows.map((row, i) => {
+  const rows = stored.map((row, i) => {
     const pValueAdjusted = adjusted.get(i) ?? null;
-    return { ...row, pValueAdjusted, tier: getTier(pValueAdjusted) };
+    return { ...row, pValueAdjusted, tier: getTier(pValueAdjusted, settings) };
   });
 
   return {
-    rows: signals.filter((row) => row.tier !== null || row.gap > 0),
-    familySize: pValues.length,
+    status: entries.some(([, entry]) => entry.status === "pending")
+      ? "analyzing"
+      : "done",
+    familySize,
     testsByMetric,
-    testsRun,
+    rows: rows.filter((row) => row.tier !== null || row.gap > 0),
   };
 }
