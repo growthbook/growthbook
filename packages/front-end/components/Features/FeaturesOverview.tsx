@@ -41,6 +41,12 @@ import { FeatureBadge } from "@/components/Features/FeatureBadge";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import ForceSummary from "@/components/Features/ForceSummary";
+import RuleCard, {
+  RuleCardSideColor,
+  RuleEditButton,
+  ruleHeaderRowClass,
+} from "@/components/Features/RuleCard";
+import Heading from "@/ui/Heading";
 import track, { entityTrackingHash } from "@/services/track";
 import { useAuth } from "@/services/auth";
 import EditDefaultValueModal from "@/components/Features/EditDefaultValueModal";
@@ -973,6 +979,47 @@ export default function FeaturesOverview({
     tags: feature.tags || [],
   };
 
+  // Match FeatureRules' tab: ignore a stored env that isn't one of this
+  // feature's environments (falls back to base).
+  const defaultValueEnv =
+    rulesEnv !== null && envs.includes(rulesEnv) ? rulesEnv : undefined;
+
+  const renderDefaultValueCard = (sideColor: RuleCardSideColor) => (
+    <RuleCard
+      sideColor={sideColor}
+      header={
+        <Flex justify="between" align="start" gap="3">
+          <Flex align="center" gap="3" className={ruleHeaderRowClass}>
+            <Heading as="h4" size="md" weight="medium" mb="0">
+              Default Value
+            </Heading>
+            {sideColor === "unreachable" ? (
+              <HelperText status="attention" size="sm">
+                Unreachable
+              </HelperText>
+            ) : null}
+          </Flex>
+          <Flex align="center" flexShrink="0" className={ruleHeaderRowClass}>
+            {/* Shown on hover, as a rule's is. */}
+            {canEditDrafts && showsControls ? (
+              <RuleEditButton
+                onClick={() => setEdit(true)}
+                disabledReason={lockReason}
+              />
+            ) : null}
+          </Flex>
+        </Flex>
+      }
+    >
+      <ForceSummary
+        value={getFeatureDefaultValue(feature)}
+        feature={feature}
+        isDefault={true}
+        environment={defaultValueEnv}
+      />
+    </RuleCard>
+  );
+
   return (
     <>
       <Box className="contents container-fluid pagecontents">
@@ -1145,13 +1192,7 @@ export default function FeaturesOverview({
             value={getFeatureDefaultValue(feature)}
             feature={feature}
             isDefault={true}
-            // Match FeatureRules' tab: ignore a stored env that isn't one
-            // of this feature's environments (falls back to base).
-            environment={
-              rulesEnv !== null && envs.includes(rulesEnv)
-                ? rulesEnv
-                : undefined
-            }
+            environment={defaultValueEnv}
           />
         </SectionFrame>
 
@@ -1177,6 +1218,7 @@ export default function FeaturesOverview({
             setRulesEnv={setRulesEnv}
             baseRevision={baseRevision}
             stickyHeaderTop={stickyTop}
+            renderDefaultValueCard={renderDefaultValueCard}
           />
         ) : (
           <SectionFrame title={t`Rules`} mt="4">
@@ -1187,6 +1229,7 @@ export default function FeaturesOverview({
                 be applied and override the default value.
               </Trans>
             </p>
+            {renderDefaultValueCard("active")}
           </SectionFrame>
         )}
 

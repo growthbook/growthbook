@@ -5,10 +5,9 @@ import {
   isProjectListValidForProject,
 } from "shared/util";
 import { BiShow } from "react-icons/bi";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { ImBlocked } from "react-icons/im";
 import { PiCheckCircle, PiXCircle } from "react-icons/pi";
-import { Flex, IconButton } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { Plural, Trans, useLingui } from "@lingui/react/macro";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
@@ -26,10 +25,12 @@ import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Heading from "@/ui/Heading";
 import {
+  ROW_MENU_COLUMN_WIDTH,
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Table, {
   TableHeader,
@@ -172,7 +173,7 @@ const EnvironmentsPage: FC = () => {
               <TableColumnHeader>
                 <Trans>Show on features page</Trans>
               </TableColumnHeader>
-              <TableColumnHeader style={{ width: 30 }} />
+              <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -199,7 +200,7 @@ const EnvironmentsPage: FC = () => {
                 refreshOrganization();
               };
               return (
-                <TableRow key={e.id}>
+                <TableRow key={e.id} align="start">
                   <TableCell>{e.id}</TableCell>
                   <TableCell>{e.description}</TableCell>
                   <TableCell>
@@ -262,18 +263,10 @@ const EnvironmentsPage: FC = () => {
                     />
                   </TableCell>
                   <TableCell>{e.toggleOnList ? t`yes` : ""}</TableCell>
-                  <TableCell>
+                  <TableCell justify="end">
                     <DropdownMenu
                       trigger={
-                        <IconButton
-                          variant="ghost"
-                          color="gray"
-                          radius="full"
-                          size="2"
-                          highContrast
-                        >
-                          <BsThreeDotsVertical size={18} />
-                        </IconButton>
+                        <RowMenuTrigger label={t`Actions for ${e.id}`} />
                       }
                       menuPlacement="end"
                       variant="soft"

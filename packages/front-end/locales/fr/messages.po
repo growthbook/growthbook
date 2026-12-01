@@ -1055,6 +1055,13 @@ msgstr "Action"
 msgid "Actions"
 msgstr "Actions"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "Actions pour {0}"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "Actions pour l'attribut {property}"
@@ -1614,6 +1621,10 @@ msgstr "Allocation"
 msgid "Allow celebration"
 msgstr "Autoriser les célébrations"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "Autoriser le JavaScript personnalisé"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -1636,6 +1647,10 @@ msgstr "Autoriser les autres membres de l'équipe à voir cet utilisateur arché
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "Autoriser le chevauchement"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "Autoriser les redirections vers une autre origine"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -1677,6 +1692,10 @@ msgstr "Également :"
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "Toujours inclure les indicateurs de fonctionnalités prérequis"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "Un administrateur doit activer cette option pour votre organisation"
 
 #: pages/index.tsx
 #: pages/reset-password.tsx
@@ -2013,6 +2032,7 @@ msgstr "Voulez-vous vraiment supprimer ce prérequis ?"
 msgid "Are you sure?"
 msgstr "Êtes-vous sûr ?"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -3540,6 +3560,10 @@ msgstr "Supprimer l'environnement {envId}"
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 msgid "Delete <0>{0}</0>"
 msgstr "Supprimer <0>{0}</0>"
+
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "Supprimer l'archétype"
 
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
@@ -6451,8 +6475,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "Lançons quelques expériences ! Saisissez vos informations pour commencer."
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "Permet aux exportateurs OpenTelemetry d'envoyer des traces à GrowthBook avec la clé client de cette connexion. Les clés client ne sont pas secrètes : toute personne qui possède celle-ci peut envoyer des traces."
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "Permet à toute personne disposant de cette clé client d'envoyer des traces OpenTelemetry à GrowthBook"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -11848,6 +11872,7 @@ msgstr "Sans nom"
 msgid "Unpublished draft"
 msgstr "Brouillon non publié"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "Modifications non enregistrées"

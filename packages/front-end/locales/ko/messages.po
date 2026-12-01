@@ -1055,6 +1055,13 @@ msgstr "작업"
 msgid "Actions"
 msgstr "작업"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "{0}에 대한 작업"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "{property} 속성에 대한 작업"
@@ -1614,6 +1621,10 @@ msgstr "할당"
 msgid "Allow celebration"
 msgstr "축하 효과 허용"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "사용자 지정 JavaScript 허용"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -1636,6 +1647,10 @@ msgstr "다른 팀원이 테스트용으로 이 아키타입 사용자를 볼 �
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "중복 허용"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "다른 출처로의 리디렉션 허용"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -1677,6 +1692,10 @@ msgstr "추가:"
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "선행 조건 피처 플래그 항상 포함"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "관리자가 조직에 이 기능을 활성화해야 합니다"
 
 #: pages/index.tsx
 #: pages/reset-password.tsx
@@ -2013,6 +2032,7 @@ msgstr "이 선행 조건을 삭제하시겠습니까?"
 msgid "Are you sure?"
 msgstr "계속하시겠습니까?"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -3540,6 +3560,10 @@ msgstr "{envId} 환경 삭제"
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 msgid "Delete <0>{0}</0>"
 msgstr "<0>{0}</0> 삭제"
+
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "아키타입 삭제"
 
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
@@ -6451,8 +6475,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "실험을 진행해 보세요! 시작하려면 정보를 입력하세요."
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "OpenTelemetry 익스포터가 이 연결의 클라이언트 키로 GrowthBook에 트레이스를 보낼 수 있게 합니다. 클라이언트 키는 비밀이 아니므로 이 키를 가진 누구나 트레이스를 보낼 수 있습니다."
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "이 클라이언트 키를 가진 누구나 GrowthBook에 OpenTelemetry 트레이스를 보낼 수 있게 합니다"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -11848,6 +11872,7 @@ msgstr "이름 없음"
 msgid "Unpublished draft"
 msgstr "게시되지 않은 초안"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "저장되지 않은 변경 사항"

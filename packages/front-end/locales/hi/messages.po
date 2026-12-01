@@ -1055,6 +1055,13 @@ msgstr "कार्रवाई"
 msgid "Actions"
 msgstr "कार्रवाइयां"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "{0} के लिए कार्रवाइयां"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "एट्रिब्यूट {property} के लिए कार्रवाइयां"
@@ -1614,6 +1621,10 @@ msgstr "आवंटन"
 msgid "Allow celebration"
 msgstr "जश्न की अनुमति दें"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "कस्टम JavaScript की अनुमति दें"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -1636,6 +1647,10 @@ msgstr "टीम के दूसरे सदस्यों को टेस�
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "ओवरलैप की अनुमति दें"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "किसी दूसरे ओरिजिन पर रीडायरेक्ट की अनुमति दें"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -1677,6 +1692,10 @@ msgstr "साथ ही:"
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "पूर्व-शर्त फ़ीचर फ़्लैग हमेशा शामिल करें"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "आपके संगठन के लिए किसी एडमिन को इसे चालू करना होगा"
 
 #: pages/index.tsx
 #: pages/reset-password.tsx
@@ -2013,6 +2032,7 @@ msgstr "क्या आप वाकई यह पूर्व-शर्त ह
 msgid "Are you sure?"
 msgstr "क्या आपको यकीन है?"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -3540,6 +3560,10 @@ msgstr "{envId} एनवायरनमेंट हटाएं"
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 msgid "Delete <0>{0}</0>"
 msgstr "<0>{0}</0> हटाएं"
+
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "आर्केटाइप हटाएं"
 
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
@@ -6451,8 +6475,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "चलिए कुछ एक्सपेरिमेंट चलाते हैं! शुरू करने के लिए अपनी जानकारी डालें।"
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "OpenTelemetry एक्सपोर्टर को इस कनेक्शन की क्लाइंट कुंजी से GrowthBook को ट्रेस भेजने देता है। क्लाइंट कुंजियां गोपनीय नहीं होतीं, इसलिए जिसके पास भी यह कुंजी है, वह ट्रेस भेज सकता है।"
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "इस क्लाइंट कुंजी वाले किसी भी व्यक्ति को GrowthBook पर OpenTelemetry ट्रेस भेजने देता है"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -11848,6 +11872,7 @@ msgstr "बिना नाम का"
 msgid "Unpublished draft"
 msgstr "बिना पब्लिश किया गया ड्राफ़्ट"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "बिना सेव किए बदलाव"

@@ -18,18 +18,28 @@ export const ruleHeaderRowClass = styles.headerRow;
 export const ruleRowMenuClass = clsx(cornerStyles.actions, styles.rowMenu);
 
 // A rule card's Edit, in its header and shown on hover, as its ⋮ is.
-export function RuleEditButton({ onClick }: { onClick: () => void }) {
+export function RuleEditButton({
+  onClick,
+  disabledReason = null,
+}: {
+  onClick: () => void;
+  // Shown disabled, with this as its tooltip.
+  disabledReason?: string | null;
+}) {
   return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className={cornerStyles.actions}
-      // Wider than its label, so it's an easier target.
-      style={{ minWidth: "var(--space-7)" }}
-      onClick={onClick}
-    >
-      <Trans>Edit</Trans>
-    </Button>
+    <Tooltip content={disabledReason} enabled={!!disabledReason}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className={cornerStyles.actions}
+        // Wider than its label, so it's an easier target.
+        style={{ minWidth: "var(--space-7)" }}
+        disabled={!!disabledReason}
+        onClick={onClick}
+      >
+        <Trans>Edit</Trans>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -55,7 +65,9 @@ export type RuleCardSideColor =
   | "removed";
 
 interface Props {
-  index: number;
+  // Omitted for a card outside the rule order (the default value), which has
+  // no number or handle.
+  index?: number;
   sideColor: RuleCardSideColor;
   // Spread onto the drag handle div (e.g. `useSortable`'s attributes +
   // listeners). When omitted, the column stays reserved but empty so
@@ -93,18 +105,20 @@ export default function RuleCard({
                     <PiDotsSixVertical size={16} />
                   </div>
                 </Tooltip>
-              ) : (
+              ) : index !== undefined ? (
                 <Box aria-hidden className={styles.idleHandle}>
                   <PiDotsSixVertical size={16} />
                 </Box>
-              )}
+              ) : null}
             </Flex>
-            <Badge
-              label={<>{index}</>}
-              radius="full"
-              color="gray"
-              className={styles.index}
-            />
+            {index !== undefined ? (
+              <Badge
+                label={<>{index}</>}
+                radius="full"
+                color="gray"
+                className={styles.index}
+              />
+            ) : null}
           </Flex>
           <Flex
             align="center"

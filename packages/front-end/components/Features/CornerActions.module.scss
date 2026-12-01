@@ -35,6 +35,12 @@
   &.lines {
     min-width: min(200px, 100%);
   }
+
+  // Once it scrolls, it spans its container, so its scrollbar and buttons sit
+  // at the far right.
+  &:has(:global(.rt-ScrollAreaViewport)[data-more]) {
+    width: 100%;
+  }
 }
 
 // A one-line value keeps a strip on its right for its buttons, which would

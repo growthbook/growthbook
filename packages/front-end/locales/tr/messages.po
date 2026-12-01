@@ -1055,6 +1055,13 @@ msgstr "İşlem"
 msgid "Actions"
 msgstr "İşlemler"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "{0} için işlemler"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "{property} özniteliği için işlemler"
@@ -1614,6 +1621,10 @@ msgstr "Tahsis"
 msgid "Allow celebration"
 msgstr "Kutlamalara izin ver"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "Özel JavaScript'e izin ver"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -1636,6 +1647,10 @@ msgstr "Diğer ekip üyelerinin test için bu arketip kullanıcıyı görmesine 
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "Çakışmaya izin ver"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "Farklı bir kaynağa yönlendirmelere izin ver"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -1677,6 +1692,10 @@ msgstr "Ayrıca:"
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "Ön koşul özellik bayraklarını her zaman dahil et"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "Bunu kuruluşunuz için bir yöneticinin etkinleştirmesi gerekir"
 
 #: pages/index.tsx
 #: pages/reset-password.tsx
@@ -2013,6 +2032,7 @@ msgstr "Bu ön koşulu silmek istediğinizden emin misiniz?"
 msgid "Are you sure?"
 msgstr "Emin misiniz?"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -3540,6 +3560,10 @@ msgstr "{envId} ortamını sil"
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 msgid "Delete <0>{0}</0>"
 msgstr "<0>{0}</0> öğesini sil"
+
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "Arketipi sil"
 
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
@@ -6451,8 +6475,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "Hadi biraz deney yapalım! Başlamak için bilgilerinizi girin."
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "OpenTelemetry dışa aktarıcılarının bu bağlantının istemci anahtarıyla GrowthBook'a iz göndermesine olanak tanır. İstemci anahtarları gizli değildir; bu nedenle bu anahtara sahip herkes iz gönderebilir."
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "Bu istemci anahtarına sahip herkesin GrowthBook'a OpenTelemetry izleri göndermesine olanak tanır"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -11848,6 +11872,7 @@ msgstr "Adsız"
 msgid "Unpublished draft"
 msgstr "Yayınlanmamış taslak"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "Kaydedilmemiş değişiklikler"

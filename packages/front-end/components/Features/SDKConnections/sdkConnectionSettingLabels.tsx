@@ -28,6 +28,8 @@ export const DELIVERY_LABELS = {
 export const SETTING_TITLES = {
   visualEditor: msg`Enable Visual Editor experiments`,
   urlRedirect: msg`Enable URL Redirect experiments`,
+  customJs: msg`Allow custom JavaScript`,
+  crossOriginRedirects: msg`Allow redirects to a different origin`,
   hideNames: msg`Hide names from payload`,
   savedGroupReferences: msg`Pass Saved Groups by reference`,
   passByReference: msg`Pass by reference`,

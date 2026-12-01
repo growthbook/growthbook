@@ -1055,6 +1055,13 @@ msgstr "Action"
 msgid "Actions"
 msgstr "Actions"
 
+#. placeholder {0}: archetype.name
+#. placeholder {0}: e.id
+#: components/Archetype/ArchetypeList.tsx
+#: pages/environments.tsx
+msgid "Actions for {0}"
+msgstr "Actions for {0}"
+
 #: components/Features/AttributeRowMenu.tsx
 msgid "Actions for attribute {property}"
 msgstr "Actions for attribute {property}"
@@ -1614,6 +1621,10 @@ msgstr "Allocation"
 msgid "Allow celebration"
 msgstr "Allow celebration"
 
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow custom JavaScript"
+msgstr "Allow custom JavaScript"
+
 #: components/Configs/ConfigModal.tsx
 #: components/Constants/ConstantDiffRenders.tsx
 msgid "Allow extra fields"
@@ -1636,6 +1647,10 @@ msgstr "Allow other team members to see this archetypal user for testing"
 #: components/Features/NamespaceSelector.tsx
 msgid "Allow overlap"
 msgstr "Allow overlap"
+
+#: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
+msgid "Allow redirects to a different origin"
+msgstr "Allow redirects to a different origin"
 
 #: components/Features/EditSchemaField.tsx
 msgid "Allow the value to be null"
@@ -1677,6 +1692,10 @@ msgstr "Also:"
 #: components/Features/SDKConnections/sdkConnectionSettingLabels.tsx
 msgid "Always include prerequisite Feature Flags"
 msgstr "Always include prerequisite Feature Flags"
+
+#: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
+msgid "An admin must enable this for your organization"
+msgstr "An admin must enable this for your organization"
 
 #: pages/index.tsx
 #: pages/reset-password.tsx
@@ -2013,6 +2032,7 @@ msgstr "Are you sure you want to delete this prerequisite?"
 msgid "Are you sure?"
 msgstr "Are you sure?"
 
+#: components/Archetype/ArchetypeList.tsx
 #: components/Features/FeatureDeleteModal.tsx
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 #: pages/environments.tsx
@@ -3540,6 +3560,10 @@ msgstr "Delete {envId} Environment"
 #: components/SavedGroups/SavedGroupDeleteModal.tsx
 msgid "Delete <0>{0}</0>"
 msgstr "Delete <0>{0}</0>"
+
+#: components/Archetype/ArchetypeList.tsx
+msgid "Delete Archetype"
+msgstr "Delete Archetype"
 
 #: components/Features/AttributeRowMenu.tsx
 #: pages/attributes/[property].tsx
@@ -6451,8 +6475,8 @@ msgid "Let's run some experiments! Enter your information to get started."
 msgstr "Let's run some experiments! Enter your information to get started."
 
 #: components/Features/SDKConnections/SDKConnectionAdvancedSettings.tsx
-msgid "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
-msgstr "Lets OpenTelemetry exporters send traces to GrowthBook with this connection's client key. Client keys aren't secret, so anyone with this one can send traces."
+msgid "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
+msgstr "Lets anyone with this client key send OpenTelemetry traces to GrowthBook"
 
 #: components/Layout/TopNav.tsx
 #: components/Layout/TopNavLite.tsx
@@ -11848,6 +11872,7 @@ msgstr "Unnamed"
 msgid "Unpublished draft"
 msgstr "Unpublished draft"
 
+#: components/Configs/ConfigJsonEditor.tsx
 #: components/Layout/SettingsNav.tsx
 msgid "Unsaved changes"
 msgstr "Unsaved changes"

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { FeatureInterface } from "shared/types/feature";
 import { SavedGroupMetadata } from "shared/types/saved-group";
 import {
   findAllReferencedSavedGroupIds,
   savedGroupIdsInTargeting,
 } from "shared/sdk-versioning";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { Trans } from "@lingui/react/macro";
 import {
   DndContext,
@@ -43,6 +43,7 @@ import { getRules, isRuleInactive } from "@/services/features";
 import {
   buildConflictBanners,
   ConflictBanner,
+  DEFAULT_VALUE_RULE,
   getReachabilityCells,
   OTHER_PROJECT_BUCKET,
   SavedGroupForConflicts,
@@ -51,6 +52,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { Rule, SortableRule } from "./Rule";
 import { HoldoutRule } from "./HoldoutRule";
+import { RuleCardSideColor } from "./RuleCard";
 import cornerStyles from "./CornerActions.module.scss";
 
 type CommonProps = {
@@ -88,6 +90,9 @@ type CommonProps = {
   baseRevision?: FeatureRevisionInterface | null;
   // allEnvsView visibility filter; reorder still resolves against feature.rules.
   hiddenRuleIds?: Set<string>;
+  // The default value's card, after the rules, colored by whether any traffic
+  // reaches it.
+  renderDefaultValueCard: (sideColor: RuleCardSideColor) => ReactNode;
 };
 
 type RuleListProps = CommonProps &
@@ -129,6 +134,7 @@ export default function RuleList(props: RuleListProps) {
     baseRevision,
     allEnvsView,
     hiddenRuleIds,
+    renderDefaultValueCard,
   } = props;
 
   const { apiCall } = useAuth();
@@ -337,9 +343,9 @@ export default function RuleList(props: RuleListProps) {
     const rulesByEnv = allEnvsView
       ? props.environments.map((e) => ({
           env: e.id,
-          rules: getRules(feature, e.id),
+          rules: [...getRules(feature, e.id), DEFAULT_VALUE_RULE],
         }))
-      : [{ env: props.environment, rules: items }];
+      : [{ env: props.environment, rules: [...items, DEFAULT_VALUE_RULE] }];
     return getReachabilityCells(
       rulesByEnv,
       projectBuckets,
@@ -368,7 +374,7 @@ export default function RuleList(props: RuleListProps) {
     };
     const projectLabel = (id: string) => getProjectById(id)?.name ?? id;
     const out = new Map<string, ConflictBanner[]>();
-    for (const rule of items) {
+    for (const rule of [...items, DEFAULT_VALUE_RULE]) {
       const cells = cellsByRule.get(rule.id) ?? [];
       out.set(
         rule.id,
@@ -392,13 +398,20 @@ export default function RuleList(props: RuleListProps) {
 
   const inactiveRules = items.filter((r) => isRuleInactive(r, experimentsMap));
 
+  const defaultValueCard = renderDefaultValueCard(
+    isUnreachable(DEFAULT_VALUE_RULE.id) ? "unreachable" : "active",
+  );
+
   if (!items.length && !holdout && !holdoutIsDeleted && !holdoutIsPendingAdd) {
     return (
-      <div className="px-3 mb-3">
-        <em>
-          <Trans>None</Trans>
-        </em>
-      </div>
+      <Flex direction="column" gap="5">
+        <Box px="3">
+          <em>
+            <Trans>None</Trans>
+          </em>
+        </Box>
+        {defaultValueCard}
+      </Flex>
     );
   }
 
@@ -646,6 +659,7 @@ export default function RuleList(props: RuleListProps) {
           ) : null}
         </DragOverlay>
       </DndContext>
+      {defaultValueCard}
     </Flex>
   );
 }
