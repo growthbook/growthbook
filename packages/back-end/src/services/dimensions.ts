@@ -93,12 +93,39 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
+// The Overall Results query can only expand as many post-stratification
+// dimensions as fit its cell limit. Every other pre-computed dimension runs as
+// its own breakdown.
+export function splitPrecomputedDimensions({
+  precomputedDimensions,
+  postStratificationDimensions,
+  nVariations,
+}: {
+  precomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  nVariations: number;
+}): {
+  expanded: ExperimentDimensionWithSpecifiedSlices[];
+  queued: ExperimentDimensionWithSpecifiedSlices[];
+} {
+  const expanded = trimPrecomputedDimensionsToMaxCells(
+    postStratificationDimensions,
+    nVariations,
+  );
+  const queued = precomputedDimensions.filter(
+    (d) => !expanded.some((e) => e.id === d.id),
+  );
+  return { expanded, queued };
+}
+
 type EligibleDimensions = {
   eligibleDimensions: ExperimentDimension[];
   // Use for traffic analysis
   eligibleDimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
   // Use for pre-computing/post-stratification
   eligibleDimensionsWithSlicesUnderMaxCells: ExperimentDimensionWithSpecifiedSlices[];
+  // Use for queued breakdowns
+  queuedDimensions: ExperimentDimensionWithSpecifiedSlices[];
 };
 
 type PrecomputedUnitDimensionSkip = {
@@ -404,15 +431,18 @@ export function getExposureQueryEligibleDimensions({
     dimensions: eligibleDimensions,
     exposureQuery,
   });
-  const eligibleDimensionsWithSlicesUnderMaxCells =
-    trimPrecomputedDimensionsToMaxCells(
-      eligibleDimensionsWithSlices,
-      nVariations,
-    );
+  // ponytail: one list stands in for both until an experiment configures its
+  // pre-computed and post-stratification dimensions separately.
+  const { expanded, queued } = splitPrecomputedDimensions({
+    precomputedDimensions: eligibleDimensionsWithSlices,
+    postStratificationDimensions: eligibleDimensionsWithSlices,
+    nVariations,
+  });
   return {
     eligibleDimensions,
     eligibleDimensionsWithSlices,
-    eligibleDimensionsWithSlicesUnderMaxCells,
+    eligibleDimensionsWithSlicesUnderMaxCells: expanded,
+    queuedDimensions: queued,
   };
 }
 

@@ -83,6 +83,32 @@ describe("getDimensionOptions", () => {
     // Without a pipeline that honors them they stay on-demand
     expect(groupOf(null)).toBe("On-demand");
   });
+
+  it("lists an incremental experiment's queued assignment-query dimensions under Pre-computed", () => {
+    const groupsOf = (incrementalRefresh: IncrementalRefreshInterface | null) =>
+      getDimensionOptions({
+        incrementalRefresh,
+        precomputedDimensions: ["precomputed:country"],
+        queuedDimensionIds: ["exp:browser"],
+        datasource: buildDatasource(),
+        dimensions: [],
+        exposureQueryId: "eq_1",
+        userIdType: "user_id",
+      }).map((group) => [group.label, group.options?.map((o) => o.value)]);
+
+    expect(
+      groupsOf({
+        unitsDimensions: ["country", "browser"],
+      } as IncrementalRefreshInterface),
+    ).toEqual([
+      ["Pre-computed", ["precomputed:country", "exp:browser"]],
+      ["On-demand", ["pre:date"]],
+    ]);
+    expect(groupsOf(null)).toEqual([
+      ["Pre-computed", ["precomputed:country"]],
+      ["On-demand", ["pre:date", "exp:browser"]],
+    ]);
+  });
 });
 
 function buildDatasource(): DataSourceInterfaceWithParams {

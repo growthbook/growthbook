@@ -2411,6 +2411,74 @@ describe("snapshot planning", () => {
   });
 });
 
+describe("getSnapshotSettings queued dimensions", () => {
+  // 2 variations * 31 * 31 levels is over the limit of 1000 cells
+  const slices = Array.from({ length: 30 }, (_, i) => `slice_${i}`);
+  const settingsFor = (
+    pipelineSettings: DataSourceInterface["settings"]["pipelineSettings"],
+    experimentOverrides: Partial<ExperimentInterface> = {},
+  ) =>
+    getSnapshotSettings({
+      experiment: makeExperiment({
+        exposureQueryId: "eq_1",
+        ...experimentOverrides,
+      }),
+      phaseIndex: 0,
+      snapshotType: "standard",
+      dimension: null,
+      regressionAdjustmentEnabled: false,
+      orgPriorSettings: undefined,
+      orgDisabledPrecomputedDimensions: false,
+      settingsForSnapshotMetrics: [],
+      metricMap: new Map<string, ExperimentMetricInterface>(),
+      factTableMap: new Map() as FactTableMap,
+      metricGroups: [],
+      unitsTableDimensions: null,
+      datasource: makeDatasource({
+        settings: {
+          queries: {
+            exposure: [
+              {
+                id: "eq_1",
+                name: "Exposure",
+                userIdType: "user_id",
+                query: "SELECT 1",
+                dimensions: ["country", "browser"],
+                dimensionMetadata: [
+                  { dimension: "country", specifiedSlices: slices },
+                  { dimension: "browser", specifiedSlices: slices },
+                ],
+              },
+            ],
+          },
+          pipelineSettings,
+        },
+      }),
+    });
+
+  it("queues the dimensions the Overall Results query does not expand under the Incremental Pipeline", () => {
+    const settings = settingsFor({ allowWriting: true, mode: "incremental" });
+    expect(settings.dimensions).toEqual([
+      { id: "precomputed:country", slices },
+    ]);
+    expect(settings.queuedDimensionIds).toEqual(["exp:browser"]);
+  });
+
+  it("queues nothing outside the Incremental Pipeline or for a cluster experiment", () => {
+    const expanded = [{ id: "precomputed:country", slices }];
+
+    const ephemeral = settingsFor({ allowWriting: true, mode: "ephemeral" });
+    expect(ephemeral.dimensions).toEqual(expanded);
+    expect(ephemeral.queuedDimensionIds).toBeUndefined();
+
+    const cluster = settingsFor(
+      { allowWriting: true, mode: "incremental" },
+      { isClusterExperiment: true },
+    );
+    expect(cluster.queuedDimensionIds).toBeUndefined();
+  });
+});
+
 describe("planExperimentSnapshot", () => {
   const now = new Date("2025-02-15T12:00:00.000Z");
 

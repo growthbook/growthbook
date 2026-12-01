@@ -853,8 +853,9 @@ export function getSnapshotSettings({
     !orgDisabledPrecomputedDimensions;
 
   let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
+  let queuedDimensionIds: string[] = [];
   if (precomputeDimensions) {
-    const { eligibleDimensionsWithSlicesUnderMaxCells } =
+    const { eligibleDimensionsWithSlicesUnderMaxCells, queuedDimensions } =
       getExposureQueryEligibleDimensions({
         exposureQuery,
         unitsTableDimensions,
@@ -865,6 +866,16 @@ export function getSnapshotSettings({
         id: "precomputed:" + d.id,
         slices: d.specifiedSlices,
       })) ?? [];
+    // Only the Incremental Pipeline queues breakdowns
+    if (
+      !experiment.isClusterExperiment &&
+      isExperimentCoveredByIncrementalPipeline(
+        datasource.settings.pipelineSettings,
+        experiment.id,
+      )
+    ) {
+      queuedDimensionIds = queuedDimensions.map((d) => "exp:" + d.id);
+    }
   }
 
   if (
@@ -1082,6 +1093,7 @@ export function getSnapshotSettings({
     datasourceId: experiment.datasource || "",
     dimensions: dimensions,
     precomputedUnitDimensionIds,
+    ...(queuedDimensionIds.length > 0 ? { queuedDimensionIds } : {}),
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
@@ -2749,9 +2761,10 @@ async function createQueuedBreakdowns({
     );
   }
   const eligibleDimensionIds = new Set(dimensions.map((d) => d.id));
-  const dimensionIds = requestedDimensionIds.filter((id) =>
-    eligibleDimensionIds.has(id),
-  );
+  const dimensionIds = [
+    ...(plan.snapshot.settings.queuedDimensionIds ?? []),
+    ...requestedDimensionIds.filter((id) => eligibleDimensionIds.has(id)),
+  ];
   if (!dimensionIds.length) return;
 
   const nodes: DagNode[] = [

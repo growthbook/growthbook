@@ -735,6 +735,53 @@ describe("snapshot lifecycle", () => {
         });
       });
 
+      it.each([
+        { unitDimensionIds: ["dim_a"], expected: ["exp:browser", "dim_a"] },
+        { unitDimensionIds: [], expected: ["exp:browser"] },
+      ])(
+        "queues the update's assignment-query dimensions with unit dimensions $unitDimensionIds",
+        async ({ unitDimensionIds, expected }) => {
+          const context = makeContext();
+          const plan = makePlan({
+            runnerKind: "incremental-update",
+            snapshot: {
+              settings: {
+                queuedDimensionIds: ["exp:browser"],
+              } as ExperimentSnapshotSettings,
+            },
+          });
+
+          await createSnapshotFromPlan({
+            plan,
+            ...args(context),
+            experiment: makeExperiment({
+              precomputedUnitDimensionIds: unitDimensionIds,
+            }),
+          });
+
+          const created = createExperimentSnapshotModelMock.mock.calls.map(
+            ([{ data }]) => data,
+          );
+          expect(created.map((s) => [s.dimension, s.status])).toEqual([
+            [null, "running"],
+            ...expected.map((id) => [id, "queued"]),
+          ]);
+          expect(context.models.dags.create).toHaveBeenCalledWith({
+            status: "active",
+            nodes: [
+              expect.objectContaining({ id: "main" }),
+              ...expected.map((id, i) =>
+                expect.objectContaining({
+                  id,
+                  targetId: created[i + 1].id,
+                  dependsOn: ["main"],
+                }),
+              ),
+            ],
+          });
+        },
+      );
+
       it("still runs the Overall Results update when the DAG cannot be stored, queueing nothing", async () => {
         const context = makeContext();
         (context.models.dags.create as jest.Mock).mockRejectedValue(
