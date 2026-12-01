@@ -19,9 +19,8 @@ const BaseClass = MakeModelClass({
   idPrefix: "sgwimp_",
   globallyUniquePrimaryKeys: true,
   readonlyFields: ["savedGroupId", "createdBy", "source"],
-  additionalIndexes: [
-    { fields: { organization: 1, savedGroupId: 1, dateCreated: -1 } },
-  ],
+  // RUNNING_IMPORT_INDEX is built in beforeCreate, not here, so no import is
+  // inserted without it.
 });
 
 /**
