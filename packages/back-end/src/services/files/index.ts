@@ -169,7 +169,6 @@ export async function getSignedImageUrl(
     // Not a full URL, use as-is
   }
 
-  // Every org's files share one bucket, so only sign the org's own
   const orgKey = getOrgScopedPath(objectKey, organization);
   if (!orgKey) throw new NotFoundError("File not found");
 
