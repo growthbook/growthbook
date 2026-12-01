@@ -24,10 +24,7 @@ import {
   createExperimentSnapshotFromPlan,
   planExperimentSnapshot,
 } from "back-end/src/services/experiments";
-import {
-  getExperimentById,
-  getExperimentsByIds,
-} from "back-end/src/models/ExperimentModel";
+import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findSnapshotsByIds } from "back-end/src/models/ExperimentSnapshotModel";
 import {
@@ -41,8 +38,7 @@ import {
   migrateBlock,
 } from "back-end/src/enterprise/models/DashboardModel";
 import { NotFoundError } from "back-end/src/util/errors";
-import { getReportById } from "back-end/src/models/ReportModel";
-import { canReadReport } from "back-end/src/services/reports";
+import { canReadSnapshot } from "back-end/src/services/reports";
 import { createDashboardBody, updateDashboardBody } from "./dashboards.router";
 interface SingleDashboardResponse {
   status: number;
@@ -336,25 +332,11 @@ export async function getDashboardSnapshots(
       (snapId): snapId is string => isDefined(snapId) && snapId.length > 0,
     );
     const found = await findSnapshotsByIds(context, snapshotIds);
-    // Block snapshot ids are caller-supplied, so check each one's experiment.
-    const readableExperimentIds = new Set(
-      (
-        await getExperimentsByIds(context, [
-          ...new Set(found.map((s) => s.experiment)),
-        ])
-      ).map((e) => e.id),
+    // Block snapshot ids are caller-supplied, so check each one.
+    const readable = await Promise.all(
+      found.map((s) => canReadSnapshot(context, s)),
     );
-    snapshots = (
-      await Promise.all(
-        found.map(async (s) => {
-          if (!readableExperimentIds.has(s.experiment)) return null;
-          const report = s.report
-            ? await getReportById(context.org.id, s.report)
-            : null;
-          return !report || (await canReadReport(context, report)) ? s : null;
-        }),
-      )
-    ).filter(isDefined);
+    snapshots = found.filter((_, i) => readable[i]);
   } else {
     snapshots = [];
   }

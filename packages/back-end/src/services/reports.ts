@@ -79,6 +79,11 @@ import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/Experime
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
+  canReadReport,
+  dangerouslyGetReportByIdBypassPermission,
+  isReportSharedForEditing,
+} from "back-end/src/models/ReportModel";
+import {
   createExperimentSnapshotModel,
   getLatestSuccessfulSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -1012,24 +1017,35 @@ export async function generateExperimentReportSSRData({
   };
 }
 
-export function isReportSharedWithUser(
-  report: ReportInterface,
-  userId: string | undefined,
-): boolean {
-  if (!report.userId || report.userId === userId) return true;
-  // Reports saved before share controls existed have neither field and were
-  // always visible to the organization.
-  return report.type === "experiment"
-    ? report.status !== "private"
-    : report.shareLevel !== "private";
-}
-
-// Reports have no project of their own; read access follows the experiment.
-export async function canReadReport(
+// Update rights on the experiment, plus ownership unless shared for editing.
+export async function assertCanUpdateReport(
   context: ReqContext | ApiReqContext,
   report: ReportInterface,
+): Promise<ExperimentInterface | null> {
+  const experiment = report.experimentId
+    ? await getExperimentById(context, report.experimentId)
+    : null;
+  if (
+    !isReportSharedForEditing(report, context.actingUserId) ||
+    (report.experimentId && !experiment) ||
+    !context.permissions.canUpdateReport(experiment || {})
+  ) {
+    context.permissions.throwPermissionError();
+  }
+  return experiment;
+}
+
+// A report's snapshot is only as readable as its report.
+export async function canReadSnapshot(
+  context: ReqContext | ApiReqContext,
+  snapshot: Pick<ExperimentSnapshotInterface, "experiment" | "report">,
 ): Promise<boolean> {
-  if (!isReportSharedWithUser(report, context.actingUserId)) return false;
-  if (!report.experimentId) return true;
-  return !!(await getExperimentById(context, report.experimentId));
+  if (!(await getExperimentById(context, snapshot.experiment))) return false;
+  const report = snapshot.report
+    ? await dangerouslyGetReportByIdBypassPermission(
+        context.org.id,
+        snapshot.report,
+      )
+    : null;
+  return !report || (await canReadReport(context, report));
 }
