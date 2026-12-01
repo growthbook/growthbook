@@ -15,6 +15,10 @@ export interface DimensionInterface {
   timing?: DimensionTiming;
   // Shown in results for units with no value; absent/empty uses the default sentinel
   nullLabel?: string;
+  // Absent means off
+  precompute?: boolean;
+  // Absent or empty means all projects
+  projects?: string[];
   dateCreated: Date | null;
   dateUpdated: Date | null;
 }

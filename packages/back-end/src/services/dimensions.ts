@@ -1,7 +1,3 @@
-import {
-  ExperimentDimension,
-  ExperimentDimensionWithSpecifiedSlices,
-} from "shared/types/integrations";
 import { resolveAnalysisIdentifierType } from "shared/util";
 import {
   ExperimentInterface,
@@ -10,10 +6,13 @@ import {
 import { DEFAULT_DIMENSION_TIMING } from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
-import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
+import { DataSourceInterface } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { ReqContext } from "back-end/types/request";
-import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
+import {
+  findDimensionsByDataSource,
+  findDimensionsByIds,
+} from "back-end/src/models/DimensionModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import {
@@ -21,85 +20,6 @@ import {
   testDimensionQueryValidity,
 } from "back-end/src/services/datasource";
 import { logger } from "back-end/src/util/logger";
-
-// Gets all Dimensions from the exposure query
-export function getExposureQueryDimensions({
-  exposureQuery,
-}: {
-  exposureQuery: ExposureQuery;
-}): ExperimentDimension[] {
-  return exposureQuery.dimensions.map((d) => {
-    return {
-      type: "experiment",
-      id: d,
-    };
-  });
-}
-
-// Gets all exposure query dimensions with specified slices
-export function getDimensionsWithSpecifiedSlices({
-  dimensions,
-  exposureQuery,
-}: {
-  dimensions: ExperimentDimension[];
-  exposureQuery: ExposureQuery;
-}): ExperimentDimensionWithSpecifiedSlices[] {
-  return (
-    exposureQuery.dimensionMetadata?.flatMap((d) => {
-      if (
-        d.specifiedSlices?.length &&
-        dimensions.some((dim) => dim.id === d.dimension)
-      ) {
-        return [
-          {
-            type: "experiment",
-            id: d.dimension,
-            specifiedSlices: d.specifiedSlices,
-          },
-        ];
-      }
-      return [];
-    }) ?? []
-  );
-}
-
-export function trimPrecomputedDimensionsToMaxCells(
-  dimensions: ExperimentDimensionWithSpecifiedSlices[],
-  nVariations: number,
-): ExperimentDimensionWithSpecifiedSlices[] {
-  let totalLevels = countDimensionLevels(dimensions, nVariations);
-  const maxCells = 1000;
-  while (totalLevels > maxCells) {
-    dimensions = dimensions.slice(0, -1);
-    if (dimensions.length === 0) {
-      break;
-    }
-    totalLevels = countDimensionLevels(dimensions, nVariations);
-  }
-
-  return dimensions;
-}
-
-export function countDimensionLevels(
-  dimensions: ExperimentDimensionWithSpecifiedSlices[],
-  nVariations: number,
-): number {
-  const nLevels: number[] = [];
-  dimensions.forEach((dim) => {
-    // add 1 for __other__ slice
-    nLevels.push(dim.specifiedSlices.length + 1);
-  });
-
-  return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
-}
-
-type EligibleDimensions = {
-  eligibleDimensions: ExperimentDimension[];
-  // Use for traffic analysis
-  eligibleDimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
-  // Use for pre-computing/post-stratification
-  eligibleDimensionsWithSlicesUnderMaxCells: ExperimentDimensionWithSpecifiedSlices[];
-};
 
 type PrecomputedUnitDimensionSkip = {
   reason:
@@ -385,35 +305,31 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   }
 }
 
-export function getExposureQueryEligibleDimensions({
-  exposureQuery,
-  unitsTableDimensions,
-  nVariations,
-}: {
-  exposureQuery: ExposureQuery;
-  // The dimensions in the Incremental Pipeline's units table, which limit an
-  // incremental update. Null for any other run.
-  unitsTableDimensions: string[] | null;
-  nVariations: number;
-}): EligibleDimensions {
-  const allDimensions = getExposureQueryDimensions({ exposureQuery });
-  const eligibleDimensions = unitsTableDimensions
-    ? allDimensions.filter((d) => unitsTableDimensions.includes(d.id))
-    : allDimensions;
-  const eligibleDimensionsWithSlices = getDimensionsWithSpecifiedSlices({
-    dimensions: eligibleDimensions,
-    exposureQuery,
-  });
-  const eligibleDimensionsWithSlicesUnderMaxCells =
-    trimPrecomputedDimensionsToMaxCells(
-      eligibleDimensionsWithSlices,
-      nVariations,
+// Pre-computing a SQL dimension adds warehouse queries to every experiment
+// refresh, so it is capped like the experiment-level list.
+export async function assertDimensionPrecomputeAllowed(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  dimension: Pick<DimensionInterface, "userIdType"> & { id?: string },
+): Promise<void> {
+  if (!datasourceHasWritableEphemeralPipeline({ context, datasource })) {
+    throw new Error(
+      "Pre-computing a dimension requires a data source with ephemeral Pipeline Mode enabled",
     );
-  return {
-    eligibleDimensions,
-    eligibleDimensionsWithSlices,
-    eligibleDimensionsWithSlicesUnderMaxCells,
-  };
+  }
+  const precomputed = (
+    await findDimensionsByDataSource(datasource.id, context.org.id)
+  ).filter(
+    (d) =>
+      d.precompute &&
+      d.userIdType === dimension.userIdType &&
+      d.id !== dimension.id,
+  );
+  if (precomputed.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
+    throw new Error(
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed`,
+    );
+  }
 }
 
 type DimensionQueryFields = Pick<

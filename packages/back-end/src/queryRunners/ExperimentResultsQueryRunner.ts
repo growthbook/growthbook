@@ -5,6 +5,7 @@ import {
   getDefinitionMetricId,
   getFactTableIdsForMetrics,
   getIsolatedDimensionIds,
+  getExposureQueryEligibleDimensions,
   getNewMetricsUpdate,
   quantileMetricType,
 } from "shared/experiments";
@@ -46,7 +47,6 @@ import {
   findSnapshotById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { getExposureQueryEligibleDimensions } from "back-end/src/services/dimensions";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import {
   getFactMetricGroups,
@@ -229,6 +229,7 @@ export const startExperimentResultQueries = async (
   const { eligibleDimensionsWithSlices: dimensionsForTraffic } = exposureQuery
     ? getExposureQueryEligibleDimensions({
         exposureQuery,
+        datasourceSettings: settings,
         unitsTableDimensions: null,
         nVariations: snapshotSettings.variations.length,
       })

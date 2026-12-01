@@ -101,6 +101,7 @@ import {
   getSnapshotSideEffects,
   getNewMetricsUpdate,
   getResultsDateEnd,
+  getExposureQueryEligibleDimensions,
 } from "shared/experiments";
 import { getValidDate, hoursBetween, resolveScheduledStop } from "shared/dates";
 import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
@@ -280,7 +281,6 @@ import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   getEligiblePrecomputedUnitDimensionIds,
-  getExposureQueryEligibleDimensions,
   resolvePrecomputedUnitDimensions,
 } from "back-end/src/services/dimensions";
 import {
@@ -857,6 +857,7 @@ export function getSnapshotSettings({
     const { eligibleDimensionsWithSlicesUnderMaxCells } =
       getExposureQueryEligibleDimensions({
         exposureQuery,
+        datasourceSettings: datasource.settings,
         unitsTableDimensions,
         nVariations: getLatestPhaseVariations(experiment).length,
       });

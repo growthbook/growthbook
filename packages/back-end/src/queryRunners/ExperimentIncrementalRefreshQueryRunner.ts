@@ -4,6 +4,7 @@ import {
   getClusterSubUnit,
   getFactMetricFactTableIds,
   getIsolatedDimensionIds,
+  getExposureQueryEligibleDimensions,
   getNewMetricsUpdate,
   isFactMetric,
   isRegressionAdjusted,
@@ -58,7 +59,6 @@ import {
   getFactTablesNeedingRebuild,
   assertIncrementalRefreshPrerequisites,
 } from "back-end/src/enterprise/services/data-pipeline";
-import { getExposureQueryEligibleDimensions } from "back-end/src/services/dimensions";
 import {
   getQueryableMetricsFromSnapshotSettings,
   maxColumnsNeededForMetric,
@@ -568,6 +568,7 @@ export const startExperimentIncrementalRefreshQueries = async (
     eligibleDimensionsWithSlicesUnderMaxCells,
   } = getExposureQueryEligibleDimensions({
     exposureQuery,
+    datasourceSettings: settings,
     unitsTableDimensions: incrementalRefreshModel?.unitsDimensions ?? null,
     nVariations: params.variationNames.length,
   });

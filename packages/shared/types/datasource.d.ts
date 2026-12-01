@@ -163,6 +163,12 @@ export interface ExperimentDimensionMetadata {
   customSlices?: boolean;
 }
 
+export interface DimensionSetting {
+  /** Full dimension key, e.g. `exp:country` */
+  dimension: string;
+  precompute: boolean;
+}
+
 export interface ExposureQuery {
   id: string;
   name: string;
@@ -178,6 +184,8 @@ export interface ExposureQuery {
   dimensions: string[];
   dimensionSlicesId?: string;
   dimensionMetadata?: ExperimentDimensionMetadata[];
+  /** Ordered dimension keys (`exp:country`). Derived from saved values until the data source's `dimensionSettingsConfirmed` is set. */
+  postStratificationDimensions?: string[];
   error?: string;
   /** Set to "api" for queries auto-created by Event Forwarder. */
   managedBy?: "" | "api";
@@ -344,6 +352,14 @@ export type DataSourceSettings = {
     userIdColumn?: string;
   };
   pipelineSettings?: DataSourcePipelineSettings;
+  /** Derived from saved values until `dimensionSettingsConfirmed` is set. */
+  dimensionSettings?: DimensionSetting[];
+  /**
+   * Set when someone saves the dimension settings explicitly. Until then
+   * `dimensionSettings` and each query's `postStratificationDimensions` are
+   * re-derived on every read and experiment queries don't read them.
+   */
+  dimensionSettingsConfirmed?: boolean;
   maxConcurrentQueries?: string;
   queryCacheTTLMins?: string;
 };

@@ -8,6 +8,7 @@ import {
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
 import { stringifyFeatureValue, withIsProduction } from "shared/util";
+import { applyDerivedDimensionSettings } from "shared/experiments";
 import { v4 as uuidv4 } from "uuid";
 import { accountFeatures } from "shared/enterprise";
 import {
@@ -294,6 +295,7 @@ export function upgradeDatasourceObject(
   }
 
   settings.queries?.exposure?.forEach(upgradeExposureQuery);
+  applyDerivedDimensionSettings(settings);
 
   // mode field was added later -- default to ephemeral if missing
   if (
