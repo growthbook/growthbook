@@ -14,12 +14,11 @@ import {
 import {
   ExperimentSignalsModel,
   COLLECTION_NAME as SIGNALS,
-} from "back-end/src/models/ExperimentSignalsModel";
+} from "back-end/src/enterprise/models/ExperimentSignalsModel";
 import {
   dangerousFindSnapshotStatusesByIds,
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { computeSignals } from "back-end/src/services/experimentSignals";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 
 jest.mock("back-end/src/services/organizations", () => ({
@@ -42,13 +41,6 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   dangerousDeleteQueuedSnapshotsByIds: jest.fn(),
   dangerousFindSnapshotStatusesByIds: jest.fn(),
   deleteQueuedSnapshots: jest.fn(),
-}));
-
-jest.mock("back-end/src/services/experimentSignals", () => ({
-  computeSignals: jest.fn(
-    jest.requireActual("back-end/src/services/experimentSignals")
-      .computeSignals,
-  ),
 }));
 
 const context = {
@@ -133,6 +125,9 @@ describe("the experiment signals node of an update's DAG", () => {
       .toArray();
   const getDag = () => dags().findOne({ id: "dag_1" });
 
+  // Only the computation saves through update
+  let saveComputed: jest.SpyInstance;
+
   beforeAll(async () => {
     await connectTestMongo();
   }, 60000);
@@ -143,6 +138,7 @@ describe("the experiment signals node of an update's DAG", () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    saveComputed = jest.spyOn(ExperimentSignalsModel.prototype, "update");
     context.models = {
       dags: new DagModel(context),
       experimentSignals: new ExperimentSignalsModel(context),
@@ -158,6 +154,7 @@ describe("the experiment signals node of an update's DAG", () => {
   });
 
   afterEach(async () => {
+    saveComputed.mockRestore();
     await dags().deleteMany({});
     await signals().deleteMany({});
   });
@@ -168,7 +165,6 @@ describe("the experiment signals node of an update's DAG", () => {
 
     await tick();
 
-    expect(computeSignals).not.toHaveBeenCalled();
     expect(await getSignals()).toEqual([{ id: "sig_1", status: "queued" }]);
   });
 
@@ -198,7 +194,7 @@ describe("the experiment signals node of an update's DAG", () => {
 
     await ticks(2);
 
-    expect(computeSignals).not.toHaveBeenCalled();
+    expect(saveComputed).not.toHaveBeenCalled();
     expect(await getSignals()).toEqual([]);
     expect(await getDag()).toMatchObject({ status: "done" });
   });
@@ -206,9 +202,9 @@ describe("the experiment signals node of an update's DAG", () => {
   it("retries a failed computation once, on the same document", async () => {
     await seed();
     setBreakdowns("success");
-    jest
-      .mocked(computeSignals)
-      .mockRejectedValueOnce(new Error("Could not load the breakdowns"));
+    saveComputed.mockRejectedValueOnce(
+      new Error("Could not load the breakdowns"),
+    );
 
     await tick();
     expect(await getSignals()).toEqual([
@@ -230,11 +226,11 @@ describe("the experiment signals node of an update's DAG", () => {
   it("gives up after the second failed computation", async () => {
     await seed();
     setBreakdowns("success");
-    jest.mocked(computeSignals).mockRejectedValue(new Error("Still failing"));
+    saveComputed.mockRejectedValue(new Error("Still failing"));
 
     await ticks(5);
 
-    expect(computeSignals).toHaveBeenCalledTimes(2);
+    expect(saveComputed).toHaveBeenCalledTimes(2);
     expect(await getSignals()).toEqual([
       { id: "sig_1", status: "error", error: "Still failing" },
     ]);

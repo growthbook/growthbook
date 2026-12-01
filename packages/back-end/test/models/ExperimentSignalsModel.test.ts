@@ -6,7 +6,7 @@ import {
 import {
   ExperimentSignalsModel,
   COLLECTION_NAME,
-} from "back-end/src/models/ExperimentSignalsModel";
+} from "back-end/src/enterprise/models/ExperimentSignalsModel";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import type { Context } from "back-end/src/models/BaseModel";
 

@@ -1,12 +1,12 @@
 import Agenda, { Job } from "agenda";
+import { DagInterface, DagNode } from "shared/validators";
+import { ExperimentSignalsModel } from "back-end/src/enterprise/models/ExperimentSignalsModel";
 import {
-  DagInterface,
-  DagNode,
-  ExperimentSignalsInterface,
-} from "shared/validators";
+  applyExperimentSignalsNodeAction,
+  getExperimentSignalsNodeState,
+} from "back-end/src/enterprise/services/experimentSignals";
 import { DagModel } from "back-end/src/models/DagModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
-import { ExperimentSignalsModel } from "back-end/src/models/ExperimentSignalsModel";
 import {
   cloneSnapshotAsQueued,
   createExperimentSnapshotModel,
@@ -26,7 +26,6 @@ import {
   getDagActions,
 } from "back-end/src/services/dags";
 import { startQueuedBreakdown } from "back-end/src/services/experiments";
-import { computeSignals } from "back-end/src/services/experimentSignals";
 import { getContextForAgendaJobByOrgId } from "back-end/src/services/organizations";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import {
@@ -360,64 +359,4 @@ async function retryExperimentSnapshotNode(
     return;
   }
   await createExperimentSnapshotModel({ context, data: retry });
-}
-
-// Experiment signals handling below here
-
-export function getExperimentSignalsNodeState(
-  status: ExperimentSignalsInterface["status"] | undefined,
-): DagNodeState {
-  if (!status) return { status: "missing" };
-  switch (status) {
-    case "queued":
-    case "success":
-      return { status };
-    case "error":
-      return { status: "error", retryable: true };
-    default:
-      status satisfies never;
-      throw new Error(`Unknown experiment signals status: ${status}`);
-  }
-}
-
-async function applyExperimentSignalsNodeAction(
-  context: AgendaJobContext,
-  dag: DagInterface,
-  node: DagNode,
-  action: Exclude<DagAction["type"], "done">,
-): Promise<void> {
-  const signals = context.models.experimentSignals;
-  switch (action) {
-    case "start":
-      try {
-        await computeSignals(context, node.targetId);
-      } catch (e) {
-        await signals.errorQueued(node.targetId, getErrorMessage(e));
-        logger.error(
-          { err: e, signalsId: node.targetId },
-          "Failed to compute experiment signals",
-        );
-      }
-      return;
-    case "retry":
-      // The attempt is recorded before the document is queued again, so a
-      // failure between the two never leaves it to be retried without limit.
-      if (
-        await context.models.dags.replaceNodeTarget(dag.id, node, node.targetId)
-      ) {
-        await signals.updateById(node.targetId, {
-          status: "queued",
-          error: undefined,
-        });
-      }
-      return;
-    case "drop":
-      return signals.deleteQueued([node.targetId]);
-    case "fail-stalled":
-      // Signals are computed within a tick, so they have no running state
-      throw new Error("An experiment signals node cannot stall");
-    default:
-      action satisfies never;
-      throw new Error(`Unknown DAG action: ${action}`);
-  }
 }

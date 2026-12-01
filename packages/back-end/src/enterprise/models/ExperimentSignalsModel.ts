@@ -1,9 +1,9 @@
 import {
   ExperimentSignalsInterface,
   experimentSignalsValidator,
-} from "shared/validators";
+} from "shared/enterprise";
 import { getCollection } from "back-end/src/util/mongo.util";
-import { MakeModelClass } from "./BaseModel";
+import { MakeModelClass } from "back-end/src/models/BaseModel";
 
 export const COLLECTION_NAME = "experimentsignals";
 

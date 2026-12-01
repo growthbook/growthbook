@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { baseSchema } from "./base-model";
+import { baseSchema } from "../../validators/base-model";
 
 export const experimentSignalsValidator = baseSchema
   .extend({
