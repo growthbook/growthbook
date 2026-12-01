@@ -60,20 +60,22 @@ export type ApiRequest<
     z.infer<QuerySchema>
   >;
 
+type RateLimitCaller = Pick<ApiRequestLocals, "apiKey" | "organization"> & {
+  ip?: string;
+};
+
 export type RouteRateLimit = {
   middleware: RequestHandler;
   /** Counts one call; returns the 429 body once the caller is over the cap. */
-  check: (
-    req: Pick<ApiRequestLocals, "apiKey" | "organization">,
-  ) => Promise<{ message: string } | null>;
+  check: (req: RateLimitCaller) => Promise<{ message: string } | null>;
 };
 
 export function createRouteRateLimit(max: number): RouteRateLimit {
   // One store behind both paths, so HTTP and in-process calls share a count.
   const store = new MemoryStore();
   const message = { message: `Too many requests, limit to ${max} per minute` };
-  const key = (req: Pick<ApiRequestLocals, "apiKey" | "organization">) =>
-    req.apiKey || req.organization?.id || "";
+  const key = (req: RateLimitCaller) =>
+    req.apiKey || req.organization?.id || req.ip || "";
   return {
     middleware: rateLimit({
       windowMs: 60 * 1000,
@@ -81,8 +83,7 @@ export function createRouteRateLimit(max: number): RouteRateLimit {
       store,
       standardHeaders: true,
       legacyHeaders: false,
-      keyGenerator: (req) =>
-        key(req as Request & ApiRequestLocals) || req.ip || "",
+      keyGenerator: (req) => key(req as Request & RateLimitCaller),
       message,
     }),
     check: async (req) =>
