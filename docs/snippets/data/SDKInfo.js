@@ -387,7 +387,7 @@ export default {
   },
   ruby: {
     name: "Ruby SDK",
-    version: "2.0.0",
+    version: "2.1.0",
     github: "https://github.com/growthbook/growthbook-ruby",
     examples: [
       {
@@ -407,6 +407,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v2.1.0",
       },
       {
         caseInsensitiveMembership: "≥ v2.0.0",
