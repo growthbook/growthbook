@@ -68,12 +68,11 @@ async function getOriginsBySecret(
 }
 
 async function backfillOrganization(organization: string): Promise<void> {
-  // Claimed up front, so two servers starting together can't both grant
-  const claim = await getCollection("organizations").updateOne(
-    { id: organization, [DONE_FIELD]: { $exists: false } },
-    { $set: { [DONE_FIELD]: new Date() } },
+  const org = await getCollection("organizations").findOne(
+    { id: organization },
+    { projection: { [DONE_FIELD]: 1 } },
   );
-  if (!claim.modifiedCount) return;
+  if (!org || org[DONE_FIELD]) return;
   const secrets = await getCollection<WebhookSecretInterface>("webhooksecrets")
     .find({ organization })
     .toArray();
@@ -110,6 +109,11 @@ async function backfillOrganization(organization: string): Promise<void> {
     );
     await touchDefinitionsVersion(organization);
   }
+  // Marked only once written, so a failed run is retried on the next start
+  await getCollection("organizations").updateOne(
+    { id: organization },
+    { $set: { [DONE_FIELD]: new Date() } },
+  );
 }
 
 // Gives secrets without origins those of the webhooks already using them.

@@ -1,6 +1,11 @@
 import { backfillWebhookSecretOrigins } from "back-end/src/services/webhookSecretOriginsBackfill";
+import { touchDefinitionsVersion } from "back-end/src/models/DefinitionsVersionModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { connectTestMongo, disconnectTestMongo } from "../test-helpers";
+
+jest.mock("back-end/src/models/DefinitionsVersionModel", () => ({
+  touchDefinitionsVersion: jest.fn(),
+}));
 
 beforeAll(connectTestMongo, 30000);
 afterAll(disconnectTestMongo);
@@ -82,5 +87,19 @@ describe("backfillWebhookSecretOrigins", () => {
     });
     await backfillWebhookSecretOrigins();
     expect((await originsById()).unused).toEqual([]);
+  });
+
+  it("retries an organization whose run failed", async () => {
+    await setup();
+    jest
+      .mocked(touchDefinitionsVersion)
+      .mockRejectedValueOnce(new Error("boom"));
+    const done = async () =>
+      !!(await getCollection("organizations").findOne({ id: organization }))
+        ?.webhookSecretOriginsBackfilledAt;
+    await backfillWebhookSecretOrigins();
+    expect(await done()).toBe(false);
+    await backfillWebhookSecretOrigins();
+    expect(await done()).toBe(true);
   });
 });
