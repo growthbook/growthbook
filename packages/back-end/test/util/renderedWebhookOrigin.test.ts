@@ -45,6 +45,16 @@ describe("secretsReplacer", () => {
     expect(apply(header)).toBe(header);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+
+  it("redacts a value as sent in a URL or as is", () => {
+    const url = apply("https://x.example/?t={{TOKEN}}", {
+      encode: encodeURIComponent,
+    });
+    expect(apply.redact(`request to ${url} failed`)).toBe(
+      "request to https://x.example/?t={{TOKEN}} failed",
+    );
+    expect(apply.redact("invalid token t&1")).toBe("invalid token {{TOKEN}}");
+  });
 });
 
 describe("renderedWebhookOrigin", () => {

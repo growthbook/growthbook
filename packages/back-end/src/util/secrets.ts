@@ -561,12 +561,15 @@ export const DISABLE_API_ROOT_PATH = stringToBoolean(
 
 export const GB_SDK_ID = prod ? GB_SDK_ID_PROD : GB_SDK_ID_DEV;
 
-export type SecretsReplacer = <T extends string | Record<string, string>>(
+export type SecretsReplacer = (<T extends string | Record<string, string>>(
   s: T,
   options?: {
     encode?: (s: string) => string;
   },
-) => T;
+) => T) & {
+  // Puts the reference back wherever a value appears, for anything stored or logged
+  redact: (text: string) => string;
+};
 
 // The origin a webhook URL resolves to once its secrets are filled in, which
 // is where the request goes. Null when the URL can't be rendered.
@@ -586,7 +589,21 @@ export function renderedWebhookOrigin(
 export const secretsReplacer = (
   secrets: Record<string, string>,
 ): SecretsReplacer => {
-  return ((s, options) => {
+  // Longest first, so a value inside another can't split it
+  const byLength = Object.entries(secrets)
+    .filter(([, value]) => !!value)
+    .sort(([, a], [, b]) => b.length - a.length);
+  const redact = (text: string) =>
+    byLength.reduce(
+      (out, [key, value]) =>
+        [value, encodeURIComponent(value)].reduce(
+          (masked, form) => masked.split(form).join(`{{${key}}}`),
+          out,
+        ),
+      text,
+    );
+
+  const replace = ((s, options) => {
     const encode = options?.encode || ((s: string) => s);
 
     const stringReplacer = (s: string) =>
@@ -613,4 +630,5 @@ export const secretsReplacer = (
       {},
     );
   }) as SecretsReplacer;
+  return Object.assign(replace, { redact });
 };
