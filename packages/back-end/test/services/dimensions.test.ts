@@ -6,7 +6,6 @@ import { ExposureQuery } from "shared/types/datasource";
 import {
   countDimensionLevels,
   getDimensionsWithSpecifiedSlices,
-  splitPrecomputedDimensions,
   trimPrecomputedDimensionsToMaxCells,
 } from "back-end/src/services/dimensions";
 
@@ -54,65 +53,6 @@ describe("trimPrecomputedDimensionsToMaxCells", () => {
     expect(countDimensionLevels(specifiedSlices, 2)).toEqual(32);
     expect(countDimensionLevels(specifiedSlices, 100)).toEqual(1600);
     expect(countDimensionLevels(specifiedSlices, 1000)).toEqual(16000);
-  });
-});
-
-describe("splitPrecomputedDimensions", () => {
-  const dimension = (id: string): ExperimentDimensionWithSpecifiedSlices => ({
-    type: "experiment",
-    id,
-    specifiedSlices: ["a", "b", "c"],
-  });
-  const [dim1, dim2, dim3] = ["dim1", "dim2", "dim3"].map(dimension);
-
-  it("queues nothing when one list fits the cell limit", () => {
-    // 2 * 4 * 4 * 4 = 128 cells
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [dim1, dim2, dim3],
-        postStratificationDimensions: [dim1, dim2, dim3],
-        nVariations: 2,
-      }),
-    ).toEqual({ expanded: [dim1, dim2, dim3], queued: [] });
-  });
-
-  it("queues the dimensions of one list that do not fit the cell limit", () => {
-    // 20 * 4 * 4 * 4 = 1280 cells, 20 * 4 * 4 = 320 cells
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [dim1, dim2, dim3],
-        postStratificationDimensions: [dim1, dim2, dim3],
-        nVariations: 20,
-      }),
-    ).toEqual({ expanded: [dim1, dim2], queued: [dim3] });
-  });
-
-  it("queues pre-computed dimensions that are not post-stratification dimensions", () => {
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [dim1, dim2, dim3],
-        postStratificationDimensions: [dim2],
-        nVariations: 2,
-      }),
-    ).toEqual({ expanded: [dim2], queued: [dim1, dim3] });
-  });
-
-  it("drops a post-stratification dimension that does not fit unless it is pre-computed", () => {
-    // 100 * 4 * 4 = 1600 cells, so only the first is expanded
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [dim2],
-        postStratificationDimensions: [dim1, dim2],
-        nVariations: 100,
-      }),
-    ).toEqual({ expanded: [dim1], queued: [dim2] });
-    expect(
-      splitPrecomputedDimensions({
-        precomputedDimensions: [],
-        postStratificationDimensions: [dim1, dim2],
-        nVariations: 100,
-      }),
-    ).toEqual({ expanded: [dim1], queued: [] });
   });
 });
 

@@ -93,29 +93,29 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
-// The Overall Results query can only expand as many post-stratification
-// dimensions as fit its cell limit. Every other pre-computed dimension runs as
-// its own breakdown.
-export function splitPrecomputedDimensions({
-  precomputedDimensions,
+// The Overall Results query expands the post-stratification dimensions that fit
+// its cell limit. A pre-computed only dimension runs as its own breakdown.
+// TODO(dimensions): a post-stratification dimension that does not fit is
+// dropped for now. It should become pre-computed only.
+function classifyExposureDimensions({
   postStratificationDimensions,
+  precomputedOnlyDimensions,
   nVariations,
 }: {
-  precomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
   postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
   nVariations: number;
 }): {
-  expanded: ExperimentDimensionWithSpecifiedSlices[];
-  queued: ExperimentDimensionWithSpecifiedSlices[];
+  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
 } {
-  const expanded = trimPrecomputedDimensionsToMaxCells(
-    postStratificationDimensions,
-    nVariations,
-  );
-  const queued = precomputedDimensions.filter(
-    (d) => !expanded.some((e) => e.id === d.id),
-  );
-  return { expanded, queued };
+  return {
+    postStratificationDimensions: trimPrecomputedDimensionsToMaxCells(
+      postStratificationDimensions,
+      nVariations,
+    ),
+    precomputedOnlyDimensions,
+  };
 }
 
 type EligibleDimensions = {
@@ -427,22 +427,24 @@ export function getExposureQueryEligibleDimensions({
   const eligibleDimensions = unitsTableDimensions
     ? allDimensions.filter((d) => unitsTableDimensions.includes(d.id))
     : allDimensions;
+  // TODO(dimensions): eligible gets replaced with explicitly post-stratified
+  // dimensions
   const eligibleDimensionsWithSlices = getDimensionsWithSpecifiedSlices({
     dimensions: eligibleDimensions,
     exposureQuery,
   });
-  // ponytail: one list stands in for both until an experiment configures its
-  // pre-computed and post-stratification dimensions separately.
-  const { expanded, queued } = splitPrecomputedDimensions({
-    precomputedDimensions: eligibleDimensionsWithSlices,
-    postStratificationDimensions: eligibleDimensionsWithSlices,
-    nVariations,
-  });
+  const { postStratificationDimensions, precomputedOnlyDimensions } =
+    classifyExposureDimensions({
+      postStratificationDimensions: eligibleDimensionsWithSlices,
+      // TODO(dimensions): precomputedOnly dimensions are not implemented yet
+      precomputedOnlyDimensions: [],
+      nVariations,
+    });
   return {
     eligibleDimensions,
     eligibleDimensionsWithSlices,
-    eligibleDimensionsWithSlicesUnderMaxCells: expanded,
-    queuedDimensions: queued,
+    eligibleDimensionsWithSlicesUnderMaxCells: postStratificationDimensions,
+    queuedDimensions: precomputedOnlyDimensions,
   };
 }
 

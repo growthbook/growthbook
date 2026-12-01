@@ -22,6 +22,7 @@ import {
   LegacyExperimentReportArgs,
   MetricSnapshotSettings,
 } from "shared/types/report";
+import { ExperimentDimensionWithSpecifiedSlices } from "shared/types/integrations";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import type { MetricPriorSettings } from "shared/types/fact-table";
 import type { PValueCorrection } from "shared/types/stats";
@@ -113,6 +114,19 @@ jest.mock("back-end/src/models/MetricModel", () => ({
 jest.mock("back-end/src/models/FactTableModel", () => ({
   getFactTableMap: jest.fn(),
 }));
+
+// No dimension is pre-computed only yet, so a test stands one in here
+let mockQueuedDimensions: ExperimentDimensionWithSpecifiedSlices[] = [];
+jest.mock("back-end/src/services/dimensions", () => {
+  const actual = jest.requireActual("back-end/src/services/dimensions");
+  return {
+    ...actual,
+    getExposureQueryEligibleDimensions: (args: unknown) => ({
+      ...actual.getExposureQueryEligibleDimensions(args),
+      queuedDimensions: mockQueuedDimensions,
+    }),
+  };
+});
 
 jest.mock("back-end/src/services/datasource", () => ({
   getIntegrationFromDatasourceId: jest.fn(),
@@ -2412,8 +2426,15 @@ describe("snapshot planning", () => {
 });
 
 describe("getSnapshotSettings queued dimensions", () => {
-  // 2 variations * 31 * 31 levels is over the limit of 1000 cells
-  const slices = Array.from({ length: 30 }, (_, i) => `slice_${i}`);
+  beforeEach(() => {
+    mockQueuedDimensions = [
+      { type: "experiment", id: "browser", specifiedSlices: ["chrome"] },
+    ];
+  });
+  afterEach(() => {
+    mockQueuedDimensions = [];
+  });
+
   const settingsFor = (
     pipelineSettings: DataSourceInterface["settings"]["pipelineSettings"],
     experimentOverrides: Partial<ExperimentInterface> = {},
@@ -2445,8 +2466,7 @@ describe("getSnapshotSettings queued dimensions", () => {
                 query: "SELECT 1",
                 dimensions: ["country", "browser"],
                 dimensionMetadata: [
-                  { dimension: "country", specifiedSlices: slices },
-                  { dimension: "browser", specifiedSlices: slices },
+                  { dimension: "country", specifiedSlices: ["US"] },
                 ],
               },
             ],
@@ -2455,18 +2475,15 @@ describe("getSnapshotSettings queued dimensions", () => {
         },
       }),
     });
+  const expanded = [{ id: "precomputed:country", slices: ["US"] }];
 
-  it("queues the dimensions the Overall Results query does not expand under the Incremental Pipeline", () => {
+  it("queues pre-computed only dimensions under the Incremental Pipeline", () => {
     const settings = settingsFor({ allowWriting: true, mode: "incremental" });
-    expect(settings.dimensions).toEqual([
-      { id: "precomputed:country", slices },
-    ]);
+    expect(settings.dimensions).toEqual(expanded);
     expect(settings.queuedDimensionIds).toEqual(["exp:browser"]);
   });
 
   it("queues nothing outside the Incremental Pipeline or for a cluster experiment", () => {
-    const expanded = [{ id: "precomputed:country", slices }];
-
     const ephemeral = settingsFor({ allowWriting: true, mode: "ephemeral" });
     expect(ephemeral.dimensions).toEqual(expanded);
     expect(ephemeral.queuedDimensionIds).toBeUndefined();
