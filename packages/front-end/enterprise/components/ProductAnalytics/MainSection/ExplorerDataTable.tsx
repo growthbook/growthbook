@@ -11,7 +11,10 @@ import { formatNumericLikeForDisplay } from "shared/util";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import Text from "@/ui/Text";
-import { formatExplorationTableCell } from "@/enterprise/components/ProductAnalytics/util";
+import {
+  formatExplorationTableCell,
+  isQueryTimeoutError,
+} from "@/enterprise/components/ProductAnalytics/util";
 import useExplorationTableData from "./useExplorationTableData";
 
 export default function ExplorerDataTable({
@@ -154,7 +157,12 @@ export default function ExplorerDataTable({
           : undefined
       }
       renderCell={renderCell}
-      paddingTop={(isStale || loading) && !hasChart ? 35 : 0}
+      // Room for the floating Refresh/Retry banner in the header row.
+      paddingTop={
+        (isStale || loading || isQueryTimeoutError(error)) && !hasChart
+          ? 35
+          : 0
+      }
     />
   );
 }

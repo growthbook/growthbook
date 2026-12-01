@@ -38,8 +38,6 @@ export default forwardRef<
     action?: ReactNode;
     // "center" aligns icon, body and action on the middle, not the first line.
     contentAlign?: "start" | "center";
-    // "nowrap" keeps the action on the same line as the body always.
-    wrap?: "wrap" | "nowrap";
     role?: string;
   } & (DismissibleProps | UndismissibleProps) &
     MarginProps
@@ -52,7 +50,6 @@ export default forwardRef<
     icon,
     action,
     contentAlign = "start",
-    wrap = "wrap",
     dismissible = false,
     id,
     renderWhenDismissed,
@@ -119,7 +116,7 @@ export default forwardRef<
         </RadixCallout.Icon>
       ) : null}
       <Flex
-        wrap={wrap}
+        wrap="wrap"
         align={contentAlign}
         gapX="3"
         gapY="3"

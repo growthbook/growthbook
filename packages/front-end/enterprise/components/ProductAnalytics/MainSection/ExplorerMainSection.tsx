@@ -226,11 +226,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                 position: "absolute",
                 zIndex: 1000,
                 top:
-                  draftExploreState.type === "journey" && showChart
-                    ? 100
-                    : isTimeoutError
-                      ? 63
-                      : 15,
+                  draftExploreState.type === "journey" && showChart ? 100 : 15,
                 right: 15,
                 width: "auto",
                 backgroundColor: "var(--color-panel-solid)",
@@ -241,7 +237,6 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                 status={isTimeoutError ? "error" : "info"}
                 size="sm"
                 contentAlign="center"
-                wrap="nowrap"
                 icon={
                   loading ? (
                     <LoadingSpinner style={{ width: "12px", height: "12px" }} />
@@ -263,6 +258,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                 }
               >
                 <Text
+                  size="sm"
                   title={
                     !loading && !isTimeoutError
                       ? "Some configuration changes require running a new SQL query against your data source"
