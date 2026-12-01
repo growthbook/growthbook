@@ -26,6 +26,10 @@ export const postDimension = createApiRequestHandler(postDimensionValidator)(
       req.context.permissions.throwPermissionError();
     }
 
+    if (req.body.projects?.length) {
+      await req.context.models.projects.ensureProjectsExist(req.body.projects);
+    }
+
     const organization = req.organization.id;
 
     const datasourceDoc = await getDataSourceById(

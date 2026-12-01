@@ -38,6 +38,9 @@ export const updateDimension = createApiRequestHandler(
   ) {
     req.context.permissions.throwPermissionError();
   }
+  if (req.body.projects?.length) {
+    await req.context.models.projects.ensureProjectsExist(req.body.projects);
+  }
   const datasourceDoc = await getDataSourceById(
     req.context,
     req.body.datasourceId || dimension.datasource,
