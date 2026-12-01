@@ -87,8 +87,8 @@ export class CustomHookModel extends BaseClass {
           )
         : [],
       ids("config").length
-        ? this.context.models.configs.getAllForReconcile()
-        : [],
+        ? this.context.models.configs.getProjectsByKeys(ids("config"))
+        : new Map<string, string | undefined>(),
       ids("sdkConnection").length
         ? import("back-end/src/models/SdkConnectionModel").then((m) =>
             m.findSDKConnectionsByIds(this.context, ids("sdkConnection")),
@@ -99,7 +99,7 @@ export class CustomHookModel extends BaseClass {
       permissions.canReadSingleProjectResource(project);
     features.forEach((project, id) => set("feature", id, single(project)));
     experiments.forEach((e) => set("experiment", e.id, single(e.project)));
-    configs.forEach((c) => set("config", c.key, single(c.project)));
+    configs.forEach((project, key) => set("config", key, single(project)));
     connections.forEach((c) =>
       set(
         "sdkConnection",
