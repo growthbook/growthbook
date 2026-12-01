@@ -83,6 +83,7 @@ import { HoldoutModel } from "back-end/src/models/HoldoutModel";
 import { SavedQueryDataModel } from "back-end/src/models/SavedQueryDataModel";
 import { SavedGroupModel } from "back-end/src/models/SavedGroupModel";
 import { SavedGroupUploadModel } from "back-end/src/models/SavedGroupUploadModel";
+import { RemoteSavedGroupImportModel } from "back-end/src/models/RemoteSavedGroupImportModel";
 import { ConstantModel } from "back-end/src/models/ConstantModel";
 import { ConfigModel } from "back-end/src/models/ConfigModel";
 import { FeatureRevisionLogModel } from "back-end/src/models/FeatureRevisionLogModel";
@@ -171,6 +172,7 @@ export type ModelName =
   | "sdkWebhooks"
   | "savedGroups"
   | "savedGroupUploads"
+  | "remoteSavedGroupImports"
   | "constants"
   | "configs"
   | "teams"
@@ -241,6 +243,7 @@ export const modelClasses = {
   sdkWebhooks: SdkWebhookModel,
   savedGroups: SavedGroupModel,
   savedGroupUploads: SavedGroupUploadModel,
+  remoteSavedGroupImports: RemoteSavedGroupImportModel,
   constants: ConstantModel,
   configs: ConfigModel,
   teams: TeamModel,
@@ -445,6 +448,7 @@ export class ReqContextClass {
       sdkWebhooks: new SdkWebhookModel(this),
       savedGroups: new SavedGroupModel(this),
       savedGroupUploads: new SavedGroupUploadModel(this),
+      remoteSavedGroupImports: new RemoteSavedGroupImportModel(this),
       constants: new ConstantModel(this),
       configs: new ConfigModel(this),
       teams: new TeamModel(this),

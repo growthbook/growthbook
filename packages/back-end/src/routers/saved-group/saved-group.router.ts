@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   postSavedGroupBodyValidator,
   paginationQueryFields,
+  postRemoteSavedGroupImportBodyValidator,
   postSavedGroupUploadBodyValidator,
   putSavedGroupBodyValidator,
 } from "shared/validators";
@@ -164,6 +165,23 @@ router.post(
     body: postSavedGroupUploadBodyValidator,
   }),
   savedGroupController.postSavedGroupUpload,
+);
+
+router.post(
+  "/:id/imports",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string() }).strict(),
+    body: postRemoteSavedGroupImportBodyValidator,
+  }),
+  savedGroupController.postSavedGroupImport,
+);
+
+router.get(
+  "/:id/imports/:importId",
+  validateRequestMiddleware({
+    params: z.object({ id: z.string(), importId: z.string() }).strict(),
+  }),
+  savedGroupController.getSavedGroupImport,
 );
 
 router.delete(

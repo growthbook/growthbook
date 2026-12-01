@@ -27,6 +27,8 @@ import { DraftConflict } from "shared/types/draft-conflict";
 import {
   paginationQueryFields,
   type ApiSavedGroupUpload,
+  type RemoteSavedGroupImportInterface,
+  type RemoteSavedGroupImportSource,
   type SavedGroupUploadDetails,
 } from "shared/validators";
 import { findAllReferencedSavedGroupIds } from "shared/sdk-versioning";
@@ -43,6 +45,10 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { validatePagination } from "back-end/src/util/handler";
 import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import {
+  getRemoteSavedGroupImport,
+  startPopulationExport,
+} from "back-end/src/services/remoteSavedGroupImports";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   assertUsableUploadVersion,
@@ -1321,6 +1327,32 @@ export const getSavedGroupsMetadata = async (
 // endregion GET /saved-groups/metadata
 
 // region remote saved group uploads
+
+export const postSavedGroupImport = async (
+  req: AuthRequest<{ source: RemoteSavedGroupImportSource }, { id: string }>,
+  res: Response<{ status: 200; import: RemoteSavedGroupImportInterface }>,
+) => {
+  const context = getContextFromReq(req);
+  const started = await startPopulationExport(
+    context,
+    req.params.id,
+    req.body.source,
+  );
+  return res.status(200).json({ status: 200, import: started });
+};
+
+export const getSavedGroupImport = async (
+  req: AuthRequest<never, { id: string; importId: string }>,
+  res: Response<{ status: 200; import: RemoteSavedGroupImportInterface }>,
+) => {
+  const context = getContextFromReq(req);
+  const found = await getRemoteSavedGroupImport(
+    context,
+    req.params.id,
+    req.params.importId,
+  );
+  return res.status(200).json({ status: 200, import: found });
+};
 
 export const getSavedGroupUploads = async (
   req: AuthRequest<

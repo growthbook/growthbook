@@ -1,0 +1,174 @@
+import type { DateRange } from "shared/enterprise";
+import type {
+  RemoteSavedGroupImportInterface,
+  ResolvedExplorationPopulation,
+} from "shared/validators";
+import type { FactTableMap } from "shared/types/fact-table";
+import type {
+  Queries,
+  QueryStatus,
+  RunQueryMetadata,
+} from "shared/types/query";
+import type { UpdateProps } from "shared/types/base-model";
+import type {
+  ExternalIdCallback,
+  QueryResponse,
+} from "shared/types/integrations";
+import SqlIntegration from "back-end/src/integrations/SqlIntegration";
+import { uploadFile } from "back-end/src/services/files";
+import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
+import {
+  MAX_POPULATION_EXPORT_MEMBERS,
+  toMembersCsv,
+} from "back-end/src/services/remoteSavedGroupImports.util";
+import { QueryRunner, QueryMap } from "./QueryRunner";
+
+export interface PopulationExportParams {
+  population: ResolvedExplorationPopulation;
+  factTableMap: FactTableMap;
+  dateRange: DateRange;
+  attributeKey: string;
+  // Where the members CSV is written before it's handed to the upload pipeline
+  stagingKey: string;
+}
+
+export interface PopulationExportResult {
+  memberCount: number;
+  uploadVersion: number;
+}
+
+/**
+ * Lists a Population's members and records them as the next upload version of
+ * a remote Saved Group. The whole result is held in memory, so the query
+ * returns at most one row past MAX_POPULATION_EXPORT_MEMBERS, and the members
+ * are written to storage by the query itself: only their count is saved with
+ * the query, never the ids.
+ */
+export class PopulationExportQueryRunner extends QueryRunner<
+  RemoteSavedGroupImportInterface,
+  PopulationExportParams,
+  PopulationExportResult
+> {
+  private params: PopulationExportParams | null = null;
+  // The query's own error, which says more than the runner's generic one
+  private queryError: string | null = null;
+
+  checkPermissions(): boolean {
+    return this.context.permissions.canRunProductAnalyticsExplorationQueries(
+      this.integration.datasource,
+      "population",
+    );
+  }
+
+  async startQueries(params: PopulationExportParams): Promise<Queries> {
+    if (!(this.integration instanceof SqlIntegration)) {
+      throw new Error("Populations only support SQL Data Sources");
+    }
+    this.params = params;
+    const sql = this.integration.getPopulationMembersQuery(
+      params.population,
+      params.factTableMap,
+      params.dateRange,
+      MAX_POPULATION_EXPORT_MEMBERS + 1,
+    );
+    return [
+      await this.startQuery({
+        name: "populationMembers",
+        query: sql,
+        dependencies: [],
+        run: (query, setExternalId, queryMetadata) =>
+          this.writeMembers(params, query, setExternalId, queryMetadata),
+        queryType: "populationExport",
+      }),
+    ];
+  }
+
+  private async writeMembers(
+    params: PopulationExportParams,
+    query: string,
+    setExternalId: ExternalIdCallback,
+    queryMetadata: RunQueryMetadata,
+  ): Promise<QueryResponse<{ memberCount: number }[]>> {
+    try {
+      const { rows, statistics } = await (
+        this.integration as SqlIntegration
+      ).runQuery(query, setExternalId, queryMetadata);
+      if (rows.length > MAX_POPULATION_EXPORT_MEMBERS) {
+        throw new Error(
+          `This Population has more than ${MAX_POPULATION_EXPORT_MEMBERS.toLocaleString("en-US")} members in the selected date range, the most that can be exported. Choose a shorter date range.`,
+        );
+      }
+      if (!rows.length) {
+        throw new Error(
+          "This Population has no members in the selected date range.",
+        );
+      }
+      const csv = toMembersCsv(
+        rows.map((row) => row.unit_id),
+        params.attributeKey,
+      );
+      await uploadFile(params.stagingKey, "text/csv", Buffer.from(csv));
+      return { rows: [{ memberCount: rows.length }], statistics };
+    } catch (e) {
+      this.queryError = e.message;
+      throw e;
+    }
+  }
+
+  async runAnalysis(queryMap: QueryMap): Promise<PopulationExportResult> {
+    const rows = queryMap.get("populationMembers")?.result as
+      | { memberCount: number }[]
+      | undefined;
+    if (!rows?.length || !this.params) {
+      throw new Error("Population export query result not found");
+    }
+    // Safe to repeat: the same staged file always returns the same upload.
+    const upload = await createRemoteSavedGroupUpload(
+      this.context,
+      this.model.savedGroupId,
+      this.params.stagingKey,
+      undefined,
+      { type: "warehouse", importId: this.model.id },
+    );
+    return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
+  }
+
+  async getLatestModel(): Promise<RemoteSavedGroupImportInterface> {
+    const model = await this.context.models.remoteSavedGroupImports.getById(
+      this.model.id,
+    );
+    if (!model) throw new Error("Population export not found");
+    return model;
+  }
+
+  async updateModel({
+    status,
+    queries,
+    runStarted,
+    result,
+    error,
+  }: {
+    status: QueryStatus;
+    queries: Queries;
+    runStarted?: Date | undefined;
+    result?: PopulationExportResult | undefined;
+    error?: string | undefined;
+  }): Promise<RemoteSavedGroupImportInterface> {
+    const updates: UpdateProps<RemoteSavedGroupImportInterface> = {
+      queries,
+      status:
+        status === "running"
+          ? "running"
+          : status === "failed"
+            ? "error"
+            : "success",
+      error: status === "failed" ? (this.queryError ?? error ?? null) : null,
+      memberCount: result?.memberCount ?? null,
+      uploadVersion: result?.uploadVersion ?? null,
+    };
+    if (runStarted) updates.runStarted = runStarted;
+
+    const latest = await this.getLatestModel();
+    return this.context.models.remoteSavedGroupImports.update(latest, updates);
+  }
+}

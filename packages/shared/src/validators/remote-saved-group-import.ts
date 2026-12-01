@@ -1,0 +1,50 @@
+import { z } from "zod";
+import { baseSchema } from "./base-model";
+import { queryPointerValidator } from "./queries";
+import { explorationDateRangeValidator } from "./product-analytics";
+import { populationStepValidator } from "./population";
+
+/** What a warehouse import reads. Populations are the only source for now. */
+export const remoteSavedGroupImportSourceValidator = z.strictObject({
+  type: z.literal("population"),
+  populationId: z.string(),
+  // One of the Population's `userIdTypes`; its IDs fill the group's attribute
+  unit: z.string(),
+  dateRange: explorationDateRangeValidator,
+});
+
+export type RemoteSavedGroupImportSource = z.infer<
+  typeof remoteSavedGroupImportSourceValidator
+>;
+
+/**
+ * One import of a Population's members into a remote Saved Group. Its query
+ * writes the members to the group's staging location, and a successful import
+ * hands that file to the upload pipeline as the group's next version.
+ */
+export const remoteSavedGroupImportValidator = baseSchema.safeExtend({
+  savedGroupId: z.string(),
+  createdBy: z.string(),
+  source: remoteSavedGroupImportSourceValidator.safeExtend({
+    // The UTC dates the range resolved to when the import was requested
+    dateStart: z.string(),
+    dateEnd: z.string(),
+    // The definition at import time, since the Population can be edited later
+    populationSnapshot: z.array(populationStepValidator),
+  }),
+  queries: z.array(queryPointerValidator),
+  runStarted: z.date().nullable(),
+  status: z.enum(["running", "success", "error"]),
+  error: z.string().nullable(),
+  memberCount: z.number().int().nonnegative().nullable(),
+  // The group's upload version created from the import, set when it succeeds
+  uploadVersion: z.number().int().positive().nullable(),
+});
+
+export type RemoteSavedGroupImportInterface = z.infer<
+  typeof remoteSavedGroupImportValidator
+>;
+
+export const postRemoteSavedGroupImportBodyValidator = z.strictObject({
+  source: remoteSavedGroupImportSourceValidator,
+});

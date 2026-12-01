@@ -24,8 +24,10 @@ import {
 } from "shared/constants";
 import {
   generateProductAnalyticsSQL,
+  generatePopulationMembersSQL,
   calculateProductAnalyticsDateRange,
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
+  type DateRange,
 } from "shared/enterprise";
 import {
   ensureLimit,
@@ -3981,27 +3983,9 @@ export default abstract class SqlIntegration
 
     const dateRange = calculateProductAnalyticsDateRange(config.dateRange);
 
-    const resolvedFactTableMap: FactTableMap = new Map(
-      Array.from(factTableMap.entries()).map(([id, ft]) => {
-        const templateVariables = getFactTableTemplateVariables(ft);
-        const hasTemplateVars = Object.values(templateVariables).some(Boolean);
-        if (!hasTemplateVars) return [id, ft];
-        return [
-          id,
-          {
-            ...ft,
-            sql: compileSqlTemplate(
-              ft.sql,
-              {
-                startDate: dateRange.startDate,
-                endDate: dateRange.endDate,
-                templateVariables,
-              },
-              this.getSqlDialect(),
-            ),
-          },
-        ];
-      }),
+    const resolvedFactTableMap = this.compileFactTableTemplates(
+      factTableMap,
+      dateRange,
     );
 
     const { sql, orderedMetricIds } = generateProductAnalyticsSQL(
@@ -4034,5 +4018,54 @@ export default abstract class SqlIntegration
     queryMetadata: RunQueryMetadata,
   ) {
     return this.runQuery(query, setExternalId, queryMetadata);
+  }
+
+  /** A Population's member ids over `dateRange`, in a `unit_id` column. */
+  getPopulationMembersQuery(
+    population: ResolvedExplorationPopulation,
+    factTableMap: FactTableMap,
+    dateRange: DateRange,
+    limit: number,
+  ): string {
+    const sql = generatePopulationMembersSQL(
+      population,
+      this.compileFactTableTemplates(factTableMap, dateRange),
+      this.getSqlDialect(),
+      dateRange,
+      limit,
+    );
+    return compileSqlTemplate(
+      sql,
+      { startDate: dateRange.startDate, endDate: dateRange.endDate },
+      this.getSqlDialect(),
+    );
+  }
+
+  private compileFactTableTemplates(
+    factTableMap: FactTableMap,
+    dateRange: DateRange,
+  ): FactTableMap {
+    return new Map(
+      Array.from(factTableMap.entries()).map(([id, ft]) => {
+        const templateVariables = getFactTableTemplateVariables(ft);
+        const hasTemplateVars = Object.values(templateVariables).some(Boolean);
+        if (!hasTemplateVars) return [id, ft];
+        return [
+          id,
+          {
+            ...ft,
+            sql: compileSqlTemplate(
+              ft.sql,
+              {
+                startDate: dateRange.startDate,
+                endDate: dateRange.endDate,
+                templateVariables,
+              },
+              this.getSqlDialect(),
+            ),
+          },
+        ];
+      }),
+    );
   }
 }
