@@ -99,15 +99,30 @@ describe("buildJourneySql — real dialects", () => {
     expect(sql).toMatch(/LEAD\s*\(/i);
   });
 
-  it("ClickHouse emits LEAD and ClickHouse-native dateTrunc, not QUALIFY", () => {
+  it("ClickHouse emits leadInFrame and lagInFrame, not QUALIFY", () => {
     const { sql } = buildJourneySql(
       config(["event_name"]),
       factTableMap,
       clickHouseDialect,
     );
-    expect(sql).toMatch(/LEAD\s*\(/i);
+    expect(sql).toMatch(/leadInFrame\s*\(/);
+    // The dedup step looks one row back in either direction.
+    expect(sql).toMatch(/lagInFrame\s*\(/);
+    // Uppercase LAG/LEAD fail on ClickHouse before 25.10 (#7336).
+    expect(sql).not.toMatch(/\b(LAG|LEAD)\s*\(/);
     expect(sql).not.toMatch(/QUALIFY/i);
     expect(sql).not.toContain(" || ");
+  });
+
+  it("ClickHouse backward journeys look back with lagInFrame", () => {
+    const forward = config(["event_name"]);
+    const backward = {
+      ...forward,
+      dataset: { ...forward.dataset, direction: "backward" },
+    } as ExplorationConfig;
+    const { sql } = buildJourneySql(backward, factTableMap, clickHouseDialect);
+    expect(sql).not.toMatch(/leadInFrame\s*\(/);
+    expect(sql).toMatch(/lagInFrame\s*\(step, 2\)/);
   });
   it("MySQL two-column journeys throw instead of using boolean OR", () => {
     expect(() =>

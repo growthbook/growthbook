@@ -77,6 +77,8 @@ const helpers: SqlDialect = {
   kllExtractPoint: () => "",
   kllExtractQuantiles: () => "",
   kllRankApprox: () => "",
+  lagLead: (fn, column, offset, window) =>
+    `${fn.toUpperCase()}(${column}, ${offset}) OVER (${window})`,
   identifierQuote: '"',
 };
 
