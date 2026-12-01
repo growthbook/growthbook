@@ -24,13 +24,15 @@ export async function getIdeas(
   req: AuthRequest<any, any, { project?: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
   let project = "";
   if (typeof req.query.project === "string") {
     project = req.query.project;
   }
 
-  const ideas = await getIdeasByOrganization(org.id, project);
+  const ideas = (await getIdeasByOrganization(context.org.id, project)).filter(
+    (idea) => context.permissions.canReadSingleProjectResource(idea.project),
+  );
 
   res.status(200).json({
     status: 200,
@@ -94,7 +96,11 @@ export async function getIdea(
 
   const idea = await getIdeaById(id);
 
-  if (!idea || idea.organization !== context.org.id) {
+  if (
+    !idea ||
+    idea.organization !== context.org.id ||
+    !context.permissions.canReadSingleProjectResource(idea.project)
+  ) {
     res.status(404).json({
       status: 404,
       message: "Idea not found",
@@ -242,9 +248,14 @@ export async function postVote(
   const data = req.body;
   const idea = await getIdeaById(id);
 
-  const { org, userId } = getContextFromReq(req);
+  const context = getContextFromReq(req);
+  const { org, userId } = context;
 
-  if (!idea) {
+  if (
+    !idea ||
+    (idea.organization === org.id &&
+      !context.permissions.canReadSingleProjectResource(idea.project))
+  ) {
     res.status(403).json({
       status: 404,
       message: "Idea not found",
@@ -305,7 +316,8 @@ export async function getRecentIdeas(
   req: AuthRequest<unknown, { num: string }, { project?: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
+  const { org } = context;
   const { num } = req.params;
   let intNum = parseInt(num);
   if (intNum > 100) intNum = 100;
@@ -323,9 +335,11 @@ export async function getRecentIdeas(
       .sort({ dateUpdated: -1 })
       .limit(intNum + 5);
 
-    const recentIdeas = ideas.sort(
-      (a, b) => b.dateCreated.getTime() - a.dateCreated.getTime(),
-    );
+    const recentIdeas = ideas
+      .filter((idea) =>
+        context.permissions.canReadSingleProjectResource(idea.project),
+      )
+      .sort((a, b) => b.dateCreated.getTime() - a.dateCreated.getTime());
     res.status(200).json({
       status: 200,
       ideas: recentIdeas.slice(0, intNum),
