@@ -407,12 +407,10 @@ export async function postDuplicateReport(
   const context = getContextFromReq(req);
   const { org } = context;
 
+  // Returns null for a report this user can't read, private ones included.
   const report = await getReportById(context, req.params.id);
   if (!report || report.type !== "experiment-snapshot") {
     throw new NotFoundError("Could not find report");
-  }
-  if (report.shareLevel === "private" && report.userId !== req.userId) {
-    context.permissions.throwPermissionError();
   }
 
   const experiment = await getExperimentById(
