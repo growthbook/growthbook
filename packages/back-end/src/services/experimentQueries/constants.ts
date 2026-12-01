@@ -1,7 +1,13 @@
 // Always max to 200 metrics per query
 export const MAX_METRICS_PER_QUERY = 200;
 
+// Columns a metrics query spends before its metrics: up to 100 dimensions
+// (overkill, but also adds in buffer) + 1 for variation + 2 for users and count.
+export const BASE_COLUMNS_PER_QUERY = 103;
+
 export const MAX_ROWS_UNIT_AGGREGATE_QUERY = 3000;
+
+export const MAX_ROWS_CLUSTER_UNITS_QUERY = 20;
 
 export const N_STAR_VALUES = [
   100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600, 51200, 102400, 204800,
@@ -56,6 +62,14 @@ export const RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS = [
   "denominator_cap_value",
 ];
 
+export const BASE_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS = [
+  "main_cap_value_lower",
+];
+
+export const RATIO_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS = [
+  "denominator_cap_value_lower",
+];
+
 export const ALL_NON_QUANTILE_METRIC_FLOAT_COLS = [
   ...BASE_METRIC_FLOAT_COLS,
   ...RATIO_METRIC_FLOAT_COLS,
@@ -64,6 +78,8 @@ export const ALL_NON_QUANTILE_METRIC_FLOAT_COLS = [
   ...BANDIT_CUPED_FLOAT_COLS,
   ...BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   ...RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
+  ...BASE_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
+  ...RATIO_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
   ...BASE_METRIC_FLOAT_COLS_UNCAPPED,
   ...RATIO_METRIC_FLOAT_COLS_UNCAPPED,
   ...BASE_METRIC_CUPED_FLOAT_COLS_UNCAPPED,

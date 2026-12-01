@@ -32,7 +32,7 @@ export const notificationEventMetadata = {
   "feature.saferollout.ship": {
     label: "Safe rollout ready to ship",
     description:
-      "Triggered when a safe rollout is completed and safe to rollout to 100%.",
+      "Triggered when a safe rollout is completed and safe to roll out to 100%.",
     preview: true,
   },
   "feature.saferollout.rollback": {
@@ -103,13 +103,25 @@ export const notificationEventMetadata = {
   "feature.rampSchedule.actions.errorPaused": {
     label: "Ramp schedule paused on error",
     description:
-      "Triggered when a feature ramp schedule pauses because a step could not be applied, for example a plan the engine refuses; `reason` says why",
+      "Triggered when a feature ramp schedule pauses because a step could not be applied: right away for a plan the engine refuses, or after its retries run out for other failures; `reason` says why. Fix the cause, then resume the schedule (`POST /api/v1/ramp-schedules/{id}/actions/resume`)",
     preview: true,
   },
   "feature.rampSchedule.actions.stepHeld": {
     label: "Ramp step held by a health check",
     description:
       "Triggered when a monitored ramp step is held by a health check (SRM, multiple exposures, no traffic, a guardrail metric that failed to compute, an unhealthy signal metric). Sent once per check per step; `reason` says why",
+    preview: true,
+  },
+  "feature.rampSchedule.actions.stepRetrying": {
+    label: "Ramp step retrying",
+    description:
+      "Triggered when a ramp step fails for a reason that may clear on its own, such as a database timeout. The schedule holds at its current step and retries on its own; `nextAttemptAt` says when. Sent once per failure streak, followed by `stepRecovered` when a retry succeeds or `errorPaused` after `maxAttempts`. Retry now with `POST /api/v1/ramp-schedules/{id}/actions/retry`",
+    preview: true,
+  },
+  "feature.rampSchedule.actions.stepRecovered": {
+    label: "Ramp step recovered",
+    description:
+      "Triggered when a ramp step succeeds after failed attempts; the schedule continues as planned",
     preview: true,
   },
   "feature.rampSchedule.actions.paused": {
@@ -194,7 +206,7 @@ export const notificationEventMetadata = {
   "feature.revision.published": {
     label: "New version published",
     description:
-      "Triggered when a draft revision is published. Overlaps with `feature.updated` but provides revision-specific context (base version, comment, author).",
+      "Triggered when a draft revision is published. Overlaps with `feature.updated` but identifies the revision and its author.",
     subtitle: "A draft becomes the live version.",
     preview: true,
   },
@@ -316,6 +328,108 @@ export const notificationEventMetadata = {
     label: "New linkage",
     description:
       "Triggered when feature flags or experiments are linked to a holdout.",
+  },
+  "sdkConnection.payloadSize.warning": {
+    label: "Payload size warning",
+    description:
+      "Triggered when an SDK Connection's payload grows past half, 80%, or all of the 16 MB its cache can store. The `level` field is `warning`, `danger`, or `over-limit`, and `recommendations` lists ways to shrink it. Fires once per level reached, not on every publish.",
+    subtitle: "Payload nearing or over the 16 MB cache limit.",
+  },
+  "sdkConnection.proxy.failing": {
+    label: "Proxy failing",
+    description:
+      "Triggered when an SDK Connection's GrowthBook Proxy has failed to receive its payload for an hour, and again each day it keeps failing; `error` says why. Followed by `proxy.recovered` when a push succeeds.",
+    subtitle: "Proxy failing to receive updates.",
+  },
+  "sdkConnection.proxy.disabled": {
+    label: "Proxy disabled",
+    description:
+      "Triggered when an SDK Connection's GrowthBook Proxy is disabled after too many consecutive failures; `error` says why. Fix the cause, then use Recheck on the SDK Connection, or publish an approved change if the connection needs approval.",
+    subtitle: "Proxy disabled after repeated failures.",
+  },
+  "sdkConnection.proxy.recovered": {
+    label: "Proxy recovered",
+    description:
+      "Triggered when a push to an SDK Connection's GrowthBook Proxy succeeds after `proxy.failing` or `proxy.disabled` was sent.",
+    subtitle: "Proxy receiving updates again.",
+  },
+  "sdkConnection.revision.created": {
+    label: "New draft revision",
+    description:
+      "Triggered when a new draft revision is created for an SDK Connection",
+  },
+  "sdkConnection.revision.updated": {
+    label: "Draft edited",
+    description:
+      "Triggered when a draft revision's proposed changes are modified (settings, webhooks, or archive). The `change` field indicates the kind of mutation.",
+    subtitle: "Every edit to a draft.",
+  },
+  "sdkConnection.revision.reviewRequested": {
+    label: "Review requested",
+    description: "Triggered when a draft revision is submitted for review",
+  },
+  "sdkConnection.revision.approved": {
+    label: "Draft approved",
+    description: "Triggered when a draft revision is approved by a reviewer",
+  },
+  "sdkConnection.revision.changesRequested": {
+    label: "Changes requested",
+    description:
+      "Triggered when a reviewer requests changes on a draft revision",
+  },
+  "sdkConnection.revision.commented": {
+    label: "Comment on draft",
+    description: "Triggered when a comment is added to a draft revision",
+  },
+  "sdkConnection.revision.discarded": {
+    label: "Draft discarded",
+    description: "Triggered when a draft revision is discarded",
+  },
+  "sdkConnection.revision.rebased": {
+    label: "Draft rebased",
+    description:
+      "Triggered when a draft revision is rebased onto the latest live state",
+    subtitle: "The draft is moved onto the latest live version.",
+  },
+  "sdkConnection.revision.published": {
+    label: "New version published",
+    description:
+      "Triggered when a draft revision is published, changing the live SDK Connection's settings or webhooks.",
+    subtitle: "A draft becomes the live version.",
+  },
+  "sdkConnection.revision.reverted": {
+    label: "Reverted to previous version",
+    description:
+      "Triggered when an SDK Connection is reverted to a previous published revision",
+  },
+  "sdkConnection.revision.reopened": {
+    label: "Discarded draft reopened",
+    description: "Triggered when a discarded revision is reopened",
+  },
+  "sdkConnection.revision.recalled": {
+    label: "Review request withdrawn",
+    description:
+      "Triggered when the author (or an editor) recalls a review request, returning the revision to `draft`. Distinct from `revision.reopened`, which restores a discarded revision.",
+    subtitle: "The author withdraws a review request. The draft stays open.",
+  },
+  "sdkConnection.revision.reviewRetracted": {
+    label: "Review retracted",
+    description:
+      "Triggered when a reviewer retracts their own verdict. The status is recomputed from the verdicts that remain, so the revision may end up `pending-review`, or stay `approved` or `changes-requested` when another reviewer's verdict still stands. Carries no content change — the revision's proposed changes are untouched.",
+    subtitle: "A reviewer withdraws their own approval or change request.",
+  },
+  "sdkConnection.revision.publishScheduleChanged": {
+    label: "Publish schedule changed",
+    description:
+      "Triggered when a deferred publish is armed, re-armed, or cancelled on a revision. Carries no content change.",
+    subtitle: "A scheduled publish is set, moved, or cancelled.",
+  },
+  "sdkConnection.revision.publishFailed": {
+    label: "Scheduled publishing failed",
+    description:
+      "Triggered when a deferred publish (scheduled publish or auto-publish-on-approval) is given up on after failing — terminally, or after exhausting retries. The draft is left open for a human to resolve.",
+    subtitle:
+      "A scheduled or automatic publish failed and won't retry. The draft stays open.",
   },
   "savedGroup.created": {
     label: "Created",
@@ -593,6 +707,16 @@ export const notificationEventMetadata = {
     label: "User logged in",
     description: "Triggered when a user logs in",
   },
+  "apiKey.expiring": {
+    label: "API key expiring",
+    description:
+      "Triggered once when a secret API key is within a week of expiring",
+  },
+  "apiKey.expired": {
+    label: "API key expired",
+    description:
+      "Triggered once when a secret API key passes its expiration date",
+  },
   "webhook.test": {
     label: "Webhook test",
     description: "Triggered when a webhook is being tested",
@@ -633,9 +757,10 @@ export const cardNotificationEventNames = publicNotificationEventNames.filter(
 );
 
 export const notificationCategories = {
+  feature: "Feature Flags",
   experiment: "Experiments",
   holdout: "Holdouts",
-  feature: "Feature Flags",
+  sdkConnection: "SDK Connections",
   savedGroup: "Saved Groups",
   constant: "Constants",
   config: "Configs",
@@ -701,6 +826,42 @@ export const notificationCategoryGroups: Record<
     {
       label: "Schedules",
       options: ["experiment.info.scheduled-status-update"],
+    },
+  ],
+  sdkConnection: [
+    {
+      label: "SDK Connection changes",
+      options: [
+        "sdkConnection.revision.published",
+        "sdkConnection.revision.reverted",
+      ],
+    },
+    {
+      label: "Draft & review",
+      options: [
+        "sdkConnection.revision.created",
+        "sdkConnection.revision.updated",
+        "sdkConnection.revision.reviewRequested",
+        "sdkConnection.revision.approved",
+        "sdkConnection.revision.changesRequested",
+        "sdkConnection.revision.commented",
+        "sdkConnection.revision.discarded",
+        "sdkConnection.revision.reopened",
+        "sdkConnection.revision.recalled",
+        "sdkConnection.revision.reviewRetracted",
+        "sdkConnection.revision.publishScheduleChanged",
+        "sdkConnection.revision.rebased",
+        "sdkConnection.revision.publishFailed",
+      ],
+    },
+    {
+      label: "Health & warnings",
+      options: [
+        "sdkConnection.payloadSize.warning",
+        "sdkConnection.proxy.failing",
+        "sdkConnection.proxy.disabled",
+        "sdkConnection.proxy.recovered",
+      ],
     },
   ],
   holdout: [
@@ -778,6 +939,8 @@ export const notificationCategoryGroups: Record<
             "feature.rampSchedule.actions.startApproved",
             "feature.rampSchedule.actions.errorPaused",
             "feature.rampSchedule.actions.stepHeld",
+            "feature.rampSchedule.actions.stepRetrying",
+            "feature.rampSchedule.actions.stepRecovered",
             "feature.rampSchedule.actions.paused",
             "feature.rampSchedule.actions.resumed",
           ],
@@ -938,6 +1101,16 @@ export const notificationCategoryPresets: Record<
       "experiment.warning",
     ],
     all: eventsInCategory("experiment"),
+  },
+  sdkConnection: {
+    default: [
+      "sdkConnection.revision.published",
+      "sdkConnection.payloadSize.warning",
+      "sdkConnection.proxy.failing",
+      "sdkConnection.proxy.disabled",
+      "sdkConnection.proxy.recovered",
+    ],
+    all: eventsInCategory("sdkConnection"),
   },
   holdout: {
     default: ["holdout.status.changed", "holdout.config.newLinkage"],

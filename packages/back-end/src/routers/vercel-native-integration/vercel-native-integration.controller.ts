@@ -234,7 +234,7 @@ const getContext = async ({
   res: Response;
 }) => {
   const failed = (status: number, reason?: string) => {
-    if (reason) res.status(status).send(reason);
+    if (reason) res.status(status).type("text/plain").send(reason);
     else res.sendStatus(status);
 
     throw new Error("Authentication failed");
@@ -300,7 +300,7 @@ const authContext = async (
       "Vercel request authentication failed",
     );
 
-    if (reason) res.status(status).send(reason);
+    if (reason) res.status(status).type("text/plain").send(reason);
     else res.sendStatus(status);
 
     throw new Error("Authentication failed");
@@ -592,7 +592,7 @@ export async function provisionResource(req: Request, res: Response) {
     name: payload.name,
     languages: ["nextjs"],
     environment: "production",
-    includeVisualExperiments: true,
+    includeVisualExperiments: false,
     includeDraftExperiments: true,
     includeRuleIds: true,
     includeRedirectExperiments: false,

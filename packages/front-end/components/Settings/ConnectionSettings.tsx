@@ -1,14 +1,19 @@
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
-import { ChangeEventHandler, ReactNode } from "react";
+import { dataSourceDestinationChanged } from "shared/util";
+import { ChangeEventHandler, ReactNode, useState } from "react";
+import { Box } from "@radix-ui/themes";
+import { isCloud } from "@/services/env";
+import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import Text from "@/ui/Text";
 import AthenaForm from "./AthenaForm";
-import BigQueryForm from "./BigQueryForm";
+import BigQueryForm, { BigQueryAdvancedSettings } from "./BigQueryForm";
 import ClickHouseForm from "./ClickHouseForm";
 import GoogleAnalyticsForm from "./GoogleAnalyticsForm";
 import MixpanelForm from "./MixpanelForm";
 import MysqlForm from "./MysqlForm";
 import PostgresForm from "./PostgresForm";
 import PrestoForm from "./PrestoForm";
-import SnowflakeForm from "./SnowflakeForm";
+import SnowflakeForm, { KeyPairGenerator } from "./SnowflakeForm";
 import MssqlForm from "./MssqlForm";
 import DatabricksForm from "./DatabricksForm";
 import AdobeExperiencePlatformQueryServiceForm from "./AdobeExperiencePlatformQueryServiceForm";
@@ -21,6 +26,18 @@ export interface Props {
   setDirty?: (dirty: boolean) => void;
   setDatasource: (newVal: Partial<DataSourceInterfaceWithParams>) => void;
   beforeAdvancedSettings?: ReactNode;
+  /**
+   * Collect credentials only. The connection test lives outside this form and
+   * no SQL is generated on save, so BigQuery hides its Default Dataset field
+   * and inline Test Connection button.
+   */
+  connectionOnly?: boolean;
+  /** Snowflake only: offer to generate the key pair instead of uploading one. */
+  keyPairGenerator?: KeyPairGenerator;
+  /** Snowflake Event Forwarder: the schema lives on the Event Destination. */
+  hideSnowflakeSchema?: boolean;
+  /** Password-authenticated warehouses get a generated password on create. */
+  generatedPassword?: boolean;
 }
 
 export default function ConnectionSettings({
@@ -30,10 +47,26 @@ export default function ConnectionSettings({
   setDirty,
   hasError,
   beforeAdvancedSettings,
+  connectionOnly = false,
+  keyPairGenerator,
+  hideSnowflakeSchema = false,
+  generatedPassword = false,
 }: Props) {
+  const bigQueryParams =
+    datasource.type === "bigquery" ? datasource.params : undefined;
+  const [advancedOpen, setAdvancedOpen] = useState(
+    !!datasource.settings?.maxConcurrentQueries ||
+      !!datasource.settings?.queryCacheTTLMins ||
+      !!bigQueryParams?.apiEndpoint ||
+      !!bigQueryParams?.reservation ||
+      (!!bigQueryParams?.defaultProject &&
+        bigQueryParams.defaultProject !== bigQueryParams.projectId),
+  );
+  const [savedParams] = useState(datasource.params);
+
   // Set the new params (specific per-datasource) and optionally settings (shared between datasources)
   const setParams = (
-    params: { [key: string]: string | boolean },
+    params: { [key: string]: unknown },
     settings: { [key: string]: string } = {},
   ) => {
     const newVal = {
@@ -63,9 +96,17 @@ export default function ConnectionSettings({
 
   if (!datasource.type) return null;
 
-  // A decryption failure blanks every param, so there is nothing to keep and
-  // the credentials have to be re-entered.
-  const storedCredentials = existing && !datasource.decryptionError;
+  // A decryption failure blanks every param, and the server drops stored
+  // secrets when the destination changes, so in both cases there is nothing
+  // to keep and the credentials have to be re-entered.
+  const storedCredentials =
+    existing &&
+    !datasource.decryptionError &&
+    !dataSourceDestinationChanged(
+      datasource.type,
+      savedParams,
+      datasource.params,
+    );
 
   let invalidType: never;
   let datasourceComponent = <></>;
@@ -91,6 +132,7 @@ export default function ConnectionSettings({
           onManualParamChange={onManualParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -101,6 +143,7 @@ export default function ConnectionSettings({
           onParamChange={onParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -111,6 +154,8 @@ export default function ConnectionSettings({
           onParamChange={onParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          generatedPassword={generatedPassword}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -121,6 +166,8 @@ export default function ConnectionSettings({
           onParamChange={onParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          generatedPassword={generatedPassword}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -131,6 +178,7 @@ export default function ConnectionSettings({
           onParamChange={onParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -141,6 +189,8 @@ export default function ConnectionSettings({
           onParamChange={onParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          generatedPassword={generatedPassword}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -151,6 +201,8 @@ export default function ConnectionSettings({
           onParamChange={onParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          generatedPassword={generatedPassword}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -172,7 +224,10 @@ export default function ConnectionSettings({
           existing={storedCredentials}
           onParamChange={onParamChange}
           onManualParamChange={onManualParamChange}
+          setParams={setParams}
           params={datasource?.params || {}}
+          keyPairGenerator={keyPairGenerator}
+          hideSchema={hideSnowflakeSchema}
         />
       );
       break;
@@ -183,6 +238,7 @@ export default function ConnectionSettings({
           onParamChange={onParamChange}
           setParams={setParams}
           params={datasource?.params || {}}
+          showAllowlist={!connectionOnly}
         />
       );
       break;
@@ -191,9 +247,11 @@ export default function ConnectionSettings({
         <BigQueryForm
           existing={storedCredentials}
           datasourceId={storedCredentials ? datasource.id : undefined}
+          projects={datasource.projects}
           setParams={setParams}
           params={datasource?.params || {}}
           onParamChange={onParamChange}
+          connectionOnly={connectionOnly}
         />
       );
       break;
@@ -224,11 +282,38 @@ export default function ConnectionSettings({
     <>
       {datasourceComponent}
       {beforeAdvancedSettings}
-      <SharedConnectionSettings
-        type={datasource.type}
-        onSettingChange={onSettingChange}
-        settings={datasource?.settings || {}}
-      />
+      <Box mb="3">
+        <CollapseTrigger
+          open={advancedOpen}
+          onOpenChange={setAdvancedOpen}
+          caret="start"
+        >
+          <Text weight="semibold">Advanced Settings</Text>
+        </CollapseTrigger>
+        <Collapse open={advancedOpen}>
+          <Box
+            mt="2"
+            px="3"
+            pt="3"
+            pb="1"
+            className="bg-highlight"
+            style={{ borderRadius: "var(--radius-2)" }}
+          >
+            {datasource.type === "bigquery" && (
+              <BigQueryAdvancedSettings
+                params={datasource.params || {}}
+                onParamChange={onParamChange}
+                showProjectId={isCloud() || bigQueryParams?.authType !== "auto"}
+              />
+            )}
+            <SharedConnectionSettings
+              type={datasource.type}
+              onSettingChange={onSettingChange}
+              settings={datasource?.settings || {}}
+            />
+          </Box>
+        </Collapse>
+      </Box>
     </>
   );
 }

@@ -2,15 +2,18 @@ import md5 from "md5";
 import {
   getAllExpandedMetricIdsFromExperiment,
   getAllMetricIdsFromExperiment,
+  getClusterSubUnit,
   isFactMetricId,
   expandDerivedMetricsInMap,
   getLatestPhaseVariations,
   isDimensionPrecomputed,
   getFactMetricFactTableIds,
   getFactMetricPrimaryFactTableId,
+  isFactCompoundMetric,
   isFactFunnelMetric,
-  parseFunnelStepMetricId,
-  parseSliceMetricId,
+  getDefinitionMetricId,
+  getSnapshotSideEffects,
+  isPValueCorrected,
 } from "shared/experiments";
 import {
   CreateMetricTimeSeriesSingleDataPoint,
@@ -36,7 +39,10 @@ import {
   FactTableInterface,
   ColumnRef,
 } from "shared/types/fact-table";
+import { ExposureQuery } from "shared/types/datasource";
+import { getIdentifierTypeForSettingsHash } from "shared/util";
 import { ReqContext } from "back-end/types/request";
+import { getExposureQueriesForDatasource } from "back-end/src/services/assignmentQuerySelection";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 import { getMetricMap } from "back-end/src/models/MetricModel";
 import { getTimeSeriesAnalyses } from "back-end/src/services/experimentDimensionTimeSeries";
@@ -210,7 +216,12 @@ export async function updateExperimentAnalysisTimeSeries({
     throw new Error("No base analysis found for time series");
   }
 
+  const exposureQueries = await getExposureQueriesForDatasource(
+    context,
+    experimentSnapshot.settings.datasourceId,
+  );
   const variationIds = getLatestPhaseVariations(experiment);
+  const { timeSeries } = getSnapshotSideEffects(experimentSnapshot);
   const allDataPoints: CreateMetricTimeSeriesSingleDataPoint[] = [];
   const dimensionValues = dimensionId
     ? baseAnalysis.results.map((result) => result.name)
@@ -231,9 +242,11 @@ export async function updateExperimentAnalysisTimeSeries({
     const experimentHash = getExperimentSettingsHash(
       experimentSnapshot.settings,
       baseAnalysis.settings,
+      exposureQueries,
     );
 
     for (const metricId of allMetricIds) {
+      if (!timeSeries.includesMetric(metricId)) continue;
       const variations: MetricTimeSeriesVariation[] = variationIds.map(
         (v, variationIndex) => {
           // Each difference type computes independently; drop the ones that
@@ -281,6 +294,11 @@ export async function updateExperimentAnalysisTimeSeries({
         sourcePhase: experimentSnapshot.phase,
         metricId,
         lastExperimentSettingsHash: experimentHash,
+        lastPValueCorrectionHash: getPValueCorrectionHash({
+          metricId,
+          snapshotSettings: experimentSnapshot.settings,
+          analysisSettings: baseAnalysis.settings,
+        }),
         lastMetricSettingsHash: getMetricSettingsHash(
           metricId,
           experimentSnapshot.settings.metricSettings.find(
@@ -288,9 +306,10 @@ export async function updateExperimentAnalysisTimeSeries({
           ),
           factMetrics,
           factTableMap,
+          experimentSnapshot.settings,
         ),
         singleDataPoint: {
-          date: experimentSnapshot.dateCreated,
+          date: timeSeries.pointDate,
           variations,
           ...(tags?.length ? { tags: [...tags] } : {}),
         },
@@ -366,6 +385,7 @@ function convertMetricToMetricValue(
     denominator: metric.denominator ?? undefined,
     expected: metric.expected ?? undefined,
     ci: metric.ci ?? undefined,
+    ciAdjusted: metric.ciAdjusted ?? undefined,
     pValue: metric.pValue ?? undefined,
     pValueAdjusted: metric.pValueAdjusted ?? undefined,
     chanceToWin: metric.chanceToWin ?? undefined,
@@ -377,6 +397,7 @@ const hashObject = (obj: object) => md5(JSON.stringify(obj));
 function getExperimentSettingsHash(
   snapshotSettings: ExperimentSnapshotSettings,
   snapshotAnalysisSettings: ExperimentSnapshotAnalysisSettings,
+  exposureQueries: ExposureQuery[],
 ): string {
   return hashObject({
     // snapshotSettings
@@ -387,6 +408,18 @@ function getExperimentSettingsHash(
     skipPartialData: snapshotSettings.skipPartialData,
     datasourceId: snapshotSettings.datasourceId,
     exposureQueryId: snapshotSettings.exposureQueryId,
+    exposureQueryIdentifierType: getIdentifierTypeForSettingsHash(
+      snapshotSettings.exposureQueryId,
+      snapshotSettings.exposureQueryIdentifierType,
+      exposureQueries,
+    ),
+    // Only present for cluster experiments, so non-cluster hashes are unchanged.
+    ...(snapshotSettings.isClusterExperiment
+      ? {
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: snapshotSettings.clusterSubUnitIdentifier,
+        }
+      : {}),
     startDate: snapshotSettings.startDate,
     regressionAdjustmentEnabled: snapshotSettings.regressionAdjustmentEnabled,
     experimentId: snapshotSettings.experimentId,
@@ -401,8 +434,36 @@ function getExperimentSettingsHash(
     sequentialTestingTuningParameter:
       snapshotAnalysisSettings.sequentialTestingTuningParameter,
     baselineVariationIndex: snapshotAnalysisSettings.baselineVariationIndex,
-    pValueCorrection: snapshotAnalysisSettings.pValueCorrection,
   });
+}
+
+/**
+ * What a metric's multiple-testing-corrected values depend on beyond its raw
+ * results: the method and the goal metrics corrected together. Hashed apart
+ * from the experiment settings so that the raw series is not marked as changed
+ * when only these do.
+ */
+export function getPValueCorrectionHash({
+  metricId,
+  snapshotSettings,
+  analysisSettings,
+}: {
+  metricId: string;
+  snapshotSettings: Pick<ExperimentSnapshotSettings, "goalMetrics">;
+  analysisSettings: Pick<
+    ExperimentSnapshotAnalysisSettings,
+    "statsEngine" | "dimensions" | "useCovariateAsResponse" | "pValueCorrection"
+  >;
+}): string {
+  const pValueCorrection = isPValueCorrected(analysisSettings)
+    ? (analysisSettings.pValueCorrection ?? null)
+    : null;
+  const goalMetrics = Array.from(new Set(snapshotSettings.goalMetrics)).sort();
+  return hashObject(
+    pValueCorrection && goalMetrics.includes(metricId)
+      ? { pValueCorrection, goalMetrics }
+      : { pValueCorrection: null },
+  );
 }
 
 export function getFiltersForHash(
@@ -427,18 +488,24 @@ export function getFiltersForHash(
 }
 
 /**
- * The id whose stored definition governs a metric. Funnel steps and slices are
- * derived from a parent and have no document of their own, so they hash against
- * the parent: an edit anywhere in the parent (another step's row filters, say)
- * tags every derived series. That blast radius is wider than strictly needed,
- * but it matches how the parent already behaves and errs toward flagging a
- * change rather than hiding it.
+ * Each compound component's fact table and saved filters, for change-detection
+ * hashes. A compound metric has no numerator, so `numeratorFactTable` only
+ * covers the first component's table. `undefined` for other metric types.
  */
-function getDefinitionMetricId(metricId: string): string {
-  const stepInfo = parseFunnelStepMetricId(metricId);
-  return stepInfo.isFunnelStepMetric
-    ? stepInfo.baseMetricId
-    : parseSliceMetricId(metricId).baseMetricId;
+export function getCompoundComponentFactTablesForHash(
+  factMetric: FactMetricInterface,
+  factTableMap?: Map<string, FactTableInterface>,
+) {
+  if (!isFactCompoundMetric(factMetric)) return undefined;
+  return factMetric.compoundSettings.components.map((component) => {
+    const factTable = factTableMap?.get(component.factTableId);
+    return {
+      factTableId: component.factTableId,
+      sql: factTable?.sql,
+      eventName: factTable?.eventName,
+      filters: getFiltersForHash(factTable, component),
+    };
+  });
 }
 
 /**
@@ -467,14 +534,27 @@ export function getFactMetricDefinitionForHash(
         (id) => id !== numeratorFactTableId,
       )
     : [];
+  const compoundComponentFactTables = getCompoundComponentFactTablesForHash(
+    factMetric,
+    factTableMap,
+  );
 
   return {
     metricType: factMetric.metricType,
     numerator: factMetric.numerator,
     denominator: factMetric.denominator,
     cappingSettings: factMetric.cappingSettings,
+    // Omit disabled floors so existing uncapped metric hashes stay unchanged.
+    lowerCappingSettings: factMetric.lowerCappingSettings?.type
+      ? factMetric.lowerCappingSettings
+      : undefined,
     quantileSettings: factMetric.quantileSettings,
     funnelSettings: factMetric.funnelSettings,
+    // Only present for compound metrics, so other hashes are unchanged.
+    ...(isFactCompoundMetric(factMetric)
+      ? { compoundSettings: factMetric.compoundSettings }
+      : {}),
+    ...(compoundComponentFactTables ? { compoundComponentFactTables } : {}),
     numeratorFactTable: {
       sql: numeratorFactTable?.sql,
       eventName: numeratorFactTable?.eventName,
@@ -509,17 +589,39 @@ export function getMetricSettingsHash(
   metricSettings?: MetricForSnapshot,
   factMetrics?: FactMetricInterface[],
   factTableMap?: Map<string, FactTableInterface>,
+  clusterSettings?: Pick<
+    ExperimentSnapshotSettings,
+    "isClusterExperiment" | "clusterSubUnitIdentifier" | "clusterLevelMetricIds"
+  >,
 ): string {
+  // A fact table's identifiers decide whether a metric is analyzed per
+  // sub-unit or per cluster, which changes what its values mean. Only cluster
+  // experiments record it, so other hashes are unchanged.
   const definitionMetricId = getDefinitionMetricId(metricId);
+  const clusterLevelMetricIds = clusterSettings?.clusterLevelMetricIds ?? [];
+  const clusterLevel =
+    clusterSettings && getClusterSubUnit(clusterSettings) !== null
+      ? {
+          clusterAnalysisLevel:
+            clusterLevelMetricIds.includes(metricId) ||
+            clusterLevelMetricIds.includes(definitionMetricId)
+              ? "cluster"
+              : "subunit",
+        }
+      : {};
   const factMetric = factMetrics?.find(
     (metric) => metric.id === definitionMetricId,
   );
   if (!factMetric) {
-    return hashObject(metricSettings ?? { id: metricId });
+    return hashObject({
+      ...(metricSettings ?? { id: metricId }),
+      ...clusterLevel,
+    });
   }
   return hashObject({
     ...metricSettings,
     ...getFactMetricDefinitionForHash(factMetric, factTableMap),
+    ...clusterLevel,
   });
 }
 

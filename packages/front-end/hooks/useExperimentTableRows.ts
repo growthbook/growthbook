@@ -4,29 +4,20 @@ import {
   MetricSnapshotSettings,
 } from "shared/types/report";
 import { MetricOverride } from "shared/types/experiment";
-import { PValueCorrection, StatsEngine } from "shared/types/stats";
-import {
-  FactMetricInterface,
-  FactTableDefinition,
-} from "shared/types/fact-table";
+import { FactTableDefinition } from "shared/types/fact-table";
 import {
   expandMetricGroups,
   ExperimentMetricDefinition,
   ExperimentSortBy,
   funnelStepMetricId,
   isFactFunnelMetric,
-  createCustomSliceDataForMetric,
-  createAutoSliceDataForMetric,
-  setAdjustedCIs,
-  setAdjustedPValuesOnResults,
-  dedupeSliceMetrics,
+  getSliceDataForMetric,
   SliceDataForMetric,
-  isFactMetric,
   generateSliceString,
   generateSelectAllSliceString,
   isMetricGroupId,
   resolveMetricsForSnapshot,
-  resolveSnapshotMetricIds,
+  restoreOpenAdjustedCI,
 } from "shared/experiments";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import { isDefined } from "shared/util";
@@ -42,6 +33,7 @@ const METRIC_SELECTOR_IDS = [
 import {
   applyMetricOverrides,
   ExperimentTableRow,
+  NewMetricRowState,
   NO_DATA_ERROR_MESSAGE,
 } from "@/services/experiments";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
@@ -69,13 +61,11 @@ export interface UseExperimentTableRowsParams {
   analysisBarSettings?: {
     variationFilter: number[];
   };
-  statsEngine: StatsEngine;
-  pValueCorrection?: PValueCorrection;
   settingsForSnapshotMetrics?: MetricSnapshotSettings[];
   shouldShowMetricSlices?: boolean;
   enableExpansion?: boolean;
   expandedMetrics: Record<string, boolean>;
-  pValueThreshold: number;
+  newMetricStates?: Map<string, NewMetricRowState>;
 }
 
 export interface UseExperimentTableRowsReturn {
@@ -98,13 +88,11 @@ export function useExperimentTableRows({
   sortDirection,
   customMetricOrder,
   analysisBarSettings,
-  statsEngine,
-  pValueCorrection,
   settingsForSnapshotMetrics,
   shouldShowMetricSlices = true,
   enableExpansion: _enableExpansion = true,
   expandedMetrics,
-  pValueThreshold,
+  newMetricStates,
 }: UseExperimentTableRowsParams): UseExperimentTableRowsReturn {
   const {
     getExperimentMetricById: _getExperimentMetricById,
@@ -316,23 +304,11 @@ export function useExperimentTableRows({
         getExperimentMetricById,
         getFactTableById,
         sliceTagsFilter,
+        newMetricStates,
       });
     }
 
     if (!results || !results.variations || (!ready && !ssrPolyfills)) return [];
-    if (pValueCorrection && statsEngine === "frequentist") {
-      // Only include goals in calculation, not secondary or guardrails
-      setAdjustedPValuesOnResults(
-        [results],
-        resolveSnapshotMetricIds({
-          metricIds: expandedGoals,
-          getExperimentMetricById,
-          results: [results],
-        }),
-        pValueCorrection,
-      );
-      setAdjustedCIs([results], pValueThreshold);
-    }
 
     const metricDefs = expandedGoals
       .map(
@@ -440,9 +416,6 @@ export function useExperimentTableRows({
     expandedGuardrails,
     metricOverrides,
     settingsForSnapshotMetrics,
-    pValueCorrection,
-    pValueThreshold,
-    statsEngine,
     ready,
     ssrPolyfills,
     getExperimentMetricById,
@@ -454,6 +427,7 @@ export function useExperimentTableRows({
     customMetricSlices,
     sortBy,
     customMetricOrder,
+    newMetricStates,
   ]);
 
   // Apply sorting using the reusable useTableSorting hook
@@ -485,9 +459,14 @@ export function useExperimentTableRows({
  */
 export function generateRowsForMetricGroup({
   metricIds,
+  newMetricStates,
   ...params
-}: Omit<Parameters<typeof generateRowsForMetric>[0], "metricId"> & {
+}: Omit<
+  Parameters<typeof generateRowsForMetric>[0],
+  "metricId" | "newMetricState"
+> & {
   metricIds: string[];
+  newMetricStates?: Map<string, NewMetricRowState>;
 }): ExperimentTableRow[] {
   const { results, getExperimentMetricById } = params;
   const seen = new Set<string>();
@@ -502,12 +481,32 @@ export function generateRowsForMetricGroup({
     return metrics.flatMap((m) => {
       if (seen.has(m.id)) return [];
       seen.add(m.id);
-      const rows = generateRowsForMetric({ ...params, metricId: m.id });
+      const rows = generateRowsForMetric({
+        ...params,
+        metricId: m.id,
+        newMetricState: newMetricStates?.get(m.id),
+      });
       return replacedByMetricName
         ? rows.map((row) => ({ ...row, replacedByMetricName }))
         : rows;
     });
   });
+}
+
+export function getSliceRowLabel(slice: SliceDataForMetric): string {
+  return slice.sliceLevels
+    .map((dl) => {
+      if (dl.levels.length === 0) {
+        const emptyValue = dl.datatype === "string" ? "other" : "null";
+        return `${dl.column}: ${emptyValue}`;
+      }
+      const value = dl.levels[0];
+      if (dl.datatype === "boolean") {
+        return `${dl.column}: ${value}`;
+      }
+      return value;
+    })
+    .join(" + ");
 }
 
 export function generateRowsForMetric({
@@ -522,6 +521,7 @@ export function generateRowsForMetric({
   getExperimentMetricById,
   getFactTableById,
   sliceTagsFilter,
+  newMetricState,
 }: {
   metricId: string;
   resultGroup: "goal" | "secondary" | "guardrail";
@@ -539,6 +539,7 @@ export function generateRowsForMetric({
   getExperimentMetricById: (id: string) => ExperimentMetricDefinition | null;
   getFactTableById: (id: string) => FactTableDefinition | null;
   sliceTagsFilter?: string[];
+  newMetricState?: NewMetricRowState;
 }): ExperimentTableRow[] {
   const resultsArray = Array.isArray(results) ? results : [results];
   const metric = getExperimentMetricById(metricId);
@@ -557,48 +558,60 @@ export function generateRowsForMetric({
   // Calculate slice count (will be computed from actual slice data below)
   let numSlices = 0;
 
-  let sliceData: SliceDataForMetric[] = [];
-
-  if (shouldShowMetricSlices && isFactMetric(metric)) {
-    const standardSliceData = createAutoSliceDataForMetric({
-      parentMetric: getExperimentMetricById(metricId),
-      factTable: getFactTableById(
-        (getExperimentMetricById(metricId) as FactMetricInterface)?.numerator
-          ?.factTableId || "",
-      ),
-      includeOther: true,
-    });
-
-    const customSliceData = createCustomSliceDataForMetric({
-      metricId,
-      metricName: newMetric?.name || "",
-      customMetricSlices: customMetricSlices || [],
-      factTable: getFactTableById(
-        (metric as FactMetricInterface)?.numerator?.factTableId || "",
-      ),
-    });
-
-    // Dedupe (auto and custom slices sometimes overlap)
-    sliceData = dedupeSliceMetrics([...standardSliceData, ...customSliceData]);
-  }
+  const sliceData: SliceDataForMetric[] = shouldShowMetricSlices
+    ? getSliceDataForMetric({
+        metric,
+        metricName: newMetric?.name || "",
+        customMetricSlices,
+        getFactTable: getFactTableById,
+      })
+    : [];
 
   numSlices = sliceData.length;
+
+  // A funnel expands into its steps in a results table and slices each step in
+  // the drilldown, so it has no slices a slice filter could match here.
+  const hasDisplayableSlices = numSlices > 0 && !isFactFunnelMetric(metric);
 
   // If slice filter is active and metric has no slices, don't show parent row (unless "overall" filter is set)
   if (
     sliceTagsFilter &&
     sliceTagsFilter.length > 0 &&
-    numSlices === 0 &&
+    !hasDisplayableSlices &&
     !sliceTagsFilter.includes("overall")
   ) {
     return [];
+  }
+
+  const noDataVariations = () =>
+    resultsArray[0].variations.map(() => ({
+      users: 0,
+      value: 0,
+      cr: 0,
+      errorMessage: NO_DATA_ERROR_MESSAGE,
+    }));
+
+  if (newMetricState) {
+    return [
+      {
+        label: newMetric?.name,
+        metric: newMetric,
+        metricOverrideFields: overrideFields,
+        rowClass: newMetric?.inverse ? "inverse" : "",
+        variations: noDataVariations(),
+        metricSnapshotSettings,
+        resultGroup,
+        numChildren: 0,
+        newMetricState,
+      },
+    ];
   }
 
   // When slice filters are active and metric has slices, make parent row label-only (unless "overall" filter is set)
   const isLabelOnly =
     sliceTagsFilter &&
     sliceTagsFilter.length > 0 &&
-    numSlices > 0 &&
+    hasDisplayableSlices &&
     !sliceTagsFilter.includes("overall");
 
   const funnelSteps = isFactFunnelMetric(metric)
@@ -611,21 +624,17 @@ export function generateRowsForMetric({
     metricOverrideFields: overrideFields,
     rowClass: newMetric?.inverse ? "inverse" : "",
     variations: isLabelOnly
-      ? resultsArray[0].variations.map(() => ({
-          users: 0,
-          value: 0,
-          cr: 0,
-          errorMessage: NO_DATA_ERROR_MESSAGE,
-        }))
+      ? noDataVariations()
       : resultsArray[0].variations.map((v) => {
-          return (
-            v.metrics?.[metricId] || {
-              users: 0,
-              value: 0,
-              cr: 0,
-              errorMessage: NO_DATA_ERROR_MESSAGE,
-            }
-          );
+          const stats = v.metrics?.[metricId];
+          return stats
+            ? restoreOpenAdjustedCI(stats)
+            : {
+                users: 0,
+                value: 0,
+                cr: 0,
+                errorMessage: NO_DATA_ERROR_MESSAGE,
+              };
         }),
     metricSnapshotSettings,
     resultGroup,
@@ -692,19 +701,7 @@ export function generateRowsForMetric({
         ? isExpanded && sliceMatches
         : isExpanded;
 
-      const label = slice.sliceLevels
-        .map((dl, _index) => {
-          if (dl.levels.length === 0) {
-            const emptyValue = dl.datatype === "string" ? "other" : "null";
-            return `${dl.column}: ${emptyValue}`;
-          }
-          const value = dl.levels[0];
-          if (dl.datatype === "boolean") {
-            return `${dl.column}: ${value}`;
-          }
-          return value;
-        })
-        .join(" + ");
+      const label = getSliceRowLabel(slice);
 
       const sliceRow: ExperimentTableRow = {
         label,
@@ -767,6 +764,7 @@ export function generateRowsForMetric({
   }
 
   if (funnelSteps.length) {
+    // Two-level hierarchy: parent → steps (no slices)
     parentRow.numChildren = funnelSteps.length;
     funnelSteps.forEach((step, stepIndex) => {
       const stepMetricId = funnelStepMetricId(metricId, stepIndex);

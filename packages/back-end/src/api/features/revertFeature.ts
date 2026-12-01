@@ -21,6 +21,7 @@ import { isEqual } from "lodash";
 import { revertFeatureValidator } from "shared/validators";
 import {
   assertCanRevertArchived,
+  assertRevertHasChanges,
   assertRevertLandingGuards,
   assertRevertValuesReadable,
 } from "back-end/src/services/revertGuards";
@@ -40,13 +41,18 @@ import {
 } from "back-end/src/services/featureRevisionEvents";
 import {
   getApiFeatureObj,
-  getSavedGroupMap,
+  getFeatureDefinitionLookups,
 } from "back-end/src/services/features";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { getEnvironments } from "back-end/src/services/organizations";
 import { NotFoundError } from "back-end/src/util/errors";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { getEnabledEnvironments } from "back-end/src/util/features";
+import {
+  confirmationLink,
+  landingActions,
+  requireConfirmation,
+} from "back-end/src/services/confirmations";
 import { assertValidHoldout } from "./v2Shared";
 import { canUseRestApiBypassSetting } from "./reviewBypass";
 
@@ -61,7 +67,7 @@ export async function revertFeatureCore(
 ) {
   const feature = await getFeature(context, params.id);
   if (!feature) {
-    throw new Error("Could not find a feature with that key");
+    throw new NotFoundError("Could not find a feature with that key");
   }
 
   const allEnvironments = getEnvironments(context.org);
@@ -303,12 +309,8 @@ export async function revertFeatureCore(
     changes.holdout = targetHoldout;
   }
 
-  // No diff against live — refuse before creating an empty "Locked" revision.
-  if (Object.keys(changes).length === 0) {
-    throw new Error(
-      `Nothing to revert: the live feature already matches revision #${version}.`,
-    );
-  }
+  // Before createRevision, so an empty revert leaves no "Locked" revision.
+  await assertRevertHasChanges(context, feature, changes, revision);
 
   assertRevertValuesReadable(context, feature, changes);
 
@@ -367,7 +369,18 @@ export async function revertFeatureCore(
         ]
       : [];
 
-  await assertRevertLandingGuards(context, feature, changes);
+  await assertRevertLandingGuards(context, feature, changes, revision);
+  await requireConfirmation(context, {
+    actions: landingActions(
+      "feature",
+      changes.archived === true && !feature.archived,
+    ),
+    bypassing: bypassedGates,
+    project: feature.project,
+    summary: `Revert ${feature.id} to revision ${version}`,
+    links: [confirmationLink("feature", feature.id)],
+    pin: feature.dateUpdated,
+  });
   const { revision: newRevision, updatedFeature } =
     await createAndPublishRevision({
       context,
@@ -391,7 +404,6 @@ export async function revertFeatureCore(
     }),
   });
 
-  const groupMap = await getSavedGroupMap(context);
   const experimentMap = await getExperimentMapForFeature(context, feature.id);
   // Re-read so events and the response carry the published status; falls back
   // to the in-memory revision instead of failing the already-committed revert.
@@ -417,16 +429,15 @@ export async function revertFeatureCore(
     {},
   );
 
-  const safeRolloutMap =
-    await context.models.safeRollout.getAllPayloadSafeRollouts();
-
   return {
     feature: updatedFeature,
     organization,
-    groupMap,
     experimentMap,
     revision: latestRevision,
-    safeRolloutMap,
+    ...(await getFeatureDefinitionLookups(context, {
+      features: [updatedFeature],
+      experiments: experimentMap.values(),
+    })),
     bypassedGates,
   };
 }

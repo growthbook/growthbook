@@ -1,5 +1,7 @@
 import {
   autoMerge,
+  AutoMergeResult,
+  reconcileMergeBaselines,
   getRevisionReviewRequirement,
   draftDiffersFromLive,
   evaluatePublishGovernance,
@@ -14,20 +16,27 @@ import {
 } from "shared/util";
 import { FeatureInterface } from "shared/types/feature";
 import {
+  approvalApprovers,
+  approvalRoleIds,
   assessGoverningApprovalCoverage,
   assessRequiredApproverTeamsByProject,
   bypassApprovalPermission,
 } from "shared/permissions";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { EventUser } from "shared/types/events/event-types";
+import { getApproverRoles } from "back-end/src/revisions/approverRoles";
 import { getEnvironments } from "back-end/src/util/organization.util";
 import type { ApiReqContext } from "back-end/types/api";
 import type { ReqContext } from "back-end/types/request";
 import {
   collectHoldoutChangeGates,
   computeProposedFeatureForValidation,
+  scrubDeadProjectScopes,
 } from "back-end/src/models/FeatureModel";
-import { computeRevisionPublishChanges } from "back-end/src/models/FeatureRevisionModel";
+import {
+  computeRevisionPublishChanges,
+  liveRevisionBeforePublish,
+} from "back-end/src/models/FeatureRevisionModel";
 import {
   collectFeatureValueErrorsForPublish,
   getLiveAndBaseRevisionsForFeature,
@@ -47,6 +56,10 @@ import {
 import { collectFeatureMoveDependentsGate } from "back-end/src/services/moveDependentsGuard";
 import { MergeConflictError } from "back-end/src/util/errors";
 import { pendingScheduleGate } from "back-end/src/revisions/pendingScheduleGuard";
+import {
+  resolveRevertRampStopsForRevision,
+  revertRampStopGate,
+} from "back-end/src/revisions/revertRampGuard";
 import {
   assertFeatureSavedGroupScope,
   collectSavedGroupScopeGate,
@@ -186,14 +199,12 @@ export async function assessRevisionApproval({
     }),
     liveRampScheduleEnvs,
   });
-  const approvers = (revision.reviews ?? [])
-    .filter((r) => r.status === "approved")
-    .map((r) => r.userId)
-    .filter((id): id is string => !!id)
-    .map((id) => ({
-      id,
-      roleInfo: context.org.members.find((m) => m.id === id) ?? null,
-    }));
+  const approvals = (revision.reviews ?? []).filter(
+    (r): r is typeof r & { userId: string } =>
+      r.status === "approved" && !!r.userId,
+  );
+  const roles = await getApproverRoles(context, approvalRoleIds(approvals));
+  const approvers = approvalApprovers(approvals, (id) => roles.get(id) ?? null);
   const coverage = assessGoverningApprovalCoverage({
     org: context.org,
     teams: context.teams,
@@ -335,13 +346,20 @@ export async function planFeatureRevisionMerge({
       )
     ).length > 0;
 
+  // A revert whose only effect is removing ramps its target predates still
+  // changes something, like a draft that only activates a ramp.
+  const detachesRevertRamps =
+    (await resolveRevertRampStopsForRevision(context, feature, revision))
+      .detaches.length > 0;
+
   return {
     environmentIds,
-    mergeResult: merged.result,
+    mergeResult: await scrubDeadProjectScopes(context, merged.result),
     filledLiveRules: filledLive.rules,
     hasChanges:
       draftDiffersFromLive(revision, live, feature, environmentIds) ||
-      hasLinkedPendingRamp,
+      hasLinkedPendingRamp ||
+      detachesRevertRamps,
     hasLinkedPendingRamp,
     requiresReview,
     uncoveredApprovers,
@@ -497,13 +515,18 @@ export async function collectFeaturePublishGates({
     return gates;
   }
 
-  const { proposedFeature, defaultToCheck, rulesToCheck } =
-    computeProposedFeatureForValidation(
-      context,
-      feature,
-      revision,
-      plan.mergeResult,
-    );
+  const {
+    proposedFeature,
+    defaultToCheck,
+    rulesToCheck,
+    holdoutToCheck,
+    valueSchemaChanged,
+  } = computeProposedFeatureForValidation(
+    context,
+    feature,
+    revision,
+    plan.mergeResult,
+  );
 
   gates.push(
     ...(await collectSavedGroupScopeGate(() =>
@@ -518,6 +541,8 @@ export async function collectFeaturePublishGates({
 
   const scheduleGate = pendingScheduleGate(revision);
   if (scheduleGate) gates.push(scheduleGate);
+  const rampStopGate = await revertRampStopGate(context, feature, revision);
+  if (rampStopGate) gates.push(rampStopGate);
 
   // Structural payload guard: a config-backed default carrying its own override
   // patch breaks the SDK payload (the override ships verbatim, the backing
@@ -532,17 +557,19 @@ export async function collectFeaturePublishGates({
   // validation-class (skipSchemaValidation); warn -> acknowledge-class.
   const schemaErrors = [
     ...collectFeatureValueErrorsForPublish(
-      feature,
+      proposedFeature,
       {
-        defaultValue: plan.mergeResult.defaultValue,
-        rules: plan.mergeResult.rules,
+        defaultValue: proposedFeature.defaultValue,
+        rules: proposedFeature.rules,
+        holdout: proposedFeature.holdout,
       },
-      feature,
+      valueSchemaChanged ? undefined : feature,
     ),
-    ...(defaultToCheck !== undefined || rulesToCheck.length
+    ...(defaultToCheck !== undefined || rulesToCheck.length || holdoutToCheck
       ? await collectConfigBackedFeatureValueErrors(context, proposedFeature, {
           defaultValue: defaultToCheck,
           rules: rulesToCheck,
+          holdout: holdoutToCheck,
         })
       : []),
   ];
@@ -579,9 +606,10 @@ export async function collectFeaturePublishGates({
         revision,
         publisher ?? context.auditUser,
         comment ?? "",
+        { result: plan.mergeResult, environmentIds: plan.environmentIds },
       ),
     },
-    original: revision,
+    original: liveRevisionBeforePublish(revision, feature),
   });
   const hookHardErrors = [
     ...featureHookResults.hardErrors,
@@ -629,4 +657,59 @@ export async function collectFeaturePublishGates({
   if (moveGate) gates.push(moveGate);
 
   return gates;
+}
+
+// What a caller skips on one linked flag when an experiment publishes to it. The
+// org's REST setting waives approval outright; the caller's own needs the opt-in.
+export function flagBypass(
+  context: Context,
+  feature: FeatureInterface,
+  {
+    optIn,
+    restApiBypassesReviews = false,
+  }: { optIn: boolean; restApiBypassesReviews?: boolean },
+): { approval: boolean; lockdown: boolean } {
+  const approval =
+    restApiBypassesReviews ||
+    (optIn &&
+      context.permissions.canBypassFlagApprovalChecks(feature, "feature"));
+  return { approval, lockdown: optIn && approval };
+}
+
+// The merge an unattended publish lands, under the governance the publish button
+// applies. `rebaseRequired` is the mergeable-but-blocked case; conflicts are the
+// caller's to report.
+export function mergeDraftForAutoPublish(
+  context: ReqContext | ApiReqContext,
+  feature: FeatureInterface,
+  revision: FeatureRevisionInterface,
+  live: FeatureRevisionInterface,
+  base: FeatureRevisionInterface,
+): { mergeResult: AutoMergeResult; rebaseRequired: boolean } {
+  const { live: mergeLive, base: mergeBase } = reconcileMergeBaselines(
+    feature,
+    live,
+    base,
+  );
+  const mergeResult = autoMerge(
+    mergeLive,
+    mergeBase,
+    revision,
+    context.environments,
+    {},
+  );
+  const governance = evaluatePublishGovernance({
+    revisionStatus: revision.status,
+    baseVersion: revision.baseVersion,
+    liveVersion: live.version,
+    mergeSuccess: mergeResult.success,
+    liveChanges: [],
+    approvedBaseVersion: revision.approvedBaseVersion ?? null,
+    requireRebaseBeforePublish:
+      !!context.org.settings?.requireRebaseBeforePublish,
+  });
+  return {
+    mergeResult,
+    rebaseRequired: mergeResult.success && governance.rebaseRequired,
+  };
 }

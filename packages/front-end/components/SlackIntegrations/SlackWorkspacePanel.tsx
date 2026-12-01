@@ -5,6 +5,8 @@ import { FaSlack } from "react-icons/fa";
 import { PiCaretDown, PiPlus } from "react-icons/pi";
 import { SlackOAuthIntegrationInterface } from "shared/types/slack-integration";
 import { SlackWorkspaceConnectionFrontEndInterface } from "shared/validators";
+import { useAISettings } from "@/hooks/useOrgSettings";
+import useBottomBarClearance from "@/hooks/useBottomBarClearance";
 import { useAuth } from "@/services/auth";
 import HelperText from "@/ui/HelperText";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -13,6 +15,7 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
+import Switch from "@/ui/Switch";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import {
   DropdownMenu,
@@ -37,6 +40,8 @@ export default function SlackWorkspacePanel({
   selectedChannelId,
   needsReconnect,
   connecting,
+  updatingAssistant,
+  onAssistantChange,
   onReconnect,
   onDisconnect,
   onAddChannel,
@@ -49,6 +54,8 @@ export default function SlackWorkspacePanel({
   selectedChannelId?: string;
   needsReconnect: boolean;
   connecting: boolean;
+  updatingAssistant: boolean;
+  onAssistantChange: (enabled: boolean) => Promise<void>;
   onReconnect: () => Promise<void>;
   onDisconnect: () => void;
   onAddChannel: () => void;
@@ -56,6 +63,7 @@ export default function SlackWorkspacePanel({
   onSaved: (channel?: SlackOAuthIntegrationInterface) => Promise<void>;
   onDirtyChange: (teamId: string, dirty: boolean) => void;
 }) {
+  const { aiEnabled } = useAISettings();
   const { projects } = useDefinitions();
   const { apiCall } = useAuth();
   const [localChannelId, setLocalChannelId] = useState<string | null>(
@@ -79,6 +87,7 @@ export default function SlackWorkspacePanel({
   const formChannelId = useRef(selected?.id ?? null);
   const lastRequestedChannelId = useRef(selectedChannelId ?? null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const saveBarRef = useBottomBarClearance<HTMLDivElement>();
   const [pendingSelection, setPendingSelection] = useState<{
     channelId: string;
     urlChannelId: string | null;
@@ -199,6 +208,20 @@ export default function SlackWorkspacePanel({
               </DropdownMenuItem>
             </DropdownMenu>
           </Flex>
+          <Flex direction="column" gap="3" mt="4">
+            <Switch
+              size="sm"
+              label="AI assistant"
+              description={
+                aiEnabled
+                  ? "Answer direct messages and mentions in connected channels"
+                  : "Enable AI for your organization in Settings → General to use the assistant."
+              }
+              value={aiEnabled && (workspace.assistantEnabled ?? true)}
+              disabled={!aiEnabled || updatingAssistant}
+              onChange={onAssistantChange}
+            />
+          </Flex>
         </Box>
         <div className={channels.length > 0 ? styles.content : undefined}>
           {channels.length > 0 && (
@@ -309,6 +332,7 @@ export default function SlackWorkspacePanel({
         </div>
         {selected && (
           <Flex
+            ref={saveBarRef}
             align="center"
             justify="end"
             gap="3"

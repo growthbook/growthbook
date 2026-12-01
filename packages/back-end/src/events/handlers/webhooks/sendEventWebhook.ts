@@ -2,7 +2,10 @@ import {
   EventWebHookInterface,
   EventWebHookMethod,
 } from "shared/types/event-webhook";
-import { cancellableFetch } from "back-end/src/util/http.util";
+import {
+  cancellableFetch,
+  getWebhookTimeoutMs,
+} from "back-end/src/util/http.util";
 import { logger } from "back-end/src/util/logger";
 import { SecretsReplacer } from "back-end/src/util/secrets";
 import {
@@ -21,7 +24,7 @@ export async function sendEventWebhook<DataType>({
   method: EventWebHookMethod;
   applySecrets: SecretsReplacer;
 }): Promise<EventWebHookResult> {
-  const requestTimeout = 30000;
+  const requestTimeout = getWebhookTimeoutMs(eventWebHook.timeoutSeconds);
   const maxContentSize = 1000;
 
   try {
@@ -57,7 +60,8 @@ export async function sendEventWebhook<DataType>({
       return {
         result: "error",
         statusCode: responseWithoutBody.status,
-        error: responseWithoutBody.statusText,
+        // The body says why the endpoint refused it, such as Datadog's errors.
+        error: stringBody || responseWithoutBody.statusText,
       };
     }
 

@@ -1,11 +1,14 @@
 import {
   ExperimentMetricInterface,
+  needsPercentileCapSubquery,
   isFactMetric,
   isLegacyMetric,
-  isPercentileCappedMetric,
+  isLowerPercentileCappedMetric,
+  isUpperPercentileCappedMetric,
   isRegressionAdjusted,
   quantileMetricType,
   eligibleForUncappedMetric,
+  isFactCompoundMetric,
   isFactFunnelMetric,
   getFactMetricFactTableIds,
   parseFunnelStepMetricId,
@@ -22,16 +25,19 @@ import { applyMetricOverrides } from "back-end/src/util/integration";
 import { getMaxHoursToConvert } from "back-end/src/integrations/sql/dates/max-hours-to-convert";
 import {
   BANDIT_CUPED_FLOAT_COLS,
+  BASE_COLUMNS_PER_QUERY,
   BASE_METRIC_CUPED_FLOAT_COLS,
   BASE_METRIC_CUPED_FLOAT_COLS_UNCAPPED,
   BASE_METRIC_FLOAT_COLS,
   BASE_METRIC_FLOAT_COLS_UNCAPPED,
+  BASE_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
   BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   MAX_METRICS_PER_QUERY,
   N_STAR_VALUES,
   RATIO_METRIC_CUPED_FLOAT_COLS,
   RATIO_METRIC_CUPED_FLOAT_COLS_UNCAPPED,
   RATIO_METRIC_FLOAT_COLS,
+  RATIO_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
   RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
   RATIO_METRIC_FLOAT_COLS_UNCAPPED,
 } from "./constants";
@@ -76,6 +82,7 @@ export function getNonQuantileNonFunnelFloatColumns({
     switch (metric.metricType) {
       case "mean":
       case "proportion":
+      case "compound":
       case "dailyParticipation":
       case "retention":
         return BASE_METRIC_FLOAT_COLS;
@@ -93,6 +100,7 @@ export function getNonQuantileNonFunnelFloatColumns({
     switch (metric.metricType) {
       case "mean":
       case "proportion":
+      case "compound":
       case "dailyParticipation":
       case "retention":
         return BASE_METRIC_CUPED_FLOAT_COLS;
@@ -110,23 +118,46 @@ export function getNonQuantileNonFunnelFloatColumns({
   })();
 
   const percentileCappingCols = (() => {
-    if (!isPercentileCappedMetric(metric)) {
-      return [];
+    const cols: string[] = [];
+    if (isUpperPercentileCappedMetric(metric)) {
+      switch (metric.metricType) {
+        case "mean":
+        case "proportion":
+        case "compound":
+        case "dailyParticipation":
+        case "retention":
+          cols.push(...BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS);
+          break;
+        case "ratio":
+          cols.push(
+            ...BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
+            ...RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
+          );
+          break;
+        case "quantile":
+          break;
+      }
     }
-    switch (metric.metricType) {
-      case "mean":
-      case "proportion":
-      case "dailyParticipation":
-      case "retention":
-        return BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS;
-      case "ratio":
-        return [
-          ...BASE_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
-          ...RATIO_METRIC_PERCENTILE_CAPPING_FLOAT_COLS,
-        ];
-      case "quantile":
-        return [];
+    if (isLowerPercentileCappedMetric(metric)) {
+      switch (metric.metricType) {
+        case "mean":
+        case "proportion":
+        case "compound":
+        case "dailyParticipation":
+        case "retention":
+          cols.push(...BASE_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS);
+          break;
+        case "ratio":
+          cols.push(
+            ...BASE_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
+            ...RATIO_METRIC_LOWER_PERCENTILE_CAPPING_FLOAT_COLS,
+          );
+          break;
+        case "quantile":
+          break;
+      }
     }
+    return cols;
   })();
 
   const uncappedCols = (() => {
@@ -135,11 +166,12 @@ export function getNonQuantileNonFunnelFloatColumns({
     }
     switch (metric.metricType) {
       case "proportion":
+      case "compound":
       case "retention":
       case "quantile":
+      case "dailyParticipation":
         return [];
       case "mean":
-      case "dailyParticipation":
         return [
           ...BASE_METRIC_FLOAT_COLS_UNCAPPED,
           ...(regressionAdjusted ? BASE_METRIC_CUPED_FLOAT_COLS_UNCAPPED : []),
@@ -189,6 +221,10 @@ export function maxColumnsNeededForMetric({
     // account for those additional columns.
     return boilerplateCols + metric.funnelSettings.steps.length;
   }
+  // Compound metrics add one descriptive unit count per component.
+  const compoundCols = isFactCompoundMetric(metric)
+    ? metric.compoundSettings.components.length
+    : 0;
 
   const floatCols = getNonQuantileNonFunnelFloatColumns({
     metric,
@@ -198,10 +234,11 @@ export function maxColumnsNeededForMetric({
   switch (metric.metricType) {
     case "mean":
     case "proportion":
+    case "compound":
     case "dailyParticipation":
     case "retention":
     case "ratio":
-      return boilerplateCols + floatCols.length;
+      return boilerplateCols + floatCols.length + compoundCols;
     case "quantile":
       return (
         boilerplateCols +
@@ -229,9 +266,7 @@ export function chunkMetrics({
   isBandit: boolean;
   efficientQuantileGrid?: boolean;
 }): FactMetricInterface[][] {
-  // up to 100 dimensions (overkill, but also adds in buffer)
-  // + 1 for variation + 2 for users and count
-  const baseColumnsNeeded = 103;
+  const baseColumnsNeeded = BASE_COLUMNS_PER_QUERY;
 
   const chunks: FactMetricInterface[][] = [];
 
@@ -334,7 +369,7 @@ export function getFactMetricGroups(
   factMetrics.forEach((m) => {
     // Skip grouping metrics with percentile caps if they cannot be grouped at all
     if (
-      m.cappingSettings.type === "percentile" &&
+      needsPercentileCapSubquery(m) &&
       !integration.getSourceProperties().canGroupPercentileCappedMetrics
     ) {
       return;
@@ -352,8 +387,12 @@ export function getFactMetricGroups(
       skipPartialData: !!settings.skipPartialData,
     });
     if (group) {
-      groups[group] = groups[group] || [];
-      groups[group].push(m);
+      // Cluster-level metrics join on a different unit, so they can't share a query.
+      const key = settings.clusterLevelMetricIds?.includes(m.id)
+        ? `cluster:${group}`
+        : group;
+      groups[key] = groups[key] || [];
+      groups[key].push(m);
     }
   });
 

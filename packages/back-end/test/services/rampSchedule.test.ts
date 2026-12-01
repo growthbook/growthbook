@@ -23,6 +23,7 @@ import type {
 } from "shared/validators";
 import type { FeatureInterface, FeatureRule } from "shared/types/feature";
 import {
+  getRampRetry,
   isAwaitingApproval,
   isReadyForApproval,
   isAwaitingStartApproval,
@@ -58,9 +59,15 @@ import {
   pauseSchedule,
   normalizeRampActionsForceValues,
   normalizeRampPlanForceValues,
+  planRampBaseStateSync,
+  planRampBaseStateSyncForPublish,
+  applyRampBaseStateSync,
+  restoreRampBaseStates,
   rampStartValuesOf,
   forceMatchesValueType,
   remapTemplateActions,
+  isTerminalRampError,
+  shiftRampTimersForHold,
 } from "back-end/src/services/rampSchedule";
 
 // ---------------------------------------------------------------------------
@@ -83,6 +90,12 @@ jest.mock("back-end/src/models/FeatureRevisionModel", () => ({
   getRevision: jest.fn(),
   discardRevision: jest.fn(),
   registerRevisionPublishedHook: jest.fn(),
+}));
+
+// These mock contexts have no request data source cache.
+jest.mock("back-end/src/services/assignmentQuerySelection", () => ({
+  ...jest.requireActual("back-end/src/services/assignmentQuerySelection"),
+  getExposureQueriesForDatasource: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock("back-end/src/models/EventModel", () => ({
@@ -114,7 +127,12 @@ import {
   getRevision,
 } from "back-end/src/models/FeatureRevisionModel";
 import { createEvent } from "back-end/src/models/EventModel";
-import { RampAdvanceLockBusyError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+  RampAdvanceLockBusyError,
+} from "back-end/src/util/errors";
 
 const mockGetFeature = getFeature as jest.MockedFunction<typeof getFeature>;
 const mockGetRevision = getRevision as jest.MockedFunction<typeof getRevision>;
@@ -367,7 +385,7 @@ describe("applyPatchToRule", () => {
     expect(result.enabled).toBe(true);
   });
 
-  it("does not overwrite unpatchd fields", () => {
+  it("does not overwrite unpatched fields", () => {
     const result = applyPatchToRule(base, { coverage: 0.9 });
     expect(result.condition).toBe(base.condition);
     expect(result.enabled).toBe(base.enabled);
@@ -407,6 +425,33 @@ describe("applyPatchToRule", () => {
     const result = applyPatchToRule(allEnvRule, patch);
     expect(result.allEnvironments).toBe(true);
     expect(result.environments).toBeUndefined();
+  });
+
+  it("a null environments patch leaves the rule's scope alone", () => {
+    const scoped: FeatureRule = {
+      ...base,
+      allEnvironments: false,
+      environments: ["dev"],
+    };
+    const result = applyPatchToRule(scoped, { environments: null });
+    expect(result.allEnvironments).toBe(false);
+    expect(result.environments).toEqual(["dev"]);
+  });
+
+  it("an anchor taken from a rule with no list restores every environment", () => {
+    const everywhere = { ...base } as FeatureRule;
+    delete everywhere.environments;
+    delete everywhere.allEnvironments;
+    const anchor = getStartPatchForRule(everywhere);
+    expect(anchor.allEnvironments).toBe(true);
+    const narrowed: FeatureRule = {
+      ...base,
+      allEnvironments: false,
+      environments: ["production"],
+    };
+    const restored = applyPatchToRule(narrowed, anchor);
+    expect(restored.allEnvironments).toBe(true);
+    expect("environments" in restored).toBe(false);
   });
 
   it("environments patch correctly resets allEnvironments to false", () => {
@@ -654,6 +699,35 @@ describe("getStartPatchForRule", () => {
     ).not.toHaveProperty("hashAttribute");
   });
 
+  it("replaying a force rule's anchor leaves no coverage key on it", () => {
+    const force = {
+      id: "r1",
+      type: "force",
+      value: "true",
+      enabled: true,
+    } as FeatureRule;
+    const afterStart = applyPatchToRule(force, getStartPatchForRule(force));
+    expect(afterStart.type).toBe("force");
+    expect(afterStart).not.toHaveProperty("coverage");
+  });
+
+  it("rolling a promoted force rule back to its anchor restores full coverage", () => {
+    const force = {
+      id: "r1",
+      type: "force",
+      value: "true",
+      enabled: true,
+    } as FeatureRule;
+    const anchor = getStartPatchForRule(force);
+    const ramped = applyPatchToRule(force, {
+      coverage: 0.5,
+      hashAttribute: "id",
+    });
+    expect(ramped.type).toBe("rollout");
+    const rolledBack = applyPatchToRule(ramped, anchor);
+    expect((rolledBack as { coverage?: number }).coverage).toBe(1);
+  });
+
   it("captures explicit null clears for absent rule fields", () => {
     const patch = getStartPatchForRule({
       id: "r1",
@@ -784,6 +858,54 @@ describe("getStartPatchForRule", () => {
     ]);
     expect(restored.allEnvironments).toBe(false);
     expect(restored.environments).toEqual(["production"]);
+  });
+
+  it("a list-only step narrows an all-environments anchor; a later wildcard widens it back", () => {
+    const rule = {
+      id: RULE_ID,
+      type: "force" as const,
+      value: "x",
+      enabled: true,
+      allEnvironments: true,
+    } as FeatureRule;
+    const stepWith = (patch: Record<string, unknown>) => ({
+      interval: 300,
+      actions: [
+        {
+          targetType: "feature-rule" as const,
+          targetId: TARGET_ID,
+          patch: { ruleId: RULE_ID, ...patch },
+        },
+      ],
+    });
+    const sched = {
+      startActions: [
+        {
+          targetType: "feature-rule" as const,
+          targetId: TARGET_ID,
+          patch: { ruleId: RULE_ID, ...getStartPatchForRule(rule) },
+        },
+      ],
+      steps: [
+        stepWith({ environments: ["dev"] }),
+        stepWith({ allEnvironments: true }),
+      ],
+      endActions: [],
+    };
+
+    const narrowed = applyPatchToRule(
+      rule,
+      computeEffectivePatch(sched, 0).get(TARGET_ID)!,
+    );
+    expect(narrowed.allEnvironments).toBe(false);
+    expect(narrowed.environments).toEqual(["dev"]);
+
+    const widened = applyPatchToRule(
+      narrowed,
+      computeEffectivePatch(sched, 1).get(TARGET_ID)!,
+    );
+    expect(widened.allEnvironments).toBe(true);
+    expect("environments" in widened).toBe(false);
   });
 });
 
@@ -4529,7 +4651,7 @@ describe("startReadyScheduleNow", () => {
       ],
     });
     (validateRampPlanPatches as jest.Mock).mockRejectedValueOnce(
-      new Error("step refused"),
+      new BadRequestError("step refused"),
     );
 
     await expect(startReadyScheduleNow(ctx as never, schedule)).rejects.toThrow(
@@ -4549,6 +4671,40 @@ describe("startReadyScheduleNow", () => {
     );
     expect(mockCreateEvent.mock.calls.map(([e]) => e.event)).toContain(
       "rampSchedule.actions.errorPaused",
+    );
+  });
+
+  it("a first step that fails for another reason stays running and retries", async () => {
+    const { ctx, schedule, updateById } = makeStartNowCtx({
+      steps: [
+        {
+          interval: 60,
+          actions: [
+            {
+              targetType: "feature-rule",
+              targetId: TARGET_ID,
+              patch: { ruleId: RULE_ID, coverage: 0.5 },
+            },
+          ],
+        },
+      ],
+    });
+    (validateRampPlanPatches as jest.Mock).mockRejectedValueOnce(
+      new Error("connection pool cleared"),
+    );
+
+    await expect(startReadyScheduleNow(ctx as never, schedule)).rejects.toThrow(
+      "connection pool cleared",
+    );
+    expect(updateById).toHaveBeenCalledWith(schedule.id, {
+      stepFailure: expect.objectContaining({
+        attempts: 1,
+        lastError: "connection pool cleared",
+      }),
+    });
+    expect(updateById).not.toHaveBeenCalledWith(
+      schedule.id,
+      expect.objectContaining({ status: "paused" }),
     );
   });
 });
@@ -4598,6 +4754,8 @@ describe("approveAndPublishStep", () => {
     return {
       ctx: {
         userId: USER_ID,
+        actingUserId: USER_ID,
+        actorId: USER_ID,
         org: { id: ORG_ID, settings: {} },
         auditUser: { type: "session" as const, userAgent: "", ip: "" },
         environments: [],
@@ -4631,6 +4789,7 @@ describe("approveAndPublishStep", () => {
     expect(updates.stepApproval).toMatchObject({
       stepIndex: 0,
       approvedBy: USER_ID,
+      approvedByUser: ctx.auditUser,
       context: "api",
     });
     expect(updates.stepApproval?.approvedAt).toBeInstanceOf(Date);
@@ -5469,5 +5628,547 @@ describe("pauseSchedule", () => {
     const [, updates] = updateById.mock.calls[0];
     expect(updates.status).toBe("paused");
     expect(updates.nextProcessAt).toBeNull();
+  });
+});
+
+describe("planRampBaseStateSync", () => {
+  const rule = (over: Record<string, unknown> = {}) =>
+    ({
+      type: "rollout",
+      id: "r1",
+      description: "",
+      value: "a",
+      coverage: 0.5,
+      hashAttribute: "id",
+      enabled: true,
+      allEnvironments: true,
+      ...over,
+    }) as FeatureRule;
+  const schedule = (over: Record<string, unknown> = {}) =>
+    ({
+      id: "rs_1",
+      name: "Ramp",
+      status: "paused",
+      targets: [
+        {
+          id: "t1",
+          entityType: "feature",
+          entityId: "f1",
+          ruleId: "r1",
+          status: "active",
+        },
+      ],
+      startActions: [
+        {
+          targetType: "feature-rule",
+          targetId: "t1",
+          patch: { ruleId: "r1", coverage: 0, condition: null, force: "a" },
+        },
+      ],
+      steps: [
+        {
+          interval: 3600,
+          actions: [
+            {
+              targetType: "feature-rule",
+              targetId: "t1",
+              patch: { ruleId: "r1", coverage: 0.5 },
+            },
+          ],
+        },
+      ],
+      endActions: [],
+      ...over,
+    }) as unknown as RampScheduleInterface;
+  const plan = (
+    live: FeatureRule,
+    next: FeatureRule,
+    s: RampScheduleInterface = schedule(),
+    { featureId = "f1", apiRequest = true } = {},
+  ) =>
+    planRampBaseStateSync({
+      featureId,
+      schedules: [s],
+      liveRules: [live],
+      nextRules: [next],
+      apiRequest,
+    });
+  const dashboard = (next: FeatureRule, s = schedule()) =>
+    plan(rule(), next, s, { apiRequest: false }).refusals[0].message;
+  const untouched = { refusals: [], updates: [] };
+
+  it("writes fields no step sets into the start action, the environment pair and identity included", () => {
+    const { refusals, updates } = plan(
+      rule(),
+      rule({
+        condition: '{"a":1}',
+        value: "b",
+        allEnvironments: false,
+        environments: ["production"],
+        hashAttribute: "email",
+      }),
+    );
+    expect(refusals).toEqual([]);
+    expect(updates[0].patches).toEqual([
+      {
+        targetId: "t1",
+        ruleId: "r1",
+        patch: {
+          condition: '{"a":1}',
+          force: "b",
+          allEnvironments: false,
+          environments: ["production"],
+          hashAttribute: "email",
+        },
+      },
+    ]);
+  });
+
+  it("refuses a field a step sets, naming the step and, for the API, the plan routes", () => {
+    const { refusals, updates } = plan(rule(), rule({ coverage: 0.9 }));
+    expect(updates).toEqual([]);
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0].kind).toBe("ramp-controlled-field");
+    expect(refusals[0].message).toMatch(
+      /coverage is set by step 1 of ramp schedule "Ramp"/,
+    );
+    expect(refusals[0].message).toMatch(/PUT \/api\/v1\/ramp-schedules\/rs_1/);
+    expect(dashboard(rule({ coverage: 0.9 }))).toMatch(
+      /the rollout % is set by step 1 of its ramp-up\. Change it in the ramp-up plan/,
+    );
+  });
+
+  describe("a legacy all-environment target over migrated siblings", () => {
+    const sibling = (env: string, over: Record<string, unknown> = {}) =>
+      rule({
+        id: `r1__${env}`,
+        allEnvironments: false,
+        environments: [env],
+        ...over,
+      });
+    const live = [sibling("dev"), sibling("production")];
+    const legacy = schedule({
+      targets: [
+        {
+          id: "t1",
+          entityType: "feature",
+          entityId: "f1",
+          ruleId: "r1",
+          environment: null,
+          status: "active",
+        },
+      ],
+    });
+    const planSiblings = (next: FeatureRule[], apiRequest = true) =>
+      planRampBaseStateSync({
+        featureId: "f1",
+        schedules: [legacy],
+        liveRules: live,
+        nextRules: next,
+        apiRequest,
+      });
+
+    it.each([
+      [
+        "edited differently",
+        [
+          sibling("dev", { condition: '{"a":1}' }),
+          sibling("production", { condition: '{"b":2}' }),
+        ],
+      ],
+      [
+        "edited in one environment only",
+        [sibling("dev", { condition: '{"a":1}' }), sibling("production")],
+      ],
+    ])(
+      "refuses siblings %s, since their one anchor replays onto both",
+      (_, next) => {
+        const { refusals, updates } = planSiblings(next);
+        expect(updates).toEqual([]);
+        expect(refusals).toHaveLength(1);
+        expect(refusals[0]).toMatchObject({
+          kind: "ramp-shared-base-state",
+          scheduleId: "rs_1",
+        });
+        expect(refusals[0].message).toMatch(
+          /DELETE \/api\/v2\/features\/f1\/revisions\/\{version\}\/rules\/r1__dev\/ramp-schedule/,
+        );
+        expect(planSiblings(next, false).refusals[0].message).toBe(
+          'Rule "r1__dev" shares its ramp-up with Rule "r1__production", so this change would also apply there. Remove the ramp-up, publish the change, then add a new ramp-up.',
+        );
+      },
+    );
+
+    it("syncs an edit every sibling agrees on into their shared anchor", () => {
+      expect(
+        planSiblings([
+          sibling("dev", { condition: '{"a":1}' }),
+          sibling("production", { condition: '{"a":1}' }),
+        ]),
+      ).toEqual({
+        refusals: [],
+        updates: [
+          {
+            schedule: legacy,
+            patches: [
+              { targetId: "t1", ruleId: "r1", patch: { condition: '{"a":1}' } },
+            ],
+          },
+        ],
+      });
+    });
+  });
+
+  it("refuses any change while a stepped schedule runs; a step-less one just syncs", () => {
+    const running = schedule({ status: "running" });
+    const { refusals, updates } = plan(
+      rule(),
+      rule({ condition: "{}" }),
+      running,
+    );
+    expect(updates).toEqual([]);
+    expect(refusals).toHaveLength(1);
+    expect(refusals[0].kind).toBe("ramp-running");
+    expect(refusals[0].message).toMatch(
+      /POST \/api\/v1\/ramp-schedules\/rs_1\/actions\/pause/,
+    );
+    expect(dashboard(rule({ condition: "{}" }), running)).toMatch(
+      /has a running ramp-up\. Pause it before publishing/,
+    );
+    const stepless = plan(
+      rule(),
+      rule({ condition: "{}" }),
+      schedule({ status: "running", steps: [] }),
+    );
+    expect(stepless.refusals).toEqual([]);
+    expect(stepless.updates[0].patches[0].patch).toEqual({ condition: "{}" });
+  });
+
+  it("leaves unanchored statuses, other features, `enabled`, unchanged and merely re-shaped rules alone", () => {
+    for (const status of ["pending", "completed", "rolled-back"]) {
+      expect(
+        plan(rule(), rule({ condition: "{}" }), schedule({ status })),
+      ).toEqual(untouched);
+    }
+    expect(
+      plan(rule(), rule({ condition: "{}" }), schedule(), { featureId: "f2" }),
+    ).toEqual(untouched);
+    expect(plan(rule(), rule({ enabled: false }))).toEqual(untouched);
+    expect(plan(rule(), rule())).toEqual(untouched);
+    // The rule editor fills in what a REST-created rule left implicit.
+    expect(
+      plan(
+        rule({
+          hashVersion: undefined,
+          savedGroups: undefined,
+          condition: undefined,
+        }),
+        rule({ hashVersion: 1, savedGroups: [], condition: "" }),
+      ),
+    ).toEqual(untouched);
+  });
+
+  it("leaves out targets the publish detaches, except under a running stepped schedule", async () => {
+    const plan = (s: RampScheduleInterface, detaching = false) =>
+      planRampBaseStateSyncForPublish(
+        {
+          isApiRequest: true,
+          models: {
+            rampSchedules: {
+              findAnchoredByTargetFeature: jest.fn().mockResolvedValue([s]),
+            },
+          },
+        } as never,
+        { id: "f1", rules: [rule()] } as never,
+        // Coverage is set by the plan's step, so it is refused either way.
+        { rules: [rule({ coverage: 1 })] },
+        detaching
+          ? {
+              detaching: [
+                {
+                  mode: "detach",
+                  rampScheduleId: "rs_1",
+                  ruleId: "r1",
+                  deleteScheduleWhenEmpty: true,
+                },
+              ],
+            }
+          : {},
+      );
+    const paused = schedule();
+    expect((await plan(paused)).refusals).toHaveLength(1);
+    expect(await plan(paused, true)).toEqual(untouched);
+    // The detach lands after the save; a firing step could win the lock.
+    const running = await plan(schedule({ status: "running" }), true);
+    expect(running.refusals.map((r) => r.kind)).toEqual(["ramp-running"]);
+  });
+});
+
+describe("applyRampBaseStateSync / restoreRampBaseStates", () => {
+  const anchor = (patch: Record<string, unknown>) => ({
+    targetType: "feature-rule",
+    targetId: "t1",
+    patch: { ruleId: "r1", coverage: 0, ...patch },
+  });
+  const fresh = (over: Record<string, unknown> = {}) =>
+    ({
+      id: "rs_1",
+      name: "Ramp",
+      status: "paused",
+      steps: [],
+      endActions: [],
+      startActions: [anchor({ condition: null })],
+      eventHistory: [],
+      ...over,
+    }) as unknown as RampScheduleInterface;
+  const makeCtx = (doc: RampScheduleInterface) => {
+    const updateById = jest.fn().mockResolvedValue(doc);
+    const ctx = {
+      userId: "u1",
+      actingUserId: "u1",
+      actorId: "u1",
+      models: {
+        rampSchedules: {
+          getById: jest.fn().mockResolvedValue(doc),
+          updateById,
+          acquireAdvanceLock: jest.fn().mockResolvedValue(true),
+          releaseAdvanceLock: jest.fn().mockResolvedValue(undefined),
+        },
+      },
+    } as unknown as Parameters<typeof applyRampBaseStateSync>[0];
+    return { ctx, updateById };
+  };
+  const update = {
+    schedule: fresh(),
+    patches: [
+      { targetId: "t1", ruleId: "r1", patch: { condition: '{"a":1}' } },
+    ],
+    fields: ["condition"],
+  };
+  const reason = "Base state updated by publishing revision 3: r1: condition";
+
+  it("patches the fresh anchor, appends the event and keeps a pre-image for the rewind", async () => {
+    const paused = { type: "paused", timestamp: new Date() };
+    const { ctx, updateById } = makeCtx(fresh({ eventHistory: [paused] }));
+    const written: Parameters<typeof restoreRampBaseStates>[1] = [];
+    await applyRampBaseStateSync(ctx, [update], 3, written);
+    const [, writes] = updateById.mock.calls[0];
+    expect(writes.startActions[0].patch).toEqual({
+      ruleId: "r1",
+      coverage: 0,
+      condition: '{"a":1}',
+    });
+    expect(writes.eventHistory).toEqual([
+      paused,
+      expect.objectContaining({ type: "config-edited", reason, userId: "u1" }),
+    ]);
+    expect(written[0].patches[0].before).toEqual({ condition: null });
+  });
+
+  it("refuses when the schedule resumed, the plan took the field or the anchor moved since planning", async () => {
+    const step = (patch: Record<string, unknown>) => ({
+      interval: 1,
+      actions: [anchor(patch)],
+    });
+    for (const doc of [
+      fresh({ status: "running", steps: [step({ coverage: 1 })] }),
+      fresh({ steps: [step({ condition: "{}" })] }),
+      fresh({ startActions: [] }),
+    ]) {
+      const { ctx, updateById } = makeCtx(doc);
+      await expect(
+        applyRampBaseStateSync(ctx, [update], 3, []),
+      ).rejects.toThrow(ConflictError);
+      expect(updateById).not.toHaveBeenCalled();
+    }
+  });
+
+  it("rewinds only the fields it still owns and drops only its own event", async () => {
+    const event = { type: "config-edited", timestamp: new Date(), reason };
+    const older = { ...event, timestamp: new Date(Date.now() - 1000) };
+    const { ctx, updateById } = makeCtx(
+      fresh({
+        startActions: [anchor({ condition: '{"a":1}', force: "later" })],
+        eventHistory: [older, event],
+      }),
+    );
+    await restoreRampBaseStates(ctx, [
+      {
+        id: "rs_1",
+        patches: [
+          {
+            targetId: "t1",
+            ruleId: "r1",
+            patch: { condition: '{"a":1}', force: "b" },
+            before: { condition: null },
+          },
+        ],
+        event,
+      },
+    ]);
+    const [, writes] = updateById.mock.calls[0];
+    expect(writes.startActions[0].patch).toEqual({
+      ruleId: "r1",
+      coverage: 0,
+      condition: null,
+      force: "later",
+    });
+    expect(writes.eventHistory).toEqual([older]);
+  });
+
+  it("leaves a field alone once a later publish rewrote it on the same rule, same value, even same millisecond", async () => {
+    const event = { type: "config-edited", timestamp: new Date(1000), reason };
+    const preImage = {
+      id: "rs_1",
+      patches: [
+        {
+          targetId: "t1",
+          ruleId: "r1",
+          patch: { condition: '{"a":1}' },
+          before: { condition: null },
+        },
+      ],
+      event,
+    };
+    const restoredWith = async (later: { reason: string }) => {
+      const laterEvent = { ...event, ...later };
+      const { ctx, updateById } = makeCtx(
+        fresh({
+          startActions: [anchor({ condition: '{"a":1}' })],
+          eventHistory: [event, laterEvent],
+        }),
+      );
+      await restoreRampBaseStates(ctx, [preImage]);
+      const [, writes] = updateById.mock.calls[0];
+      expect(writes.eventHistory).toEqual([laterEvent]);
+      return writes.startActions[0].patch.condition;
+    };
+    expect(await restoredWith({ reason })).toBe('{"a":1}');
+    expect(
+      await restoredWith({
+        reason: "Base state updated by publishing revision 4: r2: condition",
+      }),
+    ).toBeNull();
+    expect(
+      await restoredWith({
+        reason: "Base state updated by publishing revision 4: r1: value",
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("isTerminalRampError", () => {
+  const withStatus = (status: number) =>
+    Object.assign(new Error("x"), { status });
+
+  it("pauses at once on refusals no retry gets past", () => {
+    expect(isTerminalRampError(new BadRequestError("invalid step"))).toBe(true);
+    expect(isTerminalRampError(new NotFoundError("rule deleted"))).toBe(true);
+    expect(isTerminalRampError(withStatus(403))).toBe(true);
+  });
+
+  it("retries conflicts, rate limits and server errors", () => {
+    expect(isTerminalRampError(new ConflictError("raced"))).toBe(false);
+    expect(isTerminalRampError(new RampAdvanceLockBusyError("busy"))).toBe(
+      false,
+    );
+    expect(isTerminalRampError(withStatus(429))).toBe(false);
+    expect(isTerminalRampError(withStatus(500))).toBe(false);
+  });
+
+  it("retries errors without a status, such as database failovers", () => {
+    const failover = Object.assign(new Error("not primary"), {
+      name: "MongoServerError",
+      code: 10107,
+    });
+    expect(isTerminalRampError(failover)).toBe(false);
+    expect(isTerminalRampError(new Error("buffering timed out"))).toBe(false);
+    expect(isTerminalRampError("blip")).toBe(false);
+    expect(isTerminalRampError(null)).toBe(false);
+  });
+});
+
+describe("getRampRetry", () => {
+  const stepFailure = {
+    attempts: 2,
+    lastError: "timed out",
+    retryAt: new Date("2026-11-13T12:00:00.000Z"),
+  };
+
+  it("reports the failure until the schedule finishes", () => {
+    for (const status of ["pending", "ready", "running", "paused"] as const) {
+      expect(getRampRetry({ status, stepFailure })).toBe(stepFailure);
+    }
+  });
+
+  it("reports nothing once the schedule is finished", () => {
+    for (const status of ["completed", "rolled-back"] as const) {
+      expect(getRampRetry({ status, stepFailure })).toBeNull();
+    }
+  });
+
+  it("reports nothing without a failure", () => {
+    expect(getRampRetry({ status: "running" })).toBeNull();
+    expect(getRampRetry({ status: "running", stepFailure: null })).toBeNull();
+  });
+});
+
+describe("shiftRampTimersForHold", () => {
+  const t = (minutes: number) =>
+    new Date(Date.UTC(2026, 10, 13, 12, 0) + minutes * 60_000);
+  const failing = (heldSince: Date) => ({
+    attempts: 2,
+    lastError: "timed out",
+    retryAt: t(30),
+    heldSince,
+  });
+
+  it("pushes the step timers back by the time held and restarts the hold", () => {
+    expect(
+      shiftRampTimersForHold(
+        {
+          phaseStartedAt: t(0),
+          nextStepAt: t(10),
+          stepFailure: failing(t(10)),
+        },
+        t(40),
+      ),
+    ).toEqual({
+      phaseStartedAt: t(30),
+      nextStepAt: t(40),
+      stepFailure: failing(t(40)),
+    });
+  });
+
+  it("applies each stretch of the hold once", () => {
+    const first = shiftRampTimersForHold(
+      { phaseStartedAt: t(0), nextStepAt: t(10), stepFailure: failing(t(10)) },
+      t(15),
+    );
+    const second = shiftRampTimersForHold(
+      {
+        phaseStartedAt: first?.phaseStartedAt,
+        nextStepAt: first?.nextStepAt ?? null,
+        stepFailure: first?.stepFailure,
+      },
+      t(40),
+    );
+    expect(second?.phaseStartedAt).toEqual(t(30));
+    expect(second?.nextStepAt).toEqual(t(40));
+  });
+
+  it("leaves unset timers unset and does nothing without a failure", () => {
+    expect(
+      shiftRampTimersForHold(
+        { phaseStartedAt: null, nextStepAt: null, stepFailure: failing(t(0)) },
+        t(5),
+      ),
+    ).toEqual({ stepFailure: failing(t(5)) });
+    expect(
+      shiftRampTimersForHold(
+        { phaseStartedAt: t(0), nextStepAt: t(10), stepFailure: null },
+        t(5),
+      ),
+    ).toBeNull();
   });
 });

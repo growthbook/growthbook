@@ -5,7 +5,10 @@ import {
   MetricForSnapshot,
   SnapshotMetric,
 } from "shared/types/experiment-snapshot";
-import { ExperimentInterface } from "shared/types/experiment";
+import {
+  ExperimentHealthSettings,
+  ExperimentInterface,
+} from "shared/types/experiment";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import {
@@ -45,6 +48,14 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   updateSnapshot: jest.fn(),
   updateSnapshotAnalysis: jest.fn(),
 }));
+
+const healthSettings: ExperimentHealthSettings = {
+  decisionFrameworkEnabled: false,
+  srmThreshold: 0.001,
+  multipleExposureMinPercent: 0.01,
+  clusterIssueMinPercent: 0.01,
+  experimentMinLengthDays: 7,
+};
 
 function makeAnalysisSettings(
   overrides: Partial<ExperimentSnapshotAnalysisSettings> = {},
@@ -310,6 +321,7 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
     );
 
     // Legacy dimension descriptor has no `precomputed` flag.
@@ -322,6 +334,76 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
     expect(result.settings.experimentId).toBe("experiment-key");
     // Variation id is the current internal id.
     expect(result.results[0].metrics[0].variations[0].variationId).toBe("0");
+  });
+
+  it("describes the experiment's current assignment query, not the snapshot's", () => {
+    const snapshot = makeSnapshot();
+    snapshot.settings = {
+      ...snapshot.settings,
+      exposureQueryId: "eq_old",
+      exposureQueryIdentifierType: "user_id",
+    };
+    const experiment = {
+      ...makeExperiment(),
+      exposureQueryId: "eq_new",
+      exposureQueryIdentifierType: "anonymous_id",
+    };
+
+    const { settings } = toSnapshotApiInterface(
+      experiment,
+      snapshot,
+      new Map(),
+      [],
+    );
+
+    expect(settings.assignmentQuery).toEqual({
+      id: "eq_new",
+      identifierType: "anonymous_id",
+    });
+    expect(settings.assignmentQueryId).toBe("eq_new");
+  });
+
+  it("dates a new-metrics update's results by its base update, not its own run", () => {
+    const refresh = makeSnapshot();
+    const dataEnd = new Date("2025-01-02T00:00:00.000Z");
+    const baseRanAt = new Date("2025-01-02T00:05:00.000Z");
+    const baseRunStarted = new Date("2025-01-02T00:05:00.130Z");
+    const ranAt = new Date("2025-01-05T09:30:00.000Z");
+    Object.assign(refresh, {
+      dateCreated: ranAt,
+      runStarted: ranAt,
+      settings: { ...refresh.settings, endDate: dataEnd },
+      updateScope: {
+        kind: "new_metrics" as const,
+        parentSnapshotId: "snp_base",
+        queriedMetricIds: ["met_1"],
+        base: {
+          dateCreated: baseRanAt,
+          runStarted: baseRunStarted,
+          cutoffDate: dataEnd,
+        },
+      },
+    });
+    const fullRun = { ...refresh, updateScope: undefined };
+
+    const toDates = (snapshot: typeof refresh) => {
+      const { dateEnd, dateUpdated } = toSnapshotApiInterface(
+        makeExperiment(),
+        snapshot,
+        new Map(),
+        [],
+      );
+      return { dateEnd, dateUpdated };
+    };
+
+    expect(toDates(refresh)).toEqual({
+      dateEnd: baseRunStarted.toISOString(),
+      dateUpdated: baseRanAt.toISOString(),
+    });
+    expect(toDates(fullRun)).toEqual({
+      dateEnd: ranAt.toISOString(),
+      dateUpdated: ranAt.toISOString(),
+    });
   });
 
   it("emits 0 (not null) for missing statistics to preserve its contract", () => {
@@ -339,6 +421,7 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
     );
     const analysis = result.results[0].metrics[0].variations[0].analyses[0];
 
@@ -365,6 +448,7 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
     );
 
     expect(
@@ -375,6 +459,28 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
 });
 
 describe("toExperimentSnapshotBulkResultsApiInterface", () => {
+  it("repeats the snapshot-wide health fields on every item", () => {
+    const snapshot = makeSnapshot();
+    snapshot.unknownVariations = ["2"];
+    snapshot.analyses = [
+      makeSuccessAnalysis(makeAnalysisSettings({ dimensions: [""] })),
+      makeSuccessAnalysis(makeAnalysisSettings()),
+    ];
+
+    const results = toExperimentSnapshotBulkResultsApiInterface(
+      makeExperiment(),
+      snapshot,
+      new Map(),
+      [],
+      healthSettings,
+    );
+
+    expect(results.map((r) => r.health.unknownVariations)).toEqual([
+      ["2"],
+      ["2"],
+    ]);
+  });
+
   it("uses a unique dimension result id while preserving snapshotId", () => {
     const snapshot = makeSnapshot();
     snapshot.analyses = [makeSuccessAnalysis(makeAnalysisSettings())];
@@ -383,6 +489,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
+      healthSettings,
     );
 
     expect(result.id).toBe("snp_1:dimension:precomputed%3Acountry");
@@ -415,6 +523,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       experiment,
       snapshot,
       makeMetricMap({ met_1: "Revenue" }),
+      [],
+      healthSettings,
     );
 
     expect(result.settings.experimentId).toBe("exp_1");
@@ -443,6 +553,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
+      healthSettings,
     );
 
     expect(result.settings.goals[0].effectiveSettings).toEqual({
@@ -471,6 +583,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
+      healthSettings,
     );
 
     expect(result.settings.goals[0]).toEqual({ metricId: "met_1" });
@@ -503,6 +617,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       experiment,
       snapshot,
       new Map(),
+      [],
+      healthSettings,
     );
 
     const variations = result.results[0].metrics[0].variations;
@@ -543,6 +659,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
+      healthSettings,
     );
 
     const [removed, kept] = result.results[0].metrics[0].variations;
@@ -582,6 +700,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
+      healthSettings,
     );
 
     // One item per dimension, each with a unique id.
@@ -611,6 +731,8 @@ describe("toExperimentSnapshotBulkResultsApiInterface", () => {
       makeExperiment(),
       snapshot,
       new Map(),
+      [],
+      healthSettings,
     );
 
     expect(result.dateStart).toBe(
@@ -677,7 +799,7 @@ describe("createSnapshotAnalysesBatched", () => {
     ]);
   });
 
-  it("rewrites parent unit-dimension queries to bare metric keys", async () => {
+  it("forwards the raw query map to analyzeExperimentResults for per-dimension routing", async () => {
     const parentQuery = { id: "qry_parent" };
     const unitQuery = { id: "qry_unit_country" };
     (getQueryMap as jest.Mock).mockResolvedValue(
@@ -712,10 +834,16 @@ describe("createSnapshotAnalysesBatched", () => {
       },
     );
 
+    // getQueryMapForAnalysis no longer pre-routes; the raw map is handed to
+    // analyzeExperimentResults, which owns the per-dimension selection.
     const queryData = (analyzeExperimentResults as jest.Mock).mock.calls[0][0]
       .queryData as Map<string, unknown>;
-    expect(Array.from(queryData.keys())).toEqual(["met_1"]);
-    expect(queryData.get("met_1")).toBe(unitQuery);
+    expect(Array.from(queryData.keys())).toEqual([
+      "met_1",
+      "unitdim:dim_country:met_1",
+    ]);
+    expect(queryData.get("met_1")).toBe(parentQuery);
+    expect(queryData.get("unitdim:dim_country:met_1")).toBe(unitQuery);
     expect(analyses[0]).toEqual(
       expect.objectContaining({
         settings: analysisSettingsList[0],
@@ -731,7 +859,7 @@ describe("createSnapshotAnalysis", () => {
     jest.clearAllMocks();
   });
 
-  it("rewrites parent unit-dimension queries to bare metric keys for lazy analyses", async () => {
+  it("forwards the raw query map to analyzeExperimentResults for lazy analyses", async () => {
     const parentQuery = { id: "qry_parent" };
     const unitQuery = { id: "qry_unit_country" };
     (getQueryMap as jest.Mock).mockResolvedValue(
@@ -759,9 +887,15 @@ describe("createSnapshotAnalysis", () => {
       }),
     });
 
+    // getQueryMapForAnalysis no longer pre-routes; the raw map is handed to
+    // analyzeExperimentResults, which owns the per-dimension selection.
     const queryData = (analyzeExperimentResults as jest.Mock).mock.calls[0][0]
       .queryData as Map<string, unknown>;
-    expect(Array.from(queryData.keys())).toEqual(["met_1"]);
-    expect(queryData.get("met_1")).toBe(unitQuery);
+    expect(Array.from(queryData.keys())).toEqual([
+      "met_1",
+      "unitdim:dim_country:met_1",
+    ]);
+    expect(queryData.get("met_1")).toBe(parentQuery);
+    expect(queryData.get("unitdim:dim_country:met_1")).toBe(unitQuery);
   });
 });

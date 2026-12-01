@@ -9,6 +9,7 @@ import { generateTrackingKey } from "shared/experiments";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
@@ -24,6 +25,7 @@ import {
   useConstantDraftTarget,
   ConstantRevisionContext,
 } from "@/components/Constants/useConstantDraftTarget";
+import { draftModeCta } from "@/components/DraftSelector";
 
 // Empty context used on the create path, where there is no revision flow.
 const EMPTY_REVISION_CTX: ConstantRevisionContext = {
@@ -53,9 +55,11 @@ export default function ConstantModal({
   close,
   revisionCtx,
   onSaved,
+  focusDescription = false,
 }: {
   existing: ConstantWithoutValue | null;
   close: () => void;
+  focusDescription?: boolean;
   // Required when editing (info changes route through the revision system).
   revisionCtx?: ConstantRevisionContext;
   onSaved?: (revision: Revision) => void | Promise<void>;
@@ -70,7 +74,7 @@ export default function ConstantModal({
   // Description is opt-in behind a "+ Add a description" link, expanded by
   // default when one already exists.
   const [showDescription, setShowDescription] = useState(
-    !!existing?.description,
+    !!existing?.description || focusDescription,
   );
 
   // Called unconditionally (rules of hooks); unused on the create path.
@@ -110,6 +114,10 @@ export default function ConstantModal({
     true,
     holdsMoveDestination,
   );
+  const cta = draftModeCta(draft.draftMode, {
+    bypassesApproval: draft.selectorApprovalRequired,
+    publishLabel: "Save",
+  });
 
   // Auto-derive the slug key from the name until the user edits the key.
   const keyTouched = useRef(editing);
@@ -159,11 +167,12 @@ export default function ConstantModal({
     <ModalStandard
       open={true}
       trackingEventModalType="constant-modal"
-      header={editing ? "Edit info" : "Add Constant"}
+      header={editing ? "Edit Information" : "Add Constant"}
       size="lg"
       close={close}
-      cta={editing ? "Save" : "Create"}
-      submit={form.handleSubmit(async (values) => {
+      cta={editing ? cta.label : "Create"}
+      ctaColor={editing && cta.bypass ? "red" : "violet"}
+      submit={validatedSubmit(form, async (values) => {
         if (editing && existing) {
           const res = await apiCall<{ revision?: Revision }>(
             `/constants/${existing.id}${draft.buildQueryString()}`,
@@ -263,6 +272,8 @@ export default function ConstantModal({
             value={form.watch("description")}
             setValue={(v) => form.setValue("description", v)}
             placeholder="Add notes about this Constant (markdown supported)"
+            autofocus={focusDescription}
+            autofocusAtEnd
             showButtons={false}
             hidePreview={false}
           />
@@ -311,8 +322,6 @@ export default function ConstantModal({
           value={form.watch("value")}
           setValue={(v) => form.setValue("value", v)}
           valueType={type}
-          useCodeInput={type === "json"}
-          showFullscreenButton={type === "json"}
           // No cycles possible yet; just scrub a self-reference.
           constantContext={{
             project: form.watch("project") || undefined,
