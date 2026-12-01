@@ -75,10 +75,22 @@ type: postgres
 params:
   ...
   ssl: true
-  # Omit the below fields to use the default trusted CA from Mozilla
+  # Optional. Without caCert, ClickHouse verifies the server against Mozilla's
+  # trusted CAs, while Postgres and Redshift encrypt without verifying it.
   caCert: "-----BEGIN CERTIFICATE-----\n..."
   clientCert: "-----BEGIN CERTIFICATE-----\n..."
   clientKey: "-----BEGIN CERTIFICATE-----\n..."
+```
+
+For Postgres and Redshift, a `caCert` alone doesn't verify the server. Set `verifyServerCert: true` on the data source (next to `type`, not under `params`) to reject a server whose certificate the CA cert doesn't vouch for, including one whose host isn't named in the certificate:
+
+```yml
+type: postgres
+verifyServerCert: true
+params:
+  ...
+  ssl: true
+  caCert: "-----BEGIN CERTIFICATE-----\n..."
 ```
 
 ClickHouse can also read the certificates from PEM files on the GrowthBook server, re-reading them for every query so rotated certificates are picked up without a restart (single-organization installs only):

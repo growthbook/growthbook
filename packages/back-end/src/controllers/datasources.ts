@@ -45,6 +45,7 @@ import type { ClickHouseConnectionParams } from "shared/types/integrations/click
 import { SDKAttributeSchema } from "shared/types/organization";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import { getNextVerifyServerCert } from "back-end/src/services/postgres";
 import {
   getSourceIntegrationObject,
   mergeParams,
@@ -439,7 +440,10 @@ export async function postTestDataSourceConnection(
 
     // The browser never receives saved secrets, so blank fields keep them.
     mergeParams(integration, params);
-    datasource = { ...existing, params: encryptParams(integration.params) };
+    datasource = {
+      ...integration.datasource,
+      params: encryptParams(integration.params),
+    };
   } else {
     if (!context.permissions.canCreateDataSource({ projects, type })) {
       context.permissions.throwPermissionError();
@@ -455,6 +459,7 @@ export async function postTestDataSourceConnection(
       params: encryptParams(params as DataSourceParams),
       projects,
       settings: {},
+      verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
     } as DataSourceInterface;
   }
 
@@ -1708,14 +1713,18 @@ export async function getDimensionSlices(
   req: AuthRequest<null, { id: string }>,
   res: Response,
 ) {
-  const { org } = getContextFromReq(req);
+  const context = getContextFromReq(req);
   const { id } = req.params;
 
-  const dimensionSlices = await getDimensionSlicesById(org.id, id);
+  const dimensionSlices = await getDimensionSlicesById(context.org.id, id);
+  // An unreadable Data Source answers like an unknown id, which the app expects
+  const readable =
+    dimensionSlices &&
+    (await getDataSourceById(context, dimensionSlices.datasource));
 
   res.status(200).json({
     status: 200,
-    dimensionSlices,
+    dimensionSlices: readable ? dimensionSlices : null,
   });
 }
 
