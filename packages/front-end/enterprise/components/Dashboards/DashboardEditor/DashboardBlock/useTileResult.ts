@@ -23,7 +23,8 @@ export type TileResult = {
   comparison: ProductAnalyticsExploration | null;
   // Set when the comparison failed but the primary result came back
   comparisonError: string | null;
-  // Set when an Update failed and this is the earlier result it kept
+  // Set when an Update failed, by request or in the query, and this is the
+  // earlier result it kept
   updateError: string | null;
 };
 
@@ -48,22 +49,48 @@ type Loaded = { primary: ExplorationPoll; comparison: ExplorationPoll | null };
 
 const noResult: ExplorationPoll = { data: null, query: null, error: null };
 
+// Each tile's last finished result by request key, so a remounted tile (the
+// dashboard page swaps its whole tree when editing starts or ends) paints it
+// at once instead of reloading.
+// shortcut: never evicted, so it grows with the tiles viewed until a page load.
+const finishedResults = new Map<string, TileResult>();
+
 export function useTileResult(request: TileRequest) {
   const { apiCall } = useAuth();
   const { fetchData, fetchExplorationById } = useExploreData();
-  const { begin } = useExplorationRunner();
+  const { begin, cancel } = useExplorationRunner();
+
+  // Callers rebuild an equal request every render, so the load keys on its
+  // JSON. A stored result doesn't depend on the config, so editing it doesn't
+  // reload one.
+  const key = JSON.stringify(
+    request.readCache ? request : [request.stored, request.storedComparison],
+  );
   // The functions change whenever the sign-in token refreshes, and that
   // shouldn't reload the tile, so loads read everything through a ref.
   const latest = useRef({
     request,
+    key,
     apiCall,
     fetchData,
     fetchExplorationById,
     begin,
   });
-  latest.current = { request, apiCall, fetchData, fetchExplorationById, begin };
+  latest.current = {
+    request,
+    key,
+    apiCall,
+    fetchData,
+    fetchExplorationById,
+    begin,
+  };
 
-  const [state, setState] = useState<TileState>({ status: "loading" });
+  const [state, setState] = useState<TileState>(() => {
+    const finished = finishedResults.get(key);
+    return finished
+      ? { status: "ready", result: finished }
+      : { status: "loading" };
+  });
 
   const settle = useCallback(
     async (load: () => Promise<Loaded>, isUpdate: boolean) => {
@@ -89,17 +116,18 @@ export function useTileResult(request: TileRequest) {
           else setState({ status: "miss" });
           return;
         }
-        setState({
-          status: "ready",
-          result: {
-            exploration: primary.data,
-            query: primary.query,
-            // A comparison that fails or times out leaves the primary up
-            comparison: comparison?.error ? null : (comparison?.data ?? null),
-            comparisonError: comparison?.error ?? null,
-            updateError: null,
-          },
-        });
+        const result: TileResult = {
+          exploration: primary.data,
+          query: primary.query,
+          // A comparison that fails or times out leaves the primary up
+          comparison: comparison?.error ? null : (comparison?.data ?? null),
+          comparisonError: comparison?.error ?? null,
+          updateError: null,
+        };
+        if (!isRunning(primary) && !isRunning(comparison)) {
+          finishedResults.set(latest.current.key, result);
+        }
+        setState({ status: "ready", result });
       };
 
       let loaded: Loaded;
@@ -132,16 +160,14 @@ export function useTileResult(request: TileRequest) {
     [],
   );
 
-  // Callers rebuild an equal request every render, so the load keys on its
-  // JSON. A stored result doesn't depend on the config, so editing it doesn't
-  // reload one.
-  const key = JSON.stringify(
-    request.stored || !request.readCache
-      ? [request.stored, request.storedComparison]
-      : request,
-  );
-
   useEffect(() => {
+    const finished = finishedResults.get(key);
+    if (finished) {
+      // Stops an older load still in flight from replacing it
+      cancel();
+      setState({ status: "ready", result: finished });
+      return;
+    }
     const { request, apiCall, fetchExplorationById } = latest.current;
     const readCached = (config: ExplorationConfig) =>
       apiCall<{
@@ -157,29 +183,34 @@ export function useTileResult(request: TileRequest) {
       }));
     settle(async () => {
       const { stored, storedComparison, config, previousTimeFrame } = request;
-      if (stored) {
+      if (!request.readCache || !config) {
+        if (!stored) return { primary: noResult, comparison: null };
         const [primary, comparison] = await Promise.all([
           fetchExplorationById(stored),
           storedComparison ? fetchExplorationById(storedComparison) : null,
         ]);
         return { primary, comparison };
       }
-      // A block that was never saved starts from the cache, which only needs
-      // read access.
-      if (!request.readCache || !config) {
-        return { primary: noResult, comparison: null };
-      }
+      // A self-updating tile starts from the newest cached result, which only
+      // needs read access. Its Update never writes an id back to the block,
+      // so this is how that result outlives a reload. The stored result is
+      // the fallback.
+      const cachedOrStored = (config: ExplorationConfig, id: string | null) =>
+        readCached(config).then((cached) =>
+          cached.data || !id ? cached : fetchExplorationById(id),
+        );
       const [primary, comparison] = await Promise.all([
-        readCached(config),
+        cachedOrStored(config, stored),
         previousTimeFrame
-          ? readCached(
+          ? cachedOrStored(
               buildComparisonExplorationConfig(config, previousTimeFrame),
+              storedComparison,
             ).catch((e: Error) => ({ ...noResult, error: e.message }))
           : null,
       ]);
       return { primary, comparison };
     }, false);
-  }, [key, settle]);
+  }, [key, settle, cancel]);
 
   const run = useCallback(() => {
     const { request, fetchData } = latest.current;
@@ -192,13 +223,16 @@ export function useTileResult(request: TileRequest) {
         previousTimeFrame,
         comparisonMode: previousTimeFrame ? comparisonMode : null,
       });
+      // A query that ran and failed counts as a failed Update too, so the
+      // earlier chart stays up
+      const failed = !result.data || result.data.status === "error";
       return {
         primary: {
-          data: result.data,
+          data: failed ? null : result.data,
           query: result.query,
-          error: result.data
-            ? null
-            : (result.error ?? "This block's query failed."),
+          error: failed
+            ? result.data?.error || result.error || "This block's query failed."
+            : null,
         },
         comparison: result.comparison && {
           data: result.comparison.exploration,
