@@ -59,6 +59,9 @@ function toApiInterface(
   if (client.config.type === "population") {
     throw new Error("Population previews are not part of the REST API");
   }
+  if (client.config.type === "retention") {
+    throw new Error("Retention explorations are not part of the REST API yet");
+  }
   return {
     id: client.id,
     dateCreated: client.dateCreated.toISOString(),
@@ -161,7 +164,11 @@ const BaseClass = MakeModelClass({
           const exploration = await analyticsExplorations.getById(
             req.params.id,
           );
-          if (!exploration || exploration.config.type === "population") {
+          if (
+            !exploration ||
+            exploration.config.type === "population" ||
+            exploration.config.type === "retention"
+          ) {
             return req.context.throwNotFoundError();
           }
           const queryId = exploration.queries?.[0]?.query;
@@ -262,6 +269,9 @@ export class AnalyticsExplorationModel extends BaseClass {
         ...(dataset.type === "journey"
           ? { journeyFamily: journeyFamilyIdentity(dataset) }
           : {}),
+        ...(dataset.type === "retention"
+          ? { retentionUnit: dataset.unit }
+          : {}),
       }),
     );
 
@@ -274,11 +284,22 @@ export class AnalyticsExplorationModel extends BaseClass {
         ? [md5(JSON.stringify(dataset.steps))]
         : dataset.type === "journey"
           ? [md5("journey")]
-          : config.chartType === "rawTable"
-            ? []
-            : dataset.values.map((value) =>
-                md5(JSON.stringify(omitRenderOnlyFields(value))),
-              );
+          : dataset.type === "retention"
+            ? [
+                md5(
+                  JSON.stringify({
+                    startEvent: dataset.startEvent,
+                    returnEvent: dataset.returnEvent,
+                    period: dataset.period,
+                    periodCount: dataset.periodCount,
+                  }),
+                ),
+              ]
+            : config.chartType === "rawTable"
+              ? []
+              : dataset.values.map((value) =>
+                  md5(JSON.stringify(omitRenderOnlyFields(value))),
+                );
 
     return {
       generalSettingsHash,

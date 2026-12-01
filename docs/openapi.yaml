@@ -61216,6 +61216,35 @@ paths:
                                             - value
                                             - count
                                           additionalProperties: false
+                                    retention:
+                                      type: object
+                                      properties:
+                                        cohortSize:
+                                          type: number
+                                        periods:
+                                          type: array
+                                          items:
+                                            type: object
+                                            properties:
+                                              retained:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              retainedOrAfter:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              complete:
+                                                type: boolean
+                                            required:
+                                              - retained
+                                              - retainedOrAfter
+                                              - complete
+                                            additionalProperties: false
+                                      required:
+                                        - cohortSize
+                                        - periods
+                                      additionalProperties: false
                                   required:
                                     - dimensions
                                   additionalProperties: false
@@ -62039,6 +62068,35 @@ paths:
                                             - value
                                             - count
                                           additionalProperties: false
+                                    retention:
+                                      type: object
+                                      properties:
+                                        cohortSize:
+                                          type: number
+                                        periods:
+                                          type: array
+                                          items:
+                                            type: object
+                                            properties:
+                                              retained:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              retainedOrAfter:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              complete:
+                                                type: boolean
+                                            required:
+                                              - retained
+                                              - retainedOrAfter
+                                              - complete
+                                            additionalProperties: false
+                                      required:
+                                        - cohortSize
+                                        - periods
+                                      additionalProperties: false
                                   required:
                                     - dimensions
                                   additionalProperties: false
@@ -62857,6 +62915,35 @@ paths:
                                             - value
                                             - count
                                           additionalProperties: false
+                                    retention:
+                                      type: object
+                                      properties:
+                                        cohortSize:
+                                          type: number
+                                        periods:
+                                          type: array
+                                          items:
+                                            type: object
+                                            properties:
+                                              retained:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              retainedOrAfter:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              complete:
+                                                type: boolean
+                                            required:
+                                              - retained
+                                              - retainedOrAfter
+                                              - complete
+                                            additionalProperties: false
+                                      required:
+                                        - cohortSize
+                                        - periods
+                                      additionalProperties: false
                                   required:
                                     - dimensions
                                   additionalProperties: false
@@ -63695,6 +63782,35 @@ paths:
                                             - value
                                             - count
                                           additionalProperties: false
+                                    retention:
+                                      type: object
+                                      properties:
+                                        cohortSize:
+                                          type: number
+                                        periods:
+                                          type: array
+                                          items:
+                                            type: object
+                                            properties:
+                                              retained:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              retainedOrAfter:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              complete:
+                                                type: boolean
+                                            required:
+                                              - retained
+                                              - retainedOrAfter
+                                              - complete
+                                            additionalProperties: false
+                                      required:
+                                        - cohortSize
+                                        - periods
+                                      additionalProperties: false
                                   required:
                                     - dimensions
                                   additionalProperties: false
@@ -64529,6 +64645,35 @@ paths:
                                             - value
                                             - count
                                           additionalProperties: false
+                                    retention:
+                                      type: object
+                                      properties:
+                                        cohortSize:
+                                          type: number
+                                        periods:
+                                          type: array
+                                          items:
+                                            type: object
+                                            properties:
+                                              retained:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              retainedOrAfter:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              complete:
+                                                type: boolean
+                                            required:
+                                              - retained
+                                              - retainedOrAfter
+                                              - complete
+                                            additionalProperties: false
+                                      required:
+                                        - cohortSize
+                                        - periods
+                                      additionalProperties: false
                                   required:
                                     - dimensions
                                   additionalProperties: false
@@ -65378,6 +65523,35 @@ paths:
                                             - value
                                             - count
                                           additionalProperties: false
+                                    retention:
+                                      type: object
+                                      properties:
+                                        cohortSize:
+                                          type: number
+                                        periods:
+                                          type: array
+                                          items:
+                                            type: object
+                                            properties:
+                                              retained:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              retainedOrAfter:
+                                                type:
+                                                  - number
+                                                  - 'null'
+                                              complete:
+                                                type: boolean
+                                            required:
+                                              - retained
+                                              - retainedOrAfter
+                                              - complete
+                                            additionalProperties: false
+                                      required:
+                                        - cohortSize
+                                        - periods
+                                      additionalProperties: false
                                   required:
                                     - dimensions
                                   additionalProperties: false
@@ -90290,6 +90464,35 @@ components:
                           - value
                           - count
                         additionalProperties: false
+                  retention:
+                    type: object
+                    properties:
+                      cohortSize:
+                        type: number
+                      periods:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            retained:
+                              type:
+                                - number
+                                - 'null'
+                            retainedOrAfter:
+                              type:
+                                - number
+                                - 'null'
+                            complete:
+                              type: boolean
+                          required:
+                            - retained
+                            - retainedOrAfter
+                            - complete
+                          additionalProperties: false
+                    required:
+                      - cohortSize
+                      - periods
+                    additionalProperties: false
                 required:
                   - dimensions
                 additionalProperties: false

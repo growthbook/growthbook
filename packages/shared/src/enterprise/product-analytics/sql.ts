@@ -63,6 +63,10 @@ import {
   toMinimalFactTable,
 } from "./common-sql";
 import { buildJourneySql, transformJourneyRowsToResult } from "./journey-sql";
+import {
+  buildRetentionSql,
+  transformRetentionRowsToResult,
+} from "./retention-sql";
 import { factTableHasResolvableColumn } from "./columns";
 
 // Internal Type definitions
@@ -363,6 +367,7 @@ function getFactTableGroups({
       return getPopulationFactTableGroups(config.dataset, factTableMap);
     case "funnel":
     case "journey":
+    case "retention":
       // Dispatched away from this code path in generateProductAnalyticsSQL;
       // these branches exist so the switch is exhaustive over the dataset union.
       throw new Error(
@@ -1714,6 +1719,10 @@ export function generateProductAnalyticsSQL(
     const { sql } = buildJourneySql(config, factTableMap, dialect);
     return { sql, orderedMetricIds: [] };
   }
+  if (config.dataset.type === "retention") {
+    const { sql } = buildRetentionSql(config, factTableMap, dialect);
+    return { sql, orderedMetricIds: [] };
+  }
   if (config.chartType === "rawTable") {
     return {
       sql: generateProductAnalyticsRawTableSQL(config, dialect),
@@ -2005,6 +2014,9 @@ export function transformProductAnalyticsRowsToResult(
   }
   if (config.dataset.type === "journey") {
     return transformJourneyRowsToResult(config, rows);
+  }
+  if (config.dataset.type === "retention") {
+    return transformRetentionRowsToResult(config, rows);
   }
 
   // Raw rows should look like this:

@@ -19,8 +19,11 @@ import {
   hasTimestampColumn,
   isFunnelSupportedDatasourceType,
   isJourneySupportedDatasourceType,
+  isRetentionSupportedDatasourceType,
   parseMetricExplorationPopulation,
   resolveSavedPopulation,
+  validateRetentionDataset,
+  validateRetentionFactTables,
   withRequestedDisplayConfig,
 } from "shared/enterprise";
 import { isReadOnlySQL } from "shared/sql";
@@ -399,6 +402,50 @@ export async function runProductAnalyticsExploration(
         `Journey unit "${dataset.unit}" is not a userIdType on the Fact Table`,
       );
     }
+  } else if (dataset.type === "retention") {
+    const errors = validateRetentionDataset(
+      dataset,
+      config.dimensions,
+      config.dateRange,
+    );
+    if (errors.length) {
+      throw new BadRequestError(errors.join(" "));
+    }
+    if (!isRetentionSupportedDatasourceType(datasource.type)) {
+      throw new BadRequestError(
+        "Retention explorations aren't supported for this data source yet. Supported warehouses will expand as each is validated.",
+      );
+    }
+    const factTableIds = [
+      ...new Set([
+        dataset.startEvent.factTableId ?? "",
+        dataset.returnEvent.factTableId ?? "",
+      ]),
+    ];
+    const factTables = await getFactTablesByIds(context, factTableIds);
+    factTables.forEach((ft) => factTableMap.set(ft.id, ft));
+    const startFactTable = factTableMap.get(
+      dataset.startEvent.factTableId ?? "",
+    );
+    const returnFactTable = factTableMap.get(
+      dataset.returnEvent.factTableId ?? "",
+    );
+    if (!startFactTable || !returnFactTable) {
+      throw new NotFoundError("Fact table not found");
+    }
+    if (startFactTable.datasource !== datasource.id) {
+      throw new BadRequestError(
+        "Fact tables must belong to the same data source as the exploration",
+      );
+    }
+    const factTableErrors = validateRetentionFactTables(
+      dataset,
+      startFactTable,
+      returnFactTable,
+    );
+    if (factTableErrors.length) {
+      throw new BadRequestError(factTableErrors.join(" "));
+    }
   } else if (dataset.type === "population") {
     if (!dataset.values.length) {
       throw new BadRequestError("No populations provided");
@@ -519,6 +566,7 @@ const DATASET_TYPE_PATH: Record<
   sql: "sql",
   funnel: "funnel",
   journey: "journey",
+  retention: "retention",
 };
 
 export function getProductAnalyticsExplorationUrl(config: ExplorationConfig) {
