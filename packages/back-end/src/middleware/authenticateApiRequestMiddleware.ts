@@ -50,7 +50,10 @@ import {
   _dangerousUseSuperAdminToken,
   SUPER_ADMIN_TOKEN_PREFIX,
 } from "back-end/src/models/SuperAdminTokenModel";
-import { IS_CLOUD } from "back-end/src/util/secrets";
+import {
+  DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT,
+  IS_CLOUD,
+} from "back-end/src/util/secrets";
 import {
   isCrossOrgRequest,
   isProxyRequest,
@@ -301,6 +304,7 @@ function authenticateWithApiKey(
         // serves SDKs from, in MULTI_ORG mode or in an org they aren't in.
         legacyProxyAccess =
           !IS_CLOUD &&
+          !DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT &&
           !apiKeyDoc.scoped &&
           !apiKeyDoc.oauthClientId &&
           !apiKeyDoc.isVisualEditorKey &&
