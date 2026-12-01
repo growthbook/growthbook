@@ -116,7 +116,7 @@ const WebhooksPage: FC = () => {
                   {secret.allowedOrigins?.length ? (
                     secret.allowedOrigins.join(", ")
                   ) : (
-                    <em>Any</em>
+                    <em>None, so it isn&apos;t sent</em>
                   )}
                 </TableCell>
                 <TableCell>{datetime(secret.dateCreated)}</TableCell>

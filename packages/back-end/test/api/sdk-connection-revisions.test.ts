@@ -360,6 +360,7 @@ describe("SDK Connection revision endpoints", () => {
       organization: ORG_ID,
       key: "CDN_TOKEN",
       value: "abc",
+      allowedOrigins: ["https://example.com"],
       dateCreated: now,
       dateUpdated: now,
     });

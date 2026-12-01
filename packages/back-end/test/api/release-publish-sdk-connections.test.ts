@@ -61,6 +61,7 @@ describe("SDK Connections in a release", () => {
       organization: ORG_ID,
       key: "TOKEN",
       value: "abc",
+      allowedOrigins: ["https://example.com"],
       dateCreated: new Date(),
       dateUpdated: new Date(),
     });

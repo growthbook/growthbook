@@ -93756,7 +93756,7 @@ components:
         description:
           type: string
         allowedOrigins:
-          description: Origins the secret may be sent to. Empty allows any.
+          description: Origins the secret may be sent to. Empty allows none.
           type: array
           items:
             type: string
