@@ -137,6 +137,15 @@ export function applyApiDataSourceSettings(
         ) {
           updated.dimensions = q.dimensionColumns;
         }
+        if (
+          q.postStratificationDimensions &&
+          !isEqual(
+            q.postStratificationDimensions,
+            match?.postStratificationDimensions ?? [],
+          )
+        ) {
+          updated.postStratificationDimensions = q.postStratificationDimensions;
+        }
         if (q.projects && !isEqual(q.projects, match?.projects ?? [])) {
           updated.projects = q.projects;
         }
@@ -150,6 +159,9 @@ export function applyApiDataSourceSettings(
         return updated;
       }),
     };
+  }
+  if (input.dimensionSettings) {
+    settings.dimensionSettings = input.dimensionSettings;
   }
   if (input.identifierJoinQueries) {
     settings.queries = {

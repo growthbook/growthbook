@@ -12,16 +12,15 @@ import {
   toDimensionApiInterface,
 } from "back-end/src/models/DimensionModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { validateDimensionBeforeSave } from "back-end/src/services/dimensions";
+import {
+  assertDimensionPrecomputeAllowed,
+  validateDimensionBeforeSave,
+} from "back-end/src/services/dimensions";
 import { NotFoundError } from "back-end/src/util/errors";
 
 export const updateDimension = createApiRequestHandler(
   updateDimensionValidator,
 )(async (req) => {
-  if (!req.context.permissions.canUpdateDimension()) {
-    req.context.permissions.throwPermissionError();
-  }
-
   const organization = req.organization.id;
   const dimension = await findDimensionById(req.params.id, organization);
 
@@ -30,6 +29,14 @@ export const updateDimension = createApiRequestHandler(
     !(await hasDimensionDatasourceAccess(req.context, dimension))
   ) {
     throw new NotFoundError("Could not find dimension with that id");
+  }
+  if (
+    !req.context.permissions.canUpdateDimension(
+      dimension,
+      req.body.projects ? { projects: req.body.projects } : {},
+    )
+  ) {
+    req.context.permissions.throwPermissionError();
   }
   const datasourceDoc = await getDataSourceById(
     req.context,
@@ -51,6 +58,10 @@ export const updateDimension = createApiRequestHandler(
   if (req.body.query) updates.sql = req.body.query;
   if (req.body.timing !== undefined) updates.timing = req.body.timing;
   if (req.body.nullLabel !== undefined) updates.nullLabel = req.body.nullLabel;
+  if (req.body.precompute !== undefined) {
+    updates.precompute = req.body.precompute;
+  }
+  if (req.body.projects) updates.projects = req.body.projects;
   if (req.body.managedBy !== undefined) {
     updates.managedBy = req.body.managedBy;
   }
@@ -63,9 +74,22 @@ export const updateDimension = createApiRequestHandler(
     dimension,
   );
 
+  const updatedDimension = { ...dimension, ...updates };
+  if (
+    updatedDimension.precompute &&
+    (!dimension.precompute ||
+      updatedDimension.datasource !== dimension.datasource ||
+      updatedDimension.userIdType !== dimension.userIdType)
+  ) {
+    await assertDimensionPrecomputeAllowed(
+      req.context,
+      datasourceDoc,
+      updatedDimension,
+    );
+  }
+
   await updateDimensionModel(req.context, dimension, updates);
 
-  const updatedDimension = { ...dimension, ...updates };
   return {
     dimension: await resolveOwnerEmail(
       toDimensionApiInterface(updatedDimension),

@@ -58,6 +58,16 @@ const pipelineSettingsValidator = z
   })
   .strict();
 
+const DIMENSION_SETTINGS_DESCRIPTION =
+  "Whether each dimension is pre-computed in experiments on this data source. `dimension` is a dimension key: `exp:` followed by an assignment query dimension column. Derived from the dimension values saved on each assignment query until the dimension settings are saved in the app; changes sent before then are not applied.";
+
+const POST_STRATIFICATION_DIMENSIONS_DESCRIPTION =
+  "Ordered dimension keys (`exp:` followed by a dimension column) this query uses for post-stratification. Derived from the query's saved dimension values until the data source's dimension settings are saved in the app; changes sent before then are not applied.";
+
+const dimensionSettingsValidator = z
+  .array(z.object({ dimension: z.string(), precompute: z.boolean() }))
+  .describe(DIMENSION_SETTINGS_DESCRIPTION);
+
 // Returned by GET and accepted on create/update.
 const apiDataSourceExtraFields = {
   pipelineSettings: pipelineSettingsValidator.optional(),
@@ -94,6 +104,9 @@ export const apiDataSourceValidator = namedSchema(
           sql: z.string(),
           includesNameColumns: z.boolean(),
           dimensionColumns: z.array(z.string()),
+          postStratificationDimensions: z
+            .array(z.string())
+            .describe(POST_STRATIFICATION_DIMENSIONS_DESCRIPTION),
           projects: z.array(z.string()),
           columnMapping: exposureQueryColumnMappingValidator
             .optional()
@@ -106,6 +119,7 @@ export const apiDataSourceValidator = namedSchema(
             .describe("Why the last validation of this query failed"),
         }),
       ),
+      dimensionSettings: dimensionSettingsValidator,
       identifierJoinQueries: z.array(
         z.object({
           identifierTypes: z.array(z.string()),
@@ -208,6 +222,10 @@ const dataSourceSettingsInput = {
         sql: z.string(),
         includesNameColumns: z.boolean().optional(),
         dimensionColumns: z.array(z.string()).optional(),
+        postStratificationDimensions: z
+          .array(z.string())
+          .optional()
+          .describe(POST_STRATIFICATION_DIMENSIONS_DESCRIPTION),
         projects: z.array(z.string()).optional().describe(PROJECTS_DESCRIPTION),
         columnMapping: exposureQueryColumnMappingValidator
           .strict()
@@ -219,8 +237,11 @@ const dataSourceSettingsInput = {
     )
     .optional()
     .describe(
-      'Replaces the list. An entry with an existing `id` keeps `description`, `identifierTypes`, `includesNameColumns`, `dimensionColumns`, `projects` and `columnMapping` if left out; clear the others with `""`, `false` or `[]`. Each query is validated against the warehouse.',
+      'Replaces the list. An entry with an existing `id` keeps `description`, `identifierTypes`, `includesNameColumns`, `dimensionColumns`, `postStratificationDimensions`, `projects` and `columnMapping` if left out; clear the others with `""`, `false` or `[]`. Each query is validated against the warehouse.',
     ),
+  dimensionSettings: dimensionSettingsValidator
+    .optional()
+    .describe(`Replaces the list. ${DIMENSION_SETTINGS_DESCRIPTION}`),
   identifierJoinQueries: z
     .array(z.object({ identifierTypes: z.array(z.string()), sql: z.string() }))
     .optional()

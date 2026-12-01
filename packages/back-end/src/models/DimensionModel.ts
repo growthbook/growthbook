@@ -24,6 +24,8 @@ const dimensionSchema = new mongoose.Schema({
   sql: String,
   timing: String,
   nullLabel: String,
+  precompute: Boolean,
+  projects: { type: [String], default: undefined },
   dateCreated: Date,
   dateUpdated: Date,
 });
@@ -196,6 +198,8 @@ export function toDimensionApiInterface(
     query: dimension.sql,
     timing: getDimensionTiming(dimension),
     nullLabel: dimension.nullLabel || "",
+    precompute: !!dimension.precompute,
+    projects: dimension.projects || [],
     datasourceId: dimension.datasource || "",
     dateCreated: dimension.dateCreated?.toISOString() || "",
     dateUpdated: dimension.dateUpdated?.toISOString() || "",
