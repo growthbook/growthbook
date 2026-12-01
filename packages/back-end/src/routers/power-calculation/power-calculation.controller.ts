@@ -60,13 +60,20 @@ async function getResponseBody(
   calc: PowerCalculationInterface,
   experimentContext?: PowerCalculationExperimentContext,
 ): Promise<ResponseBody> {
-  const linked =
-    experimentContext ??
-    (await getExperimentContext(
-      context,
-      calc.experimentId,
-      await getMetricMap(context),
-    ));
+  let linked = experimentContext;
+  if (!linked && calc.experimentId) {
+    try {
+      linked = await getExperimentContext(
+        context,
+        calc.experimentId,
+        await getMetricMap(context),
+      );
+    } catch (e) {
+      // The experiment is gone or can no longer be read. The calculation is
+      // still returned, without a comparison against it.
+      linked = undefined;
+    }
+  }
   return {
     status: 200,
     powerCalculation: calc,
