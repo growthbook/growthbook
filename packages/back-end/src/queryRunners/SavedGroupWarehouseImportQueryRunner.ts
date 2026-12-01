@@ -23,7 +23,7 @@ import {
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner, QueryMap } from "./QueryRunner";
 
-export interface PopulationImportParams {
+export interface SavedGroupWarehouseImportParams {
   population: ResolvedExplorationPopulation;
   factTableMap: FactTableMap;
   dateRange: DateRange;
@@ -32,7 +32,7 @@ export interface PopulationImportParams {
   stagingKey: string;
 }
 
-export interface PopulationImportResult {
+export interface SavedGroupWarehouseImportResult {
   memberCount: number;
   uploadVersion: number;
 }
@@ -44,12 +44,12 @@ export interface PopulationImportResult {
  * are written to storage by the query itself: only their count is saved with
  * the query, never the ids.
  */
-export class PopulationImportQueryRunner extends QueryRunner<
+export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportInterface,
-  PopulationImportParams,
-  PopulationImportResult
+  SavedGroupWarehouseImportParams,
+  SavedGroupWarehouseImportResult
 > {
-  private params: PopulationImportParams | null = null;
+  private params: SavedGroupWarehouseImportParams | null = null;
   // The query's own error, which says more than the runner's generic one
   private queryError: string | null = null;
 
@@ -60,7 +60,9 @@ export class PopulationImportQueryRunner extends QueryRunner<
     );
   }
 
-  async startQueries(params: PopulationImportParams): Promise<Queries> {
+  async startQueries(
+    params: SavedGroupWarehouseImportParams,
+  ): Promise<Queries> {
     if (!(this.integration instanceof SqlIntegration)) {
       throw new Error("Populations only support SQL Data Sources");
     }
@@ -84,7 +86,7 @@ export class PopulationImportQueryRunner extends QueryRunner<
   }
 
   private async writeMembers(
-    params: PopulationImportParams,
+    params: SavedGroupWarehouseImportParams,
     query: string,
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
@@ -115,7 +117,9 @@ export class PopulationImportQueryRunner extends QueryRunner<
     }
   }
 
-  async runAnalysis(queryMap: QueryMap): Promise<PopulationImportResult> {
+  async runAnalysis(
+    queryMap: QueryMap,
+  ): Promise<SavedGroupWarehouseImportResult> {
     const rows = queryMap.get("populationMembers")?.result as
       | { memberCount: number }[]
       | undefined;
@@ -151,7 +155,7 @@ export class PopulationImportQueryRunner extends QueryRunner<
     status: QueryStatus;
     queries: Queries;
     runStarted?: Date | undefined;
-    result?: PopulationImportResult | undefined;
+    result?: SavedGroupWarehouseImportResult | undefined;
     error?: string | undefined;
   }): Promise<SavedGroupWarehouseImportInterface> {
     const updates: UpdateProps<SavedGroupWarehouseImportInterface> = {

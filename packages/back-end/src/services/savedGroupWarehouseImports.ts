@@ -13,7 +13,7 @@ import { getFactTable } from "back-end/src/models/FactTableModel";
 import { getQueryStatusesByIds } from "back-end/src/models/QueryModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { PopulationImportQueryRunner } from "back-end/src/queryRunners/PopulationImportQueryRunner";
+import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
   getRemoteSavedGroup,
   getRemoteSavedGroupForUpload,
@@ -94,7 +94,7 @@ export async function startWarehouseImport(
   });
 
   // No cache: a cached query's staged file was already handed off and deleted.
-  const runner = new PopulationImportQueryRunner(
+  const runner = new SavedGroupWarehouseImportQueryRunner(
     context,
     record,
     integration,
