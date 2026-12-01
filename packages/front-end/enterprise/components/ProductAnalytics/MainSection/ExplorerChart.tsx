@@ -8,6 +8,7 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
+import { datasetHasValues } from "shared/validators";
 import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
@@ -320,7 +321,11 @@ export default function ExplorerChart({
     const { uniqueXValues, dataMap, seriesMeta } =
       buildComparisonOverlaySeriesMaps(rows, submittedExploreState, renderOpts);
 
-    const numMetrics = submittedExploreState?.dataset?.values?.length ?? 0;
+    const submittedDataset = submittedExploreState?.dataset;
+    const numMetrics =
+      submittedDataset && datasetHasValues(submittedDataset)
+        ? submittedDataset.values.length
+        : 0;
     const numDimensions = submittedExploreState?.dimensions?.length ?? 0;
 
     // 2. Compute cumulative totals for sorting

@@ -80,6 +80,7 @@ export type DatasetType =
   | "funnel"
   | "journey"
   | "population"
+  | "retention"
   | "sql";
 
 const metricDatasetValidator = z
@@ -259,6 +260,39 @@ const journeyDatasetValidator = z
   })
   .strict();
 export type JourneyDataset = z.infer<typeof journeyDatasetValidator>;
+
+export const retentionPeriodValidator = z.enum(["day", "week", "month"]);
+export type RetentionPeriod = z.infer<typeof retentionPeriodValidator>;
+
+/** `exact`: active in period N. `unbounded`: active in period N or any later one. */
+export const retentionTypeValidator = z.enum(["exact", "unbounded"]);
+export type RetentionType = z.infer<typeof retentionTypeValidator>;
+
+export const MAX_RETENTION_PERIODS = 31;
+
+export const retentionEventValidator = z
+  .object({
+    factTableId: z.string().nullable(),
+    rowFilters: z.array(rowFilterValidator),
+  })
+  .strict();
+export type RetentionEvent = z.infer<typeof retentionEventValidator>;
+
+const retentionDatasetValidator = z
+  .object({
+    type: z.literal("retention"),
+    unit: z.string().nullable(),
+    // A unit's first start event in the date range puts it in that period's cohort.
+    startEvent: retentionEventValidator,
+    // Any matching event in a later period counts the unit as retained there.
+    returnEvent: retentionEventValidator,
+    period: retentionPeriodValidator,
+    periodCount: z.number().int().min(1).max(MAX_RETENTION_PERIODS),
+    // Render-only: results carry both counts, so it's excluded from cache keys.
+    retentionType: retentionTypeValidator.optional(),
+  })
+  .strict();
+export type RetentionDataset = z.infer<typeof retentionDatasetValidator>;
 
 // Populations: one single-step population definition per value.
 const populationValueValidator = populationStepValidator.extend({
@@ -494,6 +528,12 @@ export const populationExplorationConfigValidator =
     dataset: populationDatasetValidator,
   });
 
+export const retentionExplorationConfigValidator =
+  baseExplorationConfigValidator.extend({
+    type: z.literal("retention"),
+    dataset: retentionDatasetValidator,
+  });
+
 const configOptions = [
   metricExplorationConfigValidator,
   factTableExplorationConfigValidator,
@@ -503,11 +543,12 @@ const configOptions = [
   journeyExplorationConfigValidator,
 ] as const;
 
-// Population previews are stored like any other run but never exposed by the
-// REST API, so they're accepted here and not in `configOptions`.
+// Population previews and retention are stored like any other run but not yet
+// exposed by the REST API, so they're accepted here and not in `configOptions`.
 const storedConfigOptions = [
   ...configOptions,
   populationExplorationConfigValidator,
+  retentionExplorationConfigValidator,
 ] as const;
 
 // For SQL datasets, we need to know the column types
@@ -557,6 +598,26 @@ export type ProductAnalyticsJourneyRow = z.infer<
   typeof productAnalyticsJourneyRowValidator
 >;
 
+// One entry per period offset; index 0 is the cohort itself. Counts are null
+// for periods that haven't started yet, which are not the same as 0.
+export const productAnalyticsRetentionPeriodValidator = z.object({
+  retained: z.number().nullable(),
+  retainedOrAfter: z.number().nullable(),
+  // False while the period is still in progress.
+  complete: z.boolean(),
+});
+export type ProductAnalyticsRetentionPeriod = z.infer<
+  typeof productAnalyticsRetentionPeriodValidator
+>;
+
+export const productAnalyticsRetentionRowValidator = z.object({
+  cohortSize: z.number(),
+  periods: z.array(productAnalyticsRetentionPeriodValidator),
+});
+export type ProductAnalyticsRetentionRow = z.infer<
+  typeof productAnalyticsRetentionRowValidator
+>;
+
 // The shape of the final result data from the warehouse / API
 export const productAnalyticsResultRowValidator = z.object({
   dimensions: z.array(z.string().nullable()),
@@ -577,6 +638,7 @@ export const productAnalyticsResultRowValidator = z.object({
     ),
   steps: z.array(productAnalyticsFunnelStepResultValidator).optional(),
   journey: productAnalyticsJourneyRowValidator.optional(),
+  retention: productAnalyticsRetentionRowValidator.optional(),
 });
 export const productAnalyticsResultValidator = z.object({
   rows: z.array(productAnalyticsResultRowValidator),
@@ -637,6 +699,7 @@ const internalConfigOptions = [
   funnelExplorationConfigValidator,
   journeyExplorationConfigValidator,
   populationExplorationConfigValidator,
+  retentionExplorationConfigValidator,
 ] as const;
 export const internalExplorationConfigValidator = z.discriminatedUnion(
   "type",
@@ -668,6 +731,9 @@ export type JourneyExplorationConfig = z.infer<
 >;
 export type PopulationExplorationConfig = z.infer<
   typeof populationExplorationConfigValidator
+>;
+export type RetentionExplorationConfig = z.infer<
+  typeof retentionExplorationConfigValidator
 >;
 
 export type MetricDataset = z.infer<typeof internalMetricDatasetValidator>;
@@ -701,6 +767,7 @@ export function datasetHasValues(
   switch (dataset.type) {
     case "funnel":
     case "journey":
+    case "retention":
       return false;
     case "metric":
     case "fact_table":
@@ -718,7 +785,7 @@ export function datasetHasValues(
 export function datasetTypeHasValues(
   type: DatasetType,
 ): type is ValuesDataset["type"] {
-  return type !== "funnel" && type !== "journey";
+  return type !== "funnel" && type !== "journey" && type !== "retention";
 }
 
 /** Value fields that change only how results render, never the query. */

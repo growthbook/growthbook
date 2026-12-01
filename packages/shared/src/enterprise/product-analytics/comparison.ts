@@ -1015,7 +1015,8 @@ export function computeExplorationComparisonPayload(
   // passed through so the funnel table can render previous-period data.
   if (
     submittedConfig.dataset?.type === "funnel" ||
-    submittedConfig.dataset?.type === "journey"
+    submittedConfig.dataset?.type === "journey" ||
+    submittedConfig.dataset?.type === "retention"
   ) {
     return {
       exploration: comparison,

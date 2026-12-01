@@ -173,6 +173,11 @@ export function getRelevantFactTableIds(
     case "population":
       dataset.values.forEach((v) => ids.add(v.source.factTableId));
       break;
+    case "retention":
+      if (dataset.startEvent.factTableId) {
+        ids.add(dataset.startEvent.factTableId);
+      }
+      break;
     case "data_source":
     case "sql":
       break;
@@ -269,6 +274,8 @@ export function getAvailableDimensionColumns(
         rest.every((ft) => factTableHasResolvableColumn(ft, c.column)),
       );
     }
+    case "retention":
+      return [];
     default: {
       const _exhaustive: never = dataset;
       return _exhaustive;
@@ -348,6 +355,7 @@ export function dimensionColumnIsAvailable(
 
 export function getMaxDimensions(dataset: ExplorationDataset): number {
   // Phase 1 funnels and journeys are capped at a single dimension.
+  if (dataset.type === "retention") return 0;
   if (dataset.type === "funnel" || dataset.type === "journey") return 1;
   let maxDimensions = 2;
   if (dataset.values.length > 1) {

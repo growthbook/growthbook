@@ -634,7 +634,10 @@ export function ExplorerProvider({
                 ? (configToSubmit.dataset.steps?.length ?? 0)
                 : configToSubmit.dataset?.type === "journey"
                   ? configToSubmit.dataset.path.length
-                  : (configToSubmit.dataset?.values?.length ?? 0),
+                  : configToSubmit.dataset &&
+                      datasetHasValues(configToSubmit.dataset)
+                    ? configToSubmit.dataset.values.length
+                    : 0,
             num_dimensions: configToSubmit.dimensions?.length ?? 0,
           };
           if (errorMessage) {
@@ -827,6 +830,8 @@ export function ExplorerProvider({
       return;
     }
     const draftIsFunnel = cleanedDraftExploreState.dataset.type === "funnel";
+    const draftIsRetention =
+      cleanedDraftExploreState.dataset.type === "retention";
     // Funnels on customer warehouses wait for a manual refresh instead of
     // auto-running an expensive query. Managed Warehouse stays auto-run.
     // `?run=1` opts that first load in (ready-made funnels from a journey).
@@ -841,8 +846,9 @@ export function ExplorerProvider({
         toFetchKey(stripExplorerDraftFields(baselineConfig)),
         toFetchKey(cleanedDraftExploreState),
       );
+    // Retention scans past the date range, so it waits for a refresh too.
     const deferUntilManualRefresh =
-      draftIsFunnel &&
+      (draftIsFunnel || draftIsRetention) &&
       !isManagedWarehouse &&
       needsFetch &&
       !onlyComparisonChanged &&
@@ -1088,6 +1094,8 @@ export function ExplorerProvider({
             ];
           }
         }
+        // Retention's x-axis is periods since the cohort started, not a date.
+        if (prev.dataset.type === "retention") dimensions = [];
         return { ...prev, chartType, dimensions, dataset } as ExplorationConfig;
       });
     },

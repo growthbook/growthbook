@@ -23,6 +23,8 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
 import ExplorerChart from "./ExplorerChart";
 import ExplorerDataTable from "./ExplorerDataTable";
+import RetentionCohortTable from "./RetentionCohortTable";
+import RetentionCurveChart from "./RetentionCurveChart";
 import SqlQuerySection from "./SqlQuerySection";
 import Toolbar from "./Toolbar";
 import DataSourceDropdown from "./Toolbar/DataSourceDropdown";
@@ -80,6 +82,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
   } = useExplorerContext();
 
   const slowJourneyLoading = useSlowJourneyLoading();
+  const isRetention = submittedExploreState?.dataset?.type === "retention";
   const { showChart, showTable } = explorerMainPresentation({
     draftType: draftExploreState.type,
     chartType: draftExploreState.chartType,
@@ -143,19 +146,31 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                     minHeight: 0,
                   }}
                 >
-                  <ExplorerChart
-                    exploration={exploration}
-                    error={error}
-                    submittedExploreState={submittedExploreState}
-                    loading={loading}
-                    compareEnabled={compareEnabled}
-                    comparisonExploration={comparisonExploration}
-                    submittedPreviousTimeFrame={submittedPreviousTimeFrame}
-                    submittedComparisonMode={submittedComparisonMode}
-                    serverBigNumberTrends={
-                      comparisonComputed?.bigNumberTrends ?? null
-                    }
-                  />
+                  {isRetention ? (
+                    <RetentionCurveChart
+                      exploration={exploration}
+                      submittedExploreState={submittedExploreState}
+                      error={error}
+                      loading={loading}
+                      comparisonExploration={
+                        compareEnabled ? comparisonExploration : null
+                      }
+                    />
+                  ) : (
+                    <ExplorerChart
+                      exploration={exploration}
+                      error={error}
+                      submittedExploreState={submittedExploreState}
+                      loading={loading}
+                      compareEnabled={compareEnabled}
+                      comparisonExploration={comparisonExploration}
+                      submittedPreviousTimeFrame={submittedPreviousTimeFrame}
+                      submittedComparisonMode={submittedComparisonMode}
+                      serverBigNumberTrends={
+                        comparisonComputed?.bigNumberTrends ?? null
+                      }
+                    />
+                  )}
                 </Panel>
                 {showTable && (
                   <PanelResizeHandle
@@ -194,21 +209,31 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                 defaultSize={showChart ? 40 : 100}
                 minSize={20}
               >
-                <ExplorerDataTable
-                  exploration={exploration}
-                  error={error}
-                  submittedExploreState={submittedExploreState}
-                  loading={loading}
-                  hasChart={showChart}
-                  isStale={isStale}
-                  query={query}
-                  compareEnabled={compareEnabled}
-                  comparisonExploration={comparisonExploration}
-                  comparisonMode={submittedComparisonMode}
-                  serverTableTrendsByRow={
-                    comparisonComputed?.tableTrendsByRow ?? null
-                  }
-                />
+                {isRetention ? (
+                  <RetentionCohortTable
+                    exploration={exploration}
+                    submittedExploreState={submittedExploreState}
+                    error={error}
+                    loading={loading}
+                    query={query}
+                  />
+                ) : (
+                  <ExplorerDataTable
+                    exploration={exploration}
+                    error={error}
+                    submittedExploreState={submittedExploreState}
+                    loading={loading}
+                    hasChart={showChart}
+                    isStale={isStale}
+                    query={query}
+                    compareEnabled={compareEnabled}
+                    comparisonExploration={comparisonExploration}
+                    comparisonMode={submittedComparisonMode}
+                    serverTableTrendsByRow={
+                      comparisonComputed?.tableTrendsByRow ?? null
+                    }
+                  />
+                )}
               </Panel>
             )}
           </PanelGroup>
@@ -358,6 +383,9 @@ export default function ExplorerMainSection({
     !hasSubmittablePayload(submittedExploreState);
   const journeyMainEmpty =
     isJourney && !hasSubmittablePayload(submittedExploreState);
+  const retentionMainEmpty =
+    draftExploreState.type === "retention" &&
+    !hasSubmittablePayload(submittedExploreState);
 
   const sqlEmptyButtonLabel = isTableChartType(draftExploreState.chartType)
     ? "Load table"
@@ -408,6 +436,30 @@ export default function ExplorerMainSection({
             <Flex align="center" gap="2">
               <PiArrowsClockwise />
               Analyze Funnel
+            </Flex>
+          </Button>
+        </>
+      ) : retentionMainEmpty ? (
+        <>
+          <Text size="lg" weight="medium">
+            {isSubmittable
+              ? "Ready to see retention?"
+              : "Finish setting up retention in the sidebar"}
+          </Text>
+          <Button
+            size="xl"
+            variant="solid"
+            loading={loading}
+            disabled={
+              loading ||
+              !hasSubmittablePayload(draftExploreState) ||
+              !isSubmittable
+            }
+            onClick={() => handleSubmit()}
+          >
+            <Flex align="center" gap="2">
+              <PiArrowsClockwise />
+              Analyze retention
             </Flex>
           </Button>
         </>

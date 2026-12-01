@@ -17,6 +17,7 @@ import type {
   FunnelDataset,
   JourneyDataset,
   JourneyStepGroup,
+  RetentionDataset,
   ExplorationDateRange,
   ProductAnalyticsChartSettings,
 } from "shared/validators";
@@ -54,6 +55,7 @@ import {
   getRelevantFactTableIds,
   normalizeShowAs,
   fillMissingUnits,
+  validateRetentionDataset,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -506,6 +508,8 @@ export function createEmptyValue(type: DatasetType): ProductAnalyticsValue {
       throw new Error("Funnels do not use values");
     case "journey":
       throw new Error("User Journeys do not use values");
+    case "retention":
+      throw new Error("Retention does not use values");
     default:
       throw new Error(`Invalid dataset type: ${type}`);
   }
@@ -598,6 +602,23 @@ export function getFunnelUnitOptions(
   );
 }
 
+/** Identifier types on both of a retention dataset's fact tables. */
+export function getRetentionUnitOptions(
+  dataset: RetentionDataset,
+  getFactTableById: (id: string) => FactTableDefinition | null,
+): string[] {
+  const factTables = [dataset.startEvent, dataset.returnEvent]
+    .map((event) =>
+      event.factTableId ? getFactTableById(event.factTableId) : null,
+    )
+    .filter((ft): ft is FactTableDefinition => !!ft);
+  if (!factTables.length) return [];
+  return factTables.reduce<string[]>(
+    (acc, ft) => acc.filter((id) => (ft.userIdTypes ?? []).includes(id)),
+    [...(factTables[0].userIdTypes ?? [])],
+  );
+}
+
 export function generateUniqueValueName(
   baseName: string,
   existingValues: ProductAnalyticsValue[],
@@ -662,6 +683,15 @@ export function createEmptyDataset(type: DatasetType): ExplorationDataset {
       // drill-downs redraw from the cached result instead of re-querying.
       lookaheadDepth: 3,
       optionsPerStep: [],
+    };
+  } else if (type === "retention") {
+    return {
+      type,
+      unit: null,
+      startEvent: { factTableId: null, rowFilters: [] },
+      returnEvent: { factTableId: null, rowFilters: [] },
+      period: "week",
+      periodCount: 8,
     };
   } else {
     throw new Error(`Invalid dataset type: ${type}`);
@@ -874,6 +904,12 @@ export function removeIncompleteInputs(
     return {
       ...dataset,
       ...cleanRowFilters(dataset),
+    };
+  } else if (dataset.type === "retention") {
+    return {
+      ...dataset,
+      startEvent: cleanRowFilters(dataset.startEvent),
+      returnEvent: cleanRowFilters(dataset.returnEvent),
     };
   }
   return dataset;
@@ -1226,6 +1262,15 @@ export function toFetchKey(
       dataset: omit(base.dataset, "heightScale"),
     };
   }
+  if (base.dataset.type === "retention") {
+    // The curve and the cohort table read the same result, and it carries
+    // both retention counts, so neither the view nor the type is fetched.
+    return {
+      ...rest,
+      chartType: "retention",
+      dataset: omit(base.dataset, "retentionType"),
+    };
+  }
   return {
     ...rest,
     chartType: getChartCategory(base.chartType),
@@ -1325,6 +1370,11 @@ export function hasUnsatisfiedInlineFilters(
       dataset.stepColumns,
     );
   }
+  if (dataset.type === "retention") {
+    return [dataset.startEvent, dataset.returnEvent].some((event) =>
+      stepHasUnsatisfied(event.factTableId, event.rowFilters),
+    );
+  }
   return false;
 }
 
@@ -1365,6 +1415,29 @@ export function isSubmittableConfig(
       const ft = getFactTableById(dataset.factTableId);
       if (!ft) return false;
       if (!ft.userIdTypes?.includes(dataset.unit)) return false;
+    }
+  } else if (cleanedConfig.dataset.type === "retention") {
+    const { startEvent, returnEvent } = cleanedConfig.dataset;
+    const unit = cleanedConfig.dataset.unit;
+    if (
+      !unit ||
+      validateRetentionDataset(
+        cleanedConfig.dataset,
+        cleanedConfig.dimensions,
+        cleanedConfig.dateRange,
+      ).length > 0
+    ) {
+      return false;
+    }
+    if (getFactTableById) {
+      for (const factTableId of [
+        startEvent.factTableId,
+        returnEvent.factTableId,
+      ]) {
+        const ft = factTableId ? getFactTableById(factTableId) : null;
+        if (!ft) return false;
+        if (!ft.userIdTypes?.includes(unit)) return false;
+      }
     }
   } else if (
     cleanedConfig.dataset.type !== "sql" ||
@@ -1689,6 +1762,13 @@ export function hasSubmittablePayload(
   if (config.dataset.type === "journey") {
     return isJourneyDatasetRunnable(config.dataset, config.dimensions[0]);
   }
+  if (config.dataset.type === "retention") {
+    return (
+      !!config.dataset.unit &&
+      !!config.dataset.startEvent.factTableId &&
+      !!config.dataset.returnEvent.factTableId
+    );
+  }
   if (config.dataset.type === "sql" && config.chartType === "rawTable") {
     return (
       config.dataset.sql.trim().length > 0 &&
@@ -1737,6 +1817,7 @@ export function journeyPreferredView({
 
 export type ExplorerEmptyState =
   | "funnel-cta"
+  | "retention-cta"
   | "journey-loading"
   | "journey-configure"
   | "configure";
@@ -1770,11 +1851,13 @@ export function explorerMainPresentation({
     const emptyState: ExplorerEmptyState =
       draftType === "funnel"
         ? "funnel-cta"
-        : draftType === "journey" && (loading || isSubmittable)
-          ? "journey-loading"
-          : draftType === "journey"
-            ? "journey-configure"
-            : "configure";
+        : draftType === "retention"
+          ? "retention-cta"
+          : draftType === "journey" && (loading || isSubmittable)
+            ? "journey-loading"
+            : draftType === "journey"
+              ? "journey-configure"
+              : "configure";
     return {
       showChart: false,
       showTable: false,

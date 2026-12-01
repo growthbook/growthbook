@@ -63,6 +63,7 @@ function datasetTypeToBlockType(
       return "funnel-exploration";
     case "journey":
     case "population":
+    case "retention":
       return null;
     default: {
       const exhaustive: never = type;

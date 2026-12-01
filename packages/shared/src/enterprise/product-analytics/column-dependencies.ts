@@ -10,6 +10,7 @@ import {
   dataSourceExplorationConfigValidator,
   sqlExplorationConfigValidator,
   populationExplorationConfigValidator,
+  retentionExplorationConfigValidator,
 } from "../../validators/product-analytics";
 import type { PopulationInterface } from "../../validators/population";
 import { sqlReferencesColumn } from "../../sql";
@@ -25,7 +26,8 @@ type ExplorationConfig =
   | z.infer<typeof sqlExplorationConfigValidator>
   | z.infer<typeof funnelExplorationConfigValidator>
   | z.infer<typeof journeyExplorationConfigValidator>
-  | z.infer<typeof populationExplorationConfigValidator>;
+  | z.infer<typeof populationExplorationConfigValidator>
+  | z.infer<typeof retentionExplorationConfigValidator>;
 
 type Dimension = z.infer<typeof dimensionValidator>;
 
@@ -213,6 +215,18 @@ export function explorationConfigReferencesColumn(
 
     return config.dimensions.some((d) =>
       dimensionReferencesColumn(d, columnName, identifierQuote, filters),
+    );
+  }
+
+  if (config.type === "retention") {
+    const { unit, startEvent, returnEvent } = config.dataset;
+    return [startEvent, returnEvent].some(
+      (event) =>
+        event.factTableId === factTableId &&
+        (unit === columnName ||
+          event.rowFilters.some((f) =>
+            rowFilterReferencesColumn(f, columnName, identifierQuote, filters),
+          )),
     );
   }
 

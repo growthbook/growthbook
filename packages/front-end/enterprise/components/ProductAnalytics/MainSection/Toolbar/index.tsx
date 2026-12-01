@@ -14,6 +14,8 @@ import GraphTypeSelector from "./GraphTypeSelector";
 import FunnelGraphTypeSelector from "./FunnelGraphTypeSelector";
 import FunnelYAxisSelector from "./FunnelYAxisSelector";
 import JourneyGraphTypeSelector from "./JourneyGraphTypeSelector";
+import RetentionGraphTypeSelector from "./RetentionGraphTypeSelector";
+import RetentionTypeSelector from "./RetentionTypeSelector";
 
 export default function Toolbar() {
   const {
@@ -25,6 +27,7 @@ export default function Toolbar() {
   } = useExplorerContext();
   const isFunnel = draftExploreState.dataset?.type === "funnel";
   const isJourney = draftExploreState.dataset?.type === "journey";
+  const isRetention = draftExploreState.dataset?.type === "retention";
   const isRawTable =
     draftExploreState.dataset?.type === "sql" &&
     draftExploreState.chartType === "rawTable";
@@ -57,6 +60,7 @@ export default function Toolbar() {
   const showGranularity =
     !isFunnel &&
     !isJourney &&
+    !isRetention &&
     ["line", "area", "timeseries-table"].includes(draftExploreState.chartType);
 
   const dateRangeValue: DateRangeCompareValue = {
@@ -130,9 +134,12 @@ export default function Toolbar() {
           <FunnelGraphTypeSelector />
         ) : isJourney ? (
           <JourneyGraphTypeSelector />
+        ) : isRetention ? (
+          <RetentionGraphTypeSelector />
         ) : (
           <GraphTypeSelector />
         )}
+        {isRetention && <RetentionTypeSelector />}
         {isFunnel && draftExploreState.chartType !== "table" && (
           <FunnelYAxisSelector />
         )}

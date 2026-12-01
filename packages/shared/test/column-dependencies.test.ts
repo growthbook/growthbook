@@ -96,6 +96,78 @@ describe("explorationConfigReferencesColumn", () => {
       ),
     ).toBe(false);
   });
+
+  describe("retention", () => {
+    const retentionConfig = {
+      ...baseConfig,
+      type: "retention",
+      dataset: {
+        type: "retention",
+        unit: "user_id",
+        startEvent: {
+          factTableId: "ft_signups",
+          rowFilters: [{ operator: "=", column: "plan", values: ["free"] }],
+        },
+        returnEvent: {
+          factTableId: "ft_events",
+          rowFilters: [
+            {
+              operator: "not_in",
+              column: "event_name",
+              values: ["email_sent"],
+            },
+          ],
+        },
+        period: "week",
+        periodCount: 8,
+      },
+    } as ExplorationConfig;
+
+    it("detects a column in either event's filters on that event's fact table", () => {
+      expect(
+        explorationConfigReferencesColumn(
+          retentionConfig,
+          "ft_signups",
+          "plan",
+          '"',
+          [],
+        ),
+      ).toBe(true);
+      expect(
+        explorationConfigReferencesColumn(
+          retentionConfig,
+          "ft_events",
+          "event_name",
+          '"',
+          [],
+        ),
+      ).toBe(true);
+    });
+
+    it("ignores a same-named column on the other event's fact table", () => {
+      expect(
+        explorationConfigReferencesColumn(
+          retentionConfig,
+          "ft_events",
+          "plan",
+          '"',
+          [],
+        ),
+      ).toBe(false);
+    });
+
+    it("detects the unit on either fact table", () => {
+      expect(
+        explorationConfigReferencesColumn(
+          retentionConfig,
+          "ft_events",
+          "user_id",
+          '"',
+          [],
+        ),
+      ).toBe(true);
+    });
+  });
 });
 
 describe("populationReferencesColumn", () => {

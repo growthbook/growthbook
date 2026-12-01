@@ -34,6 +34,7 @@ const EXPLORER_PATHS: Record<ExplorationConfig["type"], string | null> = {
   funnel: "/product-analytics/explore/funnel",
   journey: "/product-analytics/explore/journey",
   population: null,
+  retention: "/product-analytics/explore/retention",
 };
 
 export function chartDataFromToolResult(result: unknown): ChartData | null {
