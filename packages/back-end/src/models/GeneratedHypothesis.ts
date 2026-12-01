@@ -6,6 +6,7 @@ import { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
 import { ReqContext } from "back-end/types/request";
 import { NotFoundError } from "back-end/src/util/errors";
+import { assertAutoExperimentFeatureEnabled } from "back-end/src/services/autoExperiments";
 import { createExperiment } from "./ExperimentModel";
 import { createVisualChangeset } from "./VisualChangesetModel";
 import { createFeature } from "./FeatureModel";
@@ -74,10 +75,11 @@ export const findOrCreateGeneratedHypothesis = async (
   } = rows[0];
 
   const payload = sdk_payload?.experiments?.[0];
-  const isVisualChange =
+  const isVisualChange = !!(
     payload?.urlPatterns &&
     payload?.targetUrl &&
-    payload?.variations?.[0]?.domMutations;
+    payload?.variations?.[0]?.domMutations
+  );
 
   const { permissions } = context;
   if (
@@ -145,6 +147,12 @@ export const findOrCreateGeneratedHypothesis = async (
       ],
     };
   })();
+
+  // Also checked when the changeset is written; here so a refusal doesn't
+  // leave an experiment behind.
+  if (isVisualChange) {
+    assertAutoExperimentFeatureEnabled(context, "visualEditor");
+  }
 
   const createdExperiment = await createExperiment({
     data: experimentToCreate,

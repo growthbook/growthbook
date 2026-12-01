@@ -1,5 +1,6 @@
 import { omit } from "lodash";
 import {
+  webhookSecretAllowsOrigin,
   WebhookSecretFrontEndInterface,
   WebhookSecretInterface,
   webhookSecretSchema,
@@ -110,11 +111,7 @@ export class WebhookSecretDataModel extends BaseClass {
       ...Object.fromEntries(all.map((secret) => [secret.key, secret.value])),
     });
     if (origin === null) return [];
-    return all.filter(
-      (secret) =>
-        !secret.allowedOrigins?.length ||
-        secret.allowedOrigins.includes(origin),
-    );
+    return all.filter((secret) => webhookSecretAllowsOrigin(secret, origin));
   }
 
   public async getUsableKeys(
