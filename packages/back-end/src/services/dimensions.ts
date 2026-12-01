@@ -387,17 +387,18 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
 
 export function getExposureQueryEligibleDimensions({
   exposureQuery,
-  unitsDimensions,
+  unitsTableDimensions,
   nVariations,
 }: {
   exposureQuery: ExposureQuery;
-  // Should be null if full refresh
-  unitsDimensions: string[] | null;
+  // The dimensions in the Incremental Pipeline's units table, which limit an
+  // incremental update. Null for any other run.
+  unitsTableDimensions: string[] | null;
   nVariations: number;
 }): EligibleDimensions {
   const allDimensions = getExposureQueryDimensions({ exposureQuery });
-  const eligibleDimensions = unitsDimensions
-    ? allDimensions.filter((d) => unitsDimensions.includes(d.id))
+  const eligibleDimensions = unitsTableDimensions
+    ? allDimensions.filter((d) => unitsTableDimensions.includes(d.id))
     : allDimensions;
   const eligibleDimensionsWithSlices = getDimensionsWithSpecifiedSlices({
     dimensions: eligibleDimensions,

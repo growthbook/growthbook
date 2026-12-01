@@ -788,15 +788,16 @@ export function getSnapshotSettings({
   metricMap,
   factTableMap,
   metricGroups,
-  unitsDimensions,
+  unitsTableDimensions,
   reweight,
   datasource,
   useStickyBucketing,
   eligiblePrecomputedUnitDimensionIds = [],
   cutoff,
 }: SnapshotSettingsArgs & {
-  // Should be null if full refresh
-  unitsDimensions: string[] | null;
+  // The dimensions in the Incremental Pipeline's units table, which limit an
+  // incremental update. Null for any other run.
+  unitsTableDimensions: string[] | null;
 }): ExperimentSnapshotSettings {
   const phase = experiment.phases[phaseIndex];
   if (!phase) {
@@ -856,7 +857,7 @@ export function getSnapshotSettings({
     const { eligibleDimensionsWithSlicesUnderMaxCells } =
       getExposureQueryEligibleDimensions({
         exposureQuery,
-        unitsDimensions,
+        unitsTableDimensions,
         nVariations: getLatestPhaseVariations(experiment).length,
       });
     dimensions =
@@ -2125,7 +2126,7 @@ async function getIncrementalRefreshModelForPlan({
       legacyDoc,
       snapshotSettings: getSnapshotSettings({
         ...snapshotSettingsArgs,
-        unitsDimensions: null,
+        unitsTableDimensions: null,
       }),
       exposureQueries: datasource.settings.queries?.exposure ?? [],
     })
@@ -2135,13 +2136,13 @@ async function getIncrementalRefreshModelForPlan({
 
 function buildSnapshotContent({
   snapshotSettingsArgs,
-  unitsDimensions,
+  unitsTableDimensions,
   triggeredBy,
   defaultAnalysisSettings,
   additionalAnalysisSettings,
 }: {
   snapshotSettingsArgs: SnapshotSettingsArgs;
-  unitsDimensions: string[] | null;
+  unitsTableDimensions: string[] | null;
   triggeredBy: SnapshotTriggeredBy;
   defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
   additionalAnalysisSettings: ExperimentSnapshotAnalysisSettings[];
@@ -2154,7 +2155,7 @@ function buildSnapshotContent({
   } = snapshotSettingsArgs;
   const snapshotSettings = getSnapshotSettings({
     ...snapshotSettingsArgs,
-    unitsDimensions,
+    unitsTableDimensions,
   });
 
   return {
@@ -2359,10 +2360,10 @@ export async function planSnapshot({
         snapshotSettingsArgs,
       })
     : null;
-  const unitsDimensions = incrementalRefreshModel?.unitsDimensions ?? null;
+  let unitsTableDimensions = incrementalRefreshModel?.unitsDimensions ?? null;
   const data = buildSnapshotContent({
     snapshotSettingsArgs,
-    unitsDimensions,
+    unitsTableDimensions,
     triggeredBy,
     defaultAnalysisSettings,
     additionalAnalysisSettings,
@@ -2381,6 +2382,19 @@ export async function planSnapshot({
     useCache,
     throwIfRequiresFullRefresh,
   });
+  const runnerKind = getSnapshotQueryRunnerKind({
+    runnerFamily: runnerPlan.runnerFamily,
+    fullRefresh: runnerPlan.fullRefresh,
+  });
+  // A full refresh rebuilds the units table and the results runner does not
+  // read it, so only an update is limited to the dimensions the table holds.
+  if (unitsTableDimensions && runnerKind !== "incremental-update") {
+    unitsTableDimensions = null;
+    data.settings = getSnapshotSettings({
+      ...snapshotSettingsArgs,
+      unitsTableDimensions,
+    });
+  }
   if (sourceSnapshot) {
     setSourceSnapshot(data, sourceSnapshot);
     // The tables hold nothing past the source's cutoff, so daily rates and
@@ -2389,19 +2403,13 @@ export async function planSnapshot({
     if (sourceCutoff && !snapshotSettingsArgs.cutoff) {
       data.settings = getSnapshotSettings({
         ...snapshotSettingsArgs,
-        unitsDimensions,
+        unitsTableDimensions,
         cutoff: sourceCutoff,
       });
     }
   }
 
-  const snapshot = {
-    ...data,
-    runnerKind: getSnapshotQueryRunnerKind({
-      runnerFamily: runnerPlan.runnerFamily,
-      fullRefresh: runnerPlan.fullRefresh,
-    }),
-  };
+  const snapshot = { ...data, runnerKind };
 
   return {
     snapshot,
@@ -2448,7 +2456,7 @@ async function planQueuedBreakdown({
   });
   const data = buildSnapshotContent({
     snapshotSettingsArgs,
-    unitsDimensions: null,
+    unitsTableDimensions: null,
     triggeredBy,
     defaultAnalysisSettings,
     additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(
