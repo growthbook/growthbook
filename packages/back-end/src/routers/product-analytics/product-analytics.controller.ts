@@ -24,7 +24,7 @@ import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import {
   findCachedProductAnalyticsExploration,
-  loadSavedPopulation,
+  loadExplorationCacheKeys,
   runProductAnalyticsExploration,
 } from "back-end/src/enterprise/services/product-analytics";
 import { getQueryById } from "back-end/src/models/QueryModel";
@@ -325,11 +325,11 @@ export const postProductAnalyticsCached = async (
 ) => {
   const context = getContextFromReq(req);
   const { config } = req.body;
-  const savedPopulation = await loadSavedPopulation(context, config);
+  const cacheKeys = await loadExplorationCacheKeys(context, config);
   const exploration = await findCachedProductAnalyticsExploration(
     context,
     config,
-    savedPopulation,
+    cacheKeys,
   );
   const query = await getExplorationQuery(context, exploration);
   return res.status(200).json({ status: 200, exploration, query });
