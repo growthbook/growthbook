@@ -1127,6 +1127,58 @@ describe("events handled out of order", () => {
     });
   });
 
+  // The first run writes the closed ask and stops before its check after the
+  // write; the retry of the same event must still find that row.
+  const stopAfterClosedInsert = (before: () => Promise<void>) => {
+    const insert = NotificationModel.prototype.dangerousInsertSettled;
+    jest
+      .spyOn(NotificationModel.prototype, "dangerousInsertSettled")
+      .mockImplementationOnce(async function (
+        this: NotificationModel,
+        ...args: Parameters<NotificationModel["dangerousInsertSettled"]>
+      ) {
+        await before();
+        await insert.apply(this, args);
+        throw new Error("stopped");
+      });
+  };
+
+  test("a retry reopens the closed ask of its first run once the approval is withdrawn", async () => {
+    const request = at(requested(), 10);
+    await emit(verdictBy("u_guy", 8));
+    mockLive({ verdicts: [verdictOf("u_guy", 8)] });
+    stopAfterClosedInsert(async () => {
+      mockLive();
+      await emit(retractBy("u_guy", 6));
+    });
+    await expect(emit(request)).rejects.toThrow("stopped");
+    expect(await find("u_guy", "reviews.requested")).toMatchObject({
+      open: false,
+    });
+
+    await replay(request);
+    const [ask] = await context.models.notifications.dangerousFind({
+      type: "reviews.requested",
+      recipient: guy,
+    });
+    expect(ask).toMatchObject({ eventId: request.id, open: true });
+    expect(badgeCount([{ ...ask, actorId: "u_priya" }], "u_guy")).toBe(1);
+  });
+
+  test("a retry keeps the closed ask of its first run closed while the approval stands", async () => {
+    const request = at(requested(), 10);
+    await emit(verdictBy("u_guy", 8));
+    mockLive({ verdicts: [verdictOf("u_guy", 8)] });
+    stopAfterClosedInsert(async () => undefined);
+    await expect(emit(request)).rejects.toThrow("stopped");
+
+    await replay(request);
+    expect(await find("u_guy", "reviews.requested")).toMatchObject({
+      eventId: request.id,
+      open: false,
+    });
+  });
+
   test("a late request adds no closed row beside the ask that stands open", async () => {
     await emit(at(requested(), 12));
     mockLive({ verdicts: [verdictOf("u_guy", 8)] });

@@ -278,22 +278,34 @@ export async function openDrafts(
   });
 }
 
-// The verdict behind a closed ask can be withdrawn after openDrafts read it and
-// before the row was written: the withdrawal found no row to reopen. Read
-// again after the write, and reopen an ask that no verdict answers now.
+// The verdict behind a closed ask can be withdrawn before the withdrawal can
+// find its row: after openDrafts read it and before the write, or before a
+// retry of this event. So after the write every closed row of this event is
+// read again, and an ask that no verdict answers now reopens. Only for asks
+// that can reopen.
 export async function reopenUnanswered(
   ctx: Context,
   def: Pick<NotificationDefinition, "type" | "stillOpen" | "reopensOn">,
-  event: Pick<RevisionEvent, "entity" | "date">,
-  drafts: RowDraft[],
+  event: Pick<RevisionEvent, "id" | "entity" | "date">,
   now: Date = new Date(),
 ): Promise<void> {
-  const answered = drafts
-    .filter((d) => d.answer)
-    .map((d) => ({ ...d, answer: undefined }));
-  if (!answered.length) return;
+  if (!def.stillOpen || !def.reopensOn?.length) return;
+  const closed = await ctx.models.notifications.dangerousFind({
+    eventId: event.id,
+    type: def.type,
+    open: false,
+  });
+  if (!closed.length) return;
   const readAt = new Date();
-  const unanswered = (await openDrafts(ctx, def, event, answered)).filter(
+  const drafts = closed.map((r) => ({
+    recipient: r.recipient,
+    type: r.type,
+    entity: r.entity,
+    commentId: r.commentId,
+    eventId: r.eventId,
+    eventDate: r.eventDate ?? event.date,
+  }));
+  const unanswered = (await openDrafts(ctx, def, event, drafts)).filter(
     (d) => !d.answer,
   );
   if (!unanswered.length) return;
