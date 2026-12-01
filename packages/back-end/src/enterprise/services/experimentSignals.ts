@@ -1,15 +1,60 @@
 import { DagInterface, DagNode } from "shared/validators";
 import { ExperimentSignalsInterface } from "shared/enterprise";
+import { CreateProps } from "shared/types/base-model";
 import { DagAction, DagNodeState } from "back-end/src/services/dags";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import { generateId } from "back-end/src/util/uuid";
 import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
+
+// The node an update adds to its DAG to have its signals computed, and the
+// queued document that node targets. Null without the feature.
+// Not called yet: updates queue no signals until they are computed for real.
+export function planQueuedExperimentSignals(
+  context: ReqContext | ApiReqContext,
+  {
+    experiment,
+    phase,
+    snapshotId,
+    dependsOn,
+  }: {
+    experiment: string;
+    phase: number;
+    snapshotId: string;
+    dependsOn: string[];
+  },
+): {
+  node: DagNode;
+  signals: CreateProps<ExperimentSignalsInterface>;
+} | null {
+  if (!context.hasPremiumFeature("experiment-signals")) return null;
+
+  const id = generateId("sig_");
+  return {
+    node: {
+      id: "signals",
+      dependsOn,
+      type: "experiment-signals",
+      targetId: id,
+      previousTargetIds: [],
+      maxAttempts: 2,
+      startWhen: "any-succeeded",
+    },
+    signals: { id, experiment, phase, snapshotId, status: "queued" },
+  };
+}
 
 export async function computeSignals(
   context: ReqContext | ApiReqContext,
   signalsId: string,
 ): Promise<void> {
+  if (!context.hasPremiumFeature("experiment-signals")) {
+    context.throwPlanDoesNotAllowError(
+      "Experiment signals require an Enterprise plan.",
+    );
+  }
+
   const signals = await context.models.experimentSignals.getById(signalsId);
   if (!signals) {
     throw new Error("Could not find the experiment signals to compute");

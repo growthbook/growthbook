@@ -52,6 +52,10 @@ export class ExperimentSignalsModel extends BaseClass {
     });
   }
 
+  protected hasPremiumFeature(): boolean {
+    return this.context.hasPremiumFeature("experiment-signals");
+  }
+
   protected canRead(doc: ExperimentSignalsInterface) {
     const { experiment } = this.getForeignRefs(doc);
     return this.context.permissions.canReadSingleProjectResource(

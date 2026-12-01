@@ -11,8 +11,10 @@ import { waitForIndexes } from "back-end/src/models/BaseModel";
 import type { Context } from "back-end/src/models/BaseModel";
 
 const canReadSingleProjectResource = jest.fn();
+const hasPremiumFeature = jest.fn();
 const context = {
   org: { id: "org_1" },
+  hasPremiumFeature,
   populateForeignRefs: jest.fn().mockResolvedValue(undefined),
   foreignRefs: {
     experiment: new Map([["exp_1", { id: "exp_1", project: "prj_1" }]]),
@@ -54,12 +56,29 @@ describe("ExperimentSignalsModel", () => {
 
   beforeEach(async () => {
     canReadSingleProjectResource.mockReturnValue(true);
+    hasPremiumFeature.mockReturnValue(true);
     model = new ExperimentSignalsModel(context);
     await waitForIndexes();
   });
 
   afterEach(async () => {
     await collection().deleteMany({});
+  });
+
+  it("is only created for an organization with the feature", async () => {
+    const props = {
+      experiment: "exp_1",
+      phase: 0,
+      snapshotId: "snp_main",
+      status: "queued" as const,
+    };
+
+    expect(await model.create(props)).toMatchObject(props);
+    expect(hasPremiumFeature).toHaveBeenCalledWith("experiment-signals");
+
+    hasPremiumFeature.mockReturnValue(false);
+    expect(() => model.create(props)).toThrow("does not have access");
+    expect(await ids()).toHaveLength(1);
   });
 
   it("is readable by whoever can read the experiment's project", async () => {

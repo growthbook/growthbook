@@ -43,8 +43,13 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   deleteQueuedSnapshots: jest.fn(),
 }));
 
+const hasPremiumFeature = jest.fn();
 const context = {
   org: { id: "org_1" },
+  hasPremiumFeature,
+  throwPlanDoesNotAllowError: (message: string) => {
+    throw new Error(message);
+  },
   populateForeignRefs: jest.fn().mockResolvedValue(undefined),
   foreignRefs: { experiment: new Map([["exp_1", { id: "exp_1" }]]) },
   permissions: { canReadSingleProjectResource: () => true },
@@ -138,6 +143,7 @@ describe("the experiment signals node of an update's DAG", () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    hasPremiumFeature.mockReturnValue(true);
     saveComputed = jest.spyOn(ExperimentSignalsModel.prototype, "update");
     context.models = {
       dags: new DagModel(context),
@@ -246,6 +252,25 @@ describe("the experiment signals node of an update's DAG", () => {
 
     expect(await getSignals()).toEqual([
       expect.objectContaining({ id: "sig_1", status: "error" }),
+    ]);
+    expect(await getDag()).toMatchObject({ status: "done" });
+  });
+
+  it("computes nothing for an organization that lost the feature", async () => {
+    await seed();
+    setBreakdowns("success");
+    hasPremiumFeature.mockReturnValue(false);
+
+    await ticks(5);
+
+    expect(hasPremiumFeature).toHaveBeenCalledWith("experiment-signals");
+    expect(saveComputed).not.toHaveBeenCalled();
+    expect(await getSignals()).toEqual([
+      {
+        id: "sig_1",
+        status: "error",
+        error: "Experiment signals require an Enterprise plan.",
+      },
     ]);
     expect(await getDag()).toMatchObject({ status: "done" });
   });
