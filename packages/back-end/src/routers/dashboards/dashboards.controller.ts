@@ -38,6 +38,7 @@ import {
   migrateBlock,
 } from "back-end/src/enterprise/models/DashboardModel";
 import { NotFoundError } from "back-end/src/util/errors";
+import { canReadSnapshot } from "back-end/src/services/reports";
 import { createDashboardBody, updateDashboardBody } from "./dashboards.router";
 interface SingleDashboardResponse {
   status: number;
@@ -330,7 +331,12 @@ export async function getDashboardSnapshots(
     ].filter(
       (snapId): snapId is string => isDefined(snapId) && snapId.length > 0,
     );
-    snapshots = await findSnapshotsByIds(context, snapshotIds);
+    const found = await findSnapshotsByIds(context, snapshotIds);
+    // Block snapshot ids are caller-supplied, so check each one.
+    const readable = await Promise.all(
+      found.map((s) => canReadSnapshot(context, s)),
+    );
+    snapshots = found.filter((_, i) => readable[i]);
   } else {
     snapshots = [];
   }
