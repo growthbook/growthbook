@@ -10,7 +10,7 @@ import {
 } from "react-icons/pi";
 import Collapsible from "react-collapsible";
 import { z } from "zod";
-import { rowFilterValidator } from "shared/validators";
+import { datasetHasValues, rowFilterValidator } from "shared/validators";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import Button from "@/ui/Button";
@@ -47,14 +47,8 @@ export default function ValueCard({
   // ValueCard is only mounted from metric/fact_table/data_source tabs —
   // funnels manage their own step UI. The hooks below must run unconditionally,
   // so we narrow defensively but defer the early return until after them.
-  const isValuesDataset =
-    draftExploreState.dataset.type !== "funnel" &&
-    draftExploreState.dataset.type !== "journey";
-  const dataset = isValuesDataset
-    ? (draftExploreState.dataset as Exclude<
-        typeof draftExploreState.dataset,
-        { type: "funnel" } | { type: "journey" }
-      >)
+  const dataset = datasetHasValues(draftExploreState.dataset)
+    ? draftExploreState.dataset
     : null;
   const value = dataset?.values[index];
   const name = value?.name ?? "";
@@ -151,6 +145,7 @@ export default function ValueCard({
     case "metric":
     case "funnel":
     case "journey":
+    case "retention":
       break;
   }
 

@@ -114,7 +114,7 @@ export const navlinks: SidebarLinkProps[] = [
       {
         name: "Explore",
         href: "/product-analytics/explore",
-        path: /^product-analytics\/explore(\/(?!funnel|journey|sql).*)?$/,
+        path: /^product-analytics\/explore(\/(?!funnel|journey|retention|sql).*)?$/,
       },
       {
         name: "Funnels",
@@ -125,6 +125,12 @@ export const navlinks: SidebarLinkProps[] = [
         name: "User Journeys",
         href: "/product-analytics/explore/journey",
         path: /^product-analytics\/explore\/journey/,
+        beta: true,
+      },
+      {
+        name: "Retention",
+        href: "/product-analytics/explore/retention",
+        path: /^product-analytics\/explore\/retention/,
         beta: true,
       },
       {

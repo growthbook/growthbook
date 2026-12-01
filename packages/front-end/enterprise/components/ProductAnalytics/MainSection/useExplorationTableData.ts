@@ -6,6 +6,7 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsResultRow,
 } from "shared/validators";
+import { datasetHasValues } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
   getComparisonAlignmentStrategy,
@@ -696,8 +697,8 @@ export default function useExplorationTableData(
       }
       const ds = submittedExploreState?.dataset;
       const metricName =
-        (ds && ds.type !== "funnel" && ds.type !== "journey"
-          ? ds.values?.[col.metricIndex]?.name
+        (ds && datasetHasValues(ds)
+          ? ds.values[col.metricIndex]?.name
           : undefined) ?? col.label;
       if (col.sub === "numerator") {
         row1.push({ label: metricName, colSpan: 3 });

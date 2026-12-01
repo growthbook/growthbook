@@ -59,6 +59,7 @@ const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
   funnel: "Funnel",
   journey: "User Journey",
   population: "Population",
+  retention: "Retention",
 };
 
 const explorationQueryParser = explorationConfigParser.withOptions({
@@ -487,7 +488,12 @@ function ExplorerInner({
       ? { chartType: "bar" as const }
       : type === "sql"
         ? { chartType: "rawTable" as const }
-        : {}),
+        : type === "retention"
+          ? {
+              chartType: "line" as const,
+              dateRange: { predefined: "last90Days" as const },
+            }
+          : {}),
   } as ExplorerDraftConfig;
 
   let seedError: string | null = null;

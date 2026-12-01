@@ -14,6 +14,7 @@ import type {
   ProductAnalyticsExploration,
   ProductAnalyticsResultRow,
 } from "shared/validators";
+import { datasetHasValues } from "shared/validators";
 import {
   formatDateByGranularity,
   getExplorationRenderOpts,
@@ -389,9 +390,8 @@ function metricIdForDatasetValue(
   config: ExplorationConfig,
   metricIndex: number,
 ): string {
-  if (config.dataset?.type === "funnel" || config.dataset?.type === "journey")
-    return "";
-  const values = config.dataset?.values;
+  if (!config.dataset || !datasetHasValues(config.dataset)) return "";
+  const values = config.dataset.values;
   if (!values?.[metricIndex]) return "";
   const v = values[metricIndex];
   return v.type === "metric" ? v.metricId : "";
@@ -437,8 +437,8 @@ export function buildComparisonOverlaySeriesMaps(
   const seriesMeta: Record<string, ExplorerSeriesMeta> = {};
 
   const numMetrics =
-    config.dataset?.type !== "funnel" && config.dataset?.type !== "journey"
-      ? (config.dataset?.values?.length ?? 0)
+    config.dataset && datasetHasValues(config.dataset)
+      ? config.dataset.values.length
       : 0;
   const numDimensions = config.dimensions?.length ?? 0;
 
@@ -1118,9 +1118,9 @@ export function computeBigNumberComparisonTrends(
   getFactMetricById: (id: string) => FactMetricInterface | null,
 ): (BigNumberComparisonTrend | null)[] {
   const n =
-    submittedExploreState.dataset?.type !== "funnel" &&
-    submittedExploreState.dataset?.type !== "journey"
-      ? (submittedExploreState.dataset?.values?.length ?? 0)
+    submittedExploreState.dataset &&
+    datasetHasValues(submittedExploreState.dataset)
+      ? submittedExploreState.dataset.values.length
       : 0;
   return Array.from({ length: n }, (_, metricIndex) =>
     computeBigNumberComparisonTrendForMetricIndex(

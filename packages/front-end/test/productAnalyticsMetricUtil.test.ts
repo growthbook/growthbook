@@ -45,6 +45,48 @@ describe("toFetchKey", () => {
       toFetchKey(metricConfig(undefined, "user_id")),
     );
   });
+
+  describe("retention", () => {
+    function retentionConfig(
+      overrides: Partial<ExplorationConfig> = {},
+      datasetOverrides: Record<string, unknown> = {},
+    ): ExplorationConfig {
+      return {
+        type: "retention",
+        datasource: "ds",
+        chartType: "line",
+        dimensions: [],
+        dateRange: { predefined: "last90Days" },
+        ...overrides,
+        dataset: {
+          type: "retention",
+          unit: "user_id",
+          startEvent: { factTableId: "events", rowFilters: [] },
+          returnEvent: { factTableId: "events", rowFilters: [] },
+          period: "week",
+          periodCount: 8,
+          ...datasetOverrides,
+        },
+      } as ExplorationConfig;
+    }
+
+    it("ignores the curve/table view and the retention type", () => {
+      expect(
+        toFetchKey(
+          retentionConfig(
+            { chartType: "table" },
+            { retentionType: "unbounded" },
+          ),
+        ),
+      ).toEqual(toFetchKey(retentionConfig()));
+    });
+
+    it("changes when the period changes", () => {
+      expect(toFetchKey(retentionConfig({}, { period: "month" }))).not.toEqual(
+        toFetchKey(retentionConfig()),
+      );
+    });
+  });
 });
 
 function makeMetric(
