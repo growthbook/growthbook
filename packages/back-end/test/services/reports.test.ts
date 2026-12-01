@@ -113,31 +113,22 @@ describe("isReportSharedForEditing", () => {
   const report = (fields: Record<string, unknown>) =>
     ({ userId: "u_owner", ...fields }) as ReportInterface;
 
-  it("lets the owner edit, and anyone edit an ownerless or legacy report", () => {
-    const priv = { type: "experiment-snapshot", editLevel: "private" };
-    expect(isReportSharedForEditing(report(priv), "u_owner")).toBe(true);
-    expect(
-      isReportSharedForEditing(report({ ...priv, userId: undefined }), "u_x"),
-    ).toBe(true);
-    expect(isReportSharedForEditing(report({ type: "experiment" }), "")).toBe(
-      true,
-    );
-    expect(
-      isReportSharedForEditing(
-        report({ type: "experiment-snapshot", editLevel: "organization" }),
-        "u_other",
-      ),
-    ).toBe(true);
+  it("shares organization-editable, ownerless and legacy reports", () => {
+    for (const fields of [
+      { type: "experiment-snapshot", editLevel: "organization" },
+      { type: "experiment-snapshot", editLevel: "private", userId: undefined },
+      { type: "experiment" },
+    ]) {
+      expect(isReportSharedForEditing(report(fields))).toBe(true);
+    }
   });
 
-  it("blocks other users unless the edit level is organization", () => {
+  it("keeps other owned reports to their owner", () => {
     for (const fields of [
       { type: "experiment-snapshot", editLevel: "private" },
       { type: "experiment-snapshot" },
     ]) {
-      expect(isReportSharedForEditing(report(fields), "u_other")).toBe(false);
-      expect(isReportSharedForEditing(report(fields), "")).toBe(false);
-      expect(isReportSharedForEditing(report(fields), undefined)).toBe(false);
+      expect(isReportSharedForEditing(report(fields))).toBe(false);
     }
   });
 });

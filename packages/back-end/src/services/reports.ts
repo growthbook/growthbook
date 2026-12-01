@@ -1017,7 +1017,7 @@ export async function generateExperimentReportSSRData({
   };
 }
 
-// Update rights on the experiment, plus ownership unless shared for editing.
+// Owners can edit their reports; others need edit sharing and update rights.
 export async function assertCanUpdateReport(
   context: ReqContext | ApiReqContext,
   report: ReportInterface,
@@ -1025,11 +1025,14 @@ export async function assertCanUpdateReport(
   const experiment = report.experimentId
     ? await getExperimentById(context, report.experimentId)
     : null;
-  if (
-    !isReportSharedForEditing(report, context.actingUserId) ||
-    (report.experimentId && !experiment) ||
-    !context.permissions.canUpdateReport(experiment || {})
-  ) {
+  const canUpdate = (c: ReqContext | ApiReqContext) =>
+    c.permissions.canUpdateReport(experiment || {});
+  // A token or org key acting as the owner needs its own role to allow it too.
+  const allowed =
+    !!report.userId && report.userId === context.actingUserId
+      ? context.authorRightsAllow(canUpdate)
+      : isReportSharedForEditing(report) && canUpdate(context);
+  if ((report.experimentId && !experiment) || !allowed) {
     context.permissions.throwPermissionError();
   }
   return experiment;
