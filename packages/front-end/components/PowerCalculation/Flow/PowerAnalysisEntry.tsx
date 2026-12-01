@@ -1,8 +1,6 @@
 import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
-import { useGrowthBook } from "@growthbook/growthbook-react";
 import { expandMetricGroups, quantileMetricType } from "shared/experiments";
-import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { useEditsBlockedReason } from "@/components/Experiment/TabbedPage/ExperimentEdits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -35,17 +33,13 @@ export default function PowerAnalysisEntry({
   // Lays the line out in its row, only when there is a line.
   wrap?: (node: ReactNode) => ReactNode;
 }) {
-  const gb = useGrowthBook<AppFeatures>();
   const { hasCommercialFeature } = useUser();
   const { metricGroups, getExperimentMetricById } = useDefinitions();
   const editsBlockedReason = useEditsBlockedReason();
   const [open, setOpen] = useState(false);
 
-  const flagOn = !!gb?.isOn("power-calculator-v2");
   const applies =
-    flagOn &&
-    experiment.type !== "multi-armed-bandit" &&
-    experiment.type !== "holdout";
+    experiment.type !== "multi-armed-bandit" && experiment.type !== "holdout";
   const hasFeature = hasCommercialFeature("historical-power");
 
   const {

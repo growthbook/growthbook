@@ -102,7 +102,6 @@ export type AppFeatures = {
   "oe-general-agent-gate": boolean;
   "papercups-config": Record<string, unknown>;
   populations: boolean;
-  "power-calculator-v2": boolean;
   "pre-computed-dimensions": boolean;
   "pricing-phase-1-limits": Record<string, unknown>;
   "pro-signup-flow": boolean;
