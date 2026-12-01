@@ -1707,13 +1707,14 @@ export async function importConfig(
 export async function getExperimentOverrides(
   context: ReqContext | ApiReqContext,
   project?: string,
+  includeDrafts = true,
 ) {
   const experiments = await getAllExperiments(context, { project });
   const overrides: Record<string, ExperimentOverride> = {};
   const expIdMapping: Record<string, { trackingKey: string }> = {};
 
   experiments.forEach((exp) => {
-    if (exp.archived) {
+    if (exp.archived || (!includeDrafts && exp.status === "draft")) {
       return;
     }
 

@@ -3709,7 +3709,7 @@ export async function toExperimentApiInterface(
         screenshots: await Promise.all(
           v.screenshots.map(async (s) => {
             try {
-              return await getSignedImageUrl(s.path);
+              return await getSignedImageUrl(s.path, experiment.organization);
             } catch (e) {
               return s.path;
             }
