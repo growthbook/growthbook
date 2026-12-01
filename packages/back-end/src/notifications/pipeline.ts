@@ -21,6 +21,7 @@ import { getFactory, kindOf } from "back-end/src/notifications/registry";
 import { countRow, upsertedIndexes } from "back-end/src/notifications/metrics";
 import { loadRowEvents } from "back-end/src/notifications/hydrate";
 import {
+  answerSince,
   liveAsk,
   newlyMentioned,
 } from "back-end/src/notifications/definitions/reviews.shared";
@@ -248,10 +249,11 @@ export async function reopen(
 
 // Drops the asks an event after this one already settled (see stillOpen).
 // That event found no row to close or date: this one is a retry, or ran late.
-// A failed lookup throws, so the event runs again.
+// An ask that only a verdict answered is kept, closed at that verdict, when
+// the definition can reopen it. A failed lookup throws, so the event runs again.
 export async function openDrafts(
   ctx: Context,
-  def: Pick<NotificationDefinition, "stillOpen">,
+  def: Pick<NotificationDefinition, "stillOpen" | "reopensOn">,
   event: Pick<RevisionEvent, "entity" | "date">,
   drafts: RowDraft[],
 ): Promise<RowDraft[]> {
@@ -264,8 +266,43 @@ export async function openDrafts(
     canView: false,
   };
   const membersOf = teamMembersLookup(ctx.org);
-  return drafts.filter(
-    (d) => !settledSince(def, d.recipient, event.date, live, membersOf),
+  const settled = (d: RowDraft, state: Hydrated) =>
+    settledSince(def, d.recipient, event.date, state, membersOf);
+  return drafts.flatMap((d) => {
+    if (!settled(d, live)) return [d];
+    const answer =
+      def.reopensOn?.length && !settled(d, { ...live, verdicts: [] })
+        ? answerSince(d.recipient, live.verdicts, membersOf, event.date)
+        : null;
+    return answer ? [{ ...d, answer }] : [];
+  });
+}
+
+// The verdict behind a closed ask can be withdrawn after openDrafts read it and
+// before the row was written: the withdrawal found no row to reopen. Read
+// again after the write, and reopen an ask that no verdict answers now.
+export async function reopenUnanswered(
+  ctx: Context,
+  def: Pick<NotificationDefinition, "type" | "stillOpen" | "reopensOn">,
+  event: Pick<RevisionEvent, "entity" | "date">,
+  drafts: RowDraft[],
+  now: Date = new Date(),
+): Promise<void> {
+  const answered = drafts
+    .filter((d) => d.answer)
+    .map((d) => ({ ...d, answer: undefined }));
+  if (!answered.length) return;
+  const readAt = new Date();
+  const unanswered = (await openDrafts(ctx, def, event, answered)).filter(
+    (d) => !d.answer,
+  );
+  if (!unanswered.length) return;
+  await reopen(
+    ctx,
+    def,
+    { entity: event.entity, date: readAt },
+    unanswered.map((d) => d.recipient),
+    now,
   );
 }
 
@@ -340,7 +377,23 @@ export async function persist(
         ),
       )
     : new Set<string>();
-  const fresh = pending.filter((d) => !superseded.has(draftKey(d)));
+  const unsettled = pending.filter((d) => !superseded.has(draftKey(d)));
+  const answered = unsettled.flatMap((d) =>
+    d.answer ? [{ ...d, answer: d.answer }] : [],
+  );
+  // An open row already stands for the ask: the verdict closes that one.
+  const standing = answered.length
+    ? new Set(
+        (
+          await model.dangerousFind({ open: true, ...foldFilter(answered) })
+        ).map(draftKey),
+      )
+    : new Set<string>();
+  await model.dangerousInsertSettled(
+    answered.filter((d) => !standing.has(draftKey(d))),
+    now,
+  );
+  const fresh = unsettled.filter((d) => !d.answer);
   let inserted: Set<number> = new Set();
   if (fresh.length) {
     try {

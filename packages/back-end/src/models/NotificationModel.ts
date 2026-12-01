@@ -9,6 +9,7 @@ import {
 } from "shared/validators";
 import { dbSafeBulkWrite } from "back-end/src/util/mongo.util";
 import type { FoldFields } from "back-end/src/notifications/entities";
+import type { Answer } from "back-end/src/notifications/definitions/reviews.shared";
 import { invalidateOrgBadges } from "back-end/src/notifications/center";
 import {
   NOTIFICATION_INDEXES,
@@ -24,6 +25,7 @@ import {
   readWrites,
   recipientsOf,
   reopenWrite,
+  settledInsertOps,
   type NotificationCursor,
   type RowDraft,
 } from "back-end/src/notifications/rowQueries";
@@ -323,6 +325,19 @@ export class NotificationModel extends BaseClass {
     } finally {
       this.changed(1);
     }
+  }
+
+  // See settledInsertOps. A closed row changes no badge.
+  public async dangerousInsertSettled(
+    drafts: (RowDraft & { answer: Answer })[],
+    now: Date,
+  ): Promise<void> {
+    if (!drafts.length) return;
+    await dbSafeBulkWrite(
+      this._dangerousGetCollection(),
+      settledInsertOps(this.context.org.id, drafts, now),
+      { ordered: false },
+    );
   }
 
   public async dangerousFind(

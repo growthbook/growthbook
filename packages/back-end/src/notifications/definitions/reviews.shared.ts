@@ -191,24 +191,29 @@ export function liveAsk(
   return liveReviewers(asks).find((a) => sameReviewer(a, recipient)) ?? null;
 }
 
-// A verdict after `since` from the recipient, or for a team from any member:
-// what closesOnVerdict closes on, so a verdict gone stale since still counts.
-// A verdict with no date is older than any event.
-export function answeredSince(
+export type Answer = { at: Date; by: string };
+
+// The newest verdict after `since`, from the recipient or for a team from any
+// member: what closesOnVerdict closes on, so a verdict gone stale since still
+// counts. A verdict with no date is older than any event.
+export function answerSince(
   recipient: ReviewerRef,
   verdicts: ReviewerVerdict[] | undefined,
   membersOf: (teamId: string) => string[],
   since: Date,
-): boolean {
-  const by = new Set(
+): Answer | null {
+  const who = new Set(
     recipient.type === "user"
       ? [recipient.userId]
       : membersOf(recipient.teamId),
   );
-  return (verdicts ?? []).some(
-    (v) =>
-      by.has(v.userId) &&
-      !!v.dateCreated &&
-      new Date(v.dateCreated).getTime() > since.getTime(),
-  );
+  let answer: Answer | null = null;
+  for (const v of verdicts ?? []) {
+    const at = v.dateCreated ? new Date(v.dateCreated) : null;
+    if (!who.has(v.userId) || !at || at.getTime() <= since.getTime()) continue;
+    if (!answer || at.getTime() > answer.at.getTime()) {
+      answer = { at, by: v.userId };
+    }
+  }
+  return answer;
 }

@@ -18,6 +18,7 @@ import {
   buildRows,
   openDrafts,
   persist,
+  reopenUnanswered,
   route,
 } from "back-end/src/notifications/pipeline";
 import { toRevisionEvent } from "back-end/src/notifications/revisionEvent";
@@ -84,6 +85,7 @@ export async function handleRevisionEvent(
     if (deleted && w.def.perComment) continue;
     const drafts = await openDrafts(ctx, w.def, event, w.drafts);
     w.rows = await persist(ctx, drafts, event, now);
+    await reopenUnanswered(ctx, w.def, event, drafts, now);
   }
   const written = writes.flatMap((w) => w.rows.map((r) => r.id));
   const later = written.length ? await laterCommentEvents(ctx, event) : [];

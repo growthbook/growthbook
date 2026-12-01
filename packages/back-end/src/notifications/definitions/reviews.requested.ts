@@ -5,7 +5,7 @@ import {
 } from "back-end/src/notifications/define";
 import {
   actorName,
-  answeredSince,
+  answerSince,
   closesOnVerdict,
   closesWithDraft,
   commentExcerpt,
@@ -38,7 +38,7 @@ export const reviewRequested = defineNotification({
     live.exists &&
     (live.status === undefined || isInReviewCycle(live.status)) &&
     (live.asks === undefined || !!liveAsk(recipient, live.asks)) &&
-    !answeredSince(recipient, live.verdicts, membersOf, since),
+    answerSince(recipient, live.verdicts, membersOf, since) === null,
   render: (e, entity, { recipient, actor, team }) =>
     said({
       actor: actorName(actor),

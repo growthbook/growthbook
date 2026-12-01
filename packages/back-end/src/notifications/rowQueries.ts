@@ -18,6 +18,7 @@ import {
   foldFilter,
   type FoldFields,
 } from "back-end/src/notifications/entities";
+import type { Answer } from "back-end/src/notifications/definitions/reviews.shared";
 
 export const NOTIFICATION_FOLD_INDEX = "ntf_open_fold";
 const TTL_SECONDS = 90 * 24 * 60 * 60;
@@ -66,7 +67,11 @@ export type NotificationCursor = { dateCreated: Date; id: string };
 export type RowDraft = Pick<
   NotificationInterface,
   "recipient" | "type" | "entity" | "commentId" | "eventId"
-> & { eventDate: Date };
+> & {
+  eventDate: Date;
+  // Written closed: this verdict answered the ask before its event was handled.
+  answer?: Answer;
+};
 
 export type RowWrite = {
   filter: Filter<Document>;
@@ -162,6 +167,43 @@ export function foldOps(
       },
     ];
   });
+}
+
+// Inserts each draft closed at its answer, so a withdrawal of that answer can
+// reopen it, and read by whoever gave it: they have seen the ask. Keyed on the
+// event, so a retried event inserts nothing twice; the row sits in the bell
+// where the ask was made.
+export function settledInsertOps(
+  organization: string,
+  drafts: (RowDraft & { answer: Answer })[],
+  now: Date,
+  newId: () => string = () => uniqid("ntf_"),
+): AnyBulkWriteOperation<Document>[] {
+  return drafts.map((d) => ({
+    updateOne: {
+      filter: {
+        organization,
+        recipient: toRecipient(d.recipient),
+        type: d.type,
+        entity: toEntity(d.entity),
+        commentId: d.commentId,
+        eventId: d.eventId,
+      },
+      update: {
+        $setOnInsert: {
+          id: newId(),
+          eventDate: d.eventDate,
+          stateEventDate: d.answer.at,
+          open: false,
+          resolvedAt: d.answer.at,
+          readBy: [d.answer.by],
+          dateCreated: d.eventDate,
+          dateUpdated: now,
+        },
+      },
+      upsert: true,
+    },
+  }));
 }
 
 // The writes that settle rows. With the date of the event that settles them,

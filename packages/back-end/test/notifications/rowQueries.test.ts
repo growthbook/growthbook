@@ -13,6 +13,7 @@ import {
   readWrites,
   recipientsOf,
   reopenWrite,
+  settledInsertOps,
   stateNewerThan,
   stateNotNewerThan,
 } from "back-end/src/notifications/rowQueries";
@@ -293,6 +294,54 @@ describe("dated pipeline writes", () => {
     expect(set).not.toContain("stateEventDate");
     expect(set).not.toContain("eventId");
     expect(set).not.toContain("eventDate");
+  });
+
+  it("insert an answered ask closed at its answer and read by whoever gave it, once per event", () => {
+    const answered = new Date("2026-10-22T09:30:00Z");
+    expect(
+      settledInsertOps(
+        ORG,
+        [
+          {
+            recipient: guy,
+            type: "reviews.requested",
+            entity,
+            commentId: null,
+            eventId: "event-9",
+            eventDate: at,
+            answer: { at: answered, by: "u_guy" },
+          },
+        ],
+        now,
+        () => "ntf_new",
+      ),
+    ).toEqual([
+      {
+        updateOne: {
+          filter: {
+            organization: ORG,
+            recipient: guy,
+            type: "reviews.requested",
+            entity,
+            commentId: null,
+            eventId: "event-9",
+          },
+          update: {
+            $setOnInsert: {
+              id: "ntf_new",
+              eventDate: at,
+              stateEventDate: answered,
+              open: false,
+              resolvedAt: answered,
+              readBy: ["u_guy"],
+              dateCreated: at,
+              dateUpdated: now,
+            },
+          },
+          upsert: true,
+        },
+      },
+    ]);
   });
 
   it("route the rows of an event that no event after it closed", () => {

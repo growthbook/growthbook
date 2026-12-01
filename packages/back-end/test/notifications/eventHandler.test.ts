@@ -35,6 +35,7 @@ import type { Hydrated } from "back-end/src/notifications/types";
 import { countSend } from "back-end/src/notifications/metrics";
 import { rowsToLazySettle } from "back-end/src/notifications/readSettle";
 import {
+  badgeCount,
   getCachedBadge,
   setCachedBadge,
 } from "back-end/src/notifications/center";
@@ -1053,7 +1054,7 @@ describe("events handled out of order", () => {
       open: true,
     });
 
-  test("a request retried after the reviewer answered opens no ask and pushes nothing", async () => {
+  test("a request retried after the reviewer answered keeps its ask closed and pushes nothing", async () => {
     const request = at(requested(), 10);
     // Handled first, the verdict found no ask to close.
     await emit(
@@ -1070,10 +1071,72 @@ describe("events handled out of order", () => {
         8,
       ),
     );
-    mockLive({ verdicts: [verdictOf("u_guy", 8)] });
+    const answered = verdictOf("u_guy", 8);
+    mockLive({ verdicts: [answered] });
     await emit(request);
     expect(await openAsks()).toBe(0);
     expect(await sends("u_guy")).toBe(0);
+    // Closed at the verdict, so a withdrawal of the verdict can reopen it, and
+    // read by whoever answered: Guy, for his own ask and for his team's.
+    for (const recipient of ["u_guy", "team_platform"]) {
+      expect(await find(recipient, "reviews.requested")).toMatchObject({
+        eventId: request.id,
+        open: false,
+        stateEventDate: answered.dateCreated,
+        readBy: ["u_guy"],
+      });
+    }
+  });
+
+  test("a request handled after the approval opens again when the approval is withdrawn", async () => {
+    const request = at(requested(), 10);
+    await emit(verdictBy("u_guy", 8));
+    mockLive({ verdicts: [verdictOf("u_guy", 8)] });
+    await emit(request);
+    mockLive();
+    await emit(retractBy("u_guy", 6));
+    const [ask] = await context.models.notifications.dangerousFind({
+      type: "reviews.requested",
+      recipient: guy,
+    });
+    expect(ask).toMatchObject({ eventId: request.id, open: true });
+    expect(badgeCount([{ ...ask, actorId: "u_priya" }], "u_guy")).toBe(1);
+  });
+
+  test("an approval withdrawn while the late request is written still reopens its ask", async () => {
+    const request = at(requested(), 10);
+    await emit(verdictBy("u_guy", 8));
+    mockLive({ verdicts: [verdictOf("u_guy", 8)] });
+    const insert = NotificationModel.prototype.dangerousInsertSettled;
+    jest
+      .spyOn(NotificationModel.prototype, "dangerousInsertSettled")
+      .mockImplementationOnce(async function (
+        this: NotificationModel,
+        ...args: Parameters<NotificationModel["dangerousInsertSettled"]>
+      ) {
+        // After the request read the approval, before it writes: the
+        // withdrawal finds no row to reopen.
+        mockLive();
+        await emit(retractBy("u_guy", 6));
+        return insert.apply(this, args);
+      });
+    await emit(request);
+    expect(await find("u_guy", "reviews.requested")).toMatchObject({
+      eventId: request.id,
+      open: true,
+    });
+  });
+
+  test("a late request adds no closed row beside the ask that stands open", async () => {
+    await emit(at(requested(), 12));
+    mockLive({ verdicts: [verdictOf("u_guy", 8)] });
+    await emit(at(requested(), 10));
+    expect(await guyAsks()).toHaveLength(1);
+    // The approval, handled last, closes that one ask.
+    await emit(verdictBy("u_guy", 8));
+    const asks = await guyAsks();
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatchObject({ open: false });
   });
 
   test("a request handled after an ask was withdrawn opens only the asks that stand", async () => {

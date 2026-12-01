@@ -444,6 +444,9 @@ class FeatureDraft(Draft):
         p = f"/feature/{self.h.feature}/{self.v}/submit-review"
         return self.h.api(user, "POST", p, {"comment": comment, "review": "Approved"})
 
+    def retract(self, user):
+        return self.h.api(user, "POST", f"/feature/{self.h.feature}/{self.v}/undo-review", {})
+
     def comment(self, user, text):
         p = f"/feature/{self.h.feature}/{self.v}/submit-review"
         return self.h.api(user, "POST", p, {"comment": text, "review": "Comment"})
@@ -710,6 +713,27 @@ def sc_publish_closes(h, s, d):
     s.check(all(r["resolvedAt"] for r in closed), "every one has resolvedAt", closed)
 
 
+def sc_retraction_reopens(h, s, d):
+    bob = h.u["bob"]
+    d.request([user_ref(bob)])
+    d.processed("reviewRequested")
+    d.approve("bob")
+    d.processed("approved")
+    ask = by_recipient(d.rows({"type": "reviews.requested"}), f"user:{bob}")
+    s.check(len(ask) == 1 and not ask[0]["open"], "bob's ask closes when he approves", ask)
+    d.retract("bob")
+    d.processed("reviewRetracted")
+    ask = by_recipient(d.rows({"type": "reviews.requested"}), f"user:{bob}")
+    s.check(len(ask) == 1 and ask[0]["open"], "bob's ask opens again when he withdraws his approval", ask)
+    bb = [n for n in d.bell_rows("bob") if n["type"] == "reviews.requested"]
+    s.check(any(n["open"] for n in bb), "bob's bell shows the ask open", bb)
+    h.settle_open_asks("bob")
+    badge, expected, visible = h.badge_vs_db("bob", ask[0]["id"] if ask else None)
+    s.check(bool(ask) and ask[0]["id"] in visible and badge == expected,
+            f"bob's badge counts the reopened ask ({badge} == {expected})",
+            {"badge": badge, "expected": expected, "visible": visible})
+
+
 def sc_read_state(h, s, d):
     bob, carol, team = h.u["bob"], h.u["carol"], h.team
     d.request([team_ref(team)])
@@ -926,6 +950,7 @@ SCENARIOS = [
     ("edit_adds_mention", sc_edit_adds_mention, "feature"),
     ("comment_delete", sc_comment_delete, "feature"),
     ("publish_closes", sc_publish_closes, "feature"),
+    ("retraction_reopens", sc_retraction_reopens, "feature"),
     ("read_state", sc_read_state, "feature"),
     ("idempotent", sc_idempotent, "feature"),
     ("notification_only_not_delivered", sc_notification_only_not_delivered, "feature"),
