@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { VisuallyHidden } from "@radix-ui/themes";
+import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import LetterAvatar from "./LetterAvatar";
 import {
   DemoBadge,
@@ -14,7 +15,6 @@ import {
   sidebarMenuTriggerProps,
 } from "./SidebarMenu";
 import { useMenuTriggerTooltip } from "./SidebarTooltip";
-import { useIsTruncated } from "./useIsTruncated";
 import styles from "./SidebarProjectSelector.module.scss";
 
 export default function SidebarProjectSelector({
@@ -34,8 +34,9 @@ export default function SidebarProjectSelector({
 
   // A truncated name gets a tooltip, as the collapsed avatar always does.
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const [labelEl, setLabelEl] = useState<HTMLSpanElement | null>(null);
-  const truncated = useIsTruncated(labelEl, name);
+  // Only measured while the label shows; collapsing removes it.
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const truncated = useIsOverflowingX(labelRef, !collapsed, name) && !collapsed;
 
   const tooltip = useMenuTriggerTooltip({
     label: name,
@@ -64,7 +65,7 @@ export default function SidebarProjectSelector({
       {avatar}
       {/* The badge follows the name, as Beta does a page's. */}
       <span className={styles.nameWithBadge}>
-        <span ref={setLabelEl} className={sidebarItem.labelClassName}>
+        <span ref={labelRef} className={sidebarItem.labelClassName}>
           {name}
         </span>
         {current && isDemo(current.id) ? <DemoBadge /> : null}

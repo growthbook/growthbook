@@ -1,4 +1,4 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import { IconButton, VisuallyHidden } from "@radix-ui/themes";
 import { IconType } from "react-icons";
@@ -34,6 +34,7 @@ import { useAppearanceUITheme } from "@/services/AppearanceUIThemeProvider";
 import { useOpenRevisionCount } from "@/hooks/useRevisions";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import ChangePasswordModal from "@/components/Auth/ChangePasswordModal";
+import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import EditProfileModal from "./EditProfileModal";
 import { withOpticalWeight } from "./opticalWeight";
 import { useMenuTriggerTooltip } from "./SidebarTooltip";
@@ -49,7 +50,6 @@ import {
   useSwitchOrganization,
   useUserOrganizations,
 } from "./useUserOrganizations";
-import { useIsTruncated } from "./useIsTruncated";
 import styles from "./ProfileMenu.module.scss";
 
 const ProfileIcon = withOpticalWeight(PiUserCircle);
@@ -332,9 +332,11 @@ export default function ProfileMenu({
   // UserAvatar's initials follow the same order: two, one, the email's first.
   const displayName = name?.trim() || "";
   const sidebarName = displayName || email || "Account";
-  // State, not a ref, so it re-measures when the label comes back on expanding.
-  const [labelEl, setLabelEl] = useState<HTMLSpanElement | null>(null);
-  const labelTruncated = useIsTruncated(labelEl, sidebarName);
+  // Only measured while the label shows; collapsing removes it.
+  const labelShown = !!sidebarItem && !sidebarItem.collapsed;
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const labelTruncated =
+    useIsOverflowingX(labelRef, labelShown, sidebarName) && labelShown;
   // The name, when collapsed or cut off. The organization row above shows the
   // organization.
   const tooltip = useMenuTriggerTooltip({
@@ -372,7 +374,7 @@ export default function ProfileMenu({
         {reviewDot}
       </span>
       {sidebarItem.collapsed ? null : (
-        <span ref={setLabelEl} className={sidebarItem.labelClassName}>
+        <span ref={labelRef} className={sidebarItem.labelClassName}>
           {sidebarName}
         </span>
       )}

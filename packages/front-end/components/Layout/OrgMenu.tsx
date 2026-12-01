@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { VisuallyHidden } from "@radix-ui/themes";
 import { PiBuildings } from "react-icons/pi";
 import { useUser } from "@/services/UserContext";
+import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import { withOpticalWeight } from "./opticalWeight";
 import { useMenuTriggerTooltip } from "./SidebarTooltip";
 import { TruncatedName } from "./ProjectMenu";
@@ -17,7 +18,6 @@ import {
   useSwitchOrganization,
   useUserOrganizations,
 } from "./useUserOrganizations";
-import { useIsTruncated } from "./useIsTruncated";
 import styles from "./OrgMenu.module.scss";
 
 const OrgIcon = withOpticalWeight(PiBuildings);
@@ -50,8 +50,9 @@ export default function OrgMenu({
     organizations.find((o) => o.id === currentOrgId)?.name ??
     organization.name ??
     "";
-  const [labelEl, setLabelEl] = useState<HTMLSpanElement | null>(null);
-  const truncated = useIsTruncated(labelEl, name);
+  // Only measured while the label shows; collapsing removes it.
+  const labelRef = useRef<HTMLSpanElement>(null);
+  const truncated = useIsOverflowingX(labelRef, !collapsed, name) && !collapsed;
   const tooltip = useMenuTriggerTooltip({
     label: name,
     enabled: collapsed || truncated,
@@ -100,7 +101,7 @@ export default function OrgMenu({
         aria-hidden="true"
       />
       {collapsed ? null : (
-        <span ref={setLabelEl} className={sidebarItem.labelClassName}>
+        <span ref={labelRef} className={sidebarItem.labelClassName}>
           {name}
         </span>
       )}
