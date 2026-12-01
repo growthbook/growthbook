@@ -1,3 +1,4 @@
+import type { Request, RequestHandler, Response } from "express";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiRequestLocals } from "back-end/types/api";
 import { type OpenApiRoute, runApiHandler } from "back-end/src/util/handler";
@@ -12,8 +13,8 @@ import { runAsRequestSource } from "back-end/src/services/growthbook";
  * the Express wrapper so validation, response shape, and errors match the real
  * REST API.
  *
- * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware and
- * per-route `middleware` arrays (only `getSdkPayload`'s preflight matters here).
+ * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware.
+ * A route's own `middleware` (feature switches, per-route rate limits) runs.
  *
  * Fidelity gap: `query`/`params` are forwarded as-is, so callers should send
  * query values as strings to match how Zod validates real HTTP requests.
@@ -158,6 +159,9 @@ async function executeRoute(
 ): Promise<DispatchResult> {
   const fakeReq = buildFakeReq(ctx, input, params);
   try {
+    const refused = await runRouteMiddleware(route.middleware ?? [], fakeReq);
+    if (refused)
+      return { status: refused.status, body: toJsonWire(refused.body) };
     // Same helper the Express wrapper uses: validates params/query/body, runs
     // the route's `rawHandler`, and maps success/errors to {status, body}.
     const { status, body } = await runApiHandler(
@@ -169,6 +173,44 @@ async function executeRoute(
   } catch (err) {
     return unexpectedErrorResult(err);
   }
+}
+
+/**
+ * Run a route's own middleware in order, as Express would. Resolves to the
+ * response a middleware ended the request with, or null once all called next().
+ */
+async function runRouteMiddleware(
+  middleware: RequestHandler[],
+  req: FakeApiRequest,
+): Promise<DispatchResult | null> {
+  for (const handler of middleware) {
+    const ended = await new Promise<DispatchResult | null>(
+      (resolve, reject) => {
+        let status = 200;
+        const end = (body?: unknown) => {
+          res.headersSent = res.writableEnded = true;
+          resolve({ status, body });
+          return res;
+        };
+        const res = {
+          headersSent: false,
+          writableEnded: false,
+          status: (code: number) => ((status = code), res),
+          json: end,
+          send: end,
+          sendStatus: (code: number) => ((status = code), end()),
+          setHeader: () => res,
+          on: () => res,
+        };
+        const next = (err?: unknown) => (err ? reject(err) : resolve(null));
+        Promise.resolve(
+          handler(req as unknown as Request, res as unknown as Response, next),
+        ).catch(reject);
+      },
+    );
+    if (ended) return ended;
+  }
+  return null;
 }
 
 /**
@@ -281,7 +323,8 @@ function buildFakeReq(
         }
       : undefined,
     organization: ctx.org,
-    apiKey: ctx.apiKey ?? "internal-agent",
+    // Empty like a real session request, unless replaying an API key's call
+    apiKey: ctx.apiKey ?? "",
     eventAudit: ctx.auditUser,
     audit: async (data: Parameters<ReqContext["auditLog"]>[0]) => {
       await ctx.auditLog(data);
