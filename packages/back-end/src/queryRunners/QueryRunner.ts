@@ -31,6 +31,10 @@ import {
   cancelExternalJobsForQueries,
   cancelQueryAndConfirm,
 } from "back-end/src/services/queryCancellation";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import {
@@ -99,7 +103,37 @@ const MAX_CONCURRENCY_TIMEOUT = 4000;
  * hand-offs that were lost (stale reads, dropped timers). Long on purpose:
  * recovery, not latency.
  */
-const REFRESH_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
+export const REFRESH_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
+/**
+ * How a run paces its refresh passes.
+ */
+export type RefreshPolicy = {
+  /** Wait between arming a pass and starting it. */
+  debounceMs: number;
+  /** Minimum time between pass starts; finishes inside it share one pass. */
+  minIntervalMs: number;
+  /** An armed pass covers later requests until this point. */
+  armedUntil: "timerFires" | "passStarts";
+  /** Whether passes wait for beforeFirstRefresh to settle. */
+  holdsPassesForBeforeFirstRefresh: boolean;
+  /** Whether the watchdog arms a pass while another is running. */
+  watchdogArmsDuringPass: boolean;
+};
+export const DEBOUNCED_REFRESH: RefreshPolicy = {
+  debounceMs: 1000,
+  minIntervalMs: 0,
+  armedUntil: "timerFires",
+  holdsPassesForBeforeFirstRefresh: false,
+  watchdogArmsDuringPass: false,
+};
+/** A finish after a quiet period refreshes at once. */
+export const FAST_REFRESH: RefreshPolicy = {
+  debounceMs: 0,
+  minIntervalMs: 100,
+  armedUntil: "passStarts",
+  holdsPassesForBeforeFirstRefresh: true,
+  watchdogArmsDuringPass: true,
+};
 /**
  * Stop retrying after this many consecutive failed refresh passes.
  * Missing snapshots (cancel deleted the doc) stand down instead of erroring.
@@ -230,7 +264,8 @@ export abstract class QueryRunner<
   public model: Model;
   public integration: SourceIntegrationInterface;
   public context: ReqContext | ApiReqContext;
-  private timer: null | NodeJS.Timeout = null;
+  /** Set from arming a refresh pass until that pass starts. */
+  private refreshTimer: null | NodeJS.Timeout = null;
   private emitter: EventEmitter;
   public status: RunnerStatus = "pending";
   public result: Result | null = null;
@@ -248,14 +283,16 @@ export abstract class QueryRunner<
       metadata?: InMemoryQueryMetadata;
     };
   } = {};
-  /** Blocks refresh until startAnalysis has persisted the query DAG. */
-  private dagPersisted = false;
+  /** False until startAnalysis lets refresh passes run. */
+  private refreshEnabled = false;
   private useCache: boolean;
   private pendingTimers: Record<string, NodeJS.Timeout> = {};
   private heartbeatTimer: null | NodeJS.Timeout = null;
   private refreshWatchdogTimer: null | NodeJS.Timeout = null;
-  /** Non-null while a refresh pass is in flight; watchdog skips re-arm then. */
-  private refreshStartedAt: number | null = null;
+  private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
+  /** Set when startAnalysis leaves the run waiting on queries. */
+  private refreshPolicy: RefreshPolicy = DEBOUNCED_REFRESH;
+  private refreshPassRunning = false;
   private consecutiveRefreshFailures = 0;
   /** Serializes refresh passes so two cannot analyze or mutate model at once. */
   private refreshChain: Promise<void> = Promise.resolve();
@@ -315,6 +352,10 @@ export abstract class QueryRunner<
   }
 
   private clearAllTimers(): void {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
     for (const id of Object.keys(this.pendingTimers)) {
       clearTimeout(this.pendingTimers[id]);
       delete this.pendingTimers[id];
@@ -381,50 +422,81 @@ export abstract class QueryRunner<
     }
   }
 
-  /** Re-arm the debounced refresh when nothing else will. */
+  /** Re-arm the refresh when nothing else will. */
   private runRefreshWatchdogCheck(): void {
-    if (this.status !== "running") return;
-    if (this.timer || this.refreshStartedAt !== null) return;
-    logger.debug(
-      `Refresh watchdog for ${this.model.id}: re-arming the debounced refresh`,
-    );
-    this.onQueryFinish();
+    logger.debug(`Refresh watchdog tick for ${this.model.id}`);
+    if (this.refreshPassRunning && !this.refreshPolicy.watchdogArmsDuringPass) {
+      return;
+    }
+    this.scheduleRefreshPass();
   }
 
   async onQueryFinish() {
-    if (this.isStopping()) {
-      logger.debug(
-        "Query finished for " + this.model.id + " after the runner concluded",
+    logger.debug(`Query finished for ${this.model.id} runner`);
+    this.scheduleRefreshPass();
+  }
+
+  /**
+   * Attributes that identify this run to the query-runner-fast-refresh flag,
+   * on top of the organization's.
+   */
+  protected getRefreshFlagAttributes(): Record<string, unknown> {
+    return {};
+  }
+
+  /**
+   * Picks this run's arm. The fallback is the fast arm, so an install that
+   * cannot reach the CDN still gets it.
+   */
+  private resolveRefreshPolicy(): RefreshPolicy {
+    try {
+      const fast = getBackendFeatureValue("query-runner-fast-refresh", true, {
+        ...getTrustedOrgAttributes(this.context.org),
+        ...this.getRefreshFlagAttributes(),
+      });
+      return fast ? FAST_REFRESH : DEBOUNCED_REFRESH;
+    } catch (e) {
+      logger.warn(
+        e,
+        `Could not read query-runner-fast-refresh for ${this.model.id}`,
       );
+      return FAST_REFRESH;
+    }
+  }
+
+  /**
+   * Arm one refresh pass, no earlier than `notBefore`, the policy's debounce
+   * from now, or its minimum interval after the last pass started. An armed
+   * pass covers any later request.
+   */
+  private scheduleRefreshPass(notBefore = 0): void {
+    if (this.isStopping()) {
+      logger.debug(`Skipping refresh of ${this.model.id}: runner concluded`);
       return;
     }
     // Dependency-free queries can finish while startAnalysis is still
     // persisting the DAG; wait so refresh cannot read an empty query list.
-    if (!this.dagPersisted) {
-      logger.debug(
-        "Query finished for " +
-          this.model.id +
-          " runner before DAG was persisted; deferring refresh",
-      );
+    if (!this.refreshEnabled) {
+      logger.debug(`Deferring refresh of ${this.model.id} until enabled`);
       return;
     }
-    if (!this.timer) {
-      logger.debug(
-        "Query finished for " +
-          this.model.id +
-          " runner, refreshing in 1 second",
-      );
-      this.timer = setTimeout(() => {
-        this.timer = null;
-        this.queueRefreshPass();
-      }, 1000);
-    } else {
-      logger.debug(
-        "Query finished for " +
-          this.model.id +
-          " runner, timer already started",
-      );
+    if (this.refreshTimer) {
+      logger.debug(`Refresh of ${this.model.id} already pending`);
+      return;
     }
+    const policy = this.refreshPolicy;
+    const now = performance.now();
+    const earliest = Math.max(
+      now + policy.debounceMs,
+      this.lastRefreshStartedAt + policy.minIntervalMs,
+      notBefore,
+    );
+    const delay = earliest - now;
+    logger.debug(`Refreshing ${this.model.id} in ${delay} ms`);
+    this.refreshTimer = setTimeout(() => {
+      if (policy.armedUntil === "timerFires") this.refreshTimer = null;
+      this.queueRefreshPass();
+    }, delay);
   }
 
   /**
@@ -443,10 +515,6 @@ export abstract class QueryRunner<
   private async shutDownWithError(error: string): Promise<void> {
     this.setStatus("finishing");
     this.stopRefreshWatchdog();
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
     this.clearAllTimers();
     const fullError = "Error finalizing query results: " + error;
     try {
@@ -463,7 +531,14 @@ export abstract class QueryRunner<
   /** Enqueue one refresh pass on the serialized chain. */
   private queueRefreshPass(): void {
     this.refreshChain = this.refreshChain
-      .then(() => this.runRefreshPass())
+      .then(async () => {
+        this.refreshPassRunning = true;
+        try {
+          await this.runRefreshPass();
+        } finally {
+          this.refreshPassRunning = false;
+        }
+      })
       .catch(async (e) => {
         // Keep the chain alive; count toward the failure budget.
         if (this.isFinished()) return;
@@ -487,10 +562,6 @@ export abstract class QueryRunner<
    */
   private standDown(reason: string): void {
     logger.warn(`Runner of ${this.model.id} standing down: ${reason}`);
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
     this.clearAllTimers();
     this.setStatus("finished", "");
   }
@@ -520,74 +591,70 @@ export abstract class QueryRunner<
    * budget is exhausted.
    */
   private async runRefreshPass(): Promise<void> {
+    // Cleared before the first read, so a finish from here on arms a new pass.
+    if (this.refreshPolicy.armedUntil === "passStarts")
+      this.refreshTimer = null;
     if (this.isFinished()) return;
-    this.refreshStartedAt = Date.now();
+    this.lastRefreshStartedAt = performance.now();
+    let latest: Model;
     try {
-      let latest: Model;
-      try {
-        logger.debug("Getting latest model for " + this.model.id);
-        latest = await this.getLatestModel();
-      } catch (e) {
-        if (this.isFinished()) return;
-        this.consecutiveRefreshFailures++;
-        if (
-          this.consecutiveRefreshFailures >= MAX_CONSECUTIVE_REFRESH_FAILURES
-        ) {
-          if (this.isMissingModelError(e)) {
-            this.standDown(
-              `model is missing after ${this.consecutiveRefreshFailures} attempts (${
-                e instanceof Error ? e.message : String(e)
-              })`,
-            );
-            return;
-          }
-          // Call updateModel so locks (e.g. aggregated fact tables) release.
-          await this.shutDownWithError(getErrorMessage(e));
-          return;
-        }
-        logger.warn(
-          e,
-          `Could not re-fetch model for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
-        );
-        return;
-      }
+      logger.debug("Getting latest model for " + this.model.id);
+      latest = await this.getLatestModel();
+    } catch (e) {
       if (this.isFinished()) return;
-      this.model = latest;
-      if (this.isModelTerminal(latest)) {
-        this.standDown("model is already terminal in the database");
-        return;
-      }
-      // startAnalysis never runs with an empty DAG, so empty queries here
-      // means cancelQueries() on another instance wrote queries: [].
-      if (this.status === "running" && latest.queries.length === 0) {
-        this.standDown("query list was emptied by a cancel");
-        return;
-      }
-      try {
-        const queryMap = await this.refreshQueryStatuses();
-        if (this.isFinished()) return;
-        await this.startReadyQueries(queryMap);
-        this.consecutiveRefreshFailures = 0;
-      } catch (e) {
-        if (this.isFinished()) return;
-        this.consecutiveRefreshFailures++;
-        if (
-          this.consecutiveRefreshFailures < MAX_CONSECUTIVE_REFRESH_FAILURES
-        ) {
-          logger.warn(
-            e,
-            `Error refreshing query statuses for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
+      this.consecutiveRefreshFailures++;
+      if (this.consecutiveRefreshFailures >= MAX_CONSECUTIVE_REFRESH_FAILURES) {
+        if (this.isMissingModelError(e)) {
+          this.standDown(
+            `model is missing after ${this.consecutiveRefreshFailures} attempts (${
+              e instanceof Error ? e.message : String(e)
+            })`,
           );
           return;
         }
-        logger.error(
-          e,
-          "Error refreshing query statuses for runner of " + this.model.id,
-        );
+        // Call updateModel so locks (e.g. aggregated fact tables) release.
         await this.shutDownWithError(getErrorMessage(e));
+        return;
       }
-    } finally {
-      this.refreshStartedAt = null;
+      logger.warn(
+        e,
+        `Could not re-fetch model for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
+      );
+      return;
+    }
+    if (this.isFinished()) return;
+    if (this.isModelTerminal(latest)) {
+      this.model = latest;
+      this.standDown("model is already terminal in the database");
+      return;
+    }
+    this.model = latest;
+    // startAnalysis never runs with an empty DAG, so empty queries here
+    // means cancelQueries() on another instance wrote queries: [].
+    if (this.status === "running" && latest.queries.length === 0) {
+      this.standDown("query list was emptied by a cancel");
+      return;
+    }
+    try {
+      const queryMap = await this.refreshQueryStatuses();
+      if (this.isFinished()) return;
+      await this.startReadyQueries(queryMap);
+      this.consecutiveRefreshFailures = 0;
+    } catch (e) {
+      if (this.isFinished()) return;
+      this.consecutiveRefreshFailures++;
+      if (this.consecutiveRefreshFailures < MAX_CONSECUTIVE_REFRESH_FAILURES) {
+        logger.warn(
+          e,
+          `Error refreshing query statuses for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
+        );
+        return;
+      }
+      logger.error(
+        e,
+        "Error refreshing query statuses for runner of " + this.model.id,
+      );
+      await this.shutDownWithError(getErrorMessage(e));
     }
   }
 
@@ -662,6 +729,9 @@ export abstract class QueryRunner<
       logger.debug(this.model.id + " runner: Query failed immediately");
       error = "Error running one or more database queries";
       failureCause = getQueryFailureCause(await this.getQueryMap(queries));
+    } else {
+      // Only a run that waits on queries has refresh passes to pace.
+      this.refreshPolicy = this.resolveRefreshPolicy();
     }
 
     const newModel = await this.updateModel({
@@ -673,18 +743,34 @@ export abstract class QueryRunner<
       failureCause,
     });
     this.model = newModel;
-    this.dagPersisted = true;
 
     if (error || result) {
       this.setStatus("finished", error, result);
     } else {
       this.setStatus("running");
-      // Pick up any query completions that happened before the DAG write.
-      this.onQueryFinish();
+      if (this.refreshPolicy.holdsPassesForBeforeFirstRefresh) {
+        try {
+          await this.beforeFirstRefresh();
+        } finally {
+          this.refreshEnabled = true;
+          // Pick up any query completions that happened before this point.
+          this.scheduleRefreshPass();
+        }
+      } else {
+        this.refreshEnabled = true;
+        this.scheduleRefreshPass();
+        await this.beforeFirstRefresh();
+      }
     }
 
     return newModel;
   }
+
+  /**
+   * Runs once the query DAG is persisted. Whether refresh passes wait for it
+   * is up to the refresh policy. Default is a no-op.
+   */
+  protected async beforeFirstRefresh(): Promise<void> {}
 
   /**
    * Recovers a snapshot so it goes to a terminal state.
