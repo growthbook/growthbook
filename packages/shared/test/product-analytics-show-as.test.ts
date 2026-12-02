@@ -526,6 +526,24 @@ describe("getEffectiveMetricValue", () => {
     ).toBe(0);
   });
 
+  it("reads an average with a denominator but no numerator as 0", () => {
+    // Sessions but no purchases: the warehouse sums no rows to null.
+    const opts = getExplorationRenderOpts(
+      metricConfig([
+        metricValue("revenue", "per_unit"),
+        metricValue("aov", "total"),
+        metricValue("p90"),
+      ]),
+      getFactMetricById,
+    );
+    const noNumerator = { numerator: null, denominator: 120 };
+    expect(
+      [0, 1, 2].map((i) =>
+        getEffectiveMetricValue(noNumerator, opts.values[i], undefined),
+      ),
+    ).toEqual([0, 0, null]);
+  });
+
   it("keeps a real per-unit value that has no denominator", () => {
     // With no unit selected, the query returns no denominator at all.
     const [opts] = getExplorationRenderOpts(

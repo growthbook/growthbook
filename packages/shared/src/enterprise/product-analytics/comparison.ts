@@ -591,21 +591,23 @@ export function buildAlignedComparisonRowLookup(
 // --- Densify comparison timeseries ------------------------------------------
 
 /**
- * The UTC bucket start nearest to `dim0`, in ms. A warehouse truncating in a
- * session time zone returns bucket starts a few hours off UTC (Europe/Berlin's
- * day D starts at D-1 23:00Z), so rounding, rather than truncating, keeps each
- * row in its own bucket. No zone is more than 14 hours off UTC, well under
- * half a day, and only part-hour zones are off an hour boundary, by under half
- * an hour.
+ * The UTC bucket start nearest to `dim0` once `offsetMs` is taken off, in ms.
+ *
+ * A warehouse truncating in a session time zone returns bucket starts off
+ * UTC's by the same amount for the whole result (Europe/Berlin's day D starts
+ * at D-1 23:00Z), so pass that result's `getBucketOffsetMs` to key its rows.
+ * What's left over is at most an hour of daylight saving, so rounding is
+ * unambiguous.
  */
 export function productAnalyticsDateDimensionBucketMergeKey(
   dim0: string | null,
   resolvedGranularity: ResolvedGranularity,
+  offsetMs = 0,
 ): number {
   if (dim0 === null) return NaN;
-  const d = parseWarehouseDate(dim0);
-  const t = d.getTime();
+  const t = parseWarehouseDate(dim0).getTime() - offsetMs;
   if (!Number.isFinite(t)) return NaN;
+  const d = new Date(t);
   const start = truncateUtc(d, resolvedGranularity);
   const next = new Date(start.getTime());
   stepBucketUtc(next, resolvedGranularity);
@@ -758,12 +760,34 @@ function buildEmptyBucketValues(
 
 /** Composite merge key for a date bucket + optional breakdown value. */
 function bucketBreakdownMergeKey(
-  dim0: string | null,
+  bucketKey: number,
   dim1: string | null | undefined,
-  granularity: ResolvedGranularity,
 ): string {
-  const bucket = productAnalyticsDateDimensionBucketMergeKey(dim0, granularity);
-  return `${bucket}${KEY_SEPARATOR}${dim1 ?? ""}`;
+  return `${bucketKey}${KEY_SEPARATOR}${dim1 ?? ""}`;
+}
+
+/**
+ * How far a result's bucket starts are from UTC's, in ms: 0 for a warehouse
+ * truncating in UTC, -1h for Europe/Berlin's days, +11h for Pacific/Tongatapu's
+ * (UTC+13: day D starts at D-1 11:00Z). Every row of a result shares it, so
+ * it's read from the first one. Which UTC bucket that's measured from only
+ * changes what the buckets are keyed by, not which rows share one.
+ */
+function getBucketOffsetMs(
+  rows: ProductAnalyticsResultRow[],
+  resolvedGranularity: ResolvedGranularity,
+): number {
+  for (const row of rows) {
+    const date = row.dimensions[0] ?? null;
+    const key = productAnalyticsDateDimensionBucketMergeKey(
+      date,
+      resolvedGranularity,
+    );
+    if (date !== null && Number.isFinite(key)) {
+      return parseWarehouseDate(date).getTime() - key;
+    }
+  }
+  return 0;
 }
 
 /**
@@ -862,14 +886,29 @@ export function densifyComparisonExplorationTimeseries(params: {
     dateGranularity,
     calculateProductAnalyticsDateRange(submittedConfig.dateRange),
   );
-  const bucketStrings = enumerateProductAnalyticsDateBuckets({
+  // The window's buckets on the warehouse's own grid, shifted by its session
+  // time zone: those whose middle falls in the window's UTC buckets, so there
+  // are as many as in UTC. A shifted bucket at either end that's mostly outside
+  // isn't padded, though a row for it is still kept.
+  const offsetMs = getBucketOffsetMs(comparisonRows, resolved);
+  const firstUtc = truncateUtc(window.start, resolved).getTime();
+  const lastUtc = truncateUtc(window.end, resolved).getTime();
+  const afterLastUtc = nextDateBucketStart(lastUtc, resolved);
+  const bucketKeys = enumerateProductAnalyticsDateBuckets({
     resolvedGranularity: resolved,
-    rangeStart: window.start,
-    rangeEnd: window.end,
-  });
-  if (bucketStrings.length === 0) {
+    rangeStart: truncateUtc(new Date(firstUtc - 1), resolved),
+    rangeEnd: new Date(afterLastUtc),
+  })
+    .map((iso) => new Date(iso).getTime())
+    .filter((key) => {
+      const middle = offsetMs + (key + nextDateBucketStart(key, resolved)) / 2;
+      return middle >= firstUtc && middle < afterLastUtc;
+    });
+  if (bucketKeys.length === 0) {
     return null;
   }
+  const keyOf = (date: string | null) =>
+    productAnalyticsDateDimensionBucketMergeKey(date, resolved, offsetMs);
 
   // Fill the cross-product of every bucket and every breakdown value seen in
   // either period, preserving insertion order (primary series first, then
@@ -893,40 +932,23 @@ export function densifyComparisonExplorationTimeseries(params: {
   // since the chart keys points by the raw string: "2024-01-02" and
   // "2024-01-02T00:00:00.000Z" would otherwise be two different dates.
   const dateByBucket = new Map<number, string>();
-  // How far the warehouse's bucket starts are from UTC's (a session time zone,
-  // see `productAnalyticsDateDimensionBucketMergeKey`), so a filled bucket's
-  // date sits where the warehouse would have put it.
-  let bucketOffsetMs: number | null = null;
   for (const row of comparisonRows) {
     const date = row.dimensions[0] ?? null;
-    present.add(bucketBreakdownMergeKey(date, breakdownOf(row), resolved));
-    const bucketKey = productAnalyticsDateDimensionBucketMergeKey(
-      date,
-      resolved,
-    );
-    if (date === null || !Number.isFinite(bucketKey)) continue;
-    if (!dateByBucket.has(bucketKey)) {
+    const bucketKey = keyOf(date);
+    present.add(bucketBreakdownMergeKey(bucketKey, breakdownOf(row)));
+    if (date !== null && !dateByBucket.has(bucketKey)) {
       dateByBucket.set(bucketKey, date);
     }
-    bucketOffsetMs ??= parseWarehouseDate(date).getTime() - bucketKey;
   }
 
   const filled: ProductAnalyticsResultRow[] = [];
-  for (const bucketIso of bucketStrings) {
-    if (parseWarehouseDate(bucketIso) > window.until) break;
-    const bucketKey = productAnalyticsDateDimensionBucketMergeKey(
-      bucketIso,
-      resolved,
-    );
-    const date =
-      dateByBucket.get(bucketKey) ??
-      (bucketOffsetMs
-        ? new Date(bucketKey + bucketOffsetMs).toISOString()
-        : bucketIso);
+  for (const bucketKey of bucketKeys) {
+    // A filled bucket's date sits where the warehouse would have put it.
+    const start = bucketKey + offsetMs;
+    if (start > window.until.getTime()) break;
+    const date = dateByBucket.get(bucketKey) ?? new Date(start).toISOString();
     for (const breakdown of breakdownValues) {
-      if (
-        present.has(bucketBreakdownMergeKey(bucketIso, breakdown, resolved))
-      ) {
+      if (present.has(bucketBreakdownMergeKey(bucketKey, breakdown))) {
         continue;
       }
       filled.push({
@@ -938,13 +960,8 @@ export function densifyComparisonExplorationTimeseries(params: {
 
   // Every returned row plus the filled ones, by bucket and then breakdown.
   // Rows without a usable date go last, in the order they came.
-  const sortKey = (row: ProductAnalyticsResultRow) =>
-    productAnalyticsDateDimensionBucketMergeKey(
-      row.dimensions[0] ?? null,
-      resolved,
-    );
   const merged = [...comparisonRows, ...filled]
-    .map((row, i) => ({ row, i, t: sortKey(row) }))
+    .map((row, i) => ({ row, i, t: keyOf(row.dimensions[0] ?? null) }))
     .sort((a, b) => {
       const at = Number.isFinite(a.t) ? a.t : Infinity;
       const bt = Number.isFinite(b.t) ? b.t : Infinity;

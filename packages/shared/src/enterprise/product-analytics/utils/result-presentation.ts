@@ -100,9 +100,11 @@ function lowercaseFirstLetter(text: string): string {
  * since a share of nobody isn't 0%.
  *
  * Averages and percentiles (see `hasNoValueWhenEmpty`) are null when there's
- * no numerator: neither can be calculated over nothing. A missing denominator
- * still falls back to the numerator, since per-unit results have none when no
- * unit is selected.
+ * no data: neither can be calculated over nothing. An average with a
+ * denominator but no numerator is a real 0 (sessions with no purchases), since
+ * the warehouse sums no matching rows to null. A missing denominator still
+ * falls back to the numerator, since per-unit results have none when no unit
+ * is selected.
  */
 export function getEffectiveMetricValue(
   v: { numerator: number | null; denominator: number | null },
@@ -110,7 +112,9 @@ export function getEffectiveMetricValue(
   populationCount: number | undefined,
 ): number | null {
   if (hasNoValueWhenEmpty(opts)) {
-    if (v.numerator === null) return null;
+    if (v.numerator === null) {
+      return v.denominator && !opts?.isQuantile ? 0 : null;
+    }
     return v.denominator ? v.numerator / v.denominator : v.numerator;
   }
   const num = v.numerator ?? 0;

@@ -1439,6 +1439,14 @@ describe("productAnalyticsDateDimensionBucketMergeKey", () => {
         "month",
       ),
     ).toBe(Date.UTC(2024, 1, 1));
+    // With the result's offset taken off, UTC+13's day keys by its own date.
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey(
+        "2024-01-02T11:00:00.000Z",
+        day,
+        -13 * 60 * 60 * 1000,
+      ),
+    ).toBe(Date.UTC(2024, 0, 3));
   });
 
   it("reads zoneless warehouse buckets as UTC, whatever the runtime's zone", () => {
@@ -1658,6 +1666,80 @@ describe("densifyComparisonExplorationTimeseries", () => {
         0, 0, 2, 0, 0, 0, 0,
       ]);
       expect(out[0].dimensions[0]).toBe("2024-01-01T08:00:00.000Z");
+    });
+
+    it("keeps buckets in place 13 hours east of UTC, with no day past the run", () => {
+      // Pacific/Tongatapu: each day starts at 11:00Z the day before. The
+      // window's UTC days hold most of local Jan 2-8.
+      const rows = [
+        row("2024-01-01T11:00:00.000Z", 4),
+        row("2024-01-06T11:00:00.000Z", 6),
+      ];
+      const out = densifyTimeseriesRows(current(rows), baseConfig, totals);
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        4, 0, 0, 0, 0, 6, 0,
+      ]);
+      expect(out.map((r) => r.dimensions[0])).toEqual([
+        "2024-01-01T11:00:00.000Z",
+        "2024-01-02T11:00:00.000Z",
+        "2024-01-03T11:00:00.000Z",
+        "2024-01-04T11:00:00.000Z",
+        "2024-01-05T11:00:00.000Z",
+        "2024-01-06T11:00:00.000Z",
+        "2024-01-07T11:00:00.000Z",
+      ]);
+      // Run at 05:00Z on Jan 7, local Jan 8 hadn't started: no 0 for it.
+      expect(
+        densifyTimeseriesRows(
+          current(rows, { runStarted: new Date("2024-01-07T05:00:00.000Z") }),
+          baseConfig,
+          totals,
+        ).map((r) => r.dimensions[0]),
+      ).not.toContain("2024-01-07T11:00:00.000Z");
+    });
+
+    it("keeps buckets in place 12 hours east of UTC", () => {
+      // Pacific/Auckland in winter: each day starts at 12:00Z the day before.
+      const out = densifyTimeseriesRows(
+        current([
+          row("2023-12-31T12:00:00.000Z", 3),
+          row("2024-01-06T12:00:00.000Z", 5),
+        ]),
+        baseConfig,
+        totals,
+      );
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        3, 0, 0, 0, 0, 0, 5,
+      ]);
+      expect(out[0].dimensions[0]).toBe("2023-12-31T12:00:00.000Z");
+    });
+
+    it("keeps each day once across a daylight saving change", () => {
+      // Europe/Berlin moves from UTC+1 to UTC+2 on Mar 31.
+      const out = densifyTimeseriesRows(
+        shellExploration(
+          [
+            row("2024-03-27T23:00:00.000Z", 1),
+            row("2024-03-31T22:00:00.000Z", 2),
+          ],
+          {
+            dateStart: "2024-03-28T00:00:00.000Z",
+            dateEnd: "2024-04-02T23:59:59.999Z",
+          },
+        ),
+        {
+          ...baseConfig,
+          dateRange: {
+            predefined: "customDateRange",
+            startDate: "2024-03-28",
+            endDate: "2024-04-02",
+          },
+        },
+        totals,
+      );
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        1, 0, 0, 0, 2, 0,
+      ]);
     });
 
     it("gives an average's empty buckets no value, and a count's 0", () => {
