@@ -257,6 +257,7 @@ function OverrideValueInput({
         <Field
           type="number"
           step={nf?.type === "integer" ? "1" : "any"}
+          required
           value={text}
           disabled={disabled}
           onChange={(e) => {

@@ -6519,6 +6519,8 @@ export async function getRefLinkedFeatureInfo({
         hasMergeConflict: boolean;
         hasUnrelatedDraftChanges: boolean;
         rebaseRequired: boolean;
+        // The schema the draft would publish, where it changes the live one.
+        jsonSchema?: FeatureInterface["jsonSchema"];
         // Not `revision.status`: an approved draft can still be short of a
         // required team or an environment.
         approval?: RevisionApprovalState;
@@ -6551,6 +6553,7 @@ export async function getRefLinkedFeatureInfo({
           if (!mergeResult.success) {
             result.hasMergeConflict = true;
           } else {
+            result.jsonSchema = mergeResult.result.metadata?.jsonSchema;
             result.hasUnrelatedDraftChanges = draftHasChangesOutsideTargetRef(
               revision,
               liveRevisionFromFeature(live, feature),
@@ -6665,10 +6668,9 @@ export async function getRefLinkedFeatureInfo({
           title: revision.title,
           pendingApproval: !!draftFactsOf.approval?.requiresReview,
           defaultValue: revision.defaultValue,
-          ...(revision.metadata?.jsonSchema &&
-            !isEqual(revision.metadata.jsonSchema, feature.jsonSchema) && {
-              jsonSchema: revision.metadata.jsonSchema,
-            }),
+          ...(draftFactsOf.jsonSchema && {
+            jsonSchema: draftFactsOf.jsonSchema,
+          }),
           ...(draftFactsOf.approval && {
             approval: { satisfied: draftFactsOf.approval.satisfied },
           }),
