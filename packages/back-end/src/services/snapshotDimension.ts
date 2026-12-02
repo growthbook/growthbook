@@ -2,6 +2,7 @@ import { parseDimensionId } from "shared/experiments";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentInterface } from "shared/types/experiment";
 import { ApiReqContext } from "back-end/types/api";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { ReqContext } from "back-end/types/request";
 import {
   canReadDimension,
@@ -55,9 +56,8 @@ async function validateUserDimension({
   }
 }
 
-// For callers without an experiment (reports): checks only the SQL dimensions
-// a dimension string names.
-export async function validateSqlDimensionAccess({
+// Checks only the SQL dimensions a dimension string names.
+async function validateSqlDimensionAccess({
   context,
   datasource,
   dimension,
@@ -79,6 +79,35 @@ export async function validateSqlDimensionAccess({
   for (const id of ids) {
     await validateUserDimension({ context, datasource, dimension: id });
   }
+}
+
+type ReportDimensionScope = {
+  dimension?: string | null;
+  datasource: string;
+};
+
+// Every report path that sets a dimension calls this. An unchanged dimension
+// and data source aren't checked again, so existing reports keep working.
+export async function validateReportDimension(
+  context: ReqContext | ApiReqContext,
+  next: ReportDimensionScope,
+  previous: ReportDimensionScope | null,
+): Promise<void> {
+  if (!next.dimension) return;
+  if (
+    previous &&
+    previous.dimension === next.dimension &&
+    previous.datasource === next.datasource
+  ) {
+    return;
+  }
+  const datasource = await getDataSourceById(context, next.datasource);
+  if (!datasource) throw new Error("Could not find datasource");
+  await validateSqlDimensionAccess({
+    context,
+    datasource,
+    dimension: next.dimension,
+  });
 }
 
 /**

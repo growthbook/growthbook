@@ -66,8 +66,7 @@ import {
   getExperimentQueryMetadata,
 } from "back-end/src/services/experiments";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { validateSqlDimensionAccess } from "back-end/src/services/snapshotDimension";
+import { validateReportDimension } from "back-end/src/services/snapshotDimension";
 
 export async function postReportFromSnapshot(
   req: AuthRequest<ExperimentSnapshotReportArgs, { snapshot: string }>,
@@ -114,15 +113,11 @@ export async function postReportFromSnapshot(
     throw new Error("Unknown experiment phase");
   }
 
-  if (reportArgs.dimension && reportArgs.dimension !== snapshot.dimension) {
-    const datasource = await getDataSourceById(context, experiment.datasource);
-    if (!datasource) throw new Error("Could not find datasource");
-    await validateSqlDimensionAccess({
-      context,
-      datasource,
-      dimension: reportArgs.dimension,
-    });
-  }
+  await validateReportDimension(
+    context,
+    { dimension: reportArgs.dimension, datasource: experiment.datasource },
+    { dimension: snapshot.dimension, datasource: experiment.datasource },
+  );
 
   const analysis = getSnapshotAnalysis(
     snapshot,
@@ -640,23 +635,12 @@ export async function putReport(
       assertCanEnableClusterExperiment(context);
     }
 
-    const nextSettings = updates.experimentAnalysisSettings;
-    if (
-      nextSettings?.dimension &&
-      (nextSettings.dimension !== report.experimentAnalysisSettings.dimension ||
-        nextSettings.datasource !==
-          report.experimentAnalysisSettings.datasource)
-    ) {
-      const datasource = await getDataSourceById(
+    if (updates.experimentAnalysisSettings) {
+      await validateReportDimension(
         context,
-        nextSettings.datasource,
+        updates.experimentAnalysisSettings,
+        report.experimentAnalysisSettings,
       );
-      if (!datasource) throw new Error("Could not find datasource");
-      await validateSqlDimensionAccess({
-        context,
-        datasource,
-        dimension: nextSettings.dimension,
-      });
     }
 
     if (updates.experimentAnalysisSettings) {
@@ -715,6 +699,7 @@ export async function putReport(
         experiment,
         requestedIdentifierType: req.body.args?.exposureQueryIdentifierType,
       });
+      await validateReportDimension(context, updates.args, report.args);
 
       needsRun = true;
     }
