@@ -150,7 +150,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
       <Button
         color="inherit"
         size="sm"
-        variant="soft"
+        variant="outline"
         disabled={submitDisabled}
         // A timeout's run may still finish server-side; reuse it.
         onClick={() => handleSubmit({ force: queryPhase.kind !== "timeout" })}
