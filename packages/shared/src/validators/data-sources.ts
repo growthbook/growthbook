@@ -59,10 +59,10 @@ const pipelineSettingsValidator = z
   .strict();
 
 const DIMENSION_SETTINGS_DESCRIPTION =
-  "Whether each dimension is pre-computed in experiments on this data source. `dimension` is a dimension key: `exp:` followed by an assignment query dimension column. Derived from the dimension values saved on each assignment query until the dimension settings are saved in the app; changes sent before then are not applied.";
+  "Whether each dimension is pre-computed in experiments on this Data Source. `dimension` is a dimension key: `exp:` followed by an assignment query dimension column. Derived from the dimension values saved on each assignment query until the dimension settings are saved in the app; changes sent before then are not applied.";
 
 const POST_STRATIFICATION_DIMENSIONS_DESCRIPTION =
-  "Ordered dimension keys (`exp:` followed by a dimension column) this query uses for post-stratification. Derived from the query's saved dimension values until the data source's dimension settings are saved in the app; changes sent before then are not applied.";
+  "Ordered dimension keys (`exp:` followed by a dimension column) this query uses for post-stratification. Derived from the query's saved dimension values until the Data Source's dimension settings are saved in the app; changes sent before then are not applied.";
 
 const dimensionSettingsValidator = z
   .array(z.object({ dimension: z.string(), precompute: z.boolean() }))

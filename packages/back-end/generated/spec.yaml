@@ -21771,16 +21771,16 @@ paths:
                 precompute:
                   type: boolean
                   description: >-
-                    Whether experiments on this data source pre-compute this
-                    dimension by default. Requires a data source with ephemeral
+                    Whether experiments on this Data Source pre-compute this
+                    dimension by default. Requires a Data Source with ephemeral
                     Pipeline Mode. Off when not set.
                 projects:
                   type: array
                   items:
                     type: string
                   description: >-
-                    Projects this dimension is scoped to. Empty means all
-                    projects.
+                    Projects this dimension is scoped to. Empty means All
+                    Projects.
                 managedBy:
                   type: string
                   enum:
@@ -21905,16 +21905,16 @@ paths:
                 precompute:
                   type: boolean
                   description: >-
-                    Whether experiments on this data source pre-compute this
-                    dimension by default. Requires a data source with ephemeral
+                    Whether experiments on this Data Source pre-compute this
+                    dimension by default. Requires a Data Source with ephemeral
                     Pipeline Mode. Off when not set.
                 projects:
                   type: array
                   items:
                     type: string
                   description: >-
-                    Projects this dimension is scoped to. Empty means all
-                    projects.
+                    Projects this dimension is scoped to. Empty means All
+                    Projects.
                 managedBy:
                   type: string
                   enum:
@@ -24923,7 +24923,7 @@ paths:
                           Ordered dimension keys (`exp:` followed by a dimension
                           column) this query uses for post-stratification.
                           Derived from the query's saved dimension values until
-                          the data source's dimension settings are saved in the
+                          the Data Source's dimension settings are saved in the
                           app; changes sent before then are not applied.
                         type: array
                         items:
@@ -24968,7 +24968,7 @@ paths:
                 dimensionSettings:
                   description: >-
                     Replaces the list. Whether each dimension is pre-computed in
-                    experiments on this data source. `dimension` is a dimension
+                    experiments on this Data Source. `dimension` is a dimension
                     key: `exp:` followed by an assignment query dimension
                     column. Derived from the dimension values saved on each
                     assignment query until the dimension settings are saved in
@@ -25228,7 +25228,7 @@ paths:
                           Ordered dimension keys (`exp:` followed by a dimension
                           column) this query uses for post-stratification.
                           Derived from the query's saved dimension values until
-                          the data source's dimension settings are saved in the
+                          the Data Source's dimension settings are saved in the
                           app; changes sent before then are not applied.
                         type: array
                         items:
@@ -25273,7 +25273,7 @@ paths:
                 dimensionSettings:
                   description: >-
                     Replaces the list. Whether each dimension is pre-computed in
-                    experiments on this data source. `dimension` is a dimension
+                    experiments on this Data Source. `dimension` is a dimension
                     key: `exp:` followed by an assignment query dimension
                     column. Derived from the dimension values saved on each
                     assignment query until the dimension settings are saved in
@@ -77692,14 +77692,14 @@ components:
         precompute:
           type: boolean
           description: >-
-            Whether experiments on this data source pre-compute this dimension
-            by default. Requires a data source with ephemeral Pipeline Mode. Off
+            Whether experiments on this Data Source pre-compute this dimension
+            by default. Requires a Data Source with ephemeral Pipeline Mode. Off
             when not set.
         projects:
           type: array
           items:
             type: string
-          description: Projects this dimension is scoped to. Empty means all projects.
+          description: Projects this dimension is scoped to. Empty means All Projects.
         managedBy:
           type: string
           enum:
@@ -78592,7 +78592,7 @@ components:
                 description: >-
                   Ordered dimension keys (`exp:` followed by a dimension column)
                   this query uses for post-stratification. Derived from the
-                  query's saved dimension values until the data source's
+                  query's saved dimension values until the Data Source's
                   dimension settings are saved in the app; changes sent before
                   then are not applied.
               projects:
@@ -78654,8 +78654,8 @@ components:
               - precompute
             additionalProperties: false
           description: >-
-            Whether each dimension is pre-computed in experiments on this data
-            source. `dimension` is a dimension key: `exp:` followed by an
+            Whether each dimension is pre-computed in experiments on this Data
+            Source. `dimension` is a dimension key: `exp:` followed by an
             assignment query dimension column. Derived from the dimension values
             saved on each assignment query until the dimension settings are
             saved in the app; changes sent before then are not applied.

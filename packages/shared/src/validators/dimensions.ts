@@ -20,10 +20,10 @@ const DIMENSION_NULL_LABEL_DESCRIPTION =
   "Label used in experiment results for units with no dimension value. Leave empty to use the default null label.";
 
 const DIMENSION_PRECOMPUTE_DESCRIPTION =
-  "Whether experiments on this data source pre-compute this dimension by default. Requires a data source with ephemeral Pipeline Mode. Off when not set.";
+  "Whether experiments on this Data Source pre-compute this dimension by default. Requires a Data Source with ephemeral Pipeline Mode. Off when not set.";
 
 const DIMENSION_PROJECTS_DESCRIPTION =
-  "Projects this dimension is scoped to. Empty means all projects.";
+  "Projects this dimension is scoped to. Empty means All Projects.";
 
 const DIMENSION_TIMING_DESCRIPTION =
   "What the query returns and how the value at a unit's first exposure is resolved. `none` (default): one value per unit, resolved with MAX(value). `rowTimestamp`: timestamped rows; the query also returns a `timestamp` column and the latest row at or before first exposure is used. `validityRange`: validity ranges; the query also returns `start_timestamp` and `end_timestamp` (NULL = still valid) columns and the row valid at first exposure is used. Only supported for SQL Data Sources.";
