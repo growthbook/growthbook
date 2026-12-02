@@ -1,5 +1,6 @@
+import { parseWarehouseDate } from "shared/dates";
 import {
-  enumerateDateBucketsBetween,
+  enumerateProductAnalyticsDateBuckets,
   nextDateBucketStart,
   type ResolvedGranularity,
 } from "shared/enterprise";
@@ -52,10 +53,17 @@ export function buildDateTimeAxisOption({
   plotWidth: number | null;
   now?: number;
 }): DateTimeAxisOption {
-  const times = enumerateDateBucketsBetween({
-    resolvedGranularity: granularity,
-    bucketIsos,
-  });
+  // Every bucket from the earliest to the latest, including ones with no data.
+  const bucketTimes = bucketIsos
+    .map((iso) => parseWarehouseDate(iso).getTime())
+    .filter((t) => Number.isFinite(t));
+  const times = bucketTimes.length
+    ? enumerateProductAnalyticsDateBuckets({
+        resolvedGranularity: granularity,
+        rangeStart: new Date(Math.min(...bucketTimes)),
+        rangeEnd: new Date(Math.max(...bucketTimes)),
+      }).map((iso) => new Date(iso).getTime())
+    : [];
 
   const maxTicks =
     plotWidth === null
