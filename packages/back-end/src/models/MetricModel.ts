@@ -166,21 +166,28 @@ const toInterface: ToInterface<MetricInterface> = (doc) => {
   return upgradeMetricDoc(removeMongooseFields(doc));
 };
 
-// The managedBy values a create request may not set. Updates have their own
-// rule in updateMetric, which lets config.yml Metrics keep "config".
-function assertManagedByAllowedOnCreate(
-  metric: Pick<MetricInterface, "managedBy">,
+// The managedBy values a create or update request may set. A Metric's current
+// value is always accepted, so a form that resends it still saves and
+// config.yml Metrics keep "config".
+function assertManagedByChangeAllowed(
   context: ReqContext | ApiReqContext,
+  managedBy: MetricInterface["managedBy"],
+  existing?: Pick<MetricInterface, "managedBy">,
 ) {
-  if (metric.managedBy === "api" && context.auditUser?.type !== "api_key") {
+  if (managedBy === undefined || managedBy === (existing?.managedBy ?? "")) {
+    return;
+  }
+  if (managedBy === "api" && context.auditUser?.type !== "api_key") {
     throw new Error(
       "Cannot mark a metric as managed by the API outside of the API.",
     );
   }
-  if (metric.managedBy === "config") {
+  if (managedBy === "config") {
     throw new Error("Cannot mark a Metric as managed by config.yml.");
   }
-  if (metric.managedBy === "admin") {
+  // Updates still accept it: the public API documents "admin" for existing
+  // Legacy Metrics
+  if (managedBy === "admin" && !existing) {
     throw new Error(
       "We have deprecated support for marking Legacy Metrics as Official via the UI. We suggest using Fact Metrics instead.",
     );
@@ -200,7 +207,7 @@ export async function insertMetric(
     throw new Error("Cannot add new metrics. Metrics managed by config.yml");
   }
 
-  assertManagedByAllowedOnCreate(metricWithOrganization, context);
+  assertManagedByChangeAllowed(context, metricWithOrganization.managedBy);
 
   if (!context.permissions.canCreateMetric(metricWithOrganization)) {
     context.permissions.throwPermissionError();
@@ -230,7 +237,7 @@ export async function insertMetrics(
   }));
 
   for (const metric of metricsWithOrganization) {
-    assertManagedByAllowedOnCreate(metric, context);
+    assertManagedByChangeAllowed(context, metric.managedBy);
     if (!context.permissions.canCreateMetric(metric)) {
       context.permissions.throwPermissionError();
     }
@@ -701,10 +708,7 @@ export async function updateMetric(
   metric: MetricInterface,
   updates: Partial<MetricInterface>,
 ) {
-  // "config" is set only by the config.yml loader; the form resends the unchanged value.
-  if (updates.managedBy === "config" && metric.managedBy !== "config") {
-    throw new Error("Cannot mark a Metric as managed by config.yml.");
-  }
+  assertManagedByChangeAllowed(context, updates.managedBy, metric);
 
   const safeUpdates = (Object.keys(updates) as (keyof MetricInterface)[]).every(
     (k) => FILE_CONFIG_UPDATEABLE_FIELDS.includes(k),

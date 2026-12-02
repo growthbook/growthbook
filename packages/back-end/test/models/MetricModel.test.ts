@@ -268,3 +268,26 @@ describe("managedBy: config cannot be set from a request", () => {
     ).rejects.toThrow(msg);
   });
 });
+
+describe("managedBy: api can only be set through the API", () => {
+  const msg = "Cannot mark a metric as managed by the API outside of the API.";
+
+  it("rejects it on create and on update", async () => {
+    await expect(
+      insertMetric(context, makeMetric({ managedBy: "api" })),
+    ).rejects.toThrow(msg);
+    await expect(
+      updateMetric(context, makeMetric({ managedBy: "" }), {
+        managedBy: "api",
+      }),
+    ).rejects.toThrow(msg);
+  });
+
+  it("accepts a resent unchanged value on update", async () => {
+    await expect(
+      updateMetric(context, makeMetric({ managedBy: "admin" }), {
+        managedBy: "admin",
+      }),
+    ).resolves.toBeUndefined();
+  });
+});
