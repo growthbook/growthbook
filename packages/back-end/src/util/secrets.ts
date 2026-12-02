@@ -426,6 +426,11 @@ export const MINTLIFY_ASSISTANT_API_KEY =
   process.env.MINTLIFY_ASSISTANT_API_KEY || "";
 export const MINTLIFY_DOCS_DOMAIN =
   process.env.MINTLIFY_DOCS_DOMAIN || "growthbook-ea15456d";
+export const DOCS_LOOKUP_RATE_LIMIT_MAX = parseEnvInt(
+  process.env.DOCS_LOOKUP_RATE_LIMIT_MAX,
+  30,
+  { min: 1, name: "DOCS_LOOKUP_RATE_LIMIT_MAX" },
+);
 export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
 export const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || "";
 export const XAI_API_KEY = process.env.XAI_API_KEY || "";
