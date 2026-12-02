@@ -56,85 +56,129 @@ export function formatJsonValue(
   return `{\n${entries.join(",\n")}\n}`;
 }
 
-// 1-based, inclusive line range of each top-level field in a JSON object's
-// text, however it's formatted. Empty when the text isn't an object.
-export function getTopLevelFieldLines(
-  json: string,
-): Map<string, { start: number; end: number }> {
-  const ranges = new Map<string, { start: number; end: number }>();
-  if (json.trimStart()[0] !== "{") return ranges;
+type JsonEntry = {
+  path: string[];
+  line: number;
+  endLine: number;
+  // Where it starts in the text.
+  offset: number;
+};
 
-  let line = 1;
-  let depth = 0;
-  let inString = false;
-  let escaped = false;
-  let stringStart = 0;
-  let expectingKey = false;
-  let pendingKey: { key: string; line: number } | null = null;
-  let open: { key: string; start: number } | null = null;
-  let lastContentLine = 1;
-
-  const close = (end: number) => {
-    if (open) ranges.set(open.key, { start: open.start, end });
-    open = null;
-  };
-
-  for (let i = 0; i < json.length; i++) {
-    const c = json[i];
-    if (c === "\n") {
-      line++;
-      continue;
-    }
-    if (inString) {
-      if (escaped) escaped = false;
-      else if (c === "\\") escaped = true;
-      else if (c === '"') {
-        inString = false;
-        if (depth === 1 && expectingKey) {
-          try {
-            pendingKey = {
-              key: JSON.parse(json.slice(stringStart, i + 1)),
-              line,
-            };
-          } catch {
-            pendingKey = null;
-          }
-        }
-      }
-      lastContentLine = line;
-      continue;
-    }
-    if (c === '"') {
-      inString = true;
-      stringStart = i;
-    } else if (c === "{" || c === "[") {
-      depth++;
-      if (depth === 1) expectingKey = true;
-    } else if (c === "}" || c === "]") {
-      depth--;
-      if (depth === 0) close(lastContentLine);
-    } else if (c === ":" && depth === 1 && pendingKey) {
-      open = { key: pendingKey.key, start: pendingKey.line };
-      pendingKey = null;
-      expectingKey = false;
-    } else if (c === "," && depth === 1) {
-      close(line);
-      expectingKey = true;
-    }
-    if (c.trim()) lastContentLine = line;
+// Every object member and array item in a JSON text, in the order written, with
+// its path and the 1-based lines it starts (its key's, for a member) and ends
+// on. Empty when the text isn't valid JSON.
+function listJsonEntries(json: string): JsonEntry[] {
+  try {
+    JSON.parse(json);
+  } catch {
+    return [];
   }
-  return ranges;
+  const entries: JsonEntry[] = [];
+  let i = 0;
+  let line = 1;
+  const skipSpace = () => {
+    while (i < json.length && /\s/.test(json[i])) {
+      if (json[i] === "\n") line++;
+      i++;
+    }
+  };
+  const readString = (): string => {
+    const start = i++;
+    while (json[i] !== '"') i += json[i] === "\\" ? 2 : 1;
+    return JSON.parse(json.slice(start, ++i));
+  };
+  const walk = (path: string[]) => {
+    skipSpace();
+    const open = json[i];
+    if (open === '"') {
+      readString();
+      return;
+    }
+    if (open !== "{" && open !== "[") {
+      while (i < json.length && !/[\s,\]}]/.test(json[i])) i++;
+      return;
+    }
+    i++;
+    for (let index = 0; ; index++) {
+      skipSpace();
+      if (json[i] === "}" || json[i] === "]") break;
+      const at = line;
+      const offset = i;
+      let name = String(index);
+      if (open === "{") {
+        name = readString();
+        skipSpace();
+        i++;
+      }
+      const entry = { path: [...path, name], line: at, endLine: at, offset };
+      entries.push(entry);
+      walk(entry.path);
+      entry.endLine = line;
+      skipSpace();
+      if (json[i] === ",") i++;
+    }
+    i++;
+  };
+  skipSpace();
+  const root = { path: [], line, endLine: line, offset: i };
+  entries.push(root);
+  walk([]);
+  root.endLine = line;
+  return entries;
 }
 
-// 1-based line numbers of the given top-level fields' entries.
-export function getFieldLineNumbers(
+// 1-based line of the value at `path` in a JSON text: its key's line for an
+// object member, its first line for an array item. A path that runs out lands
+// on the deepest part that exists. Null when the text isn't valid JSON.
+export function getJsonPathLine(json: string, path: string[]): number | null {
+  const entries = listJsonEntries(json);
+  if (!entries.length) return null;
+  let found = entries[0].line;
+  let depth = 0;
+  for (const entry of entries) {
+    if (
+      entry.path.length === depth + 1 &&
+      entry.path.every((part, i) => part === path[i])
+    ) {
+      found = entry.line;
+      depth++;
+    }
+  }
+  return found;
+}
+
+// The path of the value at a 1-based line of a JSON text, and a column in it
+// (the line's end, without one): the last member or item to start at or before
+// there. Null when the text isn't valid JSON.
+export function getJsonLinePath(
   json: string,
-  fields: Set<string>,
-): number[] {
-  const lines: number[] = [];
-  getTopLevelFieldLines(json).forEach(({ start, end }, key) => {
-    if (!fields.has(key)) return;
-    for (let l = start; l <= end; l++) lines.push(l);
-  });
-  return lines;
+  line: number,
+  column = Infinity,
+): string[] | null {
+  const entries = listJsonEntries(json);
+  if (!entries.length) return null;
+  const lines = json.split("\n");
+  const row = Math.min(Math.max(line, 1), lines.length) - 1;
+  const offset =
+    lines.slice(0, row).reduce((sum, l) => sum + l.length + 1, 0) +
+    Math.min(column, lines[row].length);
+  let found = entries[0].path;
+  for (const entry of entries) {
+    if (entry.offset > offset) break;
+    found = entry.path;
+  }
+  return found;
+}
+
+// 1-based lines of the values at `paths` in a JSON text, each from its first
+// line to its last. Empty when the text isn't valid JSON.
+export function getJsonPathsLines(json: string, paths: string[][]): number[] {
+  if (!paths.length) return [];
+  const wanted = new Set(paths.map((path) => JSON.stringify(path)));
+  const lines = new Set<number>();
+  for (const entry of listJsonEntries(json)) {
+    if (!wanted.has(JSON.stringify(entry.path))) continue;
+    for (let l = entry.line; l <= entry.endLine; l++) lines.add(l);
+  }
+  return [...lines].sort((a, b) => a - b);
 }

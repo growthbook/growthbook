@@ -1,4 +1,4 @@
-import { deepMergePatch } from "../src/util/deep-merge";
+import { deepMergePatch, diffMergePatch } from "../src/util/deep-merge";
 
 describe("deepMergePatch", () => {
   it("merges plain objects recursively, leaving unrestated leaves intact", () => {
@@ -51,6 +51,65 @@ describe("deepMergePatch", () => {
     // base is a chunk → replace
     expect(deepMergePatch({ $extends: ["@const:x"], a: 1 }, { b: 2 })).toEqual({
       b: 2,
+    });
+  });
+});
+
+describe("diffMergePatch", () => {
+  const base = {
+    moderate: [{ relativeChange: 0.1 }],
+    large: [{ relativeChange: 0.5, requires: "statusChange" }],
+    retry: { timeouts: { connect: 1000, read: 5000 }, attempts: 3 },
+  };
+
+  it("keeps only what differs, and merges back to the value", () => {
+    const value = {
+      ...base,
+      large: [{ relativeChange: 0.2, requires: "statusChange" }],
+      retry: { timeouts: { connect: 1000, read: 8000 }, attempts: 3 },
+      extra: true,
+    };
+    const { patch, removed } = diffMergePatch(base, value);
+    expect(patch).toEqual({
+      large: [{ relativeChange: 0.2, requires: "statusChange" }],
+      retry: { timeouts: { read: 8000 } },
+      extra: true,
+    });
+    expect(removed).toEqual([]);
+    expect(deepMergePatch(base, patch)).toEqual(value);
+  });
+
+  it("is empty when nothing differs", () => {
+    expect(diffMergePatch(base, { ...base })).toEqual({
+      patch: {},
+      removed: [],
+    });
+  });
+
+  it("reports the keys a merge can't drop", () => {
+    const { patch, removed } = diffMergePatch(base, {
+      large: base.large,
+      retry: { timeouts: { connect: 1000 }, attempts: 5 },
+    });
+    expect(patch).toEqual({ retry: { attempts: 5 } });
+    expect(removed).toEqual([["moderate"], ["retry", "timeouts", "read"]]);
+  });
+
+  it("keeps null, and a value that replaces rather than merges", () => {
+    expect(diffMergePatch(base, { ...base, retry: null }).patch).toEqual({
+      retry: null,
+    });
+    expect(diffMergePatch(base, { ...base, retry: {} }).patch).toEqual({});
+    expect(diffMergePatch({ a: 5 }, { a: {} }).patch).toEqual({ a: {} });
+    expect(diffMergePatch(base, [1]).patch).toEqual([1]);
+    expect(diffMergePatch("flat", { a: 1 }).patch).toEqual({ a: 1 });
+  });
+
+  it("leaves a composed chunk whole", () => {
+    const chunk = { $extends: ["@const:x"], a: 1 };
+    expect(diffMergePatch({ a: 1, b: 2 }, chunk).patch).toEqual(chunk);
+    expect(diffMergePatch({ k: { a: 1, b: 2 } }, { k: chunk }).patch).toEqual({
+      k: chunk,
     });
   });
 });

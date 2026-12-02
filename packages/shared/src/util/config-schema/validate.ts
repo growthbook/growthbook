@@ -206,6 +206,7 @@ function stripRequiredDeep(schema: unknown): void {
 export const UNDECLARED_FIELDS_FIX =
   "Add these fields to the schema, or allow extra fields on the base Config.";
 
+// `path` is written as code reads it; see formatConfigValuePath.
 export type ConfigValueIssue = { path: string; message: string };
 
 // The top-level key an error is about: the first pointer segment, unescaped,
@@ -220,11 +221,43 @@ function topLevelKey(err: ErrorObject): string {
   return params.missingProperty ?? params.additionalProperty ?? "";
 }
 
+// Where an error is, as path segments: the pointer's, unescaped, plus the key
+// an error on the parent object names.
+function issueSegments(err: ErrorObject): string[] {
+  const segments = (err.instancePath ?? "")
+    .split("/")
+    .slice(1)
+    .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
+  const params = err.params as {
+    missingProperty?: string;
+    additionalProperty?: string;
+  };
+  const named =
+    err.keyword === "required"
+      ? params.missingProperty
+      : err.keyword === "additionalProperties"
+        ? params.additionalProperty
+        : undefined;
+  return named === undefined ? segments : [...segments, named];
+}
+
+// A path as code reads it: `conn.hosts[0]["odd key"]`.
+export function formatConfigValuePath(path: string[]): string {
+  return path
+    .map((s, i) =>
+      /^\d+$/.test(s)
+        ? `[${s}]`
+        : /^[A-Za-z_$][\w$]*$/.test(s)
+          ? `${i ? "." : ""}${s}`
+          : `[${JSON.stringify(s)}]`,
+    )
+    .join("");
+}
+
 // Ajv's wording names the parent object and hides the offending key or the
 // allowed values, so these keywords say what to fix instead.
 function configValueIssue(err: ErrorObject): ConfigValueIssue {
-  const path = err.instancePath?.replace(/^\//, "") ?? "";
-  const at = (key: string) => (path ? `${path}/${key}` : key);
+  const path = formatConfigValuePath(issueSegments(err));
   const params = err.params as {
     missingProperty?: string;
     additionalProperty?: string;
@@ -232,13 +265,10 @@ function configValueIssue(err: ErrorObject): ConfigValueIssue {
     multipleOf?: number;
   };
   if (err.keyword === "required" && params.missingProperty) {
-    return { path: at(params.missingProperty), message: "is required" };
+    return { path, message: "is required" };
   }
   if (err.keyword === "additionalProperties" && params.additionalProperty) {
-    return {
-      path: at(params.additionalProperty),
-      message: "isn't in the schema",
-    };
+    return { path, message: "isn't in the schema" };
   }
   if (err.keyword === "multipleOf" && path && params.multipleOf === 1) {
     return { path, message: "must be an integer" };
@@ -252,7 +282,7 @@ function configValueIssue(err: ErrorObject): ConfigValueIssue {
 
 function describeConfigValueError(err: ErrorObject): string {
   const { path, message } = configValueIssue(err);
-  return `${path ? `"${path}" ` : ""}${message}`;
+  return `${path ? `${path} ` : ""}${message}`;
 }
 
 export function validateConfigValue({
@@ -278,7 +308,9 @@ export function validateConfigValue({
       return {
         valid: false,
         errors: [
-          ...Object.keys(data).map((k) => `"${k}" isn't in the schema`),
+          ...Object.keys(data).map(
+            (k) => `${formatConfigValuePath([k])} isn't in the schema`,
+          ),
           UNDECLARED_FIELDS_FIX,
         ],
       };
@@ -313,6 +345,42 @@ export function validateConfigValue({
       errors: [e instanceof Error ? e.message : String(e)],
     };
   }
+}
+
+export type ConfigValuePathIssue = { path: string[]; message: string };
+
+// A staged (sparse) value's schema issues, as a write would reject them:
+// present keys are checked, missing ones aren't.
+export function collectConfigValueIssues({
+  value,
+  fields,
+  additionalProperties,
+}: {
+  value: Record<string, unknown>;
+  fields: SchemaField[];
+  additionalProperties: boolean;
+}): ConfigValuePathIssue[] {
+  if (!fields.length) return [];
+  const { data, refKeys } = checkableValue(value);
+  let validate: ReturnType<Ajv["compile"]>;
+  try {
+    validate = compileValueSchema({
+      fields,
+      additionalProperties,
+      requireAll: false,
+      refKeys,
+    });
+  } catch {
+    return [];
+  }
+  if (validate(data)) return [];
+  const issues = new Map<string, ConfigValuePathIssue>();
+  for (const err of validate.errors ?? []) {
+    const path = issueSegments(err);
+    const { message } = configValueIssue(err);
+    issues.set(JSON.stringify([path, message]), { path, message });
+  }
+  return [...issues.values()];
 }
 
 // A fully-resolved value's schema issues (required enforced, extra keys

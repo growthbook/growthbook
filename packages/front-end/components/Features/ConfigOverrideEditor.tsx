@@ -1,7 +1,11 @@
 import React, { useMemo, useState } from "react";
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { SchemaField } from "shared/types/feature";
-import { deepMergePatch } from "shared/util";
+import {
+  deepMergePatch,
+  diffMergePatch,
+  formatConfigValuePath,
+} from "shared/util";
 import { isEqual } from "lodash";
 import {
   PiArrowCounterClockwise,
@@ -10,7 +14,7 @@ import {
   PiTrash,
 } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
+import SegmentedControl from "@/ui/SegmentedControl";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
@@ -23,12 +27,20 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import FeatureValueField from "@/components/Features/FeatureValueField";
+import { getCodeEditorHeight } from "@/components/Forms/codeEditorHeight";
+import FieldTypeLabel from "@/components/Configs/FieldTypeLabel";
+import EditorBelowMarker from "@/components/Configs/EditorBelowMarker";
+import DeepMergeBar from "@/components/Configs/DeepMergeBar";
+import FieldValueIssues from "@/components/Configs/FieldValueIssues";
+import useFieldValueIssues from "@/hooks/useFieldValueIssues";
+import useEasedHeight from "@/hooks/useEasedHeight";
+import { getJsonPathsLines } from "@/components/Features/jsonFieldLines";
+import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
 import {
   ResolvedField,
   FIELD_TYPE_OPTIONS,
   fieldForTypeToken,
   fieldIsNullable,
-  fieldTypeLabel,
   fieldValueType,
   normalizeField,
   typeDefault,
@@ -61,6 +73,17 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
+// A JSON override of an object restates only the keys it changes.
+function mergesOntoBase(
+  field: SchemaField | null,
+  base: unknown,
+): base is Record<string, unknown> {
+  return (
+    isPlainObject(base) &&
+    fieldValueType(field ? normalizeField(field) : null) === "json"
+  );
+}
+
 function parseOverrides(value: string): Record<string, unknown> | null {
   try {
     const parsed = JSON.parse(value || "{}");
@@ -89,13 +112,26 @@ function textForValue(value: unknown, vt: string): string {
 // each time an override starts.
 function OverrideValueInput({
   field,
+  declaredField,
   fieldKey,
   value,
   onChange,
+  view,
+  patchPaths,
+  editorHeader,
   constantContext,
   disabled,
 }: {
   field: SchemaField | null;
+  // The schema's own field, which the value is checked against. Null for a
+  // custom key.
+  declaredField: SchemaField | null;
+  // Which form of the value this shows. The text is re-seeded from `value`
+  // when it changes.
+  view?: string;
+  // In the merged value, the paths where the override changes the Config's.
+  patchPaths?: string[][];
+  editorHeader?: React.ReactNode;
   fieldKey: string;
   value: unknown;
   onChange: (value: unknown) => void;
@@ -108,7 +144,24 @@ function OverrideValueInput({
 
   const [text, setText] = useState<string>(() => textForValue(value, vt));
   const [jsonError, setJsonError] = useState<string | null>(null);
+  // Sparse and Full differ in length, so the editor's height eases between.
+  const box = useEasedHeight<HTMLDivElement>(view);
+  // Re-seeded in place, so the editor and its bar stay mounted.
+  const [seededView, setSeededView] = useState(view);
+  if (seededView !== view) {
+    setSeededView(view);
+    setText(textForValue(value, vt));
+    setJsonError(null);
+  }
   const [numError, setNumError] = useState<string | null>(null);
+  const schemaIssues = useFieldValueIssues(
+    vt === "json" ? declaredField : null,
+    text,
+  );
+  const patchLines = useMemo(
+    () => (patchPaths ? getJsonPathsLines(text, patchPaths) : undefined),
+    [text, patchPaths],
+  );
 
   if (vt === "boolean") {
     return (
@@ -149,7 +202,7 @@ function OverrideValueInput({
 
   if (vt === "json") {
     return (
-      <Box>
+      <Box ref={box}>
         <FeatureValueField
           id={`override-val-${fieldKey}`}
           value={text}
@@ -163,15 +216,20 @@ function OverrideValueInput({
             }
           }}
           valueType="json"
-          codeInputDefaultHeight={120}
+          // As tall as its text, up to ten lines; past that it scrolls.
+          codeInputDefaultHeight={getCodeEditorHeight(text, 3, 10)}
           constantContext={constantContext}
           disabled={disabled}
+          lineMarks={schemaIssues.lineMarks}
+          patchLines={patchLines}
+          editorHeader={editorHeader}
         />
         {jsonError && (
           <HelperText status="error" size="sm">
             {jsonError}
           </HelperText>
         )}
+        <FieldValueIssues {...schemaIssues} />
       </Box>
     );
   }
@@ -288,6 +346,8 @@ function OverrideRow({
   onRemove,
   onRename,
   takenKeys,
+  showAllKeys,
+  setShowAllKeys,
   constantContext,
   disabled,
 }: {
@@ -296,6 +356,10 @@ function OverrideRow({
   base: unknown;
   overridden: boolean;
   value: unknown;
+  // For an override that merges onto the Config's value: the editor holds the
+  // merged value, of which only the difference is stored.
+  showAllKeys: boolean;
+  setShowAllKeys: (showAllKeys: boolean) => void;
   onStart: () => void;
   onSet: (value: unknown) => void;
   onRemove: () => void;
@@ -318,17 +382,108 @@ function OverrideRow({
   const nullable = fieldIsNullable(nf);
   const description = nf?.description?.trim();
   const isNull = overridden && value === null;
-  // Object patches deep-merge onto the base at resolve time, so the stored
-  // patch isn't the delivered value. Preview the merged result when they differ.
-  const merged =
-    overridden &&
-    !isNull &&
-    vt === "json" &&
-    isPlainObject(base) &&
-    isPlainObject(value)
-      ? deepMergePatch(base, value)
-      : null;
-  const showMerged = merged !== null && !isEqual(merged, value);
+  const deepMerges =
+    overridden && !isNull && mergesOntoBase(effectiveField, base);
+  const allKeys = deepMerges && showAllKeys;
+  const patchPaths = useMemo(
+    () =>
+      allKeys
+        ? getDifferingPaths([base, deepMergePatch(base, value)])
+        : undefined,
+    [allKeys, base, value],
+  );
+  // A merge can't drop a key, so the ones deleted from the merged value are
+  // called out instead of silently coming back.
+  const [removedKeys, setRemovedKeys] = useState<string[][]>([]);
+  const setFromMerged = (merged: unknown) => {
+    const { patch, removed } = diffMergePatch(base, merged);
+    setRemovedKeys(removed);
+    onSet(patch);
+  };
+  // Leaving the merged view drops the keys that only restate the Config.
+  const toggleAllKeys = (next: boolean) => {
+    setRemovedKeys([]);
+    setShowAllKeys(next);
+    if (next || disabled) return;
+    const { patch } = diffMergePatch(base, deepMergePatch(base, value));
+    if (!isEqual(patch, value)) onSet(patch);
+  };
+  // A JSON editor needs the row's full width, so it drops below the key and
+  // type instead of squeezing into the Value column.
+  const stacked = overridden && !isNull && vt === "json";
+
+  const valueCell = overridden ? (
+    <>
+      {isNull ? (
+        <Flex align="center" style={{ minHeight: 32 }}>
+          <code>null</code>
+        </Flex>
+      ) : (
+        <OverrideValueInput
+          // Remount on a custom key's type change so the editor re-seeds
+          // from the coerced value.
+          key={isCustom ? `custom:${customType}` : `field:${fieldKey}`}
+          field={effectiveField}
+          declaredField={field}
+          fieldKey={fieldKey}
+          value={allKeys ? deepMergePatch(base, value) : value}
+          onChange={allKeys ? setFromMerged : onSet}
+          view={allKeys ? "full" : "sparse"}
+          patchPaths={patchPaths}
+          editorHeader={
+            deepMerges ? (
+              <DeepMergeBar
+                legend={!!patchPaths?.length}
+                showAllKeys={showAllKeys}
+                setShowAllKeys={toggleAllKeys}
+              />
+            ) : undefined
+          }
+          constantContext={constantContext}
+          disabled={disabled}
+        />
+      )}
+      {allKeys && removedKeys.length > 0 && (
+        <HelperText status="warning" size="sm" mt="1">
+          An override can&apos;t remove a key. Still served from the Config:{" "}
+          {removedKeys.map(formatConfigValuePath).join(", ")}
+        </HelperText>
+      )}
+      {nullable && vt !== "json" && (
+        <Box mt="1">
+          <Checkbox
+            size="sm"
+            label={<code>null</code>}
+            value={isNull}
+            disabled={disabled}
+            setValue={(v) => onSet(v ? null : (base ?? typeDefault(nf)))}
+          />
+        </Box>
+      )}
+    </>
+  ) : (
+    <Flex align="center" gap="2" style={{ minHeight: 32, minWidth: 0 }}>
+      <Box style={{ minWidth: 0, color: "var(--slate-11)" }}>
+        {base === undefined ? (
+          <Text color="text-low">
+            <code>undefined</code>
+          </Text>
+        ) : (
+          <code
+            style={{
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+              display: "block",
+            }}
+            title={valueToDisplayString(base, vt)}
+          >
+            {valueToDisplayString(base, vt)}
+          </code>
+        )}
+      </Box>
+    </Flex>
+  );
 
   return (
     <Grid
@@ -370,78 +525,11 @@ function OverrideRow({
       </Flex>
 
       <Box style={{ minWidth: 0 }}>
-        {overridden ? (
-          <>
-            {isNull ? (
-              <Flex align="center" style={{ minHeight: 32 }}>
-                <code>null</code>
-              </Flex>
-            ) : (
-              <OverrideValueInput
-                // Remount on a custom key's type change so the editor re-seeds
-                // from the coerced value.
-                key={isCustom ? `custom:${customType}` : `field:${fieldKey}`}
-                field={effectiveField}
-                fieldKey={fieldKey}
-                value={value}
-                onChange={onSet}
-                constantContext={constantContext}
-                disabled={disabled}
-              />
-            )}
-            {showMerged && (
-              <Box mt="1">
-                <Text as="p" size="sm" color="text-low" mb="0">
-                  Nested objects deep-merge onto the Config; arrays and scalars
-                  replace.
-                </Text>
-                <Text size="sm" color="text-low">
-                  Resolved:{" "}
-                  <code style={{ overflowWrap: "anywhere" }}>
-                    {JSON.stringify(merged)}
-                  </code>
-                </Text>
-              </Box>
-            )}
-            {nullable && vt !== "json" && (
-              <Box mt="1">
-                <Checkbox
-                  size="sm"
-                  label={<code>null</code>}
-                  value={isNull}
-                  disabled={disabled}
-                  setValue={(v) => onSet(v ? null : (base ?? typeDefault(nf)))}
-                />
-              </Box>
-            )}
-          </>
-        ) : (
-          <Flex align="center" gap="2" style={{ minHeight: 32, minWidth: 0 }}>
-            <Box style={{ minWidth: 0, color: "var(--slate-11)" }}>
-              {base === undefined ? (
-                <Text color="text-low">
-                  <code>undefined</code>
-                </Text>
-              ) : (
-                <code
-                  style={{
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                    display: "block",
-                  }}
-                  title={valueToDisplayString(base, vt)}
-                >
-                  {valueToDisplayString(base, vt)}
-                </code>
-              )}
-            </Box>
-          </Flex>
-        )}
+        {stacked ? <EditorBelowMarker /> : valueCell}
       </Box>
 
-      <Flex align="center" style={{ minHeight: 32, minWidth: 0 }}>
-        {isCustom ? (
+      {isCustom ? (
+        <Flex align="center" style={{ minHeight: 32, minWidth: 0 }}>
           <Tooltip
             body="Sets how the value is emitted (its encoding), not a validation rule."
             style={{ display: "block", width: "100%" }}
@@ -461,12 +549,10 @@ function OverrideRow({
               />
             </Box>
           </Tooltip>
-        ) : (
-          <code style={{ color: "var(--slate-9)", fontSize: "0.8em" }}>
-            {fieldTypeLabel(nf)}
-          </code>
-        )}
-      </Flex>
+        </Flex>
+      ) : (
+        <FieldTypeLabel field={field} />
+      )}
 
       <Flex
         align="center"
@@ -479,7 +565,9 @@ function OverrideRow({
             color="red"
             onClick={(e) => {
               e.preventDefault();
-              if (!disabled) onRemove();
+              if (disabled) return;
+              setRemovedKeys([]);
+              onRemove();
             }}
           >
             <Flex align="center" gap="1">
@@ -508,6 +596,10 @@ function OverrideRow({
           </Link>
         )}
       </Flex>
+
+      {stacked && (
+        <Box style={{ gridColumn: "1 / -1", minWidth: 0 }}>{valueCell}</Box>
+      )}
     </Grid>
   );
 }
@@ -643,18 +735,35 @@ export default function ConfigOverrideEditor({
     return out;
   }, [data, overrides]);
 
-  const seedValue = (key: string, field: SchemaField | null): unknown => {
+  // An override that merges onto the Config's value opens showing every key,
+  // so there's something to edit; one that was already set shows only its own.
+  const [allKeysShown, setAllKeysShown] = useState<Set<string>>(new Set());
+  const setShowAllKeys = (key: string, shown: boolean) =>
+    setAllKeysShown((prev) => {
+      const next = new Set(prev);
+      if (shown) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+
+  const startOverride = (key: string, field: SchemaField | null) => {
     const base = baseByKey.get(key);
-    if (base !== undefined) return base;
-    // Custom (non-schema) keys default to an empty string; the row's type
-    // selector changes the type afterward.
-    if (!field) return "";
-    return typeDefault(normalizeField(field));
+    if (mergesOntoBase(field, base)) {
+      setShowAllKeys(key, true);
+      setOverride(key, {});
+    } else if (base !== undefined) {
+      setOverride(key, base);
+    } else {
+      // Custom (non-schema) keys default to an empty string; the row's type
+      // selector changes the type afterward.
+      setOverride(key, field ? typeDefault(normalizeField(field)) : "");
+    }
   };
 
   // Purely visual — the patch is already sparse. Start in the overrides-only
   // view so users add fields from the picker instead of scrolling.
   const [showAll, setShowAll] = useState(false);
+  const [view, setView] = useState<"form" | "json">("form");
   const sparse = !showAll;
   // Extensible families tolerate override keys beyond the declared schema.
   const extensible = data?.extensible ?? true;
@@ -664,6 +773,7 @@ export default function ConfigOverrideEditor({
   const visibleRows = sparse
     ? rows.filter((r) => overrideKeys.has(r.key))
     : rows;
+  const hasSchemaFields = (data?.effectiveSchema ?? []).length > 0;
   const addableFields = (data?.effectiveSchema ?? []).filter(
     (f) => !overrideKeys.has(f.key),
   );
@@ -693,8 +803,10 @@ export default function ConfigOverrideEditor({
         base={base}
         overridden={overridden}
         value={overridden ? overrides?.[key] : undefined}
-        onStart={() => setOverride(key, seedValue(key, field))}
+        onStart={() => startOverride(key, field)}
         onSet={(v) => setOverride(key, v)}
+        showAllKeys={allKeysShown.has(key)}
+        setShowAllKeys={(shown) => setShowAllKeys(key, shown)}
         onRemove={() => removeOverride(key)}
         onRename={(newKey) => renameOverride(key, newKey)}
         takenKeys={takenKeys}
@@ -705,24 +817,30 @@ export default function ConfigOverrideEditor({
   };
 
   return (
-    <Tabs defaultValue="form">
-      <TabsList size="sm">
-        <TabsTrigger value="form">Form</TabsTrigger>
-        <TabsTrigger value="json">JSON</TabsTrigger>
-        {data && overrides !== null && rows.length > 0 && (
-          <Box style={{ marginLeft: "auto", alignSelf: "center" }}>
-            <Switch
-              size="sm"
-              label="Show all fields"
-              value={showAll}
-              onChange={(c) => setShowAll(c)}
-              disabled={disabled}
-            />
-          </Box>
-        )}
-      </TabsList>
+    <Box>
+      <Flex align="end" justify="between" gap="3" wrap="wrap">
+        <Box>
+          <Text as="label" weight="medium" mb="1">
+            Additional overrides
+          </Text>
+          <Text as="p" size="sm" color="text-low" mb="0">
+            Nested objects deep-merge onto the Config; arrays and scalars
+            replace.
+          </Text>
+        </Box>
+        <SegmentedControl
+          aria-label="View"
+          size="sm"
+          value={view}
+          setValue={setView}
+          options={[
+            { value: "form", label: "Form" },
+            { value: "json", label: "JSON" },
+          ]}
+        />
+      </Flex>
 
-      <TabsContent value="form">
+      {view === "form" ? (
         <Box mt="2">
           {error ? (
             <Callout status="error">Failed to load config schema.</Callout>
@@ -738,59 +856,63 @@ export default function ConfigOverrideEditor({
           ) : rows.length === 0 && !extensible ? (
             <Text color="text-low">This config defines no fields.</Text>
           ) : (
-            <Box>
-              <Box
-                className="rounded"
-                p="3"
-                style={{ background: "var(--color-panel-solid)" }}
-              >
-                {visibleRows.length === 0 ? (
-                  <Flex align="center" justify="center" py="3">
-                    <Text size="sm" color="text-low" fontStyle="italic">
-                      No overrides — the config&apos;s values apply as-is. Add a
-                      field below to override one.
-                    </Text>
-                  </Flex>
-                ) : (
-                  <>
-                    {declaredRows.length > 0 && (
-                      <>
+            <Box
+              className="rounded"
+              p="3"
+              style={{ background: "var(--color-panel-solid)" }}
+            >
+              {hasSchemaFields && (
+                <Flex align="center" justify="between" gap="3" mb="1">
+                  <Heading as="h4" size="xs" mb="0">
+                    Fields
+                  </Heading>
+                  <Switch
+                    size="sm"
+                    label="Show all fields"
+                    value={showAll}
+                    onChange={(c) => setShowAll(c)}
+                    disabled={disabled}
+                  />
+                </Flex>
+              )}
+              {visibleRows.length === 0 ? (
+                <Flex align="center" justify="center" py="3">
+                  <Text size="sm" color="text-low" fontStyle="italic">
+                    No overrides — the config&apos;s values apply as-is. Add a
+                    field below to override one.
+                  </Text>
+                </Flex>
+              ) : (
+                <>
+                  {declaredRows.length > 0 && <ColumnHeaderRow />}
+                  {declaredRows.map(renderRow)}
+                  {customRows.length > 0 && (
+                    <>
+                      <Box mt={hasSchemaFields ? "4" : "0"}>
+                        {hasSchemaFields && <Separator size="4" mb="3" />}
                         <Heading as="h4" size="xs" mb="1">
-                          Schema Fields
+                          Custom Overrides
                         </Heading>
-                        <ColumnHeaderRow />
-                      </>
-                    )}
-                    {declaredRows.map(renderRow)}
-                    {customRows.length > 0 && (
-                      <>
-                        <Box mt={declaredRows.length > 0 ? "4" : "0"}>
-                          {declaredRows.length > 0 && (
-                            <Separator size="4" mb="3" />
-                          )}
-                          <Heading as="h4" size="xs" mb="1">
-                            Custom Overrides
-                          </Heading>
-                          <Text as="div" size="sm" color="text-low" mb="2">
-                            Not validated
-                          </Text>
-                        </Box>
-                        <ColumnHeaderRow />
-                      </>
-                    )}
-                    {customRows.map(renderRow)}
-                  </>
-                )}
-              </Box>
+                        <Text as="div" size="sm" color="text-low" mb="2">
+                          Not validated
+                        </Text>
+                      </Box>
+                      <ColumnHeaderRow />
+                    </>
+                  )}
+                  {customRows.map(renderRow)}
+                </>
+              )}
               {(addableFields.length > 0 || extensible) && (
                 <AddFieldControl
                   addableFields={addableFields}
                   extensible={extensible}
                   existingKeys={overrideKeys}
                   onAdd={(key) => {
-                    const field =
-                      data?.effectiveSchema.find((x) => x.key === key) ?? null;
-                    setOverride(key, seedValue(key, field));
+                    startOverride(
+                      key,
+                      data?.effectiveSchema.find((x) => x.key === key) ?? null,
+                    );
                   }}
                   disabled={disabled}
                 />
@@ -798,9 +920,7 @@ export default function ConfigOverrideEditor({
             </Box>
           )}
         </Box>
-      </TabsContent>
-
-      <TabsContent value="json">
+      ) : (
         <Box mt="2">
           <FeatureValueField
             id={`${configKey}-override-json`}
@@ -811,7 +931,7 @@ export default function ConfigOverrideEditor({
             disabled={disabled}
           />
         </Box>
-      </TabsContent>
-    </Tabs>
+      )}
+    </Box>
   );
 }

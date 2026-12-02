@@ -17,6 +17,11 @@ import {
   stripDefaultsForSparse,
 } from "shared/util";
 import FeatureValueField from "@/components/Features/FeatureValueField";
+import FlagValuesFields from "@/components/Experiment/TabbedPage/FlagValuesFields";
+import {
+  useConfigBacking,
+  useSeedConfigBackedVariations,
+} from "@/hooks/useConfigBacking";
 import { FIVE_LINES_HEIGHT } from "@/components/Forms/CodeTextArea";
 import { ValueDiffProvider } from "@/components/Features/ValueDiffContext";
 import Field from "@/components/Forms/Field";
@@ -67,6 +72,14 @@ export function NewRuleTrafficFields({
       stored.map((v) => ({ ...v, id: v.id || generateVariationId() })),
     );
   }, [missingIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  // After the ids are set, so that write doesn't undo the seeded values.
+  const { defaultConfigKey, isConfigBacked, configBackingOptionKeys } =
+    useConfigBacking(feature);
+  useSeedConfigBackedVariations(
+    form,
+    { isConfigBacked, defaultConfigKey },
+    "values",
+  );
   const variations: RuleVariation[] = stored.map((v, i) => ({
     id: v.id || String(i),
     name: v.name ?? "",
@@ -107,6 +120,7 @@ export function NewRuleTrafficFields({
       setVariations={setVariations}
       sparse={!!form.watch("sparse")}
       setSparse={(sparse) => form.setValue("sparse", sparse)}
+      configBackingOptionKeys={configBackingOptionKeys}
       hideSplits={kind === "bandit"}
       hideAddVariation={kind === "bandit"}
     />
@@ -175,6 +189,7 @@ export default function NewRuleVariationsGrid({
   setVariations,
   sparse,
   setSparse,
+  configBackingOptionKeys,
   hideSplits = false,
   hideAddVariation = false,
 }: {
@@ -184,6 +199,9 @@ export default function NewRuleVariationsGrid({
   setVariations: (variations: RuleVariation[]) => void;
   sparse: boolean;
   setSparse: (sparse: boolean) => void;
+  // Set when the flag serves a Config: each value is overrides on that Config
+  // or one of these descendants, edited under the grid, as on an experiment.
+  configBackingOptionKeys?: string[];
   // A Bandit sets its own weights.
   hideSplits?: boolean;
   // The count is set elsewhere.
@@ -209,6 +227,7 @@ export default function NewRuleVariationsGrid({
   const firstColumn = styles.pinnedStart;
   const lastColumn = styles.lastColumn;
   const hasFooter = !hideAddVariation || (!hideSplits && !equal);
+  const configBacked = !!configBackingOptionKeys;
   const sparseEligible =
     feature.valueType === "json" && parsePlainJSONObject(defaultValue) !== null;
   // Each value is rewritten, so none is left a default-laden patch (on) or a
@@ -226,15 +245,22 @@ export default function NewRuleVariationsGrid({
   };
   const canRemove = variations.length > 2;
 
-  return (
-    <Box className="appbox" mb="6" style={{ overflow: "hidden" }}>
+  const grid = (
+    <Box
+      className="appbox"
+      mb={configBacked ? "4" : "6"}
+      style={{ overflow: "hidden" }}
+    >
       <ValueDiffProvider>
         <div
           className={styles.grid}
           style={{
-            gridTemplateColumns: hideSplits
-              ? "minmax(0, 1fr) minmax(0, 1.6fr) auto"
-              : "minmax(0, 1fr) 124px minmax(0, 1.6fr) auto",
+            gridTemplateColumns: [
+              "minmax(0, 1fr)",
+              ...(hideSplits ? [] : ["124px"]),
+              ...(configBacked ? [] : ["minmax(0, 1.6fr)"]),
+              "auto",
+            ].join(" "),
           }}
         >
           <div className={clsx(styles.headerCell, firstColumn)}>
@@ -245,14 +271,16 @@ export default function NewRuleVariationsGrid({
               <Text weight="semibold">Split</Text>
             </div>
           )}
-          <div className={styles.headerCell}>
-            <Flex align="center" justify="between" gap="3" width="100%">
-              <Text weight="semibold">Value</Text>
-              {sparseEligible ? (
-                <SparsePatchToggle checked={sparse} onChange={toggleSparse} />
-              ) : null}
-            </Flex>
-          </div>
+          {configBacked ? null : (
+            <div className={styles.headerCell}>
+              <Flex align="center" justify="between" gap="3" width="100%">
+                <Text weight="semibold">Value</Text>
+                {sparseEligible ? (
+                  <SparsePatchToggle checked={sparse} onChange={toggleSparse} />
+                ) : null}
+              </Flex>
+            </div>
+          )}
           <div className={clsx(styles.headerCell, lastColumn)} />
 
           {variations.map((v, i) => {
@@ -299,30 +327,33 @@ export default function NewRuleVariationsGrid({
                     </div>
                   </div>
                 )}
-                <div className={styles.cell}>
-                  <Box width="100%" minWidth="0">
-                    <FeatureValueField
-                      id={`new-rule-value-${v.id}`}
-                      value={v.value}
-                      setValue={(value) =>
-                        setVariations(
-                          variations.map((x) =>
-                            x.id === v.id ? { ...x, value } : x,
-                          ),
-                        )
-                      }
-                      valueType={feature.valueType}
-                      feature={feature}
-                      sparse={sparse}
-                      renderJSONInline={false}
-                      codeInputDefaultHeight={FIVE_LINES_HEIGHT}
-                      useDropdown
-                      compact
-                      size="md"
-                      fullWidth
-                    />
-                  </Box>
-                </div>
+                {configBacked ? null : (
+                  <div className={styles.cell}>
+                    <Box width="100%" minWidth="0">
+                      <FeatureValueField
+                        id={`new-rule-value-${v.id}`}
+                        value={v.value}
+                        setValue={(value) =>
+                          setVariations(
+                            variations.map((x) =>
+                              x.id === v.id ? { ...x, value } : x,
+                            ),
+                          )
+                        }
+                        valueType={feature.valueType}
+                        feature={feature}
+                        sparse={sparse}
+                        sparseStartsFull
+                        renderJSONInline={false}
+                        codeInputDefaultHeight={FIVE_LINES_HEIGHT}
+                        useDropdown
+                        compact
+                        size="md"
+                        fullWidth
+                      />
+                    </Box>
+                  </div>
+                )}
                 <div
                   className={clsx(styles.cell, lastColumn)}
                   style={{ paddingLeft: 0 }}
@@ -396,12 +427,37 @@ export default function NewRuleVariationsGrid({
                   ) : null}
                 </div>
               )}
-              <div className={styles.detailsCell} />
+              {configBacked ? null : <div className={styles.detailsCell} />}
               <div className={clsx(styles.detailsCell, lastColumn)} />
             </>
           ) : null}
         </div>
       </ValueDiffProvider>
     </Box>
+  );
+  if (!configBacked) return grid;
+
+  return (
+    <>
+      {grid}
+      <Box mb="6">
+        <FlagValuesFields
+          feature={feature}
+          variations={variations.map((v, i) => ({
+            id: v.id,
+            name: v.name || defaultRuleVariationName(i),
+            index: i,
+          }))}
+          values={Object.fromEntries(variations.map((v) => [v.id, v.value]))}
+          setValue={(id, value) =>
+            setVariations(
+              variations.map((x) => (x.id === id ? { ...x, value } : x)),
+            )
+          }
+          sparse={sparse}
+          configBackingOptionKeys={configBackingOptionKeys}
+        />
+      </Box>
+    </>
   );
 }

@@ -1,0 +1,36 @@
+import isEqual from "lodash/isEqual";
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+// The paths where JSON values differ, followed as deep as the values share a
+// shape: into objects, and into arrays of one length. Where they don't, or one
+// lacks the value, the path stops there. Empty when they're all equal.
+export function getDifferingPaths(values: unknown[]): string[][] {
+  if (values.length < 2 || values.every((v) => isEqual(v, values[0]))) {
+    return [];
+  }
+  const under = (key: string, children: unknown[]) =>
+    getDifferingPaths(children).map((path) => [key, ...path]);
+  if (values.every(isPlainObject)) {
+    return [...new Set(values.flatMap((v) => Object.keys(v)))].flatMap((key) =>
+      under(
+        key,
+        values.map((v) => v[key]),
+      ),
+    );
+  }
+  if (
+    values.every((v): v is unknown[] => Array.isArray(v)) &&
+    values.every((v) => v.length === values[0].length)
+  ) {
+    return values[0].flatMap((_, i) =>
+      under(
+        String(i),
+        values.map((v) => v[i]),
+      ),
+    );
+  }
+  return [[]];
+}

@@ -18,6 +18,7 @@ import type { Ace } from "ace-builds";
 import { ConstantWithoutValue } from "shared/types/constant";
 import {
   getValidation,
+  parsePlainJSONObject,
   stripDefaultsForSparse,
   expandSparseToFull,
   getConfigBackingKey,
@@ -52,6 +53,7 @@ import RadioGroup from "@/ui/RadioGroup";
 import ConfigOverrideEditor from "@/components/Features/ConfigOverrideEditor";
 import CodeTextArea, {
   FIVE_LINES_HEIGHT,
+  LineMark,
 } from "@/components/Forms/CodeTextArea";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import FieldIndicator, {
@@ -61,9 +63,10 @@ import FieldIndicator, {
 import { EditIcon } from "@/ui/ActionIcons";
 import UITooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
+import useEasedHeight from "@/hooks/useEasedHeight";
 import SparsePatchToggle from "@/components/Features/SparsePatchToggle";
 import EmptyStringConfirm from "@/components/Features/EmptyStringConfirm";
-import SparseTabbedEditor from "@/components/Features/SparseTabbedEditor";
+import SparseValueEditor from "@/components/Features/SparseValueEditor";
 import InsertConstantButton, {
   UsedConstantTags,
 } from "@/components/Constants/InsertConstantButton";
@@ -96,18 +99,26 @@ export interface Props {
   codeInputDefaultHeight?: number;
   // Number fields fill their container rather than sitting at a fixed width.
   fullWidth?: boolean;
-  // A JSON editor opens focused with its text selected.
-  autoSelect?: boolean;
+  // A JSON editor opens focused.
+  autoFocus?: boolean;
+  // Marks in a JSON editor's gutter.
+  lineMarks?: LineMark[];
+  // A slim bar inside a JSON editor, above its first line.
+  editorHeader?: ReactNode;
+  // Lines of a JSON editor's text that a sparse value changes, highlighted.
+  patchLines?: number[];
   // In a table cell: smaller constant tags.
   compact?: boolean;
   size?: ComponentProps<typeof Field>["size"];
   // JSON features only. Whether this rule value is a sparse patch (merged onto
   // the feature default). When `setSparse` is provided and the feature default
-  // is a plain object, a "Sparse patch" toggle renders on the label row.
+  // is a plain object, a "Sparse patch" toggle renders in the editor's bar.
   sparse?: boolean;
   setSparse?: (sparse: boolean) => void;
   // Tighter sparse editor layout for embedded contexts (e.g. ramp step editors).
   condensed?: boolean;
+  // A sparse value opens showing the full value, for one that's being created.
+  sparseStartsFull?: boolean;
   // JSON features only. Offers a "Use a config" picker: instead of authoring the
   // value directly, back it with a config (its base JSON + schema), with the
   // value acting as an override patch. Serializes to an internal `@config:` ref.
@@ -143,12 +154,16 @@ export default function FeatureValueField({
   useDropdown = false,
   codeInputDefaultHeight,
   fullWidth = false,
-  autoSelect = false,
+  autoFocus = false,
+  lineMarks,
+  editorHeader,
+  patchLines,
   compact = false,
   size,
   sparse,
   setSparse,
   condensed = false,
+  sparseStartsFull = false,
   allowConfigBacking = false,
   configBackingOptionKeys,
   configBackingShowPatch = false,
@@ -185,6 +200,8 @@ export default function FeatureValueField({
       />
     ) : null;
   const jsonEditorRef = useRef<Ace.Editor | null>(null);
+  // The sparse switch swaps a tall editor for a short one, or back.
+  const jsonEditorBox = useEasedHeight<HTMLDivElement>(!!sparse);
   const stringInputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Insert `{{ @const:key }}` at the cursor of the plain string field. Uses
@@ -534,27 +551,16 @@ export default function FeatureValueField({
             {showPatchEditor && (
               <Box mt="3">
                 {isBacked && configKey && valueType === "json" ? (
-                  <>
-                    <Box mb="1">
-                      <Text as="label" weight="medium">
-                        Additional overrides
-                      </Text>
-                      <Text as="p" size="sm" color="text-low" mb="0">
-                        Nested objects deep-merge onto the Config; arrays and
-                        scalars replace.
-                      </Text>
-                    </Box>
-                    <ConfigOverrideEditor
-                      configKey={configKey}
-                      patch={patch}
-                      setPatch={emitPatch}
-                      constantContext={{
-                        project: pickerProject,
-                        excludeKeys: pickerExcludeKeys,
-                      }}
-                      disabled={disabled}
-                    />
-                  </>
+                  <ConfigOverrideEditor
+                    configKey={configKey}
+                    patch={patch}
+                    setPatch={emitPatch}
+                    constantContext={{
+                      project: pickerProject,
+                      excludeKeys: pickerExcludeKeys,
+                    }}
+                    disabled={disabled}
+                  />
                 ) : (
                   <FeatureValueField
                     valueType={valueType}
@@ -593,15 +599,16 @@ export default function FeatureValueField({
 
   if (valueType === "json") {
     // Sparse patch mode (JSON features): the value is a partial object merged
-    // onto the default. We show a toggle on the label row and, when on,
-    // Edit/Preview tabs. Offered whenever the caller wires `setSparse` — when the
-    // default isn't a plain object (array/null/primitive) there's nothing to
-    // merge onto, so the patch simply replaces the value (see the toggle tooltip).
+    // onto the default. We show a toggle in the editor's bar and, when on, a
+    // choice of the patch or the full value. Offered whenever the caller wires
+    // `setSparse` — when the default isn't a plain object (array/null/primitive)
+    // there's nothing to merge onto, so the patch simply replaces the value
+    // (see the toggle tooltip).
     const showSparseToggle = !!setSparse && !disabled;
     const isSparse = !!sparse;
 
     // Cursor-aware insertion targets the Ace editor (the whole-value editor or
-    // the sparse Edit tab), among its own buttons.
+    // the sparse one), among its own buttons.
     const editorInsertButton = showConstantPicker ? (
       <InsertConstantButton
         valueType="json"
@@ -611,67 +618,28 @@ export default function FeatureValueField({
       />
     ) : null;
 
-    const sparseHeader = showSparseToggle ? (
-      <Flex
-        align="center"
-        justify="between"
-        gap="3"
-        mb="1"
-        width="100%"
-        style={{ minHeight: "var(--space-6)" }}
-      >
-        {labelText ?? <Box />}
-        <Flex align="center" gap="3" flexShrink="0">
-          <SparsePatchToggle
-            checked={!!sparse}
-            onChange={(checked) => {
-              // Switching modes rewrites the value so the editor isn't left with
-              // a default-laden patch (on) or a bare patch shown as the full
-              // value (off). See stripDefaultsForSparse / expandSparseToFull.
-              const def = feature?.defaultValue ?? "";
-              setValue(
-                checked
-                  ? stripDefaultsForSparse(value, def)
-                  : expandSparseToFull(value, def),
-              );
-              setSparse?.(checked);
-            }}
-          />
-        </Flex>
-      </Flex>
+    const labelRow = labelText ? <Box mb="1">{labelText}</Box> : null;
+    const sparseToggle = showSparseToggle ? (
+      <SparsePatchToggle
+        checked={isSparse}
+        defaultIsObject={
+          parsePlainJSONObject(feature?.defaultValue ?? "") !== null
+        }
+        onChange={(checked) => {
+          // Switching modes rewrites the value so the editor isn't left with a
+          // default-laden patch (on) or a bare patch shown as the full value
+          // (off). See stripDefaultsForSparse / expandSparseToFull.
+          const def = feature?.defaultValue ?? "";
+          setValue(
+            checked
+              ? stripDefaultsForSparse(value, def)
+              : expandSparseToFull(value, def),
+          );
+          setSparse?.(checked);
+        }}
+      />
     ) : null;
 
-    if (isSparse) {
-      return (
-        <Box mb="3">
-          {sparseHeader}
-          <SparseTabbedEditor
-            headerLeft={!sparseHeader ? labelText : undefined}
-            actions={editorInsertButton}
-            value={value}
-            setValue={setValue}
-            valueType={valueType}
-            defaultValue={feature?.defaultValue}
-            label={label}
-            placeholder={placeholder}
-            disabled={disabled}
-            defaultHeight={codeInputDefaultHeight}
-            condensed={condensed}
-            onEditorLoad={(e) => (jsonEditorRef.current = e)}
-            usedConstantTags={usedConstantTags}
-          />
-        </Box>
-      );
-    }
-
-    // The sparse toggle's row carries the label when it shows.
-    const editorLabel = showSparseToggle ? undefined : label;
-    const codeEditorActions = disabled ? null : (
-      <>
-        {editorInsertButton}
-        <FormatJsonAction value={value} setValue={setValue} />
-      </>
-    );
     const codeEditorHelpText =
       helpText || usedConstantTags ? (
         <Box style={{ minWidth: 0 }}>
@@ -680,16 +648,51 @@ export default function FeatureValueField({
         </Box>
       ) : undefined;
 
+    // One editor for both states of the switch, so flipping it keeps the bar
+    // and the cursor where they are.
+    if (isSparse || showSparseToggle) {
+      return (
+        <Box mb="3" ref={jsonEditorBox}>
+          {labelRow}
+          <SparseValueEditor
+            sparse={isSparse}
+            barStart={sparseToggle}
+            actions={editorInsertButton}
+            value={value}
+            setValue={setValue}
+            defaultValue={feature?.defaultValue}
+            label={label}
+            placeholder={placeholder}
+            disabled={disabled}
+            defaultHeight={codeInputDefaultHeight}
+            condensed={condensed}
+            startFull={sparseStartsFull}
+            onEditorLoad={(e) => (jsonEditorRef.current = e)}
+            helpText={isSparse ? usedConstantTags : codeEditorHelpText}
+            highlightLines={isSparse ? undefined : codeEditorDiffLines}
+            lineMarks={lineMarks}
+            autoFocus={autoFocus}
+          />
+        </Box>
+      );
+    }
+
     return (
       <Box mb="3">
-        {sparseHeader}
         <CodeTextArea
-          label={editorLabel}
+          label={label}
           language="json"
           value={value}
           setValue={setValue}
           helpText={codeEditorHelpText}
-          actions={codeEditorActions}
+          actions={
+            disabled ? null : (
+              <>
+                {editorInsertButton}
+                <FormatJsonAction value={value} setValue={setValue} />
+              </>
+            )
+          }
           placeholder={placeholder}
           disabled={disabled}
           resizable={true}
@@ -698,9 +701,11 @@ export default function FeatureValueField({
           showFullscreenButton
           slimGutter
           onEditorLoad={(e) => (jsonEditorRef.current = e)}
-          highlightLines={codeEditorDiffLines}
+          highlightLines={patchLines ?? codeEditorDiffLines}
+          lineMarks={lineMarks}
+          header={editorHeader}
           matchValueDisplay
-          autoSelect={autoSelect}
+          autoFocus={autoFocus}
         />
       </Box>
     );

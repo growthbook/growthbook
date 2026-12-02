@@ -48,3 +48,13 @@
     display: none !important;
   }
 }
+
+// A JSON value's editor sits in its own row right under this one, with no
+// line or gap between them.
+.editorBelow {
+  --table-row-box-shadow: none;
+
+  > :global(.rt-TableCell) {
+    padding-bottom: 0;
+  }
+}

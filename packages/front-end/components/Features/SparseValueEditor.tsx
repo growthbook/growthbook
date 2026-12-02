@@ -1,0 +1,242 @@
+import { ReactNode, useEffect, useMemo, useState } from "react";
+import type { Ace } from "ace-builds";
+import { Box, Flex } from "@radix-ui/themes";
+import {
+  expandSparseToFull,
+  parsePlainJSONObject,
+  stripDefaultsForSparse,
+} from "shared/util";
+import SegmentedControl from "@/ui/SegmentedControl";
+import CodeTextArea, {
+  LineMark,
+  TEN_LINES_HEIGHT,
+} from "@/components/Forms/CodeTextArea";
+import Button from "@/ui/Button";
+import {
+  SparsePatchBar,
+  SparsePatchIndicator,
+} from "@/components/Features/SparsePatchToggle";
+import { useReportedJsonValue } from "@/components/Features/ValueDiffContext";
+import FormatJsonAction from "@/components/Features/FormatJsonAction";
+import { formatJSON } from "@/services/features";
+import { getJsonPathsLines } from "@/components/Features/jsonFieldLines";
+import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
+import useEasedHeight from "@/hooks/useEasedHeight";
+
+// The editor of a JSON rule value that can be a sparse patch. While it is one,
+// its bar switches between the patch itself and the full value (default +
+// patch); both are editable, and only the difference from the default is
+// stored. One editor serves both states, so turning sparse on or off keeps the
+// bar and the cursor in place. Available both inline and in a fullscreen
+// overlay.
+export default function SparseValueEditor({
+  value,
+  setValue,
+  sparse = true,
+  defaultValue,
+  label,
+  placeholder,
+  disabled = false,
+  defaultHeight,
+  condensed = false,
+  startFull = false,
+  barStart,
+  actions,
+  onEditorLoad,
+  helpText,
+  highlightLines,
+  lineMarks,
+  autoFocus,
+}: {
+  value: string;
+  setValue: (v: string) => void;
+  // False while the value is the whole value, and only the switch is offered.
+  sparse?: boolean;
+  // Feature default value the patch is merged onto.
+  defaultValue?: string;
+  label?: ReactNode;
+  placeholder?: string;
+  disabled?: boolean;
+  defaultHeight?: number;
+  // Tighter layout for embedded contexts like ramp step editors: a shorter
+  // default editor height.
+  condensed?: boolean;
+  // Opens showing the full value, for a value that's being created.
+  startFull?: boolean;
+  // The left of the bar, opposite Sparse and Full: the sparse switch. Without
+  // one, the bar just says the value is a sparse patch.
+  barStart?: ReactNode;
+  // More `EditorAction`s, before Format JSON.
+  actions?: ReactNode;
+  // Exposes the Ace editor so a parent's constant picker can insert at the
+  // cursor.
+  onEditorLoad?: (editor: Ace.Editor) => void;
+  helpText?: ReactNode;
+  highlightLines?: number[];
+  lineMarks?: LineMark[];
+  autoFocus?: boolean;
+}) {
+  const expand = () => {
+    const expanded = expandSparseToFull(value, defaultValue ?? "");
+    return formatJSON(expanded) ?? expanded;
+  };
+  const [view, setView] = useState<"sparse" | "full">(
+    startFull ? "full" : "sparse",
+  );
+  // The full value as typed, of which `value` keeps the difference.
+  const [fullText, setFullText] = useState(() => (startFull ? expand() : ""));
+  // Turning sparse on opens the view a new editor would.
+  const [wasSparse, setWasSparse] = useState(sparse);
+  if (wasSparse !== sparse) {
+    setWasSparse(sparse);
+    if (sparse) {
+      setView(startFull ? "full" : "sparse");
+      setFullText(expand());
+    }
+  }
+  const full = sparse && view === "full";
+  const shown = full ? fullText : value;
+  const setShown = full
+    ? (text: string) => {
+        setFullText(text);
+        setValue(stripDefaultsForSparse(text, defaultValue ?? ""));
+      }
+    : setValue;
+  // In the full value, the lines of what differs from the default.
+  const patchLines = useMemo(() => {
+    const typed = full ? parsePlainJSONObject(fullText) : null;
+    const base = parsePlainJSONObject(defaultValue ?? "");
+    return typed && base
+      ? getJsonPathsLines(fullText, getDifferingPaths([base, typed]))
+      : undefined;
+  }, [full, fullText, defaultValue]);
+  // The patch is already just the changes. The whole value is reported by its
+  // caller, which marks the lines that differ.
+  useReportedJsonValue(sparse ? value : null, defaultValue ?? "");
+  const [fullscreen, setFullscreen] = useState(false);
+
+  // Sparse patches are small, so default to ~half the normal editor height
+  // (or shorter still when condensed); the full value gets twice that. A
+  // caller-provided height is an explicit override — respect it as-is.
+  const sparseHeight = condensed ? 64 : Math.round(TEN_LINES_HEIGHT / 2);
+  const height =
+    defaultHeight ??
+    (!sparse ? TEN_LINES_HEIGHT : full ? sparseHeight * 2 : sparseHeight);
+  const box = useEasedHeight<HTMLDivElement>(view);
+
+  // Escape exits fullscreen (mirrors CodeTextArea's behavior).
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setFullscreen(false);
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [fullscreen]);
+
+  // Lock scrolling on the underlying page while the fullscreen overlay is open.
+  useEffect(() => {
+    if (!fullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [fullscreen]);
+
+  const indicator = sparse ? <SparsePatchIndicator /> : null;
+  // Leaving sparse mode would close the overlay.
+  const status = fullscreen ? indicator : (barStart ?? indicator);
+  const bar =
+    status || sparse ? (
+      <SparsePatchBar status={status} legend={!!patchLines?.length}>
+        {sparse ? (
+          <SegmentedControl
+            aria-label="Keys shown"
+            size="sm"
+            borderless
+            value={view}
+            setValue={(next) => {
+              if (next === "full") setFullText(expand());
+              setView(next);
+            }}
+            options={[
+              { value: "sparse", label: "Sparse" },
+              { value: "full", label: "Full" },
+            ]}
+          />
+        ) : null}
+      </SparsePatchBar>
+    ) : undefined;
+
+  return (
+    <div
+      ref={box}
+      style={
+        fullscreen
+          ? {
+              position: "fixed",
+              inset: 0,
+              zIndex: 1050,
+              backgroundColor: "var(--color-surface-solid)",
+              padding: "1rem",
+              display: "flex",
+              flexDirection: "column",
+            }
+          : undefined
+      }
+    >
+      {fullscreen ? (
+        <Flex align="center" gap="3" mb="2">
+          {label ? <Box className="font-weight-bold">{label}</Box> : null}
+          <Box ml="auto">
+            <Button
+              type="button"
+              size="sm"
+              color="gray"
+              variant="ghost"
+              onClick={() => setFullscreen(false)}
+            >
+              Exit full screen (ESC)
+            </Button>
+          </Box>
+        </Flex>
+      ) : null}
+      <Box style={fullscreen ? { flex: 1, minHeight: 0 } : undefined}>
+        <CodeTextArea
+          language="json"
+          value={shown}
+          setValue={setShown}
+          helpText={fullscreen ? undefined : helpText}
+          actions={
+            disabled ? null : (
+              <>
+                {actions}
+                <FormatJsonAction value={shown} setValue={setShown} />
+              </>
+            )
+          }
+          placeholder={placeholder}
+          disabled={disabled}
+          resizable={!fullscreen}
+          fullHeight={fullscreen}
+          defaultHeight={height}
+          slimGutter
+          showCopyButton={true}
+          showFullscreenButton={!fullscreen}
+          onRequestFullscreen={() => setFullscreen(true)}
+          onEditorLoad={onEditorLoad}
+          matchValueDisplay
+          header={bar}
+          highlightLines={patchLines ?? highlightLines}
+          lineMarks={lineMarks}
+          autoFocus={autoFocus}
+        />
+      </Box>
+    </div>
+  );
+}

@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import { CONSTANT_EXTENDS_KEY } from "../constants";
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
@@ -9,6 +10,18 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 // the prototype rather than a data key.
 export function isUnsafeMergeKey(k: string): boolean {
   return k === "__proto__" || k === "constructor" || k === "prototype";
+}
+
+function mergesKeyByKey(
+  base: unknown,
+  patch: unknown,
+): base is Record<string, unknown> {
+  return (
+    isPlainObject(base) &&
+    isPlainObject(patch) &&
+    !(CONSTANT_EXTENDS_KEY in base) &&
+    !(CONSTANT_EXTENDS_KEY in patch)
+  );
 }
 
 // Deep-merge `patch` onto `base` for config/constant value resolution. This is
@@ -24,18 +37,39 @@ export function isUnsafeMergeKey(k: string): boolean {
 //   "compose this saved chunk" stays predictable and constants are always
 //   applied whole.
 export function deepMergePatch(base: unknown, patch: unknown): unknown {
-  if (
-    !isPlainObject(base) ||
-    !isPlainObject(patch) ||
-    CONSTANT_EXTENDS_KEY in base ||
-    CONSTANT_EXTENDS_KEY in patch
-  ) {
-    return patch;
-  }
+  if (!mergesKeyByKey(base, patch) || !isPlainObject(patch)) return patch;
   const out: Record<string, unknown> = { ...base };
   for (const [k, v] of Object.entries(patch)) {
     if (isUnsafeMergeKey(k)) continue;
     out[k] = deepMergePatch(base[k], v);
   }
   return out;
+}
+
+// The inverse of deepMergePatch: the smallest patch that merges onto `base` to
+// give `value`. A merge can't drop a key, so the keys of `base` that `value`
+// leaves out are returned as `removed` paths instead, and stay in the result.
+export function diffMergePatch(
+  base: unknown,
+  value: unknown,
+): { patch: unknown; removed: string[][] } {
+  if (!mergesKeyByKey(base, value) || !isPlainObject(value)) {
+    return { patch: value, removed: [] };
+  }
+  const patch: Record<string, unknown> = {};
+  const removed: string[][] = Object.keys(base)
+    .filter((k) => !(k in value) && !isUnsafeMergeKey(k))
+    .map((k) => [k]);
+  for (const [k, v] of Object.entries(value)) {
+    if (isUnsafeMergeKey(k)) continue;
+    if (k in base && isEqual(base[k], v)) continue;
+    if (!(k in base) || !mergesKeyByKey(base[k], v)) {
+      patch[k] = v;
+      continue;
+    }
+    const child = diffMergePatch(base[k], v);
+    removed.push(...child.removed.map((path) => [k, ...path]));
+    if (Object.keys(child.patch as object).length) patch[k] = child.patch;
+  }
+  return { patch, removed };
 }
