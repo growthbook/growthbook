@@ -11,7 +11,7 @@ import {
   VariationAdjustmentImpact,
 } from "shared/experiments";
 import { getSnapshotAnalysis } from "shared/util";
-import { ApiAdvisory, MAX_RESULT_ADVISORIES } from "shared/validators";
+import { ApiAdvisory, MAX_API_ADVISORIES, Variation } from "shared/validators";
 import { DifferenceType } from "shared/types/stats";
 import {
   ExperimentSnapshotInterface,
@@ -21,9 +21,17 @@ import { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentReportResultDimension } from "shared/types/report";
 import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
-import { getResultStatusSettings } from "back-end/src/services/organizations";
+import { getMetricResultStatusSettings } from "back-end/src/services/organizations";
 
-type AdvisoryVariation = { id: string; name: string };
+interface SnapshotAdvisoryArgs
+  extends Omit<AdjustmentImpactArgs, "baselineIndex" | "settings"> {
+  results: Pick<ExperimentReportResultDimension, "name" | "variations">[];
+  // The overall result is named "All", which is not a dimension value.
+  isDimensionBreakdown: boolean;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  // The experiment's variations, in the order of the results' variations.
+  variations: Pick<Variation, "id" | "name">[];
+}
 
 // Absent or non-finite numbers are left out rather than reported as zero.
 function finiteOnly(numbers: Record<string, number | null | undefined>) {
@@ -103,7 +111,7 @@ function toAdjustmentImpactAdvisory(
     dimensionValue,
     differenceType,
   }: {
-    variation: AdvisoryVariation;
+    variation: Pick<Variation, "id" | "name">;
     /** Set on a dimension breakdown. */
     dimensionValue: string | undefined;
     differenceType: DifferenceType;
@@ -146,22 +154,13 @@ function toAdjustmentImpactAdvisory(
  * Undefined when there are no results, so that "none fired" ([]) stays
  * distinct from "nothing to check".
  */
-export function getResultAdvisories({
+export function computeSnapshotAdvisories({
   results,
   isDimensionBreakdown,
   metricMap,
   variations,
   ...adjustmentImpactArgs
-}: {
-  results: Pick<ExperimentReportResultDimension, "name" | "variations">[];
-  // The overall result is named "All", which is not a dimension value.
-  isDimensionBreakdown: boolean;
-  metricMap: Map<string, ExperimentMetricInterface>;
-  // In the order of the results' variations.
-  variations: AdvisoryVariation[];
-} & Omit<AdjustmentImpactArgs, "baselineIndex" | "settings">):
-  | ApiAdvisory[]
-  | undefined {
+}: SnapshotAdvisoryArgs): ApiAdvisory[] | undefined {
   if (!results.length) return undefined;
 
   return results
@@ -180,7 +179,7 @@ export function getResultAdvisories({
         });
     })
     .sort((a, b) => bySeverity(a.entry.impact, b.entry.impact))
-    .slice(0, MAX_RESULT_ADVISORIES)
+    .slice(0, MAX_API_ADVISORIES)
     .map(({ entry, variation, dimensionValue }) =>
       toAdjustmentImpactAdvisory(entry, {
         variation,
@@ -209,12 +208,12 @@ export async function getSnapshotAdvisories({
   try {
     const analysis = getSnapshotAnalysis(snapshot);
     if (!analysis) return undefined;
-    return getResultAdvisories({
+    return computeSnapshotAdvisories({
       results: analysis.results,
       isDimensionBreakdown: !!snapshot.dimension,
       metricMap,
       variations: getPhaseVariations(experiment, snapshot.phase),
-      ...(await getResultStatusSettings(
+      ...(await getMetricResultStatusSettings(
         context,
         experiment.project,
         analysis.settings,

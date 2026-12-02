@@ -328,7 +328,7 @@ import {
   getContextForApiKeyIdInOrg,
   getContextForUserIdInOrg,
   getEnvironmentIdsFromOrg,
-  getResultStatusSettings,
+  getMetricResultStatusSettings,
 } from "./organizations";
 
 export const DEFAULT_METRIC_ANALYSIS_DAYS = 90;
@@ -7294,7 +7294,11 @@ export async function computeResultsStatus({
     ciUpper,
     ciLower,
     metricDefaults,
-  } = await getResultStatusSettings(context, projectId, analysis.settings);
+  } = await getMetricResultStatusSettings(
+    context,
+    projectId,
+    analysis.settings,
+  );
   const metricMap = await getMetricMap(context);
   const metricGroups = await context.models.metricGroups.getAll();
 

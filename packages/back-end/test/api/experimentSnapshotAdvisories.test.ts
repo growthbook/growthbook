@@ -1,8 +1,8 @@
 import { ExperimentMetricInterface } from "shared/experiments";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
 import { MetricDefaults } from "shared/types/organization";
-import { MAX_RESULT_ADVISORIES } from "shared/validators";
-import { getResultAdvisories } from "back-end/src/api/experiments/resultAdvisories";
+import { MAX_API_ADVISORIES } from "shared/validators";
+import { computeSnapshotAdvisories } from "back-end/src/api/experiments/snapshotAdvisories";
 
 const SIGNIFICANT = 0.01;
 
@@ -78,9 +78,9 @@ function result(name: string, metrics: Record<string, SnapshotMetric>[]) {
   };
 }
 
-describe("getResultAdvisories", () => {
+describe("computeSnapshotAdvisories", () => {
   it("describes a large CUPED effect with ids, text and numbers", () => {
-    const advisories = getResultAdvisories({
+    const advisories = computeSnapshotAdvisories({
       ...args,
       results: [
         result("All", [{ met_revenue: baseline }, { met_revenue: signFlip }]),
@@ -130,7 +130,7 @@ describe("getResultAdvisories", () => {
       ciAdjusted: [0.04, 0.14],
     };
     const [advisory] =
-      getResultAdvisories({
+      computeSnapshotAdvisories({
         ...args,
         results: [
           result("All", [
@@ -172,7 +172,7 @@ describe("getResultAdvisories", () => {
       ...stats(0.05, 0.018, SIGNIFICANT),
       supplementalResults: { [field]: stats(-0.04, 0.02, SIGNIFICANT) },
     } as SnapshotMetric;
-    const advisories = getResultAdvisories({
+    const advisories = computeSnapshotAdvisories({
       ...args,
       results: [
         result("All", [{ met_revenue: baseline }, { met_revenue: flagged }]),
@@ -188,7 +188,7 @@ describe("getResultAdvisories", () => {
     const displayed = { ...stats(0.02, 0.018, 0.3), chanceToWin: 0.8 };
     const flatPrior = { ...stats(0.06, 0.02, 0.01), chanceToWin: 0.99 };
     const [advisory] =
-      getResultAdvisories({
+      computeSnapshotAdvisories({
         ...args,
         statsEngine: "bayesian",
         results: [
@@ -213,7 +213,7 @@ describe("getResultAdvisories", () => {
 
   it("writes an absolute lift without a percent sign", () => {
     const [advisory] =
-      getResultAdvisories({
+      computeSnapshotAdvisories({
         ...args,
         differenceType: "absolute",
         results: [
@@ -246,7 +246,7 @@ describe("getResultAdvisories", () => {
     "writes small %s lifts with enough digits to tell them apart",
     (differenceType, [lift, unadjustedLift, standardError], text) => {
       const [advisory] =
-        getResultAdvisories({
+        computeSnapshotAdvisories({
           ...args,
           differenceType,
           results: [
@@ -271,7 +271,7 @@ describe("getResultAdvisories", () => {
       ci: [-Infinity, 0],
     };
     const [advisory] =
-      getResultAdvisories({
+      computeSnapshotAdvisories({
         ...args,
         results: [
           result("All", [
@@ -293,11 +293,11 @@ describe("getResultAdvisories", () => {
   });
 
   it("is undefined when there are no results", () => {
-    expect(getResultAdvisories({ ...args, results: [] })).toBeUndefined();
+    expect(computeSnapshotAdvisories({ ...args, results: [] })).toBeUndefined();
   });
 
   it("is empty when nothing is large", () => {
-    const advisories = getResultAdvisories({
+    const advisories = computeSnapshotAdvisories({
       ...args,
       results: [
         result("All", [{ met_revenue: baseline }, { met_revenue: smallShift }]),
@@ -307,7 +307,7 @@ describe("getResultAdvisories", () => {
   });
 
   it("names the dimension value for a breakdown", () => {
-    const advisories = getResultAdvisories({
+    const advisories = computeSnapshotAdvisories({
       ...args,
       isDimensionBreakdown: true,
       results: [
@@ -328,7 +328,7 @@ describe("getResultAdvisories", () => {
 
   it("does not call the overall result a dimension value", () => {
     const [advisory] =
-      getResultAdvisories({
+      computeSnapshotAdvisories({
         ...args,
         results: [
           result("All", [{ met_revenue: baseline }, { met_revenue: signFlip }]),
@@ -339,7 +339,7 @@ describe("getResultAdvisories", () => {
   });
 
   it("gives one entry per flagged variation", () => {
-    const advisories = getResultAdvisories({
+    const advisories = computeSnapshotAdvisories({
       ...args,
       results: [
         result("All", [
@@ -356,7 +356,7 @@ describe("getResultAdvisories", () => {
   });
 
   it("skips metric ids that are not in the metric map", () => {
-    const advisories = getResultAdvisories({
+    const advisories = computeSnapshotAdvisories({
       ...args,
       results: [
         result("All", [
@@ -371,7 +371,7 @@ describe("getResultAdvisories", () => {
   it("lists the most severe first and keeps only the top few", () => {
     // Each metric's shift grows with its number, so the severity rises.
     const metricIds = Array.from(
-      { length: MAX_RESULT_ADVISORIES + 2 },
+      { length: MAX_API_ADVISORIES + 2 },
       (_, i) => `met_${i}`,
     );
     const map = new Map(
@@ -389,7 +389,7 @@ describe("getResultAdvisories", () => {
         stats(0.05, 0.018, SIGNIFICANT),
         stats(0.05 + 0.07 + i * 0.01, 0.02, SIGNIFICANT),
       );
-    const advisories = getResultAdvisories({
+    const advisories = computeSnapshotAdvisories({
       ...args,
       metricMap: map,
       results: [

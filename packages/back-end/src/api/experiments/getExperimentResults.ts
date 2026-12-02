@@ -16,7 +16,7 @@ import { getExposureQueriesForDatasource } from "back-end/src/services/assignmen
 import { resolveOwnerEmail } from "back-end/src/services/owner";
 import { toEnhancedExperimentApiResponse } from "./enhancedExperimentResponse";
 import { toApiResultHealth } from "./resultHealth";
-import { getSnapshotAdvisories } from "./resultAdvisories";
+import { getSnapshotAdvisories } from "./snapshotAdvisories";
 
 export const getExperimentResults = createApiRequestHandler(
   getExperimentResultsValidator,
@@ -63,6 +63,7 @@ export const getExperimentResults = createApiRequestHandler(
   );
 
   return {
+    // NB: intentionally first for agents
     advisories: await getSnapshotAdvisories({
       context: req.context,
       experiment,

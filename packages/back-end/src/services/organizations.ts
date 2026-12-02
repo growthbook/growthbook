@@ -379,11 +379,12 @@ export async function getSignificanceSettingsForProject(
 }
 
 /**
- * What a result's status is judged with. The p-value threshold is the one the
- * analysis ran at when it stored one, so that the status only changes when the
- * results do.
+ * The settings `getMetricResultStatus` needs to call a metric's result won,
+ * lost or not significant: the stats engine, the significance thresholds and
+ * the metric defaults. The p-value threshold is the one the analysis ran at
+ * when it stored one, so that the status only changes when the results do.
  */
-export async function getResultStatusSettings(
+export async function getMetricResultStatusSettings(
   context: ReqContext,
   projectId: string | undefined,
   analysisSettings: {
