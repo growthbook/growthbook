@@ -43,6 +43,7 @@ export default function FieldTypeLabel({
               triggerAsChild
               trigger={
                 <IconButton
+                  type="button"
                   variant="ghost"
                   color="gray"
                   size="1"
