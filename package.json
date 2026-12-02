@@ -140,7 +140,7 @@
       "ws@5": "^5.2.8",
       "ws@7": "^7.5.14",
       "ws@8": "^8.23.0",
-      "@opentelemetry/core@2": "^2.10.0",
+      "@opentelemetry/core@2": "^2.12.1",
       "@opentelemetry/propagator-jaeger@2": "^2.9.0",
       "ip-address@10": "^10.7.4",
       "moment@2": "^2.31.0",
