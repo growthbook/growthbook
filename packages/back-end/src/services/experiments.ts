@@ -91,6 +91,7 @@ import {
   getAllVariations,
   getLatestPhaseVariations,
   getPhaseVariations,
+  resolveSnapshotVariation,
   areVariationWeightsValid,
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
@@ -4447,6 +4448,24 @@ export function getHealthSettingsForOrg(
   );
 }
 
+// The phase's variations in the order of a snapshot's result columns. Columns
+// follow the snapshot's own variation list, which differs from the
+// experiment's when variations were reordered after the snapshot ran.
+export function getSnapshotColumnVariations(
+  experiment: ExperimentInterface,
+  snapshot: ExperimentSnapshotInterface,
+) {
+  const phaseVariations = getPhaseVariations(experiment, snapshot.phase);
+  return phaseVariations.map(
+    (variation, column) =>
+      resolveSnapshotVariation(
+        phaseVariations,
+        snapshot.settings.variations,
+        column,
+      )?.variation ?? variation,
+  );
+}
+
 export function toSnapshotApiInterface(
   experiment: ExperimentInterface,
   snapshot: ExperimentSnapshotInterface,
@@ -4462,9 +4481,9 @@ export function toSnapshotApiInterface(
 
   // Get all variations from the experiment, even if looking at old
   // phase since we don't allow variation names to vary between phases
-  const phaseVariations = getPhaseVariations(experiment, snapshot.phase);
-  const variationIds = phaseVariations.map((v) => v.id);
-  const variationNames = phaseVariations.map((v) => v.name);
+  const columnVariations = getSnapshotColumnVariations(experiment, snapshot);
+  const variationIds = columnVariations.map((v) => v.id);
+  const variationNames = columnVariations.map((v) => v.name);
 
   // Get the default analysis
   const analysis = getSnapshotAnalysis(snapshot);
