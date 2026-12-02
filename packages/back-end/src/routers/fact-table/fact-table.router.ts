@@ -6,7 +6,7 @@ import {
   createFactTablePropsValidator,
   updateFactFilterPropsValidator,
   updateColumnPropsValidator,
-  updateFactTablePropsValidator,
+  putFactTableBodyValidator,
   testFactFilterPropsValidator,
   testRowFiltersPropsValidator,
   testVirtualColumnPropsValidator,
@@ -67,9 +67,7 @@ router.put(
   "/fact-tables/:id",
   validateRequestMiddleware({
     params: factTableParams,
-    // A whole column list would replace stored columns without the official
-    // and virtual column checks; use columnUpdates or the column endpoints.
-    body: updateFactTablePropsValidator.omit({ columns: true }),
+    body: putFactTableBodyValidator,
   }),
   factTableController.putFactTable,
 );
