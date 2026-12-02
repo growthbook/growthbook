@@ -6,7 +6,6 @@ import {
   formatAdjustmentQualifiers,
   getAdjustmentApiName,
   getAdjustmentImpactsByVariation,
-  getPhaseVariations,
   toMetricResultsList,
   VariationAdjustmentImpact,
 } from "shared/experiments";
@@ -22,6 +21,7 @@ import { ExperimentReportResultDimension } from "shared/types/report";
 import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
 import { getMetricResultStatusSettings } from "back-end/src/services/organizations";
+import { getPhaseVariationsInSnapshotOrder } from "back-end/src/services/experiments";
 
 interface SnapshotAdvisoryArgs
   extends Omit<AdjustmentImpactArgs, "baselineIndex" | "settings"> {
@@ -29,8 +29,9 @@ interface SnapshotAdvisoryArgs
   // The overall result is named "All", which is not a dimension value.
   isDimensionBreakdown: boolean;
   metricMap: Map<string, ExperimentMetricInterface>;
-  // The experiment's variations, in the order of the results' variations.
-  variations: Pick<Variation, "id" | "name">[];
+  // The variation each of the results' variations belongs to; null for one
+  // that has since been removed, which gets no advisories.
+  variations: (Pick<Variation, "id" | "name"> | null)[];
 }
 
 // Absent or non-finite numbers are left out rather than reported as zero.
@@ -212,7 +213,7 @@ export async function getSnapshotAdvisories({
       results: analysis.results,
       isDimensionBreakdown: !!snapshot.dimension,
       metricMap,
-      variations: getPhaseVariations(experiment, snapshot.phase),
+      variations: getPhaseVariationsInSnapshotOrder(experiment, snapshot),
       ...(await getMetricResultStatusSettings(
         context,
         experiment.project,

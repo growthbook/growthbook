@@ -355,6 +355,21 @@ describe("computeSnapshotAdvisories", () => {
     ]);
   });
 
+  it("gives no advisory for a variation that was removed", () => {
+    const advisories = computeSnapshotAdvisories({
+      ...args,
+      variations: [variations[0], null, variations[2]],
+      results: [
+        result("All", [
+          { met_revenue: baseline },
+          { met_revenue: signFlip },
+          { met_revenue: signFlip },
+        ]),
+      ],
+    });
+    expect(advisories?.map((a) => a.subject?.variationId)).toEqual(["var_2"]);
+  });
+
   it("skips metric ids that are not in the metric map", () => {
     const advisories = computeSnapshotAdvisories({
       ...args,
