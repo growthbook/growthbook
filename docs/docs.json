@@ -439,7 +439,8 @@
                   "guides-for-agents/experiment-by-workspace",
                   "guides-for-agents/assess-launchdarkly-migration",
                   "guides-for-agents/remove-a-release-flag",
-                  "guides-for-agents/trace-an-experiment-with-zero-users"
+                  "guides-for-agents/trace-an-experiment-with-zero-users",
+                  "guides-for-agents/investigate-sample-ratio-mismatch"
                 ]
               }
             ]
