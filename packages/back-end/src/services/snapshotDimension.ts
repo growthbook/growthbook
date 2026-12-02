@@ -51,7 +51,7 @@ async function validateUserDimension({
   }
   if (!canReadDimension(context, dimensionDoc, new Set([datasource.id]))) {
     throw new Error(
-      `Dimension ${dimension} belongs to a different data source than this experiment.`,
+      `Dimension ${dimension} belongs to a different Data Source than this experiment.`,
     );
   }
 }
@@ -102,7 +102,8 @@ export async function validateReportDimension(
     return;
   }
   const datasource = await getDataSourceById(context, next.datasource);
-  if (!datasource) throw new Error("Could not find datasource");
+  if (!datasource)
+    throw new Error(`Could not find Data Source ${next.datasource}`);
   await validateSqlDimensionAccess({
     context,
     datasource,

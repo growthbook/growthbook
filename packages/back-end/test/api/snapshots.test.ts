@@ -641,7 +641,7 @@ describe("snapshots API", () => {
       expect(response.status).toBe(400);
       expect(response.body).toEqual({
         message:
-          "Dimension dim_other belongs to a different data source than this experiment.",
+          "Dimension dim_other belongs to a different Data Source than this experiment.",
       });
       expect(createExperimentSnapshotFromPlan).not.toHaveBeenCalled();
     });

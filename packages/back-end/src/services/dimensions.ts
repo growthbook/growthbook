@@ -332,7 +332,7 @@ export async function assertDimensionWriteAllowed(
       : [];
   if (outsideDatasource.length) {
     throw new Error(
-      `Projects ${outsideDatasource.join(", ")} are not part of the data source's projects`,
+      `Projects ${outsideDatasource.join(", ")} are not part of the Data Source's Projects`,
     );
   }
 
@@ -346,7 +346,7 @@ export async function assertDimensionWriteAllowed(
   // refresh, so it is capped like the experiment-level list.
   if (!datasourceHasWritableEphemeralPipeline({ context, datasource })) {
     throw new Error(
-      "Pre-computing a dimension requires a data source with ephemeral Pipeline Mode enabled",
+      "Pre-computing a dimension requires a Data Source with ephemeral Pipeline Mode enabled",
     );
   }
   const precomputed = (

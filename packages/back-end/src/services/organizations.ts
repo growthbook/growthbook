@@ -1654,7 +1654,8 @@ export async function importConfig(
           }
           const next = { ...existing, ...d };
           const datasource = await getDataSourceById(context, next.datasource);
-          if (!datasource) throw new Error("Invalid data source");
+          if (!datasource)
+            throw new Error(`Could not find Data Source ${next.datasource}`);
           await assertDimensionWriteAllowed(
             context,
             datasource,
