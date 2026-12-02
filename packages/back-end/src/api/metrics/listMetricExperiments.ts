@@ -14,7 +14,7 @@ import {
 import {
   _getSnapshots,
   getExperimentMetricById,
-  getVariationsInSnapshotOrder,
+  getPhaseVariationsInSnapshotOrder,
 } from "back-end/src/services/experiments";
 import { NotFoundError } from "back-end/src/util/errors";
 
@@ -83,12 +83,12 @@ export const listMetricExperiments = createApiRequestHandler(
     const snapshotVariations = analysis?.results?.[0]?.variations ?? [];
     const phaseVariations = getLatestPhaseVariations(experiment);
     const variationsInSnapshotOrder = snapshot
-      ? getVariationsInSnapshotOrder(experiment, snapshot)
+      ? getPhaseVariationsInSnapshotOrder(experiment, snapshot)
       : [];
 
     const variations = phaseVariations.map((variation) => {
       const resultIndex = variationsInSnapshotOrder.findIndex(
-        (v) => v.id === variation.id,
+        (v) => v?.id === variation.id,
       );
       const metricResult = snapshotVariations[resultIndex]?.metrics?.[metricId];
       return {

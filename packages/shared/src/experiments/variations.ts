@@ -139,6 +139,22 @@ export function resolveSnapshotVariation<V extends { id: string; key: string }>(
   return variation ? { variation, index: variations.indexOf(variation) } : null;
 }
 
+// The variation each of a snapshot's results belongs to, by the key saved with
+// the snapshot; null where no variation has that key now. When no saved key
+// matches a variation, as when the snapshot has none, the results pair with
+// `variations` by position.
+export function getVariationsInSnapshotOrder<
+  V extends { id: string; key: string },
+>(variations: V[], snapshotVariations: { id: string }[]): (V | null)[] {
+  const byKey = snapshotVariations.map(
+    ({ id }) =>
+      variations.find((v) => v.key === id) ??
+      variations.find((v) => v.id === id) ??
+      null,
+  );
+  return byKey.some((v) => v !== null) ? byKey : variations;
+}
+
 // One destination per variation, as an experiment's variation sync leaves a redirect.
 export function syncedDestinationURLs(
   destinationURLs: DestinationURL[],

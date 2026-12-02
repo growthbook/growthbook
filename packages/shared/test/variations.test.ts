@@ -4,6 +4,7 @@ import { ExperimentInterface } from "shared/types/experiment";
 import {
   getLatestPhaseVariations,
   getVariationIdsInSnapshotOrder,
+  getVariationsInSnapshotOrder,
 } from "../src/experiments/variations";
 
 declare const describe: (name: string, fn: () => void) => void;
@@ -173,5 +174,37 @@ describe("getVariationIdsInSnapshotOrder", () => {
         { id: "removed" },
       ]),
     ).toEqual(["v0", ""]);
+  });
+});
+
+describe("getVariationsInSnapshotOrder", () => {
+  const variations = [
+    { id: "v0", key: "0" },
+    { id: "v1", key: "a" },
+    { id: "v2", key: "b" },
+  ];
+  const [v0, v1, v2] = variations;
+  const inSnapshotOrder = (...keys: string[]) =>
+    getVariationsInSnapshotOrder(
+      variations,
+      keys.map((id) => ({ id })),
+    );
+
+  it("follows the snapshot's keys when the order differs", () => {
+    expect(inSnapshotOrder("0", "b", "a")).toEqual([v0, v2, v1]);
+  });
+
+  it("accepts a variation id where a key is expected", () => {
+    expect(inSnapshotOrder("v0", "v2")).toEqual([v0, v2]);
+  });
+
+  it("leaves a key no variation has now unmatched", () => {
+    expect(inSnapshotOrder("gone", "a", "b")).toEqual([null, v1, v2]);
+    expect(inSnapshotOrder("0", "gone", "a", "b")).toEqual([v0, null, v1, v2]);
+  });
+
+  it("pairs by position when no saved key matches", () => {
+    expect(inSnapshotOrder()).toEqual(variations);
+    expect(inSnapshotOrder("x", "y", "z")).toEqual(variations);
   });
 });

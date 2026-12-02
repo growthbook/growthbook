@@ -91,7 +91,7 @@ import {
   getAllVariations,
   getLatestPhaseVariations,
   getPhaseVariations,
-  resolveSnapshotVariation,
+  getVariationsInSnapshotOrder,
   areVariationWeightsValid,
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
@@ -4448,18 +4448,20 @@ export function getHealthSettingsForOrg(
   );
 }
 
-// The phase's variations in the order of a snapshot's results. Results follow
-// the snapshot's own variation list, which differs from the experiment's when
-// variations were reordered after the snapshot ran.
-export function getVariationsInSnapshotOrder(
+// The phase variation each of a snapshot's results belongs to; null where the
+// variation is no longer in the phase.
+export function getPhaseVariationsInSnapshotOrder(
   experiment: ExperimentInterface,
   snapshot: ExperimentSnapshotInterface,
 ) {
-  const phaseVariations = getPhaseVariations(experiment, snapshot.phase);
-  return phaseVariations.map(
-    (variation, i) =>
-      resolveSnapshotVariation(phaseVariations, snapshot.settings.variations, i)
-        ?.variation ?? variation,
+  // A snapshot saved before its settings were gets placeholder variations from
+  // migrateSnapshot: positions for ids, and no weights. Those are not keys.
+  const savedVariations = snapshot.settings.variations.some((v) => v.weight > 0)
+    ? snapshot.settings.variations
+    : [];
+  return getVariationsInSnapshotOrder(
+    getPhaseVariations(experiment, snapshot.phase),
+    savedVariations,
   );
 }
 
@@ -4478,12 +4480,10 @@ export function toSnapshotApiInterface(
 
   // Get all variations from the experiment, even if looking at old
   // phase since we don't allow variation names to vary between phases
-  const variationsInSnapshotOrder = getVariationsInSnapshotOrder(
+  const variationsInSnapshotOrder = getPhaseVariationsInSnapshotOrder(
     experiment,
     snapshot,
   );
-  const variationIds = variationsInSnapshotOrder.map((v) => v.id);
-  const variationNames = variationsInSnapshotOrder.map((v) => v.name);
 
   // Get the default analysis
   const analysis = getSnapshotAnalysis(snapshot);
@@ -4582,9 +4582,10 @@ export function toSnapshotApiInterface(
             ...(metricName ? { metricName } : null),
             variations: s.variations.map((v, i) => {
               const data = v.metrics[m];
-              const variationName = variationNames[i];
+              const variation = variationsInSnapshotOrder[i];
+              const variationName = variation?.name;
               return {
-                variationId: variationIds[i],
+                variationId: variation?.id ?? "",
                 ...(variationName ? { variationName } : null),
                 users: v.users,
                 analyses: [
