@@ -223,24 +223,15 @@ async function backfillConnections(organization: string, usage: Settings) {
 
 const PENDING = { "settings.autoExperiments": { $exists: false } };
 
-export function countAutoExperimentBackfillPending(): Promise<number> {
-  return getCollection("organizations").countDocuments(PENDING);
-}
-
 // Gives every organization that predates the opt-in explicit settings that
 // match what it already uses, so nothing live changes. Safe to run again: an
-// organization that has settings is skipped. With `maxMs` it stops early and
-// reports what is left, so a request can run it in passes.
-export async function backfillAutoExperimentSettings({
-  maxMs,
-}: { maxMs?: number } = {}): Promise<{ updated: number; remaining: number }> {
+// organization that has settings is skipped.
+export async function backfillAutoExperimentSettings(): Promise<void> {
   const orgs = getCollection<{ id: string }>("organizations");
-  const deadline = maxMs === undefined ? Infinity : Date.now() + maxMs;
-  let updated = 0;
   // Walks forward by _id, so an organization that can't be updated is passed
   // over rather than read again forever.
   let after: ObjectId | null = null;
-  while (Date.now() < deadline) {
+  for (;;) {
     const batch: { _id: ObjectId; id: string }[] = await orgs
       .find(
         { ...PENDING, ...(after !== null ? { _id: { $gt: after } } : {}) },
@@ -260,19 +251,16 @@ export async function backfillAutoExperimentSettings({
         // Connections first: a crash in between leaves the organization
         // pending, and the next run finishes it.
         await backfillConnections(id, usage);
-        const res = await orgs.updateOne(
+        await orgs.updateOne(
           { id, ...PENDING },
           { $set: { "settings.autoExperiments": usage } },
         );
-        updated += res.modifiedCount;
       } catch (e) {
         logger.error(
           { err: e, organization: id },
           "Failed to backfill auto experiment settings for an organization",
         );
       }
-      if (Date.now() >= deadline) break;
     }
   }
-  return { updated, remaining: await countAutoExperimentBackfillPending() };
 }
