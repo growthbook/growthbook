@@ -132,7 +132,11 @@ import {
   resolveSavedGroupsInput,
   DagNode,
 } from "shared/validators";
-import { ComboConstituent, Dimension } from "shared/types/integrations";
+import {
+  ComboConstituent,
+  Dimension,
+  ExperimentDimensionWithSpecifiedSlices,
+} from "shared/types/integrations";
 import {
   ConversionWindowUnit,
   MetricPriorSettings,
@@ -280,7 +284,7 @@ import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   getEligiblePrecomputedUnitDimensionIds,
-  getExposureQueryEligibleDimensions,
+  getSnapshotExposureDimensions,
   resolvePrecomputedUnitDimensions,
 } from "back-end/src/services/dimensions";
 import {
@@ -788,16 +792,14 @@ export function getSnapshotSettings({
   metricMap,
   factTableMap,
   metricGroups,
-  unitsTableDimensions,
+  postStratificationDimensions,
   reweight,
   datasource,
   useStickyBucketing,
   eligiblePrecomputedUnitDimensionIds = [],
   cutoff,
 }: SnapshotSettingsArgs & {
-  // The dimensions in the Incremental Pipeline's units table, which limit an
-  // incremental update. Null for any other run.
-  unitsTableDimensions: string[] | null;
+  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
 }): ExperimentSnapshotSettings {
   const phase = experiment.phases[phaseIndex];
   if (!phase) {
@@ -853,29 +855,11 @@ export function getSnapshotSettings({
     !orgDisabledPrecomputedDimensions;
 
   let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
-  let queuedDimensionIds: string[] = [];
   if (precomputeDimensions) {
-    const { eligibleDimensionsWithSlicesUnderMaxCells, queuedDimensions } =
-      getExposureQueryEligibleDimensions({
-        exposureQuery,
-        unitsTableDimensions,
-        nVariations: getLatestPhaseVariations(experiment).length,
-      });
-    dimensions =
-      eligibleDimensionsWithSlicesUnderMaxCells.map((d) => ({
-        id: "precomputed:" + d.id,
-        slices: d.specifiedSlices,
-      })) ?? [];
-    // Only the Incremental Pipeline queues breakdowns
-    if (
-      !experiment.isClusterExperiment &&
-      isExperimentCoveredByIncrementalPipeline(
-        datasource.settings.pipelineSettings,
-        experiment.id,
-      )
-    ) {
-      queuedDimensionIds = queuedDimensions.map((d) => "exp:" + d.id);
-    }
+    dimensions = postStratificationDimensions.map((d) => ({
+      id: "precomputed:" + d.id,
+      slices: d.specifiedSlices,
+    }));
   }
 
   if (
@@ -1093,7 +1077,6 @@ export function getSnapshotSettings({
     datasourceId: experiment.datasource || "",
     dimensions: dimensions,
     precomputedUnitDimensionIds,
-    ...(queuedDimensionIds.length > 0 ? { queuedDimensionIds } : {}),
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
@@ -1991,6 +1974,9 @@ export type PlannedExperimentSnapshot = {
   settingsForSnapshotMetrics: MetricSnapshotSettings[];
   incrementalFallbackReason: string | null;
   fullRefreshReason: string | null;
+  // Run as queued breakdowns after an Overall Results update on the
+  // Incremental Pipeline
+  queuedBreakdownDimensionIds: string[];
 };
 
 function shouldIncrementalThrowErrorInsteadOfFallback(
@@ -2138,7 +2124,7 @@ async function getIncrementalRefreshModelForPlan({
       legacyDoc,
       snapshotSettings: getSnapshotSettings({
         ...snapshotSettingsArgs,
-        unitsTableDimensions: null,
+        postStratificationDimensions: [],
       }),
       exposureQueries: datasource.settings.queries?.exposure ?? [],
     })
@@ -2148,13 +2134,13 @@ async function getIncrementalRefreshModelForPlan({
 
 function buildSnapshotContent({
   snapshotSettingsArgs,
-  unitsTableDimensions,
+  postStratificationDimensions,
   triggeredBy,
   defaultAnalysisSettings,
   additionalAnalysisSettings,
 }: {
   snapshotSettingsArgs: SnapshotSettingsArgs;
-  unitsTableDimensions: string[] | null;
+  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
   triggeredBy: SnapshotTriggeredBy;
   defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
   additionalAnalysisSettings: ExperimentSnapshotAnalysisSettings[];
@@ -2167,7 +2153,7 @@ function buildSnapshotContent({
   } = snapshotSettingsArgs;
   const snapshotSettings = getSnapshotSettings({
     ...snapshotSettingsArgs,
-    unitsTableDimensions,
+    postStratificationDimensions,
   });
 
   return {
@@ -2372,10 +2358,16 @@ export async function planSnapshot({
         snapshotSettingsArgs,
       })
     : null;
-  let unitsTableDimensions = incrementalRefreshModel?.unitsDimensions ?? null;
+  const unitsTableDimensions = incrementalRefreshModel?.unitsDimensions ?? null;
+  let { postStratificationDimensions, precomputedOnlyDimensions } =
+    getSnapshotExposureDimensions({
+      experiment,
+      datasource,
+      unitsTableDimensions,
+    });
   const data = buildSnapshotContent({
     snapshotSettingsArgs,
-    unitsTableDimensions,
+    postStratificationDimensions,
     triggeredBy,
     defaultAnalysisSettings,
     additionalAnalysisSettings,
@@ -2401,10 +2393,15 @@ export async function planSnapshot({
   // A full refresh rebuilds the units table and the results runner does not
   // read it, so only an update is limited to the dimensions the table holds.
   if (unitsTableDimensions && runnerKind !== "incremental-update") {
-    unitsTableDimensions = null;
+    ({ postStratificationDimensions, precomputedOnlyDimensions } =
+      getSnapshotExposureDimensions({
+        experiment,
+        datasource,
+        unitsTableDimensions: null,
+      }));
     data.settings = getSnapshotSettings({
       ...snapshotSettingsArgs,
-      unitsTableDimensions,
+      postStratificationDimensions,
     });
   }
   if (sourceSnapshot) {
@@ -2415,7 +2412,7 @@ export async function planSnapshot({
     if (sourceCutoff && !snapshotSettingsArgs.cutoff) {
       data.settings = getSnapshotSettings({
         ...snapshotSettingsArgs,
-        unitsTableDimensions,
+        postStratificationDimensions,
         cutoff: sourceCutoff,
       });
     }
@@ -2430,6 +2427,16 @@ export async function planSnapshot({
     fullRefresh: runnerPlan.fullRefresh,
     fullRefreshReason: runnerPlan.fullRefreshReason,
     settingsForSnapshotMetrics,
+    queuedBreakdownDimensionIds: isIncrementalOverallUpdate(runnerKind)
+      ? [
+          ...precomputedOnlyDimensions.map((d) => "exp:" + d.id),
+          ...(await getQueuedUnitDimensionIds({
+            context,
+            experiment,
+            datasource,
+          })),
+        ]
+      : [],
   };
 }
 
@@ -2468,7 +2475,7 @@ async function planQueuedBreakdown({
   });
   const data = buildSnapshotContent({
     snapshotSettingsArgs,
-    unitsTableDimensions: null,
+    postStratificationDimensions: [],
     triggeredBy,
     defaultAnalysisSettings,
     additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(
@@ -2718,6 +2725,37 @@ async function cleanUpFailedSnapshotStart({
   }
 }
 
+// A dimension that was deleted, or no longer fits the experiment's data
+// source or identifier type, would run as an unsplit copy of the results.
+async function getQueuedUnitDimensionIds({
+  context,
+  experiment,
+  datasource,
+}: {
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+}): Promise<string[]> {
+  const requestedDimensionIds = [
+    ...new Set(experiment.precomputedUnitDimensionIds),
+  ];
+  const { dimensions, skipped } = await resolvePrecomputedUnitDimensions({
+    context,
+    datasource,
+    exposureQueryId: experiment.exposureQueryId,
+    exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+    dimensionIds: requestedDimensionIds,
+  });
+  if (skipped.length > 0) {
+    logger.info(
+      { experimentId: experiment.id, skipped },
+      "Ignoring ineligible precomputed unit dimensions",
+    );
+  }
+  const eligibleDimensionIds = new Set(dimensions.map((d) => d.id));
+  return requestedDimensionIds.filter((id) => eligibleDimensionIds.has(id));
+}
+
 // Plans and creates, as queued, the breakdowns that run once this Overall
 // Results update succeeds, plus the DAG that starts them.
 async function createQueuedBreakdowns({
@@ -2742,29 +2780,7 @@ async function createQueuedBreakdowns({
   const mainAnalysisSettings = plan.snapshot.analyses[0]?.settings;
   if (!mainAnalysisSettings) return;
 
-  // A dimension that was deleted, or no longer fits the experiment's data
-  // source or identifier type, would run as an unsplit copy of the results.
-  const requestedDimensionIds = [
-    ...new Set(experiment.precomputedUnitDimensionIds),
-  ];
-  const { dimensions, skipped } = await resolvePrecomputedUnitDimensions({
-    context,
-    datasource,
-    exposureQueryId: experiment.exposureQueryId,
-    exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
-    dimensionIds: requestedDimensionIds,
-  });
-  if (skipped.length > 0) {
-    logger.info(
-      { experimentId: experiment.id, skipped },
-      "Ignoring ineligible precomputed unit dimensions",
-    );
-  }
-  const eligibleDimensionIds = new Set(dimensions.map((d) => d.id));
-  const dimensionIds = [
-    ...(plan.snapshot.settings.queuedDimensionIds ?? []),
-    ...requestedDimensionIds.filter((id) => eligibleDimensionIds.has(id)),
-  ];
+  const dimensionIds = plan.queuedBreakdownDimensionIds;
   if (!dimensionIds.length) return;
 
   const nodes: DagNode[] = [

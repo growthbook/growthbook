@@ -126,7 +126,6 @@ export function getDimensionOptions({
   incrementalRefresh,
   precomputedDimensions,
   precomputedUnitDimensionIds,
-  queuedDimensionIds,
   hasPipelineModeFeature = false,
   datasource,
   dimensions,
@@ -138,7 +137,6 @@ export function getDimensionOptions({
   incrementalRefresh: IncrementalRefreshInterface | null;
   precomputedDimensions?: string[];
   precomputedUnitDimensionIds?: string[];
-  queuedDimensionIds?: string[];
   hasPipelineModeFeature?: boolean;
   datasource: DataSourceInterfaceWithParams | null;
   dimensions: DimensionInterface[];
@@ -183,14 +181,8 @@ export function getDimensionOptions({
       label: d.replace("precomputed:", ""),
       value: d,
     })) ?? [];
-  // Like unit dimensions under the Incremental Pipeline, these run after every
-  // Overall Results update as separate breakdowns.
-  const queuedExperimentDimensionOptions = (
-    incrementalRefresh ? (queuedDimensionIds ?? []) : []
-  ).map((d) => ({ label: d.replace("exp:", ""), value: d }));
   const precomputedDimensionOptions = [
     ...precomputedExperimentDimensionOptions,
-    ...queuedExperimentDimensionOptions,
     ...precomputedUnitDimensionOptions,
   ];
 
@@ -202,10 +194,7 @@ export function getDimensionOptions({
     if (exposureQuery.dimensions.length > 0) {
       exposureQuery.dimensions.forEach((d) => {
         // skip pre-computed dimensions
-        if (
-          precomputedExperimentDimensionOptions.some((p) => p.label === d) ||
-          queuedExperimentDimensionOptions.some((q) => q.label === d)
-        ) {
+        if (precomputedExperimentDimensionOptions.some((p) => p.label === d)) {
           return;
         }
         // skip experiment dimensions that are not in the incremental refresh model
@@ -381,7 +370,6 @@ export default function DimensionChooser({
     experiment,
     phase,
     precomputedUnitDimensionIds,
-    queuedDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
 
@@ -426,7 +414,6 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds: incrementalRefresh
       ? experiment?.precomputedUnitDimensionIds
       : precomputedUnitDimensionIds,
-    queuedDimensionIds,
     hasPipelineModeFeature,
     exposureQueryId,
     userIdType,

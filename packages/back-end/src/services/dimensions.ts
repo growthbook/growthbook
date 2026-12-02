@@ -7,7 +7,10 @@ import {
   ExperimentInterface,
   dimensionTimingValidator,
 } from "shared/validators";
-import { DEFAULT_DIMENSION_TIMING } from "shared/experiments";
+import {
+  DEFAULT_DIMENSION_TIMING,
+  getLatestPhaseVariations,
+} from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
 import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
@@ -93,31 +96,6 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
-// The Overall Results query expands the post-stratification dimensions that fit
-// its cell limit. A pre-computed only dimension runs as its own breakdown.
-// TODO(dimensions): a post-stratification dimension that does not fit is
-// dropped for now. It should become pre-computed only.
-function classifyExposureDimensions({
-  postStratificationDimensions,
-  precomputedOnlyDimensions,
-  nVariations,
-}: {
-  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
-  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
-  nVariations: number;
-}): {
-  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
-  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
-} {
-  return {
-    postStratificationDimensions: trimPrecomputedDimensionsToMaxCells(
-      postStratificationDimensions,
-      nVariations,
-    ),
-    precomputedOnlyDimensions,
-  };
-}
-
 type EligibleDimensions = {
   eligibleDimensions: ExperimentDimension[];
   // Use for traffic analysis
@@ -125,7 +103,7 @@ type EligibleDimensions = {
   // Use for pre-computing/post-stratification
   eligibleDimensionsWithSlicesUnderMaxCells: ExperimentDimensionWithSpecifiedSlices[];
   // Use for queued breakdowns
-  queuedDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
 };
 
 type PrecomputedUnitDimensionSkip = {
@@ -433,18 +411,53 @@ export function getExposureQueryEligibleDimensions({
     dimensions: eligibleDimensions,
     exposureQuery,
   });
-  const { postStratificationDimensions, precomputedOnlyDimensions } =
-    classifyExposureDimensions({
-      postStratificationDimensions: eligibleDimensionsWithSlices,
-      // TODO(dimensions): precomputedOnly dimensions are not implemented yet
-      precomputedOnlyDimensions: [],
+  const eligibleDimensionsWithSlicesUnderMaxCells =
+    trimPrecomputedDimensionsToMaxCells(
+      eligibleDimensionsWithSlices,
       nVariations,
-    });
+    );
   return {
     eligibleDimensions,
     eligibleDimensionsWithSlices,
-    eligibleDimensionsWithSlicesUnderMaxCells: postStratificationDimensions,
-    queuedDimensions: precomputedOnlyDimensions,
+    eligibleDimensionsWithSlicesUnderMaxCells,
+    // TODO(dimensions): not implemented yet. These must come from
+    // eligibleDimensions, and a post-stratification dimension that does not
+    // fit the cell limit should become one.
+    precomputedOnlyDimensions: [],
+  };
+}
+
+// Classified once per plan so the Overall Results expansion and the queued
+// breakdowns come from the same answer.
+export function getSnapshotExposureDimensions({
+  experiment,
+  datasource,
+  unitsTableDimensions,
+}: {
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  unitsTableDimensions: string[] | null;
+}): {
+  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
+} {
+  const exposureQuery = datasource.settings.queries?.exposure?.find(
+    (q) => q.id === experiment.exposureQueryId,
+  );
+  if (!exposureQuery) {
+    return { postStratificationDimensions: [], precomputedOnlyDimensions: [] };
+  }
+  const {
+    eligibleDimensionsWithSlicesUnderMaxCells,
+    precomputedOnlyDimensions,
+  } = getExposureQueryEligibleDimensions({
+    exposureQuery,
+    unitsTableDimensions,
+    nVariations: getLatestPhaseVariations(experiment).length,
+  });
+  return {
+    postStratificationDimensions: eligibleDimensionsWithSlicesUnderMaxCells,
+    precomputedOnlyDimensions,
   };
 }
 

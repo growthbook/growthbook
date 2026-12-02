@@ -10,6 +10,7 @@ import {
 import { getScopedSettings } from "shared/settings";
 import { ExperimentInterface } from "shared/types/experiment";
 import { DataSourceInterface } from "shared/types/datasource";
+import { DimensionInterface } from "shared/types/dimension";
 import {
   ExperimentSnapshotAnalysisSettings,
   ExperimentSnapshotInterface,
@@ -22,7 +23,6 @@ import {
   LegacyExperimentReportArgs,
   MetricSnapshotSettings,
 } from "shared/types/report";
-import { ExperimentDimensionWithSpecifiedSlices } from "shared/types/integrations";
 import { MetricGroupInterface } from "shared/types/metric-groups";
 import type { MetricPriorSettings } from "shared/types/fact-table";
 import type { PValueCorrection } from "shared/types/stats";
@@ -62,6 +62,7 @@ import {
   getLatestSuccessfulSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { generateExperimentResultQuerySql } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -115,18 +116,28 @@ jest.mock("back-end/src/models/FactTableModel", () => ({
   getFactTableMap: jest.fn(),
 }));
 
-// No dimension is pre-computed only yet, so a test stands one in here
-let mockQueuedDimensions: ExperimentDimensionWithSpecifiedSlices[] = [];
+// No dimension is pre-computed only yet, so a test stands some in here
+let mockPrecomputedOnlyDimensionIds: string[] = [];
 jest.mock("back-end/src/services/dimensions", () => {
   const actual = jest.requireActual("back-end/src/services/dimensions");
   return {
     ...actual,
-    getExposureQueryEligibleDimensions: (args: unknown) => ({
-      ...actual.getExposureQueryEligibleDimensions(args),
-      queuedDimensions: mockQueuedDimensions,
-    }),
+    getSnapshotExposureDimensions: (args: unknown) => {
+      const { postStratificationDimensions } =
+        actual.getSnapshotExposureDimensions(args);
+      return {
+        postStratificationDimensions,
+        precomputedOnlyDimensions: postStratificationDimensions.filter(
+          (d: { id: string }) => mockPrecomputedOnlyDimensionIds.includes(d.id),
+        ),
+      };
+    },
   };
 });
+
+jest.mock("back-end/src/models/DimensionModel", () => ({
+  findDimensionsByIds: jest.fn(),
+}));
 
 jest.mock("back-end/src/services/datasource", () => ({
   getIntegrationFromDatasourceId: jest.fn(),
@@ -349,7 +360,7 @@ function settingsHashForPhase({
       metricMap: new Map<string, ExperimentMetricInterface>(),
       factTableMap: new Map() as FactTableMap,
       metricGroups: [],
-      unitsTableDimensions: null,
+      postStratificationDimensions: [],
       datasource,
     }),
     datasource.settings.queries?.exposure ?? [],
@@ -614,7 +625,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        unitsTableDimensions: null,
+        postStratificationDimensions: [],
         datasource,
       });
 
@@ -651,7 +662,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      unitsTableDimensions: null,
+      postStratificationDimensions: [],
       datasource,
       cutoff: new Date("2025-01-10T06:00:00.000Z"),
     });
@@ -705,7 +716,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        unitsTableDimensions: null,
+        postStratificationDimensions: [],
         datasource,
       });
 
@@ -752,7 +763,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      unitsTableDimensions: null,
+      postStratificationDimensions: [],
       datasource,
       cutoff: new Date("2025-01-09T06:00:00.000Z"),
     });
@@ -1425,7 +1436,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      unitsTableDimensions: null,
+      postStratificationDimensions: [],
       datasource,
     });
 
@@ -1655,7 +1666,10 @@ describe("snapshot planning", () => {
         phaseDoc: { unitsTableFullName, unitsDimensions: ["country"] },
       });
       const plan = await planSnapshot({
-        experiment: makeExperiment({ exposureQueryId: "eq_1" }),
+        experiment: makeExperiment({
+          exposureQueryId: "eq_1",
+          precomputedUnitDimensionIds: ["dim_deleted", "dim_a", "dim_a"],
+        }),
         context,
         type: "standard",
         triggeredBy: "manual-dashboard",
@@ -1670,8 +1684,20 @@ describe("snapshot planning", () => {
       return [
         plan.snapshot.runnerKind,
         plan.snapshot.settings.dimensions.map((d) => d.id),
+        plan.queuedBreakdownDimensionIds,
       ];
     };
+    mockPrecomputedOnlyDimensionIds = ["browser"];
+    getSourceIntegrationObjectMock.mockReturnValue({
+      getSourceProperties: () => ({}),
+    } as never);
+    jest.mocked(findDimensionsByIds).mockResolvedValue([
+      {
+        id: "dim_a",
+        datasource: "ds_123",
+        userIdType: "user_id",
+      } as DimensionInterface,
+    ]);
 
     assertIncrementalRefreshPrerequisitesMock.mockResolvedValue(
       undefined as never,
@@ -1679,10 +1705,12 @@ describe("snapshot planning", () => {
     expect(await planWith("db.schema.units_exp_123")).toEqual([
       "incremental-update",
       ["precomputed:country"],
+      ["dim_a"],
     ]);
     expect(await planWith(null)).toEqual([
       "incremental-full",
       ["precomputed:country", "precomputed:browser"],
+      ["exp:browser", "dim_a"],
     ]);
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
@@ -1691,7 +1719,9 @@ describe("snapshot planning", () => {
     expect(await planWith("db.schema.units_exp_123")).toEqual([
       "results",
       ["precomputed:country", "precomputed:browser"],
+      [],
     ]);
+    mockPrecomputedOnlyDimensionIds = [];
   });
 
   it("promotes the scheduled job to a full refresh when incremental state is outdated", async () => {
@@ -2422,77 +2452,6 @@ describe("snapshot planning", () => {
     expect(plan.snapshot.runnerKind).toBe("results");
     expect(plan.incrementalFallbackReason).toBeNull();
     expect(assertIncrementalRefreshPrerequisitesMock).not.toHaveBeenCalled();
-  });
-});
-
-describe("getSnapshotSettings queued dimensions", () => {
-  beforeEach(() => {
-    mockQueuedDimensions = [
-      { type: "experiment", id: "browser", specifiedSlices: ["chrome"] },
-    ];
-  });
-  afterEach(() => {
-    mockQueuedDimensions = [];
-  });
-
-  const settingsFor = (
-    pipelineSettings: DataSourceInterface["settings"]["pipelineSettings"],
-    experimentOverrides: Partial<ExperimentInterface> = {},
-  ) =>
-    getSnapshotSettings({
-      experiment: makeExperiment({
-        exposureQueryId: "eq_1",
-        ...experimentOverrides,
-      }),
-      phaseIndex: 0,
-      snapshotType: "standard",
-      dimension: null,
-      regressionAdjustmentEnabled: false,
-      orgPriorSettings: undefined,
-      orgDisabledPrecomputedDimensions: false,
-      settingsForSnapshotMetrics: [],
-      metricMap: new Map<string, ExperimentMetricInterface>(),
-      factTableMap: new Map() as FactTableMap,
-      metricGroups: [],
-      unitsTableDimensions: null,
-      datasource: makeDatasource({
-        settings: {
-          queries: {
-            exposure: [
-              {
-                id: "eq_1",
-                name: "Exposure",
-                userIdType: "user_id",
-                query: "SELECT 1",
-                dimensions: ["country", "browser"],
-                dimensionMetadata: [
-                  { dimension: "country", specifiedSlices: ["US"] },
-                ],
-              },
-            ],
-          },
-          pipelineSettings,
-        },
-      }),
-    });
-  const expanded = [{ id: "precomputed:country", slices: ["US"] }];
-
-  it("queues pre-computed only dimensions under the Incremental Pipeline", () => {
-    const settings = settingsFor({ allowWriting: true, mode: "incremental" });
-    expect(settings.dimensions).toEqual(expanded);
-    expect(settings.queuedDimensionIds).toEqual(["exp:browser"]);
-  });
-
-  it("queues nothing outside the Incremental Pipeline or for a cluster experiment", () => {
-    const ephemeral = settingsFor({ allowWriting: true, mode: "ephemeral" });
-    expect(ephemeral.dimensions).toEqual(expanded);
-    expect(ephemeral.queuedDimensionIds).toBeUndefined();
-
-    const cluster = settingsFor(
-      { allowWriting: true, mode: "incremental" },
-      { isClusterExperiment: true },
-    );
-    expect(cluster.queuedDimensionIds).toBeUndefined();
   });
 });
 

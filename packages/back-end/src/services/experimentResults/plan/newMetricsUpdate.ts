@@ -368,10 +368,6 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   dimensions: "refuses_off_results_pipeline",
   lookbackOverride: "refuses_off_results_pipeline",
   precomputedUnitDimensionIds: "refuses_off_results_pipeline",
-  queuedDimensionIds: {
-    ignoredBecause:
-      "it only lists the breakdowns queued after the update, which run in full and copy no results",
-  },
   attributionModel: { ignoredBecause: OUTDATED_REASON_REFUSES },
   exposureQueryIdentifierType: { ignoredBecause: OUTDATED_REASON_REFUSES },
   regressionAdjustmentEnabled: {

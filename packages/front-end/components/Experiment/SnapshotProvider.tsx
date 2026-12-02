@@ -48,7 +48,6 @@ const snapshotContext = React.createContext<{
   dimension: string;
   precomputedDimensions: string[];
   precomputedUnitDimensionIds: string[];
-  queuedDimensionIds?: string[];
   analysisSettings?: ExperimentSnapshotAnalysisSettings | null;
   setPhase: (phase: number) => void;
   setDimension: (dimension: string) => void;
@@ -140,21 +139,6 @@ export function getPrecomputedDimensions(
   // the dimensionless snapshot
   if (snapshot?.type !== "standard" && dimensionless?.type === "standard") {
     return dimensionless.settings.dimensions.map((d) => d.id) ?? [];
-  }
-
-  return [];
-}
-
-export function getQueuedDimensionIds(
-  snapshot: ExperimentSnapshotInterface | undefined,
-  dimensionless: ExperimentSnapshotInterface | undefined,
-): string[] {
-  if (snapshot?.type === "standard" && !snapshot?.dimension) {
-    return snapshot.settings.queuedDimensionIds ?? [];
-  }
-
-  if (snapshot?.type !== "standard" && dimensionless?.type === "standard") {
-    return dimensionless.settings.queuedDimensionIds ?? [];
   }
 
   return [];
@@ -308,10 +292,6 @@ export default function SnapshotProvider({
           dimensionlessSnapshot,
         ),
         precomputedUnitDimensionIds,
-        queuedDimensionIds: getQueuedDimensionIds(
-          data?.snapshot,
-          dimensionlessSnapshot,
-        ),
         sourceSnapshot,
         setPhase,
         setDimension,

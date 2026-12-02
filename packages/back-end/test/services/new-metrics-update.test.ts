@@ -258,6 +258,7 @@ function makePlan(
     settingsForSnapshotMetrics: [],
     incrementalFallbackReason: null,
     fullRefreshReason: null,
+    queuedBreakdownDimensionIds: [],
   };
 }
 
@@ -1436,7 +1437,7 @@ describe("getChangedCopiedResultsSettings", () => {
         metricMap: new Map(),
         factTableMap: new Map(),
         metricGroups: [],
-        unitsTableDimensions: null,
+        postStratificationDimensions: [],
         cutoff: PARENT_END,
       }),
     );
@@ -2648,7 +2649,7 @@ describe("getComputableNewMetricIds matches the snapshot planner", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      unitsTableDimensions: null,
+      postStratificationDimensions: [],
       datasource,
     });
     const computable = getComputableNewMetricIds({

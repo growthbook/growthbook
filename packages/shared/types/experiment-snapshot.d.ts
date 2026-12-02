@@ -199,8 +199,6 @@ export interface ExperimentSnapshotSettings {
   dimensions: DimensionForSnapshot[];
   /** Always-computed unit dimensions gathered in 1 pass and split into per-dimension analyses. */
   precomputedUnitDimensionIds?: string[];
-  /** Assignment-query dimensions that run as queued breakdowns after this snapshot instead of inside it. */
-  queuedDimensionIds?: string[];
   metricSettings: MetricForSnapshot[];
   goalMetrics: string[];
   secondaryMetrics: string[];
