@@ -147,7 +147,7 @@ GrowthBook has deep configuration (statistics engines, attribution models, targe
 A user who learns one part of GrowthBook should already understand the next. Reuse before you invent.
 
 - Use the design system (`@/ui/`) for every control that has an equivalent there. If a pattern is missing and generic, propose it as a new `@/ui/` component instead of a one-off.
-- Reuse an existing icon before adding one, and use the same icon for the same concept everywhere. Which icon sets to import from is an implementation rule, not a principle.
+- Reuse an existing icon before adding one, and use the same icon for the same concept everywhere. The icon sets to import from are listed in [frontend/react-patterns.md](frontend/react-patterns.md#icons).
 - The same concept looks and behaves the same everywhere: a status badge, a metric result, an environment toggle.
 - Use the named-resource vocabulary from the copy guide. Call a thing by the same name on every screen.
 - Introduce a new pattern only when existing ones fail the task, and design it so other screens can adopt it.

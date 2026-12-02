@@ -97,7 +97,7 @@ New data models use `MakeModelClass()` in `src/models/`. Define a Zod schema in 
 ### Front-end: UI Component Hierarchy
 
 1. **`@/ui/`** (design system) — preferred: Button, Badge, Tabs, Table, Select, Callout, etc.
-2. **`@radix-ui/themes`** — for layout: Flex, Box, Grid, Text, Heading.
+2. **`@radix-ui/themes`** — for layout: Flex, Box, Grid. Use `@/ui/Text` and `@/ui/Heading` for text.
 3. **`components/`** — existing domain-specific components.
 4. Bootstrap is legacy — do not use it in new code.
 
@@ -131,6 +131,7 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - How revisions become live state (both engines, landing, recovery): `.agents/guides/revisions-architecture.md`
 - Custom hooks on an entity (contract, checklist for a new entity): `.agents/guides/custom-hooks.md`
 - Design principles (designing or reviewing screens, flows, components): `.agents/guides/design-principles.md`
+- UI review checklist (reviewing a UI change, including your own): `.agents/guides/ui-review.md`
 - Front-end React/UI: `.agents/guides/frontend/react-patterns.md`
 - Front-end data fetching: `.agents/guides/frontend/data-fetching.md`
 - Back-end APIs: `.agents/guides/backend/api-patterns.md`
