@@ -33,7 +33,7 @@ export default function ContextualBanditExposureModelField() {
         description={
           <>
             Enable this to treat every assignment row as its own exposure,
-            rather than using only a user&apos;s first exposure.
+            rather than using only a unit&apos;s first exposure.
           </>
         }
       />
