@@ -42,6 +42,12 @@ import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
 import type { MergePin } from "back-end/src/revisions/mergePin";
 import { withoutRecoveryLeases } from "back-end/src/revisions/recoveryLease";
 import { migrateRevision } from "back-end/src/revisions/migrateRevision";
+import {
+  REVISION_INBOX_PROJECTION,
+  type ReviewInboxRevisionRow,
+  toReviewInboxRevisionRow,
+} from "back-end/src/reviews/inboxRevisionRow";
+import { reviewInboxFilter } from "back-end/src/reviews/inboxFilter";
 import { assertAnchorFor } from "back-end/src/notifications/anchors";
 import { Context, MakeModelClass } from "back-end/src/models/BaseModel";
 import {
@@ -1345,6 +1351,39 @@ export class RevisionModel extends BaseClass {
       logger.error(e, "Error recording review activity"),
     );
     return updated;
+  }
+
+  // Every open revision that asks me or my teams, asks nobody, or is my own
+  // (see reviewInboxFilter), with only what decides lane and order: the inbox
+  // reads all of them and loads the rest for its page (getInboxPageRevisions).
+  // Not read-filtered: the caller decides from the live entity, as
+  // findReadablePage does. Unsorted: a sort would hold whole documents, as
+  // the projection runs after it. `keys` are reviewer keys ("user:<id>",
+  // "team:<id>"), same as features.
+  async getReviewInboxRows(
+    keys: string[],
+    userId: string,
+  ): Promise<ReviewInboxRevisionRow[]> {
+    const docs = await this._dangerousGetCollection()
+      .find(
+        {
+          organization: this.context.org.id,
+          ...reviewInboxFilter({ keys, userId, authorField: "authorId" }),
+        },
+        { projection: REVISION_INBOX_PROJECTION },
+      )
+      .toArray();
+    return docs.map(toReviewInboxRevisionRow);
+  }
+
+  // The inbox page's revisions, less the activity log. Visibility was decided
+  // from the live entity, as findReadablePage does.
+  async getInboxPageRevisions(ids: string[]): Promise<Revision[]> {
+    if (!ids.length) return [];
+    return this._find(
+      { id: { $in: ids } },
+      { projection: { activityLog: 0 }, bypassReadPermissionChecks: true },
+    );
   }
 
   // Hydration only: existence regardless of read access, which the caller

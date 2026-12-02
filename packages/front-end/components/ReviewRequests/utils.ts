@@ -123,7 +123,7 @@ export function reviewApiPath(engine: ReviewEngine, ref: string): string {
 }
 
 // Every type a review can be about, so a new revision target type fails the
-// type-check here instead of leaving its notifications without a link.
+// type-check here instead of leaving its inbox rows without a link.
 const ENTITY: Record<
   RevisionTargetType | "feature",
   { noun: string; route: string }
