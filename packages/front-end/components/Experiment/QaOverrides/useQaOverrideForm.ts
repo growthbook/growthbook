@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { LinkedFeatureInfo } from "shared/types/experiment";
 import { ExperimentQaOverrideInterface } from "shared/types/experiment-qa-override";
 import { getQaOverrideWaitingFeatures } from "shared/util";
@@ -32,7 +32,7 @@ export default function useQaOverrideForm({
       variationIds,
     ),
   });
-  const values = form.watch();
+  const values = useWatch({ control: form.control }) as QaOverrideFormValues;
 
   const addFilter = (kind: QaOverrideFilterKind) => {
     if (values.filters.includes(kind)) return;
