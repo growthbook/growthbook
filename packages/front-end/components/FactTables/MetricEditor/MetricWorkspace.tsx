@@ -35,6 +35,7 @@ import ConfirmDialog from "@/ui/ConfirmDialog";
 import MetricEditor from "@/components/FactTables/MetricEditor/MetricEditor";
 import TemplateFieldMapping from "@/components/FactTables/MetricEditor/TemplateFieldMapping";
 import { FactMetricSeed } from "@/components/FactTables/MetricEditor/templateMetric";
+import { readHeaderHeight } from "@/components/Layout/headerHeight";
 
 import styles from "./MetricWorkspace.module.scss";
 import { createNavigationCancellation } from "./navigationCancellation";
@@ -204,7 +205,7 @@ export default function MetricWorkspace({
         !!preview &&
           getComputedStyle(preview).position === "sticky" &&
           window.scrollY > 0 &&
-          actionsContainer.getBoundingClientRect().bottom < 56,
+          actionsContainer.getBoundingClientRect().bottom < readHeaderHeight(),
       );
     };
     updateFloating();
