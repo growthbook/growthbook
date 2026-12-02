@@ -235,16 +235,20 @@ export default function SuperAdminTokens() {
                   )}
                 </TableCell>
                 <TableCell style={{ textAlign: "right" }}>
-                  {canManage && (
-                    <Button
-                      variant="ghost"
-                      color="red"
-                      size="sm"
-                      onClick={() => setDeleting(t)}
-                    >
-                      Delete
-                    </Button>
-                  )}
+                  {canManage &&
+                    holdsAllSuperAdminPermissions(
+                      superAdmin,
+                      superAdminTokenGrantPermissions(t.permissions),
+                    ) && (
+                      <Button
+                        variant="ghost"
+                        color="red"
+                        size="sm"
+                        onClick={() => setDeleting(t)}
+                      >
+                        Delete
+                      </Button>
+                    )}
                 </TableCell>
               </TableRow>
             ))}

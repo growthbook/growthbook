@@ -181,6 +181,7 @@ import { sessionReplayRouter } from "./routers/session-replay/session-replay.rou
 import { experimentExposuresRouter } from "./routers/experiment-exposures/experiment-exposures.router";
 import { adminManagedWarehouseRouter } from "./routers/admin-managed-warehouse/admin-managed-warehouse.router";
 import { adminAutoExperimentsRouter } from "./routers/admin-auto-experiments/admin-auto-experiments.router";
+import { superAdminTokensRouter } from "./routers/super-admin-tokens/super-admin-tokens.router";
 import { agentRouter } from "./routers/agent/agent.router";
 
 const app = express();
@@ -1289,18 +1290,6 @@ app.get(
   adminController._dangerousAdminGetOrganizationLicense,
 );
 app.get("/admin/members", adminController._dangerousAdminGetMembers);
-app.get(
-  "/admin/super-admin-tokens",
-  adminController._dangerousAdminGetSuperAdminTokens,
-);
-app.post(
-  "/admin/super-admin-tokens",
-  adminController._dangerousAdminPostSuperAdminToken,
-);
-app.delete(
-  "/admin/super-admin-tokens/:id",
-  adminController._dangerousAdminDeleteSuperAdminToken,
-);
 app.get("/admin/user/:userId", adminController._dangerousAdminGetUser);
 app.put("/admin/member", adminController._dangerousAdminPutMember);
 app.post(
@@ -1309,6 +1298,7 @@ app.post(
 );
 app.use(adminManagedWarehouseRouter);
 app.use(adminAutoExperimentsRouter);
+app.use(superAdminTokensRouter);
 
 // License
 app.get("/license", licenseController.getLicenseData);

@@ -583,6 +583,7 @@ export async function validateIsSuperUserRequest(
   req: {
     user?: UserInterface;
     organization: OrganizationInterface;
+    isJwtAuth?: boolean;
   },
   permission: SuperAdminPermission,
 ) {
@@ -600,7 +601,13 @@ export async function validateIsSuperUserRequest(
     throw new Error("This endpoint requires a super admin token.");
   }
 
-  if (!hasSuperAdminPermission(req.user.superAdmin, permission)) {
+  // A signed-in super admin's permissions imply `view`, since each one needs
+  // the admin page. A token holds exactly what it was given.
+  const { superAdmin } = req.user;
+  const allowed = req.isJwtAuth
+    ? hasSuperAdminPermission(superAdmin, permission)
+    : Array.isArray(superAdmin) && superAdmin.includes(permission);
+  if (!allowed) {
     throw new ForbiddenError(
       `This endpoint requires a super admin token with the ${permission} permission.`,
     );

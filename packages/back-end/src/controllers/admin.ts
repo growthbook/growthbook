@@ -612,6 +612,20 @@ export async function _dangerousAdminDeleteSuperAdminToken(
   if (!token) {
     return res.status(404).json({ status: 404, message: "Token not found" });
   }
+  // Like creating one: capped by what the admin holds, so `grant` alone
+  // can't revoke a token it couldn't have issued
+  if (
+    !holdsAllSuperAdminPermissions(
+      req.superAdmin,
+      superAdminTokenGrantPermissions(token.permissions),
+    )
+  ) {
+    return res.status(403).json({
+      status: 403,
+      message:
+        "You can only delete a token whose permissions you hold yourself",
+    });
+  }
   await _dangerousDeleteSuperAdminToken(token.id);
 
   await req.audit({
