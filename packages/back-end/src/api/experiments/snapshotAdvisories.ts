@@ -130,7 +130,7 @@ function toAdjustmentImpactAdvisory(
   return {
     type: "metric-adjustment-impact",
     kind: "caution",
-    message: `${impact.label} has a large effect on "${metric.name}" for "${variation.name}"${where}: ${withLift} with ${impact.label}, ${withoutLift} without. ${formatAdjustmentChange(impact)}${qualifiers ? ` (${qualifiers})` : ""}.`,
+    message: `${impact.label} has a large effect on "${metric.name}" for "${variation.name}"${where}: ${withLift} with it, ${withoutLift} without. ${formatAdjustmentChange(impact)}${qualifiers ? ` (${qualifiers})` : ""}.`,
     subject: {
       metricId: metric.id,
       variationId: variation.id,

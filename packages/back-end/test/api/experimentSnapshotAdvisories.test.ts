@@ -91,7 +91,7 @@ describe("computeSnapshotAdvisories", () => {
         type: "metric-adjustment-impact",
         kind: "caution",
         message:
-          'CUPED has a large effect on "Revenue per user" for "Variation 1": +5.0% with CUPED, -4.0% without. Estimate shifted by 4.50 standard errors (sign flip).',
+          'CUPED has a large effect on "Revenue per user" for "Variation 1": +5.0% with it, -4.0% without. Estimate shifted by 4.50 standard errors (sign flip).',
         subject: { metricId: "met_revenue", variationId: "var_1" },
         evidence: {
           adjustment: "cuped",
@@ -228,19 +228,19 @@ describe("computeSnapshotAdvisories", () => {
           ]),
         ],
       }) ?? [];
-    expect(advisory.message).toContain(": +2.5 with CUPED, -1.5 without. ");
+    expect(advisory.message).toContain(": +2.5 with it, -1.5 without. ");
   });
 
   it.each([
     [
       "relative" as const,
       [0.0004, -0.0003, 0.0001],
-      "+0.04% with CUPED, -0.03% without",
+      "+0.04% with it, -0.03% without",
     ],
     [
       "absolute" as const,
       [1.23e-7, -4.5e-8, 1e-8],
-      "+0.000000123 with CUPED, -0.000000045 without",
+      "+0.000000123 with it, -0.000000045 without",
     ],
   ])(
     "writes small %s lifts with enough digits to tell them apart",
