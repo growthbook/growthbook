@@ -18,7 +18,6 @@ import {
   isTableChartType,
   isTimelessSqlExploration,
 } from "@/enterprise/components/ProductAnalytics/util";
-import { getExplorerFloatingCallout } from "@/enterprise/components/ProductAnalytics/explorerQueryPhase";
 import Callout from "@/ui/Callout";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
@@ -99,13 +98,55 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
   const sqlEmptyCanvas =
     draftExploreState.type === "sql" &&
     !hasSubmittablePayload(submittedExploreState);
-  const suppressStaleFloatingCallout =
+  const hideQueryStatus =
     sqlEmptyCanvas || (!loading && needsFetch && !isSubmittable);
-  const floatingCallout = suppressStaleFloatingCallout
-    ? null
-    : getExplorerFloatingCallout(queryPhase);
-  const retryDisabled =
+  const submitDisabled =
     !hasSubmittablePayload(draftExploreState) || !isSubmittable;
+
+  // Loading and unapplied changes sit in the toolbar, in the same spot every
+  // time. Failures show where the error is, with Retry on that message.
+  const queryStatus = hideQueryStatus ? null : queryPhase.type === "loading" ? (
+    <Flex align="center" gap="2" role="status">
+      <LoadingSpinner style={{ width: "12px", height: "12px" }} />
+      <Text size="sm" color="text-mid">
+        {slowJourneyLoading ? "Taking longer than expected..." : "Loading..."}
+      </Text>
+    </Flex>
+  ) : queryPhase.type === "stale" ? (
+    <Flex align="center" gap="2">
+      <Text
+        size="sm"
+        color="text-mid"
+        title="Some configuration changes require running a new SQL query against your data source"
+      >
+        Latest changes not applied
+      </Text>
+      <Button
+        size="sm"
+        variant="solid"
+        disabled={submitDisabled}
+        onClick={() => handleSubmit({ force: true })}
+        icon={<PiArrowsClockwise />}
+      >
+        Refresh
+      </Button>
+    </Flex>
+  ) : null;
+
+  const retryButton =
+    queryPhase.type === "error" ? (
+      <Button
+        color="inherit"
+        size="sm"
+        variant="soft"
+        disabled={submitDisabled}
+        // A timeout's run may still finish server-side; reuse it.
+        onClick={() => handleSubmit({ force: queryPhase.kind !== "timeout" })}
+        icon={<PiArrowsClockwise />}
+      >
+        Retry
+      </Button>
+    ) : undefined;
 
   return (
     <Flex
@@ -125,7 +166,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
       }}
       id="main-section-visuals"
     >
-      <Toolbar />
+      <Toolbar status={queryStatus} />
       {compareEnabled && comparisonError && !loading && (
         <Callout status="warning" size="sm">
           {`The comparison period could not be loaded, so only the current period is shown: ${comparisonError}`}
@@ -162,6 +203,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                     serverBigNumberTrends={
                       comparisonComputed?.bigNumberTrends ?? null
                     }
+                    errorAction={retryButton}
                   />
                 </Panel>
                 {showTable && (
@@ -205,9 +247,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                   exploration={exploration}
                   error={error}
                   submittedExploreState={submittedExploreState}
-                  loading={loading}
                   hasChart={showChart}
-                  padForFloatingCallout={floatingCallout !== null && !showChart}
+                  errorAction={retryButton}
                   query={query}
                   compareEnabled={compareEnabled}
                   comparisonExploration={comparisonExploration}
@@ -222,58 +263,6 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         ) : (
           emptyState
         )}
-        {floatingCallout ? (
-          <Box
-            style={{
-              position: "absolute",
-              zIndex: 1000,
-              top: draftExploreState.type === "journey" && showChart ? 100 : 15,
-              right: 15,
-              width: "auto",
-              backgroundColor: "var(--color-panel-solid)",
-              borderRadius: "var(--radius-3)",
-            }}
-          >
-            <Callout
-              status={floatingCallout.status}
-              size="sm"
-              contentAlign="center"
-              icon={
-                floatingCallout.action === null ? (
-                  <LoadingSpinner style={{ width: "12px", height: "12px" }} />
-                ) : undefined
-              }
-              action={
-                floatingCallout.action !== null ? (
-                  <Button
-                    color="inherit"
-                    size="sm"
-                    variant="solid"
-                    disabled={retryDisabled}
-                    // A timeout's run may still finish server-side; reuse it.
-                    onClick={() =>
-                      handleSubmit({
-                        force: !(
-                          queryPhase.type === "error" &&
-                          queryPhase.kind === "timeout"
-                        ),
-                      })
-                    }
-                    icon={<PiArrowsClockwise />}
-                  >
-                    {floatingCallout.action === "retry" ? "Retry" : "Refresh"}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <Text size="sm" title={floatingCallout.title}>
-                {slowJourneyLoading
-                  ? "Taking longer than expected..."
-                  : floatingCallout.text}
-              </Text>
-            </Callout>
-          </Box>
-        ) : null}
       </Flex>
     </Flex>
   );

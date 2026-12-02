@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, type ReactNode } from "react";
 import { PiArrowDown, PiArrowUp } from "react-icons/pi";
 import { Flex } from "@radix-ui/themes";
 import type {
@@ -18,9 +18,8 @@ export default function ExplorerDataTable({
   exploration,
   error,
   submittedExploreState,
-  loading,
   hasChart = false,
-  padForFloatingCallout = false,
+  errorAction,
   query = null,
   compareEnabled = false,
   comparisonExploration = null,
@@ -30,9 +29,8 @@ export default function ExplorerDataTable({
   exploration: ProductAnalyticsExploration | null;
   error: string | null;
   submittedExploreState: ExplorationConfig | null;
-  loading: boolean;
   hasChart?: boolean;
-  padForFloatingCallout?: boolean;
+  errorAction?: ReactNode;
   query?: QueryInterface | null;
   compareEnabled?: boolean;
   comparisonExploration?: ProductAnalyticsExploration | null;
@@ -154,8 +152,7 @@ export default function ExplorerDataTable({
           : undefined
       }
       renderCell={renderCell}
-      // Room for the floating Refresh/Retry banner in the header row.
-      paddingTop={padForFloatingCallout || (loading && !hasChart) ? 35 : 0}
+      errorAction={errorAction}
     />
   );
 }

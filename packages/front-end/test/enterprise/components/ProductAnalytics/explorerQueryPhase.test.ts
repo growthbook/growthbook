@@ -1,9 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProductAnalyticsExploration } from "shared/validators";
-import { MANAGED_WAREHOUSE_PENDING_ERROR_CODE } from "shared/util";
 import type { ExplorerDraftConfig } from "@/enterprise/components/ProductAnalytics/util";
 import {
-  getExplorerFloatingCallout,
   getExplorerQueryPhase,
   getQueryTimeoutErrorMessage,
   resolveExplorerQueryErrorKind,
@@ -110,15 +108,13 @@ describe("getExplorerQueryPhase", () => {
 
   it("keeps Refresh available before the first query has been submitted", () => {
     expect(
-      getExplorerFloatingCallout(
-        getExplorerQueryPhase({
-          ...settled,
-          isStale: true,
-          needsFetch: true,
-          submittedExploreState: null,
-        }),
-      ),
-    ).toMatchObject({ action: "refresh" });
+      getExplorerQueryPhase({
+        ...settled,
+        isStale: true,
+        needsFetch: true,
+        submittedExploreState: null,
+      }),
+    ).toEqual({ type: "stale" });
   });
 
   it("surfaces the last timeout while the draft still matches submitted", () => {
@@ -205,57 +201,5 @@ describe("getExplorerQueryPhase", () => {
 
   it("is success when the last run applies and did not fail", () => {
     expect(getExplorerQueryPhase(settled)).toEqual({ type: "success" });
-  });
-});
-
-describe("getExplorerFloatingCallout", () => {
-  it("returns null for idle and success", () => {
-    expect(getExplorerFloatingCallout({ type: "idle" })).toBe(null);
-    expect(getExplorerFloatingCallout({ type: "success" })).toBe(null);
-  });
-
-  it("maps loading, stale, timeout, and query failure onto one banner model", () => {
-    expect(getExplorerFloatingCallout({ type: "loading" })).toEqual({
-      status: "info",
-      text: "Loading...",
-      action: null,
-    });
-    expect(getExplorerFloatingCallout({ type: "stale" })).toMatchObject({
-      status: "info",
-      text: "Latest changes not applied",
-      action: "refresh",
-    });
-    expect(
-      getExplorerFloatingCallout({
-        type: "error",
-        kind: "timeout",
-        message: "ignored",
-      }),
-    ).toEqual({
-      status: "error",
-      text: "Query timed out",
-      action: "retry",
-    });
-    expect(
-      getExplorerFloatingCallout({
-        type: "error",
-        kind: "query",
-        message: "ignored",
-      }),
-    ).toEqual({
-      status: "error",
-      text: "Query failed",
-      action: "retry",
-    });
-  });
-
-  it("returns null for managed-warehouse no-events guidance", () => {
-    expect(
-      getExplorerFloatingCallout({
-        type: "error",
-        kind: "query",
-        message: MANAGED_WAREHOUSE_PENDING_ERROR_CODE,
-      }),
-    ).toBe(null);
   });
 });

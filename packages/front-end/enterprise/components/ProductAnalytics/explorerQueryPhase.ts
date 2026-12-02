@@ -1,5 +1,4 @@
 import type { ProductAnalyticsExploration } from "shared/validators";
-import { isManagedWarehouseNoEventsGuidanceMessage } from "shared/util";
 import {
   hasSubmittablePayload,
   type ExplorerDraftConfig,
@@ -13,13 +12,6 @@ export type ExplorerQueryPhase =
   | { type: "stale" }
   | { type: "success" }
   | { type: "error"; kind: ExplorerQueryErrorKind; message: string };
-
-export type ExplorerFloatingCalloutModel = {
-  status: "info" | "error";
-  text: string;
-  action: "retry" | "refresh" | null;
-  title?: string;
-};
 
 export function getQueryTimeoutErrorMessage(isFunnel: boolean): string {
   return isFunnel
@@ -84,36 +76,4 @@ export function getExplorerQueryPhase({
   }
   if (isStale || needsFetch) return { type: "stale" };
   return { type: "success" };
-}
-
-export function getExplorerFloatingCallout(
-  phase: ExplorerQueryPhase,
-): ExplorerFloatingCalloutModel | null {
-  switch (phase.type) {
-    case "loading":
-      return { status: "info", text: "Loading...", action: null };
-    case "stale":
-      return {
-        status: "info",
-        text: "Latest changes not applied",
-        action: "refresh",
-        title:
-          "Some configuration changes require running a new SQL query against your data source",
-      };
-    case "error":
-      // The chart and table already show the managed-warehouse no-events callout; Retry will not help.
-      if (isManagedWarehouseNoEventsGuidanceMessage(phase.message)) return null;
-      return {
-        status: "error",
-        text: phase.kind === "timeout" ? "Query timed out" : "Query failed",
-        action: "retry",
-      };
-    case "idle":
-    case "success":
-      return null;
-    default: {
-      const exhaustive: never = phase;
-      return exhaustive;
-    }
-  }
 }

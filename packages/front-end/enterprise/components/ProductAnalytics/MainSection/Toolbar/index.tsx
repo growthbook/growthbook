@@ -1,5 +1,5 @@
 import { Flex } from "@radix-ui/themes";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   resolveComparisonMode,
   resolveComparisonPreviousTimeFrame,
@@ -15,7 +15,7 @@ import FunnelGraphTypeSelector from "./FunnelGraphTypeSelector";
 import FunnelYAxisSelector from "./FunnelYAxisSelector";
 import JourneyGraphTypeSelector from "./JourneyGraphTypeSelector";
 
-export default function Toolbar() {
+export default function Toolbar({ status }: { status?: ReactNode }) {
   const {
     draftExploreState,
     setDraftExploreState,
@@ -146,6 +146,7 @@ export default function Toolbar() {
         gap="3"
         style={{ flexGrow: 1, minWidth: 0 }}
       >
+        {status}
         {dateControlsDisabled && viewMode !== "dataset" ? (
           <Tooltip
             body={
