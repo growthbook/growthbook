@@ -53,6 +53,11 @@ function checkableValue(value: Record<string, unknown>): {
   return { data, refKeys };
 }
 
+// The last schema compiled: a value checked as it's typed asks for the same
+// one on every keystroke.
+let lastCompiled: { key: string; validate: ReturnType<Ajv["compile"]> } | null =
+  null;
+
 // Compiles the effective schema for a value; throws when it can't. Sparse values
 // don't carry every required key (inheritance does), so `required` is dropped at
 // every depth unless the value is fully resolved.
@@ -67,6 +72,13 @@ function compileValueSchema({
   requireAll: boolean;
   refKeys: string[];
 }): ReturnType<Ajv["compile"]> {
+  const key = JSON.stringify([
+    fields,
+    additionalProperties,
+    requireAll,
+    refKeys,
+  ]);
+  if (lastCompiled?.key === key) return lastCompiled.validate;
   const schemaObj: Record<string, unknown> = JSON.parse(
     simpleToJSONSchema({ type: "object", fields, additionalProperties }),
   );
@@ -81,7 +93,11 @@ function compileValueSchema({
   // allErrors: report every violation, not just the first — callers surface
   // the full list (and the schema-break guard fingerprints it, so a masked
   // second violation would otherwise only appear once the first is fixed).
-  return new Ajv({ strictSchema: false, allErrors: true }).compile(schemaObj);
+  const validate = new Ajv({ strictSchema: false, allErrors: true }).compile(
+    schemaObj,
+  );
+  lastCompiled = { key, validate };
+  return validate;
 }
 
 // Return the top-level value keys that fail validation against the (effective)

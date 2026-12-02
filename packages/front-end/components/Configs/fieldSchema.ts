@@ -444,7 +444,6 @@ export function parseFieldValueInput(
 // `path` is where in the field's value, empty for the value itself.
 export type FieldValueIssue = { path: string[]; message: string };
 
-// Schema issues in a field's value, as saving it would reject them.
 export function fieldValueIssues(
   field: SchemaField | null,
   value: unknown,

@@ -127,24 +127,31 @@ function listJsonEntries(json: string): JsonEntry[] {
   return entries;
 }
 
-// 1-based line of the value at `path` in a JSON text: its key's line for an
-// object member, its first line for an array item. A path that runs out lands
-// on the deepest part that exists. Null when the text isn't valid JSON.
-export function getJsonPathLine(json: string, path: string[]): number | null {
-  const entries = listJsonEntries(json);
-  if (!entries.length) return null;
-  let found = entries[0].line;
-  let depth = 0;
-  for (const entry of entries) {
-    if (
-      entry.path.length === depth + 1 &&
-      entry.path.every((part, i) => part === path[i])
-    ) {
-      found = entry.line;
-      depth++;
+// Finds the 1-based line of the value at a path in a JSON text: its key's line
+// for an object member, its first line for an array item. A path that runs out
+// lands on the deepest part that exists. Null when the text isn't valid JSON.
+// The text is read once, however many paths are asked for.
+export function jsonPathLineFinder(
+  json: string,
+): (path: string[]) => number | null {
+  const lines = new Map(
+    listJsonEntries(json).map((entry) => [
+      JSON.stringify(entry.path),
+      entry.line,
+    ]),
+  );
+  return (path) => {
+    if (!lines.size) return null;
+    for (let depth = path.length; depth >= 0; depth--) {
+      const line = lines.get(JSON.stringify(path.slice(0, depth)));
+      if (line !== undefined) return line;
     }
-  }
-  return found;
+    return null;
+  };
+}
+
+export function getJsonPathLine(json: string, path: string[]): number | null {
+  return jsonPathLineFinder(json)(path);
 }
 
 // The path of the value at a 1-based line of a JSON text, and a column in it

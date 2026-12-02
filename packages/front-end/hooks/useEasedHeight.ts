@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 
-// Eases an element's height from what it was to what it is each time `trigger`
-// changes, so swapping its content for something taller or shorter doesn't
-// jump. A resize by any other cause is left alone.
+// Only a change of `trigger` eases the height. A resize by any other cause,
+// like dragging an editor taller, is left alone.
 export default function useEasedHeight<T extends HTMLElement>(
   trigger: unknown,
 ) {

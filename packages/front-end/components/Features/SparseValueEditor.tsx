@@ -22,13 +22,11 @@ import { formatJSON } from "@/services/features";
 import { getJsonPathsLines } from "@/components/Features/jsonFieldLines";
 import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
 import useEasedHeight from "@/hooks/useEasedHeight";
+import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
 
-// The editor of a JSON rule value that can be a sparse patch. While it is one,
-// its bar switches between the patch itself and the full value (default +
-// patch); both are editable, and only the difference from the default is
-// stored. One editor serves both states, so turning sparse on or off keeps the
-// bar and the cursor in place. Available both inline and in a fullscreen
-// overlay.
+// One editor serves a value whether or not it's a sparse patch, so turning
+// sparse on or off keeps the bar and the cursor in place. Whichever view is
+// edited, only the difference from the default is stored.
 export default function SparseValueEditor({
   value,
   setValue,
@@ -87,21 +85,35 @@ export default function SparseValueEditor({
   const [fullText, setFullText] = useState(() => (startFull ? expand() : ""));
   // Turning sparse on opens the view a new editor would.
   const [wasSparse, setWasSparse] = useState(sparse);
-  if (wasSparse !== sparse) {
+  // The value as this editor last knew it. One that arrives from outside (a
+  // repair on save, say) replaces the full text too, so it's seen before it's
+  // saved.
+  const [knownValue, setKnownValue] = useState(value);
+  if (wasSparse !== sparse || knownValue !== value) {
+    const nextView =
+      sparse && !wasSparse ? (startFull ? "full" : "sparse") : view;
     setWasSparse(sparse);
-    if (sparse) {
-      setView(startFull ? "full" : "sparse");
-      setFullText(expand());
-    }
+    setKnownValue(value);
+    setView(nextView);
+    if (sparse && nextView === "full") setFullText(expand());
   }
   const full = sparse && view === "full";
   const shown = full ? fullText : value;
   const setShown = full
     ? (text: string) => {
+        const patch = stripDefaultsForSparse(text, defaultValue ?? "");
         setFullText(text);
-        setValue(stripDefaultsForSparse(text, defaultValue ?? ""));
+        setKnownValue(patch);
+        setValue(patch);
       }
     : setValue;
+  const keptKeys = useMemo(() => {
+    const typed = full ? parsePlainJSONObject(fullText) : null;
+    const base = parsePlainJSONObject(defaultValue ?? "");
+    return typed && base
+      ? Object.keys(base).filter((k) => k !== "$extends" && !(k in typed))
+      : [];
+  }, [full, fullText, defaultValue]);
   // In the full value, the lines of what differs from the default.
   const patchLines = useMemo(() => {
     const typed = full ? parsePlainJSONObject(fullText) : null;
@@ -235,6 +247,11 @@ export default function SparseValueEditor({
           highlightLines={patchLines ?? highlightLines}
           lineMarks={lineMarks}
           autoFocus={autoFocus}
+        />
+        <KeptKeysWarning
+          patch="A sparse patch"
+          source="default value"
+          keys={keptKeys}
         />
       </Box>
     </div>

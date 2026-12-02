@@ -1,6 +1,5 @@
 import HelperText from "@/ui/HelperText";
 
-// A field value's schema issues, under its editor.
 export default function FieldValueIssues({
   issues,
   blocking,

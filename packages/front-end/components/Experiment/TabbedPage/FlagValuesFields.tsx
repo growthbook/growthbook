@@ -7,7 +7,6 @@ import Text from "@/ui/Text";
 import VariationNumber from "@/ui/VariationNumber";
 import { variationLabel } from "./variationValues";
 
-/** Each variation's value for a flag, stacked under its number and name. */
 export default function FlagValuesFields({
   feature,
   variations,

@@ -4,8 +4,6 @@ import {
   SparsePatchIndicator,
 } from "@/components/Features/SparsePatchToggle";
 
-// Heads the editor of a JSON value that merges onto the one it inherits: says
-// the value is a patch, and switches the editor between its keys and all keys.
 export default function DeepMergeBar({
   showAllKeys,
   setShowAllKeys,

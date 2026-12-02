@@ -6,11 +6,8 @@ import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 
 export const SPARSE_PATCH_HELP =
-  "Sparse values are merged onto the feature's default value as overrides. Merges top-level keys only.";
+  "Sparse values are merged onto the Feature Flag's default value as overrides. Merges top-level keys only.";
 
-// The slim bar heading a JSON value's editor: whether the value is a sparse
-// patch on the left, as a switch or a plain label, and the editor's views on
-// the right.
 export function SparsePatchBar({
   status,
   legend = false,
@@ -96,8 +93,8 @@ export default function SparsePatchToggle({
             <Flex direction="column" gap="2">
               <span>{SPARSE_PATCH_HELP}</span>
               <span>
-                This feature&apos;s default value is not a standard object, so
-                the entire sparse value is served.
+                This Feature Flag&apos;s default value is not a standard object,
+                so the entire sparse value is served.
               </span>
             </Flex>
           )

@@ -31,6 +31,7 @@ import { getCodeEditorHeight } from "@/components/Forms/codeEditorHeight";
 import FieldTypeLabel from "@/components/Configs/FieldTypeLabel";
 import EditorBelowMarker from "@/components/Configs/EditorBelowMarker";
 import DeepMergeBar from "@/components/Configs/DeepMergeBar";
+import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
 import FieldValueIssues from "@/components/Configs/FieldValueIssues";
 import useFieldValueIssues from "@/hooks/useFieldValueIssues";
 import useEasedHeight from "@/hooks/useEasedHeight";
@@ -73,13 +74,15 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
   return !!v && typeof v === "object" && !Array.isArray(v);
 }
 
-// A JSON override of an object restates only the keys it changes.
+// A JSON override of an object restates only the keys it changes. An object
+// composed with `$extends` is replaced whole instead.
 function mergesOntoBase(
   field: SchemaField | null,
   base: unknown,
 ): base is Record<string, unknown> {
   return (
     isPlainObject(base) &&
+    !(DIRECTIVE_KEY in base) &&
     fieldValueType(field ? normalizeField(field) : null) === "json"
   );
 }
@@ -443,11 +446,12 @@ function OverrideRow({
           disabled={disabled}
         />
       )}
-      {allKeys && removedKeys.length > 0 && (
-        <HelperText status="warning" size="sm" mt="1">
-          An override can&apos;t remove a key. Still served from the Config:{" "}
-          {removedKeys.map(formatConfigValuePath).join(", ")}
-        </HelperText>
+      {allKeys && (
+        <KeptKeysWarning
+          patch="An override"
+          source="Config"
+          keys={removedKeys.map(formatConfigValuePath)}
+        />
       )}
       {nullable && vt !== "json" && (
         <Box mt="1">
