@@ -51,6 +51,8 @@ import Tooltip from "@/components/Tooltip/Tooltip";
 import TextField from "@/ui/TextField";
 import RadioGroup from "@/ui/RadioGroup";
 import ConfigOverrideEditor from "@/components/Features/ConfigOverrideEditor";
+import SchemaValueForm from "@/components/Features/SchemaValueForm";
+import SegmentedControl from "@/ui/SegmentedControl";
 import CodeTextArea, {
   FIVE_LINES_HEIGHT,
   LineMark,
@@ -138,43 +140,47 @@ export interface Props {
   confirmEmptyString?: boolean;
   emptyStringConfirmed?: boolean;
   setEmptyStringConfirmed?: (confirmed: boolean) => void;
+  // False to edit a value as JSON even where its schema has a form.
+  schemaForm?: boolean;
 }
 
-export default function FeatureValueField({
-  valueType,
-  label,
-  value,
-  setValue,
-  id,
-  helpText,
-  placeholder,
-  feature,
-  project,
-  constantContext,
-  renderJSONInline,
-  disabled = false,
-  useDropdown = false,
-  codeInputDefaultHeight,
-  fullWidth = false,
-  autoFocus = false,
-  lineMarks,
-  editorHeader,
-  editorView,
-  patchLines,
-  compact = false,
-  size,
-  sparse,
-  setSparse,
-  condensed = false,
-  sparseStartsFull = false,
-  allowConfigBacking = false,
-  configBackingOptionKeys,
-  configBackingShowPatch = false,
-  lockConfigBacking = false,
-  confirmEmptyString = false,
-  emptyStringConfirmed = false,
-  setEmptyStringConfirmed,
-}: Props) {
+export default function FeatureValueField(props: Props) {
+  const {
+    valueType,
+    label,
+    value,
+    setValue,
+    id,
+    helpText,
+    placeholder,
+    feature,
+    project,
+    constantContext,
+    renderJSONInline,
+    disabled = false,
+    useDropdown = false,
+    codeInputDefaultHeight,
+    fullWidth = false,
+    autoFocus = false,
+    lineMarks,
+    editorHeader,
+    editorView,
+    patchLines,
+    compact = false,
+    size,
+    sparse,
+    setSparse,
+    condensed = false,
+    sparseStartsFull = false,
+    allowConfigBacking = false,
+    configBackingOptionKeys,
+    configBackingShowPatch = false,
+    lockConfigBacking = false,
+    confirmEmptyString = false,
+    emptyStringConfirmed = false,
+    setEmptyStringConfirmed,
+    schemaForm = true,
+  } = props;
   const { hasCommercialFeature } = useUser();
   const { configs } = useDefinitions();
   const hasJsonValidator = hasCommercialFeature("json-validation");
@@ -203,6 +209,7 @@ export default function FeatureValueField({
       />
     ) : null;
   const jsonEditorRef = useRef<Ace.Editor | null>(null);
+  const [schemaView, setSchemaView] = useState<"form" | "json">("form");
   // The sparse switch swaps a tall editor for a short one, or back.
   const jsonEditorBox = useEasedHeight<HTMLDivElement>(!!sparse);
   const stringInputRef = useRef<HTMLTextAreaElement | null>(null);
@@ -323,12 +330,56 @@ export default function FeatureValueField({
       />
     ) : null;
 
+  // A sparse value is a patch of an object, which only an object's form shows.
+  const sparseBase =
+    sparse && simpleSchema?.type === "object"
+      ? parsePlainJSONObject(feature?.defaultValue ?? "")
+      : null;
   if (
+    schemaForm &&
     validationEnabled &&
     hasJsonValidator &&
     valueType === "json" &&
-    simpleSchema
+    simpleSchema &&
+    (!sparse || simpleSchema.type === "object")
   ) {
+    if (simpleSchema.type === "object" && renderJSONInline) {
+      return (
+        <>
+          <SchemaFormFrame
+            label={label}
+            // The JSON editor holds the switch in its own bar.
+            start={
+              schemaView === "form" && defaultIsObject ? sparseToggle : null
+            }
+            view={schemaView}
+            setView={setSchemaView}
+          >
+            {schemaView === "form" ? (
+              <SchemaValueForm
+                fields={simpleSchema.fields}
+                value={value}
+                setValue={setValue}
+                base={sparseBase}
+                disabled={disabled}
+              />
+            ) : (
+              <FeatureValueField
+                {...props}
+                schemaForm={false}
+                label={undefined}
+                helpText={undefined}
+              />
+            )}
+          </SchemaFormFrame>
+          {helpText && (
+            <Text as="p" size="sm" color="text-low">
+              {helpText}
+            </Text>
+          )}
+        </>
+      );
+    }
     return (
       <>
         {/* The schema's form has no bar to hold the switch. */}
@@ -337,6 +388,7 @@ export default function FeatureValueField({
         ) : null}
         <SimpleSchemaEditor
           schema={simpleSchema}
+          base={sparseBase}
           value={value}
           setValue={setValue}
           renderInline={renderJSONInline}
@@ -1099,8 +1151,53 @@ function NumberSchemaField<T = unknown>({
   );
 }
 
+// The Config editor's frame around a schema's form: what goes with the form on
+// the left, Form | JSON on the right.
+function SchemaFormFrame({
+  label,
+  start,
+  view,
+  setView,
+  children,
+}: {
+  label?: ReactNode;
+  start?: ReactNode;
+  view: "form" | "json";
+  setView: (view: "form" | "json") => void;
+  children: ReactNode;
+}) {
+  return (
+    <Box mb="3">
+      {label ? (
+        <Box mb="1">
+          <Text as="label" weight="semibold">
+            {label}
+          </Text>
+        </Box>
+      ) : null}
+      <Box className="bg-highlight rounded" p="3">
+        <Flex align="center" justify="between" gap="3" mb="2">
+          <Box>{start}</Box>
+          <SegmentedControl
+            aria-label="View"
+            size="sm"
+            value={view}
+            setValue={setView}
+            options={[
+              { value: "form", label: "Form" },
+              { value: "json", label: "JSON" },
+            ]}
+          />
+        </Flex>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
 function SimpleSchemaEditor({
   schema,
+  base,
   value,
   setValue,
   renderInline,
@@ -1109,6 +1206,8 @@ function SimpleSchemaEditor({
   disabled = false,
 }: {
   schema: SimpleSchema;
+  // What a sparse value of an object merges onto.
+  base?: Record<string, unknown> | null;
   value: string;
   setValue: (value: string) => void;
   renderInline?: boolean;
@@ -1216,6 +1315,7 @@ function SimpleSchemaEditor({
           >
             <SimpleSchemaObjectArrayEditor
               type={schema.type}
+              base={base}
               value={tempValue}
               setValue={setTempValue}
               fields={schema.fields}
@@ -1331,6 +1431,7 @@ function JSONCodeEditor({
 
 function SimpleSchemaObjectArrayEditor({
   type,
+  base,
   value,
   fields,
   setValue,
@@ -1339,6 +1440,7 @@ function SimpleSchemaObjectArrayEditor({
   disabled = false,
 }: {
   type: "object" | "object[]";
+  base?: Record<string, unknown> | null;
   value: string;
   setValue: (value: string) => void;
   fields: SchemaField[];
@@ -1373,54 +1475,35 @@ function SimpleSchemaObjectArrayEditor({
     />
   );
 
-  if (rawJSONInput || !simpleEditorAllowed) return fallback;
-
-  // Object - Render each field as a separate input
   if (type === "object") {
-    const obj = (valueParsed as Record<string, unknown>) || {};
     return (
-      <div className="form-group">
-        <div className="d-flex">
-          <label>{label}</label>
-          {!disabled && (
-            <a
-              href="#"
-              className="ml-auto"
-              onClick={(e) => {
-                e.preventDefault();
-                setRawJSONInput(true);
-              }}
-            >
-              Edit as JSON
-            </a>
-          )}
-        </div>
-        <div className="appbox bg-light px-3 pt-3">
-          {fields.map((field) => {
-            const value = obj[field.key];
-            return (
-              <SimpleSchemaPrimitiveEditor
-                label={field.key}
-                key={field.key}
-                field={field}
-                value={value}
-                disabled={disabled}
-                setValue={(v) => {
-                  setValue(
-                    JSON.stringify({
-                      ...obj,
-                      [field.key]: v,
-                    }),
-                  );
-                }}
-                showDescription={true}
-              />
-            );
-          })}
-        </div>
-      </div>
+      <SchemaFormFrame
+        label={label}
+        view={rawJSONInput ? "json" : "form"}
+        setView={(view) => setRawJSONInput(view === "json")}
+      >
+        {rawJSONInput ? (
+          <JSONCodeEditor
+            value={value}
+            setValue={setValue}
+            placeholder={placeholder}
+            disabled={disabled}
+          />
+        ) : (
+          <SchemaValueForm
+            fields={fields}
+            value={value}
+            setValue={setValue}
+            base={base}
+            disabled={disabled}
+          />
+        )}
+      </SchemaFormFrame>
     );
   }
+
+  if (rawJSONInput || !simpleEditorAllowed) return fallback;
+
   // Array of Objects - Render as a table
   if (type === "object[]") {
     let items = (valueParsed as Record<string, unknown>[]) || [];

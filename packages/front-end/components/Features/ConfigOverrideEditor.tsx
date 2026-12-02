@@ -346,12 +346,13 @@ function EditableKey({
   );
 }
 
-function OverrideRow({
+export function OverrideRow({
   field,
   fieldKey,
   base,
   overridden,
   value,
+  standalone = false,
   onStart,
   onSet,
   onRemove,
@@ -367,6 +368,9 @@ function OverrideRow({
   base: unknown;
   overridden: boolean;
   value: unknown;
+  // The value inherits nothing: a field is added or removed, not overridden
+  // or reverted, and a required one stays.
+  standalone?: boolean;
   // For an override that merges onto the Config's value: the editor holds the
   // merged value, of which only the difference is stored.
   showAllKeys: boolean;
@@ -586,28 +590,34 @@ function OverrideRow({
         style={{ minHeight: 32, whiteSpace: "nowrap" }}
       >
         {overridden ? (
-          <Link
-            size="sm"
-            color="red"
-            onClick={(e) => {
-              e.preventDefault();
-              if (disabled) return;
-              setRemovedKeys([]);
-              onRemove();
-            }}
-          >
-            <Flex align="center" gap="1">
-              {field === null ? (
-                <>
-                  <PiTrash /> Delete
-                </>
-              ) : (
-                <>
-                  <PiArrowCounterClockwise /> Revert
-                </>
-              )}
-            </Flex>
-          </Link>
+          standalone && field?.required ? null : (
+            <Link
+              size="sm"
+              color="red"
+              onClick={(e) => {
+                e.preventDefault();
+                if (disabled) return;
+                setRemovedKeys([]);
+                onRemove();
+              }}
+            >
+              <Flex align="center" gap="1">
+                {field === null ? (
+                  <>
+                    <PiTrash /> Delete
+                  </>
+                ) : standalone ? (
+                  <>
+                    <PiTrash /> Remove
+                  </>
+                ) : (
+                  <>
+                    <PiArrowCounterClockwise /> Revert
+                  </>
+                )}
+              </Flex>
+            </Link>
+          )
         ) : (
           <Link
             size="sm"
@@ -617,7 +627,7 @@ function OverrideRow({
             }}
           >
             <Flex align="center" gap="1">
-              <PiPlusBold /> Override
+              <PiPlusBold /> {standalone ? "Add" : "Override"}
             </Flex>
           </Link>
         )}
@@ -674,7 +684,7 @@ function AddFieldControl({
 }
 
 // The Key / Value / Type column labels, shown above each field group.
-function ColumnHeaderRow(): React.ReactElement {
+export function ColumnHeaderRow(): React.ReactElement {
   return (
     <Grid columns={GRID_TEMPLATE} gapX="5" pb="1" align="center">
       {["Key", "Value", "Type"].map((l) => (
