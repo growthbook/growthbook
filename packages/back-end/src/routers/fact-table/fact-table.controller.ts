@@ -33,7 +33,6 @@ import { getContextFromReq } from "back-end/src/services/organizations";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   createFactTable,
-  buildColumnInterface,
   mergeUpsertColumns,
   getAllFactTablesForOrganization,
   getFactTable,
@@ -364,7 +363,7 @@ export const postFactTable = async (
 
 export const putFactTable = async (
   req: AuthRequest<
-    UpdateFactTableProps,
+    Omit<UpdateFactTableProps, "columns">,
     { id: string },
     { forceColumnRefresh?: string }
   >,
@@ -403,12 +402,7 @@ export const putFactTable = async (
     needsColumnRefresh(factTable, data) ||
     updatesUnstoredColumn
   ) {
-    const updatedFactTable = {
-      ...factTable,
-      ...data,
-      // Request columns are input-shaped; normalize them like createFactTable does
-      columns: data.columns?.map(buildColumnInterface) ?? factTable.columns,
-    };
+    const updatedFactTable = { ...factTable, ...data };
     const { columns, needsBackgroundRefresh, topValuesUpdates } =
       await refreshColumns(
         context,
