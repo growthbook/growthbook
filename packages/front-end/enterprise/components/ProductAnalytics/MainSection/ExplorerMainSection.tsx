@@ -20,6 +20,7 @@ import {
 } from "@/enterprise/components/ProductAnalytics/util";
 import Callout from "@/ui/Callout";
 import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
 import ExplorerChart from "./ExplorerChart";
@@ -106,26 +107,30 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
 
   // Loading and unapplied changes sit in the toolbar, in the same spot every
   // time. Failures show where the error is, with Retry on that message.
-  // Labels truncate rather than wrap, so a narrow toolbar keeps one row.
-  const statusLabel = (label: string) => (
-    <Text size="sm" color="text-mid" truncate title={label}>
-      {label}
-    </Text>
-  );
   const queryStatus = hideQueryStatus ? null : queryPhase.type === "loading" ? (
-    <Flex align="center" gap="2" minWidth="0" role="status">
+    <Flex align="center" gap="2" role="status">
       <LoadingSpinner
         style={{ width: "12px", height: "12px", flexShrink: 0 }}
       />
-      {statusLabel(
-        slowJourneyLoading ? "Taking longer than expected..." : "Loading...",
-      )}
+      <TruncatedText
+        text={
+          slowJourneyLoading ? "Taking longer than expected..." : "Loading..."
+        }
+        size="sm"
+        color="text-mid"
+      />
     </Flex>
   ) : queryPhase.type === "stale" ? (
-    // The whole row is the trigger, so the reason shows even when Refresh is disabled.
-    <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
-      <Flex align="center" gap="2" minWidth="0">
-        {statusLabel("Latest changes not applied")}
+    <Flex align="center" gap="2" flexGrow="1">
+      {/* A zero width keeps the label out of the row's minimum, so it
+          truncates and the toolbar only wraps once Refresh can't fit. */}
+      <TruncatedText
+        text="Latest changes not applied"
+        size="sm"
+        color="text-mid"
+        style={{ width: 0, flexGrow: 1, textAlign: "right" }}
+      />
+      <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
         <Button
           size="sm"
           variant="solid"
@@ -136,8 +141,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         >
           Refresh
         </Button>
-      </Flex>
-    </Tooltip>
+      </Tooltip>
+    </Flex>
   ) : null;
 
   const retryButton =

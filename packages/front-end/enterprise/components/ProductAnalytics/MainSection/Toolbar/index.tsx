@@ -123,7 +123,15 @@ export default function Toolbar({ status }: { status?: ReactNode }) {
   );
 
   return (
-    <Flex align="start" gap="3" width="100%" style={{ minHeight: "32px" }}>
+    // Wraps only when the toolbar can't fit the status's buttons; labels
+    // truncate first.
+    <Flex
+      align="start"
+      wrap="wrap"
+      gap="3"
+      width="100%"
+      style={{ minHeight: "32px" }}
+    >
       {/* Left Side */}
       <Flex align="center" gap="3" style={{ flexShrink: 0, height: "32px" }}>
         {isFunnel ? (
@@ -138,31 +146,20 @@ export default function Toolbar({ status }: { status?: ReactNode }) {
         )}
       </Flex>
 
-      {/* Query status gives up width before the date controls do, so it never
-          adds a row. It clips on its label side, which keeps Refresh visible
-          and keeps the date controls from overlapping it. */}
+      {/* A zero basis lets the status label truncate instead of wrapping the
+          row; its minimum width is still its spinner or Refresh button. */}
       <Flex
         align="center"
         justify="end"
-        style={{
-          flexGrow: 1,
-          flexShrink: 1000,
-          minWidth: 0,
-          height: "32px",
-          overflow: "hidden",
-        }}
+        flexGrow="1"
+        flexBasis="0"
+        height="32px"
       >
         {status}
       </Flex>
 
       {/* Right Side — everything wraps and stays right-aligned as one row. */}
-      <Flex
-        align="center"
-        justify="end"
-        wrap="wrap"
-        gap="3"
-        style={{ minWidth: 0 }}
-      >
+      <Flex align="center" justify="end" wrap="wrap" gap="3" minWidth="0">
         {dateControlsDisabled && viewMode !== "dataset" ? (
           <Tooltip
             body={
