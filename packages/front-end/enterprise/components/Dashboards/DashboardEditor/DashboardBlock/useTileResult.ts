@@ -107,9 +107,10 @@ export function useTileResult(request: TileRequest) {
       // Only the newest load or Update may commit, so a slower, older
       // response can't overwrite a newer one.
       const run = latest.current.begin();
-      const finished = isUpdate
-        ? undefined
-        : finishedResults.get(latest.current.key);
+      // The key this load is for, so a late response can't be kept under a
+      // newer request's key
+      const key = latest.current.key;
+      const finished = isUpdate ? undefined : finishedResults.get(key);
       if (finished) {
         setState({ status: "ready", result: finished });
         return;
@@ -150,7 +151,7 @@ export function useTileResult(request: TileRequest) {
         };
         // A failed result isn't kept, so a remount reads the cache again
         if (!queryFailed && !isRunning(primary) && !isRunning(comparison)) {
-          finishedResults.set(latest.current.key, result);
+          finishedResults.set(key, result);
         }
         setState({ status: "ready", result });
       };
@@ -201,32 +202,29 @@ export function useTileResult(request: TileRequest) {
       }));
     settle(async () => {
       const { stored, storedComparison, config, previousTimeFrame } = request;
-      if (!request.readCache || !config) {
+      const loadStored = async (): Promise<Loaded> => {
         if (!stored) return { primary: noResult, comparison: null };
         const [primary, comparison] = await Promise.all([
           fetchExplorationById(stored),
           storedComparison ? fetchExplorationById(storedComparison) : null,
         ]);
         return { primary, comparison };
-      }
+      };
+      if (!request.readCache || !config) return loadStored();
       // A self-updating tile starts from the newest cached result, which only
       // needs read access. Its Update never writes an id back to the block,
-      // so this is how that result outlives a reload. The stored result is
-      // the fallback.
-      const cachedOrStored = (config: ExplorationConfig, id: string | null) =>
-        readCached(config).then((cached) =>
-          cached.data || !id ? cached : fetchExplorationById(id),
-        );
+      // so this is how that result outlives a reload. The stored results are
+      // the fallback, and the pair falls back together so the primary and
+      // comparison never come from different runs.
       const [primary, comparison] = await Promise.all([
-        cachedOrStored(config, stored),
+        readCached(config),
         previousTimeFrame
-          ? cachedOrStored(
+          ? readCached(
               buildComparisonExplorationConfig(config, previousTimeFrame),
-              storedComparison,
             ).catch((e: Error) => ({ ...noResult, error: e.message }))
           : null,
       ]);
-      return { primary, comparison };
+      return primary.data || !stored ? { primary, comparison } : loadStored();
     }, false);
   }, [key, settle]);
 
