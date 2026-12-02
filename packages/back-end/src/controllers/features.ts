@@ -621,11 +621,6 @@ export async function getPayloadParamsFromApiKey(
   }
   // Old, legacy API Key
   else {
-    let projectFilter = "";
-    if (typeof req.query?.project === "string") {
-      projectFilter = req.query.project;
-    }
-
     const {
       organization,
       secret,
@@ -646,9 +641,10 @@ export async function getPayloadParamsFromApiKey(
       );
     }
 
-    if (project && !projectFilter) {
-      projectFilter = project;
-    }
+    // A key limited to one project can't pick another with `?project=`
+    const projectFilter =
+      project ||
+      (typeof req.query?.project === "string" ? req.query.project : "");
 
     // Synthesize a legacy cache key in lieu of an SDK connection key
     const cacheKey = formatLegacyCacheKey({
@@ -5102,10 +5098,13 @@ export async function getDraftandReviewRevisions(
   const featureIds = Array.from(new Set(revisions.map((r) => r.featureId)));
   const featureMeta = await getFeatureMetaInfoByIds(context, featureIds);
   const featureMetaMap = new Map(featureMeta.map((f) => [f.id, f]));
-  const revisionsWithMeta = revisions.map((r) => ({
-    ...r,
-    featureMeta: featureMetaMap.get(r.featureId),
-  }));
+  // getFeatureMetaInfoByIds only returns features the caller can read.
+  const revisionsWithMeta = revisions
+    .filter((r) => featureMetaMap.has(r.featureId))
+    .map((r) => ({
+      ...r,
+      featureMeta: featureMetaMap.get(r.featureId),
+    }));
 
   res.status(200).json({
     status: 200,
@@ -7886,6 +7885,9 @@ export async function getFeatureWatchers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getFeature(context, id))) {
+    throw new NotFoundError("Could not find feature");
+  }
   const watchers = await context.models.watch.getFeatureWatchers(id);
   res.status(200).json({
     status: 200,

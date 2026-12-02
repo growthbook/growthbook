@@ -86,6 +86,14 @@ export class DagModel extends BaseClass {
     });
   }
 
+  /** Cross-tenant close for the DAG job's sweep. */
+  public static async dangerousMarkDone(dagId: string): Promise<void> {
+    await getCollection(COLLECTION_NAME).updateOne(
+      { id: dagId, status: "active" },
+      { $set: { status: "done", dateUpdated: new Date() } },
+    );
+  }
+
   protected canRead() {
     return true;
   }
