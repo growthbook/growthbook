@@ -1,4 +1,5 @@
 import { Request, RequestHandler } from "express";
+import rateLimit, { MemoryStore } from "express-rate-limit";
 import { z, ZodType, ZodNever, output, core } from "zod";
 import {
   ApiPaginationFields,
@@ -59,15 +60,50 @@ export type ApiRequest<
     z.infer<QuerySchema>
   >;
 
-// Back-end-only extension of ApiEndpointSpec that adds express middleware.
-// The shared type is intentionally framework-agnostic.
+type RateLimitCaller = Pick<ApiRequestLocals, "apiKey" | "organization"> & {
+  ip?: string;
+};
+
+export type RouteRateLimit = {
+  middleware: RequestHandler;
+  /** Counts one call; returns the 429 body once the caller is over the cap. */
+  check: (req: RateLimitCaller) => Promise<{ message: string } | null>;
+};
+
+export function createRouteRateLimit(max: number): RouteRateLimit {
+  // One store behind both paths, so HTTP and in-process calls share a count.
+  const store = new MemoryStore();
+  const message = { message: `Too many requests, limit to ${max} per minute` };
+  const key = (req: RateLimitCaller) =>
+    req.apiKey || req.organization?.id || req.ip || "";
+  return {
+    middleware: rateLimit({
+      windowMs: 60 * 1000,
+      max,
+      store,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => key(req as Request & RateLimitCaller),
+      message,
+    }),
+    check: async (req) =>
+      (await store.increment(key(req))).totalHits > max ? message : null,
+  };
+}
+
+// Back-end-only extension of ApiEndpointSpec. Guards are declared here instead
+// of as Express middleware, so the HTTP router and the in-process dispatcher
+// apply the same ones. The shared type is intentionally framework-agnostic.
 export type BackEndApiEndpointSpec<
   ParamsSchema,
   BodySchema,
   QuerySchema,
   ResponseSchema,
 > = ApiEndpointSpec<ParamsSchema, BodySchema, QuerySchema, ResponseSchema> & {
-  middleware?: RequestHandler[];
+  /** `false` makes the route answer like an endpoint that doesn't exist. */
+  enabled?: boolean;
+  /** Per-caller cap for this route, on top of the router-wide one. */
+  rateLimitPerMinute?: number;
   exampleRequest?: ExampleRequest<
     z.infer<ParamsSchema>,
     z.infer<BodySchema>,
@@ -363,7 +399,8 @@ export type OpenApiRoute<
     QuerySchema,
     ResponseSchema
   >;
-  middleware?: RequestHandler[];
+  enabled?: boolean;
+  rateLimit?: RouteRateLimit;
   /** API version prefix for the OpenAPI spec path (default: "v1"). */
   version?: "v1" | "v2";
   deprecated?: boolean;
@@ -418,7 +455,8 @@ export function createApiRequestHandler<
     operationId,
     method,
     path,
-    middleware,
+    enabled,
+    rateLimitPerMinute,
     excludeFromSpec,
     version,
     deprecated,
@@ -505,7 +543,11 @@ export function createApiRequestHandler<
       description,
       tags,
       exampleRequest,
-      middleware,
+      enabled,
+      rateLimit:
+        rateLimitPerMinute !== undefined
+          ? createRouteRateLimit(rateLimitPerMinute)
+          : undefined,
       version,
       deprecated,
       deprecationDate,
