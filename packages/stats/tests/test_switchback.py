@@ -1,3 +1,4 @@
+import dataclasses
 import operator
 from functools import reduce
 from unittest import TestCase, main as unittest_main
@@ -12,6 +13,7 @@ from gbstats.bayesian.tests import (
 )
 from gbstats.frequentist.tests import FrequentistConfig, TwoSidedTTest
 from gbstats.gbstats import (
+    decision_making_conditions,
     process_single_metric,
     variation_statistic_from_metric_row,
 )
@@ -719,6 +721,33 @@ class TestSwitchbackOverallGuard(TestCase):
         analysis_result = results.analyses[0]
         self.assertIsNotNone(analysis_result.error)
         self.assertEqual(analysis_result.dimensions, [])
+
+
+def _switchback_goal_mean_metric():
+    return dataclasses.replace(_switchback_mean_metric(), business_metric_type=["goal"])
+
+
+class TestSwitchbackMidExperimentPowerDisabled(TestCase):
+    def test_decision_making_conditions_false_for_switchback(self):
+        # A relative, dimensionless goal metric would otherwise enable
+        # mid-experiment power; the switchback flag must turn it off.
+        metric = _switchback_goal_mean_metric()
+        switchback = _switchback_analysis()
+        parallel = dataclasses.replace(switchback, is_switchback=False)
+        self.assertTrue(decision_making_conditions(metric, parallel))
+        self.assertFalse(decision_making_conditions(metric, switchback))
+
+    def test_no_power_response_for_switchback_goal_metric(self):
+        results = process_single_metric(
+            rows=_mean_rows("dim_unit_region"),  # type: ignore
+            metric=_switchback_goal_mean_metric(),
+            analyses=[_switchback_analysis(post_stratification_enabled=True)],
+        )
+        analysis_result = results.analyses[0]
+        self.assertIsNone(analysis_result.error)
+        variation = analysis_result.dimensions[0].variations[1]
+        assert isinstance(variation, FrequentistVariationResponse)
+        self.assertIsNone(variation.power)
 
 
 if __name__ == "__main__":

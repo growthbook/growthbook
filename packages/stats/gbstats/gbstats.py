@@ -467,6 +467,7 @@ def decision_making_conditions(metric, analysis):
         and "goal" in metric.business_metric_type
         and analysis.difference_type == "relative"
         and analysis.dimension == ""
+        and not analysis.is_switchback
     )
 
 
