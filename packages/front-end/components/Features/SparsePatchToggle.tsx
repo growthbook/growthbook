@@ -4,6 +4,7 @@ import { PiInfo } from "react-icons/pi";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Switch from "@/ui/Switch";
 import Tooltip from "@/ui/Tooltip";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
 
 export const SPARSE_PATCH_HELP =
@@ -73,19 +74,12 @@ export function SparsePatchIndicator({
   help = SPARSE_PATCH_HELP,
 }: {
   label?: string;
-  help?: ReactNode;
+  help?: string;
 }) {
   return (
-    <Flex align="center" gap="1">
-      <Text size="sm" weight="medium" color="text-low">
-        {label}
-      </Text>
-      <Tooltip content={help}>
-        <span style={{ display: "inline-flex", color: "var(--gray-11)" }}>
-          <PiInfo size={14} />
-        </span>
-      </Tooltip>
-    </Flex>
+    <Text as="div" size="sm" weight="medium" color="text-low">
+      <LabelWithHelp label={label} help={help} />
+    </Text>
   );
 }
 

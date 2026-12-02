@@ -520,6 +520,15 @@ describe("unacknowledgedSchemaBreakViolations", () => {
     ]);
   });
 
+  it("matches an acknowledgment stored with the earlier path wording", () => {
+    expect(
+      unacknowledgedSchemaBreakViolations(
+        ["conn.port must be integer", "limit is required", "hosts[0] is new"],
+        ['"conn/port" must be integer', '"limit" is required'],
+      ),
+    ).toEqual(["hosts[0] is new"]);
+  });
+
   it("is order-independent (membership, not sequence)", () => {
     expect(unacknowledgedSchemaBreakViolations(["b", "a"], ["a", "b"])).toEqual(
       [],

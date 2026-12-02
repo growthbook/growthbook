@@ -49,27 +49,34 @@ export function deepMergePatch(base: unknown, patch: unknown): unknown {
 // The inverse of deepMergePatch: the smallest patch that merges onto `base` to
 // give `value`. A merge can't drop a key, so the keys of `base` that `value`
 // leaves out are returned as `removed` paths instead, and stay in the result.
+// What `pinned`, an earlier patch, already set stays set, even where it only
+// restates `base`: the base it pins against can change.
 export function diffMergePatch(
   base: unknown,
   value: unknown,
+  pinned?: unknown,
 ): { patch: unknown; removed: string[][] } {
   if (!mergesKeyByKey(base, value) || !isPlainObject(value)) {
     return { patch: value, removed: [] };
   }
+  const pins = isPlainObject(pinned) ? pinned : {};
   const patch: Record<string, unknown> = {};
   const removed: string[][] = Object.keys(base)
     .filter((k) => !(k in value) && !isUnsafeMergeKey(k))
     .map((k) => [k]);
   for (const [k, v] of Object.entries(value)) {
     if (isUnsafeMergeKey(k)) continue;
-    if (k in base && isEqual(base[k], v)) continue;
+    const isPinned = Object.prototype.hasOwnProperty.call(pins, k);
+    if (k in base && isEqual(base[k], v) && !isPinned) continue;
     if (!(k in base) || !mergesKeyByKey(base[k], v)) {
       patch[k] = v;
       continue;
     }
-    const child = diffMergePatch(base[k], v);
+    const child = diffMergePatch(base[k], v, pins[k]);
     removed.push(...child.removed.map((path) => [k, ...path]));
-    if (Object.keys(child.patch as object).length) patch[k] = child.patch;
+    if (Object.keys(child.patch as object).length || isPlainObject(pins[k])) {
+      patch[k] = child.patch;
+    }
   }
   return { patch, removed };
 }

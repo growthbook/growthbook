@@ -575,6 +575,9 @@ export default function ConfigJsonEditor({
   const [fullText, setFullText] = useState("");
   const [seededOwn, setSeededOwn] = useState<string | null>(null);
   const [seededInherited, setSeededInherited] = useState(inheritedValueJson);
+  // What the Config set when Full was seeded. Those keys stay set even where
+  // they match the inherited value, which can change.
+  const [pinnedValue, setPinnedValue] = useState<unknown>(null);
   // A merge can't drop a key, so the ones deleted in Full are called out.
   const [removedKeys, setRemovedKeys] = useState<string[][]>([]);
   if (
@@ -583,10 +586,13 @@ export default function ConfigJsonEditor({
   ) {
     setSeededOwn(valueText);
     setSeededInherited(inheritedValueJson);
+    setPinnedValue(parsePlainObject(valueText));
     setFullText(mergeOntoInherited(inherited, valueText));
     setRemovedKeys([]);
   }
+  // Text that doesn't parse stays where it is: the other view can't show it.
   const toggleFullValue = (next: boolean) => {
+    if (valueError) return;
     setFullValue(next);
     setSeededOwn(null);
   };
@@ -599,7 +605,7 @@ export default function ConfigJsonEditor({
     const typed = parsePlainObject(text);
     if (!typed) return;
     const { layers, keys } = splitLayers(typed);
-    const { patch, removed } = diffMergePatch(inherited, keys);
+    const { patch, removed } = diffMergePatch(inherited, keys, pinnedValue);
     const own = { ...layers, ...(patch as object) };
     // The same value in another key order isn't a change.
     const ownText = isEqual(own, parsePlainObject(pristineValue))
@@ -660,6 +666,7 @@ export default function ConfigJsonEditor({
     );
   }
   const toggleFullSchema = (next: boolean) => {
+    if (shownSchemaError) return;
     setFullSchema(next);
     setSeededSchema(null);
   };
@@ -804,11 +811,17 @@ export default function ConfigJsonEditor({
     canEdit &&
     dirty &&
     !valueError &&
-    (editingProjection ? !parsedProjection?.error : !shownSchemaError) &&
+    (editingProjection
+      ? !parsedProjection?.error
+      : !shownSchemaError && !parsedSchema.error) &&
     conflictKeys.length === 0 &&
     !saving;
 
-  const holdsPage = canEdit && dirty;
+  // Full text that doesn't parse yet is unsaved work too, though none of it
+  // has been kept.
+  const unparsedFull =
+    (showFullValue && !fullObject) || !!fullParsedSchema?.error;
+  const holdsPage = canEdit && (dirty || unparsedFull);
   useEffect(() => {
     onDirtyChange?.(holdsPage);
   }, [holdsPage, onDirtyChange]);
@@ -821,6 +834,8 @@ export default function ConfigJsonEditor({
     setValueText(pristineValue);
     setSchemaText(pristineSchema);
     setProjectionText(projectionSeed);
+    setSeededOwn(null);
+    setSeededSchema(null);
     seededKeys.current = new Set();
     setParseError(null);
     setSaveError(null);

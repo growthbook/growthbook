@@ -6,7 +6,6 @@ import {
   diffMergePatch,
   formatConfigValuePath,
 } from "shared/util";
-import { isEqual } from "lodash";
 import {
   PiArrowCounterClockwise,
   PiInfo,
@@ -398,18 +397,22 @@ function OverrideRow({
   // A merge can't drop a key, so the ones deleted from the merged value are
   // called out instead of silently coming back.
   const [removedKeys, setRemovedKeys] = useState<string[][]>([]);
+  // What the override set when the merged view opened. Those keys stay set
+  // even where they match the Config, which an environment can still differ on.
+  const [pinned, setPinned] = useState(value);
+  const [pinnedFor, setPinnedFor] = useState(allKeys);
+  if (pinnedFor !== allKeys) {
+    setPinnedFor(allKeys);
+    setPinned(value);
+  }
   const setFromMerged = (merged: unknown) => {
-    const { patch, removed } = diffMergePatch(base, merged);
+    const { patch, removed } = diffMergePatch(base, merged, pinned);
     setRemovedKeys(removed);
     onSet(patch);
   };
-  // Leaving the merged view drops the keys that only restate the Config.
   const toggleAllKeys = (next: boolean) => {
     setRemovedKeys([]);
     setShowAllKeys(next);
-    if (next || disabled) return;
-    const { patch } = diffMergePatch(base, deepMergePatch(base, value));
-    if (!isEqual(patch, value)) onSet(patch);
   };
   // A JSON editor needs the row's full width, so it drops below the key and
   // type instead of squeezing into the Value column.

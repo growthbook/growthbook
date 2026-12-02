@@ -588,18 +588,32 @@ export default function CodeTextArea({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, value]);
 
+  // A height the user dragged to stays, whatever the default becomes.
+  const [draggedHeight, setDraggedHeight] = useState<number | null>(null);
+  const frameHeight =
+    draggedHeight ?? defaultHeight + (showHeader ? HEADER_HEIGHT : 0);
+  const renderedHeight = useRef(frameHeight);
+  useLayoutEffect(() => {
+    renderedHeight.current = frameHeight;
+  }, [frameHeight]);
+
   // Auto-resize editor when container size changes
   useEffect(() => {
-    if (!editor || !containerRef.current) return;
+    const container = containerRef.current;
+    if (!editor || !container) return;
     if (!fullHeight && !resizable && !isFullscreen) return;
 
     // Debounce resize calls to avoid excessive editor.resize() calls
     let resizeTimeout: NodeJS.Timeout;
     const resizeObserver = new ResizeObserver(() => {
+      const height = parseFloat(container.style.height);
+      if (Number.isFinite(height) && height !== renderedHeight.current) {
+        setDraggedHeight(height);
+      }
       clearTimeout(resizeTimeout);
       resizeTimeout = setTimeout(() => editor.resize(), 100);
     });
-    resizeObserver.observe(containerRef.current);
+    resizeObserver.observe(container);
 
     return () => {
       clearTimeout(resizeTimeout);
@@ -747,9 +761,7 @@ export default function CodeTextArea({
                         resize: "vertical",
                         // Only so it resizes; the editor scrolls itself.
                         overflow: "hidden",
-                        height: !fullHeight
-                          ? defaultHeight + (showHeader ? HEADER_HEIGHT : 0)
-                          : undefined,
+                        height: !fullHeight ? frameHeight : undefined,
                       }
                     : {}),
                 }}

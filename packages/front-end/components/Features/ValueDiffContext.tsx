@@ -37,8 +37,10 @@ function getDifferences(values: Record<string, Shown>): string[][] | null {
   if (shown.length < all.length) return null;
   const paths = getDifferingPaths(shown);
   const keys = new Set(shown.flatMap((v) => Object.keys(v)));
-  // Marking every field says nothing when none is the same in every value.
-  return new Set(paths.map((path) => path[0])).size === keys.size ? [] : paths;
+  // Marking every field whole says nothing: none is the same in every value.
+  return paths.length === keys.size && paths.every((path) => path.length === 1)
+    ? []
+    : paths;
 }
 
 // Wraps values shown side by side, like an experiment's variations, so each

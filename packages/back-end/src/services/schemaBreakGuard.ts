@@ -7,6 +7,7 @@ import {
   withConfigExtends,
   parsePlainJSONObject,
   deepMergePatch,
+  formatConfigValuePath,
 } from "shared/util";
 import {
   buildConstantValueMap,
@@ -98,7 +99,16 @@ export function unacknowledgedSchemaBreakViolations(
   currentViolations: string[],
   acknowledged: string[] | null | undefined,
 ): string[] {
-  const ack = new Set(acknowledged ?? []);
+  const ack = new Set(
+    (acknowledged ?? []).flatMap((v) => [
+      v,
+      // Stored before a path was written as code reads it: `"conn/port" …`.
+      v.replace(
+        /^"([^"]+)" /,
+        (_match, path: string) => `${formatConfigValuePath(path.split("/"))} `,
+      ),
+    ]),
+  );
   return currentViolations.filter((v) => !ack.has(v));
 }
 

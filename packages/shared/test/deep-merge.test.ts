@@ -86,6 +86,20 @@ describe("diffMergePatch", () => {
     });
   });
 
+  it("keeps what an earlier patch set, even where it restates the base", () => {
+    const pinned = { retry: { timeouts: { connect: 1000 } }, moderate: [] };
+    const merged = deepMergePatch(base, pinned);
+    expect(diffMergePatch(base, merged, pinned).patch).toEqual(pinned);
+    // A pinned key takes the new value; an unpinned one that matches is left out.
+    expect(
+      diffMergePatch(
+        base,
+        { ...base, retry: { ...base.retry, attempts: 3 } },
+        { retry: { attempts: 9 } },
+      ).patch,
+    ).toEqual({ retry: { attempts: 3 } });
+  });
+
   it("reports the keys a merge can't drop", () => {
     const { patch, removed } = diffMergePatch(base, {
       large: base.large,
