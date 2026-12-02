@@ -49,14 +49,17 @@ import ResultMoreMenu, {
   shouldOfferMenuRefresh,
 } from "@/components/Experiment/ResultMoreMenu";
 import { useExperimentSnapshotUpdate } from "@/hooks/useExperimentSnapshotUpdate";
-import { useSnapshot } from "@/components/Experiment/SnapshotProvider";
+import {
+  getSnapshotQueryStatus,
+  SNAPSHOT_QUEUED_MESSAGE,
+  useSnapshot,
+} from "@/components/Experiment/SnapshotProvider";
 import { useAuth } from "@/services/auth";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePValueThreshold from "@/hooks/usePValueThreshold";
 import { useIncrementalPipelineFallbackConfirm } from "@/hooks/useIncrementalPipelineFallbackConfirm";
 import { useIncrementalRefresh } from "@/hooks/useIncrementalRefresh";
 import { useUser } from "@/services/UserContext";
-import { getQueryStatus } from "@/components/Queries/RunQueriesButton";
 import RefreshResultsButton from "@/components/Experiment/RefreshResultsButton";
 import IncrementalPipelineFallbackDialog from "@/components/Experiment/IncrementalPipelineFallbackDialog";
 import FullRefreshRequiredDialog from "@/components/Experiment/FullRefreshRequiredDialog";
@@ -287,7 +290,7 @@ export default function AnalysisSettingsSummary({
     snapshot?.settings?.exposureQueryIdentifierType ?? userIdType;
 
   const { apiCall } = useAuth();
-  const { status } = getQueryStatus(latest?.queries || [], latest?.error);
+  const { status } = getSnapshotQueryStatus(latest);
 
   const {
     customValidation: confirmIncrementalPipelineFallback,
@@ -819,6 +822,7 @@ export default function AnalysisSettingsSummary({
               />
               {!hasData ||
               status === "running" ||
+              status === "queued" ||
               hideOutdatedBadge ||
               offerNewMetricsUpdate ? null : outdatedReasons.length > 0 ? (
                 <OutdatedBadge
@@ -833,8 +837,12 @@ export default function AnalysisSettingsSummary({
             permissionsUtil.canRunExperimentQueries(ds) &&
             allMetrics.length > 0 ? (
               <Tooltip
-                content={EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE}
-                enabled={resultsUpdateDisabled}
+                content={
+                  status === "queued"
+                    ? SNAPSHOT_QUEUED_MESSAGE
+                    : EXPERIMENT_RESULTS_UPDATE_DISABLED_MESSAGE
+                }
+                enabled={resultsUpdateDisabled || status === "queued"}
               >
                 <Flex display="inline-flex">
                   <RefreshResultsButton
@@ -870,6 +878,7 @@ export default function AnalysisSettingsSummary({
                     onSnapshotRefreshBlocked={handleSnapshotRefreshBlocked}
                     disabled={
                       resultsUpdateDisabled ||
+                      status === "queued" ||
                       (viewingDimensionThatRequiresOverallFirst &&
                         overallResultsRequiredBeforeDimensionRefresh)
                     }

@@ -6,7 +6,10 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
-import { getLatestSuccessfulSnapshot } from "back-end/src/models/ExperimentSnapshotModel";
+import {
+  findQueuedSnapshotId,
+  getLatestSuccessfulSnapshot,
+} from "back-end/src/models/ExperimentSnapshotModel";
 import { auditDetailsCreate } from "back-end/src/services/audit";
 import {
   createExperimentSnapshot,
@@ -24,6 +27,7 @@ import {
   DimensionAlreadyUpToDateError,
   ExperimentIncrementalPipelineRequiresFullRefreshError,
   NotFoundError,
+  SnapshotInProgressError,
 } from "back-end/src/util/errors";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { logger } from "back-end/src/util/logger";
@@ -186,6 +190,15 @@ async function createDimensionSnapshot({
   phase: number;
   triggeredBy: "manual" | "schedule" | undefined;
 }): Promise<SnapshotResult> {
+  // A queued breakdown runs by itself once the Overall Results update
+  // finishes, so the client is told to wait for it rather than to start one.
+  const queuedId = await findQueuedSnapshotId(context, {
+    experiment: experiment.id,
+    phase: phaseIndex,
+    dimension,
+  });
+  if (queuedId) throw new SnapshotInProgressError(queuedId);
+
   let plan: PlannedExperimentSnapshot;
   try {
     plan = await planExperimentSnapshot({

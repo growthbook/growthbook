@@ -29,11 +29,20 @@
     var(--settings-nav-left) + var(--settings-nav-inset) - var(--pinned-left)
   );
   padding-right: max(
-    var(--page-padding),
+    var(--page-padding) + var(--agent-rail-width, 0px),
     100% - var(--settings-layout-left) - var(--page-padding) - var(
         --settings-content-max-width
       )
   );
+  // Follows the new sidebar as it collapses (the new app shell:
+  // useNewAppShell).
+  &.followsSidebar {
+    transition: left 200ms ease;
+
+    @media (prefers-reduced-motion: reduce) {
+      transition: none;
+    }
+  }
   // The side nav is a drawer from here down.
   @media (max-width: 1180px) {
     --pinned-left: 0px;
