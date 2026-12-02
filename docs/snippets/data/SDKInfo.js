@@ -387,7 +387,7 @@ export default {
   },
   ruby: {
     name: "Ruby SDK",
-    version: "2.1.0",
+    version: "2.1.1",
     github: "https://github.com/growthbook/growthbook-ruby",
     examples: [
       {
@@ -828,7 +828,7 @@ export default {
   },
   kotlin: {
     name: "Kotlin SDK",
-    version: "10.2.0",
+    version: "10.3.0",
     github: "https://github.com/growthbook/growthbook-kotlin",
     examples: [],
     packageRepos: [
