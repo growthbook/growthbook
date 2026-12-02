@@ -401,9 +401,7 @@ export default function ConfigDetailPage(): React.ReactElement {
     "overview",
   );
   // Inner content view shown under the Overview tab.
-  const [activeTab, setActiveTab] = useState<"form" | "json" | "resolved">(
-    "form",
-  );
+  const [activeTab, setActiveTab] = useState<"form" | "json">("form");
   const [editKey, setEditKey] = useState<string | null>(null);
   const [editText, setEditText] = useState("");
   const [editError, setEditError] = useState<string | null>(null);
@@ -786,16 +784,27 @@ export default function ConfigDetailPage(): React.ReactElement {
     return out;
   }, [displayChain, squashConstants, config?.key, data?.archivedByKey]);
 
-  // For the read-only Resolved tab (inheritance *and* constants); the Form tab squashes per-row.
-  const resolvedFieldsResolved = useMemo(
-    () =>
-      resolved.fields.map((f) => ({
-        ...f,
-        value:
-          f.value === undefined ? layerValues[f.key] : squashConstants(f.value),
-      })),
-    [resolved.fields, squashConstants, layerValues],
-  );
+  // What this Config resolves to before its own value, which the JSON view's
+  // Full merges onto, and the Configs that supply it. References stay raw, as
+  // they're edited there.
+  const inherited = useMemo(() => {
+    const others = displayChain.filter((n) => n.key !== displayedConfig?.key);
+    const { fields } = resolveConfigChain(
+      displayChain.map((n) =>
+        n.key === displayedConfig?.key ? { ...n, value: "{}" } : n,
+      ),
+    );
+    const valueSources = new Set(fields.map((f) => f.source));
+    const name = (n: ConfigChainNode) =>
+      n.name ?? data?.configNames?.[n.key] ?? n.key;
+    return {
+      valueJson: JSON.stringify(
+        Object.fromEntries(fields.map((f) => [f.key, f.value])),
+      ),
+      valueFrom: others.filter((n) => valueSources.has(n.key)).map(name),
+      schemaFrom: others.filter((n) => n.schema?.fields.length).map(name),
+    };
+  }, [displayChain, displayedConfig?.key, data?.configNames]);
 
   // The resolved (inherited+own) value cross-field rules run against, with
   // Constant references resolved to what's served. Present keys only.
@@ -2209,18 +2218,10 @@ export default function ConfigDetailPage(): React.ReactElement {
                       <SegmentedControl
                         aria-label="View"
                         value={activeTab}
-                        setValue={(v) => {
-                          // JSON and Resolved share one editor, which keeps its buffer.
-                          if (v !== "form" && activeTab !== "form") {
-                            setActiveTab(v);
-                          } else {
-                            discardThen(() => setActiveTab(v));
-                          }
-                        }}
+                        setValue={(v) => discardThen(() => setActiveTab(v))}
                         options={[
                           { value: "form", label: "Form" },
                           { value: "json", label: "JSON" },
-                          { value: "resolved", label: "Resolved" },
                         ]}
                       />
                       <ConfigExportMenu payloads={exportPayloads} />
@@ -2426,22 +2427,19 @@ export default function ConfigDetailPage(): React.ReactElement {
                       </Box>
                     )}
 
-                    {/* JSON and Resolved share ONE editor instance (only the `view` prop
-                    flips), so the component stays mounted and edit buffers survive. */}
-                    {(activeTab === "json" || activeTab === "resolved") && (
+                    {activeTab === "json" && (
                       <ConfigJsonEditor
                         // A revision switch starts it afresh, even when the values match.
                         key={selectedRevisionId ?? "live"}
                         valueJson={displayedConfig.value ?? "{}"}
                         schemaJson={JSON.stringify(ownSchema().fields)}
                         ancestorOwnedKeys={ancestorOwnedKeys}
-                        resolvedFields={resolvedFieldsResolved}
+                        inherited={inherited}
                         effectiveSchema={resolved.effectiveSchema}
                         schemaType={ownSchema().type}
                         extensible={effectiveExtensible}
                         constantContext={constantContext}
                         canEdit={canEditInline}
-                        view={activeTab === "resolved" ? "preview" : "edit"}
                         parentKey={parentKey}
                         parentName={parentName}
                         renderProjections={displayedConfig.renderProjections}

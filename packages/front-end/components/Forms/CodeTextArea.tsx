@@ -372,6 +372,23 @@ export function EditorAction({
   );
 }
 
+// The editor's frame and header bar, around a plain text area used in its
+// place.
+export function CodeTextAreaFrame({
+  header,
+  children,
+}: {
+  header: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className={clsx(styles.frame, styles.withHeader)}>
+      <div className={styles.header}>{header}</div>
+      {children}
+    </div>
+  );
+}
+
 // Past this, finding the cursor's place on every outside change isn't worth it.
 const MAX_PLACE_KEPT = 100_000;
 
@@ -473,7 +490,8 @@ export default function CodeTextArea({
     const session = editor.session;
     const markers = highlightLines.map((line) =>
       session.addMarker(
-        new Range(line - 1, 0, line - 1, 1),
+        // To the line's end, so a wrapped line is marked on every row.
+        new Range(line - 1, 0, line - 1, Infinity),
         styles.highlightedLine,
         "fullLine",
       ),
@@ -535,8 +553,19 @@ export default function CodeTextArea({
     editor && language === "json" && value.length < MAX_PLACE_KEPT
       ? editor.getValue()
       : value;
+  // Until the editor has been focused, its cursor is only where loading the
+  // text left it, which isn't a place to keep.
+  const [cursorPlaced, setCursorPlaced] = useState(false);
+  useEffect(() => {
+    if (!editor) return;
+    const placed = () => setCursorPlaced(true);
+    editor.on("focus", placed);
+    return () => editor.off("focus", placed);
+  }, [editor]);
   const cursor =
-    editor && leaving !== value ? editor.getCursorPosition() : null;
+    editor && cursorPlaced && leaving !== value
+      ? editor.getCursorPosition()
+      : null;
   const place =
     editor && cursor
       ? {

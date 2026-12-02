@@ -2,8 +2,13 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiBracketsCurly } from "react-icons/pi";
+import isEqual from "lodash/isEqual";
 import { SchemaField, SimpleSchema } from "shared/types/feature";
+import { CONSTANT_EXTENDS_KEY } from "shared/constants";
 import {
+  deepMergePatch,
+  diffMergePatch,
+  formatConfigValuePath,
   fieldsToTsType,
   fieldsToProto,
   fieldsToGolang,
@@ -23,7 +28,10 @@ import {
   tsTypesToFields,
 } from "shared/util";
 import FeatureValueField from "@/components/Features/FeatureValueField";
-import CodeTextArea from "@/components/Forms/CodeTextArea";
+import CodeTextArea, {
+  CodeTextAreaFrame,
+  LineMark,
+} from "@/components/Forms/CodeTextArea";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import Callout from "@/ui/Callout";
@@ -41,7 +49,19 @@ import {
 // eslint-disable-next-line no-restricted-imports
 import Modal from "@/components/Modal";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
-import { ResolvedField } from "@/components/Configs/fieldSchema";
+import DeepMergeBar from "@/components/Configs/DeepMergeBar";
+import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
+import {
+  SparseFullControl,
+  SparsePatchBar,
+  SparsePatchIndicator,
+} from "@/components/Features/SparsePatchToggle";
+import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
+import {
+  getJsonPathsLines,
+  jsonPathLineFinder,
+} from "@/components/Features/jsonFieldLines";
+import useEasedHeight from "@/hooks/useEasedHeight";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import StatusDot from "@/components/Experiment/StatusDot";
 import { draftStatusDotColor } from "@/components/Reviews/RevisionStatusBadge";
@@ -95,7 +115,10 @@ type Props = {
   // Schema field keys owned by an ancestor; declaring these is a "base wins"
   // collision (blocked), and values for them are overrides (not own fields).
   ancestorOwnedKeys: string[];
-  resolvedFields: ResolvedField[];
+  // What the Config resolves to before its own value, as a JSON object, which
+  // Full shows the value merged onto. With the names of the Configs that supply
+  // it and the inherited fields: its parents and mixins.
+  inherited: { valueJson: string; valueFrom: string[]; schemaFrom: string[] };
   effectiveSchema: SchemaField[];
   schemaType: SimpleSchema["type"];
   // Family extensibility ("Allow extra fields"); drives the schema's
@@ -103,9 +126,6 @@ type Props = {
   extensible: boolean;
   constantContext: { project?: string; excludeKeys?: string[] };
   canEdit: boolean;
-  // "preview" is read-only and driven entirely by props (resolved value +
-  // effective schema).
-  view?: "edit" | "preview";
   // Parent config (when this is a child), used to clarify the empty-schema state
   // ("inherits base schema from …") rather than the bare "No schema defined."
   parentKey?: string | null;
@@ -159,6 +179,48 @@ function parsePlainObject(text: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+// A Config's own `$extends` layers aren't part of the merge, so they're set
+// aside and put back.
+function splitLayers(value: Record<string, unknown>) {
+  const { [CONSTANT_EXTENDS_KEY]: layers, ...keys } = value;
+  return {
+    layers: layers === undefined ? {} : { [CONSTANT_EXTENDS_KEY]: layers },
+    keys,
+  };
+}
+
+function mergeOntoInherited(
+  inherited: Record<string, unknown>,
+  ownText: string,
+): string {
+  const own = parsePlainObject(ownText);
+  if (!own) return ownText;
+  const { layers, keys } = splitLayers(own);
+  return JSON.stringify(
+    { ...layers, ...(deepMergePatch(inherited, keys) as object) },
+    null,
+    2,
+  );
+}
+
+function listNames(names: string[]): string {
+  return new Intl.ListFormat("en", { type: "conjunction" }).format(names);
+}
+
+// The lines of a JSON Schema that declare the given fields, or require them.
+function schemaFieldLines(code: string, keys: Iterable<string>): number[] {
+  const fields = new Set(keys);
+  const required = parsePlainObject(code)?.required;
+  return getJsonPathsLines(code, [
+    ...(Array.isArray(required) ? required : []).flatMap((key, i) =>
+      typeof key === "string" && fields.has(key)
+        ? [["required", String(i)]]
+        : [],
+    ),
+    ...[...fields].map((key) => ["properties", key]),
+  ]);
 }
 
 function emptySchemaText(additionalProperties: boolean): string {
@@ -251,13 +313,16 @@ export default function ConfigJsonEditor({
   valueJson,
   schemaJson,
   ancestorOwnedKeys,
-  resolvedFields,
+  inherited: {
+    valueJson: inheritedValueJson,
+    valueFrom: inheritedValueFrom,
+    schemaFrom: inheritedSchemaFrom,
+  },
   effectiveSchema,
   schemaType,
   extensible,
   constantContext,
   canEdit,
-  view = "edit",
   parentKey,
   parentName,
   renderProjections,
@@ -292,7 +357,6 @@ export default function ConfigJsonEditor({
   // editable buffer's language so viewing as e.g. TS never desyncs the edit
   // buffer. Per-column so a projection selection doesn't leak across views.
   const [ownSchemaSel, setOwnSchemaSel] = useState<string>("json");
-  const [resolvedSchemaSel, setResolvedSchemaSel] = useState<string>("json");
   // Non-null means a read-only preview (Protobuf etc.) of the current fields —
   // the editable buffer is left untouched.
   const [schemaPreviewSel, setSchemaPreviewSel] = useState<string | null>(null);
@@ -352,7 +416,7 @@ export default function ConfigJsonEditor({
     [valueJson],
   );
   useEffect(() => {
-    if (!canEdit || view === "preview") return;
+    if (!canEdit) return;
     const valueObj = parsePlainObject(valueText);
     if (!valueObj) {
       setParseError(valueText.trim() ? "Value must be a JSON object" : null);
@@ -392,15 +456,13 @@ export default function ConfigJsonEditor({
       };
       return JSON.stringify(next, null, 2);
     });
-  }, [valueText, savedKeys, ancestorOwned, canEdit, schemaLang, view]);
+  }, [valueText, savedKeys, ancestorOwned, canEdit, schemaLang]);
 
   const parsedSchema = useMemo(
     () => parseSchemaText(schemaText, schemaLang),
     [schemaText, schemaLang],
   );
   const fields = parsedSchema.fields;
-  const schemaError = parsedSchema.error;
-  const schemaWarnings = parsedSchema.warnings;
 
   // Recompile the current fields into the target language so existing
   // definitions carry over (no blank slate / lost work).
@@ -408,7 +470,7 @@ export default function ConfigJsonEditor({
     if (next === schemaLang) return;
     // A buffer with a parse error yields empty fields — switching now would
     // wipe the draft. Keep the current language until the error is fixed.
-    if (schemaError) return;
+    if (shownSchemaError) return;
     const text = compileFieldsToText(fields, schemaType, extensible, next);
     // A clean buffer stays clean in the new language, so reseeds still reach it.
     if (schemaText === schemaBase.current) schemaBase.current = text;
@@ -451,7 +513,6 @@ export default function ConfigJsonEditor({
   const activeProjection = projectionSource
     ? renderProjections?.[projectionSource]
     : undefined;
-  // Not tied to the view: the buffer survives Resolved, like the value's.
   const editingProjection = canEdit && !!projectionSource && !!activeProjection;
   const projectionLang: ProjectionLang =
     activeProjection?.language ?? "typescript";
@@ -487,14 +548,6 @@ export default function ConfigJsonEditor({
     [activeFields, ancestorOwned],
   );
 
-  // Conversion is lossy-by-design; the resulting warnings are informational and
-  // never block a save (only a hard parse error does).
-  const resolvedValueString = useMemo(() => {
-    const obj: Record<string, unknown> = {};
-    for (const f of resolvedFields) obj[f.key] = f.value;
-    return JSON.stringify(obj);
-  }, [resolvedFields]);
-
   // What Cancel reverts to. A clean language switch round-trips to the same
   // text, so it doesn't read as a change.
   const pristineValue = prettyValue(valueJson);
@@ -510,15 +563,251 @@ export default function ConfigJsonEditor({
     valueText !== pristineValue ||
     (editingProjection ? projectionDirty : schemaText !== pristineSchema);
 
+  // Full shows the value merged onto what the Config inherits. It's edited
+  // there too, and only the difference is kept as the Config's own value.
+  const inherited = useMemo(
+    () => parsePlainObject(inheritedValueJson) ?? {},
+    [inheritedValueJson],
+  );
+  const inheritsValue = Object.keys(inherited).length > 0;
+  const [fullValue, setFullValue] = useState(false);
+  const showFullValue = fullValue && inheritsValue;
+  const [fullText, setFullText] = useState("");
+  const [seededOwn, setSeededOwn] = useState<string | null>(null);
+  const [seededInherited, setSeededInherited] = useState(inheritedValueJson);
+  // A merge can't drop a key, so the ones deleted in Full are called out.
+  const [removedKeys, setRemovedKeys] = useState<string[][]>([]);
+  if (
+    showFullValue &&
+    (seededOwn !== valueText || seededInherited !== inheritedValueJson)
+  ) {
+    setSeededOwn(valueText);
+    setSeededInherited(inheritedValueJson);
+    setFullText(mergeOntoInherited(inherited, valueText));
+    setRemovedKeys([]);
+  }
+  const toggleFullValue = (next: boolean) => {
+    setFullValue(next);
+    setSeededOwn(null);
+  };
+  const fullObject = useMemo(
+    () => (showFullValue ? parsePlainObject(fullText) : null),
+    [showFullValue, fullText],
+  );
+  const setFromFull = (text: string) => {
+    setFullText(text);
+    const typed = parsePlainObject(text);
+    if (!typed) return;
+    const { layers, keys } = splitLayers(typed);
+    const { patch, removed } = diffMergePatch(inherited, keys);
+    const own = { ...layers, ...(patch as object) };
+    // The same value in another key order isn't a change.
+    const ownText = isEqual(own, parsePlainObject(pristineValue))
+      ? pristineValue
+      : JSON.stringify(own, null, 2);
+    setRemovedKeys(removed);
+    setSeededOwn(ownText);
+    setValueText(ownText);
+  };
+  const ownValueLines = useMemo(() => {
+    if (!fullObject) return undefined;
+    const { layers, keys } = splitLayers(fullObject);
+    return getJsonPathsLines(fullText, [
+      ...getDifferingPaths([inherited, keys]),
+      ...Object.keys(layers).map((k) => [k]),
+    ]);
+  }, [fullObject, fullText, inherited]);
+  const valueError =
+    showFullValue && !fullObject ? "Value must be a JSON object" : parseError;
+
+  const ownFieldKeys = useMemo(
+    () => new Set(ownFields.map((f) => f.key)),
+    [ownFields],
+  );
+  const inheritedFields = useMemo(
+    () => effectiveSchema.filter((f) => !ownFieldKeys.has(f.key)),
+    [effectiveSchema, ownFieldKeys],
+  );
+  // Full shows the schema with the inherited fields too. It's edited there,
+  // and only the Config's own fields are kept: a parent's can't be changed.
+  const inheritsSchema = inheritedFields.length > 0;
+  const [fullSchema, setFullSchema] = useState(false);
+  const showFullSchema = fullSchema && inheritsSchema && !schemaPreviewSel;
+  const schemaBox = useEasedHeight<HTMLDivElement>(showFullSchema);
+  const inheritedSchemaKey = useMemo(
+    () => JSON.stringify(inheritedFields),
+    [inheritedFields],
+  );
+  const [fullSchemaText, setFullSchemaText] = useState("");
+  const [seededSchema, setSeededSchema] = useState<string | null>(null);
+  const [seededInheritedSchema, setSeededInheritedSchema] =
+    useState(inheritedSchemaKey);
+  if (
+    showFullSchema &&
+    canEdit &&
+    (seededSchema !== schemaText ||
+      seededInheritedSchema !== inheritedSchemaKey)
+  ) {
+    setSeededSchema(schemaText);
+    setSeededInheritedSchema(inheritedSchemaKey);
+    setFullSchemaText(
+      compileFieldsToText(
+        [...inheritedFields, ...fields],
+        schemaType,
+        extensible,
+        schemaLang,
+      ),
+    );
+  }
+  const toggleFullSchema = (next: boolean) => {
+    setFullSchema(next);
+    setSeededSchema(null);
+  };
+  const fullParsedSchema = useMemo(
+    () =>
+      showFullSchema && canEdit
+        ? parseSchemaText(fullSchemaText, schemaLang)
+        : null,
+    [showFullSchema, canEdit, fullSchemaText, schemaLang],
+  );
+  // The inherited fields as the editor's language gives them back, to tell
+  // which of them the text has changed or dropped.
+  const inheritedAsParsed = useMemo(
+    () =>
+      new Map(
+        (showFullSchema && canEdit
+          ? parseSchemaText(
+              compileFieldsToText(
+                inheritedFields,
+                schemaType,
+                extensible,
+                schemaLang,
+              ),
+              schemaLang,
+            ).fields
+          : []
+        ).map((f) => [f.key, f]),
+      ),
+    [
+      showFullSchema,
+      canEdit,
+      inheritedFields,
+      schemaType,
+      extensible,
+      schemaLang,
+    ],
+  );
+  const lockedFieldKeys = useMemo(() => {
+    if (!fullParsedSchema || fullParsedSchema.error) return [];
+    const typed = new Map(fullParsedSchema.fields.map((f) => [f.key, f]));
+    return [...inheritedAsParsed].flatMap(([key, field]) =>
+      isEqual(typed.get(key), field) ? [] : [key],
+    );
+  }, [fullParsedSchema, inheritedAsParsed]);
+  const shownParsedSchema = fullParsedSchema ?? parsedSchema;
+  const shownSchemaError = shownParsedSchema.error;
+  const shownSchemaWarnings = shownParsedSchema.warnings;
+  // Issues are marked on their line too, where the text has one.
+  const shownSchemaText = showFullSchema ? fullSchemaText : schemaText;
+  const schemaLineMarks = useMemo<LineMark[]>(() => {
+    if (schemaLang !== "json") return [];
+    const lineOf = jsonPathLineFinder(shownSchemaText);
+    const required = parsePlainObject(shownSchemaText)?.required;
+    const mark = (
+      path: string[],
+      text: string,
+      type: LineMark["type"] = "warning",
+    ): LineMark[] => {
+      const line = lineOf(path);
+      return line === null ? [] : [{ line, text, type }];
+    };
+    const { error, errorPath, warnings } = shownParsedSchema;
+    return [
+      ...(error && errorPath !== undefined
+        ? mark(["properties", errorPath], error, "error")
+        : []),
+      ...warnings.flatMap((w) => {
+        const i = Array.isArray(required) ? required.indexOf(w.path) : -1;
+        return i < 0 ? [] : mark(["required", String(i)], w.message);
+      }),
+      ...lockedFieldKeys.flatMap((key) => {
+        const typed = fullParsedSchema?.fields.find((f) => f.key === key);
+        const base = inheritedAsParsed.get(key);
+        if (!typed || !base) return [];
+        const text = "A Config can't change a field it inherits.";
+        const i = Array.isArray(required) ? required.indexOf(key) : -1;
+        return [
+          ...(typed.required === base.required
+            ? []
+            : mark(i < 0 ? ["required"] : ["required", String(i)], text)),
+          ...(isEqual({ ...typed, required: base.required }, base)
+            ? []
+            : mark(["properties", key], text)),
+        ];
+      }),
+    ];
+  }, [
+    schemaLang,
+    shownSchemaText,
+    shownParsedSchema,
+    lockedFieldKeys,
+    fullParsedSchema,
+    inheritedAsParsed,
+  ]);
+  const setFromFullSchema = (text: string) => {
+    setFullSchemaText(text);
+    const typed = parseSchemaText(text, schemaLang);
+    if (typed.error) return;
+    const own = typed.fields.filter((f) => !inheritedAsParsed.has(f.key));
+    // The same fields aren't a change, however the text spells them.
+    const ownText = isEqual(own, fields)
+      ? schemaText
+      : isEqual(own, parseSchemaText(pristineSchema, schemaLang).fields)
+        ? pristineSchema
+        : compileFieldsToText(own, schemaType, extensible, schemaLang);
+    setSeededSchema(ownText);
+    setSchemaText(ownText);
+  };
+  const setShownSchemaText = showFullSchema ? setFromFullSchema : setSchemaText;
+  // Full marks the Config's own fields among the inherited ones.
+  const ownSchemaLines = (
+    lang: string,
+    code: string,
+    keys: Iterable<string>,
+  ) => (showFullSchema && lang === "json" ? schemaFieldLines(code, keys) : []);
+  const fullSchemaLines = useMemo(
+    () =>
+      showFullSchema && schemaLang === "json"
+        ? schemaFieldLines(
+            fullSchemaText,
+            fields.map((f) => f.key),
+          )
+        : [],
+    [showFullSchema, schemaLang, fullSchemaText, fields],
+  );
+  const schemaBar = (legend: boolean, ownCount: number) =>
+    inheritsSchema ? (
+      <SparsePatchBar
+        legend={legend}
+        status={
+          <SparsePatchIndicator
+            label={ownCount > 0 ? "Own fields" : "Own fields (none)"}
+            help={`A Config declares only the fields it adds. The rest come from ${listNames(inheritedSchemaFrom)}, and can't be changed here.`}
+          />
+        }
+      >
+        <SparseFullControl full={fullSchema} setFull={toggleFullSchema} />
+      </SparsePatchBar>
+    ) : undefined;
+
   const canSave =
     canEdit &&
     dirty &&
-    !parseError &&
-    (editingProjection ? !parsedProjection?.error : !schemaError) &&
+    !valueError &&
+    (editingProjection ? !parsedProjection?.error : !shownSchemaError) &&
     conflictKeys.length === 0 &&
     !saving;
 
-  // Resolved shows saved values, but the buffer survives it, so it still holds the page.
   const holdsPage = canEdit && dirty;
   useEffect(() => {
     onDirtyChange?.(holdsPage);
@@ -631,28 +920,38 @@ export default function ConfigJsonEditor({
 
   // Read-only views use the editable view's editors, sized the same, so
   // switching views keeps the layout.
-  const readonlySchemaEditor = (lang: string, code: string): ReactNode => (
-    <CodeTextArea
-      language={aceMode(lang)}
-      value={code}
-      setValue={() => undefined}
-      readOnly
-      minLines={12}
-      maxLines={40}
-      showCopyButton
-      showFullscreenButton
-      slimGutter
-      matchValueDisplay
-    />
-  );
-  const readonlyJsonSchema = (jsonString: string): ReactNode =>
-    readonlySchemaEditor("json", prettyValue(jsonString));
+  // `ownKeys` puts the Sparse | Full bar on the editor.
+  const readonlySchemaEditor = (
+    lang: string,
+    code: string,
+    ownKeys?: Iterable<string>,
+  ): ReactNode => {
+    const own = [...(ownKeys ?? [])];
+    const lines = ownSchemaLines(lang, code, own);
+    return (
+      <CodeTextArea
+        language={aceMode(lang)}
+        value={code}
+        setValue={() => undefined}
+        readOnly
+        minLines={12}
+        maxLines={40}
+        showCopyButton
+        showFullscreenButton
+        slimGutter
+        matchValueDisplay
+        header={ownKeys ? schemaBar(lines.length > 0, own.length) : undefined}
+        highlightLines={lines}
+      />
+    );
+  };
 
   // A projection reproduces named types.
   const readonlyCodeSchema = (
     lang: string,
     schemaFields: SchemaField[],
     projection?: SchemaProjection,
+    ownKeys?: Iterable<string>,
   ): ReactNode =>
     readonlySchemaEditor(
       lang,
@@ -660,6 +959,7 @@ export default function ConfigJsonEditor({
         additionalProperties: extensible,
         projection,
       }),
+      ownKeys,
     );
 
   // A child with no own schema still inherits its parent's; say so rather than
@@ -750,69 +1050,71 @@ export default function ConfigJsonEditor({
     schemaFields: SchemaField[],
     jsonString: string,
     projections?: Record<string, SchemaProjection>,
+    ownKeys?: Iterable<string>,
   ): ReactNode => {
     if (sel.startsWith("proj:")) {
       const projection = projections?.[sel.slice("proj:".length)];
-      if (projection) {
-        return readonlyCodeSchema(
-          projection.language,
-          schemaFields,
-          projection,
-        );
-      }
-      return readonlyCodeSchema("typescript", schemaFields); // projection gone
+      // A projection that's gone renders as TypeScript.
+      return readonlyCodeSchema(
+        projection?.language ?? "typescript",
+        schemaFields,
+        projection,
+        ownKeys,
+      );
     }
-    if (sel in CODE_RENDERERS) return readonlyCodeSchema(sel, schemaFields);
-    return readonlyJsonSchema(jsonString);
+    if (sel in CODE_RENDERERS) {
+      return readonlyCodeSchema(sel, schemaFields, undefined, ownKeys);
+    }
+    return readonlySchemaEditor("json", prettyValue(jsonString), ownKeys);
   };
 
-  const readonlySchemaColumn = (
-    sel: string,
-    setSel: (v: string) => void,
-    schemaFields: SchemaField[],
-    jsonString: string | null,
-    heading: string,
-    opts?: {
-      projections?: Record<string, SchemaProjection>;
-      emptyState?: ReactNode;
-    },
-  ): ReactNode => (
-    <>
-      {columnHeader(
-        heading,
-        schemaFields.length > 0
-          ? schemaFormatSelect(sel, setSel, opts?.projections)
-          : null,
-      )}
-      {schemaFields.length === 0 || jsonString === null
-        ? (opts?.emptyState ?? (
+  // A Config that inherits fields always gets the editor, which carries the
+  // switch to them, even with none of its own.
+  const readonlySchemaColumn = (): ReactNode => {
+    const schemaFields = showFullSchema ? effectiveSchema : ownFields;
+    const jsonString = showFullSchema ? effectiveSchemaString : ownSchemaString;
+    return (
+      <>
+        {columnHeader(
+          "Schema",
+          schemaFields.length > 0
+            ? schemaFormatSelect(
+                ownSchemaSel,
+                setOwnSchemaSel,
+                renderProjections,
+              )
+            : null,
+        )}
+        {!inheritsSchema &&
+        (schemaFields.length === 0 || jsonString === null) ? (
+          (ownSchemaEmptyState ?? (
             <Text size="md" color="text-low" as="div">
               No schema defined.
             </Text>
           ))
-        : renderReadonlySchema(
-            sel,
-            schemaFields,
-            jsonString,
-            opts?.projections,
-          )}
-    </>
-  );
+        ) : (
+          <Box ref={schemaBox}>
+            {renderReadonlySchema(
+              ownSchemaSel,
+              schemaFields,
+              jsonString ?? emptySchemaText(extensible),
+              renderProjections,
+              inheritsSchema ? ownFieldKeys : undefined,
+            )}
+          </Box>
+        )}
+      </>
+    );
+  };
 
-  const readonlyValue = (jsonString: string): ReactNode => (
-    <CodeTextArea
-      language="json"
-      value={prettyValue(jsonString)}
-      setValue={() => undefined}
-      readOnly
-      resizable
-      defaultHeight={320}
-      showCopyButton
-      showFullscreenButton
-      slimGutter
-      matchValueDisplay
+  const valueBar = inheritsValue ? (
+    <DeepMergeBar
+      help={`Only the keys this Config sets are saved. The rest come from ${listNames(inheritedValueFrom)}. Nested objects merge onto the inherited value; arrays and scalars replace it.`}
+      legend={!!ownValueLines?.length}
+      showAllKeys={fullValue}
+      setShowAllKeys={toggleFullValue}
     />
-  );
+  ) : undefined;
 
   const twoColumns = (left: ReactNode, right: ReactNode): ReactNode => (
     <Flex gap="5" align="start" wrap="wrap">
@@ -866,6 +1168,33 @@ export default function ConfigJsonEditor({
         )}
       </DropdownMenu>
     </Flex>,
+  );
+
+  // The plain text area in the code editor's place. The bar goes with it too,
+  // so the view it's in is in sight and can be switched.
+  const schemaTextArea = (helpText?: ReactNode) => (
+    <Field
+      textarea
+      minRows={12}
+      // As tall as the code editor grows.
+      maxRows={40}
+      value={shownSchemaText}
+      onChange={(e) => setShownSchemaText(e.target.value)}
+      helpText={helpText}
+      containerStyle={helpText ? undefined : { marginBottom: 0 }}
+    />
+  );
+  const schemaTextEditor = inheritsSchema ? (
+    <Field
+      helpText={schemaCtas}
+      render={() => (
+        <CodeTextAreaFrame header={schemaBar(false, fields.length)}>
+          {schemaTextArea()}
+        </CodeTextAreaFrame>
+      )}
+    />
+  ) : (
+    schemaTextArea(schemaCtas)
   );
 
   const projectionEditor = (
@@ -929,13 +1258,22 @@ export default function ConfigJsonEditor({
                 Value
               </Box>
             }
-            value={valueText}
-            setValue={setValueText}
+            value={showFullValue ? fullText : valueText}
+            setValue={showFullValue ? setFromFull : setValueText}
             valueType="json"
             codeInputDefaultHeight={320}
             constantContext={constantContext}
+            editorHeader={valueBar}
+            patchLines={ownValueLines}
           />
-          {parseError && <HelperText status="error">{parseError}</HelperText>}
+          {valueError && <HelperText status="error">{valueError}</HelperText>}
+          {showFullValue && (
+            <KeptKeysWarning
+              patch="A sparse patch"
+              source="inherited value"
+              keys={removedKeys.map(formatConfigValuePath)}
+            />
+          )}
         </>,
         <>
           {schemaHeader}
@@ -954,46 +1292,55 @@ export default function ConfigJsonEditor({
           ) : (
             <>
               {schemaCodeMode ? (
-                // Remount per language: swapping Ace's mode in place can leave
-                // the session unable to register keystrokes (TS most often).
-                <CodeTextArea
-                  key={schemaLang}
-                  language={aceMode(schemaLang)}
-                  value={schemaText}
-                  setValue={setSchemaText}
-                  minLines={12}
-                  maxLines={40}
-                  showCopyButton
-                  showFullscreenButton
-                  // The same editor as the value's beside it.
-                  slimGutter
-                  matchValueDisplay
-                  // Format JSON only applies to the JSON Schema surface.
-                  actions={
-                    schemaLang === "json" ? (
-                      <FormatJsonAction
-                        value={schemaText}
-                        setValue={setSchemaText}
-                      />
-                    ) : null
-                  }
-                  helpText={schemaCtas}
-                />
+                <Box ref={schemaBox}>
+                  {/* Remount per language: swapping Ace's mode in place can
+                  leave the session unable to register keystrokes (TS most
+                  often). Sparse and Full share the editor. */}
+                  <CodeTextArea
+                    key={schemaLang}
+                    language={aceMode(schemaLang)}
+                    value={shownSchemaText}
+                    setValue={setShownSchemaText}
+                    minLines={12}
+                    maxLines={40}
+                    showCopyButton
+                    showFullscreenButton
+                    // The same editor as the value's beside it.
+                    slimGutter
+                    matchValueDisplay
+                    header={schemaBar(
+                      fullSchemaLines.length > 0,
+                      fields.length,
+                    )}
+                    highlightLines={fullSchemaLines}
+                    lineMarks={schemaLineMarks}
+                    // Format JSON only applies to the JSON Schema surface.
+                    actions={
+                      schemaLang === "json" ? (
+                        <FormatJsonAction
+                          value={shownSchemaText}
+                          setValue={setShownSchemaText}
+                        />
+                      ) : null
+                    }
+                    helpText={schemaCtas}
+                  />
+                </Box>
               ) : (
-                <Field
-                  textarea
-                  minRows={12}
-                  value={schemaText}
-                  onChange={(e) => setSchemaText(e.target.value)}
-                  helpText={schemaCtas}
-                />
+                schemaTextEditor
               )}
-              {schemaError && (
-                <HelperText status="error">{schemaError}</HelperText>
+              {shownSchemaError && (
+                <HelperText status="error">{shownSchemaError}</HelperText>
               )}
-              {schemaWarnings.length > 0 && (
+              {shownSchemaWarnings.length > 0 && (
                 <HelperText status="warning" mt="2">
-                  {schemaWarnings.map((w) => w.message).join("; ")}
+                  {shownSchemaWarnings.map((w) => w.message).join("; ")}
+                </HelperText>
+              )}
+              {lockedFieldKeys.length > 0 && (
+                <HelperText status="warning" size="sm" mt="1">
+                  A Config can&apos;t change or remove a field it inherits. Kept
+                  as inherited: {lockedFieldKeys.join(", ")}
                 </HelperText>
               )}
             </>
@@ -1001,20 +1348,6 @@ export default function ConfigJsonEditor({
         </>,
       )}
     </>
-  );
-
-  const previewContent = twoColumns(
-    <>
-      {columnHeader("Resolved value")}
-      {readonlyValue(resolvedValueString)}
-    </>,
-    readonlySchemaColumn(
-      resolvedSchemaSel,
-      setResolvedSchemaSel,
-      effectiveSchema,
-      effectiveSchemaString,
-      "Effective schema",
-    ),
   );
 
   const newProjectionModal = showNewProjection ? (
@@ -1068,15 +1401,6 @@ export default function ConfigJsonEditor({
         )
       : null;
 
-  if (view === "preview") {
-    return (
-      <Box mt="3">
-        {previewContent}
-        {ribbon}
-      </Box>
-    );
-  }
-
   // Off-draft: read-only view of this config's own stored value + schema.
   if (!canEdit) {
     return (
@@ -1091,16 +1415,22 @@ export default function ConfigJsonEditor({
                 </Button>
               ) : null,
             )}
-            {readonlyValue(prettyValue(valueJson))}
+            <CodeTextArea
+              language="json"
+              value={showFullValue ? fullText : pristineValue}
+              setValue={() => undefined}
+              readOnly
+              resizable
+              defaultHeight={320}
+              showCopyButton
+              showFullscreenButton
+              slimGutter
+              matchValueDisplay
+              header={valueBar}
+              highlightLines={ownValueLines}
+            />
           </>,
-          readonlySchemaColumn(
-            ownSchemaSel,
-            setOwnSchemaSel,
-            ownFields,
-            ownSchemaString,
-            "Schema",
-            { projections: renderProjections, emptyState: ownSchemaEmptyState },
-          ),
+          readonlySchemaColumn(),
         )}
       </Box>
     );

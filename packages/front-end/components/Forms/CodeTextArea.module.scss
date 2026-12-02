@@ -25,6 +25,19 @@
   }
 }
 
+// A plain text area standing in for the editor takes the frame's border and
+// focus ring in place of its own.
+.withHeader textarea {
+  display: block;
+  border: 0;
+  border-radius: 0 0 calc(var(--radius-2) - 1px) calc(var(--radius-2) - 1px);
+
+  &,
+  &:focus {
+    box-shadow: none;
+  }
+}
+
 // As tall as CodeTextArea's HEADER_HEIGHT, border included.
 .header {
   display: flex;
@@ -124,6 +137,14 @@
 .highlightedLine {
   position: absolute;
   background: var(--amber-a3);
+}
+
+// Ace draws a guide on an inline span, only as tall as the font. Filling the
+// line joins each to the next.
+.editor :global(.ace_indent-guide) {
+  display: inline-block;
+  height: 100%;
+  vertical-align: top;
 }
 
 // A marked line carries HelperText's icon for its status, in place of Ace's

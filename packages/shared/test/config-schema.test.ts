@@ -133,6 +133,33 @@ describe("jsonSchemaStringToFields", () => {
     );
   });
 
+  it("warns when a required name has no property", () => {
+    const { fields, warnings } = jsonSchemaStringToFields(
+      JSON.stringify({
+        type: "object",
+        required: ["a", "missing"],
+        properties: { a: { type: "string" } },
+      }),
+    );
+    expect(fields.map((f) => f.key)).toEqual(["a"]);
+    expect(warnings).toEqual([
+      expect.objectContaining({ code: "unsupported-member", path: "missing" }),
+    ]);
+  });
+
+  it("rejects a property that isn't defined by a schema", () => {
+    const parse = (foo: unknown) =>
+      jsonSchemaStringToFields(
+        JSON.stringify({ properties: { a: { type: "string" }, foo } }),
+      );
+    for (const foo of [null, "string", 1, []]) {
+      expect(parse(foo)).toMatchObject({ fields: [], errorPath: "foo" });
+      expect(parse(foo).error).toContain('"foo"');
+    }
+    expect(parse(true).error).toBeNull();
+    expect(parse({}).error).toBeNull();
+  });
+
   it("omits optional keys when not meaningful (no spurious nullable:false)", () => {
     const { fields } = jsonSchemaStringToFields(
       JSON.stringify({

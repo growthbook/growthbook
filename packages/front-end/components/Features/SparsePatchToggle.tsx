@@ -69,14 +69,16 @@ export function SparseFullControl({
 // Readonly "Sparse patch (i)" badge — for contexts where sparse is inherited
 // from the rule and can't be toggled here (e.g. ramp step editors, fullscreen).
 export function SparsePatchIndicator({
+  label = "Sparse patch",
   help = SPARSE_PATCH_HELP,
 }: {
+  label?: string;
   help?: ReactNode;
 }) {
   return (
     <Flex align="center" gap="1">
       <Text size="sm" weight="medium" color="text-low">
-        Sparse patch
+        {label}
       </Text>
       <Tooltip content={help}>
         <span style={{ display: "inline-flex", color: "var(--gray-11)" }}>
