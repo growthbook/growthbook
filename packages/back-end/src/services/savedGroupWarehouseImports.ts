@@ -116,6 +116,7 @@ export async function startWarehouseImport(
       population,
       factTableMap: new Map([[factTable.id, factTable]]),
       dateRange,
+      // Never empty: getRemoteSavedGroupForUpload rejects a group without one
       attributeKey: group.attributeKey ?? "",
       stagingKey: `${storagePrefix(context, group.id)}/staging/${uuidv4()}.csv`,
     });
