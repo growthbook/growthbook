@@ -3,6 +3,8 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import {
   ApiContextualBanditInterface,
+  ContextualBanditExposureAttribution,
+  ContextualBanditExposureModel,
   getEffectiveContextualAttributes,
   getEligibleContextualAttributes,
 } from "shared/validators";
@@ -28,6 +30,7 @@ import ContextualBanditDecisionMetricSettings, {
   conversionWindowFormValuesFromMetricWindow,
   conversionWindowFromScheduleHours,
 } from "@/components/ContextualBandit/ContextualBanditDecisionMetricSettings";
+import ContextualBanditExposureModelField from "@/components/ContextualBandit/ContextualBanditExposureModelField";
 
 type FormValues = {
   datasource: string;
@@ -42,6 +45,8 @@ type FormValues = {
   banditConversionWindowUnit: "hours" | "days";
   increaseBanditExploration: boolean;
   priorSampleSize: number;
+  exposureModel: ContextualBanditExposureModel;
+  exposureAttribution: ContextualBanditExposureAttribution;
 };
 
 /**
@@ -116,6 +121,8 @@ export default function ContextualBanditAnalysisMetricsModal({
       banditConversionWindowUnit: initialConversionWindow.unit,
       increaseBanditExploration: (cb.priorSampleSize ?? 0) > 0,
       priorSampleSize: cb.priorSampleSize ?? 0,
+      exposureModel: cb.exposureModel ?? "firstExposure",
+      exposureAttribution: cb.exposureAttribution ?? "mostRecentPreceding",
     },
   });
 
@@ -250,6 +257,8 @@ export default function ContextualBanditAnalysisMetricsModal({
                 ? data.banditConversionWindowUnit
                 : null,
               priorSampleSize,
+              exposureModel: data.exposureModel,
+              exposureAttribution: data.exposureAttribution,
             },
           });
           mutate();
@@ -336,6 +345,12 @@ export default function ContextualBanditAnalysisMetricsModal({
             </Box>
           )
         ) : null}
+
+        <hr className="my-4" />
+
+        <Box mb="4">
+          <ContextualBanditExposureModelField />
+        </Box>
 
         <hr className="my-4" />
 

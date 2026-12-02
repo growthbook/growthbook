@@ -9,6 +9,8 @@ import {
 } from "shared/types/experiment";
 import {
   ApiCreateContextualBanditBody,
+  ContextualBanditExposureAttribution,
+  ContextualBanditExposureModel,
   getEligibleContextualAttributes,
 } from "shared/validators";
 import { useRouter } from "next/router";
@@ -70,6 +72,8 @@ type ContextualBanditFormValues = Partial<ExperimentInterfaceStringDates> &
   > & {
     decisionMetric?: string;
     contextualAttributes?: string[];
+    exposureModel?: ContextualBanditExposureModel;
+    exposureAttribution?: ContextualBanditExposureAttribution;
   };
 
 export type ContextualBanditFormProps = {
@@ -160,6 +164,9 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       hashAttribute: initialHashAttribute,
       decisionMetric: initialValue?.decisionMetric ?? "",
       contextualAttributes: initialValue?.contextualAttributes ?? [],
+      exposureModel: initialValue?.exposureModel ?? "firstExposure",
+      exposureAttribution:
+        initialValue?.exposureAttribution ?? "mostRecentPreceding",
       tags: initialValue?.tags || [],
       targetURLRegex: initialValue?.targetURLRegex || "",
       description: initialValue?.description || "",
@@ -430,6 +437,9 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
       conversionWindowUnit: banditConversionWindowUnit,
 
       contextualAttributes: submitContextualAttributes,
+
+      exposureModel: data.exposureModel,
+      exposureAttribution: data.exposureAttribution,
     };
 
     const res = await restApiCall(

@@ -11,6 +11,7 @@ import { useAttributeSchema } from "@/services/features";
 import { useContextualBanditQueries } from "@/hooks/useContextualBanditQueries";
 import AddEditContextualBanditQueryModal from "@/components/ContextualBandit/AddEditContextualBanditQueryModal";
 import ContextualBanditDecisionMetricSettings from "@/components/ContextualBandit/ContextualBanditDecisionMetricSettings";
+import ContextualBanditExposureModelField from "@/components/ContextualBandit/ContextualBanditExposureModelField";
 import BanditSettings from "@/components/GeneralSettings/BanditSettings";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -211,6 +212,10 @@ export default function ContextualBanditAnalysisFields({
           </>
         ) : null}
       </div>
+
+      <Box my="4">
+        <ContextualBanditExposureModelField />
+      </Box>
 
       <Box my="4">
         <BanditSettings page="experiment-settings" />
