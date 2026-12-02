@@ -482,9 +482,22 @@ export class RampScheduleModel extends BaseClass {
     );
   }
 
+  // Raw anchor projects: the feature ref cache omits flags the caller can't read.
+  private anchorProjects = new Map<string, string | undefined>();
+  protected override async populateForeignRefs(docs: RampScheduleInterface[]) {
+    await super.populateForeignRefs(docs);
+    const missing = [...new Set(docs.map((d) => d.entityId))].filter(
+      (id) => !this.anchorProjects.has(id),
+    );
+    const { getFeatureProjectsByIds } = await import(
+      "back-end/src/models/FeatureModel"
+    );
+    const projects = await getFeatureProjectsByIds(this.context, missing);
+    projects.forEach((project, id) => this.anchorProjects.set(id, project));
+  }
+
   private getProject(doc: RampScheduleInterface): string | undefined {
-    const { feature } = this.getForeignRefs(doc, false);
-    return feature?.project;
+    return this.anchorProjects.get(doc.entityId);
   }
 
   protected canRead(doc: RampScheduleInterface) {

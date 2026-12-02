@@ -3272,6 +3272,7 @@ export async function finalizeRampActionsAfterPublish(
   }
   const failedDetaches = await applyDetachRampActions(
     context,
+    featureAfter.id,
     publishRampDetaches(revision.rampActions, revertRampDetaches),
   );
   const remainingRamps = await cleanupOrphanedRampSchedules(
@@ -3863,6 +3864,7 @@ async function createRampSchedulesForRevision(
  */
 async function applyDetachRampActions(
   context: ReqContext | ApiReqContext,
+  featureId: string,
   actions: RevisionRampDetachAction[],
 ): Promise<RevisionRampDetachAction[]> {
   const failed: RevisionRampDetachAction[] = [];
@@ -3874,8 +3876,9 @@ async function applyDetachRampActions(
         context,
         action.rampScheduleId,
         async (existing) => {
+          // Rule ids are client-chosen, so only this feature's targets may match.
           const detached = rampTargetsDetachedBy(
-            existing.targets,
+            existing.targets.filter((t) => t.entityId === featureId),
             action.ruleId,
           );
           const remainingTargets = existing.targets.filter(
