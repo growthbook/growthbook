@@ -184,12 +184,28 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     };
     if (runStarted) updates.runStarted = runStarted;
 
-    // Dropped if the import was failed as stale in the meantime.
     const updated =
       await this.context.models.savedGroupWarehouseImports.updateIfRunning(
         this.model.id,
         updates,
       );
-    return updated ?? this.getLatestModel();
+    // A lost update is expected once the import is stale. Logging is for the
+    // case that already created a version, which the import then can't name.
+    if (!updated) {
+      const latest = await this.getLatestModel();
+      if (result?.uploadVersion !== undefined) {
+        this.context.logger.error(
+          {
+            importId: this.model.id,
+            savedGroupId: this.model.savedGroupId,
+            uploadVersion: result.uploadVersion,
+            status: latest.status,
+          },
+          "Warehouse import published a Saved Group version after it was no longer running",
+        );
+      }
+      return latest;
+    }
+    return updated;
   }
 }
