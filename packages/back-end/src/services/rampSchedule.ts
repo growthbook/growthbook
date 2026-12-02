@@ -149,12 +149,17 @@ async function runWithAcquiredAdvanceLock<T>(
 export async function readRampScheduleInLock(
   ctx: ReqContext | ApiReqContext,
   scheduleId: string,
+  { dangerouslyBypassPermission = false } = {},
 ): Promise<RampScheduleInterface | null> {
-  const schedule = await ctx.models.rampSchedules.getById(scheduleId);
+  const model = ctx.models.rampSchedules;
+  const schedule = dangerouslyBypassPermission
+    ? await model.dangerousGetByIdBypassPermission(scheduleId)
+    : await model.getById(scheduleId);
   const held = schedule && shiftRampTimersForHold(schedule, new Date());
-  return held
-    ? ctx.models.rampSchedules.updateById(scheduleId, held)
-    : schedule;
+  if (!held) return schedule;
+  return dangerouslyBypassPermission
+    ? model.dangerousUpdateBypassPermission(schedule, held)
+    : model.updateById(scheduleId, held);
 }
 
 // Non-reentrant; throws RampAdvanceLockBusyError when held. Callers must
@@ -208,18 +213,31 @@ export async function runLockedRampScheduleAction<T>(
     fresh: RampScheduleInterface,
     heartbeat: () => Promise<void>,
   ) => Promise<T>,
+  options: { dangerouslyBypassPermission?: boolean } = {},
 ): Promise<T> {
   return withRampScheduleAdvanceLockRetry(
     ctx,
     scheduleId,
     async (heartbeat) => {
-      const fresh = await readRampScheduleInLock(ctx, scheduleId);
+      const fresh = await readRampScheduleInLock(ctx, scheduleId, options);
       if (!fresh) {
         throw new NotFoundError("Ramp schedule no longer exists");
       }
       return fn(fresh, heartbeat);
     },
   );
+}
+
+// Publish reconciliation of the publishing flag's own targets: the landing gate
+// authorized it, so the anchor's project need not be readable or writable.
+export function runPublishRampScheduleAction<T>(
+  ctx: ReqContext | ApiReqContext,
+  scheduleId: string,
+  fn: (fresh: RampScheduleInterface) => Promise<T>,
+): Promise<T> {
+  return runLockedRampScheduleAction(ctx, scheduleId, fn, {
+    dangerouslyBypassPermission: true,
+  });
 }
 
 /**
@@ -1205,7 +1223,7 @@ export async function applyRampBaseStateSync(
   written: RampBaseStatePreImage[],
 ): Promise<void> {
   for (const { schedule, patches } of updates) {
-    await runLockedRampScheduleAction(ctx, schedule.id, async (fresh) => {
+    await runPublishRampScheduleAction(ctx, schedule.id, async (fresh) => {
       const actions = fresh.startActions ?? [];
       const anchors = patches.map((p) => actions.find((a) => sameAction(a, p)));
       // The gates ran on a pre-lock snapshot; a resume or re-plan since then
@@ -1238,7 +1256,7 @@ export async function applyRampBaseStateSync(
         })),
         event: eventHistory[eventHistory.length - 1],
       });
-      await ctx.models.rampSchedules.updateById(fresh.id, {
+      await ctx.models.rampSchedules.dangerousUpdateBypassPermission(fresh, {
         startActions: patchStartActions(actions, patches),
         eventHistory,
       });
@@ -1253,7 +1271,7 @@ export async function restoreRampBaseStates(
   preImages: RampBaseStatePreImage[],
 ): Promise<void> {
   for (const { id, patches, event } of preImages) {
-    await runLockedRampScheduleAction(ctx, id, async (fresh) => {
+    await runPublishRampScheduleAction(ctx, id, async (fresh) => {
       // History is append-only, so position orders writes that share a
       // millisecond. An event already truncated away counts everything as later.
       const history = fresh.eventHistory ?? [];
@@ -1290,7 +1308,7 @@ export async function restoreRampBaseStates(
         }
         return { ...a, patch: patch as RampStartPatch };
       });
-      await ctx.models.rampSchedules.updateById(id, {
+      await ctx.models.rampSchedules.dangerousUpdateBypassPermission(fresh, {
         startActions,
         eventHistory: mine < 0 ? history : history.filter((_, i) => i !== mine),
       });

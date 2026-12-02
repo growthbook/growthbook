@@ -5929,8 +5929,9 @@ describe("applyRampBaseStateSync / restoreRampBaseStates", () => {
       actorId: "u1",
       models: {
         rampSchedules: {
-          getById: jest.fn().mockResolvedValue(doc),
-          updateById,
+          // Publish-gated: the anchor's project need not be readable.
+          dangerousGetByIdBypassPermission: jest.fn().mockResolvedValue(doc),
+          dangerousUpdateBypassPermission: updateById,
           acquireAdvanceLock: jest.fn().mockResolvedValue(true),
           releaseAdvanceLock: jest.fn().mockResolvedValue(undefined),
         },

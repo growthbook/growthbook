@@ -104,6 +104,7 @@ import {
   normalizeRampActionsForceValues,
   remapTemplateActions,
   runLockedRampScheduleAction,
+  runPublishRampScheduleAction,
   startReadyScheduleNow,
   syncLinkedSafeRolloutForRampState,
 } from "back-end/src/services/rampSchedule";
@@ -3872,7 +3873,7 @@ async function applyDetachRampActions(
     try {
       // Under the advance lock against a fresh read: a stale `targets` write
       // would drop a concurrent add-target, and a step must not fire mid-detach.
-      await runLockedRampScheduleAction(
+      await runPublishRampScheduleAction(
         context,
         action.rampScheduleId,
         async (existing) => {

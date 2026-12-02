@@ -1021,20 +1021,34 @@ export class RampScheduleModel extends BaseClass {
     });
   }
 
-  // Schedules whose anchor a publish of `featureId` must reconcile with.
+  // Schedules whose anchor a publish of `featureId` must reconcile with. Unfiltered:
+  // the publish gate authorizes them, even when the anchor's project is unreadable.
   public async findAnchoredByTargetFeature(
     featureId: string,
   ): Promise<RampScheduleInterface[]> {
-    return this._find({
-      status: { $in: ANCHORED_RAMP_SCHEDULE_STATUSES },
-      targets: {
-        $elemMatch: {
-          entityType: "feature",
-          entityId: featureId,
-          status: "active",
+    return this._find(
+      {
+        status: { $in: ANCHORED_RAMP_SCHEDULE_STATUSES },
+        targets: {
+          $elemMatch: {
+            entityType: "feature",
+            entityId: featureId,
+            status: "active",
+          },
         },
       },
-    });
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  public async dangerousGetByIdBypassPermission(
+    id: string,
+  ): Promise<RampScheduleInterface | null> {
+    const [doc] = await this._find(
+      { id },
+      { bypassReadPermissionChecks: true },
+    );
+    return doc ?? null;
   }
 
   public async findByTargetRule(
