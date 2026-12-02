@@ -2725,8 +2725,6 @@ async function cleanUpFailedSnapshotStart({
   }
 }
 
-// A dimension that was deleted, or no longer fits the experiment's data
-// source or identifier type, would run as an unsplit copy of the results.
 async function getQueuedUnitDimensionIds({
   context,
   experiment,
