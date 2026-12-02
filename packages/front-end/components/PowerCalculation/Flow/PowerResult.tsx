@@ -19,7 +19,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
-import Modal from "@/ui/Modal";
+import Drawer from "@/ui/Drawer";
 import Text from "@/ui/Text";
 import PopulationSummary from "./PopulationSummary";
 import PowerResultTable from "./PowerResultTable";
@@ -202,7 +202,7 @@ export default function PowerResult({
 
   return (
     <>
-      <Modal.Body>
+      <Drawer.Body>
         <Grid columns={{ initial: "1", md: "280px 1fr" }} gap="6">
           <PowerSettingsRail
             calc={calc}
@@ -300,9 +300,9 @@ export default function PowerResult({
             {error ? <Callout status="error">{error}</Callout> : null}
           </Flex>
         </Grid>
-      </Modal.Body>
-      <Modal.Footer justify="between" align="center">
-        <Box ml="3">
+      </Drawer.Body>
+      <Drawer.Footer justify="between" align="center">
+        <Box>
           {editable ? (
             <Text color="text-mid">
               {attachBlockedReason ??
@@ -332,7 +332,7 @@ export default function PowerResult({
             </Button>
           ) : null}
         </Flex>
-      </Modal.Footer>
+      </Drawer.Footer>
     </>
   );
 }

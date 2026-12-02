@@ -12,7 +12,7 @@ import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
-import PowerAnalysisModal from "./PowerAnalysisModal";
+import PowerAnalysisDrawer from "./PowerAnalysisDrawer";
 import { getDaysToPower, getPowerResults } from "./powerFlowUtils";
 
 /**
@@ -50,8 +50,8 @@ export default function PowerAnalysisEntry({
 
   if (!applies) return null;
 
-  const modal = open ? (
-    <PowerAnalysisModal
+  const drawer = open ? (
+    <PowerAnalysisDrawer
       experiment={experiment}
       editable={editable}
       mutateExperiment={mutate}
@@ -65,7 +65,7 @@ export default function PowerAnalysisEntry({
       <>
         {wrap(
           <>
-            {modal}
+            {drawer}
             <Flex align="center" gap="2" wrap="wrap">
               <Text color="text-high">
                 {calc.status === "running"
@@ -112,7 +112,7 @@ export default function PowerAnalysisEntry({
     <>
       {wrap(
         <>
-          {modal}
+          {drawer}
           <Flex align="center" gap="3" wrap="wrap">
             <PremiumTooltip commercialFeature="historical-power">
               <Button

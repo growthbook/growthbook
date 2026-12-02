@@ -9,7 +9,7 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import Heading from "@/ui/Heading";
-import Modal from "@/ui/Modal";
+import Drawer from "@/ui/Drawer";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import PopulationSummary from "./PopulationSummary";
@@ -255,7 +255,7 @@ export default function PowerInputs({
 
   return (
     <>
-      <Modal.Body>
+      <Drawer.Body>
         <Flex direction="column" gap="5">
           <PopulationSummary
             calc={calc}
@@ -298,10 +298,10 @@ export default function PowerInputs({
 
           {error ? <Callout status="error">{error}</Callout> : null}
         </Flex>
-      </Modal.Body>
-      <Modal.Footer>
+      </Drawer.Body>
+      <Drawer.Footer>
         <Button onClick={back}>Done</Button>
-      </Modal.Footer>
+      </Drawer.Footer>
     </>
   );
 }

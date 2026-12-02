@@ -5,7 +5,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import usePowerCalculation from "@/hooks/usePowerCalculation";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
-import Modal from "@/ui/Modal";
+import Drawer from "@/ui/Drawer";
 import PowerInputs from "./PowerInputs";
 import PowerPopulationSetup from "./PowerPopulationSetup";
 import PowerResult from "./PowerResult";
@@ -17,7 +17,7 @@ type View = "result" | "setup" | "inputs";
  * The steps of a Power Calculation for one experiment: set up the population,
  * wait for the queries, then read and tune the result. Which step shows
  * follows from the stored calculation; the only local state is a detour the
- * user asked for. Renders modal sections, so it must sit inside a Modal.Root.
+ * user asked for. Renders drawer sections, so it must sit inside a Drawer.Root.
  */
 export default function PowerAnalysisFlow({
   experiment,
@@ -47,25 +47,25 @@ export default function PowerAnalysisFlow({
 
   if (loading) {
     return (
-      <Modal.Body>
+      <Drawer.Body>
         <Flex justify="center" py="9">
           <LoadingSpinner />
         </Flex>
-      </Modal.Body>
+      </Drawer.Body>
     );
   }
 
   if (error) {
     return (
       <>
-        <Modal.Body>
+        <Drawer.Body>
           <Callout status="error">{error.message}</Callout>
-        </Modal.Body>
-        <Modal.Footer>
+        </Drawer.Body>
+        <Drawer.Footer>
           <Button variant="ghost" onClick={close}>
             Close
           </Button>
-        </Modal.Footer>
+        </Drawer.Footer>
       </>
     );
   }
@@ -87,16 +87,16 @@ export default function PowerAnalysisFlow({
   if (!calc) {
     return (
       <>
-        <Modal.Body>
+        <Drawer.Body>
           <Callout status="info">
             This experiment has no Power Calculation.
           </Callout>
-        </Modal.Body>
-        <Modal.Footer>
+        </Drawer.Body>
+        <Drawer.Footer>
           <Button variant="ghost" onClick={close}>
             Close
           </Button>
-        </Modal.Footer>
+        </Drawer.Footer>
       </>
     );
   }
@@ -104,14 +104,14 @@ export default function PowerAnalysisFlow({
   if (calc.status === "running") {
     return (
       <>
-        <Modal.Body>
+        <Drawer.Body>
           <PowerRunning cancel={cancel} />
-        </Modal.Body>
-        <Modal.Footer>
+        </Drawer.Body>
+        <Drawer.Footer>
           <Button variant="ghost" onClick={close}>
             Close
           </Button>
-        </Modal.Footer>
+        </Drawer.Footer>
       </>
     );
   }
@@ -119,7 +119,7 @@ export default function PowerAnalysisFlow({
   if (calc.status === "error") {
     return (
       <>
-        <Modal.Body>
+        <Drawer.Body>
           <Flex direction="column" gap="3">
             <Callout status="error">
               {calc.error || "The queries for this calculation failed."}
@@ -128,8 +128,8 @@ export default function PowerAnalysisFlow({
               <Callout status="error">{actionError}</Callout>
             ) : null}
           </Flex>
-        </Modal.Body>
-        <Modal.Footer>
+        </Drawer.Body>
+        <Drawer.Footer>
           <Button variant="ghost" onClick={close}>
             Close
           </Button>
@@ -148,7 +148,7 @@ export default function PowerAnalysisFlow({
               </Button>
             </>
           ) : null}
-        </Modal.Footer>
+        </Drawer.Footer>
       </>
     );
   }

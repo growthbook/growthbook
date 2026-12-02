@@ -17,7 +17,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
-import Modal from "@/ui/Modal";
+import Drawer from "@/ui/Drawer";
 import RadioGroup from "@/ui/RadioGroup";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
@@ -180,7 +180,7 @@ export default function PowerPopulationSetup({
 
   return (
     <>
-      <Modal.Body>
+      <Drawer.Body>
         <Grid columns={{ initial: "1", md: "3fr 2fr" }} gap="6">
           <Flex direction="column" gap="4">
             <Text color="text-mid">
@@ -358,8 +358,8 @@ export default function PowerPopulationSetup({
             {error}
           </Text>
         ) : null}
-      </Modal.Body>
-      <Modal.Footer>
+      </Drawer.Body>
+      <Drawer.Footer>
         <Button variant="ghost" onClick={close}>
           Cancel
         </Button>
@@ -372,7 +372,7 @@ export default function PowerPopulationSetup({
         >
           Run analysis
         </Button>
-      </Modal.Footer>
+      </Drawer.Footer>
     </>
   );
 }
