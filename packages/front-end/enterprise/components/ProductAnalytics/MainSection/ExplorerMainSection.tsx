@@ -108,18 +108,9 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
   // time. Failures show where the error is, with Retry on that message.
   // Labels truncate rather than wrap, so a narrow toolbar keeps one row.
   const statusLabel = (label: string) => (
-    <Box
-      style={{
-        minWidth: 0,
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-      }}
-    >
-      <Text size="sm" color="text-mid" title={label}>
-        {label}
-      </Text>
-    </Box>
+    <Text size="sm" color="text-mid" truncate title={label}>
+      {label}
+    </Text>
   );
   const queryStatus = hideQueryStatus ? null : queryPhase.type === "loading" ? (
     <Flex align="center" gap="2" minWidth="0" role="status">
@@ -131,9 +122,10 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
       )}
     </Flex>
   ) : queryPhase.type === "stale" ? (
-    <Flex align="center" gap="2" minWidth="0">
-      {statusLabel("Latest changes not applied")}
-      <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
+    // The whole row is the trigger, so the reason shows even when Refresh is disabled.
+    <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
+      <Flex align="center" gap="2" minWidth="0">
+        {statusLabel("Latest changes not applied")}
         <Button
           size="sm"
           variant="solid"
@@ -144,8 +136,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         >
           Refresh
         </Button>
-      </Tooltip>
-    </Flex>
+      </Flex>
+    </Tooltip>
   ) : null;
 
   const retryButton =

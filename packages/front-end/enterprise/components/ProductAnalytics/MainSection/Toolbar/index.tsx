@@ -138,11 +138,19 @@ export default function Toolbar({ status }: { status?: ReactNode }) {
         )}
       </Flex>
 
-      {/* Query status shrinks before the date controls wrap, so it never adds a row. */}
+      {/* Query status gives up width before the date controls do, so it never
+          adds a row. It clips on its label side, which keeps Refresh visible
+          and keeps the date controls from overlapping it. */}
       <Flex
         align="center"
         justify="end"
-        style={{ flexGrow: 1, minWidth: 0, height: "32px" }}
+        style={{
+          flexGrow: 1,
+          flexShrink: 1000,
+          minWidth: 0,
+          height: "32px",
+          overflow: "hidden",
+        }}
       >
         {status}
       </Flex>
