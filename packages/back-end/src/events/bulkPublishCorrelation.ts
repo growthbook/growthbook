@@ -21,7 +21,21 @@ export type DeferredEventBuffer = {
   entries: Array<{ owner: string; emit: () => Promise<unknown> }>;
   closed?: boolean;
   restored: Set<string>;
+  // In-flight reach lookups; drained before close so their events aren't stragglers.
+  pending?: Promise<unknown>[];
 };
+
+export function trackPendingEmit(context: Context, work: Promise<unknown>) {
+  const buffer = captureEventBuffer(context);
+  if (buffer) (buffer.pending ??= []).push(work.catch(() => undefined));
+}
+
+// Loops because settling one lookup can start another.
+export async function drainPendingEmits(buffer: DeferredEventBuffer) {
+  while (buffer.pending?.length) {
+    await Promise.all(buffer.pending.splice(0));
+  }
+}
 
 export function bulkPublishFields(context: Context): {
   bulkPublishId?: string;
