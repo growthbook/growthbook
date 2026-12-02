@@ -7,8 +7,6 @@ import {
   withConfigExtends,
   parsePlainJSONObject,
   deepMergePatch,
-  formatConfigValuePath,
-  jsonPointerSegments,
 } from "shared/util";
 import {
   buildConstantValueMap,
@@ -100,18 +98,7 @@ export function unacknowledgedSchemaBreakViolations(
   currentViolations: string[],
   acknowledged: string[] | null | undefined,
 ): string[] {
-  const ack = new Set(
-    (acknowledged ?? []).flatMap((v) => [
-      v,
-      // Stored before a path was written as code reads it: `"conn/port" …`,
-      // after any environment, Config or Feature Flag prefix.
-      v.replace(
-        /(^|\] |: )"([^"]+)" /,
-        (_match, prefix: string, pointer: string) =>
-          `${prefix}${formatConfigValuePath(jsonPointerSegments(pointer))} `,
-      ),
-    ]),
-  );
+  const ack = new Set(acknowledged ?? []);
   return currentViolations.filter((v) => !ack.has(v));
 }
 

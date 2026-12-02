@@ -520,30 +520,6 @@ describe("unacknowledgedSchemaBreakViolations", () => {
     ]);
   });
 
-  it("matches an acknowledgment stored with the earlier path wording", () => {
-    expect(
-      unacknowledgedSchemaBreakViolations(
-        [
-          "conn.port must be integer",
-          "limit is required",
-          "[prod] conn.port must be integer",
-          'Config "x": hosts[0] must be string',
-          'Config "x" [prod]: ["a/b"] must be string',
-          'feature "f" default value: limit must be number',
-          "hosts[0] is new",
-        ],
-        [
-          '"conn/port" must be integer',
-          '"limit" is required',
-          '[prod] "conn/port" must be integer',
-          'Config "x": "hosts/0" must be string',
-          'Config "x" [prod]: "a~1b" must be string',
-          'feature "f" default value: "limit" must be number',
-        ],
-      ),
-    ).toEqual(["hosts[0] is new"]);
-  });
-
   it("is order-independent (membership, not sequence)", () => {
     expect(unacknowledgedSchemaBreakViolations(["b", "a"], ["a", "b"])).toEqual(
       [],

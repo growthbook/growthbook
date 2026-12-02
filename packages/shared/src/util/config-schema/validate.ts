@@ -224,7 +224,7 @@ export const UNDECLARED_FIELDS_FIX =
 export type ConfigValueIssue = { path: string; message: string };
 
 // A JSON Pointer's segments, unescaped per RFC 6901.
-export function jsonPointerSegments(pointer: string): string[] {
+function jsonPointerSegments(pointer: string): string[] {
   return pointer
     .split("/")
     .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
