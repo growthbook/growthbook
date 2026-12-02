@@ -21,6 +21,7 @@ import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Checkbox from "@/ui/Checkbox";
 import Switch from "@/ui/Switch";
+import TruncatedText from "@/ui/TruncatedText";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Field from "@/components/Forms/Field";
@@ -476,16 +477,8 @@ function OverrideRow({
             <code>undefined</code>
           </Text>
         ) : (
-          <code
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-              display: "block",
-            }}
-            title={valueToDisplayString(base, vt)}
-          >
-            {valueToDisplayString(base, vt)}
+          <code style={{ display: "block" }}>
+            <TruncatedText text={valueToDisplayString(base, vt)} />
           </code>
         )}
       </Box>
