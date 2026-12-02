@@ -87,6 +87,7 @@ import EventForwarderDestinationFields, {
   eventDestinationEntryHint,
   eventDestinationWithConnectionSchema,
   eventForwarderDestinationFromDatasource,
+  useEventForwarderAllTakenBy,
   useEventForwarderEnvironmentRequired,
 } from "./EventForwarderDestinationFields";
 import {
@@ -251,6 +252,10 @@ export default function ConnectDataSourceLayout({
     : savedEventForwarderRegion;
   const environmentRequired =
     useEventForwarderEnvironmentRequired(eventForwarderRegion);
+  // Another forwarder receives every environment in this region
+  const eventForwarderAllTakenBy = useEventForwarderAllTakenBy(
+    checksWrite ? eventForwarderRegion : null,
+  );
   const sinkType = isEventForwarderSink(datasource.type)
     ? datasource.type
     : null;
@@ -293,6 +298,23 @@ export default function ConnectDataSourceLayout({
     [regionsByArea, detectedWarehouseRegionId],
   );
 
+  // Drops a picked environment the region already forwards (that one, or all)
+  const resolveRegion = (region: DataRegion | null) => {
+    setResolvedRegion(region);
+    if (!region) return;
+    const inRegion = eventForwarderEnvironments.filter(
+      (e) => e.region === region,
+    );
+    setEventDestination((current) =>
+      current.environment &&
+      inRegion.some(
+        (e) => !e.environment || e.environment === current.environment,
+      )
+        ? { ...current, environment: "" }
+        : current,
+    );
+  };
+
   const chooseManualRegion = (id: string) => {
     setManualWarehouseRegionId(id);
     setRegionBlockedMessage(null);
@@ -301,7 +323,7 @@ export default function ConnectDataSourceLayout({
       return;
     }
     const mapped = getGrowthBookRegionForWarehouseRegion(sinkType, id);
-    setResolvedRegion(mapped && allowedRegions.has(mapped) ? mapped : null);
+    resolveRegion(mapped && allowedRegions.has(mapped) ? mapped : null);
   };
 
   useEffect(() => {
@@ -688,7 +710,7 @@ export default function ConnectDataSourceLayout({
           allowed.has(detected.growthBookRegion)
         ) {
           setManualWarehouseRegionId(detected.warehouseRegionId ?? "");
-          setResolvedRegion(detected.growthBookRegion);
+          resolveRegion(detected.growthBookRegion);
         } else if (detected.growthBookRegion) {
           setRegionBlockedMessage(
             `This warehouse is in ${detected.warehouseRegionId}, which routes to GrowthBook's ${ingestorForRegion(detected.growthBookRegion)}. That ingestor is not enabled for this organization.`,
@@ -752,6 +774,7 @@ export default function ConnectDataSourceLayout({
     !needsEventForwarderRegion &&
     (!checksWrite || !!eventForwarderDraft) &&
     !needsEventForwarderEnvironment &&
+    !eventForwarderAllTakenBy &&
     (!needsSuccessfulTest || testStatus === "passed") &&
     (existing ? dirty : true);
 
@@ -790,6 +813,9 @@ export default function ConnectDataSourceLayout({
     }
     if (needsEventForwarderRegion) {
       return "Choose a warehouse region to continue";
+    }
+    if (eventForwarderAllTakenBy && eventForwarderRegion) {
+      return `Another Event Forwarder already receives all environments in ${getDataRegionLabel(eventForwarderRegion)}`;
     }
     if (eventForwarderEnvironmentTaken && eventForwarderRegion) {
       return `${eventDestination.environment} already has an Event Forwarder in ${getDataRegionLabel(eventForwarderRegion)}. Select another environment to continue`;
