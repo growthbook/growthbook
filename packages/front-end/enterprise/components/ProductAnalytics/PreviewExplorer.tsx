@@ -101,6 +101,7 @@ function PreviewBody({
     setDraftExploreState,
     isStale,
     needsFetch,
+    queryPhase,
   } = useExplorerContext();
   useEffect(() => {
     if (config) setDraftExploreState(config);
@@ -129,7 +130,8 @@ function PreviewBody({
           </Text>
         </Flex>
       )}
-      {error && !loading ? (
+      {/* queryPhase drops an error kept from an earlier config. */}
+      {queryPhase.type === "error" ? (
         <Callout status="error">{error}</Callout>
       ) : loading && !exploration ? (
         <Flex p="4" align="center" justify="center">

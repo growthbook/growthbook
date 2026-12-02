@@ -86,6 +86,7 @@ export default function ExplorerSideBar({
     isSubmittable,
     isStale,
     error,
+    queryPhase,
   } = useExplorerContext();
   const { factTables, getFactTableById, project } = useDefinitions();
   const { permissionsUtil } = useUser();
@@ -200,7 +201,8 @@ export default function ExplorerSideBar({
           : undefined
       }
     >
-      {error && renderingInDashboardSidebar ? (
+      {/* queryPhase drops an error kept from an earlier config. */}
+      {queryPhase.type === "error" && renderingInDashboardSidebar ? (
         <Callout status="error">{error}</Callout>
       ) : null}
       {hideHeaderActions ? null : headerActions ? (
