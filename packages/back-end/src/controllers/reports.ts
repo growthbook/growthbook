@@ -18,6 +18,10 @@ import {
   setCorrectedPValues,
 } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
+import {
+  toPublicReport,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
 import { ReqContext } from "back-end/types/request";
 import { generateId } from "back-end/src/util/uuid";
 import { assumeUtc } from "back-end/src/util/dates";
@@ -368,8 +372,8 @@ export async function getReportPublic(
 
   res.status(200).json({
     status: 200,
-    report,
-    snapshot,
+    report: toPublicReport(report),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     experiment,
     ssrData,
   });
