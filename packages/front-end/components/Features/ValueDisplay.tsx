@@ -35,12 +35,12 @@ import Text from "@/ui/Text";
 import { CopyIcon, FullscreenIcon } from "@/ui/ActionIcons";
 import CornerActions, { ActionsOverlay } from "./CornerActions";
 import { useValueDiff } from "./ValueDiffContext";
-import { getDifferingPaths } from "./jsonDiffPaths";
+import { getDifferingPaths, getRestatedKeys } from "./jsonDiffPaths";
 import { formatJsonValue, getJsonPathsLines } from "./jsonFieldLines";
 
 // For sparse JSON rules, the stored `value` is only the patch. We display the
 // fully expanded value (default merged with the patch) and mark what the rule
-// actually changes in it. Returns null when the value isn't a plain object
+// sets in it: what it changes, and what it restates. Returns null when the value isn't a plain object
 // (sparse is then a no-op and the value renders normally).
 function getSparseMerge(
   value: string,
@@ -50,7 +50,13 @@ function getSparseMerge(
   if (!patch) return null;
   const defaultObj = parsePlainJSONObject(defaultValue ?? "") ?? {};
   const merged = { ...defaultObj, ...patch };
-  return { merged, patchPaths: getDifferingPaths([defaultObj, merged]) };
+  return {
+    merged,
+    patchPaths: [
+      ...getDifferingPaths([defaultObj, merged]),
+      ...getRestatedKeys(defaultObj, patch),
+    ],
+  };
 }
 
 // A value as one of several in a list, kept short.

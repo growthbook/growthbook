@@ -156,16 +156,30 @@ function OverrideValueInput({
 
   const [text, setText] = useState<string>(() => textForValue(value, vt));
   const [jsonError, setJsonError] = useState<string | null>(null);
+  const [numError, setNumError] = useState<string | null>(null);
   // Sparse and Full differ in length, so the editor's height eases between.
   const box = useEasedHeight<HTMLDivElement>(view);
+  // The value as this input last knew it: what it showed, or sent. One that
+  // arrives from outside replaces the text. Full is left alone: it's sent a
+  // merged value and gets back only what was stored of it.
+  const [known, setKnown] = useState(value);
+  const send = (next: unknown) => {
+    setKnown(next);
+    onChange(next);
+  };
   // Re-seeded in place, so the editor and its bar stay mounted.
   const [seeded, setSeeded] = useState({ view, base });
-  if (seeded.view !== view || !isEqual(seeded.base, base)) {
+  if (
+    seeded.view !== view ||
+    !isEqual(seeded.base, base) ||
+    (view !== "full" && !isEqual(known, value))
+  ) {
     setSeeded({ view, base });
+    setKnown(value);
     setText(textForValue(value, vt));
     setJsonError(null);
+    setNumError(null);
   }
-  const [numError, setNumError] = useState<string | null>(null);
   const schemaIssues = useFieldValueIssues(
     vt === "json" ? declaredField : null,
     text,
@@ -179,7 +193,7 @@ function OverrideValueInput({
     return (
       <SelectField
         value={value ? "true" : "false"}
-        onChange={(v) => onChange(v === "true")}
+        onChange={(v) => send(v === "true")}
         options={[
           { value: "true", label: "true" },
           { value: "false", label: "false" },
@@ -198,7 +212,7 @@ function OverrideValueInput({
         // so a numeric enum override isn't persisted as a string (config-backed
         // values skip the flag's own JSON-schema validation).
         onChange={(v) =>
-          onChange(
+          send(
             vt === "number" && v !== "" && Number.isFinite(Number(v))
               ? Number(v)
               : v,
@@ -221,7 +235,7 @@ function OverrideValueInput({
           setValue={(t) => {
             setText(t);
             try {
-              onChange(JSON.parse(t));
+              send(JSON.parse(t));
               setJsonError(null);
             } catch {
               setJsonError("Invalid JSON");
@@ -265,7 +279,7 @@ function OverrideValueInput({
             setText(t);
             const n = Number(t);
             if (t.trim() !== "" && Number.isFinite(n)) {
-              onChange(n);
+              send(n);
               setNumError(null);
             } else {
               setNumError("Enter a valid number");
@@ -287,7 +301,7 @@ function OverrideValueInput({
       value={text}
       setValue={(t) => {
         setText(t);
-        onChange(t);
+        send(t);
       }}
       valueType="string"
       constantContext={constantContext}

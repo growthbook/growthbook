@@ -43,3 +43,14 @@ export function getDifferingPaths(values: unknown[]): string[][] {
     return [];
   }
 }
+
+// The keys a sparse patch sets to what its default already has. They change
+// nothing now, but hold the value against a change to the default.
+export function getRestatedKeys(
+  base: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): string[][] {
+  return Object.keys(patch)
+    .filter((k) => k in base && isEqual(patch[k], base[k]))
+    .map((k) => [k]);
+}

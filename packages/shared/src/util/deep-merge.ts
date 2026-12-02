@@ -76,7 +76,14 @@ export function diffMergePatch(
     if (isUnsafeMergeKey(k)) continue;
     const isPinned = Object.prototype.hasOwnProperty.call(pins, k);
     if (k in base && isEqual(base[k], v) && !isPinned) continue;
-    if (!(k in base) || !isMergeable(base[k]) || !isMergeable(v)) {
+    // A pin that wasn't an object replaced the key whole, and still does.
+    const pinnedWhole = isPinned && !isPlainObject(pins[k]);
+    if (
+      !(k in base) ||
+      !isMergeable(base[k]) ||
+      !isMergeable(v) ||
+      pinnedWhole
+    ) {
       patch[k] = v;
       continue;
     }

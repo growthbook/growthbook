@@ -1,6 +1,5 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import type { Ace } from "ace-builds";
-import isEqual from "lodash/isEqual";
 import { Box, Flex } from "@radix-ui/themes";
 import { CONSTANT_EXTENDS_KEY } from "shared/constants";
 import {
@@ -23,7 +22,10 @@ import { useReportedJsonValue } from "@/components/Features/ValueDiffContext";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import { formatJSON } from "@/services/features";
 import { getJsonPathsLines } from "@/components/Features/jsonFieldLines";
-import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
+import {
+  getDifferingPaths,
+  getRestatedKeys,
+} from "@/components/Features/jsonDiffPaths";
 import useEasedHeight from "@/hooks/useEasedHeight";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
@@ -148,9 +150,7 @@ export default function SparseValueEditor({
     return typed && base
       ? getJsonPathsLines(fullText, [
           ...getDifferingPaths([base, typed]),
-          ...Object.keys(patch)
-            .filter((k) => k in base && isEqual(patch[k], base[k]))
-            .map((k) => [k]),
+          ...getRestatedKeys(base, patch),
           ...(siblingPaths ?? []),
         ])
       : undefined;

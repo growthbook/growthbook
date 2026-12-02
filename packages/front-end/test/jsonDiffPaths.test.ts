@@ -1,4 +1,7 @@
-import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
+import {
+  getDifferingPaths,
+  getRestatedKeys,
+} from "@/components/Features/jsonDiffPaths";
 
 describe("getDifferingPaths", () => {
   const base = {
@@ -58,5 +61,16 @@ describe("getDifferingPaths", () => {
       return value;
     };
     expect(getDifferingPaths([nest(1), nest(2)])).toEqual([]);
+  });
+});
+
+describe("getRestatedKeys", () => {
+  it("finds the keys a patch sets to what the default has", () => {
+    expect(
+      getRestatedKeys(
+        { a: 1, b: { c: 2 }, d: 3 },
+        { a: 1, b: { c: 2 }, d: 4, e: 5 },
+      ),
+    ).toEqual([["a"], ["b"]]);
   });
 });
