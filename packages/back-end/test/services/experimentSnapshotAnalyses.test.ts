@@ -458,6 +458,61 @@ describe("toSnapshotApiInterface (legacy contract)", () => {
   });
 });
 
+describe("toSnapshotApiInterface variation labels", () => {
+  // Column 0 holds the data of key "0", column 1 the data of key "1".
+  const makeTwoColumnSnapshot = () => {
+    const snapshot = makeSnapshot();
+    snapshot.analyses = [
+      makeSuccessAnalysis(
+        makeAnalysisSettings({ dimensions: [""] }),
+        makeOverallResult("met_1", [
+          makeSnapshotMetricData({ value: 100 }),
+          makeSnapshotMetricData({ value: 200 }),
+        ]),
+      ),
+    ];
+    return snapshot;
+  };
+  const reorderedExperiment = (): ExperimentInterface => ({
+    ...makeExperiment(),
+    variations: [
+      { id: "var_b", name: "B", key: "1", screenshots: [] },
+      { id: "var_a", name: "A", key: "0", screenshots: [] },
+    ],
+  });
+  const toLabels = (
+    experiment: ExperimentInterface,
+    snapshot: ExperimentSnapshotInterface,
+  ) =>
+    toSnapshotApiInterface(
+      experiment,
+      snapshot,
+      new Map(),
+      [],
+    ).results[0].metrics[0].variations.map((v) => ({
+      variationId: v.variationId,
+      variationName: v.variationName,
+      numerator: v.analyses[0].numerator,
+    }));
+
+  it("labels each column by its snapshot key after variations are reordered", () => {
+    expect(toLabels(reorderedExperiment(), makeTwoColumnSnapshot())).toEqual([
+      { variationId: "var_a", variationName: "A", numerator: 100 },
+      { variationId: "var_b", variationName: "B", numerator: 200 },
+    ]);
+  });
+
+  it("labels columns by position when the snapshot has no variation keys", () => {
+    const snapshot = makeTwoColumnSnapshot();
+    snapshot.settings = { ...snapshot.settings, variations: [] };
+
+    expect(toLabels(reorderedExperiment(), snapshot)).toEqual([
+      { variationId: "var_b", variationName: "B", numerator: 100 },
+      { variationId: "var_a", variationName: "A", numerator: 200 },
+    ]);
+  });
+});
+
 describe("toExperimentSnapshotBulkResultsApiInterface", () => {
   it("repeats the snapshot-wide health fields on every item", () => {
     const snapshot = makeSnapshot();
