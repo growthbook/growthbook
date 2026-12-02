@@ -1707,7 +1707,6 @@ export async function importConfig(
 export async function getExperimentOverrides(
   context: ReqContext | ApiReqContext,
   project?: string,
-  draftDetails = true,
 ) {
   const experiments = await getAllExperiments(context, { project });
   const overrides: Record<string, ExperimentOverride> = {};
@@ -1719,12 +1718,6 @@ export async function getExperimentOverrides(
     }
 
     const key = exp.trackingKey || exp.id;
-    // SDKs run an experiment with no override, so a hidden draft still needs one
-    if (!draftDetails && exp.status === "draft") {
-      overrides[key] = { status: "draft" };
-      return;
-    }
-
     const groups: string[] = [];
 
     const phase = exp.phases[exp.phases.length - 1];

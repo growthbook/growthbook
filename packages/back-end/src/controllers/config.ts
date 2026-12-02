@@ -28,11 +28,6 @@ export function canAutoAssignExperiment(
   );
 }
 
-// Drafts are for QA, so a production key doesn't get their details
-function servesDrafts(environment?: string): boolean {
-  return (environment || "production") !== "production";
-}
-
 export async function getExperimentConfig(
   req: Request<{ key: string }>,
   res: Response<ExperimentOverridesResponse | ErrorResponse>,
@@ -40,7 +35,7 @@ export async function getExperimentConfig(
   const { key } = req.params;
 
   try {
-    const { organization, secret, project, environment } =
+    const { organization, secret, project } =
       await dangerousLookupOrganizationByApiKey(key);
     if (!organization) {
       return res.status(400).json({
@@ -60,7 +55,6 @@ export async function getExperimentConfig(
     const { overrides, expIdMapping } = await getExperimentOverrides(
       context,
       project,
-      servesDrafts(environment),
     );
 
     // TODO: add cache headers?
@@ -113,7 +107,7 @@ export async function getExperimentsScript(
   const { key } = req.params;
 
   try {
-    const { organization, secret, project, environment } =
+    const { organization, secret, project } =
       await dangerousLookupOrganizationByApiKey(key);
     if (!organization) {
       return res
@@ -134,12 +128,11 @@ export async function getExperimentsScript(
       AUTO_EXPERIMENTS_MODE === "disabled"
         ? []
         : await getAllExperiments(context, { project });
-    const includeDrafts = servesDrafts(environment);
 
     const experimentData: ExperimentData[] = [];
 
     experiments.forEach((exp) => {
-      if (exp.archived || (!includeDrafts && exp.status === "draft")) {
+      if (exp.archived) {
         return;
       }
       if (exp.implementation !== "visual") {
