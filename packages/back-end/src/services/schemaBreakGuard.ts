@@ -102,10 +102,16 @@ export function unacknowledgedSchemaBreakViolations(
   const ack = new Set(
     (acknowledged ?? []).flatMap((v) => [
       v,
-      // Stored before a path was written as code reads it: `"conn/port" …`.
+      // Stored before a path was written as code reads it: `"conn/port" …`,
+      // after any environment, Config or Feature Flag prefix.
       v.replace(
-        /^"([^"]+)" /,
-        (_match, path: string) => `${formatConfigValuePath(path.split("/"))} `,
+        /(^|\] |: )"([^"]+)" /,
+        (_match, prefix: string, pointer: string) =>
+          `${prefix}${formatConfigValuePath(
+            pointer
+              .split("/")
+              .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~")),
+          )} `,
       ),
     ]),
   );
