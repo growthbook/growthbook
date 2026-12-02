@@ -9,6 +9,7 @@ import { Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import useApi from "@/hooks/useApi";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import Callout from "@/ui/Callout";
 import DashboardSnapshotProvider from "@/enterprise/components/Dashboards/DashboardSnapshotProvider";
 import DashboardCanvas from "@/enterprise/components/Dashboards/DashboardEditor/DashboardCanvas";
 
@@ -36,7 +37,7 @@ export default function DashboardView(
     experiment: ExperimentInterfaceStringDates;
   }>(`/experiment/${experimentId}`, { shouldRun: () => !!experimentId });
 
-  // On an error, the blocks render without it and show their own states
+  // On an error, the blocks still render, under a note that it failed
   if (experimentId && !experimentData && !experimentError) {
     return (
       <Flex justify="center" p="4">
@@ -51,6 +52,12 @@ export default function DashboardView(
       experiment={experimentData?.experiment}
       mutateDefinitions={() => undefined}
     >
+      {experimentError && (
+        <Callout status="error" mb="3">
+          This dashboard&apos;s experiment couldn&apos;t be loaded, so some
+          blocks may be empty. Reload the page to try again.
+        </Callout>
+      )}
       <DashboardCanvas
         isTabActive
         // An empty experimentId marks a general dashboard

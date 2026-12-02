@@ -1,5 +1,5 @@
 import React, { useContext, useMemo, useState } from "react";
-import { PiDotsThreeVertical, PiPencilSimpleFill } from "react-icons/pi";
+import { PiPencilSimpleFill } from "react-icons/pi";
 import {
   DashboardBlockInterfaceOrData,
   DashboardBlockInterface,
@@ -9,7 +9,7 @@ import {
   DashboardShareLevel,
   DashboardUpdateSchedule,
 } from "shared/enterprise";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { withErrorBoundary } from "@sentry/nextjs";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
@@ -18,6 +18,7 @@ import {
   DropdownMenuItem,
   DropdownMenuGroup,
   DropdownMenuSeparator,
+  MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import Callout from "@/ui/Callout";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -315,17 +316,12 @@ function DashboardEditor({
 
                 <DropdownMenu
                   trigger={
-                    <IconButton
-                      variant="ghost"
-                      color="gray"
-                      radius="full"
-                      size="3"
-                      highContrast
+                    <MoreMenuTrigger
+                      size="lg"
+                      label="More dashboard actions"
                       // Its hover area stays within the title row.
                       style={{ marginTop: 0, marginBottom: 0 }}
-                    >
-                      <PiDotsThreeVertical size={18} />
-                    </IconButton>
+                    />
                   }
                   open={dropdownOpen}
                   onOpenChange={(o) => {

@@ -116,10 +116,11 @@ export function useTileResult(request: TileRequest) {
         return;
       }
       // An Update keeps the current chart up while it runs; the button shows
-      // it's busy. A new config clears it, since it no longer matches.
+      // it's busy. It clears an earlier failure, so a retry doesn't read as
+      // failed. A new config clears the chart, since it no longer matches.
       setState((current) =>
         isUpdate && current.status === "ready"
-          ? current
+          ? { ...current, result: { ...current.result, updateError: null } }
           : { status: "loading" },
       );
       const fail = (error: string) =>

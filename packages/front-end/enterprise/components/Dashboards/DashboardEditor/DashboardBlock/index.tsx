@@ -14,11 +14,7 @@ import {
   DASHBOARD_GRID_ROW_HEIGHT_DEFAULT,
 } from "shared/enterprise";
 import { Flex, IconButton, Text } from "@radix-ui/themes";
-import {
-  PiDotsSixVertical,
-  PiDotsThreeVertical,
-  PiPencilSimpleFill,
-} from "react-icons/pi";
+import { PiDotsSixVertical, PiPencilSimpleFill } from "react-icons/pi";
 import clsx from "clsx";
 import { isNumber, isString, isDefined } from "shared/util";
 import {
@@ -39,6 +35,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownSubMenu,
+  MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useExperiments } from "@/hooks/useExperiments";
 import {
@@ -659,14 +656,11 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 variant="soft"
                 menuPlacement="end"
                 trigger={
-                  <IconButton
-                    variant="ghost"
-                    radius="full"
-                    size="1"
+                  <MoreMenuTrigger
+                    size="sm"
+                    label={`More actions for ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
                     onClick={(e) => e.stopPropagation()}
-                  >
-                    <PiDotsThreeVertical />
-                  </IconButton>
+                  />
                 }
               >
                 <DropdownMenuItem
@@ -731,14 +725,11 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
               variant="soft"
               menuPlacement="end"
               trigger={
-                <IconButton
-                  variant="ghost"
-                  radius="full"
-                  size="1"
+                <MoreMenuTrigger
+                  size="sm"
+                  label={`More actions for ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
                   onClick={(e) => e.stopPropagation()}
-                >
-                  <PiDotsThreeVertical />
-                </IconButton>
+                />
               }
             >
               <DropdownMenuItem

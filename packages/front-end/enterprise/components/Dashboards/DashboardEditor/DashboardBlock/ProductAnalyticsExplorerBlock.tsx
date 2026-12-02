@@ -26,6 +26,7 @@ import ComparisonErrorCallout from "@/enterprise/components/ProductAnalytics/Mai
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
+import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
 import { TileResult, useTileResult } from "./useTileResult";
@@ -123,21 +124,31 @@ export default function ProductAnalyticsExplorerBlock({
 
   return (
     <>
-      {canRun &&
-        headerActionSlot &&
+      {headerActionSlot &&
         createPortal(
-          <Flex mr="2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={run}
-              // Each tile has its own Update; name the block for screen
-              // readers, with the visible label first so voice control matches
-              aria-label={`Update: ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
-            >
-              Update
-            </Button>
-          </Flex>,
+          // On a wrapper, since a disabled button takes no hover
+          <Tooltip
+            content={
+              !datasource
+                ? "The Data Source for this block can't be found."
+                : "You don't have permission to run queries on this Data Source."
+            }
+            enabled={!canRun}
+          >
+            <Flex mr="2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={run}
+                disabled={!canRun}
+                // Each tile has its own Update; name the block for screen
+                // readers, with the visible label first so voice control matches
+                aria-label={`Update: ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
+              >
+                Update
+              </Button>
+            </Flex>
+          </Tooltip>,
           headerActionSlot,
         )}
       {state.status === "loading" ? (
