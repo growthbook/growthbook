@@ -1,6 +1,6 @@
 # Design Principles
 
-Broad principles for designing GrowthBook screens, flows, and components. Use them when you explore a new design, critique an existing one, or choose between two options. They describe intent, not implementation. For the components and tokens that carry out these principles, see [frontend/react-patterns.md](frontend/react-patterns.md). For wording and casing, see [ui-copy-style.md](ui-copy-style.md).
+Broad principles for designing GrowthBook screens, flows, and components. Use them when you explore a new design, critique an existing one, or choose between two options. They describe intent, not implementation. For the components and tokens that carry out these principles, see [ui-components.md](ui-components.md). For wording and casing, see [ui-copy-style.md](../ui-copy-style.md).
 
 GrowthBook's users are engineers, data scientists, and product managers. They make decisions that ship to production and change what their customers see. Design for people who are technical, busy, and accountable for the outcome.
 
@@ -8,11 +8,15 @@ GrowthBook's users are engineers, data scientists, and product managers. They ma
 
 Every principle below serves one belief: GrowthBook should let users do their work with the least time, effort, and attention it takes to do it correctly. Efficient means fast to understand and fast to act on. It doesn't mean cramped, and it never means cutting corners on correctness or safety.
 
-### Efficiency budgets
+### Efficiency targets
 
-Use these budgets to check a design. They're starting points, not hard limits. If a design goes over one, the design notes or PR description should say why.
+These targets describe what an efficient GrowthBook screen looks like. They're goals to design toward, not pass-or-fail checks. A design will sometimes miss one, and that's fine when the task needs it.
 
-| Measure                    | Budget                                                                   | How to check                                                                                       |
+When a design misses a target, look for a change that brings it closer without hurting correctness or clarity. If no such change makes sense, leave the design as it is.
+
+Some targets, such as time to the key answer and feedback speed, can only be measured in the running app, by a person or by an agent that drives it. Don't estimate them from the code.
+
+| Measure                    | Target                                                                   | How to measure                                                                                     |
 | -------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
 | Clicks to the common task  | 3 or fewer from the relevant list page                                   | Count each click, selection, and page change from the list page to a saved result.                 |
 | Primary actions per view   | 1                                                                        | Count solid (primary) buttons visible at once. Modals and pages each count as one view.            |
@@ -25,7 +29,7 @@ Use these budgets to check a design. They're starting points, not hard limits. I
 | Feedback after an action   | Visible within 100 ms; a progress indicator if the result takes over 1 s | Trigger the action and watch for a response. Long work shows progress rather than a frozen screen. |
 | Re-entry on return         | 0 inputs to re-enter                                                     | Navigate away and back. Filters, scroll position, and unsaved input should all still be there.     |
 
-When you compare two designs, prefer the one that meets more budgets, as long as it doesn't break a principle above it in the list.
+When you compare two designs, prefer the one that meets more targets, as long as it doesn't break a principle above it in the list.
 
 ## Visual philosophy
 
@@ -147,7 +151,7 @@ GrowthBook has deep configuration (statistics engines, attribution models, targe
 A user who learns one part of GrowthBook should already understand the next. Reuse before you invent.
 
 - Use the design system (`@/ui/`) for every control that has an equivalent there. If a pattern is missing and generic, propose it as a new `@/ui/` component instead of a one-off.
-- Reuse an existing icon before adding one, and use the same icon for the same concept everywhere. The icon sets to import from are listed in [frontend/react-patterns.md](frontend/react-patterns.md#icons).
+- Reuse an existing icon before adding one, and use the same icon for the same concept everywhere. The icon sets to import from are listed in [ui-components.md](ui-components.md#icons).
 - The same concept looks and behaves the same everywhere: a status badge, a metric result, an environment toggle.
 - Use the named-resource vocabulary from the copy guide. Call a thing by the same name on every screen.
 - Introduce a new pattern only when existing ones fail the task, and design it so other screens can adopt it.
@@ -163,7 +167,7 @@ Color in GrowthBook signals state and outcome. Use it sparingly so it stays read
 
 ## 8. Accessible by default
 
-Accessibility is part of the design, not a pass at the end. Every new or changed screen must meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. Unlike the efficiency budgets, this is a requirement for new work, not a starting point. Existing screens don't meet it everywhere yet. Don't fix unrelated screens as part of a change; file the gap separately. The `@/ui/` components are built on Radix, which handles much of the keyboard and screen reader behavior, but layout, color, and copy are up to the design.
+Accessibility is part of the design, not a pass at the end. Every new or changed screen must meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. Unlike the efficiency targets, this is a requirement for new work, not a goal. Existing screens don't meet it everywhere yet. Don't fix unrelated screens as part of a change; file the gap separately. The `@/ui/` components are built on Radix, which handles much of the keyboard and screen reader behavior, but layout, color, and copy are up to the design.
 
 The criteria that most often affect GrowthBook designs:
 

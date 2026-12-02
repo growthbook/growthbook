@@ -1,6 +1,6 @@
-# Frontend React & TypeScript Patterns
+# Front-end UI Components & React Patterns
 
-This guide covers which code to write. For the intent behind the UI rules (hierarchy, density, states, accessibility), read [design-principles.md](../design-principles.md). To review a UI change, including your own, use [ui-review.md](../ui-review.md).
+This guide covers which code to write when you build UI from the design system. To add or change a component in `packages/front-end/ui/` itself, also read [design-system-authoring.md](design-system-authoring.md). For the intent behind the UI rules (hierarchy, density, states, accessibility), read [design-principles.md](design-principles.md). To review a UI change, use [ui-review.md](ui-review.md).
 
 ## Component Structure
 
@@ -24,7 +24,7 @@ export default function MyComponent({
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
-  const { organization, hasCommercialFeature } = useUser();
+  const { hasCommercialFeature } = useUser();
   const hasFeature = hasCommercialFeature("feature-name");
 
   // Component logic here
@@ -99,32 +99,9 @@ import { Popover } from "@/ui/Popover";
 
 The full set is the `packages/front-end/ui/` directory. It changes often, so list the directory instead of trusting a list here. The `/design-system` page (`packages/front-end/pages/design-system/index.tsx`) renders each component's stories.
 
-To choose between `Checkbox` and `Switch`, follow [Choose the plainest control](../design-principles.md#choose-the-plainest-control).
+To choose between `Checkbox` and `Switch`, follow [Choose the plainest control](design-principles.md#choose-the-plainest-control).
 
-#### Size props
-
-Every `@/ui/` size prop uses one t-shirt ladder, defined in `ui/sizes.ts`. Never Radix numbers (`size="2"`) and never words (`size="medium"`).
-
-```typescript
-import { radixSize, Size } from "@/ui/sizes";
-
-// declare the subset this component supports
-size?: Size<"sm" | "md">;
-
-// map it once, at the Radix passthrough
-<RadixCallout.Root size={radixSize(size)} />
-```
-
-`sm`/`md`/`lg`/`xl` are Radix `1`/`2`/`3`/`4`. `xs` and `2xl` are names with no shared meaning; a component that offers one maps it itself.
-
-Three rules:
-
-- Support a **subset**, never a renaming. Adding a step to a component is a one-word change. Changing what a step _means_ is an edit to `RADIX_SIZE` and moves every component at once.
-- Don't add a step to `TshirtSize` to serve one component.
-- One deliberate exception: `SegmentedControl`'s `normal`, between `sm` and `md`, is `sm`'s type with breathing room for a control that stands on its own. Its comment says why.
-- When a Radix primitive lacks the step you mapped to, `radixSize`'s return type makes the passthrough fail to compile. That is the guard working. Narrow the subset or handle that one step locally with a comment saying why. Never cast.
-
-`Heading` and `Modal` keep their own maps, both documented in the files. The design-system page has a Size cohesion section showing every step and every gap.
+Every `@/ui/` size prop takes a t-shirt size from `ui/sizes.ts`, such as `sm`, `md`, or `lg`. Never pass a Radix number (`size="2"`) or a word (`size="medium"`). Each component supports a subset of the sizes.
 
 ### 2. Radix Themes - SECONDARY
 
@@ -160,15 +137,11 @@ If none of the above work, build a new component.
 
 **Ask the user before creating:** "This looks like a reusable pattern. Should I create a new `@/ui/ComponentName` component that can be used across the codebase?"
 
-New `@/ui/` components should:
-
-- Live in `packages/front-end/ui/`
-- Include a `.stories.tsx` file, imported by `packages/front-end/pages/design-system/index.tsx`
-- Follow existing component patterns in that folder
+To build it, follow [design-system-authoring.md](design-system-authoring.md).
 
 ## Replace Legacy Patterns with `@/ui/`
 
-New and rewritten code uses the `@/ui/` component. Leave legacy code that you are not otherwise changing.
+New and rewritten code uses the `@/ui/` component. Bootstrap is legacy: do not add a Bootstrap class in new code. Leave legacy code that you are not otherwise changing. When you refactor code that uses a legacy pattern, migrate it.
 
 | Instead of                                                           | Use                                                                            |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -178,7 +151,7 @@ New and rewritten code uses the `@/ui/` component. Leave legacy code that you ar
 | A native `title` attribute, or a hand-rolled ellipsis with a tooltip | `@/ui/TruncatedText`                                                           |
 | A raw `<a>`, `next/link`, or a `<button>` styled as a link           | `@/ui/Link` (`external` for off-site links)                                    |
 | `<span>`, `<p>`, or `<h3>` with font styles                          | `@/ui/Text` and `@/ui/Heading`                                                 |
-| A hand-rolled banner or colored box                                  | `@/ui/Callout`, with its `action` slot for the button                          |
+| A hand-rolled banner or colored box, or a Bootstrap `alert`          | `@/ui/Callout`, with its `action` slot for the button                          |
 | Red or muted text for an error, warning, or status                   | `@/ui/HelperText` with `status`                                                |
 | A hand-rolled show and hide toggle                                   | `@/ui/Collapse`, or `@/ui/ExpandableBlock` for "show more"                     |
 | A label with an info icon next to it                                 | `@/ui/LabelWithHelp`                                                           |
@@ -188,21 +161,24 @@ New and rewritten code uses the `@/ui/` component. Leave legacy code that you ar
 | A hand-styled pill, or a Bootstrap `badge`                           | `@/ui/Badge`                                                                   |
 | A hand-rolled confirm step                                           | `@/ui/ConfirmDialog`, or the `confirmation` prop on `DropdownMenuItem`         |
 | A hand-rolled modal, or the legacy `@/components/Modal`              | `ModalStandard` from `@/ui/Modal/Patterns/ModalStandard`                       |
+| Bootstrap `btn btn-*`                                                | `@/ui/Button` (`variant="outline"` for `btn-outline-*`)                        |
+| Bootstrap `form-check` or `form-switch`                              | `@/ui/Checkbox` or `@/ui/Switch`                                               |
+| Bootstrap `nav nav-tabs`                                             | `Tabs` from `@/ui/Tabs`                                                        |
+| Bootstrap `table`                                                    | `@/ui/Table`                                                                   |
+| Bootstrap `dropdown`                                                 | `DropdownMenu` from `@/ui/DropdownMenu`                                        |
 
 Render identifiers, keys, and other machine-facing strings with `<Text mono>`. Truncate user-provided names with `TruncatedText`.
 
 ## Work with `@/ui/` Components, Not Around Them
 
 - Do not restyle a `@/ui/` component from outside. Do not use an inline `style`, a `className` override, a nested selector, or `!important` to change its size, color, padding, or internals. Use its props (`size`, `color`, `variant`).
-- When a prop is missing, add the prop or variant to the component. Do not fork the component or patch it locally.
-- Every new `@/ui/` component, prop, or state gets a case in its `.stories.tsx` file.
-- A change to a `@/ui/` default changes every caller. Check the callers, or make the new behavior opt-in.
+- When a prop is missing, add the prop or variant to the component, following [design-system-authoring.md](design-system-authoring.md). Do not fork the component or patch it locally.
 - Pass an icon through the component's slot (the `icon` prop on `Button` and `Callout`), not as a hand-placed child.
 
 ## Icons
 
 - Use Phosphor icons from `react-icons/pi` (`Pi*`). GrowthBook's own product icons (`GB*`, from `@/components/Icons`) are also fine.
-- Do not add Font Awesome (`react-icons/fa`), Bootstrap (`react-icons/bs`), or any other icon set. When you edit a line that renders one, replace it.
+- Do not add Font Awesome (`react-icons/fa`), Bootstrap (`react-icons/bs`), or any other icon set.
 - Use the same icon for the same meaning everywhere. `PiInfo` is for help content only.
 
 ## Layout and Styling
@@ -212,13 +188,23 @@ Render identifiers, keys, and other machine-facing strings with `<Text mono>`. T
 - Space stacked children with `gap` on the container, not with a margin on each child.
 - Use color tokens (`var(--color-text-low)`, `var(--gray-a6)`, `var(--red-11)`). Do not use hex values.
 - Keep a pixel value that must match another one, such as a sticky offset equal to a header height, in one shared constant.
-- Use inline `style` only for what props and tokens cannot express, such as a computed width. Do not write layout or spacing as inline `style`.
+- Use inline `style` only for a value computed at run time, such as a width. Do not write layout or spacing as inline `style`.
+- Use a CSS Module (`className={styles.container}`) for static styles that props and tokens cannot express.
+- Do not add Bootstrap layout classes. Use the replacement:
+
+| Bootstrap class                                | Replacement                               |
+| ---------------------------------------------- | ----------------------------------------- |
+| `d-flex`, `justify-content-*`, `align-items-*` | `<Flex justify="between" align="center">` |
+| `mb-*`, `mt-*`, `mx-*`                         | `gap` on the container, or `<Box mb="3">` |
+| `row`, `col-*`                                 | `<Grid>`                                  |
+| `text-center`, `text-end`                      | `<Text align="center">`                   |
+| `d-none`, `d-block`                            | Conditional rendering                     |
 
 One exception is accepted. When a legacy shared component takes only a `className` (a page shell, or the `bodyClassName` of `PagedModal`), you can match its siblings. Say so in the PR description.
 
 ## Accessibility
 
-[Design principle 8](../design-principles.md#8-accessible-by-default) sets the requirement. These are the ways our code most often fails it.
+[Design principle 8](design-principles.md#8-accessible-by-default) sets the requirement. These are the ways our code most often fails it.
 
 - **A tooltip or popover trigger must take keyboard focus.** A bare `<span>` or icon cannot. Use a real `<button type="button">`, or give the trigger `tabIndex={0}` and an `aria-label`. `LabelWithHelp` and `TruncatedText` already do so.
 - A natively `disabled` control takes no focus and fires no hover event. Put the tooltip on a wrapper, or show the reason as visible text.
@@ -232,7 +218,7 @@ One exception is accepted. When a legacy shared component takes only a `classNam
 
 ## States and Feedback
 
-[Design principle 9](../design-principles.md#9-plan-every-state) says which states to design. These rules say how to build them.
+[Design principle 9](design-principles.md#9-plan-every-state) says which states to design. These rules say how to build them.
 
 - **A disabled or blocked action says why, and what to do next.** Disable the control with a reason before you hide it. Link to the place where the user can fix the problem.
 - Check a blocking condition before the user fills in a form, not on save. Do not offer an option that the server will reject.
@@ -241,64 +227,3 @@ One exception is accepted. When a legacy shared component takes only a `classNam
 - A failed fetch is not "no data". Render the error state, not the empty state.
 - A filtered list with no results says which filter excluded them, and offers a way to clear it.
 - Warn before you discard unsaved input. Closing a modal, following a link, and a change that resets dependent fields all count.
-
-## Avoid Bootstrap
-
-**Bootstrap classes are legacy and should NOT be used in new code.** The codebase is migrating away from Bootstrap toward our design system.
-
-### ❌ DON'T - Bootstrap Classes
-
-```tsx
-// ❌ Bad - Bootstrap utility classes
-<div className="d-flex justify-content-between align-items-center">
-<div className="mb-3 mt-2">
-<div className="btn btn-primary">
-<span className="badge bg-success">
-<div className="container-fluid">
-<div className="row">
-<div className="col-md-6">
-```
-
-### ✅ DO - Design System & Radix Themes
-
-```tsx
-// ✅ Good - Radix Themes layout primitives
-<Flex justify="between" align="center">
-<Box mb="3" mt="2">
-
-// ✅ Good - Design system components
-<Button variant="solid">Click me</Button>
-<Badge color="green">Active</Badge>
-
-// ✅ Good - CSS Modules for what props and tokens cannot express
-<div className={styles.container}>
-
-// ❌ Bad - layout or spacing as inline style
-<div style={{ display: "flex", gap: "8px" }}>
-```
-
-### Common Bootstrap → Design System Migrations
-
-| Bootstrap Class              | Replacement                               |
-| ---------------------------- | ----------------------------------------- |
-| `btn btn-primary`            | `<Button>` from `@/ui/Button`             |
-| `btn btn-outline-*`          | `<Button variant="outline">`              |
-| `badge bg-*`                 | `<Badge>` from `@/ui/Badge`               |
-| `form-check` / `form-switch` | `<Checkbox>` or `<Switch>` from `@/ui/`   |
-| `nav nav-tabs`               | `<Tabs>` from `@/ui/Tabs`                 |
-| `table`                      | `<Table>` from `@/ui/Table`               |
-| `alert alert-*`              | `<Callout>` from `@/ui/Callout`           |
-| `dropdown`                   | `<DropdownMenu>` from `@/ui/DropdownMenu` |
-| `d-flex`                     | `<Flex>` from `@radix-ui/themes`          |
-| `d-none` / `d-block`         | Conditional rendering or CSS              |
-| `mb-*` / `mt-*` / `mx-*`     | `<Box mb="3">` or style props             |
-| `row` / `col-*`              | `<Grid>` from `@radix-ui/themes`          |
-| `text-center` / `text-end`   | `<Text align="center">` or CSS            |
-
-### When You Encounter Bootstrap
-
-If you're modifying code that uses Bootstrap:
-
-1. **Small changes**: OK to leave existing Bootstrap, but don't add more
-2. **New features**: Use design system components exclusively
-3. **Refactoring**: Migrate Bootstrap to design system when touching that code
