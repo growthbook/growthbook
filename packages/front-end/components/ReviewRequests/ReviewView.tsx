@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import omit from "lodash/omit";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
-import { PiCaretDown, PiPencilSimple } from "react-icons/pi";
+import {
+  PiCaretDown,
+  PiCaretLeft,
+  PiCaretRight,
+  PiPencilSimple,
+} from "react-icons/pi";
 import { date, formatShortAgo } from "shared/dates";
 import { encodeAnchor, parseAnchor } from "shared/enterprise";
 import type { ReviewAnchor } from "shared/validators";
@@ -23,6 +28,8 @@ import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import type {
+  InboxNeighbor,
+  InboxPositionResponse,
   ReviewEngine,
   ReviewRequestView,
 } from "@/components/Notifications/types";
@@ -32,6 +39,7 @@ import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
+import Tooltip from "@/ui/Tooltip";
 import { TextField } from "@/ui/TextField";
 import {
   DropdownMenu,
@@ -46,6 +54,7 @@ import { reviewEndpoints, type ReviewEndpoints } from "./useReviewTarget";
 import {
   entityNoun,
   reviewApiPath,
+  reviewHref,
   reviewVersions,
   statusColor,
   statusLabel,
@@ -210,7 +219,19 @@ function ReviewContent({
 } & HostProps) {
   const router = useRouter();
   const { apiCall } = useAuth();
-  const { userId, teams } = useUser();
+  const { userId } = useUser();
+  // Only this review's place and neighbours, not the inbox's rows.
+  const { data: around } = useApi<InboxPositionResponse>(
+    `/reviews/inbox/position?engine=${engine}&ref=${encodeURIComponent(refKey)}`,
+  );
+  const position = around?.position ?? null;
+  // An action can take this review out of the inbox. Its last neighbours stay,
+  // so the reviewer can still move on.
+  const [lastPosition, setLastPosition] = useState(position);
+  useEffect(() => {
+    if (position) setLastPosition(position);
+  }, [position]);
+  const arrows = position ?? lastPosition;
   const history = useReviewHistory(view);
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
@@ -297,6 +318,11 @@ function ReviewContent({
   const active = ACTIVE.includes(view.status);
   const changesFrom = reviewVersions(view);
 
+  const go = (to: InboxNeighbor | null) => {
+    const href = to ? reviewHref(to.parent, to.version) : null;
+    if (href) void router.push(href);
+  };
+
   const p = view.permissions;
   const canEditDescription = p.canEditDescription && active;
   // Open only while it can still save: a draft published meanwhile closes it.
@@ -307,19 +333,16 @@ function ReviewContent({
   const canRecall = p.canRecall && IN_REVIEW.includes(view.status);
   const canDiscard = p.canDiscard && active;
   const canReopen = p.canReopen && view.status === "discarded";
-  // Review leads for whoever it's asked of, by name or through a team; for
-  // everyone else it's secondary.
-  const myTeams = new Set(
-    (teams ?? [])
-      .filter((t) => !!t.members?.some((m) => m.id === userId))
-      .map((t) => t.id),
-  );
-  const reviewAskedOfMe = view.reviewers.some(
-    (r) =>
-      r.state === "awaiting" &&
-      (r.type === "user" ? r.userId === userId : myTeams.has(r.teamId)),
-  );
+  // Review leads for whoever it's asked of; for everyone else it's secondary.
+  const lane = position?.lane ?? null;
+  const reviewAskedOfMe =
+    lane === "need" ||
+    lane === "again" ||
+    view.reviewers.some(
+      (r) => r.type === "user" && r.userId === userId && r.state === "awaiting",
+    );
   const lastActivity = [
+    position?.lastActivityAt ?? null,
     view.opened,
     ...view.comments.map((c) => c.dateCreated),
     ...history.events.map((e) => e.date),
@@ -451,6 +474,39 @@ function ReviewContent({
             flexShrink="0"
             minHeight="var(--space-6)"
           >
+            {arrows && (
+              <Flex align="center" gap="2">
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label="Previous review"
+                  disabled={!arrows.previous}
+                  onClick={() => go(arrows.previous)}
+                >
+                  <PiCaretLeft />
+                </IconButton>
+                {position && (
+                  <Tooltip content="Your open requests and the ones you are asked to review">
+                    <span>
+                      <Text size="sm" color="text-mid">
+                        {position.index + 1} of {position.total}
+                      </Text>
+                    </span>
+                  </Tooltip>
+                )}
+                <IconButton
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-label="Next review"
+                  disabled={!arrows.next}
+                  onClick={() => go(arrows.next)}
+                >
+                  <PiCaretRight />
+                </IconButton>
+              </Flex>
+            )}
             {IN_REVIEW.includes(view.status) &&
               view.author?.id !== userId &&
               (p.canRequestChanges || p.canComment) && (

@@ -1978,7 +1978,7 @@
   },
   "packages/front-end/components/ReviewRequests/ReviewView.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 3
     }
   },
   "packages/front-end/components/Reviews/Feature/CompareRevisionsModal.tsx": {
@@ -3360,6 +3360,11 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
+    }
+  },
+  "packages/front-end/pages/reviews/index.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 3
     }
   },
   "packages/front-end/pages/saved-groups/[sgid].tsx": {

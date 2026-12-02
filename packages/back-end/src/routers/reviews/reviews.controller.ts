@@ -12,6 +12,11 @@ import {
 import { saveReviewers } from "back-end/src/reviews/reviewersPatch";
 import { NonApproverReviewerError } from "back-end/src/reviews/requestedReviewers";
 import type { ReqContext } from "back-end/types/request";
+import {
+  getInbox,
+  getInboxPosition,
+  InboxLane,
+} from "back-end/src/reviews/inbox";
 import { buildReviewView } from "back-end/src/reviews/view";
 import { featureEngineReview } from "back-end/src/reviews/adapters/feature";
 import { genericEngineReview } from "back-end/src/reviews/adapters/generic";
@@ -63,6 +68,42 @@ export async function patchReviewers(
     await engineReview(context, reloaded),
   );
   res.status(200).json({ status: 200, reviewers: view.reviewers });
+}
+
+export async function getInboxRoute(
+  req: AuthRequest<
+    unknown,
+    unknown,
+    {
+      lane?: InboxLane;
+      group?: "none" | "parent";
+      cursor?: string;
+      q?: string;
+    }
+  >,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const inbox = await getInbox(context, {
+    lane: req.query.lane ?? null,
+    group: req.query.group ?? "none",
+    cursor: req.query.cursor,
+    q: req.query.q,
+  });
+  res.status(200).json({ status: 200, ...inbox });
+}
+
+export async function getInboxPositionRoute(
+  req: AuthRequest<
+    unknown,
+    unknown,
+    { engine: "feature" | "generic"; ref: string }
+  >,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const position = await getInboxPosition(context, req.query);
+  res.status(200).json({ status: 200, position });
 }
 
 export async function getReviewView(

@@ -255,7 +255,7 @@ const TopNav: FC<{
         className={styles.dropdownItemIconColor}
         onClick={() => {
           setDropdownOpen(false);
-          router.push("/approval-requests");
+          router.push(notificationCenter ? "/reviews" : "/approval-requests");
         }}
       >
         <div className="align-middle d-flex align-items-center">

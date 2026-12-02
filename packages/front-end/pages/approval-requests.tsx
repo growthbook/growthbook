@@ -51,6 +51,7 @@ import useApi from "@/hooks/useApi";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { Tabs, TabsList, TabsTrigger } from "@/ui/Tabs";
+import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 
 const ITEMS_PER_PAGE = 20;
 
@@ -768,4 +769,15 @@ const ApprovalRequests: FC = () => {
   );
 };
 
-export default ApprovalRequests;
+// Replaced by /reviews behind the notification center flag.
+const ApprovalRequestsPage: FC = () => {
+  const router = useRouter();
+  const notificationCenter = useNotificationCenter();
+  useEffect(() => {
+    if (notificationCenter) router.replace("/reviews");
+  }, [notificationCenter, router]);
+  if (notificationCenter) return null;
+  return <ApprovalRequests />;
+};
+
+export default ApprovalRequestsPage;

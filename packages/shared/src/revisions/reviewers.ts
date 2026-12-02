@@ -51,7 +51,7 @@ export function reviewerRef(r: ReviewerRef): ReviewerRef {
 }
 
 // Every write of requestedReviewers goes through this, on both engines, so the
-// derived reviewerKeys never drift from the asks.
+// derived reviewerKeys the inbox queries never drift from the asks.
 export function withReviewerKeys(requestedReviewers: RequestedReviewer[]): {
   requestedReviewers: RequestedReviewer[];
   reviewerKeys: string[];

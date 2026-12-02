@@ -336,6 +336,9 @@ class Harness:
         # Nothing to read: every notification write already clears the org's badge cache.
         return self.badge(user)
 
+    def inbox(self, user):
+        return self.api(user, "GET", "/reviews/inbox")["items"]
+
     def settings(self, user):
         o = self.api(user, "GET", "/notifications/settings")
         return {k: o[k] for k in ["typeChannels", "muted", "teamAsks", "channelsEnabled"]}
@@ -395,6 +398,9 @@ class Draft:
 
     def bell_rows(self, user):
         return [n for n in self.h.bell(user) if self.matches(n["target"])]
+
+    def inbox_item(self, user):
+        return next((i for i in self.h.inbox(user) if self.matches(i["target"])), None)
 
     def review(self, user="alice"):
         return self.h.api(user, "GET", f"/reviews/{self.engine}/{self.ref}")["review"]
@@ -555,6 +561,9 @@ def sc_request(h, s, d):
         s.check(row["id"] in visible, f"{u}'s badge counts the new ask", visible)
         s.check(after >= badge_before[u] + 1 or after == expected, f"{u}'s badge went up ({badge_before[u]} -> {after})", None)
 
+    for u, lane in [("bob", "need"), ("carol", "need"), ("alice", "waiting")]:
+        item = d.inbox_item(u)
+        s.check(item is not None and item["lane"] == lane, f"{u}'s inbox has the draft in '{lane}'", item)
     view = d.review()
     rv = {ref_key(r): r for r in view["reviewers"]}
     s.check(f"user:{bob}" in rv and rv[f"user:{bob}"]["state"] == "awaiting", "review view: bob awaiting", view["reviewers"])
@@ -590,6 +599,9 @@ def sc_reviewers_changed(h, s, d):
             "bob's bell says 'again'", bb)
     db_ = [n for n in d.bell_rows("dave") if n["type"] == "reviews.requested" and n["open"]]
     s.check(any("asked you to review" in n["title"] and not n["title"].endswith(" again") for n in db_), "dave's bell has the ask (not 'again')", db_)
+    for u, lane in [("bob", "again"), ("dave", "need")]:
+        item = d.inbox_item(u)
+        s.check(item is not None and item["lane"] == lane, f"{u}'s inbox lane '{lane}'", item)
     rv = {ref_key(r): r for r in d.review()["reviewers"]}
     s.check(f"team:{team}" not in rv, "review view: team removed", list(rv))
     s.check(rv.get(f"user:{bob}", {}).get("state") == "awaiting" and rv.get(f"user:{bob}", {}).get("previousState") == "approved",
