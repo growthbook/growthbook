@@ -3881,6 +3881,8 @@ async function applyDetachRampActions(
             existing.targets.filter((t) => t.entityId === featureId),
             action.ruleId,
           );
+          // Matching nothing, only the flag's own schedule may be touched (e.g. an empty one cleaned up).
+          if (!detached.length && existing.entityId !== featureId) return;
           const remainingTargets = existing.targets.filter(
             (t) => !detached.includes(t),
           );
