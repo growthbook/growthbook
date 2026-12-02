@@ -19782,6 +19782,7 @@ paths:
                           status:
                             type: string
                             enum:
+                              - queued
                               - running
                               - success
                               - error
@@ -19881,6 +19882,7 @@ paths:
                           status:
                             type: string
                             enum:
+                              - queued
                               - running
                               - success
                               - error
@@ -22764,6 +22766,10 @@ paths:
                   type: boolean
                 includeRedirectExperiments:
                   type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
+                  type: boolean
                 includeRuleIds:
                   type: boolean
                 includeProjectIdInMetadata:
@@ -22928,6 +22934,10 @@ paths:
                 includeExperimentNames:
                   type: boolean
                 includeRedirectExperiments:
+                  type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
                   type: boolean
                 includeRuleIds:
                   type: boolean
@@ -23539,6 +23549,10 @@ paths:
                 includeExperimentNames:
                   type: boolean
                 includeRedirectExperiments:
+                  type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
                   type: boolean
                 includeRuleIds:
                   type: boolean
@@ -77792,6 +77806,10 @@ components:
           type: boolean
         includeRedirectExperiments:
           type: boolean
+        allowCustomJs:
+          type: boolean
+        allowCrossOriginRedirects:
+          type: boolean
         includeRuleIds:
           type: boolean
         includeProjectIdInMetadata:
@@ -78303,6 +78321,10 @@ components:
         includeExperimentNames:
           type: boolean
         includeRedirectExperiments:
+          type: boolean
+        allowCustomJs:
+          type: boolean
+        allowCrossOriginRedirects:
           type: boolean
         includeRuleIds:
           type: boolean
@@ -84787,10 +84809,10 @@ components:
             - private
           description: >-
             Visibility of the report. `private` (default) restricts access to
-            the API caller and admins. `organization` makes it visible to all
-            members of the organization in the GrowthBook UI. `public`
-            additionally exposes it via a shareable URL (returned as
-            `shareUrl`); anyone with the URL can view it without authentication.
+            the report's owner. `organization` makes it visible to all members
+            of the organization in the GrowthBook UI. `public` additionally
+            exposes it via a shareable URL (returned as `shareUrl`); anyone with
+            the URL can view it without authentication.
         shareUrl:
           type: string
           description: >-
@@ -84814,6 +84836,7 @@ components:
         snapshotStatus:
           type: string
           enum:
+            - queued
             - running
             - success
             - error
@@ -93852,10 +93875,13 @@ components:
         status:
           type: string
           enum:
+            - queued
             - running
             - success
             - error
-          description: '"running" while the update is in progress, then "success" or "error"'
+          description: >-
+            "queued" until the update starts, "running" while it is in progress,
+            then "success" or "error"
         error:
           type: string
           description: Why the update failed. Present only when "status" is "error"
@@ -94098,8 +94124,8 @@ components:
         snapshotId:
           type: string
           description: >-
-            The running update's snapshot. Poll it until it finishes. Absent
-            when it isn't known
+            The snapshot of the update. Poll it to know its status. Absent when
+            it isn't known
       additionalProperties: false
     ApiErrorNewMetricsUpdateUnavailableDetails:
       type: object
@@ -95323,10 +95349,13 @@ components:
         status:
           type: string
           enum:
+            - queued
             - running
             - success
             - error
-          description: '"running" while the update is in progress, then "success" or "error"'
+          description: >-
+            "queued" until the update starts, "running" while it is in progress,
+            then "success" or "error"
         error:
           type: string
           description: Why the update failed. Present only when "status" is "error"
