@@ -551,8 +551,9 @@ export default function ConnectDataSourceLayout({
   // The setup instructions' write-access grants must target the destination
   // the user actually chose: the live form value while it's still editable,
   // or the already-saved one once editing is restricted to credentials only.
+  // The live value carries the catalog the connect draft will use.
   const instructionsEventDestination = checksWrite
-    ? eventDestination
+    ? { ...eventDestination, catalog: databricksCatalog }
     : setup === "event_forwarder"
       ? eventForwarderDestinationFromDatasource(initial)
       : null;

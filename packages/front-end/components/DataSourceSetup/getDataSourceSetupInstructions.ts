@@ -622,9 +622,11 @@ const databricksSteps: StepBuilder<"databricks"> = (p, ctx) => {
   // unknown; once chosen, the grant must match it or the write test fails.
   const efSchema =
     eventForwarderDestination?.location?.trim() || "growthbook_events";
-  // The connection's catalog wins, matching buildEventForwarderConnectDraft.
+  // The caller resolves the destination's catalog the way the draft does (the
+  // connection's for a new forwarder, the saved one for an existing forwarder),
+  // so it wins over the connection's.
   const efCatalog =
-    p.catalog?.trim() || eventForwarderDestination?.catalog?.trim() || catalog;
+    eventForwarderDestination?.catalog?.trim() || p.catalog?.trim() || catalog;
 
   let grantCode = `GRANT USE CATALOG ON CATALOG ${catalog}
   TO ${principal};

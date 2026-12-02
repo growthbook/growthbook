@@ -811,7 +811,26 @@ GRANT SELECT ON SCHEMA::public TO ro;`,
       expect(grant).toContain("ON SCHEMA analytics.gb_events");
     });
 
-    it("databricks: the connection's catalog wins for the write grant", () => {
+    it("databricks: falls back to the connection's catalog for the write grant", () => {
+      const grant = codeOf(
+        getDataSourceSetupInstructions(
+          "databricks",
+          "event_forwarder",
+          params({ catalog: "main" }),
+          {
+            eventForwarderDestination: {
+              location: "gb_events",
+              tablePrefix: "gb",
+              zerobusEndpoint: "",
+            },
+          },
+        ),
+        "Grant access",
+      ).code;
+      expect(grant).toContain("ON SCHEMA main.gb_events");
+    });
+
+    it("databricks: the destination's catalog wins over the connection's", () => {
       const grant = codeOf(
         getDataSourceSetupInstructions(
           "databricks",
@@ -828,8 +847,9 @@ GRANT SELECT ON SCHEMA::public TO ro;`,
         ),
         "Grant access",
       ).code;
-      expect(grant).toContain("ON SCHEMA main.gb_events");
-      expect(grant).not.toContain("analytics");
+      expect(grant).toContain("GRANT USE CATALOG ON CATALOG main");
+      expect(grant).toContain("GRANT USE CATALOG ON CATALOG analytics");
+      expect(grant).toContain("ON SCHEMA analytics.gb_events");
     });
 
     it("bigquery: inserts the write step before the final credentials step", () => {
