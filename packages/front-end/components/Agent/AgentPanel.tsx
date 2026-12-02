@@ -23,9 +23,7 @@ import {
 import { useSidebarOpen } from "@/components/Layout/SidebarOpenProvider";
 import {
   removeRootProperty,
-  ROOT_CLASS,
   ROOT_PROPERTY,
-  setRootClass,
   setRootProperty,
 } from "@/components/Layout/rootState";
 import AgentChatHistory from "./AgentChatHistory";
@@ -367,18 +365,13 @@ export default function AgentPanel({
     [conversationId, beginSwitch, handleSelectConversation],
   );
 
-  // html.agent-dock-full styles what sits beside the panel (the header's
-  // AI Assistant button fades out).
-  // Set as the slide starts (shown), so everything moves together.
+  // The room the page leaves for the panel. Set as the slide starts (shown),
+  // so everything moves together.
   const dockedShown = docked && shown;
   useIsomorphicLayoutEffect(() => {
     if (!dockedShown) return;
     setRootProperty(ROOT_PROPERTY.agentRailWidth, panelWidthCss(panelWidth));
-    setRootClass(ROOT_CLASS.agentDockFull, true);
-    return () => {
-      removeRootProperty(ROOT_PROPERTY.agentRailWidth);
-      setRootClass(ROOT_CLASS.agentDockFull, false);
-    };
+    return () => removeRootProperty(ROOT_PROPERTY.agentRailWidth);
   }, [dockedShown, panelWidth]);
 
   // Where there's no message box (at the daily limit), focus goes to the

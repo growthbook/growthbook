@@ -56,7 +56,7 @@ import HelpMenu from "./HelpMenu";
 import OrgMenu from "./OrgMenu";
 import SidebarProjectSelector from "./SidebarProjectSelector";
 import { prefersReducedMotion, visibleFocusables } from "./dom";
-import { ROOT_CLASS, setRootClass } from "./rootState";
+import { holdRootClass, ROOT_CLASS, setRootClass } from "./rootState";
 import { OPTICAL_STROKE, withOpticalWeight } from "./opticalWeight";
 import {
   buildSidebarLinkFilterProps,
@@ -152,15 +152,13 @@ const isMac = () =>
  * sidebar that starts collapsed doesn't slide shut on load.
  */
 function snapWithoutTransition(): () => void {
-  setRootClass(ROOT_CLASS.sidebarRestore, true);
+  const release = holdRootClass(ROOT_CLASS.motionOff);
   let frame = requestAnimationFrame(() => {
-    frame = requestAnimationFrame(() =>
-      setRootClass(ROOT_CLASS.sidebarRestore, false),
-    );
+    frame = requestAnimationFrame(release);
   });
   return () => {
     cancelAnimationFrame(frame);
-    setRootClass(ROOT_CLASS.sidebarRestore, false);
+    release();
   };
 }
 
@@ -625,14 +623,11 @@ export default function Sidebar() {
   useIsomorphicLayoutEffect(() => {
     if (switchedFrom.current === isNarrow) return;
     switchedFrom.current = isNarrow;
-    setRootClass(ROOT_CLASS.breakpointSwitch, true);
-    const timer = window.setTimeout(
-      () => setRootClass(ROOT_CLASS.breakpointSwitch, false),
-      BREAKPOINT_SWITCH_MS,
-    );
+    const release = holdRootClass(ROOT_CLASS.motionOff);
+    const timer = window.setTimeout(release, BREAKPOINT_SWITCH_MS);
     return () => {
       window.clearTimeout(timer);
-      setRootClass(ROOT_CLASS.breakpointSwitch, false);
+      release();
     };
   }, [isNarrow]);
   const collapsed = sidebarCollapsed && !isNarrow;

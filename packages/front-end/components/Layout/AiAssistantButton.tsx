@@ -1,7 +1,10 @@
 import clsx from "clsx";
 import { PiSparkleBold } from "react-icons/pi";
 import Button from "@/ui/Button";
-import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
+import {
+  useAgentPanel,
+  useAgentPanelBesidePage,
+} from "@/components/Agent/AgentPanelContext";
 import styles from "./AiAssistantButton.module.scss";
 
 export default function AiAssistantButton({
@@ -18,16 +21,27 @@ export default function AiAssistantButton({
     open: agentOpen,
     togglePanel: toggleAgentPanel,
   } = useAgentPanel();
+  const besidePanel = useAgentPanelBesidePage();
 
   if (!agentAvailable) return null;
 
   return (
-    <span className={clsx(styles.wrapper, className)}>
+    <span
+      className={clsx(
+        styles.wrapper,
+        besidePanel && styles.besidePanel,
+        className,
+      )}
+    >
       <Button
         variant="ghost"
         color="gray"
         size="sm"
-        className={clsx(styles.fades, agentOpen && styles.panelOpen)}
+        className={clsx(
+          styles.fades,
+          agentOpen && styles.panelOpen,
+          besidePanel && styles.besidePanel,
+        )}
         // Where focus goes back to as the panel closes (AgentPanel.tsx).
         data-ai-assistant-trigger
         icon={<PiSparkleBold />}

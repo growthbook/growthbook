@@ -128,14 +128,10 @@ html.app-sidebar-collapsed {
 
 // Set briefly by Sidebar.tsx when crossing 1180px or restoring a collapsed
 // sidebar, so the layout switches without animating.
-html.app-breakpoint-switch,
-html.app-breakpoint-switch *,
-html.app-breakpoint-switch *::before,
-html.app-breakpoint-switch *::after,
-html.app-sidebar-restore,
-html.app-sidebar-restore *,
-html.app-sidebar-restore *::before,
-html.app-sidebar-restore *::after {
+html.app-motion-off,
+html.app-motion-off *,
+html.app-motion-off *::before,
+html.app-motion-off *::after {
   transition: none !important;
 }
 html.app-drawer-open,

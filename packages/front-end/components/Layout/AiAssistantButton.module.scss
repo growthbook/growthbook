@@ -33,7 +33,7 @@
 // Fades and narrows with the panel's slide, so the notices beside it end at
 // the page's edge; hidden once it's faded. Its padding goes too, over the
 // ghost button's own (!important).
-:global(html.agent-dock-full) .fades.fades.fades.fades.fades {
+.fades.fades.fades.fades.fades.besidePanel {
   max-width: 0;
   padding-left: 0 !important;
   padding-right: 0 !important;
@@ -61,7 +61,7 @@
   }
 }
 
-:global(html.agent-dock-full) .wrapper {
+.wrapper.besidePanel {
   margin-left: 0;
   margin-right: 0;
 }

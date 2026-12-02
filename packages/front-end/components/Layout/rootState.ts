@@ -15,14 +15,13 @@ export const ROOT_CLASS = {
   sidebarCollapsed: "app-sidebar-collapsed",
   /** The page's side padding follows the sidebar's width while it moves. */
   sidebarMotion: "app-sidebar-motion",
-  /** Transitions off while a saved collapsed sidebar is restored. */
-  sidebarRestore: "app-sidebar-restore",
-  /** Transitions off briefly while crossing the drawer breakpoint. */
-  breakpointSwitch: "app-breakpoint-switch",
+  /**
+   * Every transition off, so a layout switch doesn't slide: restoring a saved
+   * collapsed sidebar, and crossing the drawer breakpoint.
+   */
+  motionOff: "app-motion-off",
   /** The sidebar is open as a drawer: the page behind doesn't scroll. */
   drawerOpen: "app-drawer-open",
-  /** The AI panel is docked and shown beside the page. */
-  agentDockFull: "agent-dock-full",
   /** What moves with the docked panel moves on its timing. */
   agentDockMotion: "agent-dock-motion",
   /** The panel's resize handle is being dragged. */
@@ -45,6 +44,25 @@ export type RootProperty = (typeof ROOT_PROPERTY)[keyof typeof ROOT_PROPERTY];
 /** For writes in event handlers, timers and effects that do more than hold a class. */
 export function setRootClass(name: RootClass, on: boolean): void {
   document.documentElement.classList.toggle(name, on);
+}
+
+const holds = new Map<RootClass, number>();
+
+/**
+ * For a class with more than one reason to be on: it stays until every hold
+ * is released. Releasing twice counts once.
+ */
+export function holdRootClass(name: RootClass): () => void {
+  holds.set(name, (holds.get(name) ?? 0) + 1);
+  setRootClass(name, true);
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
+    const left = (holds.get(name) ?? 1) - 1;
+    holds.set(name, left);
+    if (left === 0) setRootClass(name, false);
+  };
 }
 
 export function hasRootClass(name: RootClass): boolean {
