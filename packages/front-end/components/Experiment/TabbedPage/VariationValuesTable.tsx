@@ -715,9 +715,12 @@ function FlagColumn({
     valueType === "json" &&
     parsePlainJSONObject(sparseBase) !== null;
 
+  // The values are checked against the schema they'd publish with.
+  const jsonSchema =
+    (fromDraft ? pendingDraft.jsonSchema : undefined) ?? feature.jsonSchema;
   const displayFeature = useMemo(
-    () => ({ ...feature, valueType, defaultValue: sparseBase }),
-    [feature, valueType, sparseBase],
+    () => ({ ...feature, valueType, defaultValue: sparseBase, jsonSchema }),
+    [feature, valueType, sparseBase, jsonSchema],
   );
   const lockedBySchedule = fromDraft && pendingDraft.lockedBySchedule;
   const onFlag = info.state === "live" || info.state === "draft";
@@ -787,7 +790,7 @@ function FlagColumn({
 
   const checkedValues = ({ dryRun }: { dryRun: boolean }) => {
     const { checked, repaired } = repairVariationValues(
-      { valueType, jsonSchema: feature.jsonSchema },
+      { valueType, jsonSchema },
       variations,
       valueFor,
       (v) => `${feature.id}, ${variationLabel(v)}`,

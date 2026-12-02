@@ -11,8 +11,15 @@ import VariationLabel from "@/ui/VariationLabel";
 import { variationLabel } from "./variationValues";
 import styles from "./VariationValuesTable.module.scss";
 
-// A variation's value in its table row. A JSON or Config-backed value is
-// edited at the row's width, under it.
+// A JSON or Config-backed value is edited at the row's width, under it.
+function valueTakesRow(
+  feature: FeatureInterface,
+  configBackingOptionKeys?: string[],
+): boolean {
+  return !!configBackingOptionKeys || feature.valueType === "json";
+}
+
+// A variation's value in its table row.
 export function VariationValueCells({
   feature,
   id,
@@ -21,18 +28,22 @@ export function VariationValueCells({
   sparse,
   sparseStartsFull,
   configBackingOptionKeys,
+  marker = true,
 }: {
   feature: FeatureInterface;
   id: string;
   value: string;
   setValue: (value: string) => void;
+  // False where the value's column is the table's only other one, so an
+  // editor under the row needs no pointing at.
+  marker?: boolean;
   sparse: boolean;
   // Sparse values open showing the full value, for ones being created.
   sparseStartsFull?: boolean;
   configBackingOptionKeys?: string[];
 }) {
   const configBacked = !!configBackingOptionKeys;
-  const stacked = configBacked || feature.valueType === "json";
+  const stacked = valueTakesRow(feature, configBackingOptionKeys);
   const field = (
     <Box width="100%" minWidth="0">
       <FeatureValueField
@@ -59,7 +70,7 @@ export function VariationValueCells({
   return (
     <>
       <div className={styles.cell}>
-        {stacked ? <EditorBelowMarker /> : field}
+        {!stacked ? field : marker ? <EditorBelowMarker /> : null}
       </div>
       {stacked ? (
         <div className={clsx(styles.cell, styles.belowCell)}>{field}</div>
@@ -89,6 +100,7 @@ export default function FlagValuesFields({
   sparseStartsFull?: boolean;
   configBackingOptionKeys?: string[];
 }) {
+  const valueBelow = valueTakesRow(feature, configBackingOptionKeys);
   return (
     <Box className="appbox" mb="0" style={{ overflow: "hidden" }}>
       <ValueDiffProvider>
@@ -100,8 +112,14 @@ export default function FlagValuesFields({
             <Text weight="semibold">Variations</Text>
           </div>
           <div className={clsx(styles.headerCell, styles.lastColumn)}>
-            <Flex align="center" justify="between" gap="3" width="100%">
-              <Text weight="semibold">Value</Text>
+            <Flex
+              align="center"
+              justify={valueBelow ? "end" : "between"}
+              gap="3"
+              width="100%"
+            >
+              {/* A column left empty needs no name. */}
+              {valueBelow ? null : <Text weight="semibold">Value</Text>}
               {setSparse ? (
                 <SparsePatchToggle checked={sparse} onChange={setSparse} />
               ) : null}
@@ -122,6 +140,7 @@ export default function FlagValuesFields({
                 sparse={sparse}
                 sparseStartsFull={sparseStartsFull}
                 configBackingOptionKeys={configBackingOptionKeys}
+                marker={false}
               />
             </div>
           ))}
