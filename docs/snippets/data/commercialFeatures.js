@@ -93,6 +93,10 @@ export default {
     plan: "enterprise",
     displayName: "Experiment Impact",
   },
+  "experiment-signals": {
+    plan: "enterprise",
+    displayName: "Experiment Signals",
+  },
   "feature-configs": {
     plan: "enterprise",
     displayName: "Feature Configs",
