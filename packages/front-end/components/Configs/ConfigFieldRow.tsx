@@ -357,11 +357,7 @@ export default function ConfigFieldRow({
               }),
           }}
         >
-          <Flex
-            align="center"
-            gap="1"
-            style={{ minHeight: 32, position: "relative" }}
-          >
+          <Flex align="start" gap="1" style={{ position: "relative" }}>
             <span className={styles.statusIcons}>
               <KeyNoticesIcon
                 notices={[
@@ -376,26 +372,19 @@ export default function ConfigFieldRow({
                 ]}
               />
             </span>
-            <Box style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-              <code
-                style={{
-                  color: hasValidationError
-                    ? "var(--amber-11)"
-                    : "var(--slate-12)",
-                }}
-              >
-                {f.key}
-              </code>
-            </Box>
+            <code
+              className={styles.keyName}
+              style={{
+                color: hasValidationError
+                  ? "var(--amber-11)"
+                  : "var(--slate-12)",
+              }}
+            >
+              <TruncatedText text={f.key} maxLines={2} />
+            </code>
             {nf?.description && (
               <Tooltip content={nf.description}>
-                <span
-                  style={{
-                    display: "inline-flex",
-                    flexShrink: 0,
-                    color: "var(--slate-9)",
-                  }}
-                >
+                <span className={styles.keyInfo}>
                   <PiInfo />
                 </span>
               </Tooltip>

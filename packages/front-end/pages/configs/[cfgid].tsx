@@ -238,6 +238,10 @@ type LiveEdit =
   | { kind: "addField" | "addMixin" | "json" }
   | { kind: "rule"; rule: RuleRequest };
 const FIELDS_TABLE_MIN_WIDTH_PX = 850;
+// Short of room, the Key column gives its width up before the Value column
+// goes under its own.
+const KEY_COLUMN_MIN_PX = 140;
+const VALUE_COLUMN_MIN_PX = 224;
 // The Fields card and page padding around the table. The details rail floats
 // before the table would have to scroll beside it.
 const FIELDS_TABLE_CHROME_PX = 100;
@@ -1312,6 +1316,7 @@ export default function ConfigDetailPage(): React.ReactElement {
   const canStartEdits = canEditInline || editsFromLive;
   // No row has a menu while editing or where nothing can be edited.
   const hideRowMenus = editOpen || !canStartEdits;
+  const usageColumnWidth = `${USAGE_COLUMN_PX + (hideRowMenus ? MENU_COLUMN_PX : 0)}px`;
   const canBypassApproval = permissionsUtil.canBypassFlagApprovalChecks(
     {
       project: config.project || "",
@@ -2286,10 +2291,15 @@ export default function ConfigDetailPage(): React.ReactElement {
                         >
                           <TableHeader>
                             <TableRow>
-                              <TableColumnHeader width="200px">
+                              <TableColumnHeader
+                                width="200px"
+                                minWidth={`${KEY_COLUMN_MIN_PX}px`}
+                              >
                                 Key
                               </TableColumnHeader>
-                              <TableColumnHeader>
+                              <TableColumnHeader
+                                minWidth={`${VALUE_COLUMN_MIN_PX}px`}
+                              >
                                 <Flex align="baseline" gap="5">
                                   Value
                                   {overrideCount > 0 && (
@@ -2319,7 +2329,8 @@ export default function ConfigDetailPage(): React.ReactElement {
                                 Source
                               </TableColumnHeader>
                               <TableColumnHeader
-                                width={`${USAGE_COLUMN_PX + (hideRowMenus ? MENU_COLUMN_PX : 0)}px`}
+                                width={usageColumnWidth}
+                                minWidth={usageColumnWidth}
                               >
                                 <LabelWithHelp
                                   label="Usage"

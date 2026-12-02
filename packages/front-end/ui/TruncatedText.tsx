@@ -1,6 +1,6 @@
 import { CSSProperties, ReactNode, useRef } from "react";
 import { Text as RadixText } from "@radix-ui/themes";
-import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
+import { useIsOverflowingX, useIsOverflowingY } from "@/hooks/useIsOverflowing";
 import { radixSize } from "@/ui/sizes";
 import { radixWeightMap, TextColors, TextSizes, TextWeights } from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -14,6 +14,7 @@ import { Popover } from "@/ui/Popover";
 export default function TruncatedText({
   text,
   maxWidth,
+  maxLines = 1,
   size = "inherit",
   weight = "regular",
   color,
@@ -24,6 +25,8 @@ export default function TruncatedText({
   text: string;
   /** Inline, up to this width; without it, as wide as its container. */
   maxWidth?: number | string;
+  /** Wraps onto this many lines before it's cut off. */
+  maxLines?: number;
   size?: TextSizes;
   weight?: TextWeights;
   color?: TextColors;
@@ -34,18 +37,30 @@ export default function TruncatedText({
   popover?: ReactNode;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const truncated = useIsOverflowingX(ref, true, text);
+  const wraps = maxLines > 1;
+  const cutOffX = useIsOverflowingX(ref, !wraps, text);
+  const cutOffY = useIsOverflowingY(ref, wraps, text);
+  const truncated = wraps ? cutOffY : cutOffX;
   const line = (
     <RadixText
       ref={ref}
       as="span"
-      truncate
+      truncate={!wraps}
       size={size === "inherit" ? undefined : radixSize(size)}
       weight={radixWeightMap[weight]}
       tabIndex={truncated && !popover ? 0 : undefined}
       className={className}
       style={{
-        display: maxWidth === undefined ? "block" : "inline-block",
+        ...(wraps
+          ? {
+              display:
+                maxWidth === undefined ? "-webkit-box" : "-webkit-inline-box",
+              WebkitBoxOrient: "vertical",
+              WebkitLineClamp: maxLines,
+              overflow: "hidden",
+              overflowWrap: "anywhere",
+            }
+          : { display: maxWidth === undefined ? "block" : "inline-block" }),
         maxWidth,
         minWidth: 0,
         verticalAlign: "bottom",
