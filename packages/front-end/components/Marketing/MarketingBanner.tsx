@@ -67,12 +67,7 @@ export default function MarketingBanner({
               size="sm"
             />
           ) : null}
-          <Flex
-            direction="column"
-            gap="1"
-            minWidth="0"
-            style={{ lineHeight: 1.4 }}
-          >
+          <Flex direction="column" gap="1" minWidth="0">
             <Heading as="h6" size="xs" color="text-high">
               {icon ? (
                 <Flex as="span" align="center" gap="2">
