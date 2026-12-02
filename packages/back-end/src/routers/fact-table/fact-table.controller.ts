@@ -13,7 +13,7 @@ import {
   FactTableInterface,
   UpdateFactFilterProps,
   UpdateColumnProps,
-  UpdateFactTableProps,
+  PutFactTableBody,
   RowFilterTestResults,
   TestFactFilterProps,
   TestRowFiltersProps,
@@ -363,7 +363,7 @@ export const postFactTable = async (
 
 export const putFactTable = async (
   req: AuthRequest<
-    Omit<UpdateFactTableProps, "columns">,
+    PutFactTableBody,
     { id: string },
     { forceColumnRefresh?: string }
   >,
