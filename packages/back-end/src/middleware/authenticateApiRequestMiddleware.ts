@@ -525,6 +525,7 @@ function authenticateWithSuperAdminToken(
       });
       req.apiKey = token.id;
       req.user = user;
+      req.isSuperAdminToken = true;
       req.eventAudit = eventAudit;
 
       if (!xOrganizationHeader) {
