@@ -81,6 +81,8 @@ import DataSourceConnectInstructions, {
   ConnectSetupKind,
 } from "./DataSourceConnectInstructions";
 import EventForwarderDestinationFields, {
+  EventForwarderAllTakenCallout,
+  EventForwarderEnvironmentField,
   defaultEventForwarderDestination,
   eventDestinationEntryHint,
   eventDestinationWithConnectionSchema,
@@ -769,12 +771,6 @@ export default function ConnectDataSourceLayout({
     if (regionBlockedMessage) {
       return "The EU ingestor is not enabled for this organization";
     }
-    if (eventForwarderEnvironmentTaken && eventForwarderRegion) {
-      return `${eventDestination.environment} already has an Event Forwarder in ${getDataRegionLabel(eventForwarderRegion)}. Select another environment to continue`;
-    }
-    if (needsEventForwarderEnvironment) {
-      return "Select an environment to continue";
-    }
     if (needsSuccessfulTest && !connectionInputsReady) {
       return missingTestInputsHint;
     }
@@ -794,6 +790,12 @@ export default function ConnectDataSourceLayout({
     }
     if (needsEventForwarderRegion) {
       return "Choose a warehouse region to continue";
+    }
+    if (eventForwarderEnvironmentTaken && eventForwarderRegion) {
+      return `${eventDestination.environment} already has an Event Forwarder in ${getDataRegionLabel(eventForwarderRegion)}. Select another environment to continue`;
+    }
+    if (needsEventForwarderEnvironment) {
+      return "Select an environment to continue";
     }
     if (existing && !dirty) {
       return "No changes to save";
@@ -1072,11 +1074,6 @@ export default function ConnectDataSourceLayout({
             location={eventDestination.location}
             tablePrefix={eventDestination.tablePrefix}
             zerobusEndpoint={eventDestination.zerobusEndpoint}
-            environment={eventDestination.environment}
-            region={eventForwarderRegion}
-            onEnvironmentChange={(environment) =>
-              updateEventDestination({ environment })
-            }
             onLocationChange={(location) =>
               updateEventDestination({ location })
             }
@@ -1293,13 +1290,31 @@ export default function ConnectDataSourceLayout({
                   <Callout status="error">{regionBlockedMessage}</Callout>
                 ) : null}
                 {checksWrite && writeStatus === "passed" && resolvedRegion ? (
-                  <Text as="p" size="sm" color="text-mid" mb="0">
-                    Events will be routed to GrowthBook&apos;s{" "}
-                    <Text as="span" size="sm" weight="medium">
-                      {ingestorForRegion(resolvedRegion)}
+                  <>
+                    <Text as="p" size="sm" color="text-mid" mb="0">
+                      Events will be routed to GrowthBook&apos;s{" "}
+                      <Text as="span" size="sm" weight="medium">
+                        {ingestorForRegion(resolvedRegion)}
+                      </Text>
+                      , then written to your warehouse.
                     </Text>
-                    , then written to your warehouse.
-                  </Text>
+                    {/* Environment doesn't affect the test, so it doesn't reset it */}
+                    <EventForwarderAllTakenCallout region={resolvedRegion} />
+                    <Box maxWidth="360px">
+                      <EventForwarderEnvironmentField
+                        value={eventDestination.environment ?? ""}
+                        onChange={(environment) => {
+                          setEventDestination((current) => ({
+                            ...current,
+                            environment,
+                          }));
+                          setDirty(true);
+                        }}
+                        region={resolvedRegion}
+                        disabled={isSampleData}
+                      />
+                    </Box>
+                  </>
                 ) : null}
               </Flex>
             )}
