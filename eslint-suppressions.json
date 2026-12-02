@@ -1467,17 +1467,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/GetStarted/legacy/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "react-hooks/purity": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/GuidedGetStarted/CheckSDKConnectionModal.tsx": {
     "no-restricted-imports": {
       "count": 1
