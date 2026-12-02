@@ -434,7 +434,8 @@
                   "guides-for-agents/roll-out-a-fastapi-change",
                   "guides-for-agents/measure-signups-with-ga4",
                   "guides-for-agents/compare-search-rankers-with-interleaving",
-                  "guides-for-agents/test-onboarding-in-react-native"
+                  "guides-for-agents/test-onboarding-in-react-native",
+                  "guides-for-agents/fix-landing-page-test-flicker"
                 ]
               }
             ]
