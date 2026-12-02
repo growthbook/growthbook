@@ -1,0 +1,54 @@
+import { z } from "zod";
+import { baseSchema } from "../../validators/base-model";
+import {
+  ExperimentSignalsDimension,
+  experimentSignalsDimension,
+  experimentSignalsSettings,
+} from "./experiment-signals";
+
+// One document per Overall Results update.
+export const experimentSignalsValidator = baseSchema
+  .extend({
+    experiment: z.string(),
+    phase: z.number(),
+    // The update's main (Overall Results) snapshot. Unique per organization.
+    snapshotId: z.string(),
+    // The update's DAG. Lets a reader tell whether a pending entry is still coming.
+    dagId: z.string().optional(),
+    // What the run was computed with.
+    settings: experimentSignalsSettings,
+    // Keyed by dimension ID; each breakdown's runner replaces its own entry.
+    dimensions: z.record(z.string(), experimentSignalsDimension),
+  })
+  .strict();
+
+export type ExperimentSignalsInterface = z.infer<
+  typeof experimentSignalsValidator
+>;
+
+const UNSAFE_SIGNALS_DIMENSION_KEYS = ["__proto__", "constructor", "prototype"];
+
+/**
+ * Dimension IDs are record keys and part of the `dimensions.<id>` update path.
+ * IDs from config.yml are free text: a dot writes to a different nested path, a
+ * leading `$` is rejected by MongoDB, and the prototype keys are unsafe to set.
+ *
+ * Unsafe IDs are skipped rather than encoded. Keeping the whole rule here makes
+ * switching to encoding a one-file change.
+ */
+export function isSafeSignalsDimensionKey(id: string): boolean {
+  if (id === "") return false;
+  if (id.startsWith("$")) return false;
+  if (id.includes(".") || id.includes("\0")) return false;
+  return !UNSAFE_SIGNALS_DIMENSION_KEYS.includes(id);
+}
+
+// The entry a dimension gets when its breakdown is planned but has not run.
+export function getPendingSignalsDimension(): ExperimentSignalsDimension {
+  return {
+    status: "pending",
+    testsRun: 0,
+    testsByMetric: {},
+    signals: null,
+  };
+}
