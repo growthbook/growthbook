@@ -23,8 +23,18 @@ describe("public share projections", () => {
         { analysisKey: "a", status: "error", error: SECRET, results: [] },
       ],
       health: {
-        traffic: { overall: { name: "All", srm: 1 }, error: SECRET },
-        clusterUnits: { clusters: [], error: "TOO_MANY_ROWS" },
+        traffic: {
+          overall: { name: "All", srm: 1 },
+          dimension: { country: [{ name: SECRET, srm: 1 }] },
+          error: SECRET,
+        },
+        clusterUnits: {
+          clusters: [
+            { id: "big", variation: 0, units: 9, pct: 0.9 },
+            { id: SECRET, variation: 1, units: 1, pct: 0.1 },
+          ],
+          error: "TOO_MANY_ROWS",
+        },
       },
       settings: {
         queryFilter: SECRET,
@@ -51,8 +61,8 @@ describe("public share projections", () => {
       queries: [{ name: "results", status: "failed" }],
       analyses: [{ analysisKey: "a", status: "error", error: "Failed" }],
       health: {
-        traffic: { overall: { srm: 1 }, error: "Failed" },
-        clusterUnits: { error: "TOO_MANY_ROWS" },
+        traffic: { overall: { srm: 1 }, dimension: {}, error: "Failed" },
+        clusterUnits: { clusters: [{ id: "big" }], error: "TOO_MANY_ROWS" },
       },
       settings: {
         goalMetrics: ["met_1"],

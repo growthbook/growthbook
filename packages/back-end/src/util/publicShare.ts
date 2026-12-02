@@ -1,7 +1,10 @@
-import { pick } from "lodash";
+import { maxBy, pick } from "lodash";
 import { ExperimentMetricInterface, isFactMetric } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
-import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
+import {
+  ExperimentSnapshotInterface,
+  ExperimentSnapshotTraffic,
+} from "shared/types/experiment-snapshot";
 import { ExperimentSnapshotReportInterface } from "shared/types/report";
 import { ColumnRef, FactTableInterface } from "shared/types/fact-table";
 import { DimensionInterface } from "shared/types/dimension";
@@ -86,6 +89,16 @@ const publicError = (error: string | undefined) =>
 const withPublicError = <T extends { error?: string }>(value: T | undefined) =>
   value ? { ...value, error: publicError(value.error) } : undefined;
 
+// The per-dimension breakdown names warehouse values and no public page reads it.
+const toPublicTraffic = (traffic: ExperimentSnapshotTraffic | undefined) =>
+  traffic
+    ? {
+        ...pick(traffic, ["overall", "multipleExposures"]),
+        dimension: {},
+        error: publicError(traffic.error),
+      }
+    : undefined;
+
 export function toPublicSnapshot(snapshot: ExperimentSnapshotInterface) {
   const { settings, health } = snapshot;
   return {
@@ -113,9 +126,17 @@ export function toPublicSnapshot(snapshot: ExperimentSnapshotInterface) {
     health: health
       ? {
           ...pick(health, ["power", "covariateImbalance"]),
-          traffic: withPublicError(health.traffic),
-          clusterTraffic: withPublicError(health.clusterTraffic),
-          clusterUnits: withPublicError(health.clusterUnits),
+          traffic: toPublicTraffic(health.traffic),
+          clusterTraffic: toPublicTraffic(health.clusterTraffic),
+          // Cluster ids are warehouse values; the pages show only the largest.
+          clusterUnits: health.clusterUnits
+            ? {
+                clusters: [maxBy(health.clusterUnits.clusters, "pct")].filter(
+                  (c) => !!c,
+                ),
+                error: publicError(health.clusterUnits.error),
+              }
+            : undefined,
           clusterAssignment: withPublicError(health.clusterAssignment),
           clusterSubUnitMapping: withPublicError(health.clusterSubUnitMapping),
           subUnitMultipleExposures: withPublicError(
