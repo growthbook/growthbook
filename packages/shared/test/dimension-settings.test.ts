@@ -1,3 +1,4 @@
+import omit from "lodash/omit";
 import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -257,7 +258,15 @@ describe("getExposureQueryEligibleDimensions", () => {
         ["off", 9],
         ["empty", 0],
       ],
-      { postStratificationDimensions: ["exp:c", "exp:missing", "exp:off"] },
+      // A repeated key must not take budget twice
+      {
+        postStratificationDimensions: [
+          "exp:c",
+          "exp:c",
+          "exp:missing",
+          "exp:off",
+        ],
+      },
     );
     const result = getExposureQueryEligibleDimensions({
       exposureQuery,
@@ -351,6 +360,12 @@ describe("deriving dimension settings", () => {
       unconfirmed.queries?.exposure?.[0].postStratificationDimensions,
     ).toEqual(["exp:b"]);
 
+    // Saves compare against the stored copy, so a writer that rebuilds its
+    // queries without these fields must derive the same settings.
+    const rebuilt: DataSourceSettings = { queries: { exposure: [roomy] } };
+    applyDerivedDimensionSettings(rebuilt);
+    expect(rebuilt).toEqual(unconfirmed);
+
     const confirmed = { ...stored(), dimensionSettingsConfirmed: true };
     applyDerivedDimensionSettings(confirmed);
     expect(confirmed).toEqual({
@@ -398,6 +413,17 @@ describe("syncDimensionSettingsWithSavedValues", () => {
       ],
       postStratificationDimensions: ["exp:fresh", "exp:added"],
     });
+  });
+});
+
+describe("queries without a dimensions list", () => {
+  it("derive no settings instead of throwing", () => {
+    const query = omit(makeQuery("q", []), "dimensions") as ExposureQuery;
+    const settings: DataSourceSettings = { queries: { exposure: [query] } };
+    applyDerivedDimensionSettings(settings);
+    expect(settings.dimensionSettings).toEqual([]);
+    expect(query.postStratificationDimensions).toEqual([]);
+    expect(getDimensionConfigRows({ settings, dimensions: [] })).toEqual([]);
   });
 });
 

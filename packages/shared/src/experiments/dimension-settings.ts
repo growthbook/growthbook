@@ -26,7 +26,9 @@ export function getExposureQueryDimensions({
 }: {
   exposureQuery: ExposureQuery;
 }): ExperimentDimension[] {
-  return exposureQuery.dimensions.map((d) => {
+  // Stored and config.yml queries can lack `dimensions`, and this runs on
+  // every data source read.
+  return (exposureQuery.dimensions ?? []).map((d) => {
     return {
       type: "experiment",
       id: d,
@@ -123,11 +125,10 @@ function orderFlaggedDimensions(
   const flagged = dimensionsWithSlices.filter((d) =>
     flags.has(getExperimentDimensionKey(d.id)),
   );
-  const listed = (exposureQuery.postStratificationDimensions ?? []).flatMap(
-    (key) =>
-      flagged
-        .filter((d) => getExperimentDimensionKey(d.id) === key)
-        .slice(0, 1),
+  const listed = [
+    ...new Set(exposureQuery.postStratificationDimensions ?? []),
+  ].flatMap((key) =>
+    flagged.filter((d) => getExperimentDimensionKey(d.id) === key).slice(0, 1),
   );
   return [...listed, ...flagged.filter((d) => !listed.includes(d))];
 }
@@ -200,7 +201,9 @@ export function deriveDimensionSettings(
     exposureQueries.flatMap(derivePostStratificationDimensions),
   );
   const keys = new Set(
-    exposureQueries.flatMap((q) => q.dimensions.map(getExperimentDimensionKey)),
+    exposureQueries.flatMap((q) =>
+      (q.dimensions ?? []).map(getExperimentDimensionKey),
+    ),
   );
   return [...keys].map((dimension) => ({
     dimension,
@@ -301,12 +304,14 @@ export function getDimensionConfigRows({
 }): DimensionConfigRow[] {
   const exposureQueries = settings.queries?.exposure ?? [];
   const flags = getPrecomputeFlags(settings.dimensionSettings);
-  const columns = [...new Set(exposureQueries.flatMap((q) => q.dimensions))];
+  const columns = [
+    ...new Set(exposureQueries.flatMap((q) => q.dimensions ?? [])),
+  ];
 
   const columnRows = columns.map((column): DimensionConfigRow => {
     const dimension = getExperimentDimensionKey(column);
     const queries = exposureQueries.filter((q) =>
-      q.dimensions.includes(column),
+      (q.dimensions ?? []).includes(column),
     );
     const precompute = flags.has(dimension);
     const problems = precompute
