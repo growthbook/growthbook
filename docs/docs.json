@@ -436,7 +436,8 @@
                   "guides-for-agents/compare-search-rankers-with-interleaving",
                   "guides-for-agents/test-onboarding-in-react-native",
                   "guides-for-agents/fix-landing-page-test-flicker",
-                  "guides-for-agents/experiment-by-workspace"
+                  "guides-for-agents/experiment-by-workspace",
+                  "guides-for-agents/assess-launchdarkly-migration"
                 ]
               }
             ]

@@ -1,0 +1,563 @@
+---
+title: "Find out what it would take to leave LaunchDarkly"
+sidebarTitle: "Audit LaunchDarkly dependencies"
+description: "Audit a JavaScript or TypeScript repository before a renewal. Find flag dependencies, unknowns and one reversible pilot without changing providers."
+---
+
+## TL;DR
+
+“Our LaunchDarkly renewal is coming up. Look through this repo and tell me what would be hard to move.” An engineer can answer part of that question from a checkout: which binaries use the SDK, where they evaluate flags, what defaults they rely on, how they construct identities and what would happen if an evaluation failed. The checkout rarely contains the environment's complete targeting rules, rollout history, customer overrides or actual renewal terms. Give those open questions to the people who can verify them.
+
+Run a read-only inventory on an identified revision and a bounded set of source directories. Produce an evidence table, a short list of material unknowns and a design for one reversible pilot if the facts support one. The operator can use the same packet to stay on LaunchDarkly, reduce unnecessary usage, seek more information or evaluate a shortlisted alternative. Collection requires no provider credentials, import, SDK replacement or application deployment.
+
+## Guide map
+
+| Phase                           | Inspect                                                                                                                                        | Return                                                                                                                                |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 — Bound the audit             | Revision, applications, languages, deployment ownership, time and purpose of the renewal decision.                                             | A coverage statement and agreed exclusions, with the existing checkout intact.                                                        |
+| 1 — Trace the dependencies      | Direct evaluations, shared wrappers, defaults, context construction, operational uses and dynamic keys.                                        | Reproducible source references, with confirmed behavior separated from candidates that need review.                                   |
+| 100 — Give the owner a decision | Map source observations to approved configuration evidence and remaining questions. Select one conditional pilot and name its stop conditions. | An actionable feasibility review describing what the team knows, who can resolve uncertainty and which decision changes when they do. |
+
+## Give this guide to your coding agent
+
+Replace `REPO_PATH` with the checkout you are authorized to inspect and `GUIDE_URL` with this full page or Markdown copy. Tell the agent which application directories are in scope and where it can save a private report. Use the local checkout's actual revision. Names and sample flags in this guide are synthetic.
+
+```text
+Our LaunchDarkly renewal is approaching. In REPO_PATH, perform a read-only
+feasibility audit of the approved paths. Read GUIDE_URL in full and the
+repository's instructions. If you cannot access the whole guide, request
+its Markdown. Operator scope and repository evidence take priority, followed
+by current official docs. Use a disposable tools directory for any scanner.
+Recheck versions and explain if this audit cannot answer our decision.
+Inventory runtimes, direct and wrapped evaluations, fallbacks, identities,
+dynamic inputs, experiment tracking, lifecycle dependencies and gaps.
+Return revision, relative paths and lines, commands, coverage, evidence
+confidence, operator questions and one conditional staging pilot plan.
+Keep credentials, raw user contexts, targeting lists and contracts out of
+the report. Do not change application files, call provider APIs, create
+tokens, import data, contact vendors or roll out any change. Ask before
+external writes or a new scope. Explain what was observed and what remains
+unknown rather than guessing at traffic, implementation effort or savings.
+```
+
+## Define what the renewal owner needs to know
+
+Get the actual decision in one sentence before counting flags. An engineering manager considering whether to renew for another year needs to know which dependencies would make a rushed exit impractical. A developer evaluating a single new service may only need to know whether one small interface can support another provider. These jobs can touch the same repository and produce entirely different conclusions. Record who makes the decision, the time available for evidence collection and the services actually covered by the request. Ask the procurement or finance owner for renewal dates and cost information through their normal channel if cost materially affects the decision. Package names and SDK import counts do not establish contractual usage or a future price.
+
+Identify a revision without fetching changes into the audited checkout. Note the branch or detached commit, whether the inspected state includes uncommitted edits, and which packages are deployed from that tree. For company-owned repositories, keep paths and evidence in approved internal storage. A report shared with a potential vendor can replace product-specific key names with aliases while maintaining a private mapping back to the source. On a working tree used by other people, compare the scoped status before and after the audit to show that your work preserved the application and their edits. Do not stash, clean or reset their checkout to simplify your scan.
+
+```bash
+git -C REPO_PATH rev-parse HEAD
+git -C REPO_PATH status --short
+git -C REPO_PATH ls-files -- 'package.json' '*/package.json' '*lock*'
+```
+
+Map deployables before mapping files. A repository might contain a web storefront, an administrative console, background billing workers and a shared tenancy package. A flag used by two source files may affect three deployed services because one file compiles into all three. Conversely, a lockfile containing several SDK versions need not mean the company operates three active implementations. Find the package entry point and its deploy or build configuration, then connect the path to its runtime and owner. Distinguish a test-only dependency, deleted historical code still in an archive, a package published for another repository, and a dependency actively loaded in production.
+
+Write down what lies outside the current evidence. Native mobile apps released from another repository, analytics jobs that consume flag events, infrastructure definitions, browser extensions and customer deployments pinned to older packages can all keep a dependency alive. A declared exclusion is a legitimate outcome. A report that says “no Android consumer in the two reviewed packages” tells the renewal owner exactly what to verify. A report that asserts “no Android consumer” after reviewing a web monorepo quietly turns a coverage decision into a product conclusion.
+
+## Inventory calls, then trace the ones that matter
+
+Use the scanner below as a candidate finder. A literal key at a particular source location is a reproducible observation. Whether that call is reachable in a deployed process and which behavior it controls require inspection. A wrapper's parameter name might look like a provider key but actually be resolved through a tenant-specific configuration table. Conversely a typed object accessor might become a provider key during a generated build step even though no `variation` method appears in the calling application. Trace the data flow both toward the SDK and back to a user-visible effect before labeling a key portable.
+
+For a reference implementation of your finding, select one call per runtime and follow the code around it. On a backend, a [server-side evaluation](https://launchdarkly.com/docs/sdk/server-side/node-js) can pass a full context and a call-specific default each time. In a [React application](https://launchdarkly.com/docs/sdk/client-side/react/react-web), the relevant context can belong to the initialized client or provider, and consuming code may read a flags object, a custom hook or a typed evaluation API. Look at the actual installed package, imports and version rather than treating their method signatures as interchangeable. A mobile or edge consumer can have a different data-delivery and caching contract again.
+
+Inspect every returned value's use. A Boolean may control decoration, an authorization-sensitive UI, an irreversible external call or which worker owns a job. JSON values may be parsed into a discount schedule or a routing table. An arbitrary string flag might be a finite enum in one service but become a raw provider name in another. Read validation branches and tests for unexpected, missing and malformed values. When two applications call the same key with different defaults or expected types, make two dependency rows and one shared-key observation. Consolidating the rows too soon hides an incompatibility that matters at outage time.
+
+Keep four values distinct in the audit: what the application does if the SDK cannot evaluate, which configured variation LaunchDarkly serves when targeting is off, what an unmatched context receives when targeting is on, and what a targeted context actually receives. Source code can often establish the first. The rest must be checked against the correct project and environment. A `false` argument proves the caller supplies a fallback, while a preceding wrapper may compute a different value or apply another condition before serving anything. Look for error handling outside the evaluation, including retries, cached answers and local kill switches. [LaunchDarkly flag variation evaluation](https://launchdarkly.com/docs/sdk/features/evaluating)
+
+### Examine contexts without collecting their values
+
+A multi-context evaluation can represent both the person and the organization in which they are currently acting. Record the kinds and the code responsible for deriving each key. Leave the keys themselves in the source system. When a person switches workspaces, does the client identify again before it evaluates? When a background task runs without an interactive user, does it recreate the same organization context or fall back to a service identity? Find the code and tests that answer each question. No audit needs actual customer profiles to establish that a string comes from a verified membership field or that an organization attribute is missing on the job path.
+
+Suppose a server calls the SDK with user and organization contexts but a controlling rule only examines organization plan. The code reliably demonstrates that the fields _can_ be supplied. It cannot tell you which context kind drives the production percentage rule, whether a private attribute is redacted from analytics, or whether a named segment contains an exception. Ask the provider owner to confirm kinds, evaluation attributes, rollout attributes and segment references in the relevant environment, using synthetic aliases or summarized counts. A migration that flattens two different `key` fields into one replacement attribute can pass a Boolean smoke test and still assign different workspaces incorrectly. [LaunchDarkly context configuration](https://launchdarkly.com/docs/sdk/features/context-config)
+
+### Trace side effects beyond the return value
+
+Search for initialization, readiness and shutdown around the flag client. A backend may block readiness until configuration arrives, continue on cached values, initialize separate projects based on deployment, or flush events on graceful shutdown. A browser might bootstrap flag data during server rendering and reconcile it after it identifies the logged-in visitor. Those behaviors need separate evidence rows even if every flag key is a simple Boolean. A replacement might supply equivalent evaluations and still introduce page flicker, extra calls on startup or duplicated analytics events if the service lifecycle changes.
+
+Follow event emission from a genuine evaluation of one affected feature. Does the existing product analytics pipeline consume a provider evaluation event, an explicit tracking call, or an app-owned exposure sent only when the user reaches the surface? A shadow comparison can generate an extra assignment event even when the candidate provider does not serve the response. That distinction belongs in the pilot design now. Note which team owns exposure IDs, enum keys, metric definitions, event deduplication and the handling of in-flight experiments. If the source scan finds no explicit tracking call, check for SDK plugins, server-side hooks and downstream exports before concluding that experimentation has no migration cost.
+
+## Run a scoped source inventory
+
+Use a separate tooling directory for the scanner and its synthetic test, outside the audited repository. Create the following two files there. The scanner uses the TypeScript parser to inspect Git-tracked JavaScript and TypeScript files in the named directories. It reads the working-tree contents, so note any uncommitted files that changed the result. It skips common build output, dependencies and declarations. It does not load or evaluate any application modules. A parse warning identifies files that need manual inspection. A repository too large for the scanner’s bounded file list should be audited one owner-approved scope at a time.
+
+Install the parser in that tooling directory and use the existing local Node and Git executables. The setup writes only to the tools directory. The synthetic test creates and removes its own temporary fixture repository underneath it. When you run the actual scanner, pass the root and two explicit application paths as arguments. Quote paths containing spaces and redirect output only to a private, operator-approved destination outside the audited checkout.
+
+```bash
+npm init -y
+npm install --ignore-scripts --no-audit --no-fund --save-exact typescript@5.9.3
+node --test audit-ld.test.mjs
+node audit-ld.mjs "REPO_PATH" apps/web apps/worker
+```
+
+Save this file as `audit-ld.mjs`. Rows are JSON Lines, one object per line. The parser reports paths, lines, known package names, symbol names, type categories, Boolean literals and ordinary flag keys. Treat output as internal repository information. The key filter is a convenience, not a secret detector. Do not put the raw inventory into public issue trackers or vendor tickets. Plaintext credentials or complete targeting contexts are unnecessary inputs.
+
+```js
+import ts from "typescript";
+import path from "node:path";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+
+const [repo, ...scopes] = process.argv.slice(2);
+if (!repo || !scopes.length)
+  throw Error("Usage: node audit-ld.mjs REPO TRACKED_DIR [TRACKED_DIR...]");
+const root = realpathSync(repo);
+const git = (...args) =>
+  execFileSync("git", ["--literal-pathspecs", "-C", root, ...args], {
+    encoding: "utf8",
+    maxBuffer: 32 * 1024 * 1024,
+  });
+if (
+  path.relative(realpathSync(git("rev-parse", "--show-toplevel").trim()), root)
+)
+  throw Error("Supply repository root");
+for (const dir of scopes) {
+  if (
+    path.isAbsolute(dir) ||
+    dir.split(/[\\/]/).includes("..") ||
+    dir.startsWith("-")
+  )
+    throw Error("Invalid scope");
+}
+const paths = git("ls-files", "-z", "--", ...scopes)
+  .split("\0")
+  .filter(
+    (file) =>
+      /\.[cm]?[jt]sx?$/i.test(file) &&
+      !/\.d\.[cm]?ts$/.test(file) &&
+      !/(^|\/)(node_modules|\.next|vendor|dist|build|coverage|generated)(\/|$)/.test(
+        file,
+      ),
+  );
+const server = new Set([
+  "@launchdarkly/node-server-sdk",
+  "launchdarkly-node-server-sdk",
+]);
+const web = new Set([
+  "@launchdarkly/react-sdk",
+  "launchdarkly-react-client-sdk",
+  "@launchdarkly/js-client-sdk",
+  "launchdarkly-js-client-sdk",
+]);
+const hooks = new Set([
+  "useBoolVariation",
+  "useStringVariation",
+  "useNumberVariation",
+  "useJsonVariation",
+]);
+const evaluations = new Set([
+  "variation",
+  "variationDetail",
+  "boolVariation",
+  "stringVariation",
+  "numberVariation",
+  "jsonVariation",
+]);
+const wrappers = new Map(),
+  callers = [];
+const visit = (node, fn) => {
+  fn(node);
+  ts.forEachChild(node, (child) => visit(child, fn));
+};
+const name = (node) => (node && ts.isIdentifier(node) ? node.text : "");
+const literal = (node) =>
+  node && ts.isStringLiteralLike(node) ? node.text : null;
+const slot = (node) =>
+  !node
+    ? "absent"
+    : node.kind === ts.SyntaxKind.FalseKeyword
+      ? "false"
+      : node.kind === ts.SyntaxKind.TrueKeyword
+        ? "true"
+        : literal(node) !== null
+          ? "literal-string"
+          : ts.isNumericLiteral(node)
+            ? "literal-number"
+            : "expression";
+const flag = (node) => {
+  const value = literal(node);
+  return value === null
+    ? { keyKind: "dynamic" }
+    : /^[a-z][a-z0-9._-]{0,79}$/i.test(value) &&
+        !/^(sdk-|api-|mob-|sk-|ldapi-)/i.test(value)
+      ? { keyKind: "literal", flagKey: value }
+      : { keyKind: "literal-redacted" };
+};
+const emit = (row) => console.log(JSON.stringify(row));
+let scanned = 0;
+for (const file of paths) {
+  const full = path.join(root, file);
+  try {
+    if (
+      !lstatSync(full).isFile() ||
+      path.relative(root, realpathSync(full)).startsWith("..")
+    )
+      continue;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    emit({ file, type: "missing-working-file" });
+    continue;
+  }
+  const src = ts.createSourceFile(
+    file,
+    readFileSync(full, "utf8"),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+  scanned++;
+  if (src.parseDiagnostics.length)
+    emit({ file, type: "parse-review", count: src.parseDiagnostics.length });
+  const row = (node, type, extra = {}) => ({
+    file,
+    line: src.getLineAndCharacterOfPosition(node.getStart(src)).line + 1,
+    type,
+    ...extra,
+  });
+  const named = new Map(),
+    spaces = new Map(),
+    aliases = new Map(),
+    clients = new Map();
+  for (const node of src.statements) {
+    if (!ts.isImportDeclaration(node)) continue;
+    const pkg = literal(node.moduleSpecifier),
+      side = server.has(pkg) ? "server" : web.has(pkg) ? "browser" : null;
+    const bindings = node.importClause?.namedBindings;
+    if (side) {
+      emit(row(node, "sdk-import", { pkg, side }));
+      if (node.importClause?.name)
+        spaces.set(node.importClause.name.text, side);
+      if (bindings && ts.isNamespaceImport(bindings))
+        spaces.set(bindings.name.text, side);
+    }
+    if (bindings && ts.isNamedImports(bindings))
+      for (const item of bindings.elements) {
+        const original = (item.propertyName || item.name).text;
+        aliases.set(item.name.text, original);
+        if (side) named.set(item.name.text, { original, side });
+      }
+  }
+  const binding = (expr) =>
+    ts.isIdentifier(expr)
+      ? named.get(expr.text)
+      : ts.isPropertyAccessExpression(expr) && spaces.has(name(expr.expression))
+        ? { original: expr.name.text, side: spaces.get(name(expr.expression)) }
+        : null;
+  visit(src, (node) => {
+    if (
+      !ts.isVariableDeclaration(node) ||
+      !name(node.name) ||
+      !node.initializer ||
+      !ts.isCallExpression(node.initializer)
+    )
+      return;
+    const callee = binding(node.initializer.expression);
+    if (
+      callee &&
+      ["init", "initialize", "createClient", "useLDClient"].includes(
+        callee.original,
+      )
+    )
+      clients.set(name(node.name), callee.side);
+  });
+  visit(src, (node) => {
+    if (!ts.isCallExpression(node)) return;
+    const expr = node.expression,
+      direct = binding(expr),
+      args = node.arguments;
+    if (direct && hooks.has(direct.original)) {
+      emit(
+        row(node, "sdk-hook", { ...flag(args[0]), fallback: slot(args[1]) }),
+      );
+    } else if (direct?.original === "useFlags") {
+      emit(row(node, "all-flags-hook-review"));
+    } else if (
+      ts.isPropertyAccessExpression(expr) &&
+      evaluations.has(expr.name.text)
+    ) {
+      const side = clients.get(name(expr.expression));
+      emit(
+        row(node, side ? "sdk-call-candidate" : "unclassified-call", {
+          ...(side ? { side, ...flag(args[0]) } : { keyKind: "unverified" }),
+          fallback: side ? slot(args[side === "server" ? 2 : 1]) : "unverified",
+        }),
+      );
+      if (side) {
+        let owner = node.parent;
+        while (owner && !ts.isFunctionLike(owner)) owner = owner.parent;
+        const wrapper =
+          owner &&
+          (name(owner.name) ||
+            (ts.isVariableDeclaration(owner.parent)
+              ? name(owner.parent.name)
+              : ""));
+        if (wrapper) {
+          const index = (arg) =>
+            owner.parameters.findIndex(
+              (p) => !!name(arg) && name(p.name) === name(arg),
+            );
+          const signature = [
+            index(args[0]),
+            index(args[side === "server" ? 2 : 1]),
+          ].join(",");
+          const signatures = wrappers.get(wrapper) || new Set();
+          signatures.add(signature);
+          wrappers.set(wrapper, signatures);
+          emit(row(owner, "possible-wrapper", { wrapper }));
+        }
+      }
+    } else if (ts.isIdentifier(expr)) {
+      callers.push({
+        site: row(node, "wrapper-caller-candidate", {
+          symbol: aliases.get(expr.text) || expr.text,
+        }),
+        args,
+      });
+    }
+    if (ts.isPropertyAccessExpression(expr) && expr.name.text === "identify")
+      emit(row(node, "context-call-review"));
+    for (const arg of args)
+      if (
+        ts.isObjectLiteralExpression(arg) &&
+        arg.properties.some(
+          (p) =>
+            ts.isPropertyAssignment(p) &&
+            (name(p.name) || literal(p.name)) === "kind" &&
+            literal(p.initializer) === "multi",
+        )
+      )
+        emit(row(arg, "inline-multi-context"));
+  });
+}
+for (const { site, args } of callers) {
+  const signatures = wrappers.get(site.symbol);
+  if (!signatures) continue;
+  if (signatures.size !== 1) {
+    emit({ ...site, keyKind: "unverified", fallback: "unverified" });
+    continue;
+  }
+  const [k, f] = [...signatures][0].split(",").map(Number);
+  emit({
+    ...site,
+    ...(k < 0 ? { keyKind: "unverified" } : flag(args[k])),
+    fallback: f < 0 ? "inspect-wrapper" : slot(args[f]),
+  });
+}
+emit({
+  type: "scope-summary",
+  trackedSourceCandidates: paths.length,
+  scanned,
+  scopes,
+});
+```
+
+Save this file as `audit-ld.test.mjs`. Its small fixtures mimic source shapes without running either sample application. The test verifies both recognized SDK sides, direct and wrapped keys, literal versus runtime defaults, an unrelated method with the same name, and an inline multi-context. It also verifies that generated and unselected directories are absent and the application's Git status is unchanged across the scan.
+
+```js
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+test("classify evidence in a synthetic monorepo without executing either app", () => {
+  const tmp = realpathSync("."),
+    repo = mkdtempSync(path.join(tmp, "ld-audit-"));
+  const git = (...args) =>
+    execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  const add = (file, source) => {
+    mkdirSync(path.dirname(path.join(repo, file)), { recursive: true });
+    writeFileSync(path.join(repo, file), source);
+  };
+  try {
+    add(
+      "apps/web/home.tsx",
+      `import {useBoolVariation as useGate} from "@launchdarkly/react-sdk";
+export const Home = () => useGate("new-navigation", false);`,
+    );
+    add(
+      "apps/worker/gates.ts",
+      `import {init as start} from "@launchdarkly/node-server-sdk";
+const ld=start(process.env.LD_KEY);
+export function enabled(key, context, fallback) {return ld.variation(key, context, fallback);}
+export function named(id) {
+  return ld.variation("retry-policy", {kind:"multi",user:{key:"never-print-id"},org:{key:id}}, "never-print-fallback");
+}`,
+    );
+    add(
+      "apps/worker/job.ts",
+      `import {enabled as canUse} from "./gates";
+canUse("new-job", trustedContext, false);
+canUse(job.generatedKey, trustedContext, policy.defaultGate);
+other.variation("unverified-method-argument", true);`,
+    );
+    add("apps/web/generated/bundle.js", `other.variation("generated", true);`);
+    add("unselected/index.ts", `other.variation("unselected", true);`);
+    git("init", "--quiet");
+    git("add", "apps", "unselected");
+    const before = git("status", "--porcelain=v1");
+    const cli = fileURLToPath(new URL("./audit-ld.mjs", import.meta.url));
+    const stdout = execFileSync(
+      process.execPath,
+      [cli, repo, "apps/web", "apps/worker"],
+      { encoding: "utf8" },
+    );
+    const rows = stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.equal(git("status", "--porcelain=v1"), before);
+    assert.doesNotMatch(
+      stdout,
+      /never-print|unverified-method-argument|LD_KEY/,
+    );
+    assert.deepEqual(
+      rows
+        .filter((r) => r.type === "sdk-import")
+        .map((r) => r.side)
+        .sort(),
+      ["browser", "server"],
+    );
+    assert.ok(
+      rows.some(
+        (r) =>
+          r.flagKey === "new-navigation" &&
+          r.fallback === "false" &&
+          r.line === 2,
+      ),
+    );
+    assert.ok(
+      rows.some(
+        (r) => r.flagKey === "retry-policy" && r.fallback === "literal-string",
+      ),
+    );
+    assert.ok(rows.some((r) => r.type === "inline-multi-context"));
+    assert.ok(
+      rows.some(
+        (r) => r.type === "possible-wrapper" && r.wrapper === "enabled",
+      ),
+    );
+    assert.ok(
+      rows.some(
+        (r) =>
+          r.type === "wrapper-caller-candidate" &&
+          r.flagKey === "new-job" &&
+          r.fallback === "false",
+      ),
+    );
+    assert.ok(
+      rows.some(
+        (r) =>
+          r.type === "wrapper-caller-candidate" &&
+          r.keyKind === "dynamic" &&
+          r.fallback === "expression",
+      ),
+    );
+    assert.ok(
+      rows.some(
+        (r) => r.type === "unclassified-call" && r.fallback === "unverified",
+      ),
+    );
+    assert.equal(rows.at(-1).scanned, 3);
+    console.log(
+      rows
+        .map((r) => [r.type, r.flagKey || "", r.fallback || ""].join(" "))
+        .join("\n"),
+    );
+  } finally {
+    if (
+      path.dirname(realpathSync(repo)) === tmp &&
+      path.basename(repo).startsWith("ld-audit-")
+    )
+      rmSync(repo, { recursive: true, force: true });
+  }
+});
+```
+
+A passing run of the fixture finds three source files in scope. In its synthetic `apps/web/home.tsx`, line two calls the aliased Boolean hook with `new-navigation` and a false fallback. In `apps/worker/gates.ts`, line five calls the server SDK with a literal `retry-policy` key and an inline multi-context. The scanner labels its fallback as a string literal without printing the string. In `apps/worker/job.ts`, one wrapper call supplies `new-job` and the next supplies a runtime-generated key. These findings justify different follow-ups. The static hook has a testable fallback. The dynamic call needs a registry or the owning worker's explanation before anyone can count the keys it may reach. The scanner treats another object's `variation` method as unclassified.
+
+Inspect the tools' blind spots. It recognizes selected static ESM imports and direct client construction. It does not perform whole-program symbol resolution. A wrapper found by name can produce a false match in another module, and a re-export can hide a genuine caller. Inspect matching imports, confirm method signatures, and mark each candidate as confirmed, dismissed or unresolved with a reason. Supplement the scan with a filename-only search in the approved directories. It will not resolve dynamic behavior either, but it can surface CommonJS imports, flag registries and alternate provider interfaces the parser never visited.
+
+```bash
+rg -l -i 'launchdarkly|useFlags|variationDetail|openfeature|flagProvider' "REPO_PATH/apps/web" "REPO_PATH/apps/worker"
+```
+
+The manual search and AST inventory have different scope rules. Ripgrep can show an untracked source file that Git does not list, or return an example that the AST scanner intentionally excluded. Review those discrepancies before declaring coverage complete. If you discover a mobile repository or package registry outside the named scope, record its owner and why it matters. Expanding the audit into another codebase is a separate decision for that owner.
+
+## Read a small sample as an engineer would
+
+Start the human review with the most consequential rows instead of the most frequently occurring keys. For each row, capture the relative file and line, deployed service, SDK or wrapper, data type, literal or dynamic key, origin of identity, supplied fallback, user-visible effect, decision owner and unresolved checks. A generated key table needs a pointer to the schema or generator that actually owns it. A wrapper needs both its definition and at least one consuming application. A missing owner or configuration should remain visible in the review even if it prevents a neat effort estimate.
+
+| Illustrative finding                                                       | What the evidence can establish                                                                                                                                                      | What changes the renewal decision                                                                                                                                                                               |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The storefront wraps a Boolean decision named `checkout-preview`.          | A caller-supplied false fallback keeps the ordinary display when the call cannot evaluate. A source review can confirm whether this branch renders copy or actually starts checkout. | The storefront owner confirms it is a read-only preview. The platform owner verifies whether production targeting includes prerequisites, experiments or explicit customer exceptions.                          |
+| A worker evaluates a key constructed from an operation type.               | There is a provider dependency even though the scan cannot produce one finite list of possible keys.                                                                                 | The worker owner identifies the authoritative registry, permitted input values and any keys coming from a database or another repository. A pattern in source alone cannot establish the size of the migration. |
+| A web component destructures two properties from a general flags object.   | The component consumes flag-like properties. Its installed React SDK and wrapper determine how property names map to provider keys.                                                  | Read the package's key-mapping behavior, bootstrap data and client availability settings before declaring both exact keys known.                                                                                |
+| A synthetic fixture found the same key in a test and a deployable package. | Two locations contain the literal. The test may describe an intentionally forced value that never reaches a customer.                                                                | Link the fixture to the real call and separate test maintenance from application migration. An SDK call count must not conflate those costs.                                                                    |
+
+These examples show the form of a finding. Replace them with facts from the approved checkout, and identify illustrative rows as such in any sample report. A statement like “17 matches in three packages” is useful as navigation. A statement like “the receipt generator reads a decimal limit from a runtime-built key and retries jobs for 24 hours” explains why one piece of work could need additional review. Only include a number such as a retry window when a named source actually supports it.
+
+Classify how outcomes can fail. A false-negative display flag may hide a new convenience. A false-positive flag may disclose a feature to an unintended group, dispatch work twice or bypass a required manual review. A changed default on a missing numeric flag may produce a valid but financially wrong amount. The report should distinguish the expected effect of a wrong value from confidence in the evidence underlying it. A high-consequence call with little known targeting deserves early owner attention even if its implementation is one line. An uncertain key with no reachable deployment may be inexpensive to dismiss once a maintainer identifies why it is still present.
+
+### Ask for configuration evidence without turning the audit into an import
+
+Give an authorized operator a small, precise readback request. Name a project, environment, flag alias, dated revision if known and the question whose answer changes the decision. For the pilot candidate, request the value type, configured variations and off value, ordered rules, context kind and attribute used for bucketing, prerequisites, segment dependencies and any active experiment. Ask whether the same flag has materially different behavior in other supported environments. A sanitized rule summary can be enough. A wholesale export of all customer targeting lists is usually excessive for deciding which case to test first.
+
+Keep environment-specific evidence attached to its source. A sample from a development account with no targeting is a useful baseline. It does not establish that the production flag is simple. A dashboard entry updated yesterday may describe a rule live today but absent from every currently deployed SDK connection if an old service points to another project. Compare operator-reported environment and revision to how the service selects its connection. Ask for a redacted environment alias and build ID rather than logging a live SDK credential for comparison.
+
+Capture expected outcomes for representative _synthetic_ contexts in ordinary language. For example, a staging operator might confirm that an included organization sees the preview, an ordinary organization sees the existing display, missing identity keeps the default and a failed prerequisite blocks the pilot. Write down where the expectations came from and which ones are still questions. With percentage rollouts, write down whether the business needs users to stay in exactly their old cohort. Matching the percentage listed in a control plane cannot establish that the same people receive the same result.
+
+If GrowthBook is one of the candidates, turn these requirements into testable questions about [targeting attributes](/features/targeting), [prerequisite features](/features/prerequisites), and the [SDKs](/lib) actually used by the application. A product capability listed in documentation can identify something worth testing. It cannot establish that two SDKs evaluate your particular combination of context kinds, missing attributes, rule precedence and rollouts identically. GrowthBook's importer applies changes to all environments on the import step. Its availability is a reference for later planning, and this audit requires no import preview or provider API token.
+
+## Follow one flag across a release boundary
+
+Pick a representative literal key from the inventory and follow it from the point where a user first encounters the feature to the point where the operation is executed. A key that appears twice can describe two different dependencies. A browser may decide whether to show an “Export” button while a background worker decides which implementation produces the file. For the first call, a missing flag might hide the button. For the second, a missing flag might run the old exporter against a job someone already submitted. Record both call sites under the same key and keep the observable behavior for each one. A replacement that passes the browser test can still change how the worker handles queued jobs.
+
+Read the lines around each evaluation. How does this client get initialized? What happens to incoming requests before it is ready? Does this path wait, serve the supplied fallback or use a previously cached configuration? A call such as `variation(key, context, false)` tells you the argument the application supplied. By itself it cannot tell you which value a specific production context receives when the flag is disabled, which value an already initialized process serves during a network interruption, or how a new worker behaves on its first cold start. Note the SDK, wrapper and release where you found each answer. Mark the remainder as conditions to test in a later trial. [LaunchDarkly flag evaluation](https://launchdarkly.com/docs/sdk/features/evaluating)
+
+In the export example, inspect how identity gets from the browser request into the queue. An authenticated user and organization may both be available on the request. A scheduled job might carry only an organization ID, or a service identity with no user attached. Write down the field _names_ and where their values come from without copying customer records. If the two evaluations use different context kinds, ask the flag owner which one controls eligibility and which one controls implementation. Reproducing the same Boolean for one sample account would leave the background-worker behavior unresolved. [LaunchDarkly contexts](https://launchdarkly.com/docs/home/flags/contexts)
+
+Read cancellation, timeout and retry handling around the action itself. A durable queue can retry an export after the flag changes. A sensible parity trial might have to enqueue under the old behavior and process under the new configuration, then repeat in reverse. Separate checks of flag value and application result make the workload estimate more credible. The former compares targeting semantics for fixed inputs. The latter checks that a real unit of work, including a retry, still produces the expected file or error. Record the proposed checks here. Running them against customers or an external provider is a separate engineering task.
+
+Also identify which deployed release contains each reader. A deleted call site in the default branch can survive in a long-lived worker image, an old mobile release or a customer-managed installation. Version tags and deployment manifests can establish when the code was available to ship. They cannot establish that every deployment has been replaced. Ask the service owner for the oldest supported version and the evidence they use to retire it. If a repository reference exists only in a historical release, label it as a possible compatibility constraint and give it an owner.
+
+A renewal owner could receive the following finding. “One flag key controls two independent paths. The browser fallback is known from this call site. The queued job lacks a user context. The worker’s deployed version and its treatment of a retry still need confirmation. A pilot should exercise an existing queued job before anyone estimates a cutover date.” That is enough for the renewal owner to request a concrete demonstration from any candidate vendor. It also lets engineering explain why counting keys or changing package imports would underestimate the work.
+
+## Decide what the renewal evidence supports
+
+Start the decision memo with the question the team can answer today. “What would we need to replace by our notice date?” is useful even if the incumbent remains the best fit. Give the engineering owner the inventory by application and deployment surface, and give the commercial owner the verified renewal and notice dates. Record the source and date of each. A date in an old planning ticket is a lead until the contract owner confirms it. The available engineering window ends before notice if procurement, legal review or a holiday release freeze intervenes.
+
+Separate evidence about **code**, **configuration** and **operation**. A repository can establish that a Node service evaluates `checkout-preview` as a Boolean and supplies a specific code fallback. An authorized, dated readback from the relevant environment can establish its off variation, ordered rules, target kinds, prerequisites and active experiment references. Neither proves which customer requests still call it, which installed mobile builds carry the previous implementation, or how a critical service behaves when configuration is unreachable. Give each consequential unknown a specific question and an owner who can answer it. Avoid copying raw context records, customer identifiers or the renewal quote into a broadly shared review artifact.
+
+Two identical values in an inventory can mask different reasons for serving them. A valid off variation, a default rule returning false, and a code fallback after failed evaluation may all appear as `false`. The operational response to each is different. Ask the flag owner which behaviors must agree for a replacement to be acceptable. For a pure display preview, preserving enabled and disabled UI for the intended test audience may suffice. For a rollout coordinating writes across services, the decision also depends on when each service observes the change, what happens after a timeout, and whether both versions can safely process data written by the other branch. [LaunchDarkly flag prerequisites](https://launchdarkly.com/docs/home/flags/prereqs)
+
+### Select one representative staging pilot
+
+Treat `checkout-preview` as a candidate until the control-plane owner confirms the actual behavior. Good reasons to choose it include a named owner, an observable result in a test environment, a small reversible code path and at least one targeting decision the wider portfolio relies on. A flag that always returns a constant might be easy to move and teach you very little. A flag that changes a live payment action can expose several migration risks at once while making a fair comparison hard to run. Change the pilot if inspection reveals that its name understates its responsibilities.
+
+Write a short test brief for a later authorized staging session. Identify the environment, the two representative call sites or request shapes, the actor choosing the context, and the UI or service result to observe. Include an explicitly targeted context, an unmatched context, a missing targeting attribute, a configuration-unavailable case and a failed prerequisite where one exists. Choose synthetic attribute values. Record the expected result and why each case should take that path. If a reviewer cannot predict an expected result from the available configuration, that is the next research question. The feasibility audit can deliver this brief without changing an SDK, importing a flag or sending a production event.
+
+Percentage rollouts need their own comparison. Identical percentages across providers say little about whether the same people remain in the treatment. LaunchDarkly's bucketing uses inputs that include the context kind, context key and flag-specific configuration. A request reaching a percentage rule with a different context kind can receive a result that surprises someone who assumes it falls back to the ordinary default. Capture the actual kinds supplied by the application, including anonymous and multi-context requests. Compare stable synthetic assignments as well as aggregate distribution. Ask the owner whether preserving individual membership is essential, acceptable to reset at a declared boundary, or irrelevant for this flag. Treat an active experiment or a durable rollout cohort as a separate decision from a disposable preview. [LaunchDarkly percentage rollouts](https://launchdarkly.com/docs/home/releases/percentage-rollouts) · [LaunchDarkly contexts](https://launchdarkly.com/docs/home/flags/contexts)
+
+If GrowthBook reaches the shortlist, its importer documentation identifies which configuration it attempts to translate and calls out advanced cases requiring review. Use that description to refine the compatibility questions. It does not establish parity for this project or the cost of changing SDK calls in the application. A useful demo asks a vendor to walk through the team's sanitized rule order, missing-context case and rejected prerequisite. Pair each answer with a check the team could repeat against a staging fixture. Record an unanswered question or unsupported dependency rather than assuming a roadmap item will exist on the renewal date. [GrowthBook importer coverage](/guide/importing) · [GrowthBook targeting rules](/features/rules)
+
+### Compare feasible operating choices
+
+Price the choices using permitted evidence from the commercial owner. Use the actual quote, relevant billing unit, committed term, usage assumptions, support coverage and renewal deadline for the incumbent. Ask shortlisted providers for terms covering the same workload and required features. Include engineering time for rewriting wrappers, porting tests, verifying environments, operating both systems during transition and retiring old clients. Self-hosted options also need an owner for infrastructure, upgrades, monitoring and incident response. State which estimates came from an actual pilot and which are judgment calls. A count of call sites alone says little about labor when one shared wrapper covers eight services or one flag participates in a critical dependency chain.
+
+Return a recommendation with a condition that would change it. Keeping or negotiating the current contract can be reasonable when it buys coverage through a hard release deadline. A bounded pilot is appropriate when one unresolved question dominates the decision and the team can get an answer before notice. Defer a vendor recommendation when portfolio coverage, operating costs or contractual dates remain unknown. Give the accountable owner the next evidence request, who owns it and the last date when the answer can still affect the choice. The hiring, purchasing or migration decision stays with that owner. The agent's deliverable is a defensible estimate and a reproducible way to reduce its uncertainty.
+
+## Close the audit and preserve a reproducible receipt
+
+Return one private report containing the source revision, working-tree status, inspected packages, excluded directories or known deployments, tool version and the exact source inventory command. Include a sample of high-consequence findings, a count of unresolved dynamic uses, the owner of each consequential unknown and the evidence that would change the recommendation. If the parser could not read part of the scope, record the failure and trace the high-risk paths by hand. A failed or empty scan is not a verified absence of LaunchDarkly. If the application owner can supply no configuration readback, finish the code audit and label the configuration findings unknown.
+
+Failure and rollback for the audit itself are simple. The scanner never changes SDK configuration or performs a migration. Compare the scoped checkout status before and after, and preserve the audit's private report through the operator's normal retention process. In the proposed _later_ pilot, define a different rollback: stop candidate evaluation, keep the existing provider authoritative, and read back at least one old and one new request path. If the pilot enables a real side effect or writes durable assignments, document how to handle already committed state before anyone authorizes it. A plan that only says “switch it back” leaves the most expensive failure mode unexplained.
+
+Verified December 2, 2026 with Node 24.12.0, Git and TypeScript 5.9.3 on the synthetic monorepo. GrowthBook documentation was checked at revision `212337263e262fbd1555a85890f8b9a4143b74ff`. The fixture exercised only the local inventory and its redacted output. No real LaunchDarkly project, customer source tree, dashboard export or renewal contract was inspected. Revalidate API shapes against the SDK versions actually deployed and have an authorized operator date every material configuration claim. Re-run the relevant scope if a wrapper, context model, provider SDK, deployed support window or contract changes before the renewal decision. [LaunchDarkly SDK evaluation](https://launchdarkly.com/docs/sdk/features/evaluating) · [GrowthBook importer details](/guide/importing)
