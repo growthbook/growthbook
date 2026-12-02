@@ -1,7 +1,14 @@
 import { z, ZodType } from "zod";
-import { eventRegistry } from "shared/validators";
+import {
+  EventApprover,
+  EventRelatedEntity,
+  eventRequestSources,
+  eventRegistry,
+} from "shared/validators";
 import { DiffResult } from "./diff";
 import { EventUser } from "./event-types";
+
+export type EventRequestSource = (typeof eventRequestSources)[number];
 
 export type WebhookEntry = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -108,6 +115,9 @@ export type EventPayload<
   tags: string[];
   environments: string[];
   containsSecrets: boolean;
+  requestSource?: EventRequestSource;
+  relatedEntities?: EventRelatedEntity[];
+  approvers?: EventApprover[];
 };
 
 type EventForResourceAndEvent<Resource, Event> = Resource extends EventResource

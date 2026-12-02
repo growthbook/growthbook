@@ -59,7 +59,10 @@ export function getValueAxisName(
 }
 
 /** A value's display name; "Metric N" when it was saved blank. */
-function getValueName(value: ProductAnalyticsValue, index: number): string {
+export function getValueName(
+  value: ProductAnalyticsValue,
+  index: number,
+): string {
   return value.name.trim() ? value.name : `Metric ${index + 1}`;
 }
 
@@ -68,7 +71,7 @@ function getValueName(value: ProductAnalyticsValue, index: number): string {
  * or "Revenue (total)". Parenthesized so it reads as a note, not part of a
  * name that may already say "per user".
  */
-function getAnnotatedName(
+export function getAnnotatedName(
   value: ProductAnalyticsValue,
   index: number,
   showAs: ShowAs,
@@ -95,12 +98,25 @@ function lowercaseFirstLetter(text: string): string {
  * when the request has no population. Required so no caller can forget it.
  * Modes that divide by it are null (no data) when the row has no members,
  * since a share of nobody isn't 0%.
+ *
+ * Averages and percentiles (see `hasNoValueWhenEmpty`) are null when there's
+ * no data: neither can be calculated over nothing. An average with a
+ * denominator but no numerator is a real 0 (sessions with no purchases), since
+ * the warehouse sums no matching rows to null. A missing denominator still
+ * falls back to the numerator, since per-unit results have none when no unit
+ * is selected.
  */
 export function getEffectiveMetricValue(
   v: { numerator: number | null; denominator: number | null },
-  opts: Pick<ValueRenderOpts, "showAs" | "isRatio"> | undefined,
+  opts: Pick<ValueRenderOpts, "showAs" | "isRatio" | "isQuantile"> | undefined,
   populationCount: number | undefined,
 ): number | null {
+  if (hasNoValueWhenEmpty(opts)) {
+    if (v.numerator === null) {
+      return v.denominator && !opts?.isQuantile ? 0 : null;
+    }
+    return v.denominator ? v.numerator / v.denominator : v.numerator;
+  }
   const num = v.numerator ?? 0;
   if (!opts) return num;
   if (opts.isRatio) {
@@ -126,6 +142,33 @@ export function getEffectiveMetricValue(
       return exhaustiveCheck;
     }
   }
+}
+
+/**
+ * Whether a value can't be calculated from no data: an average (a ratio or a
+ * per-unit value) or a percentile. A date bucket with no data has no value for
+ * it, where a count or sum is 0. Filled buckets are written that way (see
+ * `densifyTimeseriesRows`), and charts join a line across them.
+ */
+export function hasNoValueWhenEmpty(
+  opts: Pick<ValueRenderOpts, "showAs" | "isRatio" | "isQuantile"> | undefined,
+): boolean {
+  return (
+    Boolean(opts?.isRatio) ||
+    Boolean(opts?.isQuantile) ||
+    opts?.showAs === "per_unit"
+  );
+}
+
+/** Whether a dataset value is a quantile (percentile) metric. */
+export function isQuantileValue(
+  value: ProductAnalyticsValue,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): boolean {
+  return (
+    value.type === "metric" &&
+    getDraftOrSavedMetric(value, getFactMetricById)?.metricType === "quantile"
+  );
 }
 
 /** Whether a dataset value is a ratio metric. Only metric values can be. */
@@ -156,6 +199,7 @@ export type ValueRenderOpts = {
   /** Null when the value has no mode (ratios, quantiles). */
   showAs: ShowAs | null;
   isRatio: boolean;
+  isQuantile: boolean;
   /** Chart legend and tooltip name. */
   seriesName: string;
   /**
@@ -256,6 +300,7 @@ export function getExplorationRenderOpts(
       return {
         showAs,
         isRatio: isRatioValue(v, getFactMetricById),
+        isQuantile: isQuantileValue(v, getFactMetricById),
         seriesName:
           annotateNames && showAs !== null
             ? getAnnotatedName(v, i, showAs, sharedUnit)
@@ -304,6 +349,16 @@ export type ExplorationColumn =
       key: string;
       label: string;
     };
+
+/**
+ * Metric columns that split into current and previous in compare mode. A
+ * ratio compares only its Value; its Numerator / Denominator are hidden.
+ */
+export function isComparedMetricColumn(
+  col: ExplorationColumn,
+): col is Extract<ExplorationColumn, { kind: "metric" }> {
+  return col.kind === "metric" && (col.sub === "single" || col.sub === "value");
+}
 
 /**
  * Compute the human-readable labels used for dimension columns. Date and

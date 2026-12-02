@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { ReactNode, useEffect, useMemo, useState } from "react";
 import { FeatureInterface } from "shared/types/feature";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   DndContext,
   DragOverlay,
@@ -32,10 +32,11 @@ import { Environment } from "shared/types/organization";
 import { buildRuleRampScheduleMap } from "@/services/rampScheduleHelpers";
 import { useAuth } from "@/services/auth";
 import { getRules, isRuleInactive } from "@/services/features";
-import { ConflictBanner } from "@/services/rule-conflicts";
+import { ConflictBanner, DEFAULT_VALUE_RULE } from "@/services/rule-conflicts";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { Rule, SortableRule } from "./Rule";
 import { HoldoutRule } from "./HoldoutRule";
+import { RuleCardSideColor } from "./RuleCard";
 import { useRuleConflicts } from "./useRuleConflicts";
 import cornerStyles from "./CornerActions.module.scss";
 
@@ -74,6 +75,9 @@ type CommonProps = {
   baseRevision?: FeatureRevisionInterface | null;
   // allEnvsView visibility filter; reorder still resolves against feature.rules.
   hiddenRuleIds?: Set<string>;
+  // The default value's card, after the rules, colored by whether any traffic
+  // reaches it.
+  renderDefaultValueCard: (sideColor: RuleCardSideColor) => ReactNode;
 };
 
 type RuleListProps = CommonProps &
@@ -115,6 +119,7 @@ export default function RuleList(props: RuleListProps) {
     baseRevision,
     allEnvsView,
     hiddenRuleIds,
+    renderDefaultValueCard,
   } = props;
 
   const { apiCall } = useAuth();
@@ -197,11 +202,18 @@ export default function RuleList(props: RuleListProps) {
 
   const inactiveRules = items.filter((r) => isRuleInactive(r, experimentsMap));
 
+  const defaultValueCard = renderDefaultValueCard(
+    isUnreachable(DEFAULT_VALUE_RULE.id) ? "unreachable" : "active",
+  );
+
   if (!items.length && !holdout && !holdoutIsDeleted && !holdoutIsPendingAdd) {
     return (
-      <div className="px-3 mb-3">
-        <em>None</em>
-      </div>
+      <Flex direction="column" gap="5">
+        <Box px="3">
+          <em>None</em>
+        </Box>
+        {defaultValueCard}
+      </Flex>
     );
   }
 
@@ -447,6 +459,7 @@ export default function RuleList(props: RuleListProps) {
           ) : null}
         </DragOverlay>
       </DndContext>
+      {defaultValueCard}
     </Flex>
   );
 }

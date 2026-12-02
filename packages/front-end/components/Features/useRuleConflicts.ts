@@ -19,6 +19,7 @@ import useApi from "@/hooks/useApi";
 import {
   buildConflictBanners,
   ConflictBanner,
+  DEFAULT_VALUE_RULE,
   getReachabilityCells,
   OTHER_PROJECT_BUCKET,
   SavedGroupForConflicts,
@@ -205,9 +206,12 @@ export function useRuleConflictBanners({
       environment === undefined
         ? (environments ?? []).map((e) => ({
             env: e.id,
-            rules: getRulesForEnvironment(feature.rules, e.id),
+            rules: [
+              ...getRulesForEnvironment(feature.rules, e.id),
+              DEFAULT_VALUE_RULE,
+            ],
           }))
-        : [{ env: environment, rules: items }];
+        : [{ env: environment, rules: [...items, DEFAULT_VALUE_RULE] }];
     return getReachabilityCells(
       rulesByEnv,
       projectBuckets,
@@ -235,7 +239,7 @@ export function useRuleConflictBanners({
     };
     const projectLabel = (id: string) => getProjectById(id)?.name ?? id;
     const out = new Map<string, ConflictBanner[]>();
-    for (const rule of items) {
+    for (const rule of [...items, DEFAULT_VALUE_RULE]) {
       const cells = cellsByRule.get(rule.id) ?? [];
       out.set(
         rule.id,

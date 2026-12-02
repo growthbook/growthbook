@@ -550,6 +550,8 @@ export type SDKPayloadParams = Pick<
   | "includeDraftExperimentRefs"
   | "includeExperimentNames"
   | "includeRedirectExperiments"
+  | "allowCustomJs"
+  | "allowCrossOriginRedirects"
   | "includeRuleIds"
   | "hashSecureAttributes"
   | "savedGroupFormat"
@@ -560,7 +562,9 @@ export type SDKPayloadParams = Pick<
   | "includeTagsInMetadata"
   | "includeReferencedPrerequisites"
 > &
-  Partial<Pick<SDKConnectionInterface, "organization">> & {
+  // Without an `id` the payload is built for no connection in particular, and
+  // QA overrides are left out.
+  Partial<Pick<SDKConnectionInterface, "organization" | "id">> & {
     // Extend languages to allow "legacy" for old API keys
     languages: SDKLanguage[] | ["legacy"];
   };
@@ -595,6 +599,7 @@ export async function getPayloadParamsFromApiKey(
 
     return {
       key: connection.key,
+      id: connection.id,
       organization: connection.organization,
       environment: connection.environment,
       projects: connection.projects,
@@ -605,6 +610,8 @@ export async function getPayloadParamsFromApiKey(
       includeDraftExperimentRefs: connection.includeDraftExperimentRefs,
       includeExperimentNames: connection.includeExperimentNames,
       includeRedirectExperiments: connection.includeRedirectExperiments,
+      allowCustomJs: connection.allowCustomJs,
+      allowCrossOriginRedirects: connection.allowCrossOriginRedirects,
       includeRuleIds: connection.includeRuleIds,
       includeProjectIdInMetadata: connection.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: connection.includeCustomFieldsInMetadata,
@@ -620,11 +627,6 @@ export async function getPayloadParamsFromApiKey(
   }
   // Old, legacy API Key
   else {
-    let projectFilter = "";
-    if (typeof req.query?.project === "string") {
-      projectFilter = req.query.project;
-    }
-
     const {
       organization,
       secret,
@@ -645,9 +647,10 @@ export async function getPayloadParamsFromApiKey(
       );
     }
 
-    if (project && !projectFilter) {
-      projectFilter = project;
-    }
+    // A key limited to one project can't pick another with `?project=`
+    const projectFilter =
+      project ||
+      (typeof req.query?.project === "string" ? req.query.project : "");
 
     // Synthesize a legacy cache key in lieu of an SDK connection key
     const cacheKey = formatLegacyCacheKey({
@@ -730,6 +733,8 @@ export async function getFeatureDefinitionsWithCache({
       includeDraftExperimentRefs: params.includeDraftExperimentRefs,
       includeExperimentNames: params.includeExperimentNames,
       includeRedirectExperiments: params.includeRedirectExperiments,
+      allowCustomJs: params.allowCustomJs,
+      allowCrossOriginRedirects: params.allowCrossOriginRedirects,
       includeRuleIds: params.includeRuleIds,
       includeProjectIdInMetadata: params.includeProjectIdInMetadata,
       includeCustomFieldsInMetadata: params.includeCustomFieldsInMetadata,
@@ -740,6 +745,7 @@ export async function getFeatureDefinitionsWithCache({
       // it, so filtering here too would only make the two disagree.
       savedGroupFormat: params.savedGroupFormat,
       includeReferencedPrerequisites: params.includeReferencedPrerequisites,
+      sdkConnectionId: params.id,
     });
 
     // Write back to cache to populate it for future reads (fire and forget)
@@ -5049,10 +5055,13 @@ export async function getDraftandReviewRevisions(
   const featureIds = Array.from(new Set(revisions.map((r) => r.featureId)));
   const featureMeta = await getFeatureMetaInfoByIds(context, featureIds);
   const featureMetaMap = new Map(featureMeta.map((f) => [f.id, f]));
-  const revisionsWithMeta = revisions.map((r) => ({
-    ...r,
-    featureMeta: featureMetaMap.get(r.featureId),
-  }));
+  // getFeatureMetaInfoByIds only returns features the caller can read.
+  const revisionsWithMeta = revisions
+    .filter((r) => featureMetaMap.has(r.featureId))
+    .map((r) => ({
+      ...r,
+      featureMeta: featureMetaMap.get(r.featureId),
+    }));
 
   res.status(200).json({
     status: 200,
@@ -7833,6 +7842,9 @@ export async function getFeatureWatchers(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
+  if (!(await getFeature(context, id))) {
+    throw new NotFoundError("Could not find feature");
+  }
   const watchers = await context.models.watch.getFeatureWatchers(id);
   res.status(200).json({
     status: 200,

@@ -38,6 +38,8 @@ import {
   RampStepAction,
   resolveStartApproval,
   RampMonitoringConfig,
+  EventRelatedEntity,
+  eventUserPerson,
 } from "shared/validators";
 import { UpdateProps } from "shared/types/base-model";
 import {
@@ -133,7 +135,15 @@ import {
   getReferenceIdsInRules,
   getSDKPayloadKeysByDiff,
   toFeatureMetaInfo,
+  EmbeddedFeatureMetadata,
+  NO_EMBEDDED_FEATURE_METADATA,
+  getChangedFeatureEnvironments,
 } from "back-end/src/util/features";
+import { getEmbeddedFeatureMetadata } from "back-end/src/models/SdkConnectionModel";
+import {
+  currentRelatedEntities,
+  getChangedExperimentEntities,
+} from "back-end/src/events/relatedEntities";
 import {
   assertHoldoutAvailableForProject,
   getHoldoutAvailableForProject,
@@ -1327,13 +1337,21 @@ async function withOwnerEmail<T extends { owner: string }>(
   return ownerEmail ? { ...feature, ownerEmail } : feature;
 }
 
+type FeatureEventExtras = {
+  embedded?: EmbeddedFeatureMetadata;
+  relatedEntities?: EventRelatedEntity[];
+};
+
 export const createFeatureEvent = async <
   Event extends ResourceEvents<"feature">,
->(eventData: {
-  context: ReqContext;
-  event: Event;
-  data: CreateEventData<"feature", Event, FeatureInterface>;
-}) => {
+>(
+  eventData: {
+    context: ReqContext;
+    event: Event;
+    data: CreateEventData<"feature", Event, FeatureInterface>;
+  },
+  extras: FeatureEventExtras = {},
+) => {
   const event: CreateEventParams<"feature", Event> = await (async () => {
     // Resolve targetingAllProjects into concrete ids so webhooks route by delivery scope.
     const allProjectIds = await eventData.context.getAllProjectIds();
@@ -1411,6 +1429,16 @@ export const createFeatureEvent = async <
       eventData.context,
     );
 
+    const allowedEnvs = getEnvironmentIdsFromOrg(eventData.context.org);
+    const environments = getChangedFeatureEnvironments(
+      eventData.data.previous_object,
+      eventData.data.object,
+      allowedEnvs,
+      extras.embedded,
+    );
+    const published =
+      eventData.data.previous_object.version !== eventData.data.object.version;
+
     let changes: DiffResult | undefined;
     try {
       changes = getObjectDiff(previousApiFeature, currentApiFeature, {
@@ -1446,10 +1474,31 @@ export const createFeatureEvent = async <
       tags: Array.from(
         new Set([...previousApiFeature.tags, ...currentApiFeature.tags]),
       ),
-      environments: deriveLiveFeatureEventEnvironments({
-        previous: previousApiFeature,
-        current: currentApiFeature,
-      }),
+      environments,
+      relatedEntities: [
+        ...(extras.relatedEntities ?? []),
+        ...getChangedExperimentEntities(
+          eventData.data.previous_object,
+          eventData.data.object,
+          environments,
+          allowedEnvs,
+        ),
+      ],
+      approvers: published
+        ? (currentRevision?.reviews ?? []).flatMap((r) => {
+            const person =
+              r.status === "approved" ? eventUserPerson(r.user) : null;
+            return person?.id
+              ? [
+                  {
+                    id: person.id,
+                    name: person.name ?? "",
+                    email: person.email ?? "",
+                  },
+                ]
+              : [];
+          })
+        : [],
       containsSecrets: false,
     } as CreateEventParams<"feature", Event>;
   })();
@@ -1468,15 +1517,19 @@ export const logFeatureUpdatedEvent = async (
   context: ReqContext | ApiReqContext,
   previous: FeatureInterface,
   current: FeatureInterface,
+  extras: FeatureEventExtras = {},
 ) =>
-  createFeatureEvent({
-    context,
-    event: "updated",
-    data: {
-      object: current,
-      previous_object: previous,
+  createFeatureEvent(
+    {
+      context,
+      event: "updated",
+      data: {
+        object: current,
+        previous_object: previous,
+      },
     },
-  });
+    extras,
+  );
 
 /**
  * @param organization
@@ -1569,6 +1622,27 @@ async function onFeatureDelete(
     });
 }
 
+// Only a tag or custom field edit needs to know what SDK connections embed.
+async function getEmbeddedMetadataForChange(
+  context: ReqContext | ApiReqContext,
+  original: FeatureInterface,
+  updated: FeatureInterface,
+): Promise<EmbeddedFeatureMetadata> {
+  if (
+    isEqual(original.tags ?? [], updated.tags ?? []) &&
+    isEqual(original.customFields ?? {}, updated.customFields ?? {})
+  ) {
+    return NO_EMBEDDED_FEATURE_METADATA;
+  }
+  try {
+    return await getEmbeddedFeatureMetadata(context);
+  } catch (e) {
+    // The refresh and event still go out for everything but the metadata.
+    context.logger.warn(e, "Could not read the SDK connections' metadata");
+    return NO_EMBEDDED_FEATURE_METADATA;
+  }
+}
+
 export async function onFeatureUpdate(
   context: ReqContext | ApiReqContext,
   feature: FeatureInterface,
@@ -1579,7 +1653,13 @@ export async function onFeatureUpdate(
   // `getAllProjectIds` resolves, the next landing in a bulk publish may have
   // opened its own buffer — reading the context then misattributes this write.
   const buffer = captureEventBuffer(context);
+  const relatedEntities = currentRelatedEntities();
   const allProjectIds = await context.getAllProjectIds();
+  const embedded = await getEmbeddedMetadataForChange(
+    context,
+    feature,
+    updatedFeature,
+  );
   queueSDKPayloadRefresh({
     context,
     payloadKeys: getSDKPayloadKeysByDiff(
@@ -1587,6 +1667,7 @@ export async function onFeatureUpdate(
       updatedFeature,
       getEnvironmentIdsFromOrg(context.org),
       allProjectIds,
+      embedded,
     ),
     skipRefreshForProject,
     auditContext: {
@@ -1606,7 +1687,11 @@ export async function onFeatureUpdate(
     // Event-based webhooks. During a bulk-publish commit the emission defers
     // to the post-commit flush (dropped entirely if the commit compensates).
     await emitOrDeferBulkPublishEvent(
-      () => logFeatureUpdatedEvent(context, feature, updatedFeature),
+      () =>
+        logFeatureUpdatedEvent(context, feature, updatedFeature, {
+          embedded,
+          relatedEntities,
+        }),
       entityKey("feature", feature.id),
       buffer,
     );
