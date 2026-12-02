@@ -12,7 +12,13 @@ import {
   revisionPublishFootprint,
   serveFootprint,
 } from "shared/permissions";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useRouter } from "next/router";
 import { ConstantInterface } from "shared/types/constant";
 import { ConfigInterface } from "shared/types/config";
@@ -775,33 +781,32 @@ export default function ConfigDetailPage(): React.ReactElement {
     [displayChain],
   );
 
-  // What each Config in the chain gets from its `$extends` Constant layers. An
+  // What a Config in the chain gets from its `$extends` Constant layers. An
   // archived base isn't served, so neither are its layers.
-  const nodeLayers = useMemo(() => {
-    const out: { key: string; values: Record<string, unknown> }[] = [];
-    for (const node of displayChain) {
+  const layerOf = useCallback(
+    (node: ConfigChainNode): Record<string, unknown> | null => {
       if (node.key !== config?.key && data?.archivedByKey?.[node.key]) {
-        continue;
+        return null;
       }
       const refs = parsePlainJSONObject(node.value ?? "")?.[
         CONSTANT_EXTENDS_KEY
       ];
-      if (!Array.isArray(refs) || !refs.length) continue;
+      if (!Array.isArray(refs) || !refs.length) return null;
       const layer = squashConstants({ [CONSTANT_EXTENDS_KEY]: refs });
-      if (layer && typeof layer === "object" && !Array.isArray(layer)) {
-        out.push({ key: node.key, values: { ...layer } });
-      }
-    }
-    return out;
-  }, [displayChain, squashConstants, config?.key, data?.archivedByKey]);
-
-  // What those layers supply together, under the chain's own keys as when
-  // served. Checks that skipped them would miss the fields they fill.
-  const layerValues = useMemo(
-    () =>
-      Object.fromEntries(nodeLayers.flatMap((l) => Object.entries(l.values))),
-    [nodeLayers],
+      return layer && typeof layer === "object" && !Array.isArray(layer)
+        ? { ...layer }
+        : null;
+    },
+    [squashConstants, config?.key, data?.archivedByKey],
   );
+
+  // What the chain's layers supply, under its own keys as when served. Checks
+  // that skipped them would miss the fields they fill.
+  const layerValues = useMemo(() => {
+    const out: Record<string, unknown> = {};
+    for (const node of displayChain) Object.assign(out, layerOf(node));
+    return out;
+  }, [displayChain, layerOf]);
 
   // What this Config resolves to before its own value, which the JSON view's
   // Full merges onto, and the Configs that supply it. References stay raw, as
@@ -812,27 +817,19 @@ export default function ConfigDetailPage(): React.ReactElement {
       displayChain.map((n) =>
         n.key === displayedConfig?.key ? { ...n, value: "{}" } : n,
       ),
+      layerOf,
     );
-    const layers = nodeLayers.filter((l) => l.key !== displayedConfig?.key);
-    const valueSources = new Set([
-      ...fields.map((f) => f.source),
-      ...layers.map((l) => l.key),
-    ]);
+    const valueSources = new Set(fields.map((f) => f.source));
     const name = (n: ConfigChainNode) =>
       n.name ?? data?.configNames?.[n.key] ?? n.key;
     return {
-      valueJson: JSON.stringify({
-        ...Object.fromEntries(layers.flatMap((l) => Object.entries(l.values))),
-        ...Object.fromEntries(
-          fields
-            .filter((f) => f.value !== undefined)
-            .map((f) => [f.key, f.value]),
-        ),
-      }),
+      valueJson: JSON.stringify(
+        Object.fromEntries(fields.map((f) => [f.key, f.value])),
+      ),
       valueFrom: others.filter((n) => valueSources.has(n.key)).map(name),
       schemaFrom: others.filter((n) => n.schema?.fields.length).map(name),
     };
-  }, [displayChain, displayedConfig?.key, data?.configNames, nodeLayers]);
+  }, [displayChain, displayedConfig?.key, data?.configNames, layerOf]);
 
   // The resolved (inherited+own) value cross-field rules run against, with
   // Constant references resolved to what's served. Present keys only.

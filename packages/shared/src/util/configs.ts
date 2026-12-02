@@ -837,7 +837,13 @@ export type ResolvedConfigField = {
 //   somehow does, the first (closest-to-base) definition wins.
 // - Values = each node's own keys merged base → leaf (deepest wins), so a child
 //   override beats its ancestors. `source` is the deepest node that set it.
-export function resolveConfigChain(chain: ConfigChainNode[]): {
+// - `layerOf` gives what a node's `$extends` Constant layers resolve to. It's
+//   assigned whole beneath that node's own keys, as the payload does. Without
+//   it, layers are left out.
+export function resolveConfigChain(
+  chain: ConfigChainNode[],
+  layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,
+): {
   effectiveSchema: SchemaField[];
   fields: ResolvedConfigField[];
 } {
@@ -864,6 +870,9 @@ export function resolveConfigChain(chain: ConfigChainNode[]): {
     }
   };
   for (const node of chain) {
+    for (const [k, value] of Object.entries(layerOf?.(node) ?? {})) {
+      valueByKey.set(k, { value, source: node.key });
+    }
     applyOwnKeys(parsePlainJSONObject(node.value ?? "") ?? {}, node.key);
     // The scope-selected flavor patch is this node's own top layer, applied after
     // its base value so a descendant node still wins over an ancestor's variant.

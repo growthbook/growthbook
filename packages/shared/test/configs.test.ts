@@ -929,6 +929,24 @@ describe("resolveConfigChain — value merge precedence", () => {
     expect(byKey.get("c")!.source).toBe("leaf");
   });
 
+  it("puts a node's layer over its ancestors and under its own keys", () => {
+    const { fields } = resolveConfigChain(
+      [
+        { key: "base", value: JSON.stringify({ a: 1, b: { x: 1, y: 1 } }) },
+        { key: "child", value: JSON.stringify({ b: { y: 2 }, c: 3 }) },
+        { key: "leaf", value: JSON.stringify({ d: 4 }) },
+      ],
+      (node) => (node.key === "child" ? { a: 2, b: { x: 9 }, c: 0 } : null),
+    );
+    expect(Object.fromEntries(fields.map((f) => [f.key, f.value]))).toEqual({
+      a: 2,
+      b: { x: 9, y: 2 },
+      c: 3,
+      d: 4,
+    });
+    expect(fields.find((f) => f.key === "a")!.source).toBe("child");
+  });
+
   it("ignores the $extends merge directive when collecting values", () => {
     const byKey = valueByKey([
       {

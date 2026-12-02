@@ -252,6 +252,7 @@ function OverrideValueInput({
       <Box>
         <Field
           type="number"
+          step={nf?.type === "integer" ? "1" : "any"}
           value={text}
           disabled={disabled}
           onChange={(e) => {
