@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import {
   PowerCalculationInterface,
@@ -56,10 +56,12 @@ function OverrideField({
   const toInput = (v: number | undefined) =>
     v === undefined ? "" : percent ? toPercentInput(v) : String(v);
   const [value, setValue] = useState(toInput(override));
-  useEffect(() => {
+  // Follow the stored override whenever a save changes it.
+  const [seenOverride, setSeenOverride] = useState(override);
+  if (seenOverride !== override) {
+    setSeenOverride(override);
     setValue(toInput(override));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [override]);
+  }
 
   const measuredLabel =
     measured === undefined

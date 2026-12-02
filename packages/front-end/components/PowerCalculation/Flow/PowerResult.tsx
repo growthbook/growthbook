@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
 import {
   getAttachedTargetMDEOverrides,
@@ -135,16 +135,17 @@ export default function PowerResult({
 
   // Follow the stored calculation whenever a save comes back.
   const version = String(calc.dateUpdated);
-  useEffect(() => {
-    setDraft((prev) => {
-      const next = toDraft(calc);
-      // Keep a traffic split that is still being typed and not yet valid.
-      return parseDraft(calc, prev).weightsError
-        ? { ...next, weights: prev.weights }
-        : next;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version]);
+  const [seenVersion, setSeenVersion] = useState(version);
+  if (seenVersion !== version) {
+    setSeenVersion(version);
+    const next = toDraft(calc);
+    // Keep a traffic split that is still being typed and not yet valid.
+    setDraft(
+      parseDraft(calc, draft).weightsError
+        ? { ...next, weights: draft.weights }
+        : next,
+    );
+  }
 
   const parsed = useMemo(() => parseDraft(calc, draft), [calc, draft]);
   // Recomputed in the browser as you type; nothing here needs a query.
