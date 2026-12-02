@@ -858,9 +858,9 @@ function EventForwarderStoppedBanner({
   onRestart: () => void;
 }) {
   // Counts the "… ago" times up each second; no refetch.
-  const [, setTick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const intervalId = window.setInterval(() => setTick((t) => t + 1), 1000);
+    const intervalId = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(intervalId);
   }, []);
   // Highlights the count when it changes; the first count loading in is not a change.
@@ -888,7 +888,7 @@ function EventForwarderStoppedBanner({
   const deleting =
     hasBacklog &&
     deletionStartsAt !== null &&
-    deletionStartsAt.getTime() <= Date.now();
+    deletionStartsAt.getTime() <= now;
   const approaching =
     hasBacklog &&
     !deleting &&
