@@ -25,7 +25,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import SectionFrame from "@/components/SectionFrame";
 import Markdown from "@/components/Markdown/Markdown";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
-import EditRevisionDescriptionModal from "@/components/Reviews/EditRevisionDescriptionModal";
+import CommentComposer from "@/components/Comments/CommentComposer";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import type {
   InboxNeighbor,
@@ -324,6 +324,9 @@ function ReviewContent({
   };
 
   const p = view.permissions;
+  const canEditDescription = p.canEditDescription && active;
+  // Open only while it can still save: a draft published meanwhile closes it.
+  const editingDescription = editDescription && canEditDescription;
   const myVerdict =
     IN_REVIEW.includes(view.status) &&
     view.verdicts.some((v) => v.userId === userId && !v.stale);
@@ -637,12 +640,25 @@ function ReviewContent({
           />
         }
       >
-        <Box pt="5" pb="6" style={{ paddingRight: COLUMN_END }}>
+        <Box
+          pt="5"
+          pb="6"
+          style={
+            {
+              paddingRight: COLUMN_END,
+              // Where a section's column heads stick: under the page's tabs.
+              "--review-sticky-top":
+                stickyTop === undefined
+                  ? "var(--tabs-bottom)"
+                  : `${stickyTop}px`,
+            } as React.CSSProperties
+          }
+        >
           <SectionFrame
             title="Description"
             mb="6"
             actions={
-              p.canEditDescription && active ? (
+              canEditDescription && !editingDescription ? (
                 <IconButton
                   variant="ghost"
                   color="gray"
@@ -656,7 +672,25 @@ function ReviewContent({
               ) : undefined
             }
           >
-            {view.description ? (
+            {editingDescription ? (
+              <CommentComposer
+                cta="Save"
+                placeholder="Describe this revision..."
+                initialValue={view.description}
+                autofocus
+                autofocusAtEnd
+                allowEmpty
+                onCancel={() => setEditDescription(false)}
+                onSubmit={async (value) => {
+                  await apiCall(endpoints.description.url, {
+                    method: endpoints.description.method,
+                    body: endpoints.description.body(value.trim()),
+                  });
+                  await refresh();
+                  setEditDescription(false);
+                }}
+              />
+            ) : view.description ? (
               <Markdown>{view.description}</Markdown>
             ) : (
               <Text color="text-low">No description</Text>
@@ -697,20 +731,6 @@ function ReviewContent({
           </Section>
         </Box>
       </CollapsiblePanelLayout>
-
-      {editDescription && (
-        <EditRevisionDescriptionModal
-          initialValue={view.description}
-          close={() => setEditDescription(false)}
-          onSubmit={async (value) => {
-            await apiCall(endpoints.description.url, {
-              method: endpoints.description.method,
-              body: endpoints.description.body(value),
-            });
-            await refresh();
-          }}
-        />
-      )}
     </Box>
   );
 }

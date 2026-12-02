@@ -85,6 +85,8 @@ function RequestTab({
   const active = ACTIVE.includes(view.status);
   return (
     <Flex px="5" py="4" direction="column" gap="4">
+      <ReviewerList view={view} mutate={mutate} />
+      <EdgeSeparator />
       {active && (
         <>
           <PanelSection title="Publish">
@@ -98,8 +100,6 @@ function RequestTab({
           <EdgeSeparator />
         </>
       )}
-      <ReviewerList view={view} mutate={mutate} />
-      <EdgeSeparator />
       <PanelSection title="General">
         <Flex direction="column" gap="3">
           <Field label="Author">

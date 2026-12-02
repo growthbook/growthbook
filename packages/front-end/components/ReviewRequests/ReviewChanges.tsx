@@ -1,9 +1,9 @@
 import { ReactNode, useMemo, useState } from "react";
 import clsx from "clsx";
-import { startCase } from "lodash";
 import { Box, Flex } from "@radix-ui/themes";
 import type {
   FeatureInterface,
+  FeaturePrerequisite,
   FeatureRule,
   SchemaField,
 } from "shared/types/feature";
@@ -26,15 +26,16 @@ import SectionFrame from "@/components/SectionFrame";
 import ForceSummary from "@/components/Features/ForceSummary";
 import RuleField from "@/components/Features/RuleField";
 import ConditionDisplay from "@/components/Features/ConditionDisplay";
+import { toConditionString } from "@/components/AuditHistoryExplorer/DiffRenderUtils";
+import { EmptyValue } from "@/components/DetailsPanelFields";
 import ValueDisplay from "@/components/Features/ValueDisplay";
-import EditableValueFrame from "@/components/Features/EditableValueFrame";
 import { fieldTypeLabel } from "@/components/Configs/fieldSchema";
 import ConstantValueDisplay, {
   ConstantEnvironmentValues,
 } from "@/components/Constants/ConstantValueDisplay";
 import { EnvironmentState } from "@/components/Features/EnvironmentStatusCards";
 import cornerStyles from "@/components/Features/CornerActions.module.scss";
-import { RevisionDiffContent } from "@/components/Reviews/RevisionDiffContent";
+import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   CopyAsButton,
   FormattedChanges,
@@ -75,6 +76,13 @@ import {
   type KeyedRow,
   splitFeatureRef,
 } from "./utils";
+import { fieldTitle, metadataRows } from "./fieldChanges";
+import {
+  FeatureMetadataRow,
+  HoldoutValue,
+  ValueFrame,
+  ReadableValue,
+} from "./FieldValues";
 import styles from "./ReviewChanges.module.scss";
 
 type FieldAnchor = Extract<ReviewAnchor, { type: "field" | "path" }>;
@@ -143,10 +151,18 @@ type Props = {
   onComment: (anchor: ReviewAnchor) => void;
 };
 
-// Fields with a dedicated card; anything else falls back to the JSON diff.
-const CARD_FIELDS = new Set(["defaultValue", "environmentsEnabled"]);
+// Fields with a card of their own above the rules; FeatureFieldCards shows the
+// rest below them.
+const CARD_FIELDS = new Set([
+  "defaultValue",
+  "environmentsEnabled",
+  "prerequisites",
+  "holdout",
+]);
 
 const DEFAULT_VALUE = { type: "field", field: "defaultValue" } as const;
+const PREREQUISITES = { type: "field", field: "prerequisites" } as const;
+const HOLDOUT = { type: "field", field: "holdout" } as const;
 
 function commentAside(
   view: ReviewRequestView,
@@ -164,48 +180,155 @@ function commentAside(
   );
 }
 
-function FieldDiffs({
+// One changed field: its live and draft values side by side, with its comment
+// button.
+function FieldCard({
   view,
-  fields,
-  entityName,
-  entityNoun,
-  anchorOf,
+  anchor,
   onComment,
+  at,
+  on,
+  title,
+  children,
 }: {
   view: ReviewRequestView;
-  fields: ChangeSet["fields"];
-  entityName: string;
-  entityNoun: string;
-  anchorOf: (field: string) => FieldAnchor;
+  anchor: ReviewAnchor | null;
   onComment: (anchor: ReviewAnchor) => void;
+  at: FieldAnchor;
+  on: string;
+  title: string;
+  children: ReactNode;
 }) {
-  if (!fields.length) return null;
-  const diffs = fields.map((f) => ({
-    item: { label: humanize(f.field), a: json(f.before), b: json(f.after) },
-    at: anchorOf(f.field),
-  }));
-  const byItem = new Map<DiffItem, FieldAnchor>(
-    diffs.map((d) => [d.item, d.at]),
-  );
   return (
-    <Box mx="-4" mt="-2">
-      <RevisionDiffContent
-        diffs={diffs.map((d) => d.item)}
-        entityName={entityName}
-        entityNoun={entityNoun.toLowerCase()}
-        formats={["json"]}
-        showCopyAs={false}
-        section={(item) => {
-          const at = byItem.get(item);
-          if (!at) return {};
-          return {
-            target:
-              at.type === "field" ? `field:${at.field}` : `path:${at.path}`,
-            action: commentAside(view, at, item.label.toLowerCase(), onComment),
-          };
-        }}
-      />
+    <Box
+      data-review-target={
+        at.type === "field" ? `field:${at.field}` : `path:${at.path}`
+      }
+      className={clsx(sameAnchor(anchor, at) && styles.anchored)}
+    >
+      <SectionFrame
+        title={title}
+        className={cornerStyles.hoverActions}
+        actions={
+          <>
+            <StatusPill status="changed" />
+            {commentAside(view, at, on, onComment)}
+          </>
+        }
+      >
+        <Flex direction="column" gap="2">
+          <PairHead versions={reviewVersions(view)} />
+          {children}
+        </Flex>
+      </SectionFrame>
     </Box>
+  );
+}
+
+// Every other changed field, as a reviewer reads it rather than as JSON.
+// Metadata is one card, with a row for each changed key as the Feature Flag
+// panel shows it.
+function FeatureFieldCards({
+  view,
+  anchor,
+  onComment,
+}: Omit<Props, "entityName" | "entityNoun">) {
+  return (
+    <>
+      {view.changes.fields
+        .filter((f) => !CARD_FIELDS.has(f.field))
+        .map((f) => {
+          const card = {
+            view,
+            anchor,
+            onComment,
+            at: { type: "field", field: f.field } as const,
+            // Named as the JSON diff it replaces named it.
+            on: humanize(f.field).toLowerCase(),
+          };
+          if (f.field !== "metadata") {
+            return (
+              <FieldCard key={f.field} {...card} title={fieldTitle(f.field)}>
+                <Pair
+                  left={<ReadableValue field={f.field} value={f.before} />}
+                  right={<ReadableValue field={f.field} value={f.after} />}
+                />
+              </FieldCard>
+            );
+          }
+          const rows = metadataRows(f.before, f.after);
+          return (
+            <FieldCard key={f.field} {...card} title="Details">
+              <Flex direction="column" gap="4">
+                {rows.length ? (
+                  rows.map((row) => (
+                    <Pair
+                      key={row}
+                      left={
+                        <FeatureMetadataRow row={row} metadata={f.before} />
+                      }
+                      right={
+                        <FeatureMetadataRow row={row} metadata={f.after} />
+                      }
+                    />
+                  ))
+                ) : (
+                  <Pair
+                    left={<ValueFrame value={f.before} />}
+                    right={<ValueFrame value={f.after} />}
+                  />
+                )}
+              </Flex>
+            </FieldCard>
+          );
+        })}
+    </>
+  );
+}
+
+// As ConditionDisplay takes them; an entry without a Feature Flag id is left out.
+function prerequisiteList(v: unknown): FeaturePrerequisite[] {
+  if (!Array.isArray(v)) return [];
+  return v.flatMap((p: unknown) => {
+    if (!p || typeof p !== "object" || !("id" in p)) return [];
+    if (typeof p.id !== "string") return [];
+    const condition = "condition" in p ? p.condition : undefined;
+    return [{ id: p.id, condition: toConditionString(condition) ?? "{}" }];
+  });
+}
+
+function PrerequisiteSet({ value }: { value: unknown }) {
+  const list = prerequisiteList(value);
+  return list.length ? (
+    <ConditionDisplay prerequisites={list} />
+  ) : (
+    <EmptyValue />
+  );
+}
+
+// Above Default Value, as on the Feature Flag page. It needs only the change
+// itself, so no load or error below can hide it.
+function PrerequisitesChange({
+  view,
+  anchor,
+  onComment,
+}: Omit<Props, "entityName" | "entityNoun">) {
+  const change = view.changes.fields.find((f) => f.field === "prerequisites");
+  if (!change) return null;
+  return (
+    <FieldCard
+      view={view}
+      anchor={anchor}
+      onComment={onComment}
+      at={PREREQUISITES}
+      on="the prerequisites"
+      title="Prerequisites"
+    >
+      <Pair
+        left={<PrerequisiteSet value={change.before} />}
+        right={<PrerequisiteSet value={change.after} />}
+      />
+    </FieldCard>
   );
 }
 
@@ -374,51 +497,39 @@ function FeatureChanges({
             }
           >
             <Flex direction="column" gap="5">
-              <Flex direction="column" gap="2">
-                <PairHead versions={versions} />
-                <Pair
-                  left={
-                    <RuleField label="Environment" mb="0">
-                      <EnvironmentState enabled={before} />
-                    </RuleField>
-                  }
-                  right={
-                    <Box
-                      data-review-target={`field:${toggled.field}`}
-                      className={clsx(
-                        sameAnchor(anchor, toggled) && styles.anchored,
-                      )}
-                    >
+              <PairHead versions={versions} />
+              {switched && (
+                <Box className={styles.change}>
+                  <Pair
+                    left={
                       <RuleField label="Environment" mb="0">
-                        <Flex align="center" gap="2">
-                          <EnvironmentState enabled={after} />
-                          {switched && <StatusPill status="changed" />}
-                          {switched &&
-                            commentAside(
+                        <EnvironmentState enabled={before} />
+                      </RuleField>
+                    }
+                    right={
+                      <Box
+                        data-review-target={`field:${toggled.field}`}
+                        className={clsx(
+                          sameAnchor(anchor, toggled) && styles.anchored,
+                        )}
+                      >
+                        <RuleField label="Environment" mb="0">
+                          <Flex align="center" gap="2">
+                            <EnvironmentState enabled={after} />
+                            <StatusPill status="changed" />
+                            {commentAside(
                               view,
                               toggled,
                               `${env} switched ${after ? "on" : "off"}`,
                               onComment,
                             )}
-                        </Flex>
-                      </RuleField>
-                    </Box>
-                  }
-                />
-                {!after && (
-                  <Pair
-                    left={null}
-                    right={
-                      <Text size="sm" color="text-low">
-                        Users get the default value
-                        {rows.some((r) => r.status !== "same")
-                          ? " · rules below apply once switched on"
-                          : ""}
-                      </Text>
+                          </Flex>
+                        </RuleField>
+                      </Box>
                     }
                   />
-                )}
-              </Flex>
+                </Box>
+              )}
               <RulePairs
                 rows={rows}
                 ctx={{
@@ -450,8 +561,13 @@ function FeatureChanges({
   const defaultValue = view.changes.fields.find(
     (f) => f.field === "defaultValue",
   );
+  const holdout = view.changes.fields.find((f) => f.field === "holdout");
   const changedEnvs = envs.filter((e) => e.changed);
   const sameEnvs = envs.filter((e) => !e.changed);
+  // Its own card above says what changed.
+  const prerequisitesChanged = view.changes.fields.some(
+    (f) => f.field === "prerequisites",
+  );
 
   return (
     <RuleConflictGroups before={beforeRules} after={afterRules}>
@@ -505,12 +621,37 @@ function FeatureChanges({
           </SectionFrame>
         </Box>
       )}
-      {changedEnvs.map((e) => e.node)}
-      {!changedEnvs.length && !defaultValue && (
-        <Text as="div" size="sm" color="text-low" mb="2">
-          No rule or environment changes.
-        </Text>
+      {holdout && (
+        <FieldCard
+          view={view}
+          anchor={anchor}
+          onComment={onComment}
+          at={HOLDOUT}
+          on="the holdout"
+          title="Holdout"
+        >
+          <Pair
+            left={
+              <HoldoutValue
+                value={holdout.before}
+                feature={beforeSide.feature}
+              />
+            }
+            right={
+              <HoldoutValue value={holdout.after} feature={afterSide.feature} />
+            }
+          />
+        </FieldCard>
       )}
+      {changedEnvs.map((e) => e.node)}
+      {!changedEnvs.length &&
+        !defaultValue &&
+        !holdout &&
+        !prerequisitesChanged && (
+          <Text as="div" size="sm" color="text-low" mb="2">
+            No rule or environment changes.
+          </Text>
+        )}
       <CollapsedEnvs count={sameEnvs.length}>
         {sameEnvs.map((e) => e.node)}
       </CollapsedEnvs>
@@ -690,35 +831,6 @@ function ConfigFields({
   );
 }
 
-function ConfigFieldFrame({ value }: { value: unknown }) {
-  return (
-    <EditableValueFrame code framed={false} flush>
-      {({ actionsOverlay, extraActions }) =>
-        typeof value === "string" ? (
-          <ValueDisplay
-            value={value}
-            type="string"
-            multiline
-            lineHeight={1.3}
-            actionsOverlay={actionsOverlay}
-            extraActions={extraActions}
-          />
-        ) : (
-          <ValueDisplay
-            value={JSON.stringify(value)}
-            type="json"
-            showFullscreenButton={!!value && typeof value === "object"}
-            multiline
-            lineHeight={1.3}
-            actionsOverlay={actionsOverlay}
-            extraActions={extraActions}
-          />
-        )
-      }
-    </EditableValueFrame>
-  );
-}
-
 function schemaFields(v: unknown): Record<string, SchemaField> | null {
   if (!v || typeof v !== "object" || !("fields" in v)) return null;
   const fields = (v as { fields: unknown }).fields;
@@ -748,11 +860,9 @@ function ConditionIf({ condition }: { condition: string }) {
 
 function GenericChanges({
   view,
-  entityName,
-  entityNoun,
   anchor,
   onComment,
-}: Props) {
+}: Omit<Props, "entityName" | "entityNoun">) {
   const commentOn = (field: string, on: string) => {
     const at = { type: "path", path: `/${field}` } as const;
     return {
@@ -767,6 +877,7 @@ function GenericChanges({
     { shouldRun: () => isSavedGroup && !!view.parent?.key },
   );
   const group = data?.savedGroup;
+  const { getProjectById } = useDefinitions();
   const versions = reviewVersions(view);
   const merged = view.status === "merged" || view.status === "published";
   const isConstant = view.parent?.type === "constant";
@@ -836,18 +947,32 @@ function GenericChanges({
     // Once merged the group already holds the draft's values.
     const live = l.field === "values" && group ? strings(group.values) : [];
     const kept = live.filter((v) => !gone.has(v) && !(merged && fresh.has(v)));
-    const label = group?.attributeKey ?? humanize(l.field);
+    // A Saved Group's items sit under its attribute; any other list under its
+    // own name, and Projects by name, not by id.
+    const label =
+      l.field === "values"
+        ? (group?.attributeKey ?? humanize(l.field))
+        : fieldTitle(l.field);
+    const shown = (items: string[]) =>
+      l.field === "projects"
+        ? items.map((id) => getProjectById(id)?.name ?? id)
+        : items;
     cards.push(
       card(
         l.field,
-        l.field === "values" ? "List Items" : startCase(l.field),
+        l.field === "values" ? "List Items" : fieldTitle(l.field),
         <ListItems
           label={label}
-          changed={removed}
+          changed={shown(removed)}
           status="removed"
-          kept={kept}
+          kept={shown(kept)}
         />,
-        <ListItems label={label} changed={added} status="new" kept={kept} />,
+        <ListItems
+          label={label}
+          changed={shown(added)}
+          status="new"
+          kept={shown(kept)}
+        />,
       ),
     );
   });
@@ -913,13 +1038,13 @@ function GenericChanges({
         <ConfigFields
           rows={rows.before}
           header="Value"
-          render={(r) => <ConfigFieldFrame value={r.value} />}
+          render={(r) => <ValueFrame value={r.value} />}
           comment={keyComment("value", "before")}
         />,
         <ConfigFields
           rows={rows.after}
           header="Value"
-          render={(r) => <ConfigFieldFrame value={r.value} />}
+          render={(r) => <ValueFrame value={r.value} />}
           comment={keyComment("value", "after")}
         />,
         humanize("value").toLowerCase(),
@@ -992,18 +1117,23 @@ function GenericChanges({
     );
   }
 
+  // Every other field, as a reviewer reads it rather than as JSON.
+  rest.forEach((f) =>
+    cards.push(
+      card(
+        f.field,
+        fieldTitle(f.field),
+        <ReadableValue field={f.field} value={f.before} />,
+        <ReadableValue field={f.field} value={f.after} />,
+        humanize(f.field).toLowerCase(),
+      ),
+    ),
+  );
+
   return (
     <>
       {cards}
-      <FieldDiffs
-        view={view}
-        fields={rest}
-        entityName={entityName}
-        entityNoun={entityNoun}
-        anchorOf={(field) => ({ type: "path", path: `/${field}` })}
-        onComment={onComment}
-      />
-      {!cards.length && !rest.length && (
+      {!cards.length && (
         <Text size="sm" color="text-low">
           No changes.
         </Text>
@@ -1040,19 +1170,12 @@ export function ReviewChangesCopyAs({
 
 // The host puts ReviewChangesCopyAs beside its heading.
 export default function ReviewChanges(props: Props) {
-  const { view, entityName, entityNoun } = props;
-  if (view.engine !== "feature") return <GenericChanges {...props} />;
+  if (props.view.engine !== "feature") return <GenericChanges {...props} />;
   return (
     <>
+      <PrerequisitesChange {...props} />
       <FeatureChanges {...props} />
-      <FieldDiffs
-        view={view}
-        fields={view.changes.fields.filter((f) => !CARD_FIELDS.has(f.field))}
-        entityName={entityName}
-        entityNoun={entityNoun}
-        anchorOf={(field) => ({ type: "field", field })}
-        onComment={props.onComment}
-      />
+      <FeatureFieldCards {...props} />
     </>
   );
 }
