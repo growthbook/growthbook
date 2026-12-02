@@ -1,4 +1,4 @@
-import { Box, Flex, IconButton, Tooltip } from "@radix-ui/themes";
+import { Flex, IconButton, Tooltip } from "@radix-ui/themes";
 import { ReactNode } from "react";
 import { useFeatureValue } from "@growthbook/growthbook-react";
 import { PiX } from "react-icons/pi";
@@ -67,8 +67,12 @@ export default function MarketingBanner({
               size="sm"
             />
           ) : null}
-          <Box style={{ minWidth: 0, lineHeight: 1.4 }}>
-            <Heading as="h6" size="xs" mb="1" color="text-high">
+          <Flex
+            direction="column"
+            gap="1"
+            style={{ minWidth: 0, lineHeight: 1.4 }}
+          >
+            <Heading as="h6" size="xs" color="text-high">
               {icon ? (
                 <Flex as="span" align="center" gap="2">
                   {icon}
@@ -83,7 +87,7 @@ export default function MarketingBanner({
                 {subheader}
               </Text>
             ) : null}
-          </Box>
+          </Flex>
         </Flex>
         {cta ? (
           <LinkButton
