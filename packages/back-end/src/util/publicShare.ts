@@ -74,8 +74,20 @@ export function toPublicExperiment(experiment: ExperimentInterface) {
   };
 }
 
+// Query and analysis errors can quote the failed SQL. Only the fixed codes the
+// pages understand pass through.
+const publicError = (error: string | undefined) =>
+  !error
+    ? undefined
+    : ["NO_ROWS_IN_UNIT_QUERY", "TOO_MANY_ROWS"].includes(error)
+      ? error
+      : "Failed";
+
+const withPublicError = <T extends { error?: string }>(value: T | undefined) =>
+  value ? { ...value, error: publicError(value.error) } : undefined;
+
 export function toPublicSnapshot(snapshot: ExperimentSnapshotInterface) {
-  const { settings } = snapshot;
+  const { settings, health } = snapshot;
   return {
     ...pick(snapshot, [
       "id",
@@ -86,11 +98,31 @@ export function toPublicSnapshot(snapshot: ExperimentSnapshotInterface) {
       "status",
       "type",
       "multipleExposures",
-      "analyses",
-      "health",
     ]),
-    // The stored message can quote the failed query.
     error: snapshot.error ? "Snapshot failed" : undefined,
+    analyses: snapshot.analyses.map((a) => ({
+      ...pick(a, [
+        "analysisKey",
+        "settings",
+        "dateCreated",
+        "status",
+        "results",
+      ]),
+      error: publicError(a.error),
+    })),
+    health: health
+      ? {
+          ...pick(health, ["power", "covariateImbalance"]),
+          traffic: withPublicError(health.traffic),
+          clusterTraffic: withPublicError(health.clusterTraffic),
+          clusterUnits: withPublicError(health.clusterUnits),
+          clusterAssignment: withPublicError(health.clusterAssignment),
+          clusterSubUnitMapping: withPublicError(health.clusterSubUnitMapping),
+          subUnitMultipleExposures: withPublicError(
+            health.subUnitMultipleExposures,
+          ),
+        }
+      : undefined,
     updateScope: snapshot.updateScope
       ? {
           kind: snapshot.updateScope.kind,
@@ -238,20 +270,25 @@ export function toPublicMetric(metric: ExperimentMetricInterface) {
   };
 }
 
-export function toPublicFactTable(factTable: FactTableInterface) {
+// Slice levels are values sampled from the warehouse, so they are kept only for
+// the columns the shared metrics slice on.
+export function toPublicFactTable(
+  factTable: FactTableInterface,
+  slicedColumns: string[],
+) {
   return {
     ...pick(factTable, ["id", "userIdTypes", "userIdColumns"]),
-    columns: factTable.columns.map((c) =>
-      pick(c, [
+    columns: factTable.columns.map((c) => ({
+      ...pick(c, [
         "column",
         "name",
         "datatype",
         "numberFormat",
         "deleted",
         "isAutoSliceColumn",
-        "autoSlices",
       ]),
-    ),
+      ...(slicedColumns.includes(c.column) ? pick(c, ["autoSlices"]) : {}),
+    })),
   };
 }
 

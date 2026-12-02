@@ -368,6 +368,11 @@ export async function getReportPublic(
     organization: report.organization,
     project: _experiment?.project,
     snapshot,
+    listedMetricIds: [
+      ...report.experimentAnalysisSettings.goalMetrics,
+      ...report.experimentAnalysisSettings.secondaryMetrics,
+      ...report.experimentAnalysisSettings.guardrailMetrics,
+    ],
   });
 
   res.status(200).json({

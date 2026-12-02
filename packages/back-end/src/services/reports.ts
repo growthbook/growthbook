@@ -799,11 +799,15 @@ export async function generateExperimentReportSSRData({
   organization,
   project,
   snapshot,
+  listedMetricIds,
 }: {
   context: ReqContextClass;
   organization: string;
   project?: string;
   snapshot?: ExperimentSnapshotInterface;
+  // The experiment's or report's goal, secondary and guardrail lists as saved,
+  // which may name metric groups.
+  listedMetricIds: string[];
 }): Promise<ExperimentReportSSRData> {
   const metricGroups = await context.models.metricGroups.getAll();
 
@@ -856,9 +860,14 @@ export async function generateExperimentReportSSRData({
   );
 
   const factTables = await getFactTablesByIds(context, factTableIds);
+  const slicedColumns = uniq(
+    factMetrics.flatMap((m) => m.metricAutoSlices ?? []),
+  );
   const factTableMap = factTables.reduce(
     (map, factTable) =>
-      Object.assign(map, { [factTable.id]: toPublicFactTable(factTable) }),
+      Object.assign(map, {
+        [factTable.id]: toPublicFactTable(factTable, slicedColumns),
+      }),
     {},
   );
 
@@ -915,9 +924,10 @@ export async function generateExperimentReportSSRData({
   // The page types expect whole documents; these are the public projections.
   const ssrData: unknown = {
     metrics: metricMap,
-    // Only the groups this snapshot's metric lists name.
+    // Only the groups the page's own metric lists name. The snapshot's lists
+    // can't tell: groups are already expanded in them.
     metricGroups: metricGroups
-      .filter((g) => snapshotMetricIds.includes(g.id))
+      .filter((g) => listedMetricIds.includes(g.id))
       .map(toPublicMetricGroup),
     factTables: factTableMap,
     settings: orgSettings,

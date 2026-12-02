@@ -1000,6 +1000,11 @@ export async function getExperimentPublic(
     organization: experiment.organization,
     project: experiment.project,
     snapshot,
+    listedMetricIds: [
+      ...experiment.goalMetrics,
+      ...experiment.secondaryMetrics,
+      ...experiment.guardrailMetrics,
+    ],
   });
 
   // Counts only: the changes themselves can hold drafts and URLs.

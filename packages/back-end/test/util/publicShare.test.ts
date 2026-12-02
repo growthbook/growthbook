@@ -19,7 +19,13 @@ describe("public share projections", () => {
       organization: SECRET,
       error: `syntax error near ${SECRET}`,
       queries: [{ name: "results", status: "failed", query: SECRET }],
-      analyses: [],
+      analyses: [
+        { analysisKey: "a", status: "error", error: SECRET, results: [] },
+      ],
+      health: {
+        traffic: { overall: { name: "All", srm: 1 }, error: SECRET },
+        clusterUnits: { clusters: [], error: "TOO_MANY_ROWS" },
+      },
       settings: {
         queryFilter: SECRET,
         segment: SECRET,
@@ -43,6 +49,11 @@ describe("public share projections", () => {
       id: "snp_1",
       error: "Snapshot failed",
       queries: [{ name: "results", status: "failed" }],
+      analyses: [{ analysisKey: "a", status: "error", error: "Failed" }],
+      health: {
+        traffic: { overall: { srm: 1 }, error: "Failed" },
+        clusterUnits: { error: "TOO_MANY_ROWS" },
+      },
       settings: {
         goalMetrics: ["met_1"],
         dimensions: [{ id: "dim_1" }],
@@ -69,12 +80,14 @@ describe("public share projections", () => {
           sql: SECRET,
           autoSlices: ["US"],
         },
+        { column: "plan", datatype: "string", autoSlices: [SECRET] },
       ],
     } as unknown as FactTableInterface;
-    const result = toPublicFactTable(factTable);
+    const result = toPublicFactTable(factTable, ["country"]);
     expect(leaks(result)).toBe(false);
     expect(result.columns).toEqual([
       { column: "country", datatype: "string", autoSlices: ["US"] },
+      { column: "plan", datatype: "string" },
     ]);
 
     const dimension = {
