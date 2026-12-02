@@ -106,6 +106,13 @@ export function getPopulationNumerator(v: {
  * when the request has no population. Required so no caller can forget it.
  * Modes that divide by it are null (no data) when the row has no members,
  * since a share of nobody isn't 0%.
+ *
+ * Averages and percentiles (see `hasNoValueWhenEmpty`) are null when there's
+ * no data: neither can be calculated over nothing. An average with a
+ * denominator but no numerator is a real 0 (sessions with no purchases), since
+ * the warehouse sums no matching rows to null. A missing denominator still
+ * falls back to the numerator, since per-unit results have none when no unit
+ * is selected.
  */
 export function getEffectiveMetricValue(
   v: {
@@ -113,9 +120,15 @@ export function getEffectiveMetricValue(
     denominator: number | null;
     populationNumerator?: number | null;
   },
-  opts: Pick<ValueRenderOpts, "showAs" | "isRatio"> | undefined,
+  opts: Pick<ValueRenderOpts, "showAs" | "isRatio" | "isQuantile"> | undefined,
   populationCount: number | undefined,
 ): number | null {
+  if (hasNoValueWhenEmpty(opts)) {
+    if (v.numerator === null) {
+      return v.denominator && !opts?.isQuantile ? 0 : null;
+    }
+    return v.denominator ? v.numerator / v.denominator : v.numerator;
+  }
   const num = v.numerator ?? 0;
   // What the population count divides: the result's own choice when it gives
   // one, otherwise the numerator.
@@ -146,6 +159,33 @@ export function getEffectiveMetricValue(
   }
 }
 
+/**
+ * Whether a value can't be calculated from no data: an average (a ratio or a
+ * per-unit value) or a percentile. A date bucket with no data has no value for
+ * it, where a count or sum is 0. Filled buckets are written that way (see
+ * `densifyTimeseriesRows`), and charts join a line across them.
+ */
+export function hasNoValueWhenEmpty(
+  opts: Pick<ValueRenderOpts, "showAs" | "isRatio" | "isQuantile"> | undefined,
+): boolean {
+  return (
+    Boolean(opts?.isRatio) ||
+    Boolean(opts?.isQuantile) ||
+    opts?.showAs === "per_unit"
+  );
+}
+
+/** Whether a dataset value is a quantile (percentile) metric. */
+export function isQuantileValue(
+  value: ProductAnalyticsValue,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): boolean {
+  return (
+    value.type === "metric" &&
+    getDraftOrSavedMetric(value, getFactMetricById)?.metricType === "quantile"
+  );
+}
+
 /** Whether a dataset value is a ratio metric. Only metric values can be. */
 export function isRatioValue(
   value: ProductAnalyticsValue,
@@ -174,6 +214,7 @@ export type ValueRenderOpts = {
   /** Null when the value has no mode (ratios, quantiles). */
   showAs: ShowAs | null;
   isRatio: boolean;
+  isQuantile: boolean;
   /** Chart legend and tooltip name. */
   seriesName: string;
   /**
@@ -274,6 +315,7 @@ export function getExplorationRenderOpts(
       return {
         showAs,
         isRatio: isRatioValue(v, getFactMetricById),
+        isQuantile: isQuantileValue(v, getFactMetricById),
         seriesName:
           annotateNames && showAs !== null
             ? getAnnotatedName(v, i, showAs, sharedUnit)
