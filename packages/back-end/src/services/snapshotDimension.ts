@@ -1,7 +1,12 @@
 import { parseDimensionId } from "shared/experiments";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentInterface } from "shared/types/experiment";
-import { findDimensionById } from "back-end/src/models/DimensionModel";
+import { ApiReqContext } from "back-end/types/api";
+import { ReqContext } from "back-end/types/request";
+import {
+  canReadDimension,
+  findDimensionById,
+} from "back-end/src/models/DimensionModel";
 
 function validateExperimentDimension({
   experiment,
@@ -28,22 +33,51 @@ function validateExperimentDimension({
 }
 
 async function validateUserDimension({
+  context,
   datasource,
   dimension,
-  organization,
 }: {
+  context: ReqContext | ApiReqContext;
   datasource: DataSourceInterface;
   dimension: string;
-  organization: string;
 }): Promise<void> {
-  const dimensionDoc = await findDimensionById(dimension, organization);
-  if (!dimensionDoc) {
+  const dimensionDoc = await findDimensionById(dimension, context.org.id);
+  if (
+    !dimensionDoc ||
+    !context.permissions.canReadMultiProjectResource(dimensionDoc.projects)
+  ) {
     throw new Error(`Dimension ${dimension} not found`);
   }
-  if (dimensionDoc.datasource !== datasource.id) {
+  if (!canReadDimension(context, dimensionDoc, new Set([datasource.id]))) {
     throw new Error(
       `Dimension ${dimension} belongs to a different data source than this experiment.`,
     );
+  }
+}
+
+// For callers without an experiment (reports): checks only the SQL dimensions
+// a dimension string names.
+export async function validateSqlDimensionAccess({
+  context,
+  datasource,
+  dimension,
+}: {
+  context: ReqContext | ApiReqContext;
+  datasource: DataSourceInterface;
+  dimension: string;
+}): Promise<void> {
+  const parsed = parseDimensionId(dimension);
+  const ids =
+    parsed.kind === "user"
+      ? [parsed.id]
+      : parsed.kind === "combo"
+        ? parsed.constituentIds.flatMap((c) => {
+            const constituent = parseDimensionId(c);
+            return constituent.kind === "user" ? [constituent.id] : [];
+          })
+        : [];
+  for (const id of ids) {
+    await validateUserDimension({ context, datasource, dimension: id });
   }
 }
 
@@ -56,13 +90,13 @@ export async function validateSnapshotDimension({
   experiment,
   datasource,
   dimension,
-  organization,
+  context,
   phase,
 }: {
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
   dimension: string;
-  organization: string;
+  context: ReqContext | ApiReqContext;
   phase?: number;
 }): Promise<void> {
   const parsed = parseDimensionId(dimension);
@@ -107,9 +141,9 @@ export async function validateSnapshotDimension({
           });
         } else if (constituent.kind === "user") {
           await validateUserDimension({
+            context,
             datasource,
             dimension: constituent.id,
-            organization,
           });
         } else {
           throw new Error(
@@ -118,12 +152,12 @@ export async function validateSnapshotDimension({
         }
       }
       return;
-    case "user": {
-      const dimensionDoc = await findDimensionById(parsed.id, organization);
-      if (!dimensionDoc) {
-        throw new Error(`Dimension ${dimension} not found`);
-      }
+    case "user":
+      await validateUserDimension({
+        context,
+        datasource,
+        dimension: parsed.id,
+      });
       return;
-    }
   }
 }

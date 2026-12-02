@@ -95,7 +95,7 @@ export const postExperimentSnapshot = createApiRequestHandler(
       experiment,
       datasource,
       dimension,
-      organization: context.org.id,
+      context,
       phase: phaseIndex,
     });
   }

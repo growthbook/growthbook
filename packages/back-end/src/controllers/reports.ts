@@ -66,6 +66,8 @@ import {
   getExperimentQueryMetadata,
 } from "back-end/src/services/experiments";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { validateSqlDimensionAccess } from "back-end/src/services/snapshotDimension";
 
 export async function postReportFromSnapshot(
   req: AuthRequest<ExperimentSnapshotReportArgs, { snapshot: string }>,
@@ -110,6 +112,16 @@ export async function postReportFromSnapshot(
   const phase = experiment.phases?.[snapshot.phase];
   if (!phase) {
     throw new Error("Unknown experiment phase");
+  }
+
+  if (reportArgs.dimension && reportArgs.dimension !== snapshot.dimension) {
+    const datasource = await getDataSourceById(context, experiment.datasource);
+    if (!datasource) throw new Error("Could not find datasource");
+    await validateSqlDimensionAccess({
+      context,
+      datasource,
+      dimension: reportArgs.dimension,
+    });
   }
 
   const analysis = getSnapshotAnalysis(
@@ -626,6 +638,19 @@ export async function putReport(
       !report.experimentAnalysisSettings.isClusterExperiment
     ) {
       assertCanEnableClusterExperiment(context);
+    }
+
+    const dimension = updates.experimentAnalysisSettings?.dimension;
+    if (
+      dimension &&
+      dimension !== report.experimentAnalysisSettings.dimension
+    ) {
+      const datasource = await getDataSourceById(
+        context,
+        report.experimentAnalysisSettings.datasource,
+      );
+      if (!datasource) throw new Error("Could not find datasource");
+      await validateSqlDimensionAccess({ context, datasource, dimension });
     }
 
     if (updates.experimentAnalysisSettings) {
