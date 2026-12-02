@@ -48,22 +48,31 @@ export function SparsePatchBar({
 export function SparseFullControl({
   full,
   setFull,
+  blocked,
 }: {
   full: boolean;
   setFull: (full: boolean) => void;
+  // Why the view can't be switched now. The control stays put and says so.
+  blocked?: string;
 }) {
   return (
-    <SegmentedControl
-      aria-label="Keys shown"
-      size="sm"
-      borderless
-      value={full ? "full" : "sparse"}
-      setValue={(view) => setFull(view === "full")}
-      options={[
-        { value: "sparse", label: "Sparse" },
-        { value: "full", label: "Full" },
-      ]}
-    />
+    <Tooltip content={blocked} enabled={!!blocked}>
+      <span style={{ display: "inline-flex" }}>
+        <SegmentedControl
+          aria-label="Keys shown"
+          size="sm"
+          borderless
+          value={full ? "full" : "sparse"}
+          setValue={(view) => {
+            if (!blocked) setFull(view === "full");
+          }}
+          options={[
+            { value: "sparse", label: "Sparse" },
+            { value: "full", label: "Full" },
+          ]}
+        />
+      </span>
+    </Tooltip>
   );
 }
 

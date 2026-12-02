@@ -205,6 +205,9 @@ function mergeOntoInherited(
   );
 }
 
+// Text that doesn't parse stays in its view: the other can't show it.
+const VIEW_SWITCH_BLOCKED = "Fix the error below to switch views.";
+
 function listNames(names: string[]): string {
   return new Intl.ListFormat("en", { type: "conjunction" }).format(names);
 }
@@ -408,56 +411,6 @@ export default function ConfigJsonEditor({
     seededKeys.current = new Set();
   }, [schemaJson, schemaType, extensible, saveCount]);
 
-  // Live assist (draft only): a key the author types that the saved value lacks
-  // gets an optional best-guess property in the schema, once. Saved keys stay
-  // undeclared where extra fields are allowed. JSON Schema only.
-  const savedKeys = useMemo(
-    () => new Set(Object.keys(parsePlainObject(valueJson) ?? {})),
-    [valueJson],
-  );
-  useEffect(() => {
-    if (!canEdit) return;
-    const valueObj = parsePlainObject(valueText);
-    if (!valueObj) {
-      setParseError(valueText.trim() ? "Value must be a JSON object" : null);
-      return;
-    }
-    setParseError(null);
-    if (schemaLang !== "json") return;
-    const valueKeys = Object.keys(valueObj).filter((k) => k !== "$extends");
-    setSchemaText((prev) => {
-      const schemaObj = parsePlainObject(prev);
-      if (!schemaObj) return prev; // mid-edit / invalid — don't touch
-      const props =
-        schemaObj.properties &&
-        typeof schemaObj.properties === "object" &&
-        !Array.isArray(schemaObj.properties)
-          ? { ...(schemaObj.properties as Record<string, unknown>) }
-          : {};
-      let changed = false;
-      for (const k of valueKeys) {
-        if (
-          k in props ||
-          savedKeys.has(k) ||
-          seededKeys.current.has(k) ||
-          ancestorOwned.has(k)
-        ) {
-          continue;
-        }
-        props[k] = inferJsonSchemaForValue(valueObj[k]);
-        seededKeys.current.add(k);
-        changed = true;
-      }
-      if (!changed) return prev;
-      const next = {
-        ...schemaObj,
-        type: schemaObj.type ?? "object",
-        properties: props,
-      };
-      return JSON.stringify(next, null, 2);
-    });
-  }, [valueText, savedKeys, ancestorOwned, canEdit, schemaLang]);
-
   const parsedSchema = useMemo(
     () => parseSchemaText(schemaText, schemaLang),
     [schemaText, schemaLang],
@@ -470,7 +423,7 @@ export default function ConfigJsonEditor({
     if (next === schemaLang) return;
     // A buffer with a parse error yields empty fields — switching now would
     // wipe the draft. Keep the current language until the error is fixed.
-    if (shownSchemaError) return;
+    if (shownSchemaError || parsedSchema.error) return;
     const text = compileFieldsToText(fields, schemaType, extensible, next);
     // A clean buffer stays clean in the new language, so reseeds still reach it.
     if (schemaText === schemaBase.current) schemaBase.current = text;
@@ -590,9 +543,7 @@ export default function ConfigJsonEditor({
     setFullText(mergeOntoInherited(inherited, valueText));
     setRemovedKeys([]);
   }
-  // Text that doesn't parse stays where it is: the other view can't show it.
   const toggleFullValue = (next: boolean) => {
-    if (valueError) return;
     setFullValue(next);
     setSeededOwn(null);
   };
@@ -666,7 +617,6 @@ export default function ConfigJsonEditor({
     );
   }
   const toggleFullSchema = (next: boolean) => {
-    if (shownSchemaError) return;
     setFullSchema(next);
     setSeededSchema(null);
   };
@@ -677,6 +627,66 @@ export default function ConfigJsonEditor({
         : null,
     [showFullSchema, canEdit, fullSchemaText, schemaLang],
   );
+  const fullSchemaUnparsed = !!fullParsedSchema?.error;
+  // Live assist (draft only): a key the author types that the saved value lacks
+  // gets an optional best-guess property in the schema, once. Saved keys stay
+  // undeclared where extra fields are allowed. JSON Schema only.
+  const savedKeys = useMemo(
+    () => new Set(Object.keys(parsePlainObject(valueJson) ?? {})),
+    [valueJson],
+  );
+  useEffect(() => {
+    if (!canEdit) return;
+    const valueObj = parsePlainObject(valueText);
+    if (!valueObj) {
+      setParseError(valueText.trim() ? "Value must be a JSON object" : null);
+      return;
+    }
+    setParseError(null);
+    // Adding to the schema reseeds Full, which would replace text that doesn't
+    // parse yet.
+    if (schemaLang !== "json" || fullSchemaUnparsed) return;
+    const valueKeys = Object.keys(valueObj).filter((k) => k !== "$extends");
+    setSchemaText((prev) => {
+      const schemaObj = parsePlainObject(prev);
+      if (!schemaObj) return prev; // mid-edit / invalid — don't touch
+      const props =
+        schemaObj.properties &&
+        typeof schemaObj.properties === "object" &&
+        !Array.isArray(schemaObj.properties)
+          ? { ...(schemaObj.properties as Record<string, unknown>) }
+          : {};
+      let changed = false;
+      for (const k of valueKeys) {
+        if (
+          k in props ||
+          savedKeys.has(k) ||
+          seededKeys.current.has(k) ||
+          ancestorOwned.has(k)
+        ) {
+          continue;
+        }
+        props[k] = inferJsonSchemaForValue(valueObj[k]);
+        seededKeys.current.add(k);
+        changed = true;
+      }
+      if (!changed) return prev;
+      const next = {
+        ...schemaObj,
+        type: schemaObj.type ?? "object",
+        properties: props,
+      };
+      return JSON.stringify(next, null, 2);
+    });
+  }, [
+    valueText,
+    savedKeys,
+    ancestorOwned,
+    canEdit,
+    schemaLang,
+    fullSchemaUnparsed,
+  ]);
+
   // The inherited fields as the editor's language gives them back, to tell
   // which of them the text has changed or dropped.
   const inheritedAsParsed = useMemo(
@@ -803,7 +813,11 @@ export default function ConfigJsonEditor({
           />
         }
       >
-        <SparseFullControl full={fullSchema} setFull={toggleFullSchema} />
+        <SparseFullControl
+          full={fullSchema}
+          setFull={toggleFullSchema}
+          blocked={shownSchemaError ? VIEW_SWITCH_BLOCKED : undefined}
+        />
       </SparsePatchBar>
     ) : undefined;
 
@@ -819,8 +833,7 @@ export default function ConfigJsonEditor({
 
   // Full text that doesn't parse yet is unsaved work too, though none of it
   // has been kept.
-  const unparsedFull =
-    (showFullValue && !fullObject) || !!fullParsedSchema?.error;
+  const unparsedFull = (showFullValue && !fullObject) || fullSchemaUnparsed;
   const holdsPage = canEdit && (dirty || unparsedFull);
   useEffect(() => {
     onDirtyChange?.(holdsPage);
@@ -1128,6 +1141,7 @@ export default function ConfigJsonEditor({
       legend={!!ownValueLines?.length}
       showAllKeys={fullValue}
       setShowAllKeys={toggleFullValue}
+      blocked={valueError ? VIEW_SWITCH_BLOCKED : undefined}
     />
   ) : undefined;
 
