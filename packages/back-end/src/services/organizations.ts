@@ -167,6 +167,7 @@ import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
 import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
+import { assertDimensionWriteAllowed } from "back-end/src/services/dimensions";
 import {
   encryptParams,
   getSourceIntegrationObject,
@@ -1651,6 +1652,15 @@ export async function importConfig(
           ) {
             context.permissions.throwPermissionError();
           }
+          const next = { ...existing, ...d };
+          const datasource = await getDataSourceById(context, next.datasource);
+          if (!datasource) throw new Error("Invalid data source");
+          await assertDimensionWriteAllowed(
+            context,
+            datasource,
+            { ...next, id: k },
+            existing ?? undefined,
+          );
           if (existing) {
             const updates: Partial<DimensionInterface> = {
               ...d,

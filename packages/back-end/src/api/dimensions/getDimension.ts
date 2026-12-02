@@ -1,7 +1,7 @@
 import { getDimensionValidator } from "shared/validators";
 import {
   findDimensionById,
-  hasDimensionDatasourceAccess,
+  hasDimensionReadAccess,
   toDimensionApiInterface,
 } from "back-end/src/models/DimensionModel";
 import { resolveOwnerEmail } from "back-end/src/services/owner";
@@ -14,10 +14,7 @@ export const getDimension = createApiRequestHandler(getDimensionValidator)(
       req.params.id,
       req.organization.id,
     );
-    if (
-      !dimension ||
-      !(await hasDimensionDatasourceAccess(req.context, dimension))
-    ) {
+    if (!dimension || !(await hasDimensionReadAccess(req.context, dimension))) {
       throw new NotFoundError("Could not find dimension with that id");
     }
 

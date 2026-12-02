@@ -12,7 +12,7 @@ import {
 } from "back-end/src/models/DimensionModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
-  assertDimensionPrecomputeAllowed,
+  assertDimensionWriteAllowed,
   validateDimensionBeforeSave,
 } from "back-end/src/services/dimensions";
 
@@ -46,11 +46,12 @@ export const postDimension = createApiRequestHandler(postDimensionValidator)(
       userIdType: req.body.identifierType,
       timing: req.body.timing,
     });
-    if (req.body.precompute) {
-      await assertDimensionPrecomputeAllowed(req.context, datasourceDoc, {
-        userIdType: req.body.identifierType,
-      });
-    }
+    await assertDimensionWriteAllowed(req.context, datasourceDoc, {
+      datasource: datasourceDoc.id,
+      userIdType: req.body.identifierType,
+      precompute: !!req.body.precompute,
+      projects: req.body.projects ?? [],
+    });
 
     const dimension = await createDimension({
       datasource: req.body.datasourceId,

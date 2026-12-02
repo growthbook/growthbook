@@ -1,3 +1,4 @@
+import isEqual from "lodash/isEqual";
 import { resolveAnalysisIdentifierType } from "shared/util";
 import {
   ExperimentInterface,
@@ -10,7 +11,7 @@ import { DataSourceInterface } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { ReqContext } from "back-end/types/request";
 import {
-  findDimensionsByDataSource,
+  findDimensionsByOrganization,
   findDimensionsByIds,
 } from "back-end/src/models/DimensionModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
@@ -305,22 +306,54 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   }
 }
 
-// Pre-computing a SQL dimension adds warehouse queries to every experiment
-// refresh, so it is capped like the experiment-level list.
-export async function assertDimensionPrecomputeAllowed(
+type DimensionWriteFields = Pick<
+  DimensionInterface,
+  "datasource" | "userIdType" | "precompute" | "projects"
+> & { id?: string };
+
+// Shared by every dimension write path (REST, internal API, config import).
+export async function assertDimensionWriteAllowed(
   context: ReqContext,
   datasource: DataSourceInterface,
-  dimension: Pick<DimensionInterface, "userIdType"> & { id?: string },
+  dimension: DimensionWriteFields,
+  existing?: DimensionWriteFields,
 ): Promise<void> {
+  const datasourceProjects = datasource.projects ?? [];
+  // Unchanged scopes are left alone so existing dimensions stay editable.
+  const scopeChanged =
+    !existing ||
+    existing.datasource !== dimension.datasource ||
+    !isEqual(existing.projects ?? [], dimension.projects ?? []);
+  const outsideDatasource =
+    scopeChanged && datasourceProjects.length
+      ? (dimension.projects ?? []).filter(
+          (p) => !datasourceProjects.includes(p),
+        )
+      : [];
+  if (outsideDatasource.length) {
+    throw new Error(
+      `Projects ${outsideDatasource.join(", ")} are not part of the data source's projects`,
+    );
+  }
+
+  const precomputeChanged =
+    !existing?.precompute ||
+    existing.datasource !== dimension.datasource ||
+    existing.userIdType !== dimension.userIdType;
+  if (!dimension.precompute || !precomputeChanged) return;
+
+  // Pre-computing a SQL dimension adds warehouse queries to every experiment
+  // refresh, so it is capped like the experiment-level list.
   if (!datasourceHasWritableEphemeralPipeline({ context, datasource })) {
     throw new Error(
       "Pre-computing a dimension requires a data source with ephemeral Pipeline Mode enabled",
     );
   }
   const precomputed = (
-    await findDimensionsByDataSource(datasource.id, context.org.id)
+    await findDimensionsByOrganization(context.org.id)
   ).filter(
     (d) =>
+      d.datasource === datasource.id &&
       d.precompute &&
       d.userIdType === dimension.userIdType &&
       d.id !== dimension.id,
