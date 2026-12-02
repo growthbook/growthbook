@@ -147,19 +147,27 @@ const ExplorerContext = createContext<ExplorerContextValue | null>(null);
 const LOCALSTORAGE_EXPLORER_DATASOURCE_KEY =
   "product-analytics:explorer:datasource" as const;
 
-export function useDefaultDataSourceId(): string | undefined {
+/** The stored Data Source choice, checked against the ones that still exist, and its setter. */
+export function useDefaultDataSource(): [
+  string | undefined,
+  (id: string) => void,
+] {
   const { datasources } = useDefinitions();
 
-  const [defaultDataSourceId] = useLocalStorage<string | undefined>(
-    LOCALSTORAGE_EXPLORER_DATASOURCE_KEY,
-    datasources[0]?.id ?? "",
-  );
+  const [defaultDataSourceId, setDefaultDataSourceId] = useLocalStorage<
+    string | undefined
+  >(LOCALSTORAGE_EXPLORER_DATASOURCE_KEY, datasources[0]?.id ?? "");
 
-  return useMemo(() => {
+  const id = useMemo(() => {
     return datasources.some((d) => d.id === defaultDataSourceId)
       ? defaultDataSourceId
       : (datasources[0]?.id ?? "");
   }, [datasources, defaultDataSourceId]);
+  return [id, setDefaultDataSourceId];
+}
+
+export function useDefaultDataSourceId(): string | undefined {
+  return useDefaultDataSource()[0];
 }
 
 interface ExplorerProviderProps {
