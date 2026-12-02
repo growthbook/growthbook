@@ -673,6 +673,11 @@ export async function validateExposureQueriesAndAddMissingIds(
         if (!exposure.id) {
           exposure.id = uniqid("exq_");
         }
+        if (exposure.postStratificationDimensions) {
+          exposure.postStratificationDimensions = [
+            ...new Set(exposure.postStratificationDimensions),
+          ];
+        }
         if (!exposure.userIdTypes?.length) {
           exposure.userIdTypes = [exposure.userIdType].filter(Boolean);
         }
