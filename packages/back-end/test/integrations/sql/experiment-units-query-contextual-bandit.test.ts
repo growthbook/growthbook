@@ -168,3 +168,47 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
     expect(c).not.toContain("__cb_bandit_version");
   });
 });
+
+describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) units", () => {
+  it("groups one unit per (user, exposure timestamp) and carries next_unit_start", () => {
+    const sql = getExperimentUnitsQuery(
+      postgresDialect,
+      datasource,
+      makeParams(
+        makeUnitsSettings({
+          perExposure: true,
+          banditSettings: {
+            contextualBandit: true,
+          },
+        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+      ),
+    );
+    const c = compact(sql);
+
+    // One unit per (user, exposure): the GROUP BY appends the exposure
+    // timestamp instead of collapsing to the user's first exposure.
+    expect(c).toContain(",e.timestamp)");
+    // The following exposure's start is carried so the metric join can bound a
+    // per-exposure attribution window.
+    expect(c).toContain("ASnext_unit_start");
+    expect(c).toContain("LEAD(MIN(e.timestamp))OVER(PARTITIONBY");
+  });
+
+  it("does not group per-exposure or emit next_unit_start under first exposure (default)", () => {
+    const sql = getExperimentUnitsQuery(
+      postgresDialect,
+      datasource,
+      makeParams(
+        makeUnitsSettings({
+          banditSettings: {
+            contextualBandit: true,
+          },
+        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+      ),
+    );
+    const c = compact(sql);
+
+    expect(c).not.toContain(",e.timestamp)");
+    expect(c).not.toContain("next_unit_start");
+  });
+});

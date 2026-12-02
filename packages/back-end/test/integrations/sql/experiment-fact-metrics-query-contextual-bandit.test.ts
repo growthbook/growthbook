@@ -36,11 +36,15 @@ function buildSql({
   query,
   periodWeighting = false,
   targetingAttributeColumns = ["country"],
+  perExposure = false,
+  exposureAttribution,
 }: {
   contextualBandit: boolean;
   query: string;
   periodWeighting?: boolean;
   targetingAttributeColumns?: string[];
+  perExposure?: boolean;
+  exposureAttribution?: "mostRecentPreceding" | "allPreceding";
 }): string {
   const settings = {
     manual: false,
@@ -70,6 +74,8 @@ function buildSql({
       { id: "0", weight: 0.5 },
       { id: "1", weight: 0.5 },
     ],
+    ...(perExposure ? { perExposure: true } : {}),
+    ...(exposureAttribution ? { exposureAttribution } : {}),
     ...(contextualBandit
       ? {
           banditSettings: {
@@ -184,5 +190,65 @@ describe("getExperimentFactMetricsQuery contextual bandit period weighting", () 
     expect(c).not.toContain("__cb_bandit_version");
     expect(c).not.toContain("__banditPeriodWeights");
     expect(c).toContain("attr_cb_country");
+  });
+});
+
+describe("getExperimentFactMetricsQuery contextual bandit per-exposure attribution", () => {
+  const boundPredicate =
+    "ANDm.timestamp>=d.timestampAND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start)";
+
+  it("most recent preceding: carries next_unit_start and bounds the metric join to one exposure", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+      }),
+    );
+
+    // The exposure's following start is carried into the per-unit set.
+    expect(c).toContain(",next_unit_start");
+    // Each metric event attaches only to the exposure that most recently
+    // precedes it, so it is counted exactly once.
+    expect(c).toContain(boundPredicate);
+  });
+
+  it("defaults to most recent preceding when attribution is unset", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+      }),
+    );
+
+    expect(c).toContain(boundPredicate);
+  });
+
+  it("all preceding: no next_unit_start carry and no upper bound (window-only attribution)", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "allPreceding",
+      }),
+    );
+
+    // The per-unit set does not carry next_unit_start and the join is not
+    // bounded, so a metric event credits every preceding exposure in the
+    // conversion window.
+    expect(c).not.toContain(",next_unit_start");
+    expect(c).not.toContain(boundPredicate);
+  });
+
+  it("first exposure (not per-exposure) does not carry next_unit_start or bound the join", () => {
+    const c = compact(
+      buildSql({ contextualBandit: true, query: cbExposureQuery }),
+    );
+
+    expect(c).not.toContain(",next_unit_start");
+    expect(c).not.toContain(boundPredicate);
   });
 });
