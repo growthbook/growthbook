@@ -4,7 +4,6 @@ import {
   ApiAnalyticsExploration,
   ProductAnalyticsExploration,
   productAnalyticsExplorationValidator,
-  PopulationInterface,
 } from "shared/validators";
 import {
   calculateProductAnalyticsDateRange,
@@ -22,7 +21,10 @@ import {
   toQueryApiInterface,
 } from "back-end/src/models/QueryModel";
 import { defineCustomApiHandler } from "back-end/src/api/apiModelHandlers";
-import { getExplorationConfigHashes } from "back-end/src/util/explorationConfigHashes";
+import {
+  ExplorationPopulationCacheSource,
+  getExplorationConfigHashes,
+} from "back-end/src/util/explorationConfigHashes";
 import {
   getProductAnalyticsExplorationUrl,
   runProductAnalyticsExploration,
@@ -247,7 +249,7 @@ export class AnalyticsExplorationModel extends BaseClass {
     options?: {
       minUnusedLookahead?: number;
       /** See `getConfigHashes`. */
-      savedPopulation?: Pick<PopulationInterface, "steps"> | null;
+      populationSource?: ExplorationPopulationCacheSource | null;
       metricDefinitions?: Map<string, object> | null;
     },
   ) {
@@ -256,7 +258,7 @@ export class AnalyticsExplorationModel extends BaseClass {
 
     const configHashes = this.getConfigHashes(
       config,
-      options?.savedPopulation ?? null,
+      options?.populationSource ?? null,
       options?.metricDefinitions ?? null,
     );
     if (!configHashes) return null;

@@ -12,8 +12,10 @@ import type {
 } from "shared/validators";
 import {
   getChosenUnits,
+  getExperimentExposurePopulationViolations,
   getMetricIdentifierTypes,
   getPopulationIncompatibility,
+  getPopulationIneligibility,
   getPopulationMetricFactTableId,
   isPopulationEligible,
   metricSupportsUnitSelection,
@@ -30,14 +32,18 @@ import { metricTypeLabel } from "@/components/Metrics/FactMetricTypeDisplayName"
  * `populationFactTable`, or null if it can. Populations only support
  * proportion and mean metrics on their own Fact Table. The reason names the
  * metric's type as the type picker does, or the Fact Table to pick from.
+ * `populationFactTable` is null for an ad-hoc experiment population, which
+ * isn't tied to a Fact Table.
  */
 export function getPopulationConflict(
   metric: FactMetricInterface,
-  populationFactTable: { id: string; name: string | null },
+  populationFactTable: { id: string; name: string | null } | null,
   getFactTableById: (id: string) => FactTableDefinition | null,
 ): string | null {
-  const { id, name } = populationFactTable;
-  const incompatibility = getPopulationIncompatibility(metric, id);
+  const name = populationFactTable?.name ?? null;
+  const incompatibility = populationFactTable
+    ? getPopulationIncompatibility(metric, populationFactTable.id)
+    : getPopulationIneligibility(metric);
   switch (incompatibility) {
     case null:
       return null;
@@ -196,6 +202,55 @@ export function getPopulationFactTableId(
 }
 
 /**
+ * Whether these metrics can take an ad-hoc experiment population: at least one
+ * has loaded and every loaded one is a type Populations support. Unlike a saved
+ * Population, they don't have to share a Fact Table.
+ */
+export function metricsCanTakeExperimentPopulation(
+  values: MetricValue[],
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): boolean {
+  const metrics = values
+    .map((value) => (value.metricId ? getFactMetricById(value.metricId) : null))
+    .filter((metric): metric is FactMetricInterface => metric !== null);
+  return metrics.length > 0 && metrics.every(isPopulationEligible);
+}
+
+/**
+ * Why a metric chart's ad-hoc experiment population can't be used, for the
+ * editor. Values without a metric chosen yet are skipped.
+ */
+export function getMetricChartExperimentPopulationViolations({
+  unit,
+  values,
+  dimensions,
+  getFactMetricById,
+  factTables,
+}: {
+  unit: string;
+  values: MetricDataset["values"];
+  dimensions: ProductAnalyticsDimension[];
+  getFactMetricById: (id: string) => FactMetricInterface | null;
+  factTables: PopulationRuleFactTable[];
+}): string[] {
+  const chosenValues = values.filter((value) => value.metricId);
+  if (!chosenValues.length) return [];
+  const metricMap = new Map<string, FactMetricInterface>();
+  for (const value of chosenValues) {
+    const metric = getFactMetricById(value.metricId);
+    if (metric) metricMap.set(metric.id, metric);
+  }
+  return getExperimentExposurePopulationViolations({
+    unit,
+    // Metrics that haven't loaded yet aren't known to be missing.
+    values: chosenValues.filter((value) => metricMap.has(value.metricId)),
+    dimensions,
+    metricMap,
+    factTableMap: new Map(factTables.map((table) => [table.id, table])),
+  });
+}
+
+/**
  * Whether a saved Population can be offered for a metric chart: it's in the
  * current Project, the query would accept it (`resolveSavedPopulation`: the
  * chart's Data Source, a single step, the chart's identifier type, or any
@@ -221,7 +276,7 @@ export function populationFitsMetricChart(
   const units = chart.unit ? [chart.unit] : candidate.userIdTypes;
   return units.some((unit) => {
     const resolved = resolveSavedPopulation({
-      population: { populationId: candidate.id, unit },
+      population: { unit },
       savedPopulation: candidate,
       datasource: chart.datasource,
     });

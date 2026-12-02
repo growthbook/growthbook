@@ -3,8 +3,14 @@ import { omit } from "lodash";
 import { Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
 import type { FactMetricInterface } from "shared/types/fact-table";
-import type { MetricValue } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  isSavedExplorationPopulation,
+  type MetricValue,
+} from "shared/validators";
+import {
+  getPopulationStepFactTableId,
+  getSinglePopulationStep,
+} from "shared/populations";
 import {
   configHasPopulation,
   getMetricIdentifierTypes,
@@ -58,18 +64,27 @@ export default function MetricTabContent() {
   const hasPopulation = configHasPopulation(draftExploreState);
   // The applied Population's Fact Table, which every metric must read from.
   // Shares PopulationPicker's request; null until the Population loads.
-  const populationId =
+  const population =
     draftExploreState.dataset?.type === "metric"
-      ? (draftExploreState.dataset.population?.populationId ?? null)
+      ? draftExploreState.dataset.population
+      : undefined;
+  const populationId =
+    population && isSavedExplorationPopulation(population)
+      ? population.populationId
       : null;
   const { populations } = usePopulations(undefined, {
     enabled: populationId !== null,
   });
   const appliedPopulation =
     populations.find((p) => p.id === populationId) ?? null;
-  const populationFactTableId = appliedPopulation
-    ? (getSinglePopulationStep(appliedPopulation)?.source.factTableId ?? null)
+  const appliedStep = appliedPopulation
+    ? getSinglePopulationStep(appliedPopulation)
     : null;
+  const populationFactTableId = appliedStep
+    ? getPopulationStepFactTableId(appliedStep)
+    : null;
+  const hasAdHocPopulation =
+    !!population && !isSavedExplorationPopulation(population);
   const populationFactTable = useMemo(
     () =>
       populationFactTableId !== null
@@ -131,7 +146,7 @@ export default function MetricTabContent() {
   /** Why `metric` can't go in a slot with these locks, or null if it can. */
   const getDisabledReason = useCallback(
     (metric: FactMetricInterface, lockedUnit: string | null): string | null => {
-      if (populationFactTable !== null) {
+      if (populationFactTable !== null || hasAdHocPopulation) {
         const conflict = getPopulationConflict(
           metric,
           populationFactTable,
@@ -141,7 +156,7 @@ export default function MetricTabContent() {
       }
       return getUnitConflict(metric, lockedUnit, getFactTableById);
     },
-    [getFactTableById, populationFactTable],
+    [getFactTableById, populationFactTable, hasAdHocPopulation],
   );
 
   // Each slot lists its enabled metrics first. Slots with the same locks share

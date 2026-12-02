@@ -2,7 +2,13 @@ import React, { useState } from "react";
 import { omit } from "lodash";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
-import type { MetricValue } from "shared/validators";
+import {
+  isSavedExplorationPopulation,
+  type ExperimentExposurePopulationSource,
+  type ExplorationPopulation,
+  type MetricValue,
+} from "shared/validators";
+import { isExperimentExposurePopulationStep } from "shared/populations";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
@@ -10,15 +16,27 @@ import Link from "@/ui/Link";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
+  getMetricChartExperimentPopulationViolations,
   getMetricChartPopulationViolations,
   getPopulationFactTableId,
+  metricsCanTakeExperimentPopulation,
   populationFitsMetricChart,
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { usePopulations } from "@/hooks/usePopulations";
+import ExperimentPopulationFields from "./ExperimentPopulationFields";
 
 // Radix Select items can't use an empty string, so "no Population" needs a key.
 const NO_POPULATION = "__none__";
+// An ad-hoc population of an experiment's users, defined on the chart itself.
+const EXPERIMENT_POPULATION = "__experiment__";
+
+// What the select shows for the applied population.
+function getPopulationKey(population: ExplorationPopulation): string {
+  return isSavedExplorationPopulation(population)
+    ? population.populationId
+    : EXPERIMENT_POPULATION;
+}
 
 /**
  * Picks the saved Population a metric chart is limited to, with the messages
@@ -45,6 +63,15 @@ export default function PopulationPicker({
       ? draftExploreState.dataset.population
       : undefined;
   const hasPopulation = population !== undefined;
+  const populationKey = population ? getPopulationKey(population) : null;
+  const savedPopulationId =
+    population && isSavedExplorationPopulation(population)
+      ? population.populationId
+      : null;
+  const experimentStep =
+    population && !isSavedExplorationPopulation(population)
+      ? (population.steps.find(isExperimentExposurePopulationStep) ?? null)
+      : null;
 
   // Unfiltered, so a chart's Population still resolves when it belongs to
   // another Project; the options are filtered to the current Project below.
@@ -65,10 +92,7 @@ export default function PopulationPicker({
   );
   // Another exploration, or another Population, isn't the one Group By was
   // removed for, so forget it.
-  if (
-    removedGroupByFor !== null &&
-    removedGroupByFor !== population?.populationId
-  ) {
+  if (removedGroupByFor !== null && removedGroupByFor !== populationKey) {
     setRemovedGroupByFor(null);
   }
 
@@ -77,9 +101,14 @@ export default function PopulationPicker({
     values,
     getFactMetricById,
   );
-  const savedPopulation = population
-    ? (populations.find((p) => p.id === population.populationId) ?? null)
-    : null;
+  const savedPopulation =
+    savedPopulationId !== null
+      ? (populations.find((p) => p.id === savedPopulationId) ?? null)
+      : null;
+  const canTakeExperimentPopulation = metricsCanTakeExperimentPopulation(
+    values,
+    getFactMetricById,
+  );
   const populationOptions = populations.filter((candidate) =>
     populationFitsMetricChart(candidate, {
       project,
@@ -102,8 +131,18 @@ export default function PopulationPicker({
     hasPopulationList && !hasPopulation && populationOptions.length === 0;
 
   const getPopulationViolations = (): string[] => {
+    if (!population) return [];
+    if (!isSavedExplorationPopulation(population)) {
+      return getMetricChartExperimentPopulationViolations({
+        unit: population.unit,
+        values,
+        dimensions: draftExploreState.dimensions,
+        getFactMetricById,
+        factTables,
+      });
+    }
     // Without a list, whether the applied Population still exists is unknown.
-    if (!population || !hasPopulationList) return [];
+    if (!hasPopulationList) return [];
     return getMetricChartPopulationViolations({
       population,
       savedPopulation,
@@ -144,7 +183,44 @@ export default function PopulationPicker({
         dimensions: dateDimensions,
         dataset: {
           ...prev.dataset,
-          population: { populationId, unit },
+          population:
+            populationId === EXPERIMENT_POPULATION
+              ? {
+                  steps: [
+                    {
+                      source: { type: "experimentExposure", experimentId: "" },
+                      rowFilters: [],
+                    },
+                  ],
+                  unit,
+                }
+              : { populationId, unit },
+        },
+      };
+    });
+  };
+
+  const handleExperimentSourceChange = (
+    source: ExperimentExposurePopulationSource,
+  ) => {
+    setDraftExploreState((prev) => {
+      const prevPopulation =
+        prev.type === "metric" ? prev.dataset.population : undefined;
+      if (
+        prev.type !== "metric" ||
+        !prevPopulation ||
+        isSavedExplorationPopulation(prevPopulation)
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        dataset: {
+          ...prev.dataset,
+          population: {
+            ...prevPopulation,
+            steps: [{ source, rowFilters: [] }],
+          },
         },
       };
     });
@@ -153,7 +229,9 @@ export default function PopulationPicker({
   // Keep the picker visible while a Population is set so it can be cleared,
   // even with the flag off.
   const showPicker =
-    (populationsEnabled && populationFactTableId !== null) || hasPopulation;
+    (populationsEnabled &&
+      (populationFactTableId !== null || canTakeExperimentPopulation)) ||
+    hasPopulation;
   if (!showPicker) return null;
 
   const populationViolations = getPopulationViolations();
@@ -164,19 +242,12 @@ export default function PopulationPicker({
         label="Population"
         labelWeight="medium"
         value={
-          populationsLoading
-            ? undefined
-            : (population?.populationId ?? NO_POPULATION)
+          populationsLoading ? undefined : (populationKey ?? NO_POPULATION)
         }
         placeholder="Loading..."
         // Without a list or an identifier type, None stays selectable while a
         // Population is applied, so the chart is never stuck filtered by one.
-        disabled={
-          (!unit && !hasPopulation) ||
-          populationsLoading ||
-          (!hasPopulationList && !hasPopulation) ||
-          noPopulationsFit
-        }
+        disabled={(!unit && !hasPopulation) || populationsLoading}
         error={
           unit || hasPopulation
             ? undefined
@@ -188,9 +259,9 @@ export default function PopulationPicker({
         <SelectItem value={NO_POPULATION}>None</SelectItem>
         {/* Without a list, the applied filter still shows, as a status rather
             than something that reads like a Population's name. */}
-        {!hasPopulationList && population && (
+        {!hasPopulationList && savedPopulationId !== null && (
           <SelectItem
-            value={population.populationId}
+            value={savedPopulationId}
             textValue="Name couldn't be loaded"
           >
             <Text color="text-low" fontStyle="italic">
@@ -203,7 +274,20 @@ export default function PopulationPicker({
             {p.name}
           </SelectItem>
         ))}
+        {(canTakeExperimentPopulation || experimentStep) && (
+          <SelectItem value={EXPERIMENT_POPULATION}>
+            Users in an experiment
+          </SelectItem>
+        )}
       </Select>
+      {experimentStep && population && (
+        <ExperimentPopulationFields
+          source={experimentStep.source}
+          unit={population.unit}
+          datasource={draftExploreState.datasource}
+          onChange={handleExperimentSourceChange}
+        />
+      )}
       {populationsError && (
         <Callout status="error">
           Unable to load Populations.{" "}
@@ -231,13 +315,12 @@ export default function PopulationPicker({
           </ul>
         </Callout>
       )}
-      {removedGroupByFor !== null &&
-        removedGroupByFor === population?.populationId && (
-          <Callout status="info">
-            Group By was removed. Charts with a Population can only be grouped
-            by date.
-          </Callout>
-        )}
+      {removedGroupByFor !== null && removedGroupByFor === populationKey && (
+        <Callout status="info">
+          Group By was removed. Charts with a Population can only be grouped by
+          date.
+        </Callout>
+      )}
     </>
   );
 }

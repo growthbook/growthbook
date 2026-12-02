@@ -88,6 +88,14 @@ function lowercaseFirstLetter(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
+/** The value a result cell divides by its row's population count. */
+export function getPopulationNumerator(v: {
+  numerator: number | null;
+  populationNumerator?: number | null;
+}): number {
+  return v.populationNumerator ?? v.numerator ?? 0;
+}
+
 /**
  * Computes the effective numeric value for a single metric result cell, given
  * the effective showAs and whether the underlying metric is a ratio. Ratios
@@ -100,11 +108,18 @@ function lowercaseFirstLetter(text: string): string {
  * since a share of nobody isn't 0%.
  */
 export function getEffectiveMetricValue(
-  v: { numerator: number | null; denominator: number | null },
+  v: {
+    numerator: number | null;
+    denominator: number | null;
+    populationNumerator?: number | null;
+  },
   opts: Pick<ValueRenderOpts, "showAs" | "isRatio"> | undefined,
   populationCount: number | undefined,
 ): number | null {
   const num = v.numerator ?? 0;
+  // What the population count divides: the result's own choice when it gives
+  // one, otherwise the numerator.
+  const populationNum = getPopulationNumerator(v);
   if (!opts) return num;
   if (opts.isRatio) {
     return v.denominator ? num / v.denominator : num;
@@ -118,12 +133,12 @@ export function getEffectiveMetricValue(
       return v.denominator ? num / v.denominator : num;
     case "percent_of_population": {
       if (!populationCount) return null;
-      const shareOfPopulation = num / populationCount;
+      const shareOfPopulation = populationNum / populationCount;
       return shareOfPopulation * 100;
     }
     case "per_population_member":
       if (!populationCount) return null;
-      return num / populationCount;
+      return populationNum / populationCount;
     default: {
       const exhaustiveCheck: never = opts.showAs;
       return exhaustiveCheck;
