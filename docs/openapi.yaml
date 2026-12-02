@@ -34068,8 +34068,8 @@ paths:
     get:
       operationId: listOrganizations
       summary: >-
-        Get all organizations (only for super admins on multi-org Enterprise
-        Plan only)
+        Get all organizations (requires a super admin token on a multi-org
+        Enterprise Plan)
       tags:
         - organizations
       parameters:
@@ -34119,8 +34119,8 @@ paths:
     post:
       operationId: postOrganization
       summary: >-
-        Create a single organization (only for super admins on multi-org
-        Enterprise Plan only)
+        Create a single organization (requires a super admin token on a
+        multi-org Enterprise Plan)
       tags:
         - organizations
       requestBody:
@@ -34138,6 +34138,11 @@ paths:
                   description: >-
                     An optional identifier that you use within your company for
                     the organization
+                ownerEmail:
+                  type: string
+                  description: >-
+                    Email of an existing user to make the organization's first
+                    admin. Required with a super admin token
               required:
                 - name
               additionalProperties: false
@@ -34167,8 +34172,8 @@ paths:
     put:
       operationId: putOrganization
       summary: >-
-        Edit a single organization (only for super admins on multi-org
-        Enterprise Plan only)
+        Edit a single organization (requires a super admin token on a multi-org
+        Enterprise Plan)
       tags:
         - organizations
       parameters:
