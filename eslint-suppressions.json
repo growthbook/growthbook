@@ -660,6 +660,11 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Experiment/QaOverrides/useQaOverrideForm.ts": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Experiment/QueryModal.tsx": {
     "no-restricted-imports": {
       "count": 1
