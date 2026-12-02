@@ -91,6 +91,28 @@ describe("growthbookTrackingPlugin", () => {
     gb.destroy();
   });
 
+  it("removes trailing slashes from ingestorHost", async () => {
+    const gb = new GrowthBook({
+      clientKey: "test",
+      plugins: [
+        growthbookTrackingPlugin({
+          ingestorHost: "https://ingest.example.com/",
+          queueFlushInterval: 10,
+        }),
+      ],
+    });
+
+    gb.logEvent("test");
+    await sleep(30);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(
+      "https://ingest.example.com/track?client_key=test",
+    );
+
+    gb.destroy();
+  });
+
   it("Can track multiple events without a race condition", async () => {
     // Make the fetch call take 100ms
     fetchMock.mockImplementation(async () => {
