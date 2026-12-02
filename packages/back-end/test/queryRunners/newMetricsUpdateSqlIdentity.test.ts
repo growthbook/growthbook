@@ -154,6 +154,7 @@ type Variant = {
   segmentSql?: string;
   metrics?: FactMetricInterface[];
   settings?: Partial<ExperimentSnapshotSettings>;
+  runHealthTrafficQuery?: boolean;
 };
 
 function makeGenerator({
@@ -161,6 +162,7 @@ function makeGenerator({
   exposureSql = exposureQuery.query,
   segmentSql = segment.sql,
   metrics = [revenue, clicks],
+  runHealthTrafficQuery = false,
 }: Variant): GenerateResultQuerySql {
   const integration = integrations[dialect]({
     settings: {
@@ -175,7 +177,7 @@ function makeGenerator({
     },
   });
   const context = {
-    org: { id: "org_1", settings: {} },
+    org: { id: "org_1", settings: { runHealthTrafficQuery } },
     models: {
       segments: { getById: async () => ({ ...segment, sql: segmentSql }) },
     },
@@ -338,6 +340,32 @@ describe("comparing a pipeline-mode lineage's generated SQL", () => {
     expect(
       await getChangedQueries(run, { ...run, metrics: [shorter, clicks] }),
     ).toEqual(["group_0"]);
+  });
+});
+
+describe("a run whose snapshot has no dimensions of its own", () => {
+  const sqlWith = (
+    healthQueryDimensions: ExperimentSnapshotSettings["healthQueryDimensions"],
+  ) =>
+    makeGenerator({ runHealthTrafficQuery: true })({
+      settings: {
+        ...settings,
+        metricSettings: levels[0].metricSettings,
+        healthQueryDimensions,
+      },
+      queryParentId: "snp_base",
+    });
+
+  it("splits its units table and traffic query by the health query dimensions planned on its settings", async () => {
+    const sql = await sqlWith([{ id: "country", slices: ["US"] }]);
+    expect(sql.get("snp_base")).toContain("dim_exp_country");
+    expect(sql.get("traffic")).toContain("dim_exp_country");
+  });
+
+  it("splits them by no dimension when none were planned, as for a report", async () => {
+    const sql = await sqlWith(undefined);
+    expect(sql.get("snp_base")).not.toContain("dim_exp_");
+    expect(sql.get("traffic")).not.toContain("dim_exp_");
   });
 });
 

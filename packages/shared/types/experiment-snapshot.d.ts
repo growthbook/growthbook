@@ -121,6 +121,12 @@ export interface MetricForSnapshot {
   };
 }
 
+/** An assignment-query dimension column and its specified slices. */
+export interface ExposureDimensionForSnapshot {
+  id: string;
+  slices: string[];
+}
+
 export interface DimensionForSnapshot {
   /** Encodes type and id (e.g. `exp:country`, `pre:date`). */
   id: string;
@@ -199,6 +205,12 @@ export interface ExperimentSnapshotSettings {
   dimensions: DimensionForSnapshot[];
   /** Always-computed unit dimensions gathered in 1 pass and split into per-dimension analyses. */
   precomputedUnitDimensionIds?: string[];
+  // The assignment-query dimensions planned for this run's queries. Absent on
+  // snapshots planned before they were stored.
+  /** Columns the Incremental Pipeline writes to its units table. */
+  unitsQueryDimensions?: string[];
+  healthQueryDimensions?: ExposureDimensionForSnapshot[];
+  postStratificationDimensions?: ExposureDimensionForSnapshot[];
   metricSettings: MetricForSnapshot[];
   goalMetrics: string[];
   secondaryMetrics: string[];

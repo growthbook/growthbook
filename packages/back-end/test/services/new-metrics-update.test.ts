@@ -27,6 +27,7 @@ import {
   getSnapshotSettings,
   type PlannedExperimentSnapshot,
 } from "back-end/src/services/experiments";
+import { NO_SNAPSHOT_QUERY_DIMENSIONS } from "back-end/src/services/dimensions";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import type { QueryMap } from "back-end/src/queryRunners/QueryRunner";
@@ -258,7 +259,7 @@ function makePlan(
     settingsForSnapshotMetrics: [],
     incrementalFallbackReason: null,
     fullRefreshReason: null,
-    queuedBreakdownDimensionIds: [],
+    queuedDimensions: [],
   };
 }
 
@@ -1437,7 +1438,7 @@ describe("getChangedCopiedResultsSettings", () => {
         metricMap: new Map(),
         factTableMap: new Map(),
         metricGroups: [],
-        postStratificationDimensions: [],
+        ...NO_SNAPSHOT_QUERY_DIMENSIONS,
         cutoff: PARENT_END,
       }),
     );
@@ -2649,7 +2650,7 @@ describe("getComputableNewMetricIds matches the snapshot planner", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      postStratificationDimensions: [],
+      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
     });
     const computable = getComputableNewMetricIds({

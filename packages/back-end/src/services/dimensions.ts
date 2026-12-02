@@ -15,6 +15,10 @@ import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
 import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
+import {
+  ExposureDimensionForSnapshot,
+  SnapshotQueryRunnerKind,
+} from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
 import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
@@ -427,37 +431,115 @@ export function getExposureQueryEligibleDimensions({
   };
 }
 
-// Classified once per plan so the Overall Results expansion and the queued
-// breakdowns come from the same answer.
-export function getSnapshotExposureDimensions({
+export type SnapshotQueryDimensions = {
+  unitsQueryDimensions: string[];
+  healthQueryDimensions: ExposureDimensionForSnapshot[];
+  postStratificationDimensions: ExposureDimensionForSnapshot[];
+};
+
+export const NO_SNAPSHOT_QUERY_DIMENSIONS: SnapshotQueryDimensions = {
+  unitsQueryDimensions: [],
+  healthQueryDimensions: [],
+  postStratificationDimensions: [],
+};
+
+export function getExperimentDimensionsWithSlices(
+  dimensions: ExposureDimensionForSnapshot[] | undefined,
+): ExperimentDimensionWithSpecifiedSlices[] {
+  return (dimensions ?? []).map((d) => ({
+    type: "experiment",
+    id: d.id,
+    specifiedSlices: d.slices,
+  }));
+}
+
+async function getQueuedUnitDimensionIds({
+  context,
   experiment,
   datasource,
-  unitsTableDimensions,
 }: {
+  context: ReqContext;
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
+}): Promise<string[]> {
+  const requestedDimensionIds = [
+    ...new Set(experiment.precomputedUnitDimensionIds),
+  ];
+  const { dimensions, skipped } = await resolvePrecomputedUnitDimensions({
+    context,
+    datasource,
+    exposureQueryId: experiment.exposureQueryId,
+    exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+    dimensionIds: requestedDimensionIds,
+  });
+  if (skipped.length > 0) {
+    logger.info(
+      { experimentId: experiment.id, skipped },
+      "Ignoring ineligible precomputed unit dimensions",
+    );
+  }
+  const eligibleDimensionIds = new Set(dimensions.map((d) => d.id));
+  return requestedDimensionIds.filter((id) => eligibleDimensionIds.has(id));
+}
+
+// Decides every dimension list of a snapshot once its runner is chosen. The
+// query lists are stored on its settings for the runner to read; the queued
+// lists run as breakdowns after an Overall Results update on the Incremental
+// Pipeline.
+export async function planSnapshotDimensions({
+  context,
+  experiment,
+  datasource,
+  runnerKind,
+  unitsTableDimensions,
+}: {
+  context: ReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  runnerKind: SnapshotQueryRunnerKind;
   unitsTableDimensions: string[] | null;
-}): {
-  postStratificationDimensions: ExperimentDimensionWithSpecifiedSlices[];
-  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
-} {
+}): Promise<
+  SnapshotQueryDimensions & {
+    queuedExposureDimensions: string[];
+    queuedStandaloneDimensions: string[];
+  }
+> {
   const exposureQuery = datasource.settings.queries?.exposure?.find(
     (q) => q.id === experiment.exposureQueryId,
   );
-  if (!exposureQuery) {
-    return { postStratificationDimensions: [], precomputedOnlyDimensions: [] };
-  }
-  const {
-    eligibleDimensionsWithSlicesUnderMaxCells,
-    precomputedOnlyDimensions,
-  } = getExposureQueryEligibleDimensions({
-    exposureQuery,
-    unitsTableDimensions,
-    nVariations: getLatestPhaseVariations(experiment).length,
+  const classified = exposureQuery
+    ? getExposureQueryEligibleDimensions({
+        exposureQuery,
+        // A full refresh rebuilds the units table and the results runner does
+        // not read it, so only an update is limited to the dimensions the
+        // table holds.
+        unitsTableDimensions:
+          runnerKind === "incremental-update" ? unitsTableDimensions : null,
+        nVariations: getLatestPhaseVariations(experiment).length,
+      })
+    : null;
+  const withSlices = (d: ExperimentDimensionWithSpecifiedSlices) => ({
+    id: d.id,
+    slices: d.specifiedSlices,
   });
+  const queuesBreakdowns =
+    runnerKind === "incremental-full" || runnerKind === "incremental-update";
   return {
-    postStratificationDimensions: eligibleDimensionsWithSlicesUnderMaxCells,
-    precomputedOnlyDimensions,
+    unitsQueryDimensions: (classified?.eligibleDimensions ?? []).map(
+      (d) => d.id,
+    ),
+    healthQueryDimensions: (classified?.eligibleDimensionsWithSlices ?? []).map(
+      withSlices,
+    ),
+    postStratificationDimensions: (
+      classified?.eligibleDimensionsWithSlicesUnderMaxCells ?? []
+    ).map(withSlices),
+    queuedExposureDimensions: queuesBreakdowns
+      ? (classified?.precomputedOnlyDimensions ?? []).map((d) => "exp:" + d.id)
+      : [],
+    queuedStandaloneDimensions: queuesBreakdowns
+      ? await getQueuedUnitDimensionIds({ context, experiment, datasource })
+      : [],
   };
 }
 

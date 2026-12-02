@@ -275,7 +275,7 @@ function makePlan({
     settingsForSnapshotMetrics: [] as MetricSnapshotSettings[],
     incrementalFallbackReason: null,
     fullRefreshReason: null,
-    queuedBreakdownDimensionIds: [],
+    queuedDimensions: [],
     ...overrides,
   };
 }
@@ -639,7 +639,7 @@ describe("snapshot lifecycle", () => {
       const updatePlan = () =>
         makePlan({
           runnerKind: "incremental-update",
-          queuedBreakdownDimensionIds: ["dim_a", "dim_b"],
+          queuedDimensions: ["dim_a", "dim_b"],
         });
       const queuedPlan = (sourceSnapshotId: string) =>
         makePlan({
@@ -928,7 +928,7 @@ describe("snapshot lifecycle", () => {
           }),
         });
         const plan = refreshPlan();
-        plan.queuedBreakdownDimensionIds = ["dim_a", "dim_b"];
+        plan.queuedDimensions = ["dim_a", "dim_b"];
         plan.snapshot.dateCreated = new Date("2025-02-01T03:00:00.000Z");
         const baseDateCreated = new Date("2025-01-31T20:00:00.000Z");
         if (plan.snapshot.updateScope) {

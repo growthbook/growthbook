@@ -204,6 +204,51 @@ describe("getSafeRolloutSnapshotSettings — metric joinability", () => {
   });
 });
 
+describe("getSafeRolloutSnapshotSettings — health query dimensions", () => {
+  it("stores the assignment query's dimensions that have slices, for the queries to run on", () => {
+    const settings = getSafeRolloutSnapshotSettings({
+      safeRollout: makeSafeRollout(),
+      trackingKey: "feat_1",
+      settings: defaultAnalysisSettings,
+      orgPriorSettings: undefined,
+      settingsForSnapshotMetrics: [],
+      metricMap: new Map(),
+      factTableMap: new Map(),
+      metricGroups: [],
+      datasource: {
+        id: "ds_1",
+        settings: {
+          queries: {
+            exposure: [
+              {
+                id: "exposure_1",
+                name: "Exposure",
+                userIdType: "user_id",
+                query: "",
+                dimensions: ["country", "browser"],
+                dimensionMetadata: [
+                  { dimension: "country", specifiedSlices: ["US"] },
+                  { dimension: "browser", specifiedSlices: [] },
+                ],
+              },
+            ],
+          },
+        },
+      } as unknown as DataSourceInterface,
+    });
+
+    const healthQueryDimensions = [{ id: "country", slices: ["US"] }];
+    expect(settings.healthQueryDimensions).toEqual(healthQueryDimensions);
+    expect(
+      getSnapshotSettingsFromSafeRolloutArgs({
+        settings,
+        analyses: [{ settings: {} }],
+      } as unknown as SafeRolloutSnapshotInterface).snapshotSettings
+        .healthQueryDimensions,
+    ).toEqual(healthQueryDimensions);
+  });
+});
+
 describe("getSnapshotSettingsFromSafeRolloutArgs", () => {
   it("passes the stored identifier to the settings the queries run on", () => {
     const { snapshotSettings } = getSnapshotSettingsFromSafeRolloutArgs({

@@ -330,6 +330,9 @@ type CopiedResultsSettingRule =
 const OUTDATED_REASON_REFUSES =
   "an Outdated reason refuses on a change, reading a value the parent never stored as the default";
 
+const PLANNED_DIMENSIONS_IGNORED =
+  "a parent planned before it was stored has none, and a change that reaches a copied result also changes `dimensions`, which is compared";
+
 export const COPIED_RESULTS_SETTING_RULES: Record<
   keyof ExperimentSnapshotSettings,
   CopiedResultsSettingRule
@@ -368,6 +371,11 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   dimensions: "refuses_off_results_pipeline",
   lookbackOverride: "refuses_off_results_pipeline",
   precomputedUnitDimensionIds: "refuses_off_results_pipeline",
+  unitsQueryDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
+  healthQueryDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
+  // TODO(dimensions): refuse off the Results pipeline once this can differ
+  // from the `precomputed:` entries in `dimensions`.
+  postStratificationDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
   attributionModel: { ignoredBecause: OUTDATED_REASON_REFUSES },
   exposureQueryIdentifierType: { ignoredBecause: OUTDATED_REASON_REFUSES },
   regressionAdjustmentEnabled: {

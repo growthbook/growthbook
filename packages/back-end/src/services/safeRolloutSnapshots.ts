@@ -67,6 +67,10 @@ import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
 import { determineNextSafeRolloutSnapshotAttempt } from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
 import { getPValueThresholdForProject } from "back-end/src/services/organizations";
+import {
+  getDimensionsWithSpecifiedSlices,
+  getExposureQueryDimensions,
+} from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "./datasource";
 import { computeResultsStatus, isJoinableMetric } from "./experiments";
 
@@ -182,6 +186,7 @@ export function getSnapshotSettingsFromSafeRolloutArgs(
     secondaryMetrics: [],
     guardrailMetrics: settings.guardrailMetrics,
     dimensions: [],
+    healthQueryDimensions: settings.healthQueryDimensions,
     variations: settings.variations.map((v) => ({
       id: v.id,
       weight: v.weight,
@@ -378,6 +383,12 @@ export function getSafeRolloutSnapshotSettings({
     customFields: customFields ?? {},
     datasourceId: safeRollout.datasourceId || "",
     dimensions: settings.dimensions.map((id) => ({ id })),
+    healthQueryDimensions: exposureQuery
+      ? getDimensionsWithSpecifiedSlices({
+          dimensions: getExposureQueryDimensions({ exposureQuery }),
+          exposureQuery,
+        }).map((d) => ({ id: d.id, slices: d.specifiedSlices }))
+      : [],
     // Honor the rolling floor so post-restart snapshots skip prior-run exposures.
     startDate:
       safeRollout.analysisStartedAt || safeRollout.startedAt || new Date(),

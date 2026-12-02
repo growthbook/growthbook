@@ -702,6 +702,65 @@ describe("new-metrics update (new-metrics runs)", () => {
   });
 });
 
+describe("the dimensions planned on the snapshot settings", () => {
+  const sliced = (id: string) => ({ id, slices: ["a"] });
+  const experimentDimension = (id: string) => ({
+    type: "experiment",
+    id,
+    specifiedSlices: ["a"],
+  });
+  const plannedDag = (unitsDimensions: string[]) =>
+    buildDag({
+      params: {
+        snapshotSettings: {
+          ...snapshotSettings(BASE_METRICS, LATER_END),
+          unitsQueryDimensions: ["country", "browser", "device"],
+          healthQueryDimensions: [sliced("country"), sliced("browser")],
+          postStratificationDimensions: [sliced("country")],
+        },
+        incrementalRefreshStartTime: LATER_END,
+      },
+      state: { ...baseState(), unitsDimensions },
+    });
+
+  it("are what the units, traffic and statistics queries run on", async () => {
+    const dag = await plannedDag(["country", "browser", "device"]);
+
+    expect(argsOf(dag, "update_snp_run")[0].dimensions).toEqual(
+      ["country", "browser", "device"].map((id) => ({
+        type: "experiment",
+        id,
+      })),
+    );
+    expect(argsOf(dag, "traffic")[0].dimensions).toEqual([
+      experimentDimension("country"),
+      experimentDimension("browser"),
+    ]);
+    const statistics = argsOf(dag, "statistics_");
+    expect(statistics.length).toBeGreaterThan(0);
+    statistics.forEach((a) =>
+      expect(a.dimensionsForPrecomputation).toEqual([
+        experimentDimension("country"),
+      ]),
+    );
+
+    await dag.recorded
+      .find((r) => r.name === "max_timestamp_snp_run")
+      ?.onSuccess?.([{ max_timestamp: "2026-11-11T11:59:30Z" }]);
+    expect(dag.updateState.mock.calls.at(-1)?.[2].unitsDimensions).toEqual([
+      "country",
+      "browser",
+      "device",
+    ]);
+  });
+
+  it("refuse an update when the units table no longer holds one of them", async () => {
+    await expect(plannedDag(["country", "device"])).rejects.toThrow(
+      "The units table's dimensions changed after this update was planned",
+    );
+  });
+});
+
 describe("a new-metrics update run on the Incremental Pipeline", () => {
   it("copies the parent's traffic and untouched statistics queries instead of running them", async () => {
     jest

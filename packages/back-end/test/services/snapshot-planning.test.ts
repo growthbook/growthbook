@@ -63,6 +63,7 @@ import {
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
+import { NO_SNAPSHOT_QUERY_DIMENSIONS } from "back-end/src/services/dimensions";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { generateExperimentResultQuerySql } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -117,19 +118,17 @@ jest.mock("back-end/src/models/FactTableModel", () => ({
 }));
 
 // No dimension is pre-computed only yet, so a test stands some in here
-let mockPrecomputedOnlyDimensionIds: string[] = [];
+let mockQueuedExposureDimensions: string[] | null = null;
 jest.mock("back-end/src/services/dimensions", () => {
   const actual = jest.requireActual("back-end/src/services/dimensions");
   return {
     ...actual,
-    getSnapshotExposureDimensions: (args: unknown) => {
-      const { postStratificationDimensions } =
-        actual.getSnapshotExposureDimensions(args);
+    planSnapshotDimensions: async (args: unknown) => {
+      const planned = await actual.planSnapshotDimensions(args);
       return {
-        postStratificationDimensions,
-        precomputedOnlyDimensions: postStratificationDimensions.filter(
-          (d: { id: string }) => mockPrecomputedOnlyDimensionIds.includes(d.id),
-        ),
+        ...planned,
+        queuedExposureDimensions:
+          mockQueuedExposureDimensions ?? planned.queuedExposureDimensions,
       };
     },
   };
@@ -360,7 +359,7 @@ function settingsHashForPhase({
       metricMap: new Map<string, ExperimentMetricInterface>(),
       factTableMap: new Map() as FactTableMap,
       metricGroups: [],
-      postStratificationDimensions: [],
+      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
     }),
     datasource.settings.queries?.exposure ?? [],
@@ -625,7 +624,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        postStratificationDimensions: [],
+        ...NO_SNAPSHOT_QUERY_DIMENSIONS,
         datasource,
       });
 
@@ -662,7 +661,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      postStratificationDimensions: [],
+      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
       cutoff: new Date("2025-01-10T06:00:00.000Z"),
     });
@@ -716,7 +715,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        postStratificationDimensions: [],
+        ...NO_SNAPSHOT_QUERY_DIMENSIONS,
         datasource,
       });
 
@@ -763,7 +762,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      postStratificationDimensions: [],
+      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
       cutoff: new Date("2025-01-09T06:00:00.000Z"),
     });
@@ -1436,7 +1435,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      postStratificationDimensions: [],
+      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
     });
 
@@ -1632,7 +1631,7 @@ describe("snapshot planning", () => {
     expect(plan.incrementalFallbackReason).toBeNull();
   });
 
-  it("limits pre-computed dimensions to those in the units table only for an incremental update", async () => {
+  it("plans the dimension lists once, limited to the units table only for an incremental update", async () => {
     getDataSourceByIdMock.mockResolvedValue(
       makeDatasource({
         settings: {
@@ -1643,10 +1642,17 @@ describe("snapshot planning", () => {
                 name: "Exposure",
                 userIdType: "user_id",
                 query: "SELECT 1",
-                dimensions: ["country", "browser"],
+                dimensions: ["country", "browser", "device", "unsliced"],
                 dimensionMetadata: [
                   { dimension: "country", specifiedSlices: ["US"] },
                   { dimension: "browser", specifiedSlices: ["chrome"] },
+                  // Too many slices to fit the post-stratification cell limit
+                  {
+                    dimension: "device",
+                    specifiedSlices: Array.from({ length: 300 }, (_, i) =>
+                      String(i),
+                    ),
+                  },
                 ],
               },
             ],
@@ -1659,11 +1665,17 @@ describe("snapshot planning", () => {
       }),
     );
 
-    const planWith = async (unitsTableFullName: string | null) => {
+    const planWith = async (
+      unitsTableFullName: string | null,
+      type: "standard" | "exploratory" = "standard",
+    ) => {
       const context = makeContext();
       context.org.settings = { disablePrecomputedDimensions: false };
       wireIncrementalRefreshState(context, {
-        phaseDoc: { unitsTableFullName, unitsDimensions: ["country"] },
+        phaseDoc: {
+          unitsTableFullName,
+          unitsDimensions: ["country", "device", "unsliced"],
+        },
       });
       const plan = await planSnapshot({
         experiment: makeExperiment({
@@ -1671,7 +1683,7 @@ describe("snapshot planning", () => {
           precomputedUnitDimensionIds: ["dim_deleted", "dim_a", "dim_a"],
         }),
         context,
-        type: "standard",
+        type,
         triggeredBy: "manual-dashboard",
         phaseIndex: 0,
         useCache: true,
@@ -1681,13 +1693,22 @@ describe("snapshot planning", () => {
         metricMap: new Map<string, ExperimentMetricInterface>(),
         factTableMap: new Map() as FactTableMap,
       });
-      return [
-        plan.snapshot.runnerKind,
-        plan.snapshot.settings.dimensions.map((d) => d.id),
-        plan.queuedBreakdownDimensionIds,
-      ];
+      const { settings } = plan.snapshot;
+      return {
+        runnerKind: plan.snapshot.runnerKind,
+        units: settings.unitsQueryDimensions,
+        health: settings.healthQueryDimensions?.map((d) => d.id),
+        postStratification: settings.postStratificationDimensions,
+        dimensions: settings.dimensions,
+        queued: plan.queuedDimensions,
+      };
     };
-    mockPrecomputedOnlyDimensionIds = ["browser"];
+    const country = { id: "country", slices: ["US"] };
+    const browser = { id: "browser", slices: ["chrome"] };
+    const precomputed = (d: { id: string; slices: string[] }) => ({
+      ...d,
+      id: "precomputed:" + d.id,
+    });
     getSourceIntegrationObjectMock.mockReturnValue({
       getSourceProperties: () => ({}),
     } as never);
@@ -1702,26 +1723,46 @@ describe("snapshot planning", () => {
     assertIncrementalRefreshPrerequisitesMock.mockResolvedValue(
       undefined as never,
     );
-    expect(await planWith("db.schema.units_exp_123")).toEqual([
-      "incremental-update",
-      ["precomputed:country"],
-      ["dim_a"],
-    ]);
-    expect(await planWith(null)).toEqual([
-      "incremental-full",
-      ["precomputed:country", "precomputed:browser"],
-      ["exp:browser", "dim_a"],
-    ]);
+    const update = {
+      runnerKind: "incremental-update",
+      units: ["country", "device", "unsliced"],
+      health: ["country", "device"],
+      postStratification: [country],
+      dimensions: [precomputed(country)],
+      queued: ["dim_a"],
+    };
+    expect(await planWith("db.schema.units_exp_123")).toEqual(update);
+    // A dashboard update's dimensions are not expanded but it still
+    // post-stratifies
+    expect(await planWith("db.schema.units_exp_123", "exploratory")).toEqual({
+      ...update,
+      dimensions: [],
+    });
+
+    const unlimited = {
+      units: ["country", "browser", "device", "unsliced"],
+      health: ["country", "browser", "device"],
+      postStratification: [country, browser],
+      dimensions: [precomputed(country), precomputed(browser)],
+    };
+    // No dimension is pre-computed only yet, so one is stood in to check that
+    // the plan queues them ahead of the standalone dimensions
+    mockQueuedExposureDimensions = ["exp:device"];
+    expect(await planWith(null)).toEqual({
+      ...unlimited,
+      runnerKind: "incremental-full",
+      queued: ["exp:device", "dim_a"],
+    });
+    mockQueuedExposureDimensions = null;
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),
     );
-    expect(await planWith("db.schema.units_exp_123")).toEqual([
-      "results",
-      ["precomputed:country", "precomputed:browser"],
-      [],
-    ]);
-    mockPrecomputedOnlyDimensionIds = [];
+    expect(await planWith("db.schema.units_exp_123")).toEqual({
+      ...unlimited,
+      runnerKind: "results",
+      queued: [],
+    });
   });
 
   it("promotes the scheduled job to a full refresh when incremental state is outdated", async () => {

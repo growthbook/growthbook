@@ -159,6 +159,9 @@ const snapshotSettingsVariationValidator = z.object({
 const safeRolloutSnapshotSettings = z.object({
   experimentId: z.string(),
   dimensions: z.array(dimensionForSnapshotObject),
+  healthQueryDimensions: z
+    .array(z.object({ id: z.string(), slices: z.array(z.string()) }))
+    .optional(),
   metricSettings: z.array(metricForSnapshotObject),
   guardrailMetrics: z.array(z.string()),
   defaultMetricPriorSettings: priorSettingsValidator,

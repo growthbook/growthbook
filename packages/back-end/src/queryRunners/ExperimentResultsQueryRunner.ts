@@ -46,7 +46,7 @@ import {
   findSnapshotById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { getExposureQueryEligibleDimensions } from "back-end/src/services/dimensions";
+import { getExperimentDimensionsWithSlices } from "back-end/src/services/dimensions";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import {
   getFactMetricGroups,
@@ -143,10 +143,6 @@ export const startExperimentResultQueries = async (
 
   const settings = integration.datasource.settings;
 
-  const exposureQuery = (settings?.queries?.exposure || []).find(
-    (q) => q.id === snapshotSettings.exposureQueryId,
-  );
-
   // Resolve the exposure query the same way the SQL builders used to internally:
   // an empty exposureQueryId falls back to the auto-generated anonymous_id/user_id
   // exposure query, and an unknown id throws a clear error rather than generating
@@ -226,15 +222,9 @@ export const startExperimentResultQueries = async (
       runHealthTrafficQuery: org.settings?.runHealthTrafficQuery,
     });
 
-  const { eligibleDimensionsWithSlices: dimensionsForTraffic } = exposureQuery
-    ? getExposureQueryEligibleDimensions({
-        exposureQuery,
-        unitsTableDimensions: null,
-        nVariations: snapshotSettings.variations.length,
-      })
-    : {
-        eligibleDimensionsWithSlices: [],
-      };
+  const dimensionsForTraffic = getExperimentDimensionsWithSlices(
+    snapshotSettings.healthQueryDimensions,
+  );
 
   const unitsSettings = buildUnitsQuerySettingsFromSnapshot(
     snapshotSettings,
