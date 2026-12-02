@@ -7,6 +7,7 @@ import {
   computeBigNumberTrend,
   createComparisonAlignmentResolver,
   dividesByPopulationCount,
+  hasNoValueWhenEmpty,
 } from "shared/enterprise";
 import type { ComparisonAlignmentStrategy, ValueAxis } from "shared/enterprise";
 import type {
@@ -420,6 +421,21 @@ export function getPopulationSeriesKeys(
   );
 }
 
+// Average (ratio and per-unit) and percentile series keys. A bucket with no
+// data has no value for these (see hasNoValueWhenEmpty), and their line is
+// joined across it rather than broken: an empty hour says nothing about the
+// rate, so joining the neighbours reads better than a gap or a drop to 0.
+export function getJoinGapsSeriesKeys(
+  seriesMeta: Record<string, { valueIndex: number }>,
+  renderOpts: RenderOpts,
+): Set<string> {
+  return new Set(
+    Object.keys(seriesMeta).filter((seriesKey) =>
+      hasNoValueWhenEmpty(renderOpts.values[seriesMeta[seriesKey].valueIndex]),
+    ),
+  );
+}
+
 // Marks each date in `xValues` that a series divided by the Population count
 // has no bucket for as a gap, e.g. dates past the end of the current window
 // that the axis reaches for a longer comparison window.
@@ -451,9 +467,14 @@ export function fillPopulationSeriesGaps(
  * A bucket the comparison has no value for reads as 0, except in
  * `gapSeriesKeys` (series divided by the Population count), where it's a gap:
  * with no members there's no value.
+ *
+ * Dates are ranked against `currentXValues` (see `getCurrentBucketXValues`)
+ * as well as `sortedXValues`, so a bar chart, which draws only the buckets with
+ * data, pairs dates the same way as the table.
  */
 export function alignComparisonOverlayToCategories(
   sortedXValues: string[],
+  currentXValues: readonly string[],
   comparisonDataMap: Record<string, Record<string, ChartPoint>>,
   sortedSeriesKeys: string[],
   comparisonXValues: string[],
@@ -463,7 +484,7 @@ export function alignComparisonOverlayToCategories(
 ): Record<string, Record<string, ChartPoint>> {
   const aligned: Record<string, Record<string, ChartPoint>> = {};
   const resolveComparisonKey = createComparisonAlignmentResolver(
-    sortedXValues,
+    [...new Set([...sortedXValues, ...currentXValues])],
     comparisonXValues,
     firstDimensionIsDate,
     strategy,
@@ -756,6 +777,8 @@ function isExplorerBarChartType(
  */
 export function buildAlignedComparisonOverlayForExplorer(args: {
   sortedXValues: string[];
+  /** Every bucket in the current range (see `getCurrentBucketXValues`). */
+  currentXValues: readonly string[];
   comparisonRows: ProductAnalyticsResultRow[];
   submittedExploreState: ExplorationConfig;
   renderOpts: RenderOpts;
@@ -777,6 +800,7 @@ export function buildAlignedComparisonOverlayForExplorer(args: {
   const gapSeriesKeys = getPopulationSeriesKeys(seriesMeta, args.renderOpts);
   const alignedMap = alignComparisonOverlayToCategories(
     args.sortedXValues,
+    args.currentXValues,
     dataMap,
     args.sortedSeriesKeys,
     comparisonXValues,
@@ -987,6 +1011,8 @@ export function buildExplorerChartComparisonSeriesList(params: {
   currentBarWidth?: number | string;
   /** Previous bar width — px (= current + a fixed per-side frame) once measured. */
   previousBarWidth?: number | string;
+  /** Line/area series drawn across buckets with no value (getJoinGapsSeriesKeys). */
+  joinGapsSeriesKeys?: ReadonlySet<string>;
 }): unknown[] {
   const {
     chartType,
@@ -1005,6 +1031,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
     compareCategoryAxisKey,
     currentBarWidth,
     previousBarWidth,
+    joinGapsSeriesKeys,
   } = params;
   const isPrevious = params.previous ?? false;
 
@@ -1021,6 +1048,9 @@ export function buildExplorerChartComparisonSeriesList(params: {
           )
         : name;
       const color = isPrevious ? comparisonSeriesColor(idx) : seriesColor(idx);
+      const joinGaps = joinGapsSeriesKeys?.has(seriesKey)
+        ? { connectNulls: true }
+        : {};
 
       if (isPrevious && chartType === "line") {
         const data = sourceSortedXValues.map((x) =>
@@ -1032,6 +1062,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           valueAxis,
           data,
           color,
+          ...joinGaps,
           type: "line" as const,
           animation: animate,
           animationDuration: animate ? 300 : 0,
@@ -1130,6 +1161,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
             valueAxis,
             data,
             color,
+            ...joinGaps,
             type: "line" as const,
             animation: animate,
             animationDuration: animate ? 300 : 0,
@@ -1154,6 +1186,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           valueAxis,
           data,
           color,
+          ...joinGaps,
           type: "line" as const,
           animation: animate,
           animationDuration: animate ? 300 : 0,
