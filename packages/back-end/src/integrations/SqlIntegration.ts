@@ -136,6 +136,7 @@ import {
 } from "shared/validators";
 import {
   AdditionalQueryMetadata,
+  QueryStatistics,
   QueryType,
   RunQueryMetadata,
 } from "shared/types/query";
@@ -360,6 +361,14 @@ function parseFloatField(
     : {};
 }
 
+type QueryLogOutcome = {
+  status: "succeeded" | "failed";
+  rowsReturned?: number;
+  statistics?: QueryStatistics;
+  error?: string;
+  errorCode?: string;
+};
+
 export default abstract class SqlIntegration
   implements SourceIntegrationInterface, PipelineIntegration
 {
@@ -404,15 +413,7 @@ export default abstract class SqlIntegration
       setExternalId: ExternalIdCallback | undefined,
       metadata: RunQueryMetadata,
     ) => {
-      if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
-        throw new Error("Multi-statement queries are not supported");
-      }
-      metadata = {
-        ...metadata,
-        userId: this.context.actingUserId,
-        userName: this.context.actingUserName,
-        ...this.additionalMetadata,
-      };
+      metadata = this.prepareQuery(sql, metadata);
       const startedAt = new Date();
       let externalId: string | undefined;
       try {
@@ -426,11 +427,14 @@ export default abstract class SqlIntegration
           metadata,
         );
         void this.recordQueryLog(metadata, startedAt, externalId, {
-          response,
+          status: "succeeded",
+          rowsReturned: response.rows.length,
+          statistics: response.statistics,
         });
         return response;
       } catch (e) {
         void this.recordQueryLog(metadata, startedAt, externalId, {
+          status: "failed",
           error: getErrorMessage(e),
           errorCode: getWarehouseErrorCode(e),
         });
@@ -440,22 +444,113 @@ export default abstract class SqlIntegration
   }
 
   // One row per warehouse query; not awaited, so it never delays or fails the query
+  // Every query, read whole or in pages, gets the same guard and metadata
+  private prepareQuery(sql: string, metadata: RunQueryMetadata) {
+    if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
+      throw new Error("Multi-statement queries are not supported");
+    }
+    return {
+      ...metadata,
+      userId: this.context.actingUserId,
+      userName: this.context.actingUserName,
+      ...this.additionalMetadata,
+    };
+  }
+
+  /**
+   * Warehouses that can read a result a page at a time implement this. Each
+   * page holds at most `pageSize` rows; the generator returns the query's
+   * statistics, when the warehouse reports them, once every page is read.
+   */
+  protected readQueryPages?(
+    sql: string,
+    setExternalId: ExternalIdCallback,
+    metadata: RunQueryMetadata,
+    pageSize: number,
+  ): AsyncGenerator<QueryResponse["rows"], QueryStatistics | undefined>;
+
+  canStreamQuery(): boolean {
+    return this.readQueryPages !== undefined;
+  }
+
+  /**
+   * Runs a query and yields its result a page at a time, so a result too large
+   * to hold in memory can be read through. Stopping early (break, return or a
+   * throw in the caller's loop) closes the warehouse read. Returns the query's
+   * statistics, when the warehouse reports them, once every page is read.
+   */
+  async *streamQuery(
+    sql: string,
+    setExternalId: ExternalIdCallback | undefined,
+    metadata: RunQueryMetadata,
+    pageSize = 10_000,
+  ): AsyncGenerator<QueryResponse["rows"], QueryStatistics | undefined> {
+    if (!this.readQueryPages) {
+      throw new Error(
+        `Reading query results in pages isn't supported for ${this.datasource.type}`,
+      );
+    }
+    metadata = this.prepareQuery(sql, metadata);
+    const startedAt = new Date();
+    let externalId: string | undefined;
+    let rowsReturned = 0;
+    const pages = this.readQueryPages(
+      sql,
+      async (id, idMetadata) => {
+        externalId = id;
+        await setExternalId?.(id, idMetadata);
+      },
+      metadata,
+      pageSize,
+    );
+    let outcome: QueryLogOutcome | null = null;
+    try {
+      let page = await pages.next();
+      while (!page.done) {
+        rowsReturned += page.value.length;
+        yield page.value;
+        page = await pages.next();
+      }
+      outcome = { status: "succeeded", rowsReturned, statistics: page.value };
+      return page.value;
+    } catch (e) {
+      outcome = {
+        status: "failed",
+        rowsReturned,
+        error: getErrorMessage(e),
+        errorCode: getWarehouseErrorCode(e),
+      };
+      throw e;
+    } finally {
+      // Closes the warehouse read when the caller stops early; a no-op once it's done
+      await pages.return(undefined);
+      // No outcome yet means the caller stopped before the last page
+      void this.recordQueryLog(
+        metadata,
+        startedAt,
+        externalId,
+        outcome ?? {
+          status: "failed",
+          rowsReturned,
+          error: `Stopped by GrowthBook after reading ${rowsReturned} rows, before the end of the result`,
+        },
+      );
+    }
+  }
+
   private async recordQueryLog(
     metadata: RunQueryMetadata,
     startedAt: Date,
     externalId: string | undefined,
-    outcome:
-      | { response: QueryResponse }
-      | { error: string; errorCode?: string },
+    outcome: QueryLogOutcome,
   ) {
-    const response = "response" in outcome ? outcome.response : undefined;
     try {
       await this.context.models.queryLogs.create({
         datasource: this.datasource.id,
         datasourceType: this.datasource.type,
         // A few integration-internal callers still omit metadata
         queryType: metadata.queryType || "unknown",
-        status: response ? "succeeded" : "failed",
+        status: outcome.status,
         startedAt,
         durationMs: Date.now() - startedAt.getTime(),
         externalId,
@@ -465,14 +560,11 @@ export default abstract class SqlIntegration
         snapshotTriggeredBy: metadata.snapshotTriggeredBy,
         snapshotType: metadata.snapshotType,
         userId: metadata.userId || undefined,
-        rowsReturned: response?.rows.length,
-        statistics: response?.statistics,
+        rowsReturned: outcome.rowsReturned,
+        statistics: outcome.statistics,
         // Just enough for a short preview in the UI
-        error:
-          "error" in outcome
-            ? outcome.error.slice(0, MAX_LOG_ERROR_LENGTH)
-            : undefined,
-        errorCode: "error" in outcome ? outcome.errorCode : undefined,
+        error: outcome.error?.slice(0, MAX_LOG_ERROR_LENGTH),
+        errorCode: outcome.errorCode,
       });
     } catch (e) {
       logger.warn(e, `Failed to record query log for ${this.datasource.id}`);

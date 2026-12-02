@@ -208,6 +208,8 @@ export interface QueryInterface {
   runAtEnd?: boolean; // only run when all other queries in model finish
   cachedQueryUsed?: string;
   cacheKey?: string;
+  // false: never reuse this document's result, e.g. when its rows aren't stored
+  cacheable?: boolean;
   resolvedWindow?: { startDate: Date; endDate: Date };
   statistics?: QueryStatistics;
   externalId?: string;

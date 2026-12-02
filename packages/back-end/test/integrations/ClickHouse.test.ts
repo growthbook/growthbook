@@ -375,3 +375,92 @@ describe("ClickHouse password with TLS", () => {
     ).toBeUndefined();
   });
 });
+
+describe("ClickHouse streamQuery", () => {
+  const close = jest.fn().mockResolvedValue(undefined);
+  let recordQueryLog: jest.SpyInstance;
+
+  beforeEach(() => {
+    recordQueryLog = jest
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .spyOn(ClickHouse.prototype as any, "recordQueryLog")
+      .mockResolvedValue(undefined);
+  });
+
+  // The client yields rows in chunks of any size; the header rows come first
+  function mockRows(chunks: unknown[][][]) {
+    mockCreateClient.mockReturnValue({
+      query: jest.fn().mockResolvedValue({
+        stream: async function* () {
+          for (const chunk of chunks) {
+            yield chunk.map((values) => ({ json: () => values }));
+          }
+        },
+      }),
+      close,
+    } as unknown as ReturnType<typeof createClient>);
+    // @ts-expect-error -- only the datasource type is needed here
+    const integration = new ClickHouse("", { type: "clickhouse" });
+    integration.params = { url: "http://clickhouse.local" };
+    return integration.streamQuery(
+      "SELECT unit_id, n FROM t",
+      undefined,
+      { queryType: "connectionTest" },
+      2,
+    );
+  }
+
+  afterEach(() => {
+    recordQueryLog.mockRestore();
+    jest.clearAllMocks();
+  });
+
+  it("regroups the client's chunks into pages of rows keyed by column", async () => {
+    const pages = [];
+    for await (const page of mockRows([
+      [
+        ["unit_id", "n"],
+        ["String", "UInt8"],
+        ["a", 1],
+      ],
+      [
+        ["b", 2],
+        ["c", 3],
+      ],
+    ])) {
+      pages.push(page);
+    }
+
+    expect(pages).toEqual([
+      [
+        { unit_id: "a", n: 1 },
+        { unit_id: "b", n: 2 },
+      ],
+      [{ unit_id: "c", n: 3 }],
+    ]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(recordQueryLog.mock.lastCall?.[3]).toEqual({
+      status: "succeeded",
+      rowsReturned: 3,
+      statistics: undefined,
+    });
+  });
+
+  it("closes the client and logs a failure when the caller stops early", async () => {
+    for await (const page of mockRows([
+      [["unit_id"], ["String"], ["a"], ["b"], ["c"]],
+    ])) {
+      expect(page).toEqual([{ unit_id: "a" }, { unit_id: "b" }]);
+      break;
+    }
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(recordQueryLog).toHaveBeenCalledTimes(1);
+    expect(recordQueryLog.mock.lastCall?.[3]).toMatchObject({
+      status: "failed",
+      rowsReturned: 2,
+      error: expect.stringContaining(
+        "Stopped by GrowthBook after reading 2 rows",
+      ),
+    });
+  });
+});
