@@ -95,15 +95,21 @@ export default function SparseValueEditor({
   };
   // Turning sparse on opens the view a new editor would.
   const [wasSparse, setWasSparse] = useState(sparse);
-  // The value as this editor last knew it. One that arrives from outside (a
-  // repair on save, say) replaces the full text too, so it's seen before it's
-  // saved.
+  // The value and default as this editor last knew them. One that arrives
+  // from outside (a repair on save, say) replaces the full text too, so it's
+  // seen before it's saved.
   const [knownValue, setKnownValue] = useState(value);
-  if (wasSparse !== sparse || knownValue !== value) {
+  const [knownDefault, setKnownDefault] = useState(defaultValue);
+  if (
+    wasSparse !== sparse ||
+    knownValue !== value ||
+    knownDefault !== defaultValue
+  ) {
     const nextView =
       sparse && !wasSparse ? (startFull ? "full" : "sparse") : view;
     setWasSparse(sparse);
     setKnownValue(value);
+    setKnownDefault(defaultValue);
     setView(nextView);
     if (sparse && nextView === "full") seedFull();
   }

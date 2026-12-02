@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from "react";
+import isEqual from "lodash/isEqual";
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { SchemaField } from "shared/types/feature";
 import {
@@ -124,6 +125,7 @@ function OverrideValueInput({
   value,
   onChange,
   view,
+  base,
   patchPaths,
   editorHeader,
   constantContext,
@@ -136,6 +138,8 @@ function OverrideValueInput({
   // Which form of the value this shows. The text is re-seeded from `value`
   // when it changes.
   view?: string;
+  // What a merged value is merged onto, which re-seeds the text too.
+  base?: unknown;
   // In the merged value, the paths where the override changes the Config's.
   patchPaths?: string[][];
   // The editor's bar, given why its view can't be switched now, if it can't.
@@ -155,9 +159,9 @@ function OverrideValueInput({
   // Sparse and Full differ in length, so the editor's height eases between.
   const box = useEasedHeight<HTMLDivElement>(view);
   // Re-seeded in place, so the editor and its bar stay mounted.
-  const [seededView, setSeededView] = useState(view);
-  if (seededView !== view) {
-    setSeededView(view);
+  const [seeded, setSeeded] = useState({ view, base });
+  if (seeded.view !== view || !isEqual(seeded.base, base)) {
+    setSeeded({ view, base });
     setText(textForValue(value, vt));
     setJsonError(null);
   }
@@ -452,6 +456,7 @@ export function OverrideRow({
           value={allKeys ? deepMergePatch(base, value) : value}
           onChange={allKeys ? setFromMerged : onSet}
           view={allKeys ? "full" : "sparse"}
+          base={allKeys ? base : undefined}
           patchPaths={patchPaths}
           editorHeader={
             deepMerges
