@@ -169,3 +169,26 @@
   flex-wrap: wrap;
   row-gap: 8px;
 }
+
+.compact {
+  .timelineScroll {
+    overflow-x: auto;
+  }
+
+  .timelineRow {
+    flex-wrap: nowrap;
+  }
+
+  // Connectors give up length first, down to 16px or their label's width;
+  // past that the row scrolls.
+  .connector,
+  .connectorSpacer {
+    width: 40px;
+    flex-shrink: 1;
+  }
+
+  .connectorSpacer,
+  .connectorLine {
+    min-width: 16px;
+  }
+}

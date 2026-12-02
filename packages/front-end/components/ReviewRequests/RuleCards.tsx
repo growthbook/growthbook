@@ -27,6 +27,7 @@ import {
 } from "@/components/Features/useRuleConflicts";
 import RampScheduleBadge from "@/components/RampSchedule/RampScheduleBadge";
 import RampTimeline from "@/components/RampSchedule/RampTimeline";
+import { ChangedRuleFields } from "@/components/Features/RuleField";
 import SafeRolloutSnapshotProvider from "@/components/SafeRollout/SnapshotProvider";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
@@ -107,60 +108,16 @@ function CommentButtonSpace({ count }: { count: number }) {
   );
 }
 
-export function Pair({
-  left,
-  right,
-  stack,
-}: {
-  left: ReactNode;
-  right: ReactNode;
-  // always: at any width, not only where the box is narrow.
-  stack?: { before: string; after: string; always?: boolean };
-}) {
+export function Pair({ left, right }: { left: ReactNode; right: ReactNode }) {
   return (
-    <div className={styles.pairBox}>
-      <div
-        className={clsx(
-          styles.pair,
-          stack && (stack.always ? styles.stackAlways : styles.stack),
-        )}
-      >
-        <Box minWidth="0">
-          {stack && (
-            <div className={styles.stackLabel}>
-              <Text size="sm" weight="medium" color="text-mid">
-                {stack.before}
-              </Text>
-            </div>
-          )}
-          {left}
-        </Box>
-        <Box minWidth="0">
-          {stack && (
-            <div className={styles.stackLabel}>
-              <Text size="sm" weight="medium" color="text-mid">
-                {stack.after}
-              </Text>
-            </div>
-          )}
-          {right}
-        </Box>
-      </div>
+    <div className={styles.pair}>
+      <Box minWidth="0">{left}</Box>
+      <Box minWidth="0">{right}</Box>
     </div>
   );
 }
 
-// Rule types whose details draw what they serve as a table, which needs a
-// card wider than half the review's column.
-const TABLE_TYPES: FeatureRule["type"][] = [
-  "experiment",
-  "experiment-ref",
-  "contextual-bandit-ref",
-  "safe-rollout",
-];
-
-// A finished simple schedule is its line alone; any other draws a timeline,
-// which needs the card as wide as the Feature Flag page's.
+// A finished simple schedule is its line alone; any other draws a timeline.
 const hasTimeline = (rs: RampScheduleInterface | undefined): boolean =>
   !!rs && !(rs.steps.length === 0 && rs.status === "completed");
 
@@ -171,29 +128,34 @@ const sideLabel = (versions: Versions, side: "before" | "after") =>
     ? `${versions.beforeLabel} · ${versions.before}`
     : `${versions.afterLabel} · ${versions.after}`;
 
+// Stays in view under the page's tabs while its section scrolls past.
 export function PairHead({ versions }: { versions: Versions }) {
   return (
-    <Pair
-      left={
-        <Text size="sm" weight="medium" color="text-mid">
-          {sideLabel(versions, "before")}
-        </Text>
-      }
-      right={
-        <Text size="sm" weight="medium" color="text-mid">
-          {sideLabel(versions, "after")}
-        </Text>
-      }
-    />
+    <div className={styles.pairHead}>
+      <Pair
+        left={
+          <Text size="md" weight="medium" color="text-mid">
+            {sideLabel(versions, "before")}
+          </Text>
+        }
+        right={
+          <Text size="md" weight="medium" color="text-mid">
+            {sideLabel(versions, "after")}
+          </Text>
+        }
+      />
+    </div>
   );
 }
 
 function Ghost({ no, children }: { no: number | null; children: ReactNode }) {
   return (
-    <Flex align="center" gap="2" className={styles.ghost}>
-      {no !== null && <Badge label={<>{no}</>} radius="full" color="gray" />}
-      <Text color="text-low">{children}</Text>
-    </Flex>
+    <Box className={styles.ghost}>
+      <Flex align="center" gap="2">
+        {no !== null && <Badge label={<>{no}</>} radius="full" color="gray" />}
+        <Text color="text-low">{children}</Text>
+      </Flex>
+    </Box>
   );
 }
 
@@ -299,12 +261,18 @@ function ReviewRuleCard({
   comment,
   commentHere,
   anchored,
+  live = false,
+  changed = [],
 }: {
   rule: FeatureRule;
   side: RuleSide;
   status: RuleStatus;
   ctx: RulesContext;
   conflicts: SideConflicts;
+  // The live side of a pair: greyed, so the draft side reads first.
+  live?: boolean;
+  // The rows that changed, by label: red on the live side, green on the draft.
+  changed?: string[];
   // The after side's; the before side keeps its room, so both titles wrap
   // alike.
   comment?: { count: number; onClick: () => void } | null;
@@ -338,6 +306,16 @@ function ReviewRuleCard({
     conflictBanners: banners,
     missingSavedGroupIds: conflicts.missingSavedGroupIds(rule),
   });
+  const highlight = useMemo(
+    () =>
+      changed.length
+        ? {
+            labels: new Set(changed),
+            className: live ? styles.diffOld : styles.diffNew,
+          }
+        : null,
+    [changed, live],
+  );
   // One type step denser than on the Feature Flag page: two of these sit
   // side by side, under headings no larger than the page's own card titles.
   const card = (
@@ -345,12 +323,16 @@ function ReviewRuleCard({
       scaling="90%"
       hasBackground={false}
       data-review-rule={commentHere ? rule.id : undefined}
-      className={clsx(anchored && styles.anchored)}
+      className={clsx(anchored && styles.anchored, live && styles.live)}
     >
       <RuleCard
         readOnly
         index={side.no(rule.id) ?? 0}
-        sideColor={status === "removed" ? "removed" : info.sideColor}
+        // Old reads red and new green, as in a diff; a rule that did not
+        // change keeps its own state colour.
+        sideColor={
+          status === "same" ? info.sideColor : live ? "removed" : "active"
+        }
         ribbon={info.callout}
         header={
           <RuleHeader
@@ -390,22 +372,26 @@ function ReviewRuleCard({
           />
         }
       >
-        <RuleDetails
-          rule={rule}
-          feature={side.feature}
-          environments={ctx.environments}
-          environment={ctx.env}
-          experimentsMap={ctx.experimentsMap}
-          safeRollout={safeRollout}
-          rampSchedule={rampSchedule}
-        >
-          {rampSchedule && (
-            <Box mt="4">
-              <RuleScheduleRow rampSchedule={rampSchedule} />
-              {hasTimeline(rampSchedule) && <RampTimeline rs={rampSchedule} />}
-            </Box>
-          )}
-        </RuleDetails>
+        <ChangedRuleFields.Provider value={highlight}>
+          <RuleDetails
+            rule={rule}
+            feature={side.feature}
+            environments={ctx.environments}
+            environment={ctx.env}
+            experimentsMap={ctx.experimentsMap}
+            safeRollout={safeRollout}
+            rampSchedule={rampSchedule}
+          >
+            {rampSchedule && (
+              <Box mt="4">
+                <RuleScheduleRow rampSchedule={rampSchedule} />
+                {hasTimeline(rampSchedule) && (
+                  <RampTimeline rs={rampSchedule} compact />
+                )}
+              </Box>
+            )}
+          </RuleDetails>
+        </ChangedRuleFields.Provider>
       </RuleCard>
     </Theme>
   );
@@ -431,10 +417,10 @@ function Hunk({ label, children }: { label: string; children: ReactNode }) {
     </Flex>
   );
   return (
-    <>
+    <Flex className={styles.change} direction="column" gap="4">
       {toggle}
       {open && children}
-    </>
+    </Flex>
   );
 }
 
@@ -466,32 +452,19 @@ export function RulePairs({
     const comment = onComment
       ? { count: commentCount(row.id), onClick: () => onComment(row.id) }
       : null;
-    const stacks = [row.before, row.after].some(
-      (r) => r !== null && TABLE_TYPES.includes(r.type),
-    );
-    const timeline =
-      (!!row.before && hasTimeline(ctx.before.rampSchedule(row.before.id))) ||
-      (!!row.after && hasTimeline(ctx.after.rampSchedule(row.after.id)));
     return (
-      <Flex key={row.id} direction="column" gap="2">
+      <Flex key={row.id} direction="column" gap="2" className={styles.change}>
         {fields.length > 0 && (
           <Text size="sm" color="text-mid">
             Changed: {fields.join(", ")}
           </Text>
         )}
         <Pair
-          stack={
-            stacks || timeline
-              ? {
-                  before: sideLabel(versions, "before"),
-                  after: sideLabel(versions, "after"),
-                  always: timeline,
-                }
-              : undefined
-          }
           left={
             row.before ? (
               <ReviewRuleCard
+                live
+                changed={fields}
                 rule={row.before}
                 side={ctx.before}
                 status={row.status}
@@ -508,6 +481,7 @@ export function RulePairs({
           right={
             row.after ? (
               <ReviewRuleCard
+                changed={fields}
                 rule={row.after}
                 side={ctx.after}
                 status={row.status}

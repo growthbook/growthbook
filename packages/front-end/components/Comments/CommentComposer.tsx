@@ -27,6 +27,8 @@ export interface CommentComposerProps {
   maxHeight?: RichTextHeight;
   /** For narrow surfaces: small buttons. */
   compact?: boolean;
+  /** Saves an empty value too, as clearing a description does. */
+  allowEmpty?: boolean;
 }
 
 // Owns value/loading/error state; the caller only supplies the network call.
@@ -42,18 +44,20 @@ export default function CommentComposer({
   height = "sm",
   maxHeight,
   compact = false,
+  allowEmpty = false,
 }: CommentComposerProps) {
   const buttonSize = compact ? "sm" : "md";
   const [value, setValue] = useState(initialValue);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const empty = !allowEmpty && value.trim().length < 1;
 
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (loading || uploading || value.trim().length < 1) return;
+        if (loading || uploading || empty) return;
         setLoading(true);
         setError(null);
         try {
@@ -85,11 +89,7 @@ export default function CommentComposer({
       {/* Left aligned: the bottom-right corner belongs to the help launcher. */}
       <Flex align="center" mt="3" gap="2">
         {cta ? (
-          <Button
-            type="submit"
-            size={buttonSize}
-            disabled={uploading || value.trim().length < 1}
-          >
+          <Button type="submit" size={buttonSize} disabled={uploading || empty}>
             {cta}
           </Button>
         ) : null}
