@@ -237,9 +237,6 @@ export default function ExperimentRefFields({
             isBandit && !isConfigBacked ? "bg-highlight rounded" : undefined
           }
         >
-          <Box mb="3">
-            <label className="mb-0">Variation Values</label>
-          </Box>
           <FlagValuesFields
             feature={feature}
             variations={experimentVariations.map((v, i) => ({
