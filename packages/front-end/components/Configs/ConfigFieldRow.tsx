@@ -210,9 +210,7 @@ export default function ConfigFieldRow({
       ? repairJsonText(editText)
       : null;
   const [repaired, setRepaired] = useState(false);
-  useEffect(() => {
-    if (!isEditing) setRepaired(false);
-  }, [isEditing]);
+  if (!isEditing && repaired) setRepaired(false);
   const saveBlockedReason =
     parsedEdit?.kind === "error"
       ? repairedText === null

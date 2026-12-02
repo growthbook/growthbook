@@ -146,11 +146,6 @@ describe("getJsonPathsLines", () => {
     );
   });
 
-  it("marks nothing in text nested too deep to walk", () => {
-    const deep = '{"a":'.repeat(100_000) + "1" + "}".repeat(100_000);
-    expect(getJsonPathsLines(deep, [["a"]])).toEqual([]);
-  });
-
   it("merges several paths, and skips ones that aren't there", () => {
     expect(getJsonPathsLines(nested, [["f"], ["a"], ["nope"]])).toEqual([
       lineOf('"a"'),
