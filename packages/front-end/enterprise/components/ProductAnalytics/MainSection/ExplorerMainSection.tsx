@@ -121,7 +121,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
       />
     </Flex>
   ) : queryPhase.type === "stale" ? (
-    <Flex align="center" gap="2" flexGrow="1">
+    <Flex align="center" gap="2" flexGrow="1" role="status">
       {/* A zero width keeps the label out of the row's minimum, so it
           truncates and the toolbar only wraps once Refresh can't fit. */}
       <TruncatedText
