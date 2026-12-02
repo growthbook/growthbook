@@ -57,7 +57,7 @@ export default function MarketingBanner({
   return (
     <Callout status="info" icon={null} mb="5">
       <Flex align="center" gap="4" wrap="wrap">
-        <Flex align="center" gap="3" flexGrow="1" style={{ minWidth: 0 }}>
+        <Flex align="center" gap="3" flexGrow="1" minWidth="0">
           {pill ? (
             <Badge
               label={pill}
@@ -70,7 +70,8 @@ export default function MarketingBanner({
           <Flex
             direction="column"
             gap="1"
-            style={{ minWidth: 0, lineHeight: 1.4 }}
+            minWidth="0"
+            style={{ lineHeight: 1.4 }}
           >
             <Heading as="h6" size="xs" color="text-high">
               {icon ? (
