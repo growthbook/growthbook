@@ -640,17 +640,23 @@ export async function putReport(
       assertCanEnableClusterExperiment(context);
     }
 
-    const dimension = updates.experimentAnalysisSettings?.dimension;
+    const nextSettings = updates.experimentAnalysisSettings;
     if (
-      dimension &&
-      dimension !== report.experimentAnalysisSettings.dimension
+      nextSettings?.dimension &&
+      (nextSettings.dimension !== report.experimentAnalysisSettings.dimension ||
+        nextSettings.datasource !==
+          report.experimentAnalysisSettings.datasource)
     ) {
       const datasource = await getDataSourceById(
         context,
-        report.experimentAnalysisSettings.datasource,
+        nextSettings.datasource,
       );
       if (!datasource) throw new Error("Could not find datasource");
-      await validateSqlDimensionAccess({ context, datasource, dimension });
+      await validateSqlDimensionAccess({
+        context,
+        datasource,
+        dimension: nextSettings.dimension,
+      });
     }
 
     if (updates.experimentAnalysisSettings) {
