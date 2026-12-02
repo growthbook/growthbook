@@ -26,6 +26,7 @@ import {
 } from "shared/enterprise";
 import { StripeAddress, TaxIdType } from "shared/types/subscriptions";
 import { EventForwarderSinkType } from "shared/types/event-forwarder";
+import type { EventForwarderStatusResponse } from "shared/validators";
 import {
   OrganizationInterface,
   OrgMemberInfo,
@@ -1264,7 +1265,14 @@ export type EventForwarderLicenseConnectorStatus = {
   phase: EventForwarderLicenseConnectorPhase;
   message?: string;
   taskErrors?: { id: number; state: string; trace?: string }[];
-};
+} & Pick<
+  EventForwarderStatusResponse,
+  | "backlogCount"
+  | "replaying"
+  | "replayedCount"
+  | "erroredAt"
+  | "backlogCountedAt"
+>;
 
 export async function postRestartEventForwarderToLicenseServer(params: {
   organizationId: string;
