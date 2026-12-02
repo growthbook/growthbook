@@ -17,7 +17,7 @@ import {
   getBlockSizeBounds,
 } from "shared/enterprise";
 import { isDefined } from "shared/util";
-import { Card, Flex } from "@radix-ui/themes";
+import { Box, Card, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import {
   LayoutItem,
@@ -256,7 +256,7 @@ export default function DashboardCanvas({
 
   return (
     <DashboardChartsProvider>
-      <div>
+      <Box>
         {blocks.length === 0 && !canEdit && !isEditing ? (
           <Text color="text-mid">This dashboard has no blocks yet.</Text>
         ) : blocks.length === 0 ? (
@@ -347,8 +347,8 @@ export default function DashboardCanvas({
           </Flex>
         )}
         {/* Add padding at the bottom so there's room to scroll the selected block to the middle/top of the page */}
-        {isEditing && <div style={{ height: 350 }} />}
-      </div>
+        {isEditing && <Box height="350px" />}
+      </Box>
     </DashboardChartsProvider>
   );
 }

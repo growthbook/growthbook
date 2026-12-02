@@ -5,6 +5,7 @@ import {
   MarkdownBlockInterface,
   ProductAnalyticsExplorationBlockType,
 } from "shared/enterprise";
+import { Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import useApi from "@/hooks/useApi";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -37,7 +38,11 @@ export default function DashboardView(
 
   // On an error, the blocks render without it and show their own states
   if (experimentId && !experimentData && !experimentError) {
-    return <LoadingSpinner />;
+    return (
+      <Flex justify="center" p="4">
+        <LoadingSpinner />
+      </Flex>
+    );
   }
 
   return (

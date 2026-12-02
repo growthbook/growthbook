@@ -5,6 +5,7 @@ import {
   ProductAnalyticsExploration,
   ExplorationCacheQuery,
   ProductAnalyticsRunRequestBody,
+  internalExplorationConfigValidator,
   ProductAnalyticsRunComparisonPayload,
   type AIChatFeedbackEntry,
   type AIChatFeedbackRating,
@@ -324,7 +325,8 @@ export const postProductAnalyticsCached = async (
   }>,
 ) => {
   const context = getContextFromReq(req);
-  const { config } = req.body;
+  // Parsed like /run does, since the cache is keyed on the parsed config
+  const config = internalExplorationConfigValidator.parse(req.body.config);
   const cacheKeys = await loadExplorationCacheKeys(context, config);
   const exploration = await findCachedProductAnalyticsExploration(
     context,

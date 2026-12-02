@@ -22,6 +22,7 @@ import useExplorationRunner, {
 
 const STILL_RUNNING =
   "This block's query is still running. Check back in a few minutes.";
+const QUERY_FAILED = "This block's query failed.";
 
 export type TileResult = {
   exploration: ProductAnalyticsExploration;
@@ -132,6 +133,13 @@ export function useTileResult(request: TileRequest) {
           else setState({ status: "miss" });
           return;
         }
+        const queryFailed = primary.data.status === "error";
+        // A query that ran and failed, right away or after polling, counts as
+        // a failed Update, so the earlier chart stays up
+        if (isUpdate && queryFailed) {
+          fail(primary.data.error || primary.error || QUERY_FAILED);
+          return;
+        }
         const result: TileResult = {
           exploration: primary.data,
           query: primary.query,
@@ -140,7 +148,8 @@ export function useTileResult(request: TileRequest) {
           comparisonError: comparison?.error ?? null,
           updateError: null,
         };
-        if (!isRunning(primary) && !isRunning(comparison)) {
+        // A failed result isn't kept, so a remount reads the cache again
+        if (!queryFailed && !isRunning(primary) && !isRunning(comparison)) {
           finishedResults.set(latest.current.key, result);
         }
         setState({ status: "ready", result });
@@ -232,16 +241,11 @@ export function useTileResult(request: TileRequest) {
         previousTimeFrame,
         comparisonMode: previousTimeFrame ? comparisonMode : null,
       });
-      // A query that ran and failed counts as a failed Update too, so the
-      // earlier chart stays up
-      const failed = !result.data || result.data.status === "error";
       return {
         primary: {
-          data: failed ? null : result.data,
+          data: result.data,
           query: result.query,
-          error: failed
-            ? result.data?.error || result.error || "This block's query failed."
-            : null,
+          error: result.data ? null : (result.error ?? QUERY_FAILED),
         },
         comparison: result.comparison && {
           data: result.comparison.exploration,
