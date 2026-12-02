@@ -195,13 +195,9 @@ export interface SnapshotBanditSettings {
 }
 
 export interface SnapshotSwitchbackSettings {
-  /** Length of a constant-assignment period, in hours. */
   periodHours: number;
-  /** Burn-in trimmed from the start of each period, in hours. */
   burnInHours: number;
-  /** Burn-out trimmed from the end of each period, in hours. */
   burnOutHours: number;
-  /** Whether randomization/clustering is at the cluster (region) or user level. */
   randomizationUnit: "cluster" | "user";
 }
 
@@ -420,6 +416,9 @@ export interface ExperimentMetricAnalysisParams {
   phaseLengthHours: number;
   coverage: number;
   isClusterExperiment?: boolean;
+  isSwitchback?: boolean;
+  switchbackBurnInProp?: number;
+  switchbackBurnOutProp?: number;
 
   analyses: ExperimentSnapshotAnalysisSettings[];
   banditSettings?: SnapshotBanditSettings;

@@ -2663,16 +2663,19 @@ describe("switchback experiment mean analysis - bigquery", () => {
 
     // Per-metric estimator outputs consumed by gbstats: all three estimates
     // (control mean, treatment mean, effect) plus the full 3x3 covariance.
-    expect(sql).toContain("AS m0_sb_control_mean");
-    expect(sql).toContain("AS m0_sb_treatment_mean");
-    expect(sql).toContain("AS m0_sb_effect");
-    expect(sql).toContain("AS m0_sb_control_mean_variance");
-    expect(sql).toContain("AS m0_sb_treatment_mean_variance");
-    expect(sql).toContain("AS m0_sb_effect_variance");
-    expect(sql).toContain("AS m0_sb_control_treatment_covariance");
-    expect(sql).toContain("AS m0_sb_control_effect_covariance");
-    expect(sql).toContain("AS m0_sb_treatment_effect_covariance");
-    expect(sql).toContain("AS m0_sb_value");
+    expect(sql).toContain("AS m0_control_mean");
+    expect(sql).toContain("AS m0_treatment_mean");
+    expect(sql).toContain("AS m0_effect");
+    expect(sql).toContain("AS m0_control_mean_cov");
+    expect(sql).toContain("AS m0_treatment_mean_cov");
+    expect(sql).toContain("AS m0_effect_cov");
+    expect(sql).toContain("AS m0_control_treatment_cov");
+    expect(sql).toContain("AS m0_effect_control_mean_cov");
+    expect(sql).toContain("AS m0_treatment_effect_cov");
+    expect(sql).toContain("AS m0_main_sum");
+    // Distinct clustering-unit count (independent sample size) alongside the
+    // (unit, period) observation count carried by `users`.
+    expect(sql).toContain("AS m0_n_clusters");
 
     // Point estimate averages over the periods where both arms are present.
     expect(sql).toContain("NULLIF(est.t_periods, 0)");
@@ -2688,6 +2691,101 @@ describe("switchback experiment mean analysis - bigquery", () => {
 
     // The normal and bandit statistics CTEs are not used on this path.
     expect(sql).not.toContain("__banditPeriodStatistics");
+  });
+
+  it("groups the estimator through a user-scoped dimension breakdown", () => {
+    const userDimension: DimensionInterface = {
+      id: "dim_region",
+      organization: "org1",
+      owner: "",
+      datasource: "ds1",
+      userIdType: "user_id",
+      name: "Region",
+      sql: "SELECT user_id, region AS value FROM users",
+      dateCreated: null,
+      dateUpdated: null,
+    };
+    const dimensions: Dimension[] = [
+      { type: "user", dimension: userDimension },
+    ];
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions,
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The units query materializes the user-scoped dimension column...
+    expect(sql).toContain("dim_unit_dim_region");
+    // ...and the switchback estimator CTE chain carries it through, so each
+    // dimension value produces its own estimator rows for gbstats to combine.
+    const sbCellSection = sql.substring(
+      sql.indexOf("__sbCell AS"),
+      sql.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("dim_unit_dim_region");
+    // The per-metric estimator outputs are still emitted (now per value).
+    expect(sql).toContain("AS m0_control_mean");
+    expect(sql).toContain("AS m0_effect");
+  });
+
+  it("broadcasts an exposure-query dimension to the unit's global first exposure", () => {
+    const dimensions: Dimension[] = [{ type: "experiment", id: "browser" }];
+    const sql = getExperimentFactMetricsQuery(
+      bigQueryDialect,
+      datasourceIntegration.datasource,
+      {
+        settings,
+        unitsSource: "exposureQuery",
+        unitsSettings: buildUnitsQuerySettingsFromSnapshot(
+          { ...settings, dimensions },
+          {
+            query: testExposureQuery.query,
+            identifierType: testExposureQuery.userIdType,
+          },
+        ),
+        activationMetric: null,
+        dimensions,
+        segment: null,
+        metrics: [metric],
+        factTableMap,
+      },
+    )
+      .replace(/\s+/g, " ")
+      .trim();
+
+    // The per-(unit, period) core feeds a broadcast wrapper that rewrites the
+    // exposure-query dimension to the unit's GLOBAL first-exposure value via a
+    // FIRST_VALUE window partitioned by the unit, so each unit is single-valued
+    // across its (unit, period) rows.
+    expect(sql).toContain("__experimentUnitsPredim AS");
+    expect(sql).toMatch(
+      /FIRST_VALUE\(dim_exp_browser\) OVER \( PARTITION BY user_id ORDER BY first_exposure_timestamp ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING \) AS dim_exp_browser/,
+    );
+    // The estimator CTE chain carries the broadcast dimension through, so each
+    // value produces its own estimator rows.
+    const sbCellSection = sql.substring(
+      sql.indexOf("__sbCell AS"),
+      sql.indexOf("__sbPeriodArm AS"),
+    );
+    expect(sbCellSection).toContain("dim_exp_browser");
+    expect(sql).toContain("AS m0_control_mean");
   });
 
   it("matches the switchback mean SQL snapshot", () => {
@@ -2798,27 +2896,42 @@ describe("switchback experiment ratio analysis - bigquery", () => {
     expect(sql).toContain("AS m0_vn");
     expect(sql).toContain("AS m0_vd");
 
-    // The four arm means (numerator/denominator x control/treatment).
-    expect(sql).toContain("AS m0_sb_nc_mean");
-    expect(sql).toContain("AS m0_sb_nt_mean");
-    expect(sql).toContain("AS m0_sb_dc_mean");
-    expect(sql).toContain("AS m0_sb_dt_mean");
+    // Per-component (numerator, denominator) control mean, treatment mean, and
+    // effect (treatment - control), mirroring the mean-type estimator. Column
+    // names match the StrataResultRatio fields they feed in gbstats.
+    expect(sql).toContain("AS m0_numerator_control_mean");
+    expect(sql).toContain("AS m0_numerator_treatment_mean");
+    expect(sql).toContain("AS m0_numerator_effect");
+    expect(sql).toContain("AS m0_denominator_control_mean");
+    expect(sql).toContain("AS m0_denominator_treatment_mean");
+    expect(sql).toContain("AS m0_denominator_effect");
 
-    // The 4x4 covariance: four variances and six covariances.
-    expect(sql).toContain("AS m0_sb_nc_var");
-    expect(sql).toContain("AS m0_sb_nt_var");
-    expect(sql).toContain("AS m0_sb_dc_var");
-    expect(sql).toContain("AS m0_sb_dt_var");
-    expect(sql).toContain("AS m0_sb_nc_nt_cov");
-    expect(sql).toContain("AS m0_sb_nc_dc_cov");
-    expect(sql).toContain("AS m0_sb_nc_dt_cov");
-    expect(sql).toContain("AS m0_sb_nt_dc_cov");
-    expect(sql).toContain("AS m0_sb_nt_dt_cov");
-    expect(sql).toContain("AS m0_sb_dc_dt_cov");
+    // The joint 4x4 covariance over (num_control, num_effect, den_control,
+    // den_effect): four variances and six covariances (incl. num<->den cross).
+    expect(sql).toContain("AS m0_numerator_control_mean_cov");
+    expect(sql).toContain("AS m0_numerator_effect_cov");
+    expect(sql).toContain("AS m0_denominator_control_mean_cov");
+    expect(sql).toContain("AS m0_denominator_effect_cov");
+    expect(sql).toContain("AS m0_numerator_effect_numerator_control_mean_cov");
+    expect(sql).toContain(
+      "AS m0_numerator_control_mean_denominator_control_mean_cov",
+    );
+    expect(sql).toContain(
+      "AS m0_numerator_control_mean_denominator_effect_cov",
+    );
+    expect(sql).toContain(
+      "AS m0_numerator_effect_denominator_control_mean_cov",
+    );
+    expect(sql).toContain("AS m0_numerator_effect_denominator_effect_cov");
+    expect(sql).toContain(
+      "AS m0_denominator_effect_denominator_control_mean_cov",
+    );
 
     // Raw numerator and denominator sums for per-variation display.
-    expect(sql).toContain("AS m0_sb_value");
-    expect(sql).toContain("AS m0_sb_denominator");
+    expect(sql).toContain("AS m0_main_sum");
+    expect(sql).toContain("AS m0_denominator_sum");
+    // Distinct clustering-unit count (independent sample size).
+    expect(sql).toContain("AS m0_n_clusters");
 
     // Per-cluster arm-mean scores used to build the 4x4.
     expect(sql).toContain("AS m0_snc");
@@ -2827,8 +2940,8 @@ describe("switchback experiment ratio analysis - bigquery", () => {
     expect(sql).toContain("AS m0_sdt");
 
     // The mean-only (control_mean, effect) columns are NOT emitted for ratio.
-    expect(sql).not.toContain("AS m0_sb_control_mean");
-    expect(sql).not.toContain("AS m0_sb_effect");
+    expect(sql).not.toContain("AS m0_control_mean");
+    expect(sql).not.toContain("AS m0_effect");
   });
 
   it("matches the switchback ratio SQL snapshot", () => {

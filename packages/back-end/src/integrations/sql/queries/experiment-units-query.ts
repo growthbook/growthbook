@@ -20,7 +20,10 @@ import { MULTIPLE_CLUSTER_SENTINEL } from "back-end/src/integrations/sql/clauses
 import { getConversionWindowClause } from "back-end/src/integrations/sql/clauses/conversion-window-clause";
 import { getDimensionCTE } from "back-end/src/integrations/sql/ctes/dimension-cte";
 import { getDimensionInStatement } from "back-end/src/integrations/sql/fact-metrics/dimension-in-statement";
-import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
+import {
+  broadcastDimensionToGlobalFirstExposure,
+  getDimensionValuePerUnit,
+} from "back-end/src/integrations/sql/fact-metrics/dimension-value-per-unit";
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
 import { getFirstVariationValuePerUnit } from "back-end/src/integrations/sql/columns/first-variation-value-per-unit";
@@ -176,6 +179,15 @@ export function getExperimentUnitsQuery(
   const coreCteName =
     timedUnitDimensions.length > 0 ? "__experimentUnitsCore" : unitsCteName;
 
+  // For a switchback the exposure-query dimensions are resolved inside the
+  // (unit, period) GROUP BY, so each value is the user's first exposure within a
+  // period.
+  const switchbackDimBroadcast =
+    !!switchbackPeriodIndexExpr && experimentDimensions.length > 0;
+  const preBroadcastCoreCteName = switchbackDimBroadcast
+    ? `${coreCteName}Predim`
+    : coreCteName;
+
   // Single source of truth for the per-unit columns: the core SELECT, the
   // timed-dimension wrapper and the contextual bandit CTEs all derive from it
   const coreColumns: { alias: string; expr: string }[] = [
@@ -234,6 +246,29 @@ export function getExperimentUnitsQuery(
     ...coreColumns.map((c) => c.alias),
     ...timedUnitDimensions.map((d) => `dim_unit_${d.dimension.id}`),
   ];
+
+  // Wrapper CTE that broadcasts each exposure-query dimension to the unit's
+  // global first exposure (see switchbackDimBroadcast).
+  const switchbackDimBroadcastCte = switchbackDimBroadcast
+    ? `
+    , ${coreCteName} AS (
+      -- Switchback: broadcast exposure-query dimensions to the unit's global
+      -- first-exposure value so each unit is single-valued across its periods.
+      SELECT
+        ${coreColumns
+          .map((c) =>
+            c.alias.startsWith("dim_exp_")
+              ? `${broadcastDimensionToGlobalFirstExposure(
+                  c.alias,
+                  baseIdType,
+                  "first_exposure_timestamp",
+                )} AS ${c.alias}`
+              : c.alias,
+          )
+          .join("\n        , ")}
+      FROM ${preBroadcastCoreCteName}
+    )`
+    : "";
   const timedUnitsCte = getUnitDimensionChain(dialect, {
     dimensions: timedUnitDimensions,
     getJoinIdType: getUnitDimensionJoinIdType,
@@ -378,7 +413,7 @@ export function getExperimentUnitsQuery(
           )})`,
       )
       .join("\n")}
-    , ${coreCteName} AS (
+    , ${preBroadcastCoreCteName} AS (
       -- One row per user
       SELECT
         ${coreColumns.map((c) => `${c.expr} AS ${c.alias}`).join("\n        , ")}
@@ -411,5 +446,5 @@ export function getExperimentUnitsQuery(
             ? `\n        , ${switchbackPeriodIndexExpr}`
             : ""
         }
-    )${timedUnitsCte}${contextualAfterUnitsCtes}`;
+    )${switchbackDimBroadcastCte}${timedUnitsCte}${contextualAfterUnitsCtes}`;
 }

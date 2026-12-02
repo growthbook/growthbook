@@ -1,5 +1,5 @@
 import importlib.metadata
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple, Union
 
 import packaging.version
 import numpy as np
@@ -91,19 +91,6 @@ def gaussian_credible_interval(
     return (ci[0], ci[1])
 
 
-def weighted_mean(
-    n_0: np.ndarray, n_1: np.ndarray, mn_0: np.ndarray, mn_1: np.ndarray
-) -> np.ndarray:
-    n = n_0 + n_1
-    positive_counts = n > 0
-    mn = np.zeros((len(mn_0),))
-    mn[positive_counts] = (
-        n_0[positive_counts] * mn_0[positive_counts]
-        + n_1[positive_counts] * mn_1[positive_counts]
-    ) / (n_0[positive_counts] + n_1[positive_counts])
-    return mn
-
-
 # Remove when upgrading to Python 3.10
 def isinstance_union(obj, union):
     if hasattr(union, "__args__"):
@@ -182,3 +169,73 @@ def invert_symmetric_matrix(v: np.ndarray) -> MatrixInversionResult:
         return MatrixInversionResult(
             success=False, error=f"An unexpected error occurred: {e}"
         )
+
+
+def standardize_weights(
+    weights: Union[Sequence[float], np.ndarray],
+) -> List[float]:
+    """
+    Standardize a list of weights to sum to 1.
+    """
+    if sum(weights) == 0:
+        raise ValueError("Weights must not be all zero")
+    return [weight / sum(weights) for weight in weights]
+
+
+def weighted_covariance(
+    weights: Union[Sequence[float], np.ndarray],
+    means: Union[Sequence[Union[Sequence[float], np.ndarray]], np.ndarray],
+    covariances: Union[
+        Sequence[Union[Sequence[Sequence[float]], np.ndarray]], np.ndarray
+    ],
+) -> np.ndarray:
+    """
+    Combine per-stratum mean vectors and covariance matrices into the joint
+    covariance of the mixture, using the law of total covariance:
+
+        Cov(X) = E[Cov(X | stratum)] + Cov(E[X | stratum])
+               = sum_k w_k * Sigma_k                                (within)
+               + sum_k w_k * (mu_k - mu_bar)(mu_k - mu_bar)^T        (between)
+
+    where the w_k are the normalized weights, mu_k the stratum mean vectors,
+    Sigma_k the stratum covariance matrices, and mu_bar = sum_k w_k * mu_k.
+
+    Args:
+        weights: One weight per stratum (need not be normalized).
+        means: One mean vector (length d) per stratum.
+        covariances: One d x d covariance matrix per stratum.
+
+    Returns:
+        The d x d joint covariance matrix.
+    """
+    if not (len(weights) == len(means) == len(covariances)):
+        raise ValueError("weights, means, and covariances must have the same length")
+    if len(means) == 0:
+        raise ValueError("At least one stratum is required")
+
+    mean_matrix = np.asarray(means, dtype=float)  # K x d
+    cov_array = np.asarray(covariances, dtype=float)  # K x d x d
+
+    if mean_matrix.ndim != 2:
+        raise ValueError("means must be a list of 1-D vectors of equal length")
+    num_strata, dim = mean_matrix.shape
+    if cov_array.shape != (num_strata, dim, dim):
+        raise ValueError(
+            "each covariance must be a d x d matrix matching the mean length"
+        )
+
+    # Weighted mean vector, computed component-wise with the provided helper so
+    # the weighting convention matches weighted_mean exactly.
+    mean_bar = np.average(mean_matrix, axis=0, weights=weights)
+
+    # Normalized weights (sum to 1) for the law-of-total-covariance terms.
+    w = np.asarray(standardize_weights(weights), dtype=float)
+
+    # Within-stratum term: E[Cov(X | stratum)] = sum_k w_k * Sigma_k
+    within = np.tensordot(w, cov_array, axes=(0, 0))  # d x d
+
+    # Between-stratum term: Cov(E[X | stratum]) = sum_k w_k * dev_k dev_k^T
+    deviations = mean_matrix - mean_bar  # K x d
+    between = (w[:, None] * deviations).T @ deviations  # d x d
+
+    return within + between

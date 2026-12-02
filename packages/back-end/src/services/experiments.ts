@@ -88,6 +88,7 @@ import {
   isFactMetricJoinable,
   isMetricJoinable,
   parseDimensionId,
+  isSwitchbackBreakdownDimensionId,
   parseFunnelStepMetricId,
   parseSliceMetricId,
   getAllVariations,
@@ -827,6 +828,22 @@ export function getSnapshotSettings({
     ? experiment.clusterSubUnitIdentifier
     : undefined;
 
+  if (experiment.isSwitchback && dimension) {
+    const isUserRandomized = !clusterSubUnitIdentifier;
+    if (!isUserRandomized) {
+      throw new Error(
+        "Cluster/region switchback experiments don't support dimension breakdowns yet.",
+      );
+    }
+    if (!isSwitchbackBreakdownDimensionId(dimension)) {
+      throw new Error(
+        "Switchback experiments support only unit-level dimension breakdowns " +
+          "(user or exposure-query dimensions). Date, metric-date, and " +
+          "activation dimensions, which split a unit across values, aren't allowed.",
+      );
+    }
+  }
+
   const { getMetricEligibility, isEligible } = createMetricEligibilityResolver({
     metricMap,
     factTableMap,
@@ -838,7 +855,7 @@ export function getSnapshotSettings({
   // get dimensions for standard analysis
   // TODO(dimensions): customize which dimensions to use at experiment level
 
-  // if standard snapshot with no dimension set, we should pre-compute dimensions
+  // if standard snapshot with no dimension set, we should pre-compute dimensions.
   const precomputeDimensions =
     snapshotType === "standard" &&
     experiment.type !== "multi-armed-bandit" &&

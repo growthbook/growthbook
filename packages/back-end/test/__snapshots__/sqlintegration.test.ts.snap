@@ -6882,7 +6882,9 @@ WITH
   -- where both arms are present, with a Liang-Zeger (user-clustered) sandwich
   -- covariance. One (unit, period) cell = one observation; the cluster is the
   -- unit. Mean metrics emit (control_mean, treatment_mean, effect) + 3x3;
-  -- ratio metrics emit the four arm means + 4x4 (contrast done in gbstats).
+  -- ratio metrics emit each component's (control_mean, treatment_mean, effect)
+  -- + the joint 4x4 over (num_control, num_effect, den_control, den_effect).
+  -- Output column names mirror the StrataResult{Count,Ratio} fields they feed.
 ,
   __sbCell AS (
     SELECT
@@ -7055,7 +7057,9 @@ WITH
   __sbCov AS (
     -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
     -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
-    -- of the (snc, snt, sdc, sdt) 4x4.
+    -- of the (num_control, num_effect, den_control, den_effect) 4x4, where the
+    -- per-cluster effect scores are num_effect = snt - snc, den_effect =
+    -- sdt - sdc (the b = d - a trick applied per component).
     SELECT
       CAST(COUNT(*) AS FLOAT64) AS n_clusters,
       CAST(SUM(POWER(m0_a, 2)) AS FLOAT64) AS m0_vaa,
@@ -7072,7 +7076,7 @@ WITH
     SELECT
       variation AS variation,
       CAST(SUM(arm_n) AS FLOAT64) AS users,
-      CAST(SUM(m0_arm_sum) AS FLOAT64) AS m0_sb_value
+      CAST(SUM(m0_arm_sum) AS FLOAT64) AS m0_main_sum
     FROM
       __sbPeriodArm
     GROUP BY
@@ -7082,16 +7086,17 @@ SELECT
   disp.variation AS variation,
   disp.users AS users,
   cast('fact_spend' as string) AS m0_id,
-  disp.m0_sb_value AS m0_sb_value,
-  est.m0_control_sum / NULLIF(est.t_periods, 0) AS m0_sb_control_mean,
-  est.m0_treatment_sum / NULLIF(est.t_periods, 0) AS m0_sb_treatment_mean,
-  est.m0_effect_sum / NULLIF(est.t_periods, 0) AS m0_sb_effect,
-  cov.m0_vaa / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_control_mean_variance,
-  cov.m0_vdd / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_treatment_mean_variance,
-  cov.m0_vbb / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_effect_variance,
-  cov.m0_vad / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_control_treatment_covariance,
-  cov.m0_vab / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_control_effect_covariance,
-  cov.m0_vdb / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_treatment_effect_covariance
+  disp.m0_main_sum AS m0_main_sum,
+  cov.n_clusters AS m0_n_clusters,
+  est.m0_control_sum / NULLIF(est.t_periods, 0) AS m0_control_mean,
+  est.m0_treatment_sum / NULLIF(est.t_periods, 0) AS m0_treatment_mean,
+  est.m0_effect_sum / NULLIF(est.t_periods, 0) AS m0_effect,
+  cov.m0_vaa / NULLIF(POWER(est.t_periods, 2), 0) AS m0_control_mean_cov,
+  cov.m0_vdd / NULLIF(POWER(est.t_periods, 2), 0) AS m0_treatment_mean_cov,
+  cov.m0_vbb / NULLIF(POWER(est.t_periods, 2), 0) AS m0_effect_cov,
+  cov.m0_vad / NULLIF(POWER(est.t_periods, 2), 0) AS m0_control_treatment_cov,
+  cov.m0_vab / NULLIF(POWER(est.t_periods, 2), 0) AS m0_effect_control_mean_cov,
+  cov.m0_vdb / NULLIF(POWER(est.t_periods, 2), 0) AS m0_treatment_effect_cov
 FROM
   __sbDisplay disp
   LEFT JOIN __sbEstimate est ON (1 = 1)
@@ -7236,7 +7241,9 @@ WITH
   -- where both arms are present, with a Liang-Zeger (user-clustered) sandwich
   -- covariance. One (unit, period) cell = one observation; the cluster is the
   -- unit. Mean metrics emit (control_mean, treatment_mean, effect) + 3x3;
-  -- ratio metrics emit the four arm means + 4x4 (contrast done in gbstats).
+  -- ratio metrics emit each component's (control_mean, treatment_mean, effect)
+  -- + the joint 4x4 over (num_control, num_effect, den_control, den_effect).
+  -- Output column names mirror the StrataResult{Count,Ratio} fields they feed.
 ,
   __sbCell AS (
     SELECT
@@ -7439,19 +7446,23 @@ WITH
   __sbCov AS (
     -- Cluster-robust meat: per-cluster outer-product sums. Mean: the six
     -- distinct entries of the (a, d, b) 3x3. Ratio: the ten distinct entries
-    -- of the (snc, snt, sdc, sdt) 4x4.
+    -- of the (num_control, num_effect, den_control, den_effect) 4x4, where the
+    -- per-cluster effect scores are num_effect = snt - snc, den_effect =
+    -- sdt - sdc (the b = d - a trick applied per component).
     SELECT
       CAST(COUNT(*) AS FLOAT64) AS n_clusters,
       CAST(SUM(POWER(m0_snc, 2)) AS FLOAT64) AS m0_rncnc,
-      CAST(SUM(POWER(m0_snt, 2)) AS FLOAT64) AS m0_rntnt,
+      CAST(SUM(POWER(m0_snt - m0_snc, 2)) AS FLOAT64) AS m0_rnene,
       CAST(SUM(POWER(m0_sdc, 2)) AS FLOAT64) AS m0_rdcdc,
-      CAST(SUM(POWER(m0_sdt, 2)) AS FLOAT64) AS m0_rdtdt,
-      CAST(SUM(m0_snc * m0_snt) AS FLOAT64) AS m0_rncnt,
+      CAST(SUM(POWER(m0_sdt - m0_sdc, 2)) AS FLOAT64) AS m0_rdede,
+      CAST(SUM(m0_snc * (m0_snt - m0_snc)) AS FLOAT64) AS m0_rncne,
       CAST(SUM(m0_snc * m0_sdc) AS FLOAT64) AS m0_rncdc,
-      CAST(SUM(m0_snc * m0_sdt) AS FLOAT64) AS m0_rncdt,
-      CAST(SUM(m0_snt * m0_sdc) AS FLOAT64) AS m0_rntdc,
-      CAST(SUM(m0_snt * m0_sdt) AS FLOAT64) AS m0_rntdt,
-      CAST(SUM(m0_sdc * m0_sdt) AS FLOAT64) AS m0_rdcdt
+      CAST(SUM(m0_snc * (m0_sdt - m0_sdc)) AS FLOAT64) AS m0_rncde,
+      CAST(SUM((m0_snt - m0_snc) * m0_sdc) AS FLOAT64) AS m0_rnedc,
+      CAST(
+        SUM((m0_snt - m0_snc) * (m0_sdt - m0_sdc)) AS FLOAT64
+      ) AS m0_rnede,
+      CAST(SUM(m0_sdc * (m0_sdt - m0_sdc)) AS FLOAT64) AS m0_rdcde
     FROM
       __sbUnitScore
   ),
@@ -7460,8 +7471,8 @@ WITH
     SELECT
       variation AS variation,
       CAST(SUM(arm_n) AS FLOAT64) AS users,
-      CAST(SUM(m0_arm_num) AS FLOAT64) AS m0_sb_value,
-      CAST(SUM(m0_arm_den) AS FLOAT64) AS m0_sb_denominator
+      CAST(SUM(m0_arm_num) AS FLOAT64) AS m0_main_sum,
+      CAST(SUM(m0_arm_den) AS FLOAT64) AS m0_denominator_sum
     FROM
       __sbPeriodArm
     GROUP BY
@@ -7471,22 +7482,25 @@ SELECT
   disp.variation AS variation,
   disp.users AS users,
   cast('fact_ratio' as string) AS m0_id,
-  disp.m0_sb_value AS m0_sb_value,
-  disp.m0_sb_denominator AS m0_sb_denominator,
-  est.m0_numc_sum / NULLIF(est.t_periods, 0) AS m0_sb_nc_mean,
-  est.m0_numt_sum / NULLIF(est.t_periods, 0) AS m0_sb_nt_mean,
-  est.m0_denc_sum / NULLIF(est.t_periods, 0) AS m0_sb_dc_mean,
-  est.m0_dent_sum / NULLIF(est.t_periods, 0) AS m0_sb_dt_mean,
-  cov.m0_rncnc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_var,
-  cov.m0_rntnt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nt_var,
-  cov.m0_rdcdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_dc_var,
-  cov.m0_rdtdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_dt_var,
-  cov.m0_rncnt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_nt_cov,
-  cov.m0_rncdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_dc_cov,
-  cov.m0_rncdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nc_dt_cov,
-  cov.m0_rntdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nt_dc_cov,
-  cov.m0_rntdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_nt_dt_cov,
-  cov.m0_rdcdt / NULLIF(POWER(est.t_periods, 2), 0) AS m0_sb_dc_dt_cov
+  disp.m0_main_sum AS m0_main_sum,
+  disp.m0_denominator_sum AS m0_denominator_sum,
+  cov.n_clusters AS m0_n_clusters,
+  est.m0_numc_sum / NULLIF(est.t_periods, 0) AS m0_numerator_control_mean,
+  est.m0_numt_sum / NULLIF(est.t_periods, 0) AS m0_numerator_treatment_mean,
+  (est.m0_numt_sum - est.m0_numc_sum) / NULLIF(est.t_periods, 0) AS m0_numerator_effect,
+  est.m0_denc_sum / NULLIF(est.t_periods, 0) AS m0_denominator_control_mean,
+  est.m0_dent_sum / NULLIF(est.t_periods, 0) AS m0_denominator_treatment_mean,
+  (est.m0_dent_sum - est.m0_denc_sum) / NULLIF(est.t_periods, 0) AS m0_denominator_effect,
+  cov.m0_rncnc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_control_mean_cov,
+  cov.m0_rnene / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_cov,
+  cov.m0_rdcdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_denominator_control_mean_cov,
+  cov.m0_rdede / NULLIF(POWER(est.t_periods, 2), 0) AS m0_denominator_effect_cov,
+  cov.m0_rncne / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_numerator_control_mean_cov,
+  cov.m0_rncdc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_control_mean_denominator_control_mean_cov,
+  cov.m0_rncde / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_control_mean_denominator_effect_cov,
+  cov.m0_rnedc / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_denominator_control_mean_cov,
+  cov.m0_rnede / NULLIF(POWER(est.t_periods, 2), 0) AS m0_numerator_effect_denominator_effect_cov,
+  cov.m0_rdcde / NULLIF(POWER(est.t_periods, 2), 0) AS m0_denominator_effect_denominator_control_mean_cov
 FROM
   __sbDisplay disp
   LEFT JOIN __sbEstimate est ON (1 = 1)

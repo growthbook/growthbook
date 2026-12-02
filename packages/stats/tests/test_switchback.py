@@ -1,0 +1,725 @@
+import operator
+from functools import reduce
+from unittest import TestCase, main as unittest_main
+
+import numpy as np
+import pandas as pd
+
+from gbstats.bayesian.tests import (
+    EffectBayesianABTest,
+    EffectBayesianConfig,
+    GaussianPrior,
+)
+from gbstats.frequentist.tests import FrequentistConfig, TwoSidedTTest
+from gbstats.gbstats import (
+    process_single_metric,
+    variation_statistic_from_metric_row,
+)
+from gbstats.models.results import FrequentistVariationResponse
+from gbstats.models.settings import (
+    AnalysisSettingsForStatsEngine,
+    MetricSettingsForStatsEngine,
+)
+from gbstats.models.statistics import (
+    SwitchbackMeanStatistic,
+    SwitchbackRatioStatistic,
+)
+from gbstats.models.tests import (
+    PostStratificationSummary,
+    StrataResultCount,
+    pool_switchback_for_display,
+    switchback_absolute_impact_factor,
+    switchback_moments_result,
+)
+
+DECIMALS = 8
+
+# A mean-type switchback estimator block (shared by both arm rows): control
+# mean 10, effect 2 (so treatment mean 12), with a full 2x2 cluster-robust
+# covariance of (control_mean, effect).
+MEAN_BLOCK = dict(
+    control_mean=10.0,
+    treatment_mean=12.0,
+    effect=2.0,
+    control_mean_cov=0.5,
+    treatment_mean_cov=0.6,
+    effect_cov=0.8,
+    effect_control_mean_cov=0.3,
+)
+
+# A ratio-type switchback estimator block: control ratio 4/8 = 0.5, treatment
+# ratio 6/9 = 0.667. Per component SQL emits control mean, treatment mean, and
+# effect (treatment - control = 2 for the numerator, 1 for the denominator),
+# plus the joint 4x4 covariance over (num_control, num_effect, den_control,
+# den_effect). Keys match the SwitchbackRatioStatistic / StrataResultRatio
+# field names.
+RATIO_BLOCK = dict(
+    numerator_control_mean=4.0,
+    numerator_treatment_mean=6.0,
+    numerator_effect=2.0,
+    denominator_control_mean=8.0,
+    denominator_treatment_mean=9.0,
+    denominator_effect=1.0,
+    numerator_control_mean_cov=0.10,
+    numerator_effect_cov=0.08,
+    denominator_control_mean_cov=0.20,
+    denominator_effect_cov=0.05,
+    numerator_effect_numerator_control_mean_cov=0.01,
+    numerator_control_mean_denominator_control_mean_cov=0.03,
+    numerator_control_mean_denominator_effect_cov=0.005,
+    numerator_effect_denominator_control_mean_cov=0.004,
+    numerator_effect_denominator_effect_cov=0.006,
+    denominator_effect_denominator_control_mean_cov=0.01,
+)
+
+
+def mean_stats(n=100, n_users=80):
+    return (
+        SwitchbackMeanStatistic(n=n, n_users=n_users, is_baseline=True, **MEAN_BLOCK),
+        SwitchbackMeanStatistic(n=n, n_users=n_users, is_baseline=False, **MEAN_BLOCK),
+    )
+
+
+def ratio_stats(n=100, n_users=80):
+    return (
+        SwitchbackRatioStatistic(n=n, n_users=n_users, is_baseline=True, **RATIO_BLOCK),
+        SwitchbackRatioStatistic(
+            n=n, n_users=n_users, is_baseline=False, **RATIO_BLOCK
+        ),
+    )
+
+
+def bayesian(stats, difference_type, burn_in_prop=0.0, burn_out_prop=0.0):
+    return EffectBayesianABTest(
+        [stats],
+        EffectBayesianConfig(
+            difference_type=difference_type,
+            prior_effect=GaussianPrior(mean=0, variance=1, proper=False),
+            inverse=False,
+            switchback_burn_in_prop=burn_in_prop,
+            switchback_burn_out_prop=burn_out_prop,
+        ),
+    )
+
+
+class TestSwitchbackMeanMoments(TestCase):
+    def test_absolute_point_and_se(self):
+        ctrl, trt = mean_stats()
+        res = TwoSidedTTest(
+            [(ctrl, trt)], FrequentistConfig(difference_type="absolute")
+        )
+        # The absolute effect / SE come straight from SQL, then the switchback
+        # absolute-impact factor is applied. With no burn-in/out trimming the
+        # factor is still the intrinsic half-time correction (= 2).
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        self.assertAlmostEqual(
+            res.moments_result.point_estimate,
+            MEAN_BLOCK["effect"] * factor,
+            places=DECIMALS,
+        )
+        self.assertAlmostEqual(
+            res.moments_result.standard_error,
+            np.sqrt(MEAN_BLOCK["effect_cov"]) * factor,
+            places=DECIMALS,
+        )
+
+    def test_relative_point_and_se_delta_method(self):
+        ctrl, trt = mean_stats()
+        res = TwoSidedTTest(
+            [(ctrl, trt)], FrequentistConfig(difference_type="relative")
+        )
+        cm, eff = MEAN_BLOCK["control_mean"], MEAN_BLOCK["effect"]
+        # relative lift = effect / |control_mean|
+        self.assertAlmostEqual(
+            res.moments_result.point_estimate, eff / abs(cm), places=DECIMALS
+        )
+        # SE via the delta method on (control_mean, effect).
+        nabla = np.array([-eff / cm**2, 1 / cm])
+        cov = np.array(
+            [
+                [
+                    MEAN_BLOCK["control_mean_cov"],
+                    MEAN_BLOCK["effect_control_mean_cov"],
+                ],
+                [
+                    MEAN_BLOCK["effect_control_mean_cov"],
+                    MEAN_BLOCK["effect_cov"],
+                ],
+            ]
+        )
+        self.assertAlmostEqual(
+            res.moments_result.standard_error,
+            float(np.sqrt(nabla.dot(cov).dot(nabla))),
+            places=DECIMALS,
+        )
+
+    def test_se_invariant_to_total_n(self):
+        # The single-stratum post-stratification scaling must recover the SQL
+        # variance regardless of the (display) cluster counts.
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        for n_users in (10, 100, 5000):
+            ctrl, trt = mean_stats(n_users=n_users)
+            res = TwoSidedTTest(
+                [(ctrl, trt)], FrequentistConfig(difference_type="absolute")
+            )
+            self.assertAlmostEqual(
+                res.moments_result.standard_error,
+                np.sqrt(MEAN_BLOCK["effect_cov"]) * factor,
+                places=DECIMALS,
+            )
+
+    def test_pairwise_sample_size_is_distinct_users(self):
+        # The reported sample size must be the distinct clustering-unit count
+        # (shared across arms), not the sum of per-arm (unit, period) counts.
+        ctrl, trt = mean_stats(n=100, n_users=73)
+        res = TwoSidedTTest(
+            [(ctrl, trt)], FrequentistConfig(difference_type="absolute")
+        )
+        self.assertEqual(res.moments_result.pairwise_sample_size, 73)
+        rc, rt = ratio_stats(n=100, n_users=73)
+        res_ratio = TwoSidedTTest(
+            [(rc, rt)], FrequentistConfig(difference_type="absolute")
+        )
+        self.assertEqual(res_ratio.moments_result.pairwise_sample_size, 73)
+
+    def test_display_means(self):
+        ctrl, trt = mean_stats()
+        self.assertAlmostEqual(ctrl.unadjusted_mean, 10.0, places=DECIMALS)
+        self.assertAlmostEqual(trt.unadjusted_mean, 12.0, places=DECIMALS)
+
+    def test_both_engines_agree_on_point(self):
+        for diff in ("absolute", "relative"):
+            stats = mean_stats()
+            freq = TwoSidedTTest([stats], FrequentistConfig(difference_type=diff))
+            bayes = bayesian(stats, diff)
+            self.assertAlmostEqual(
+                freq.compute_result().expected,
+                bayes.moments_result.point_estimate,
+                places=DECIMALS,
+            )
+
+
+class TestSwitchbackRatioMoments(TestCase):
+    def test_absolute_point(self):
+        rc, rt = ratio_stats()
+        res = TwoSidedTTest([(rc, rt)], FrequentistConfig(difference_type="absolute"))
+        # Raw treatment-minus-control ratio difference, scaled by the intrinsic
+        # (no-trim) switchback absolute-impact factor.
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        expected = factor * (
+            RATIO_BLOCK["numerator_treatment_mean"]
+            / RATIO_BLOCK["denominator_treatment_mean"]
+            - RATIO_BLOCK["numerator_control_mean"]
+            / RATIO_BLOCK["denominator_control_mean"]
+        )
+        self.assertAlmostEqual(
+            res.moments_result.point_estimate, expected, places=DECIMALS
+        )
+        self.assertGreater(res.moments_result.standard_error, 0)
+
+    def test_absolute_se_delta_method(self):
+        # Independently reconstruct the absolute SE via the delta method on the
+        # effect basis (num_control, num_effect, den_control, den_effect). The
+        # single-stratum scaling recovers these raw per-unit (co)variances, so
+        # Var = nabla^T Sigma nabla with Sigma taken straight from RATIO_BLOCK.
+        rc, rt = ratio_stats()
+        res = TwoSidedTTest([(rc, rt)], FrequentistConfig(difference_type="absolute"))
+        b = RATIO_BLOCK
+        nc = b["numerator_control_mean"]
+        ne = b["numerator_effect"]
+        dc = b["denominator_control_mean"]
+        de = b["denominator_effect"]
+        cov = np.array(
+            [
+                [
+                    b["numerator_control_mean_cov"],
+                    b["numerator_effect_numerator_control_mean_cov"],
+                    b["numerator_control_mean_denominator_control_mean_cov"],
+                    b["numerator_control_mean_denominator_effect_cov"],
+                ],
+                [
+                    b["numerator_effect_numerator_control_mean_cov"],
+                    b["numerator_effect_cov"],
+                    b["numerator_effect_denominator_control_mean_cov"],
+                    b["numerator_effect_denominator_effect_cov"],
+                ],
+                [
+                    b["numerator_control_mean_denominator_control_mean_cov"],
+                    b["numerator_effect_denominator_control_mean_cov"],
+                    b["denominator_control_mean_cov"],
+                    b["denominator_effect_denominator_control_mean_cov"],
+                ],
+                [
+                    b["numerator_control_mean_denominator_effect_cov"],
+                    b["numerator_effect_denominator_effect_cov"],
+                    b["denominator_effect_denominator_control_mean_cov"],
+                    b["denominator_effect_cov"],
+                ],
+            ]
+        )
+        # g_abs = (nc + ne) / (dc + de) - nc / dc; gradient in (nc, ne, dc, de).
+        t_num, t_den = nc + ne, dc + de
+        nabla = np.array(
+            [
+                1 / t_den - 1 / dc,
+                1 / t_den,
+                -t_num / t_den**2 + nc / dc**2,
+                -t_num / t_den**2,
+            ]
+        )
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        self.assertAlmostEqual(
+            res.moments_result.standard_error,
+            factor * float(np.sqrt(nabla.dot(cov).dot(nabla))),
+            places=DECIMALS,
+        )
+
+    def test_relative_point(self):
+        rc, rt = ratio_stats()
+        res = TwoSidedTTest([(rc, rt)], FrequentistConfig(difference_type="relative"))
+        control_ratio = (
+            RATIO_BLOCK["numerator_control_mean"]
+            / RATIO_BLOCK["denominator_control_mean"]
+        )
+        treatment_ratio = (
+            RATIO_BLOCK["numerator_treatment_mean"]
+            / RATIO_BLOCK["denominator_treatment_mean"]
+        )
+        self.assertAlmostEqual(
+            res.moments_result.point_estimate,
+            treatment_ratio / control_ratio - 1,
+            places=DECIMALS,
+        )
+
+    def test_display_means(self):
+        rc, rt = ratio_stats()
+        self.assertAlmostEqual(rc.unadjusted_mean, 0.5, places=DECIMALS)
+        self.assertAlmostEqual(rt.unadjusted_mean, 6.0 / 9.0, places=DECIMALS)
+
+    def test_both_engines_agree_on_point(self):
+        for diff in ("absolute", "relative"):
+            stats = ratio_stats()
+            freq = TwoSidedTTest([stats], FrequentistConfig(difference_type=diff))
+            bayes = bayesian(stats, diff)
+            self.assertAlmostEqual(
+                freq.compute_result().expected,
+                bayes.moments_result.point_estimate,
+                places=DECIMALS,
+            )
+
+
+class TestSwitchbackAbsoluteImpactFactor(TestCase):
+    def test_no_trim_is_two(self):
+        self.assertAlmostEqual(
+            switchback_absolute_impact_factor(0.0, 0.0), 2.0, places=DECIMALS
+        )
+
+    def test_active_fraction_adds_back_trimmed_data(self):
+        # active fraction = 1 - 0.1 - 0.05 = 0.85 -> 2 / 0.85
+        self.assertAlmostEqual(
+            switchback_absolute_impact_factor(0.1, 0.05),
+            2.0 / 0.85,
+            places=DECIMALS,
+        )
+
+    def test_capped_at_four_at_the_validators_50pct_ceiling(self):
+        # each capped at 25% of the period -> active fraction 0.5 -> factor 4
+        self.assertAlmostEqual(
+            switchback_absolute_impact_factor(0.25, 0.25), 4.0, places=DECIMALS
+        )
+
+    def test_degenerate_active_fraction_falls_back_to_one(self):
+        self.assertEqual(switchback_absolute_impact_factor(0.5, 0.5), 1.0)
+        self.assertEqual(switchback_absolute_impact_factor(0.7, 0.5), 1.0)
+
+
+class TestSwitchbackAbsoluteImpactScaling(TestCase):
+    # burn-in/out props -> factor = 2 / (1 - 0.1 - 0.1) = 2.5
+    BURN_IN_PROP = 0.1
+    BURN_OUT_PROP = 0.1
+    FACTOR = 2.5
+
+    def _config(self, difference_type):
+        return FrequentistConfig(
+            difference_type=difference_type,
+            switchback_burn_in_prop=self.BURN_IN_PROP,
+            switchback_burn_out_prop=self.BURN_OUT_PROP,
+        )
+
+    def test_factor_matches_the_props(self):
+        self.assertAlmostEqual(
+            switchback_absolute_impact_factor(self.BURN_IN_PROP, self.BURN_OUT_PROP),
+            self.FACTOR,
+            places=DECIMALS,
+        )
+
+    def test_absolute_point_and_se_scale_by_factor_mean(self):
+        ctrl, trt = mean_stats()
+        res = TwoSidedTTest([(ctrl, trt)], self._config("absolute"))
+        self.assertAlmostEqual(
+            res.moments_result.point_estimate,
+            MEAN_BLOCK["effect"] * self.FACTOR,
+            places=DECIMALS,
+        )
+        self.assertAlmostEqual(
+            res.moments_result.standard_error,
+            np.sqrt(MEAN_BLOCK["effect_cov"]) * self.FACTOR,
+            places=DECIMALS,
+        )
+
+    def test_relative_lift_is_unscaled_mean(self):
+        cm, eff = MEAN_BLOCK["control_mean"], MEAN_BLOCK["effect"]
+        unscaled = TwoSidedTTest(
+            [mean_stats()], FrequentistConfig(difference_type="relative")
+        )
+        scaled = TwoSidedTTest([mean_stats()], self._config("relative"))
+        # Relative lift (and its SE) must be identical with or without trimming.
+        self.assertAlmostEqual(
+            scaled.moments_result.point_estimate, eff / abs(cm), places=DECIMALS
+        )
+        self.assertAlmostEqual(
+            scaled.moments_result.point_estimate,
+            unscaled.moments_result.point_estimate,
+            places=DECIMALS,
+        )
+        self.assertAlmostEqual(
+            scaled.moments_result.standard_error,
+            unscaled.moments_result.standard_error,
+            places=DECIMALS,
+        )
+
+    def test_absolute_point_scales_by_factor_ratio(self):
+        # Compare against the no-trim (intrinsic-factor) result: increasing the
+        # burn-in/out props inflates both point and SE by FACTOR / 2.
+        base = TwoSidedTTest(
+            [ratio_stats()], FrequentistConfig(difference_type="absolute")
+        )
+        scaled = TwoSidedTTest([ratio_stats()], self._config("absolute"))
+        ratio = self.FACTOR / switchback_absolute_impact_factor(0.0, 0.0)
+        self.assertAlmostEqual(
+            scaled.moments_result.point_estimate,
+            base.moments_result.point_estimate * ratio,
+            places=DECIMALS,
+        )
+        self.assertAlmostEqual(
+            scaled.moments_result.standard_error,
+            base.moments_result.standard_error * ratio,
+            places=DECIMALS,
+        )
+
+    def test_both_engines_agree_on_scaled_point(self):
+        for diff in ("absolute", "relative"):
+            stats = mean_stats()
+            freq = TwoSidedTTest([stats], self._config(diff))
+            bayes = bayesian(
+                stats,
+                diff,
+                burn_in_prop=self.BURN_IN_PROP,
+                burn_out_prop=self.BURN_OUT_PROP,
+            )
+            self.assertAlmostEqual(
+                freq.compute_result().expected,
+                bayes.moments_result.point_estimate,
+                places=DECIMALS,
+            )
+
+
+class TestSwitchbackFromMetricRow(TestCase):
+    def _metric(self, statistic_type):
+        return MetricSettingsForStatsEngine(
+            id="m",
+            name="m",
+            inverse=False,
+            statistic_type=statistic_type,
+            main_metric_type="count",
+        )
+
+    def test_builds_mean_statistic(self):
+        row = pd.Series(
+            {
+                "baseline_users": 100,
+                "baseline_n_clusters": 73,
+                "baseline_control_mean": 10.0,
+                "baseline_treatment_mean": 12.0,
+                "baseline_effect": 2.0,
+                "baseline_control_mean_cov": 0.5,
+                "baseline_treatment_mean_cov": 0.6,
+                "baseline_effect_cov": 0.8,
+                "baseline_effect_control_mean_cov": 0.3,
+            }
+        )
+        stat = variation_statistic_from_metric_row(
+            row, "baseline", self._metric("switchback_mean")
+        )
+        assert isinstance(stat, SwitchbackMeanStatistic)
+        self.assertTrue(stat.is_baseline)
+        self.assertEqual(stat.n, 100)
+        self.assertEqual(stat.n_users, 73)
+        self.assertAlmostEqual(stat.effect, 2.0, places=DECIMALS)
+        self.assertAlmostEqual(stat.unadjusted_mean, 10.0, places=DECIMALS)
+
+    def test_builds_ratio_statistic(self):
+        # Column names now match the statistic field names 1:1, so the SQL row
+        # keys are just the prefixed field names.
+        row = pd.Series({f"v1_{k}": v for k, v in RATIO_BLOCK.items()})
+        row["v1_users"] = 100
+        row["v1_n_clusters"] = 73
+        stat = variation_statistic_from_metric_row(
+            row, "v1", self._metric("switchback_ratio")
+        )
+        assert isinstance(stat, SwitchbackRatioStatistic)
+        self.assertFalse(stat.is_baseline)
+        self.assertEqual(stat.n, 100)
+        self.assertEqual(stat.n_users, 73)
+        self.assertAlmostEqual(stat.unadjusted_mean, 6.0 / 9.0, places=DECIMALS)
+
+
+# Two user-scoped dimension strata for a user-randomized switchback overall:
+# "us" (80 units, effect 2) and "eu" (20 units, effect 4).
+MEAN_STRATA = [
+    dict(
+        n_users=80,
+        control_mean=10.0,
+        treatment_mean=12.0,
+        effect=2.0,
+        control_mean_cov=0.5,
+        treatment_mean_cov=0.6,
+        effect_cov=0.8,
+        effect_control_mean_cov=0.3,
+    ),
+    dict(
+        n_users=20,
+        control_mean=20.0,
+        treatment_mean=24.0,
+        effect=4.0,
+        control_mean_cov=0.4,
+        treatment_mean_cov=0.5,
+        effect_cov=0.9,
+        effect_control_mean_cov=0.2,
+    ),
+]
+
+
+def _mean_stratum_stat(block, is_baseline):
+    return SwitchbackMeanStatistic(
+        n=block["n_users"],
+        n_users=block["n_users"],
+        is_baseline=is_baseline,
+        control_mean=block["control_mean"],
+        treatment_mean=block["treatment_mean"],
+        effect=block["effect"],
+        control_mean_cov=block["control_mean_cov"],
+        treatment_mean_cov=block["treatment_mean_cov"],
+        effect_cov=block["effect_cov"],
+        effect_control_mean_cov=block["effect_control_mean_cov"],
+    )
+
+
+class TestSwitchbackPostStratifiedOverall(TestCase):
+    def _variation_strata(self):
+        return [_mean_stratum_stat(b, is_baseline=False) for b in MEAN_STRATA]
+
+    def test_single_stratum_is_not_post_stratification(self):
+        res = switchback_moments_result(
+            [_mean_stratum_stat(MEAN_STRATA[0], is_baseline=False)], relative=False
+        )
+        self.assertFalse(res.post_stratification_applied)
+
+    def test_multiple_strata_flag_post_stratification(self):
+        res = switchback_moments_result(self._variation_strata(), relative=False)
+        self.assertTrue(res.post_stratification_applied)
+        self.assertEqual(res.pairwise_sample_size, 100)
+
+    def test_absolute_point_is_factor_times_nu_weighted_effect(self):
+        total = sum(b["n_users"] for b in MEAN_STRATA)
+        nu_weighted_effect = sum(
+            b["n_users"] / total * b["effect"] for b in MEAN_STRATA
+        )
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        res = switchback_moments_result(self._variation_strata(), relative=False)
+        self.assertAlmostEqual(
+            res.point_estimate, factor * nu_weighted_effect, places=DECIMALS
+        )
+
+    def test_se_matches_post_stratification_summary_with_cov_scaling(self):
+        # Independently build the reference post-stratification summary in the
+        # cov = Var * n_users convention, confirming switchback_moments_result's
+        # scaling + absolute-impact factor wiring.
+        reference = PostStratificationSummary(
+            [
+                StrataResultCount(
+                    n=int(b["n_users"]),
+                    effect=b["effect"],
+                    control_mean=b["control_mean"],
+                    effect_cov=b["effect_cov"] * b["n_users"],
+                    control_mean_cov=b["control_mean_cov"] * b["n_users"],
+                    effect_control_mean_cov=b["effect_control_mean_cov"] * b["n_users"],
+                    error_message=None,
+                )
+                for b in MEAN_STRATA
+            ],
+            relative=False,
+        ).compute_result()
+        factor = switchback_absolute_impact_factor(0.0, 0.0)
+        res = switchback_moments_result(self._variation_strata(), relative=False)
+        self.assertAlmostEqual(
+            res.standard_error, reference.standard_error * factor, places=DECIMALS
+        )
+
+    def test_display_pooling_matches_reported_effect(self):
+        total = sum(b["n_users"] for b in MEAN_STRATA)
+        nu_control = sum(b["n_users"] / total * b["control_mean"] for b in MEAN_STRATA)
+        nu_effect = sum(b["n_users"] / total * b["effect"] for b in MEAN_STRATA)
+        baseline = pool_switchback_for_display(
+            [_mean_stratum_stat(b, is_baseline=True) for b in MEAN_STRATA],
+            is_baseline=True,
+        )
+        variation = pool_switchback_for_display(
+            self._variation_strata(), is_baseline=False
+        )
+        self.assertEqual(variation.n_users, total)
+        self.assertAlmostEqual(baseline.unadjusted_mean, nu_control, places=DECIMALS)
+        # Displayed treatment minus control equals the (un-scaled) reported
+        # effect, so the displayed lift matches the post-stratified estimate.
+        self.assertAlmostEqual(
+            variation.unadjusted_mean - baseline.unadjusted_mean,
+            nu_effect,
+            places=DECIMALS,
+        )
+
+
+def _switchback_mean_metric():
+    return MetricSettingsForStatsEngine(
+        id="m",
+        name="m",
+        inverse=False,
+        statistic_type="switchback_mean",
+        main_metric_type="count",
+    )
+
+
+def _switchback_analysis(
+    dimension="", is_cluster_experiment=False, post_stratification_enabled=False
+):
+    return AnalysisSettingsForStatsEngine(
+        var_names=["Control", "Variation 1"],
+        var_ids=["0", "1"],
+        weights=[0.5, 0.5],
+        baseline_index=0,
+        dimension=dimension,
+        stats_engine="frequentist",
+        p_value_corrected=False,
+        sequential_testing_enabled=False,
+        sequential_tuning_parameter=5000.0,
+        difference_type="relative",
+        phase_length_days=30.0,
+        alpha=0.05,
+        max_dimensions=20,
+        traffic_percentage=1.0,
+        num_goal_metrics=1,
+        one_sided_intervals=False,
+        is_switchback=True,
+        is_cluster_experiment=is_cluster_experiment,
+        post_stratification_enabled=post_stratification_enabled,
+    )
+
+
+def _mean_rows(dim_col):
+    rows = []
+    for region, block in zip(("us", "eu"), MEAN_STRATA):
+        for variation in ("0", "1"):
+            row = {
+                "variation": variation,
+                dim_col: region,
+                "users": block["n_users"],
+                "n_clusters": block["n_users"],
+                "main_sum": block["control_mean"] * block["n_users"],
+                "control_mean": block["control_mean"],
+                "treatment_mean": block["treatment_mean"],
+                "effect": block["effect"],
+                "control_mean_cov": block["control_mean_cov"],
+                "treatment_mean_cov": block["treatment_mean_cov"],
+                "effect_cov": block["effect_cov"],
+                "effect_control_mean_cov": block["effect_control_mean_cov"],
+            }
+            rows.append(row)
+    return rows
+
+
+class TestSwitchbackOverallGuard(TestCase):
+    def test_user_switchback_overall_post_stratifies_dim_unit(self):
+        results = process_single_metric(
+            rows=_mean_rows("dim_unit_region"),  # type: ignore
+            metric=_switchback_mean_metric(),
+            analyses=[_switchback_analysis(post_stratification_enabled=True)],
+        )
+        analysis_result = results.analyses[0]
+        self.assertIsNone(analysis_result.error)
+        self.assertEqual(len(analysis_result.dimensions), 1)
+        dim = analysis_result.dimensions[0]
+        self.assertEqual(dim.dimension, "")
+        variation = dim.variations[1]
+        assert isinstance(variation, FrequentistVariationResponse)
+        self.assertTrue(variation.realizedSettings.postStratificationApplied)
+
+    def test_user_switchback_overall_post_stratifies_dim_exp(self):
+        # Exposure-query dimensions are broadcast to each unit's global first
+        # exposure in SQL, so they are single-valued per unit and post-stratify
+        # into the overall exactly like user (dim_unit_) dimensions.
+        results = process_single_metric(
+            rows=_mean_rows("dim_exp_region"),  # type: ignore
+            metric=_switchback_mean_metric(),
+            analyses=[_switchback_analysis(post_stratification_enabled=True)],
+        )
+        analysis_result = results.analyses[0]
+        self.assertIsNone(analysis_result.error)
+        self.assertEqual(len(analysis_result.dimensions), 1)
+        dim = analysis_result.dimensions[0]
+        self.assertEqual(dim.dimension, "")
+        variation = dim.variations[1]
+        assert isinstance(variation, FrequentistVariationResponse)
+        self.assertTrue(variation.realizedSettings.postStratificationApplied)
+
+    def test_user_switchback_overall_combines_without_post_stratification(self):
+        # With post-stratification disabled (the AnalysisSettings default), a
+        # user switchback overall still accepts its dimension strata but folds
+        # them into one block via the summable statistic's __add__ instead of
+        # post-stratifying. The result matches the directly-combined block.
+        results = process_single_metric(
+            rows=_mean_rows("dim_unit_region"),  # type: ignore
+            metric=_switchback_mean_metric(),
+            analyses=[_switchback_analysis(post_stratification_enabled=False)],
+        )
+        analysis_result = results.analyses[0]
+        self.assertIsNone(analysis_result.error)
+        self.assertEqual(len(analysis_result.dimensions), 1)
+        dim = analysis_result.dimensions[0]
+        self.assertEqual(dim.dimension, "")
+        variation = dim.variations[1]
+        assert isinstance(variation, FrequentistVariationResponse)
+        self.assertFalse(variation.realizedSettings.postStratificationApplied)
+
+        combined = reduce(
+            operator.add,
+            [_mean_stratum_stat(b, is_baseline=False) for b in MEAN_STRATA],
+        )
+        reference = switchback_moments_result(
+            [combined], relative=True, post_stratify=False
+        )
+        self.assertAlmostEqual(
+            variation.expected, reference.point_estimate, places=DECIMALS
+        )
+
+    def test_cluster_switchback_overall_rejects_dim_unit(self):
+        results = process_single_metric(
+            rows=_mean_rows("dim_unit_region"),  # type: ignore
+            metric=_switchback_mean_metric(),
+            analyses=[_switchback_analysis(is_cluster_experiment=True)],
+        )
+        analysis_result = results.analyses[0]
+        self.assertIsNotNone(analysis_result.error)
+        self.assertEqual(analysis_result.dimensions, [])
+
+
+if __name__ == "__main__":
+    unittest_main()

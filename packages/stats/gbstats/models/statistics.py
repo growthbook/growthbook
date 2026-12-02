@@ -5,7 +5,7 @@ from typing import Optional, Union, List, Tuple
 import numpy as np
 import scipy.stats
 from pydantic.dataclasses import dataclass
-from gbstats.utils import variance_of_ratios
+from gbstats.utils import variance_of_ratios, weighted_covariance
 
 RELATIVE_VARIANCE_ZERO_TOL = float(np.sqrt(np.finfo(np.float64).eps))
 
@@ -647,6 +647,264 @@ class QuantileClusteredStatistic(QuantileStatistic):
         return num / den
 
 
+@dataclass(frozen=True)
+class SwitchbackMeanStatistic(Statistic):
+    """Mean-type switchback estimator carried straight from SQL."""
+
+    is_baseline: bool
+    # `n` (inherited) is the number of (unit, period) observations in this arm.
+    # `n_users` is the number of distinct clustering units.
+    n_users: int
+    control_mean: float
+    treatment_mean: float
+    effect: float
+    control_mean_cov: float
+    treatment_mean_cov: float
+    effect_cov: float
+    effect_control_mean_cov: float
+
+    @property
+    def mean(self) -> float:
+        return self.control_mean if self.is_baseline else self.treatment_mean
+
+    @property
+    def variance(self) -> float:
+        return self.control_mean_cov if self.is_baseline else self.treatment_mean_cov
+
+    def __add__(self, other):
+        if not isinstance(other, SwitchbackMeanStatistic):
+            raise TypeError("Can add only another SwitchbackMeanStatistic instance")
+        if self.is_baseline != other.is_baseline:
+            raise ValueError(
+                "Cannot add SwitchbackMeanStatistic instances with different is_baseline values"
+            )
+
+        users_array = np.array([self.n_users, other.n_users])
+
+        means = np.array(
+            [
+                [self.control_mean, self.treatment_mean, self.effect],
+                [other.control_mean, other.treatment_mean, other.effect],
+            ]
+        )
+
+        covariances = np.array(
+            [
+                [
+                    [s.control_mean_cov, 0.0, s.effect_control_mean_cov],
+                    [0.0, s.treatment_mean_cov, 0.0],
+                    [s.effect_control_mean_cov, 0.0, s.effect_cov],
+                ]
+                for s in (self, other)
+            ]
+        )
+
+        joint_cov = weighted_covariance(
+            means=means, covariances=covariances, weights=users_array
+        )
+
+        control_mean = float(np.average(means[:, 0], weights=users_array))
+        treatment_mean = float(np.average(means[:, 1], weights=users_array))
+        effect = float(np.average(means[:, 2], weights=users_array))
+        control_mean_cov = float(joint_cov[0, 0])
+        treatment_mean_cov = float(joint_cov[1, 1])
+        effect_cov = float(joint_cov[2, 2])
+        effect_control_mean_cov = float(joint_cov[0, 2])
+        return SwitchbackMeanStatistic(
+            is_baseline=self.is_baseline,
+            n=self.n + other.n,
+            n_users=self.n_users + other.n_users,
+            control_mean=control_mean,
+            treatment_mean=treatment_mean,
+            effect=effect,
+            control_mean_cov=control_mean_cov,
+            treatment_mean_cov=treatment_mean_cov,
+            effect_cov=effect_cov,
+            effect_control_mean_cov=effect_control_mean_cov,
+        )
+
+
+@dataclass(frozen=True)
+class SwitchbackRatioStatistic(Statistic):
+    """Ratio-type switchback estimator carried straight from SQL."""
+
+    is_baseline: bool
+    # `n` (inherited) is the number of (unit, period) observations in this arm;
+    # `n_users` is the number of distinct clustering units.
+    n_users: int
+    numerator_control_mean: float
+    numerator_treatment_mean: float
+    numerator_effect: float  # numerator (treatment - control)
+    denominator_control_mean: float
+    denominator_treatment_mean: float
+    denominator_effect: float  # denominator (treatment - control)
+    numerator_control_mean_cov: float
+    numerator_effect_cov: float
+    denominator_control_mean_cov: float
+    denominator_effect_cov: float
+    numerator_effect_numerator_control_mean_cov: float
+    numerator_control_mean_denominator_control_mean_cov: float
+    numerator_control_mean_denominator_effect_cov: float
+    numerator_effect_denominator_control_mean_cov: float
+    numerator_effect_denominator_effect_cov: float
+    denominator_effect_denominator_control_mean_cov: float
+
+    @property
+    def mean(self) -> float:
+        # Displayed arm ratio: numerator control / denominator control for the
+        # baseline row, numerator treatment / denominator treatment otherwise.
+        num = (
+            self.numerator_control_mean
+            if self.is_baseline
+            else self.numerator_treatment_mean
+        )
+        den = (
+            self.denominator_control_mean
+            if self.is_baseline
+            else self.denominator_treatment_mean
+        )
+        return 0.0 if den == 0 else num / den
+
+    @property
+    def variance(self) -> float:
+        if self.is_baseline:
+            num, den, var_num, var_den, cov_num_den = (
+                self.numerator_control_mean,
+                self.denominator_control_mean,
+                self.numerator_control_mean_cov,
+                self.denominator_control_mean_cov,
+                self.numerator_control_mean_denominator_control_mean_cov,
+            )
+        else:
+            num, den = self.numerator_treatment_mean, self.denominator_treatment_mean
+            var_num = (
+                self.numerator_control_mean_cov
+                + self.numerator_effect_cov
+                + 2 * self.numerator_effect_numerator_control_mean_cov
+            )
+            var_den = (
+                self.denominator_control_mean_cov
+                + self.denominator_effect_cov
+                + 2 * self.denominator_effect_denominator_control_mean_cov
+            )
+            cov_num_den = (
+                self.numerator_control_mean_denominator_control_mean_cov
+                + self.numerator_control_mean_denominator_effect_cov
+                + self.numerator_effect_denominator_control_mean_cov
+                + self.numerator_effect_denominator_effect_cov
+            )
+        return variance_of_ratios(
+            mean_m=num,
+            var_m=var_num,
+            mean_d=den,
+            var_d=var_den,
+            cov_m_d=cov_num_den,
+        )
+
+    def __add__(self, other):
+        if not isinstance(other, SwitchbackRatioStatistic):
+            raise TypeError("Can add only another SwitchbackRatioStatistic instance")
+        if self.is_baseline != other.is_baseline:
+            raise ValueError(
+                "Cannot add SwitchbackRatioStatistic instances with different is_baseline values"
+            )
+
+        users_array = np.array([self.n_users, other.n_users])
+
+        means = np.array(
+            [
+                [
+                    self.numerator_control_mean,
+                    self.numerator_effect,
+                    self.denominator_control_mean,
+                    self.denominator_effect,
+                ],
+                [
+                    other.numerator_control_mean,
+                    other.numerator_effect,
+                    other.denominator_control_mean,
+                    other.denominator_effect,
+                ],
+            ]
+        )
+
+        covariances = np.array(
+            [
+                [
+                    [
+                        s.numerator_control_mean_cov,
+                        s.numerator_effect_numerator_control_mean_cov,
+                        s.numerator_control_mean_denominator_control_mean_cov,
+                        s.numerator_control_mean_denominator_effect_cov,
+                    ],
+                    [
+                        s.numerator_effect_numerator_control_mean_cov,
+                        s.numerator_effect_cov,
+                        s.numerator_effect_denominator_control_mean_cov,
+                        s.numerator_effect_denominator_effect_cov,
+                    ],
+                    [
+                        s.numerator_control_mean_denominator_control_mean_cov,
+                        s.numerator_effect_denominator_control_mean_cov,
+                        s.denominator_control_mean_cov,
+                        s.denominator_effect_denominator_control_mean_cov,
+                    ],
+                    [
+                        s.numerator_control_mean_denominator_effect_cov,
+                        s.numerator_effect_denominator_effect_cov,
+                        s.denominator_effect_denominator_control_mean_cov,
+                        s.denominator_effect_cov,
+                    ],
+                ]
+                for s in (self, other)
+            ]
+        )
+
+        joint_cov = weighted_covariance(
+            means=means, covariances=covariances, weights=users_array
+        )
+
+        numerator_control_mean = float(np.average(means[:, 0], weights=users_array))
+        numerator_effect = float(np.average(means[:, 1], weights=users_array))
+        denominator_control_mean = float(np.average(means[:, 2], weights=users_array))
+        denominator_effect = float(np.average(means[:, 3], weights=users_array))
+        numerator_treatment_mean = float(
+            np.average(
+                [self.numerator_treatment_mean, other.numerator_treatment_mean],
+                weights=users_array,
+            )
+        )
+        denominator_treatment_mean = float(
+            np.average(
+                [self.denominator_treatment_mean, other.denominator_treatment_mean],
+                weights=users_array,
+            )
+        )
+        return SwitchbackRatioStatistic(
+            is_baseline=self.is_baseline,
+            n=self.n + other.n,
+            n_users=self.n_users + other.n_users,
+            numerator_control_mean=numerator_control_mean,
+            numerator_treatment_mean=numerator_treatment_mean,
+            numerator_effect=numerator_effect,
+            denominator_control_mean=denominator_control_mean,
+            denominator_treatment_mean=denominator_treatment_mean,
+            denominator_effect=denominator_effect,
+            numerator_control_mean_cov=float(joint_cov[0, 0]),
+            numerator_effect_cov=float(joint_cov[1, 1]),
+            denominator_control_mean_cov=float(joint_cov[2, 2]),
+            denominator_effect_cov=float(joint_cov[3, 3]),
+            numerator_effect_numerator_control_mean_cov=float(joint_cov[0, 1]),
+            numerator_control_mean_denominator_control_mean_cov=float(joint_cov[0, 2]),
+            numerator_control_mean_denominator_effect_cov=float(joint_cov[0, 3]),
+            numerator_effect_denominator_control_mean_cov=float(joint_cov[1, 2]),
+            numerator_effect_denominator_effect_cov=float(joint_cov[1, 3]),
+            denominator_effect_denominator_control_mean_cov=float(joint_cov[2, 3]),
+        )
+
+
+SwitchbackStatistic = Union[SwitchbackMeanStatistic, SwitchbackRatioStatistic]
+
 TestStatistic = Union[
     ProportionStatistic,
     SampleMeanStatistic,
@@ -655,6 +913,8 @@ TestStatistic = Union[
     QuantileStatistic,
     QuantileClusteredStatistic,
     RegressionAdjustedRatioStatistic,
+    SwitchbackMeanStatistic,
+    SwitchbackRatioStatistic,
 ]
 
 SummableStatistic = Union[
