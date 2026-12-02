@@ -123,13 +123,13 @@ export async function getStoppedGoalMetricResults(
       analysis.settings.pValueThreshold ?? significance.pValueThreshold;
     const dim = analysis.results[0];
 
-    // Result columns follow the snapshot's variation keys, not the
+    // Results follow the snapshot's variation keys, not the
     // experiment's current order.
-    const variationAt = (column: number) =>
+    const variationAt = (resultIndex: number) =>
       resolveSnapshotVariation(
         experiment.variations,
         snapshot.settings.variations,
-        column,
+        resultIndex,
       );
     const control = variationAt(0)?.variation;
     const controlStats = dim?.variations[0]?.metrics?.[resultId];

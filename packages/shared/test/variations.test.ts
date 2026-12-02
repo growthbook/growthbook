@@ -3,7 +3,7 @@
 import { ExperimentInterface } from "shared/types/experiment";
 import {
   getLatestPhaseVariations,
-  snapshotColumnVariationIds,
+  getVariationIdsInSnapshotOrder,
 } from "../src/experiments/variations";
 
 declare const describe: (name: string, fn: () => void) => void;
@@ -156,10 +156,10 @@ describe("getLatestPhaseVariations", () => {
   });
 });
 
-describe("snapshotColumnVariationIds", () => {
-  it("names each column by its saved key, whatever the order now", () => {
+describe("getVariationIdsInSnapshotOrder", () => {
+  it("names each result by its saved key, whatever the order now", () => {
     expect(
-      snapshotColumnVariationIds(makeExperiment(), [
+      getVariationIdsInSnapshotOrder(makeExperiment(), [
         { id: "control" },
         { id: "treatment" },
       ]),
@@ -168,7 +168,7 @@ describe("snapshotColumnVariationIds", () => {
 
   it("leaves a key no variation has now unnamed", () => {
     expect(
-      snapshotColumnVariationIds(makeExperiment(), [
+      getVariationIdsInSnapshotOrder(makeExperiment(), [
         { id: "control" },
         { id: "removed" },
       ]),

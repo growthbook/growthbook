@@ -34,11 +34,11 @@ export function getLatestPhaseVariations(
 }
 
 /**
- * Names each of a snapshot's result columns by the variation its saved key
- * belongs to now, as decisions name variations; "" for a key none has. The
- * columns keep their order when variations are reordered later.
+ * Names each of a snapshot's results by the variation its saved key belongs
+ * to now, as decisions name variations; "" for a key none has. The results
+ * keep their order when variations are reordered later.
  */
-export function snapshotColumnVariationIds(
+export function getVariationIdsInSnapshotOrder(
   experiment: ExperimentWithVariationsAndPhases,
   snapshotVariations: { id: string }[],
 ): string[] {
@@ -120,7 +120,7 @@ export function getAllVariations(
   }));
 }
 
-// The experiment variation a snapshot result column belongs to. Results are
+// The experiment variation one of a snapshot's results belongs to. Results are
 // indexed by the snapshot's own variation list, keyed at analysis time, which
 // can differ from the experiment's current order; a snapshot without keys, or
 // a key that no longer resolves, falls back to position. `index` is the
@@ -128,14 +128,14 @@ export function getAllVariations(
 export function resolveSnapshotVariation<V extends { id: string; key: string }>(
   variations: V[],
   snapshotVariations: { id: string }[] | undefined,
-  column: number,
+  resultIndex: number,
 ): { variation: V; index: number } | null {
-  const key = snapshotVariations?.[column]?.id;
+  const key = snapshotVariations?.[resultIndex]?.id;
   const variation =
     (key !== undefined
       ? (variations.find((v) => v.key === key) ??
         variations.find((v) => v.id === key))
-      : undefined) ?? variations[column];
+      : undefined) ?? variations[resultIndex];
   return variation ? { variation, index: variations.indexOf(variation) } : null;
 }
 
