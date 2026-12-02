@@ -250,7 +250,15 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                     size="sm"
                     variant="solid"
                     disabled={retryDisabled}
-                    onClick={() => handleSubmit({ force: true })}
+                    // A timeout's run may still finish server-side; reuse it.
+                    onClick={() =>
+                      handleSubmit({
+                        force: !(
+                          queryPhase.type === "error" &&
+                          queryPhase.kind === "timeout"
+                        ),
+                      })
+                    }
                     icon={<PiArrowsClockwise />}
                   >
                     {floatingCallout.action === "retry" ? "Retry" : "Refresh"}
