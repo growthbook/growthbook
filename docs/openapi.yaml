@@ -718,6 +718,12 @@ tags:
     description: >-
       Webhooks that fire when an SDK Connection's payload changes. Signing keys
       and headers are only returned by GET.
+  - name: AdobeExperiencePlatformQueryServiceConnection_model
+    x-displayName: Adobe Experience Platform Query Service Connection
+    description: >-
+      <SchemaDefinition
+      schemaRef="#/components/schemas/AdobeExperiencePlatformQueryServiceConnection"
+      />
   - name: AggregatedFactTable_model
     x-displayName: Aggregated Fact Table
     description: <SchemaDefinition schemaRef="#/components/schemas/AggregatedFactTable" />
@@ -727,6 +733,9 @@ tags:
   - name: Archetype_model
     x-displayName: Archetype
     description: <SchemaDefinition schemaRef="#/components/schemas/Archetype" />
+  - name: AthenaConnection_model
+    x-displayName: Athena Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/AthenaConnection" />
   - name: Attribute_model
     x-displayName: Attribute
     description: <SchemaDefinition schemaRef="#/components/schemas/Attribute" />
@@ -736,6 +745,12 @@ tags:
   - name: AutoRun_model
     x-displayName: Auto Run
     description: <SchemaDefinition schemaRef="#/components/schemas/AutoRun" />
+  - name: BigQueryConnection_model
+    x-displayName: Big Query Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/BigQueryConnection" />
+  - name: ClickHouseConnection_model
+    x-displayName: Click House Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/ClickHouseConnection" />
   - name: CodeRef_model
     x-displayName: Code Ref
     description: <SchemaDefinition schemaRef="#/components/schemas/CodeRef" />
@@ -825,6 +840,9 @@ tags:
   - name: DataSource_model
     x-displayName: Data Source
     description: <SchemaDefinition schemaRef="#/components/schemas/DataSource" />
+  - name: DatabricksConnection_model
+    x-displayName: Databricks Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/DatabricksConnection" />
   - name: Dimension_model
     x-displayName: Dimension
     description: <SchemaDefinition schemaRef="#/components/schemas/Dimension" />
@@ -1015,6 +1033,15 @@ tags:
   - name: MetricUsage_model
     x-displayName: Metric Usage
     description: <SchemaDefinition schemaRef="#/components/schemas/MetricUsage" />
+  - name: MixpanelConnection_model
+    x-displayName: Mixpanel Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/MixpanelConnection" />
+  - name: MssqlConnection_model
+    x-displayName: Mssql Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/MssqlConnection" />
+  - name: MysqlConnection_model
+    x-displayName: Mysql Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/MysqlConnection" />
   - name: Namespace_model
     x-displayName: Namespace
     description: <SchemaDefinition schemaRef="#/components/schemas/Namespace" />
@@ -1032,6 +1059,12 @@ tags:
   - name: Population_model
     x-displayName: Population
     description: <SchemaDefinition schemaRef="#/components/schemas/Population" />
+  - name: PostgresConnection_model
+    x-displayName: Postgres Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/PostgresConnection" />
+  - name: PrestoConnection_model
+    x-displayName: Presto Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/PrestoConnection" />
   - name: Project_model
     x-displayName: Project
     description: <SchemaDefinition schemaRef="#/components/schemas/Project" />
@@ -1044,6 +1077,9 @@ tags:
   - name: RampScheduleTemplate_model
     x-displayName: Ramp Schedule Template
     description: <SchemaDefinition schemaRef="#/components/schemas/RampScheduleTemplate" />
+  - name: RedshiftConnection_model
+    x-displayName: Redshift Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/RedshiftConnection" />
   - name: Report_model
     x-displayName: Report
     description: <SchemaDefinition schemaRef="#/components/schemas/Report" />
@@ -1151,6 +1187,9 @@ tags:
   - name: Settings_model
     x-displayName: Settings
     description: <SchemaDefinition schemaRef="#/components/schemas/Settings" />
+  - name: SnowflakeConnection_model
+    x-displayName: Snowflake Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/SnowflakeConnection" />
   - name: Targeting Rule_model
     x-displayName: Targeting Rule
     description: <SchemaDefinition schemaRef="#/components/schemas/Targeting Rule" />
@@ -1160,6 +1199,9 @@ tags:
   - name: Team_model
     x-displayName: Team
     description: <SchemaDefinition schemaRef="#/components/schemas/Team" />
+  - name: VerticaConnection_model
+    x-displayName: Vertica Connection
+    description: <SchemaDefinition schemaRef="#/components/schemas/VerticaConnection" />
   - name: VisualChange_model
     x-displayName: Visual Change
     description: <SchemaDefinition schemaRef="#/components/schemas/VisualChange" />
@@ -1422,6 +1464,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -1538,6 +1586,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -1689,6 +1743,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -1850,6 +1910,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -2100,6 +2166,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -2218,6 +2290,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -2371,6 +2449,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -2534,6 +2618,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -3014,6 +3104,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3130,6 +3226,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3281,6 +3383,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3442,6 +3550,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3692,6 +3806,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -3810,6 +3930,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -3963,6 +4089,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -4126,6 +4258,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -5775,6 +5913,12 @@ paths:
                               - condition
                             additionalProperties: false
                         scheduleRules:
+                          description: >-
+                            Deprecated: use [PUT
+                            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                            with no steps and a start or end date. Still
+                            accepted.
+                          deprecated: true
                           type: array
                           items:
                             type: object
@@ -5863,6 +6007,12 @@ paths:
                               - condition
                             additionalProperties: false
                         scheduleRules:
+                          description: >-
+                            Deprecated: use [PUT
+                            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                            with no steps and a start or end date. Still
+                            accepted.
+                          deprecated: true
                           type: array
                           items:
                             type: object
@@ -6037,6 +6187,12 @@ paths:
                               - condition
                             additionalProperties: false
                         scheduleRules:
+                          description: >-
+                            Deprecated: use [PUT
+                            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                            with no steps and a start or end date. Still
+                            accepted.
+                          deprecated: true
                           type: array
                           items:
                             type: object
@@ -6734,6 +6890,11 @@ paths:
                           - condition
                         additionalProperties: false
                     scheduleRules:
+                      description: >-
+                        Deprecated: use [PUT
+                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                        with no steps and a start or end date. Still accepted.
+                      deprecated: true
                       anyOf:
                         - type: array
                           items:
@@ -9023,6 +9184,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9180,6 +9347,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9367,6 +9540,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9539,6 +9718,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9957,6 +10142,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -10114,6 +10305,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -10301,6 +10498,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -10473,6 +10676,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -18488,6 +18697,19 @@ paths:
                   description: >-
                     Zero-based phase index to snapshot, where 0 is the first
                     experiment phase. Defaults to the latest phase.
+                updateScope:
+                  type: string
+                  enum:
+                    - auto
+                    - new_metrics
+                    - all_metrics
+                  description: >-
+                    Which metrics the update computes. "auto" (default) computes
+                    only the metrics added since the latest results when nothing
+                    else changed and those results are recent, otherwise all
+                    metrics. "new_metrics" computes only the added metrics and
+                    returns a 409 when it cannot. "all_metrics" computes every
+                    metric.
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
@@ -18555,6 +18777,57 @@ paths:
                       details:
                         $ref: >-
                           #/components/schemas/ApiErrorDimensionAlreadyUpToDateDetails
+                    required:
+                      - message
+                      - code
+                      - details
+                  - type: object
+                    description: >-
+                      Every metric of the experiment that an update can compute
+                      already has results in the latest Overall Results
+                    properties:
+                      message:
+                        type: string
+                      code:
+                        type: string
+                        enum:
+                          - metrics_already_up_to_date
+                      details:
+                        $ref: >-
+                          #/components/schemas/ApiErrorMetricsAlreadyUpToDateDetails
+                    required:
+                      - message
+                      - code
+                      - details
+                  - type: object
+                    description: An update of the experiment's results is running
+                    properties:
+                      message:
+                        type: string
+                      code:
+                        type: string
+                        enum:
+                          - snapshot_in_progress
+                      details:
+                        $ref: '#/components/schemas/ApiErrorSnapshotInProgressDetails'
+                    required:
+                      - message
+                      - code
+                      - details
+                  - type: object
+                    description: >-
+                      Newly added metrics can't be updated on their own; send
+                      "updateScope": "all_metrics" instead
+                    properties:
+                      message:
+                        type: string
+                      code:
+                        type: string
+                        enum:
+                          - new_metrics_update_unavailable
+                      details:
+                        $ref: >-
+                          #/components/schemas/ApiErrorNewMetricsUpdateUnavailableDetails
                     required:
                       - message
                       - code
@@ -19509,6 +19782,7 @@ paths:
                           status:
                             type: string
                             enum:
+                              - queued
                               - running
                               - success
                               - error
@@ -19608,6 +19882,7 @@ paths:
                           status:
                             type: string
                             enum:
+                              - queued
                               - running
                               - success
                               - error
@@ -22491,6 +22766,10 @@ paths:
                   type: boolean
                 includeRedirectExperiments:
                   type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
+                  type: boolean
                 includeRuleIds:
                   type: boolean
                 includeProjectIdInMetadata:
@@ -22655,6 +22934,10 @@ paths:
                 includeExperimentNames:
                   type: boolean
                 includeRedirectExperiments:
+                  type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
                   type: boolean
                 includeRuleIds:
                   type: boolean
@@ -23266,6 +23549,10 @@ paths:
                 includeExperimentNames:
                   type: boolean
                 includeRedirectExperiments:
+                  type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
                   type: boolean
                 includeRuleIds:
                   type: boolean
@@ -24469,6 +24756,282 @@ paths:
         - lang: cURL
           source: |-
             curl -X GET 'https://api.growthbook.io/api/v1/data-sources' \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+    post:
+      operationId: postDataSource
+      summary: Create a data source
+      description: >-
+        Tests the connection and validates each assignment query against the
+        warehouse before saving. The Managed Warehouse, Google Analytics and
+        Event Forwarders are set up in the app.
+      tags:
+        - data-sources
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                description:
+                  type: string
+                  maxLength: 10000
+                projectIds:
+                  type: array
+                  items:
+                    type: string
+                connection:
+                  oneOf:
+                    - title: Postgres Connection
+                      $ref: '#/components/schemas/PostgresConnection'
+                    - title: Redshift Connection
+                      $ref: '#/components/schemas/RedshiftConnection'
+                    - title: Vertica Connection
+                      $ref: '#/components/schemas/VerticaConnection'
+                    - title: Mysql Connection
+                      $ref: '#/components/schemas/MysqlConnection'
+                    - title: Mssql Connection
+                      $ref: '#/components/schemas/MssqlConnection'
+                    - title: Snowflake Connection
+                      $ref: '#/components/schemas/SnowflakeConnection'
+                    - title: Big Query Connection
+                      $ref: '#/components/schemas/BigQueryConnection'
+                    - title: Athena Connection
+                      $ref: '#/components/schemas/AthenaConnection'
+                    - title: Presto Connection
+                      $ref: '#/components/schemas/PrestoConnection'
+                    - title: Databricks Connection
+                      $ref: '#/components/schemas/DatabricksConnection'
+                    - title: Click House Connection
+                      $ref: '#/components/schemas/ClickHouseConnection'
+                    - title: Mixpanel Connection
+                      $ref: '#/components/schemas/MixpanelConnection'
+                    - title: Adobe Experience Platform Query Service Connection
+                      $ref: >-
+                        #/components/schemas/AdobeExperiencePlatformQueryServiceConnection
+                  description: Credentials are stored encrypted and never returned
+                eventTracker:
+                  description: '`eventForwarder` is only accepted unchanged'
+                  type: string
+                  enum:
+                    - segment
+                    - snowplow
+                    - jitsu
+                    - freshpaint
+                    - ga4
+                    - fullstory
+                    - matomo
+                    - heap
+                    - rudderstack
+                    - amplitude
+                    - mparticle
+                    - mixpanel
+                    - firebase
+                    - keen
+                    - clevertap
+                    - langfuse
+                    - phoenix
+                    - eventForwarder
+                    - custom
+                identifierTypes:
+                  description: >-
+                    Replaces the list. An entry matching an existing id keeps
+                    its description if left out; send `""` to clear it.
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                      description:
+                        type: string
+                        maxLength: 10000
+                    required:
+                      - id
+                    additionalProperties: false
+                assignmentQueries:
+                  description: >-
+                    Replaces the list. An entry with an existing `id` keeps
+                    `description`, `identifierTypes`, `includesNameColumns`,
+                    `dimensionColumns`, `projects` and `columnMapping` if left
+                    out; clear the others with `""`, `false` or `[]`. Each query
+                    is validated against the warehouse.
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        description: Omit to create a new query
+                        type: string
+                      name:
+                        type: string
+                      description:
+                        type: string
+                        maxLength: 10000
+                      identifierTypes:
+                        description: Required for a new query unless identifierType is set
+                        minItems: 1
+                        type: array
+                        items:
+                          type: string
+                      identifierType:
+                        description: >-
+                          Deprecated: use identifierTypes, which wins if both
+                          are set
+                        deprecated: true
+                        type: string
+                      sql:
+                        type: string
+                      includesNameColumns:
+                        type: boolean
+                      dimensionColumns:
+                        type: array
+                        items:
+                          type: string
+                      projects:
+                        description: >-
+                          Project IDs that can use this. An empty list means all
+                          Projects. Projects control access and availability, so
+                          don't use them as labels.
+                        type: array
+                        items:
+                          type: string
+                      columnMapping:
+                        description: >-
+                          Columns `sql` returns under a non-canonical name, by
+                          role. Replaces the stored mapping; send `{}` to clear
+                          it.
+                        type: object
+                        properties:
+                          experimentIdColumn:
+                            type: string
+                          variationIdColumn:
+                            type: string
+                          timestampColumn:
+                            type: string
+                          userIdColumns:
+                            description: Column for each identifier type, keyed by type
+                            type: object
+                            propertyNames:
+                              type: string
+                            additionalProperties:
+                              type: string
+                          experimentNameColumn:
+                            type: string
+                          variationNameColumn:
+                            type: string
+                        additionalProperties: false
+                    required:
+                      - name
+                      - sql
+                    additionalProperties: false
+                identifierJoinQueries:
+                  description: Replaces the list
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      identifierTypes:
+                        type: array
+                        items:
+                          type: string
+                      sql:
+                        type: string
+                    required:
+                      - identifierTypes
+                      - sql
+                    additionalProperties: false
+                mixpanelSettings:
+                  type: object
+                  properties:
+                    viewedExperimentEventName:
+                      type: string
+                    experimentIdProperty:
+                      type: string
+                    variationIdProperty:
+                      type: string
+                    extraUserIdProperty:
+                      type: string
+                  additionalProperties: false
+                pipelineSettings:
+                  description: >-
+                    Merged into the stored settings: fields left out keep their
+                    values, but any change must leave `allowWriting`, `mode`,
+                    `writeDataset` and `unitsTableRetentionHours` set, with a
+                    non-empty `writeDataset` when `allowWriting` is true. Send
+                    `[]` to clear `excludedExperimentIds` or
+                    `incrementalOptInExperimentIds`, and `includedExperimentIds:
+                    null` to apply the mode to every experiment again (`[]`
+                    applies it to none).
+                  type: object
+                  properties:
+                    allowWriting:
+                      type: boolean
+                      description: >-
+                        Let GrowthBook write temporary tables to speed up
+                        analysis
+                    mode:
+                      type: string
+                      enum:
+                        - ephemeral
+                        - incremental
+                    writeDatabase:
+                      type: string
+                    writeDataset:
+                      type: string
+                      description: Schema (or dataset) to write tables to
+                    unitsTableRetentionHours:
+                      type: number
+                      exclusiveMinimum: 0
+                    unitsTableDeletion:
+                      type: boolean
+                    includedExperimentIds:
+                      anyOf:
+                        - type: array
+                          items:
+                            type: string
+                        - type: 'null'
+                    excludedExperimentIds:
+                      type: array
+                      items:
+                        type: string
+                    incrementalOptInExperimentIds:
+                      type: array
+                      items:
+                        type: string
+                  additionalProperties: false
+                maxConcurrentQueries:
+                  type: integer
+                  minimum: 0
+                queryCacheTTLMins:
+                  type: integer
+                  minimum: 0
+              required:
+                - name
+                - connection
+              additionalProperties: false
+      responses:
+        '200':
+          description: Resource created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dataSource:
+                    $ref: '#/components/schemas/DataSource'
+                required:
+                  - dataSource
+                additionalProperties: false
+        '202':
+          $ref: '#/components/responses/ConfirmationHeld'
+      x-codeSamples:
+        - lang: cURL
+          source: |-
+            curl -X POST 'https://api.growthbook.io/api/v1/data-sources' \
               -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/data-sources/{id}:
     get:
@@ -31351,6 +31914,17 @@ paths:
                     When the config has no schema yet, infer one from the
                     supplied `value` and stage it on the same draft.
                   type: boolean
+                inferUndeclaredFields:
+                  description: >-
+                    Add an optional schema field, inferred from its value, for
+                    each top-level key in `value` that the Config's effective
+                    schema doesn't declare, staged on the same draft. Existing
+                    fields are never changed, and keys holding a
+                    `@const:`/`@config:` reference are skipped. Each added field
+                    is listed in `warnings` with code `inferred-field`. When
+                    `inferSchemaIfMissing` infers a whole schema, that takes
+                    precedence.
+                  type: boolean
                 ignoreWarnings:
                   description: >-
                     Set to true to acknowledge the warnings listed in a blocked
@@ -31659,6 +32233,16 @@ paths:
                 infer:
                   description: Derive the schema from the draft's value instead.
                   type: boolean
+                value:
+                  description: >-
+                    This config's own value, staged together with the schema and
+                    validated against it. Use it to retype or remove a field the
+                    value sets, which a schema write or a value write can't do
+                    on its own.
+                  type: object
+                  propertyNames:
+                    type: string
+                  additionalProperties: {}
                 additionalProperties:
                   description: >-
                     Whether the resulting object schema permits extra keys
@@ -41225,7 +41809,9 @@ paths:
       summary: Create an event webhook
       description: >-
         The URL and header values can reference webhook secrets as `{{ KEY }}`,
-        which are filled in at send time.
+        which are filled in at send time. A `datadog` webhook must use `POST`
+        and send its API key in a `DD-API-KEY` header; see [Send changes to
+        Datadog](https://docs.growthbook.io/integrations/datadog#send-changes-to-datadog).
       tags:
         - event-webhooks
       requestBody:
@@ -41236,6 +41822,10 @@ paths:
               type: object
               properties:
                 events:
+                  description: >-
+                    Event names or wildcards such as "feature.*", or "*" for
+                    every event. Required, except a `datadog` webhook defaults
+                    to "*" and sends only the events it supports.
                   minItems: 1
                   type: array
                   items:
@@ -41255,6 +41845,16 @@ paths:
                 url:
                   type: string
                   format: uri
+                  description: >-
+                    Where events are sent. For a `datadog` webhook, Datadog's
+                    event intake for your site:
+                    `https://event-management-intake.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us3.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us5.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.datadoghq.eu/api/v2/events`,
+                    `https://event-management-intake.ap1.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ap2.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ddog-gov.com/api/v2/events`.
                 name:
                   type: string
                   minLength: 2
@@ -41267,6 +41867,7 @@ paths:
                     - json
                     - slack
                     - discord
+                    - datadog
                 method:
                   type: string
                   enum:
@@ -41287,8 +41888,17 @@ paths:
                   description: >-
                     Request timeout in seconds, up to the server maximum (120
                     unless configured). Null uses the default.
+                datadog:
+                  type: object
+                  properties:
+                    service:
+                      description: >-
+                        The Datadog service the changes are sent to. The
+                        webhook's Projects, tags and environments choose which
+                        changes those are.
+                      type: string
+                  additionalProperties: false
               required:
-                - events
                 - url
                 - name
                 - enabled
@@ -41315,7 +41925,7 @@ paths:
             curl -X POST 'https://api.growthbook.io/api/v1/event-webhooks' \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"name":"Feature changes to Datadog","url":"https://example.com/growthbook-events","enabled":true,"events":["feature.*"],"payloadType":"json"}'
+              -d '{"name":"Datadog change tracking","url":"https://event-management-intake.datadoghq.com/api/v2/events","enabled":true,"payloadType":"datadog","headers":{"DD-API-KEY":"{{ DATADOG_API_KEY }}"},"environments":["production"],"datadog":{"service":"checkout-api"}}'
   /v1/event-webhooks/{id}:
     get:
       operationId: getEventWebhook
@@ -41367,6 +41977,10 @@ paths:
               type: object
               properties:
                 events:
+                  description: >-
+                    Event names or wildcards such as "feature.*", or "*" for
+                    every event. Required, except a `datadog` webhook defaults
+                    to "*" and sends only the events it supports.
                   minItems: 1
                   type: array
                   items:
@@ -41386,6 +42000,16 @@ paths:
                 url:
                   type: string
                   format: uri
+                  description: >-
+                    Where events are sent. For a `datadog` webhook, Datadog's
+                    event intake for your site:
+                    `https://event-management-intake.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us3.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us5.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.datadoghq.eu/api/v2/events`,
+                    `https://event-management-intake.ap1.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ap2.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ddog-gov.com/api/v2/events`.
                 name:
                   type: string
                   minLength: 2
@@ -41398,6 +42022,7 @@ paths:
                     - json
                     - slack
                     - discord
+                    - datadog
                 method:
                   type: string
                   enum:
@@ -41418,6 +42043,16 @@ paths:
                   description: >-
                     Request timeout in seconds, up to the server maximum (120
                     unless configured). Null uses the default.
+                datadog:
+                  type: object
+                  properties:
+                    service:
+                      description: >-
+                        The Datadog service the changes are sent to. The
+                        webhook's Projects, tags and environments choose which
+                        changes those are.
+                      type: string
+                  additionalProperties: false
               additionalProperties: false
       responses:
         '200':
@@ -43659,6 +44294,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -43670,6 +44306,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -43744,22 +44386,28 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only), and
+                                                unit count (mean metrics only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
-                                                population only). Ignored for other
-                                                metric types. Omit to use the default
-                                                (`per_unit` for mean metrics with `max`
-                                                and `count distinct` aggregations,
-                                                `percent_of_population` for proportion
-                                                metrics with a population, otherwise
+                                                population only), and
+                                                `per_population_member` divides it by
+                                                the population's member count (mean
+                                                metrics with a population only). Ignored
+                                                for other metric types. Omit to use the
+                                                default (`percent_of_population` for
+                                                proportion metrics and
+                                                `per_population_member` for mean metrics
+                                                with a population, otherwise `per_unit`
+                                                for mean metrics with `max` and `count
+                                                distinct` aggregations, otherwise
                                                 `total`).
                                               type: string
                                               enum:
                                                 - total
                                                 - per_unit
                                                 - percent_of_population
+                                                - per_population_member
                                           required:
                                             - name
                                             - rowFilters
@@ -43773,10 +44421,11 @@ paths:
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
                                           saved Population applied to every metric
-                                          in the request. Only proportion metrics
-                                          on the Population's Fact Table are
-                                          supported; the request is rejected if
-                                          any metric is incompatible.
+                                          in the request. Only proportion and mean
+                                          metrics on the Population's Fact Table
+                                          are supported, and mean metrics can't
+                                          use percentile capping; the request is
+                                          rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
                                     required:
@@ -44096,6 +44745,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -44107,6 +44757,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -44511,6 +45167,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -44522,6 +45179,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -44943,6 +45606,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -44954,6 +45618,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -45375,6 +46045,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -45386,6 +46057,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -47112,6 +47789,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -47123,6 +47801,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -47197,22 +47881,28 @@ paths:
                                               description: >-
                                                 How a metric renders: `total` sums the
                                                 numerator, `per_unit` divides it by the
-                                                unit count (mean metrics only), and
+                                                unit count (mean metrics only),
                                                 `percent_of_population` divides it by
                                                 the population's member count as a
                                                 percentage (proportion metrics with a
-                                                population only). Ignored for other
-                                                metric types. Omit to use the default
-                                                (`per_unit` for mean metrics with `max`
-                                                and `count distinct` aggregations,
-                                                `percent_of_population` for proportion
-                                                metrics with a population, otherwise
+                                                population only), and
+                                                `per_population_member` divides it by
+                                                the population's member count (mean
+                                                metrics with a population only). Ignored
+                                                for other metric types. Omit to use the
+                                                default (`percent_of_population` for
+                                                proportion metrics and
+                                                `per_population_member` for mean metrics
+                                                with a population, otherwise `per_unit`
+                                                for mean metrics with `max` and `count
+                                                distinct` aggregations, otherwise
                                                 `total`).
                                               type: string
                                               enum:
                                                 - total
                                                 - per_unit
                                                 - percent_of_population
+                                                - per_population_member
                                           required:
                                             - name
                                             - rowFilters
@@ -47226,10 +47916,11 @@ paths:
                                           **Beta** — this field is new and may
                                           change in backwards-incompatible ways. A
                                           saved Population applied to every metric
-                                          in the request. Only proportion metrics
-                                          on the Population's Fact Table are
-                                          supported; the request is rejected if
-                                          any metric is incompatible.
+                                          in the request. Only proportion and mean
+                                          metrics on the Population's Fact Table
+                                          are supported, and mean metrics can't
+                                          use percentile capping; the request is
+                                          rejected if any metric is incompatible.
                                         $ref: >-
                                           #/components/schemas/ExplorationPopulation
                                     required:
@@ -47541,6 +48232,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -47552,6 +48244,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -47948,6 +48646,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -47959,6 +48658,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -48372,6 +49077,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -48383,6 +49089,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -48796,6 +49508,7 @@ paths:
                                       - total
                                       - per_unit
                                       - percent_of_population
+                                      - per_population_member
                                   chartSettings:
                                     type: object
                                     properties:
@@ -48807,6 +49520,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -50760,6 +51479,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -50771,6 +51491,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -50845,22 +51571,28 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only), and
+                                            unit count (mean metrics only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
-                                            population only). Ignored for other
-                                            metric types. Omit to use the default
-                                            (`per_unit` for mean metrics with `max`
-                                            and `count distinct` aggregations,
-                                            `percent_of_population` for proportion
-                                            metrics with a population, otherwise
+                                            population only), and
+                                            `per_population_member` divides it by
+                                            the population's member count (mean
+                                            metrics with a population only). Ignored
+                                            for other metric types. Omit to use the
+                                            default (`percent_of_population` for
+                                            proportion metrics and
+                                            `per_population_member` for mean metrics
+                                            with a population, otherwise `per_unit`
+                                            for mean metrics with `max` and `count
+                                            distinct` aggregations, otherwise
                                             `total`).
                                           type: string
                                           enum:
                                             - total
                                             - per_unit
                                             - percent_of_population
+                                            - per_population_member
                                       required:
                                         - name
                                         - rowFilters
@@ -50874,10 +51606,11 @@ paths:
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
                                       saved Population applied to every metric
-                                      in the request. Only proportion metrics on
-                                      the Population's Fact Table are supported;
-                                      the request is rejected if any metric is
-                                      incompatible.
+                                      in the request. Only proportion and mean
+                                      metrics on the Population's Fact Table are
+                                      supported, and mean metrics can't use
+                                      percentile capping; the request is
+                                      rejected if any metric is incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -51186,6 +51919,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -51197,6 +51931,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -51591,6 +52331,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -51602,6 +52343,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -52013,6 +52760,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -52024,6 +52772,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -52435,6 +53189,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -52446,6 +53201,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -54410,6 +55171,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -54421,6 +55183,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -54495,22 +55263,28 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only), and
+                                            unit count (mean metrics only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
-                                            population only). Ignored for other
-                                            metric types. Omit to use the default
-                                            (`per_unit` for mean metrics with `max`
-                                            and `count distinct` aggregations,
-                                            `percent_of_population` for proportion
-                                            metrics with a population, otherwise
+                                            population only), and
+                                            `per_population_member` divides it by
+                                            the population's member count (mean
+                                            metrics with a population only). Ignored
+                                            for other metric types. Omit to use the
+                                            default (`percent_of_population` for
+                                            proportion metrics and
+                                            `per_population_member` for mean metrics
+                                            with a population, otherwise `per_unit`
+                                            for mean metrics with `max` and `count
+                                            distinct` aggregations, otherwise
                                             `total`).
                                           type: string
                                           enum:
                                             - total
                                             - per_unit
                                             - percent_of_population
+                                            - per_population_member
                                       required:
                                         - name
                                         - rowFilters
@@ -54524,10 +55298,11 @@ paths:
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
                                       saved Population applied to every metric
-                                      in the request. Only proportion metrics on
-                                      the Population's Fact Table are supported;
-                                      the request is rejected if any metric is
-                                      incompatible.
+                                      in the request. Only proportion and mean
+                                      metrics on the Population's Fact Table are
+                                      supported, and mean metrics can't use
+                                      percentile capping; the request is
+                                      rejected if any metric is incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -54836,6 +55611,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -54847,6 +55623,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -55241,6 +56023,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -55252,6 +56035,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -55663,6 +56452,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -55674,6 +56464,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -56085,6 +56881,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -56096,6 +56893,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -60534,6 +61337,7 @@ paths:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -60545,6 +61349,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -60619,19 +61428,23 @@ paths:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), and `percent_of_population` divides
-                              it by the population's member count as a
-                              percentage (proportion metrics with a population
-                              only). Ignored for other metric types. Omit to use
-                              the default (`per_unit` for mean metrics with
-                              `max` and `count distinct` aggregations,
-                              `percent_of_population` for proportion metrics
-                              with a population, otherwise `total`).
+                              metrics only), `percent_of_population` divides it
+                              by the population's member count as a percentage
+                              (proportion metrics with a population only), and
+                              `per_population_member` divides it by the
+                              population's member count (mean metrics with a
+                              population only). Ignored for other metric types.
+                              Omit to use the default (`percent_of_population`
+                              for proportion metrics and `per_population_member`
+                              for mean metrics with a population, otherwise
+                              `per_unit` for mean metrics with `max` and `count
+                              distinct` aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
                               - per_unit
                               - percent_of_population
+                              - per_population_member
                         required:
                           - name
                           - rowFilters
@@ -60644,8 +61457,9 @@ paths:
                       description: >-
                         **Beta** — this field is new and may change in
                         backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion metrics
-                        on the Population's Fact Table are supported; the
+                        to every metric in the request. Only proportion and mean
+                        metrics on the Population's Fact Table are supported,
+                        and mean metrics can't use percentile capping; the
                         request is rejected if any metric is incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
@@ -61007,6 +61821,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -61018,6 +61833,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -61092,22 +61913,28 @@ paths:
                                           description: >-
                                             How a metric renders: `total` sums the
                                             numerator, `per_unit` divides it by the
-                                            unit count (mean metrics only), and
+                                            unit count (mean metrics only),
                                             `percent_of_population` divides it by
                                             the population's member count as a
                                             percentage (proportion metrics with a
-                                            population only). Ignored for other
-                                            metric types. Omit to use the default
-                                            (`per_unit` for mean metrics with `max`
-                                            and `count distinct` aggregations,
-                                            `percent_of_population` for proportion
-                                            metrics with a population, otherwise
+                                            population only), and
+                                            `per_population_member` divides it by
+                                            the population's member count (mean
+                                            metrics with a population only). Ignored
+                                            for other metric types. Omit to use the
+                                            default (`percent_of_population` for
+                                            proportion metrics and
+                                            `per_population_member` for mean metrics
+                                            with a population, otherwise `per_unit`
+                                            for mean metrics with `max` and `count
+                                            distinct` aggregations, otherwise
                                             `total`).
                                           type: string
                                           enum:
                                             - total
                                             - per_unit
                                             - percent_of_population
+                                            - per_population_member
                                       required:
                                         - name
                                         - rowFilters
@@ -61121,10 +61948,11 @@ paths:
                                       **Beta** — this field is new and may
                                       change in backwards-incompatible ways. A
                                       saved Population applied to every metric
-                                      in the request. Only proportion metrics on
-                                      the Population's Fact Table are supported;
-                                      the request is rejected if any metric is
-                                      incompatible.
+                                      in the request. Only proportion and mean
+                                      metrics on the Population's Fact Table are
+                                      supported, and mean metrics can't use
+                                      percentile capping; the request is
+                                      rejected if any metric is incompatible.
                                     $ref: '#/components/schemas/ExplorationPopulation'
                                 required:
                                   - type
@@ -61372,6 +62200,7 @@ paths:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -61383,6 +62212,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -61829,6 +62663,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -61840,6 +62675,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -62173,6 +63014,7 @@ paths:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -62184,6 +63026,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -62647,6 +63494,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -62658,6 +63506,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -63008,6 +63862,7 @@ paths:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -63019,6 +63874,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -63485,6 +64345,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -63496,6 +64357,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -63849,6 +64716,7 @@ paths:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -63860,6 +64728,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -64319,6 +65192,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -64330,6 +65204,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -64676,6 +65556,7 @@ paths:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -64687,6 +65568,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -65168,6 +66054,7 @@ paths:
                                   - total
                                   - per_unit
                                   - percent_of_population
+                                  - per_population_member
                               chartSettings:
                                 type: object
                                 properties:
@@ -65179,6 +66066,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -69969,6 +70862,7 @@ components:
           - feature
           - featureRevisionLog
           - urlRedirect
+          - experimentQaOverride
           - metric
           - metricAnalysis
           - metricGroup
@@ -70348,10 +71242,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -70479,10 +71377,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -70617,10 +71519,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -70772,10 +71678,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -70900,10 +71810,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -71022,10 +71936,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -72604,10 +73522,14 @@ components:
         enabled:
           type: boolean
         scheduleRules:
+          description: >-
+            Deprecated: use [PUT
+            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+            with no steps and a start or end date. Still accepted.
+          deprecated: true
           type: array
           items:
             $ref: '#/components/schemas/ScheduleRule'
-          description: Simple time-based on/off schedule for this rule
         scheduleType:
           type: string
           enum:
@@ -76884,6 +77806,10 @@ components:
           type: boolean
         includeRedirectExperiments:
           type: boolean
+        allowCustomJs:
+          type: boolean
+        allowCrossOriginRedirects:
+          type: boolean
         includeRuleIds:
           type: boolean
         includeProjectIdInMetadata:
@@ -77396,6 +78322,10 @@ components:
           type: boolean
         includeRedirectExperiments:
           type: boolean
+        allowCustomJs:
+          type: boolean
+        allowCrossOriginRedirects:
+          type: boolean
         includeRuleIds:
           type: boolean
         includeProjectIdInMetadata:
@@ -77682,6 +78612,491 @@ components:
         - identifierTypes
         - assignmentQueries
         - identifierJoinQueries
+      additionalProperties: false
+    PostgresConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: postgres
+        host:
+          type: string
+        port:
+          type: integer
+        database:
+          type: string
+        user:
+          type: string
+        password:
+          type: string
+        defaultSchema:
+          type: string
+        ssl:
+          type: boolean
+        caCert:
+          type: string
+        clientCert:
+          type: string
+        clientKey:
+          type: string
+      required:
+        - type
+        - host
+        - port
+        - database
+        - user
+        - password
+      additionalProperties: false
+    RedshiftConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: redshift
+        host:
+          type: string
+        port:
+          type: integer
+        database:
+          type: string
+        user:
+          type: string
+        password:
+          type: string
+        defaultSchema:
+          type: string
+        ssl:
+          type: boolean
+        caCert:
+          type: string
+        clientCert:
+          type: string
+        clientKey:
+          type: string
+      required:
+        - type
+        - host
+        - port
+        - database
+        - user
+        - password
+      additionalProperties: false
+    VerticaConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: vertica
+        host:
+          type: string
+        port:
+          type: integer
+        database:
+          type: string
+        user:
+          type: string
+        password:
+          type: string
+        defaultSchema:
+          type: string
+        ssl:
+          type: boolean
+        caCert:
+          type: string
+        clientCert:
+          type: string
+        clientKey:
+          type: string
+      required:
+        - type
+        - host
+        - port
+        - database
+        - user
+        - password
+      additionalProperties: false
+    MysqlConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: mysql
+        host:
+          type: string
+        port:
+          type: integer
+        database:
+          type: string
+        user:
+          type: string
+        password:
+          type: string
+        ssl:
+          type: boolean
+        caCert:
+          type: string
+        clientCert:
+          type: string
+        clientKey:
+          type: string
+      required:
+        - type
+        - host
+        - port
+        - database
+        - user
+        - password
+      additionalProperties: false
+    MssqlConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: mssql
+        server:
+          type: string
+        port:
+          type: integer
+        database:
+          type: string
+        user:
+          type: string
+        password:
+          type: string
+        defaultSchema:
+          type: string
+        requestTimeout:
+          type: integer
+        options:
+          type: object
+          properties:
+            encrypt:
+              type: boolean
+            trustServerCertificate:
+              type: boolean
+          additionalProperties: false
+      required:
+        - type
+        - server
+        - port
+        - database
+        - user
+        - password
+      additionalProperties: false
+    SnowflakeConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: snowflake
+        account:
+          type: string
+        accessUrl:
+          type: string
+        username:
+          type: string
+        password:
+          description: For `password` auth
+          type: string
+        database:
+          type: string
+        schema:
+          type: string
+        role:
+          type: string
+        warehouse:
+          type: string
+        authMethod:
+          type: string
+          enum:
+            - password
+            - key-pair
+            - workload-identity
+        privateKey:
+          type: string
+        privateKeyPassword:
+          type: string
+        workloadIdentityProvider:
+          type: string
+          enum:
+            - AWS
+            - AZURE
+            - GCP
+      required:
+        - type
+        - account
+        - username
+        - database
+        - schema
+      additionalProperties: false
+    BigQueryConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: bigquery
+        authType:
+          description: '`auto` uses the server''s own credentials: self-hosted only'
+          type: string
+          enum:
+            - auto
+            - json
+        projectId:
+          type: string
+        clientEmail:
+          type: string
+        privateKey:
+          type: string
+        apiEndpoint:
+          type: string
+        reservation:
+          type: string
+        defaultProject:
+          type: string
+        defaultDataset:
+          type: string
+      required:
+        - type
+        - defaultProject
+        - defaultDataset
+      additionalProperties: false
+    AthenaConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: athena
+        authType:
+          description: '`auto` uses the server''s own credentials: self-hosted only'
+          type: string
+          enum:
+            - auto
+            - accessKey
+            - assumeRole
+        accessKeyId:
+          type: string
+        secretAccessKey:
+          type: string
+        assumeRoleARN:
+          type: string
+        roleSessionName:
+          type: string
+        durationSeconds:
+          type: integer
+        externalId:
+          type: string
+        region:
+          type: string
+        database:
+          type: string
+        bucketUri:
+          type: string
+        workGroup:
+          type: string
+        catalog:
+          type: string
+        resultReuseMaxAgeInMinutes:
+          type: string
+      required:
+        - type
+        - region
+        - bucketUri
+      additionalProperties: false
+    PrestoConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: presto
+        engine:
+          type: string
+          enum:
+            - presto
+            - trino
+        authType:
+          type: string
+          enum:
+            - basicAuth
+            - none
+            - customAuth
+            - kerberos
+        host:
+          type: string
+        port:
+          type: integer
+        user:
+          description: Presto only
+          type: string
+        trinoUser:
+          description: Trino only
+          type: string
+        username:
+          description: For basicAuth
+          type: string
+        password:
+          description: For basicAuth
+          type: string
+        customAuth:
+          type: string
+        kerberosServicePrincipal:
+          type: string
+        kerberosClientPrincipal:
+          type: string
+        kerberosUser:
+          type: string
+        source:
+          type: string
+        catalog:
+          type: string
+        schema:
+          type: string
+        requestTimeout:
+          type: integer
+        ssl:
+          type: boolean
+        caCert:
+          type: string
+        clientCert:
+          type: string
+        clientKey:
+          type: string
+      required:
+        - type
+        - engine
+        - host
+        - port
+        - catalog
+        - schema
+      additionalProperties: false
+    DatabricksConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: databricks
+        authType:
+          type: string
+          enum:
+            - pat
+            - oauth-m2m
+        token:
+          description: For pat
+          type: string
+        oauthClientId:
+          description: For oauth-m2m
+          type: string
+        oauthClientSecret:
+          description: For oauth-m2m
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+        path:
+          type: string
+        catalog:
+          type: string
+      required:
+        - type
+        - authType
+        - host
+        - port
+        - path
+        - catalog
+      additionalProperties: false
+    ClickHouseConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: clickhouse
+        url:
+          type: string
+        port:
+          type: integer
+        username:
+          type: string
+        password:
+          type: string
+        database:
+          type: string
+        maxExecutionTime:
+          type: integer
+        ssl:
+          type: boolean
+        caCert:
+          type: string
+        clientCert:
+          type: string
+        clientKey:
+          type: string
+        caCertPath:
+          type: string
+        clientCertPath:
+          type: string
+        clientKeyPath:
+          type: string
+        clientCertChainPath:
+          description: >-
+            The `*Path` fields read PEM files on the GrowthBook server:
+            self-hosted with a single organization only
+          type: string
+      required:
+        - type
+        - url
+        - port
+        - password
+        - database
+      additionalProperties: false
+    MixpanelConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: mixpanel
+        username:
+          type: string
+        secret:
+          type: string
+        projectId:
+          type: string
+        server:
+          type: string
+          enum:
+            - standard
+            - eu
+      required:
+        - type
+        - username
+        - secret
+        - projectId
+      additionalProperties: false
+    AdobeExperiencePlatformQueryServiceConnection:
+      type: object
+      properties:
+        type:
+          type: string
+          const: adobe_experience_platform_query_service
+        host:
+          type: string
+        port:
+          type: integer
+        database:
+          type: string
+        username:
+          type: string
+        technicalAccountId:
+          type: string
+        credential:
+          type: string
+      required:
+        - type
+        - host
+        - port
+        - database
+        - username
+        - technicalAccountId
+        - credential
       additionalProperties: false
     InformationSchema:
       type: object
@@ -79387,6 +80802,7 @@ components:
             - unsupported-member
             - redundant-declaration
             - undeclared-rule-field
+            - inferred-field
         message:
           type: string
         path:
@@ -79963,11 +81379,11 @@ components:
                 items:
                   type: string
                 description: >-
-                  Own value keys the effective schema no longer declares (e.g.
-                  an ancestor removed the field). They still resolve and are
-                  served, but nothing validates them and validation rules read
-                  them as null; a non-extensible family rejects them on the next
-                  changing publish.
+                  Own value keys the schema doesn't declare, for example because
+                  an ancestor removed the field. They're still served, but
+                  nothing checks them, and validation rules see them as null.
+                  When the base Config doesn't allow extra fields, publishing
+                  this Config fails until they're removed or added to a schema.
             required:
               - key
               - name
@@ -83393,10 +84809,10 @@ components:
             - private
           description: >-
             Visibility of the report. `private` (default) restricts access to
-            the API caller and admins. `organization` makes it visible to all
-            members of the organization in the GrowthBook UI. `public`
-            additionally exposes it via a shareable URL (returned as
-            `shareUrl`); anyone with the URL can view it without authentication.
+            the report's owner. `organization` makes it visible to all members
+            of the organization in the GrowthBook UI. `public` additionally
+            exposes it via a shareable URL (returned as `shareUrl`); anyone with
+            the URL can view it without authentication.
         shareUrl:
           type: string
           description: >-
@@ -83420,6 +84836,7 @@ components:
         snapshotStatus:
           type: string
           enum:
+            - queued
             - running
             - success
             - error
@@ -83782,7 +85199,9 @@ components:
           type: array
           items:
             type: string
-          description: Event names or wildcards such as "feature.*"
+          description: >-
+            Event names or wildcards such as "feature.*", or "*" for every
+            event. A `datadog` webhook sends only the events it supports.
         projects:
           type: array
           items:
@@ -83802,6 +85221,7 @@ components:
             - json
             - slack
             - discord
+            - datadog
         method:
           type: string
           enum:
@@ -83823,6 +85243,16 @@ components:
           description: >-
             Request timeout in seconds, up to the server maximum (120 unless
             configured). Null uses the default.
+        datadog:
+          description: Settings for the `datadog` payload type.
+          type: object
+          properties:
+            service:
+              description: >-
+                The Datadog service the changes are sent to. The webhook's
+                Projects, tags and environments choose which changes those are.
+              type: string
+          additionalProperties: false
         signingKey:
           description: >-
             Used to verify the signature header on each request. Only returned
@@ -85922,6 +87352,7 @@ components:
                           - total
                           - per_unit
                           - percent_of_population
+                          - per_population_member
                       chartSettings:
                         type: object
                         properties:
@@ -85933,6 +87364,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -86007,21 +87444,26 @@ components:
                                   description: >-
                                     How a metric renders: `total` sums the
                                     numerator, `per_unit` divides it by the unit
-                                    count (mean metrics only), and
+                                    count (mean metrics only),
                                     `percent_of_population` divides it by the
                                     population's member count as a percentage
-                                    (proportion metrics with a population only).
-                                    Ignored for other metric types. Omit to use
-                                    the default (`per_unit` for mean metrics
-                                    with `max` and `count distinct`
-                                    aggregations, `percent_of_population` for
-                                    proportion metrics with a population,
-                                    otherwise `total`).
+                                    (proportion metrics with a population only),
+                                    and `per_population_member` divides it by
+                                    the population's member count (mean metrics
+                                    with a population only). Ignored for other
+                                    metric types. Omit to use the default
+                                    (`percent_of_population` for proportion
+                                    metrics and `per_population_member` for mean
+                                    metrics with a population, otherwise
+                                    `per_unit` for mean metrics with `max` and
+                                    `count distinct` aggregations, otherwise
+                                    `total`).
                                   type: string
                                   enum:
                                     - total
                                     - per_unit
                                     - percent_of_population
+                                    - per_population_member
                               required:
                                 - name
                                 - rowFilters
@@ -86035,9 +87477,10 @@ components:
                               **Beta** — this field is new and may change in
                               backwards-incompatible ways. A saved Population
                               applied to every metric in the request. Only
-                              proportion metrics on the Population's Fact Table
-                              are supported; the request is rejected if any
-                              metric is incompatible.
+                              proportion and mean metrics on the Population's
+                              Fact Table are supported, and mean metrics can't
+                              use percentile capping; the request is rejected if
+                              any metric is incompatible.
                             $ref: '#/components/schemas/ExplorationPopulation'
                         required:
                           - type
@@ -86352,6 +87795,7 @@ components:
                           - total
                           - per_unit
                           - percent_of_population
+                          - per_population_member
                       chartSettings:
                         type: object
                         properties:
@@ -86363,6 +87807,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -86763,6 +88213,7 @@ components:
                           - total
                           - per_unit
                           - percent_of_population
+                          - per_population_member
                       chartSettings:
                         type: object
                         properties:
@@ -86774,6 +88225,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -87191,6 +88648,7 @@ components:
                           - total
                           - per_unit
                           - percent_of_population
+                          - per_population_member
                       chartSettings:
                         type: object
                         properties:
@@ -87202,6 +88660,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -87622,6 +89086,7 @@ components:
                           - total
                           - per_unit
                           - percent_of_population
+                          - per_population_member
                       chartSettings:
                         type: object
                         properties:
@@ -87633,6 +89098,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -89593,6 +91064,7 @@ components:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -89604,6 +91076,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -89678,19 +91155,23 @@ components:
                             description: >-
                               How a metric renders: `total` sums the numerator,
                               `per_unit` divides it by the unit count (mean
-                              metrics only), and `percent_of_population` divides
-                              it by the population's member count as a
-                              percentage (proportion metrics with a population
-                              only). Ignored for other metric types. Omit to use
-                              the default (`per_unit` for mean metrics with
-                              `max` and `count distinct` aggregations,
-                              `percent_of_population` for proportion metrics
-                              with a population, otherwise `total`).
+                              metrics only), `percent_of_population` divides it
+                              by the population's member count as a percentage
+                              (proportion metrics with a population only), and
+                              `per_population_member` divides it by the
+                              population's member count (mean metrics with a
+                              population only). Ignored for other metric types.
+                              Omit to use the default (`percent_of_population`
+                              for proportion metrics and `per_population_member`
+                              for mean metrics with a population, otherwise
+                              `per_unit` for mean metrics with `max` and `count
+                              distinct` aggregations, otherwise `total`).
                             type: string
                             enum:
                               - total
                               - per_unit
                               - percent_of_population
+                              - per_population_member
                         required:
                           - name
                           - rowFilters
@@ -89703,8 +91184,9 @@ components:
                       description: >-
                         **Beta** — this field is new and may change in
                         backwards-incompatible ways. A saved Population applied
-                        to every metric in the request. Only proportion metrics
-                        on the Population's Fact Table are supported; the
+                        to every metric in the request. Only proportion and mean
+                        metrics on the Population's Fact Table are supported,
+                        and mean metrics can't use percentile capping; the
                         request is rejected if any metric is incompatible.
                       $ref: '#/components/schemas/ExplorationPopulation'
                   required:
@@ -89902,6 +91384,7 @@ components:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -89913,6 +91396,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -90195,6 +91683,7 @@ components:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -90206,6 +91695,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -90505,6 +91999,7 @@ components:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -90516,6 +92011,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -90818,6 +92318,7 @@ components:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -90829,6 +92330,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -91124,6 +92630,7 @@ components:
                     - total
                     - per_unit
                     - percent_of_population
+                    - per_population_member
                 chartSettings:
                   type: object
                   properties:
@@ -91135,6 +92642,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -92362,10 +93874,30 @@ components:
           type: string
         status:
           type: string
+          enum:
+            - queued
+            - running
+            - success
+            - error
+          description: >-
+            "queued" until the update starts, "running" while it is in progress,
+            then "success" or "error"
+        error:
+          type: string
+          description: Why the update failed. Present only when "status" is "error"
+        updateScope:
+          type: string
+          enum:
+            - all_metrics
+            - new_metrics
+          description: >-
+            "new_metrics" when the update computed only the metrics added since
+            the latest results, otherwise "all_metrics".
       required:
         - id
         - experiment
         - status
+        - updateScope
       additionalProperties: false
     VisualChange:
       type: object
@@ -92576,6 +94108,43 @@ components:
           type: string
       required:
         - overallResultsAsOf
+      additionalProperties: false
+    ApiErrorMetricsAlreadyUpToDateDetails:
+      type: object
+      properties:
+        latestSnapshotId:
+          type: string
+          description: The snapshot of the latest Overall Results
+      required:
+        - latestSnapshotId
+      additionalProperties: false
+    ApiErrorSnapshotInProgressDetails:
+      type: object
+      properties:
+        snapshotId:
+          type: string
+          description: >-
+            The snapshot of the update. Poll it to know its status. Absent when
+            it isn't known
+      additionalProperties: false
+    ApiErrorNewMetricsUpdateUnavailableDetails:
+      type: object
+      properties:
+        reason:
+          type: string
+          enum:
+            - no_base_snapshot
+            - not_latest_phase
+            - phase_ended
+            - unsupported_experiment_type
+            - unsupported_data_source
+            - incremental_pipeline
+            - metric_not_supported
+            - settings_changed
+            - analysis_dates_changed
+            - base_incomplete
+      required:
+        - reason
       additionalProperties: false
     ApiErrorInvalidTrackingKeyDetails:
       type: object
@@ -93779,10 +95348,30 @@ components:
           type: string
         status:
           type: string
+          enum:
+            - queued
+            - running
+            - success
+            - error
+          description: >-
+            "queued" until the update starts, "running" while it is in progress,
+            then "success" or "error"
+        error:
+          type: string
+          description: Why the update failed. Present only when "status" is "error"
+        updateScope:
+          type: string
+          enum:
+            - all_metrics
+            - new_metrics
+          description: >-
+            "new_metrics" when the update computed only the metrics added since
+            the latest results, otherwise "all_metrics".
       required:
         - id
         - experiment
         - status
+        - updateScope
       additionalProperties: false
     screenshot:
       type: object
@@ -94551,12 +96140,16 @@ x-tagGroups:
       - SdkWebhooks
   - name: Models
     tags:
+      - AdobeExperiencePlatformQueryServiceConnection_model
       - AggregatedFactTable_model
       - AnalyticsExploration_model
       - Archetype_model
+      - AthenaConnection_model
       - Attribute_model
       - Audit_model
       - AutoRun_model
+      - BigQueryConnection_model
+      - ClickHouseConnection_model
       - CodeRef_model
       - Config_model
       - ConfigKeyUsage_model
@@ -94584,6 +96177,7 @@ x-tagGroups:
       - CustomHook_model
       - Dashboard_model
       - DataSource_model
+      - DatabricksConnection_model
       - Dimension_model
       - Environment_model
       - Event_model
@@ -94638,15 +96232,21 @@ x-tagGroups:
       - MetricAnalysis_model
       - MetricGroup_model
       - MetricUsage_model
+      - MixpanelConnection_model
+      - MssqlConnection_model
+      - MysqlConnection_model
       - Namespace_model
       - NamespaceExperimentMember_model
       - Organization_model
       - PaginationFields_model
       - Population_model
+      - PostgresConnection_model
+      - PrestoConnection_model
       - Project_model
       - Query_model
       - RampSchedule_model
       - RampScheduleTemplate_model
+      - RedshiftConnection_model
       - Report_model
       - RequireReviewRule_model
       - RequireReviewRuleInput_model
@@ -94674,9 +96274,11 @@ x-tagGroups:
       - SdkWebhook_model
       - Segment_model
       - Settings_model
+      - SnowflakeConnection_model
       - Targeting Rule_model
       - TargetingReviewRule_model
       - Team_model
+      - VerticaConnection_model
       - VisualChange_model
       - VisualChangeset_model
       - VisualEditorCbExperimentStub_model

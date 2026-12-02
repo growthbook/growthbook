@@ -58,7 +58,14 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import Mysql from "back-end/src/integrations/Mysql";
 import Mssql from "back-end/src/integrations/Mssql";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import {
+  getDataSourceById,
+  recordServerCertVerification,
+} from "back-end/src/models/DataSourceModel";
+import {
+  getNextVerifyServerCert,
+  ServerCertCheck,
+} from "back-end/src/services/postgres";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { SQLExecutionError } from "back-end/src/util/errors";
@@ -88,11 +95,49 @@ export function mergeParams<T extends DataSourceType>(
   integration: SourceIntegrationInterface<T>,
   newParams: Partial<DataSourceParamsForType<T>>,
 ) {
+  const prevParams = integration.params ?? {};
   integration.params = mergeDataSourceParams<T>(
     integration.datasource.type,
     integration.params,
     newParams,
   );
+  // So a connection test is as strict as the saved data source will be
+  const verifyServerCert = getNextVerifyServerCert(
+    integration.datasource.type,
+    prevParams,
+    integration.params,
+    integration.datasource.verifyServerCert,
+  );
+  if (verifyServerCert !== undefined) {
+    // A copy: callers still compare against the stored data source. The fresh
+    // ciphertext keeps a test of this draft from being recorded on the saved one.
+    integration.datasource = Object.assign({}, integration.datasource, {
+      verifyServerCert,
+      params: encryptParams(integration.params),
+    });
+  }
+}
+
+export function getServerCertCheck(
+  datasource: DataSourceInterface,
+): ServerCertCheck {
+  const verify = datasource.verifyServerCert ?? null;
+  if (verify === true) return { lenient: false };
+  if (verify === false) return { lenient: true };
+  return {
+    lenient: true,
+    onChecked: (authorized, error) => {
+      if (!authorized) {
+        logger.warn(
+          { datasource: datasource.id, organization: datasource.organization },
+          `Server certificate failed verification against the CA cert: ${error}`,
+        );
+      }
+      recordServerCertVerification(datasource, authorized).catch((e) =>
+        logger.warn(e, "Failed to record server certificate verification"),
+      );
+    },
+  };
 }
 
 function getIntegrationObj(
@@ -185,6 +230,20 @@ export function getIntegrationIdentifierQuote(
   integration: SourceIntegrationInterface,
 ): SqlIdentifierQuote {
   return getIntegrationSqlDialect(integration)?.identifierQuote ?? '"';
+}
+
+// The identifier-quote character for a datasource ID, falling back to `"` when
+// the datasource isn't found.
+export async function getDatasourceIdentifierQuote(
+  context: ReqContext | ApiReqContext,
+  datasourceId: string,
+): Promise<SqlIdentifierQuote> {
+  const datasource = await getDataSourceById(context, datasourceId);
+  return datasource
+    ? getIntegrationIdentifierQuote(
+        getSourceIntegrationObject(context, datasource),
+      )
+    : '"';
 }
 
 // The SQL dialect backing an integration, or null for non-SQL sources
