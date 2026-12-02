@@ -709,7 +709,7 @@ describe("the dimensions planned on the snapshot settings", () => {
     id,
     specifiedSlices: ["a"],
   });
-  const plannedDag = (unitsDimensions: string[]) =>
+  const plannedDag = () =>
     buildDag({
       params: {
         snapshotSettings: {
@@ -720,11 +720,14 @@ describe("the dimensions planned on the snapshot settings", () => {
         },
         incrementalRefreshStartTime: LATER_END,
       },
-      state: { ...baseState(), unitsDimensions },
+      state: {
+        ...baseState(),
+        unitsDimensions: ["country", "browser", "device"],
+      },
     });
 
   it("are what the units, traffic and statistics queries run on", async () => {
-    const dag = await plannedDag(["country", "browser", "device"]);
+    const dag = await plannedDag();
 
     expect(argsOf(dag, "update_snp_run")[0].dimensions).toEqual(
       ["country", "browser", "device"].map((id) => ({
@@ -752,12 +755,6 @@ describe("the dimensions planned on the snapshot settings", () => {
       "browser",
       "device",
     ]);
-  });
-
-  it("refuse an update when the units table no longer holds one of them", async () => {
-    await expect(plannedDag(["country", "device"])).rejects.toThrow(
-      "The units table's dimensions changed after this update was planned",
-    );
   });
 });
 

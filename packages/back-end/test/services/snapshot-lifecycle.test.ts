@@ -604,6 +604,50 @@ describe("snapshot lifecycle", () => {
       },
     );
 
+    it.each([
+      { unitsDimensions: ["country", "device"], refused: true },
+      { unitsDimensions: ["country", "browser", "device"], refused: false },
+    ])(
+      "checks an update's planned dimensions against the locked units table $unitsDimensions",
+      async ({ unitsDimensions, refused }) => {
+        const context = makeContext();
+        Object.assign(context.models.incrementalRefresh, {
+          getLockedBySnapshotId: jest
+            .fn()
+            .mockResolvedValue({ unitsDimensions }),
+        });
+        const experiment = makeExperiment();
+        const plan = makePlan({
+          runnerKind: "incremental-update",
+          snapshot: {
+            settings: {
+              unitsQueryDimensions: ["country", "browser"],
+            } as ExperimentSnapshotSettings,
+          },
+        });
+        const promise = createSnapshotFromPlan({
+          plan,
+          context,
+          experiment,
+          metricMap: new Map<string, ExperimentMetricInterface>(),
+          factTableMap: new Map() as FactTableMap,
+        });
+
+        if (!refused) {
+          await promise;
+          expect(createExperimentSnapshotModelMock).toHaveBeenCalled();
+          return;
+        }
+        await expect(promise).rejects.toThrow(
+          "The units table's dimensions changed after this update was planned",
+        );
+        expect(
+          context.models.incrementalRefresh.releaseLock,
+        ).toHaveBeenCalledWith(experiment.id, plan.snapshot.id);
+        expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
+      },
+    );
+
     it("releases lock when snapshot creation fails", async () => {
       const context = makeContext();
       const experiment = makeExperiment();

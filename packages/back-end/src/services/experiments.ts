@@ -2840,6 +2840,28 @@ export async function createSnapshotFromPlan({
   const newMetricsUpdate = getNewMetricsUpdate(plan.snapshot);
   const sideEffects = getSnapshotSideEffects(plan.snapshot);
   try {
+    // Planning read the units table's dimensions before the lock was held.
+    const unitsQueryDimensions =
+      plan.snapshot.settings.unitsQueryDimensions ?? [];
+    if (
+      plan.snapshot.runnerKind === "incremental-update" &&
+      unitsQueryDimensions.length > 0
+    ) {
+      const state =
+        await context.models.incrementalRefresh.getLockedBySnapshotId(
+          experiment.id,
+          plan.snapshot.id,
+        );
+      const unitsTableDimensions = state?.unitsDimensions ?? [];
+      if (
+        unitsQueryDimensions.some((id) => !unitsTableDimensions.includes(id))
+      ) {
+        throw new Error(
+          "The units table's dimensions changed after this update was planned. Run the update again.",
+        );
+      }
+    }
+
     if (newMetricsUpdate && lockRole !== null) {
       await assertIncrementalNewMetricsUpdateBase({
         context,

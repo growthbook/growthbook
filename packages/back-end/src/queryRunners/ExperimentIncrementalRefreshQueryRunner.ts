@@ -567,16 +567,6 @@ export const startExperimentIncrementalRefreshQueries = async (
   const postStratificationDimensions = getExperimentDimensionsWithSlices(
     snapshotSettings.postStratificationDimensions,
   );
-  // Planning read the units table's dimensions before this run took the lock.
-  const unitsTableDimensions = incrementalRefreshModel?.unitsDimensions;
-  if (
-    unitsTableDimensions &&
-    unitsQueryDimensions.some((id) => !unitsTableDimensions.includes(id))
-  ) {
-    throw new Error(
-      "The units table's dimensions changed after this update was planned. Run the update again.",
-    );
-  }
 
   const isClusterExperiment = getClusterSubUnit(snapshotSettings) !== null;
   const isolatedDimensionIds = new Set(
