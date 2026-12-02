@@ -159,9 +159,7 @@ export default function ExplorerDataTable({
       renderCell={renderCell}
       // Room for the floating Refresh/Retry banner in the header row.
       paddingTop={
-        (isStale || loading || isQueryTimeoutError(error)) && !hasChart
-          ? 35
-          : 0
+        (isStale || loading || isQueryTimeoutError(error)) && !hasChart ? 35 : 0
       }
     />
   );
