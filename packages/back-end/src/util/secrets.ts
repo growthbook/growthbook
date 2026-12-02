@@ -552,6 +552,11 @@ export const SUPERADMIN_DEFAULT_ROLE =
 export const SUPER_ADMIN_AUTH_SUB_PREFIX =
   process.env.SUPER_ADMIN_AUTH_SUB_PREFIX ?? "";
 
+// Ends the deprecated proxy reads a super admin's personal access token still gets
+export const DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT = stringToBoolean(
+  process.env.DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT,
+);
+
 export const CLOUD_SECRET = process.env.CLOUD_SECRET ?? "";
 
 // Note: the Visual Editor relies on the information in this path, so disabling it will prevent some features from working correctly.
