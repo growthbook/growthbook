@@ -622,6 +622,9 @@ const databricksSteps: StepBuilder<"databricks"> = (p, ctx) => {
   // unknown; once chosen, the grant must match it or the write test fails.
   const efSchema =
     eventForwarderDestination?.location?.trim() || "growthbook_events";
+  // The connection's catalog wins, matching buildEventForwarderConnectDraft.
+  const efCatalog =
+    p.catalog?.trim() || eventForwarderDestination?.catalog?.trim() || catalog;
 
   let grantCode = `GRANT USE CATALOG ON CATALOG ${catalog}
   TO ${principal};
@@ -629,10 +632,16 @@ GRANT USE SCHEMA, SELECT ON SCHEMA ${catalog}.<schema>
   TO ${principal};`;
 
   if (isEventForwarder) {
+    if (efCatalog !== catalog) {
+      grantCode += `
+
+GRANT USE CATALOG ON CATALOG ${efCatalog}
+  TO ${principal};`;
+    }
     grantCode += `
 
 GRANT USE SCHEMA, CREATE TABLE
-  ON SCHEMA ${catalog}.${efSchema}
+  ON SCHEMA ${efCatalog}.${efSchema}
   TO ${principal};`;
   }
 

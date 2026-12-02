@@ -7,7 +7,10 @@ import { DEFAULT_DATA_REGION } from "@/services/dataRegions";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
-import { buildEventForwarderRetryDraft } from "./buildEventForwarderConnectDraft";
+import {
+  buildEventForwarderRetryDraft,
+  databricksEventForwarderCatalogLocked,
+} from "./buildEventForwarderConnectDraft";
 import EventForwarderDestinationFields, {
   defaultEventForwarderDestination,
   eventDestinationEntryHint,
@@ -68,10 +71,16 @@ export default function ConfigureEventForwarderStep({
       : null;
   const shownError = error ?? persistedError;
 
+  const catalogLocked = databricksEventForwarderCatalogLocked(
+    dataSource.params,
+    dataSource.eventForwarderConfig,
+  );
+  const catalog = draft?.sinkType === "databricks" ? draft.config.catalog : "";
   const missingDestination =
     !destination.location.trim() ||
     !destination.tablePrefix.trim() ||
-    (dataSource.type === "databricks" && !destination.zerobusEndpoint.trim());
+    (dataSource.type === "databricks" &&
+      (!destination.zerobusEndpoint.trim() || !catalog.trim()));
 
   const environmentRequired = useEventForwarderEnvironmentRequired(
     region,
@@ -113,6 +122,11 @@ export default function ConfigureEventForwarderStep({
         location={destination.location}
         tablePrefix={destination.tablePrefix}
         zerobusEndpoint={destination.zerobusEndpoint}
+        catalog={catalog}
+        catalogLocked={catalogLocked}
+        onCatalogChange={(value) =>
+          setDestination((current) => ({ ...current, catalog: value }))
+        }
         environment={destination.environment}
         region={region}
         datasourceId={dataSource.id}
@@ -154,7 +168,11 @@ export default function ConfigureEventForwarderStep({
         </Button>
         {missingDestination ? (
           <Text size="sm" color="text-mid">
-            {eventDestinationEntryHint(dataSource.type, "continue")}
+            {eventDestinationEntryHint(
+              dataSource.type,
+              "continue",
+              !catalogLocked,
+            )}
           </Text>
         ) : missingEnvironment ? (
           <Text size="sm" color="text-mid">

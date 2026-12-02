@@ -7,6 +7,7 @@ import {
 import {
   buildEventForwarderConnectDraft,
   buildEventForwarderRetryDraft,
+  databricksEventForwarderCatalogLocked,
 } from "@/components/DataSourceSetup/buildEventForwarderConnectDraft";
 import { EventForwarderDestination } from "@/components/DataSourceSetup/EventForwarderDestinationFields";
 
@@ -169,6 +170,59 @@ describe("buildEventForwarderConnectDraft", () => {
         },
       });
     });
+
+    it("uses the entered catalog when the connection names none", () => {
+      const draft = buildEventForwarderConnectDraft({
+        type: "databricks",
+        params: { catalog: "  " },
+        destination: destination({ catalog: " analytics " }),
+        region: "us-east-1",
+      });
+      expect(draft).toMatchObject({ config: { catalog: "analytics" } });
+    });
+
+    it("prefers the connection's catalog over an entered one", () => {
+      const draft = buildEventForwarderConnectDraft({
+        type: "databricks",
+        params: { catalog: "main" },
+        destination: destination({ catalog: "analytics" }),
+        region: "us-east-1",
+      });
+      expect(draft).toMatchObject({ config: { catalog: "main" } });
+    });
+  });
+});
+
+describe("databricksEventForwarderCatalogLocked", () => {
+  const saved = (catalog: string) =>
+    ({
+      sinkType: "databricks",
+      status: "error",
+      connectorName: "connector-1",
+      connectorId: "connector-id-1",
+      config: {
+        catalog,
+        schema: "s",
+        tablePrefix: "gb",
+        zerobusEndpoint: "",
+      },
+    }) as EventForwarderConfigWithMetadata;
+
+  it("locks when the connection names a catalog", () => {
+    expect(databricksEventForwarderCatalogLocked({ catalog: "main" })).toBe(
+      true,
+    );
+  });
+
+  it("locks when the forwarder already saved a catalog", () => {
+    expect(
+      databricksEventForwarderCatalogLocked({ catalog: "" }, saved("main")),
+    ).toBe(true);
+  });
+
+  it("asks for one when neither names a catalog", () => {
+    expect(databricksEventForwarderCatalogLocked({}, saved(" "))).toBe(false);
+    expect(databricksEventForwarderCatalogLocked(undefined)).toBe(false);
   });
 });
 

@@ -125,7 +125,7 @@ describe("eventForwarderDestinationFromDatasource", () => {
     });
   });
 
-  it("reads a saved Databricks schema, prefix, and Zerobus endpoint", () => {
+  it("reads a saved Databricks catalog, schema, prefix, and Zerobus endpoint", () => {
     expect(
       eventForwarderDestinationFromDatasource({
         type: "databricks",
@@ -146,6 +146,7 @@ describe("eventForwarderDestinationFromDatasource", () => {
       location: "saved_schema",
       tablePrefix: "evt",
       zerobusEndpoint: "https://adb.zerobus.us-east-1.cloud.databricks.com",
+      catalog: "main",
     });
   });
 

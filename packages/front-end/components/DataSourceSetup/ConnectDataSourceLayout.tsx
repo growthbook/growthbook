@@ -32,6 +32,7 @@ import {
   getDemoDatasourceProjectIdForOrganization,
   isSampleDatasource,
 } from "shared/demo-datasource";
+import { DatabricksConnectionParams } from "shared/types/integrations/databricks";
 import { SnowflakeConnectionParams } from "shared/types/integrations/snowflake";
 import { isTestableDataSourceType } from "shared/validators";
 import ConnectionSettings from "@/components/Settings/ConnectionSettings";
@@ -70,7 +71,10 @@ import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import { useEventForwarderAccessTest } from "@/components/Settings/useEventForwarderAccessTest";
 import { KeyPairGenerator } from "@/components/Settings/SnowflakeForm";
-import { buildEventForwarderConnectDraft } from "./buildEventForwarderConnectDraft";
+import {
+  buildEventForwarderConnectDraft,
+  databricksEventForwarderCatalogLocked,
+} from "./buildEventForwarderConnectDraft";
 import DataSourceProjectScope from "./DataSourceProjectScope";
 import {
   hasGeneratedPassword,
@@ -512,17 +516,28 @@ export default function ConnectDataSourceLayout({
     datasource.params,
     existing && !datasource.decryptionError,
   );
+  const databricksCatalogLocked = databricksEventForwarderCatalogLocked(
+    datasource.params,
+  );
+  const databricksCatalog = databricksCatalogLocked
+    ? (datasource.params as Partial<DatabricksConnectionParams>).catalog || ""
+    : eventDestination.catalog || "";
   const destinationReady =
     !checksWrite ||
     (!!eventDestination.location.trim() &&
       !!eventDestination.tablePrefix.trim() &&
       (datasource.type !== "databricks" ||
-        !!eventDestination.zerobusEndpoint.trim()));
+        (!!eventDestination.zerobusEndpoint.trim() &&
+          !!databricksCatalog.trim())));
   const connectionInputsReady = connectionDetailsReady && destinationReady;
   const missingTestInputsHint = !connectionDetailsReady
     ? "Enter the connection details to test."
     : !destinationReady
-      ? eventDestinationEntryHint(datasource.type, "test")
+      ? eventDestinationEntryHint(
+          datasource.type,
+          "test",
+          !databricksCatalogLocked,
+        )
       : "";
   const eventForwarderDraft =
     checksWrite && datasource.type
@@ -1072,6 +1087,9 @@ export default function ConnectDataSourceLayout({
             location={eventDestination.location}
             tablePrefix={eventDestination.tablePrefix}
             zerobusEndpoint={eventDestination.zerobusEndpoint}
+            catalog={databricksCatalog}
+            catalogLocked={databricksCatalogLocked}
+            onCatalogChange={(catalog) => updateEventDestination({ catalog })}
             environment={eventDestination.environment}
             region={eventForwarderRegion}
             onEnvironmentChange={(environment) =>

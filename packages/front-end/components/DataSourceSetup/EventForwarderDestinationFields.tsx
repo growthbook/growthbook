@@ -27,6 +27,8 @@ export type EventForwarderDestination = {
   location: string;
   tablePrefix: string;
   zerobusEndpoint: string;
+  /** Databricks only: entered here when the connection names no catalog. */
+  catalog?: string;
   /** Empty or absent means all environments. Saved as a one-item list. */
   environment?: string;
 };
@@ -362,9 +364,12 @@ export function EventForwarderEnvironmentField({
 export function eventDestinationEntryHint(
   type: DataSourceType | undefined,
   action: "continue" | "test",
+  catalogEditable = false,
 ): string {
   if (type === "databricks") {
-    return `Enter a schema, table prefix, and Zerobus endpoint to ${action}.`;
+    return catalogEditable
+      ? `Enter a catalog, schema, table prefix, and Zerobus endpoint to ${action}.`
+      : `Enter a schema, table prefix, and Zerobus endpoint to ${action}.`;
   }
   const location = type === "bigquery" ? "dataset" : "schema";
   return `Enter a ${location} and table prefix to ${action}.`;
@@ -428,6 +433,7 @@ export function eventForwarderDestinationFromDatasource(
       location: config.config.schema,
       tablePrefix: config.config.tablePrefix,
       zerobusEndpoint: config.config.zerobusEndpoint,
+      catalog: config.config.catalog,
       ...environment,
     };
   }
@@ -440,9 +446,12 @@ export default function EventForwarderDestinationFields({
   location,
   tablePrefix,
   zerobusEndpoint,
+  catalog = "",
+  catalogLocked = false,
   onLocationChange,
   onTablePrefixChange,
   onZerobusEndpointChange,
+  onCatalogChange,
   environment = "",
   region,
   onEnvironmentChange,
@@ -456,9 +465,14 @@ export default function EventForwarderDestinationFields({
   location: string;
   tablePrefix: string;
   zerobusEndpoint: string;
+  /** Databricks only: the catalog the tables are created in. */
+  catalog?: string;
+  /** Databricks only: set by the connection or the saved forwarder, so shown read-only. */
+  catalogLocked?: boolean;
   onLocationChange: (value: string) => void;
   onTablePrefixChange: (value: string) => void;
   onZerobusEndpointChange: (value: string) => void;
+  onCatalogChange?: (value: string) => void;
   environment?: string;
   /** Data region of the forwarder; the environment rules apply within it. */
   region?: DataRegion | null;
@@ -484,6 +498,29 @@ export default function EventForwarderDestinationFields({
           Event Destination
         </Heading>
       )}
+      {type === "databricks" ? (
+        <Box mb="3">
+          {catalogLocked ? (
+            <EventForwarderLockedField
+              label="Catalog"
+              value={catalog}
+              helpText="GrowthBook creates the tables in this catalog."
+            />
+          ) : (
+            <TextField
+              label="Catalog"
+              name="eventForwarderCatalog"
+              required
+              markRequired
+              value={catalog}
+              onChange={(e) => onCatalogChange?.(e.target.value)}
+              disabled={disabled}
+              placeholder="main"
+              helpText="The Unity Catalog catalog GrowthBook creates the tables in."
+            />
+          )}
+        </Box>
+      ) : null}
       <Grid columns={{ initial: "1", sm: "2" }} gap="3">
         <TextField
           label={locationLabel}

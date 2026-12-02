@@ -83,12 +83,30 @@ export function buildEventForwarderConnectDraft({
     sinkType: "databricks",
     ...regionField,
     config: {
-      catalog: databricks.catalog?.trim() || "",
+      catalog: databricks.catalog?.trim() || destination.catalog?.trim() || "",
       schema: destination.location,
       tablePrefix: destination.tablePrefix,
       zerobusEndpoint: destination.zerobusEndpoint,
     },
   };
+}
+
+/**
+ * Whether the Databricks catalog is set outside the Event Destination form:
+ * named by the connection, or already saved on the forwarder. When not, the
+ * form asks for it.
+ */
+export function databricksEventForwarderCatalogLocked(
+  params: Partial<DataSourceParams> | undefined,
+  eventForwarderConfig?: EventForwarderConfigWithMetadata | null,
+): boolean {
+  const connectionCatalog = (params as Partial<DatabricksConnectionParams>)
+    ?.catalog;
+  if (connectionCatalog?.trim()) return true;
+  return (
+    eventForwarderConfig?.sinkType === "databricks" &&
+    !!eventForwarderConfig.config.catalog?.trim()
+  );
 }
 
 /**
