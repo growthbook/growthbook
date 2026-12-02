@@ -1,9 +1,11 @@
+import type { PopulationInterface, PopulationStep } from "shared/validators";
 import type {
   PowerCalculationInterface,
   PowerCalculationMetricValues,
   PowerCalculationOverrides,
   PowerCalculationOverridesInput,
 } from "shared/types/power-calculation";
+import { resolveSavedPopulation } from "../enterprise/product-analytics/populations";
 import {
   isValidPowerCalculationParams,
   MetricParams,
@@ -277,4 +279,48 @@ export function getAttachedTargetMDEOverrides(
     }
   });
   return result;
+}
+
+/* ---------------------------------------------------------- saved Populations */
+
+export type ResolvedPowerPopulation =
+  | { ok: true; step: PopulationStep }
+  | { ok: false; violations: string[] };
+
+/**
+ * Checks that a saved Population can be the population of a Power Calculation
+ * on a Data Source, counted by an identifier type, and returns the step the
+ * query runs. Shared so the picker offers exactly what the server accepts.
+ */
+export function resolvePowerPopulation(
+  savedPopulation: Pick<
+    PopulationInterface,
+    "datasource" | "userIdTypes" | "steps"
+  >,
+  { datasource, userIdType }: { datasource: string; userIdType: string },
+): ResolvedPowerPopulation {
+  const resolved = resolveSavedPopulation({
+    population: { populationId: "", unit: userIdType },
+    savedPopulation,
+    datasource,
+  });
+  if (!resolved.ok) {
+    return {
+      ok: false,
+      violations: resolved.violations.map((v) =>
+        // The shared check words this for a metric chart.
+        v.replace("as the metrics", "as the experiment"),
+      ),
+    };
+  }
+  const step = savedPopulation.steps[0];
+  if (step.aggregateFilter) {
+    return {
+      ok: false,
+      violations: [
+        "Populations with a threshold are not supported for Power Calculations yet.",
+      ],
+    };
+  }
+  return { ok: true, step };
 }

@@ -1,5 +1,7 @@
 import { PowerCalculationPopulation } from "shared/types/power-calculation";
+import { getSinglePopulationStep } from "shared/populations";
 import { getRowFilterDescription } from "@/components/FactTables/rowFilterUtils";
+import { usePopulations } from "@/hooks/usePopulations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Text from "@/ui/Text";
 
@@ -9,6 +11,10 @@ export function usePopulationDescription(
   datasourceId: string | undefined,
 ): string {
   const { getFactTableById, getDatasourceById } = useDefinitions();
+  // Only fetched when the calculation uses a saved Population.
+  const { populations } = usePopulations(undefined, {
+    enabled: population.type === "population",
+  });
 
   switch (population.type) {
     case "manual":
@@ -33,8 +39,20 @@ export function usePopulationDescription(
         ? `Users assigned to experiment ${population.trackingKey} through ${name}`
         : `Users assigned to any experiment through ${name}`;
     }
-    case "population":
-      return "Users in a saved Population";
+    case "population": {
+      const saved = populations.find((p) => p.id === population.populationId);
+      if (!saved) return "Users in a saved Population";
+      const step = getSinglePopulationStep(saved);
+      const factTable = step ? getFactTableById(step.source.factTableId) : null;
+      const filters = (step?.rowFilters ?? [])
+        .map((rf) => getRowFilterDescription(rf, factTable))
+        .join(" and ");
+      return `Users in the ${saved.name} Population${
+        factTable
+          ? ` (${factTable.name}${filters ? ` where ${filters}` : ""})`
+          : ""
+      }`;
+    }
   }
 }
 

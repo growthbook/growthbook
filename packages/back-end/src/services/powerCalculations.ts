@@ -1,7 +1,10 @@
 import isEqual from "lodash/isEqual";
 import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import { ExperimentMetricInterface } from "shared/experiments";
-import { mergePowerCalculationOverrides } from "shared/power";
+import {
+  mergePowerCalculationOverrides,
+  resolvePowerPopulation,
+} from "shared/power";
 import { getExposureQueryIdentifierTypes } from "shared/util";
 import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import { PopulationDataInterface } from "shared/types/population-data";
@@ -292,10 +295,30 @@ export async function buildPowerCalculationSettings(
       }
       break;
     }
-    case "population":
-      return context.throwBadRequestError(
-        "Saved Populations are not supported for power calculations yet",
+    case "population": {
+      // Returns null when the user cannot read the Population.
+      const savedPopulation = await context.models.populations.getById(
+        population.populationId,
       );
+      if (!savedPopulation) {
+        return context.throwBadRequestError("Population not found");
+      }
+      const resolved = resolvePowerPopulation(savedPopulation, {
+        // An experiment's Data Source is fixed; otherwise the Population's is used.
+        datasource: experiment?.datasource ?? savedPopulation.datasource,
+        userIdType: population.userIdType,
+      });
+      if (!resolved.ok) {
+        return context.throwBadRequestError(resolved.violations.join(" "));
+      }
+      if (!factTableMap.get(resolved.step.source.factTableId)) {
+        return context.throwBadRequestError(
+          "The Population's Fact Table was not found",
+        );
+      }
+      datasourceId = savedPopulation.datasource;
+      break;
+    }
   }
 
   // Metrics: an experiment's goal metrics, as stored on the experiment now.
@@ -399,12 +422,23 @@ export async function buildPowerCalculationSettings(
 
 /* ------------------------------------------------------------------ running */
 
-function getPopulationDataSource(
-  calc: PowerCalculationInterface,
-): Pick<
+type PopulationDataSource = Pick<
   PopulationDataRunProps,
-  "sourceType" | "sourceId" | "userIdType" | "rowFilters" | "trackingKey"
-> | null {
+  | "sourceType"
+  | "sourceId"
+  | "userIdType"
+  | "rowFilters"
+  | "trackingKey"
+  | "populationId"
+>;
+
+// What the population queries read from, or null when nothing is queried.
+// A saved Population is resolved here, each time the queries start, so a run
+// uses its definition as it is now and the PopulationData records what ran.
+async function getPopulationDataSource(
+  context: ReqContext,
+  calc: PowerCalculationInterface,
+): Promise<PopulationDataSource | null> {
   const { population } = calc;
   switch (population.type) {
     case "factTable":
@@ -421,8 +455,31 @@ function getPopulationDataSource(
         userIdType: population.userIdType,
         trackingKey: population.trackingKey,
       };
+    case "population": {
+      const savedPopulation = await context.models.populations.getById(
+        population.populationId,
+      );
+      if (!savedPopulation) {
+        throw new Error(
+          "The Population this calculation uses was deleted or can no longer be read",
+        );
+      }
+      const resolved = resolvePowerPopulation(savedPopulation, {
+        datasource: calc.datasourceId ?? savedPopulation.datasource,
+        userIdType: population.userIdType,
+      });
+      if (!resolved.ok) {
+        throw new Error(resolved.violations.join(" "));
+      }
+      return {
+        sourceType: "factTable",
+        sourceId: resolved.step.source.factTableId,
+        userIdType: population.userIdType,
+        rowFilters: resolved.step.rowFilters,
+        populationId: population.populationId,
+      };
+    }
     case "manual":
-    case "population":
       return null;
   }
 }
@@ -490,10 +547,8 @@ export async function runPowerCalculation(
     factTableMap?: FactTableMap;
   } = {},
 ): Promise<PowerCalculationInterface> {
-  const source = getPopulationDataSource(calc);
-
   // Nothing to query: every value comes from the overrides.
-  if (!source || !calc.datasourceId) {
+  if (calc.population.type === "manual" || !calc.datasourceId) {
     return context.models.powerCalculations.update(calc, {
       status: "success",
       error: undefined,
@@ -501,12 +556,17 @@ export async function runPowerCalculation(
       measured: undefined,
     });
   }
+  const datasourceId = calc.datasourceId;
 
   let queryRunner: PopulationDataQueryRunner;
   try {
+    const source = await getPopulationDataSource(context, calc);
+    if (!source) {
+      throw new Error("This calculation has no population to query");
+    }
     const integration = await getIntegrationFromDatasourceId(
       context,
-      calc.datasourceId,
+      datasourceId,
       true,
     );
     if (
@@ -520,7 +580,7 @@ export async function runPowerCalculation(
       integration,
       {
         ...source,
-        datasourceId: calc.datasourceId,
+        datasourceId,
         metricIds: Object.keys(calc.metrics),
       },
       maps,

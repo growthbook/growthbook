@@ -1,30 +1,35 @@
 import { useMemo, useState } from "react";
 import { Box, Flex, Grid } from "@radix-ui/themes";
+import { useGrowthBook } from "@growthbook/growthbook-react";
 import { expandMetricGroups, quantileMetricType } from "shared/experiments";
+import { resolvePowerPopulation } from "shared/power";
 import {
   getExposureQueryIdentifierTypes,
+  isProjectListValidForProject,
   resolveAnalysisIdentifierType,
 } from "shared/util";
+import type { AppFeatures } from "shared/types/app-features";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
-import { RowFilter } from "shared/types/fact-table";
 import { PowerCalculationPopulation } from "shared/types/power-calculation";
-import { RowFilterInput } from "@/components/FactTables/RowFilterInput";
-import { isRowFilterComplete } from "@/components/FactTables/rowFilterUtils";
-import useFullFactTable from "@/hooks/useFullFactTable";
 import { useExperiments } from "@/hooks/useExperiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { usePopulations } from "@/hooks/usePopulations";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Button from "@/ui/Button";
+import Callout from "@/ui/Callout";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
 import Drawer from "@/ui/Drawer";
 import RadioGroup from "@/ui/RadioGroup";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
 import PopulationSentence from "./PopulationSentence";
 
-// "Past experiment" is an assignment query limited to one tracking key.
-type PopulationChoice = "factTable" | "exposureQuery" | "pastExperiment";
+// A saved Population covers fact tables. Populations cannot read from
+// assignment queries yet, so those stay as their own choices; "past
+// experiment" is an assignment query limited to one tracking key.
+type PopulationChoice = "population" | "exposureQuery" | "pastExperiment";
 
 function initialChoice(
   population: PowerCalculationPopulation | undefined,
@@ -32,7 +37,7 @@ function initialChoice(
   if (population?.type === "exposureQuery") {
     return population.trackingKey ? "pastExperiment" : "exposureQuery";
   }
-  return "factTable";
+  return "population";
 }
 
 export default function PowerPopulationSetup({
@@ -47,12 +52,8 @@ export default function PowerPopulationSetup({
   run: (population: PowerCalculationPopulation) => Promise<void>;
   close: () => void;
 }) {
-  const {
-    factTables,
-    metricGroups,
-    getDatasourceById,
-    getExperimentMetricById,
-  } = useDefinitions();
+  const { metricGroups, getDatasourceById, getExperimentMetricById } =
+    useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const { experiments } = useExperiments(experiment.project, false, "standard");
 
@@ -65,20 +66,44 @@ export default function PowerPopulationSetup({
   );
   const [error, setError] = useState<string | null>(null);
 
-  // Fact table
-  const availableFactTables = useMemo(
-    () => factTables.filter((ft) => ft.datasource === experiment.datasource),
-    [factTables, experiment.datasource],
+  // Saved Populations on the experiment's Data Source and in its Project.
+  // One that cannot be used (say, it has a threshold) is listed but disabled,
+  // with the reason, by the same check the server runs.
+  const gb = useGrowthBook<AppFeatures>();
+  const {
+    populations,
+    loading: populationsLoading,
+    error: populationsError,
+    mutate: retryPopulations,
+  } = usePopulations();
+  const populationOptions = useMemo(
+    () =>
+      populations
+        .filter(
+          (p) =>
+            p.datasource === experiment.datasource &&
+            isProjectListValidForProject(p.projects, experiment.project),
+        )
+        .map((p) => {
+          const resolved = resolvePowerPopulation(p, {
+            datasource: experiment.datasource,
+            userIdType: p.userIdTypes[0] ?? "",
+          });
+          return {
+            population: p,
+            problem: resolved.ok ? null : resolved.violations[0],
+          };
+        }),
+    [populations, experiment.datasource, experiment.project],
   );
-  const [factTableId, setFactTableId] = useState(
-    initialPopulation?.type === "factTable"
-      ? initialPopulation.factTableId
+  const [populationId, setPopulationId] = useState(
+    initialPopulation?.type === "population"
+      ? initialPopulation.populationId
       : "",
   );
-  const [rowFilters, setRowFilters] = useState<RowFilter[]>(
-    initialPopulation?.type === "factTable" ? initialPopulation.rowFilters : [],
-  );
-  const { factTable } = useFullFactTable(factTableId || null);
+  const savedPopulation = populationOptions.find(
+    (o) => o.population.id === populationId && !o.problem,
+  )?.population;
 
   // Assignment query
   const exposureQueries = useMemo(
@@ -122,8 +147,8 @@ export default function PowerPopulationSetup({
 
   // Identifier type, chosen from what the selected source offers.
   const identifierTypes =
-    choice === "factTable"
-      ? (factTable?.userIdTypes ?? [])
+    choice === "population"
+      ? (savedPopulation?.userIdTypes ?? [])
       : choice === "exposureQuery"
         ? exposureQuery
           ? getExposureQueryIdentifierTypes(exposureQuery)
@@ -147,9 +172,13 @@ export default function PowerPopulationSetup({
 
   const population: PowerCalculationPopulation | null = (() => {
     if (!userIdType) return null;
-    if (choice === "factTable") {
-      if (!factTableId || !rowFilters.every(isRowFilterComplete)) return null;
-      return { type: "factTable", factTableId, userIdType, rowFilters };
+    if (choice === "population") {
+      if (!savedPopulation) return null;
+      return {
+        type: "population",
+        populationId: savedPopulation.id,
+        userIdType,
+      };
     }
     if (choice === "exposureQuery") {
       if (!exposureQuery) return null;
@@ -198,9 +227,10 @@ export default function PowerPopulationSetup({
                 setValue={(v) => setChoice(v as PopulationChoice)}
                 options={[
                   {
-                    value: "factTable",
-                    label: "Fact table",
-                    description: "Users with events in a Fact Table",
+                    value: "population",
+                    label: "Population",
+                    description:
+                      "Users in a saved Population, defined from a Fact Table",
                   },
                   {
                     value: "exposureQuery",
@@ -217,19 +247,21 @@ export default function PowerPopulationSetup({
               />
             </Box>
 
-            {choice === "factTable" ? (
+            {choice === "population" ? (
               <Select
-                label="Fact Table"
-                value={factTableId || undefined}
-                setValue={(v) => {
-                  setFactTableId(v);
-                  setRowFilters([]);
-                }}
-                placeholder="Select a Fact Table"
+                label="Population"
+                value={populationsLoading ? undefined : savedPopulation?.id}
+                setValue={setPopulationId}
+                disabled={populationsLoading || !populationOptions.length}
+                placeholder={
+                  populationsLoading ? "Loading..." : "Select a Population"
+                }
               >
-                {availableFactTables.map((ft) => (
-                  <SelectItem key={ft.id} value={ft.id}>
-                    {ft.name}
+                {populationOptions.map(({ population: p, problem }) => (
+                  <SelectItem key={p.id} value={p.id} disabled={!!problem}>
+                    {problem
+                      ? `${p.name} (${problem.includes("threshold") ? "has a threshold" : "not supported"})`
+                      : p.name}
                   </SelectItem>
                 ))}
               </Select>
@@ -261,9 +293,25 @@ export default function PowerPopulationSetup({
               </Select>
             )}
 
-            {choice === "factTable" && !availableFactTables.length ? (
+            {choice === "population" && populationsError ? (
+              <Callout status="error">
+                Unable to load Populations.{" "}
+                <Link onClick={() => retryPopulations()}>Try again</Link>
+              </Callout>
+            ) : null}
+            {choice === "population" &&
+            !populationsLoading &&
+            !populationsError ? (
               <Text color="text-mid">
-                There are no Fact Tables in this experiment&apos;s Data Source.
+                {populationOptions.length
+                  ? "Need a different group of users? "
+                  : "No Populations use this experiment's Data Source yet. "}
+                {/* The Populations pages are behind their own flag. */}
+                {gb?.isOn("populations") ? (
+                  <Link href="/populations" external>
+                    Manage Populations
+                  </Link>
+                ) : null}
               </Text>
             ) : null}
             {choice === "pastExperiment" && !pastExperiments.length ? (
@@ -286,14 +334,6 @@ export default function PowerPopulationSetup({
                 </SelectItem>
               ))}
             </Select>
-
-            {choice === "factTable" && factTable ? (
-              <RowFilterInput
-                value={rowFilters}
-                setValue={setRowFilters}
-                factTable={factTable}
-              />
-            ) : null}
           </Flex>
 
           <Frame

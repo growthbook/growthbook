@@ -5,6 +5,7 @@ import {
   getPowerSyncStatus,
   mergePowerCalculationOverrides,
   PowerCalculationSettings,
+  resolvePowerPopulation,
   powerMetricWeeks,
   toPowerCalculationParams,
 } from "../src/power";
@@ -301,5 +302,69 @@ describe("getPowerSyncStatus", () => {
       { id: "met_rev", targetMDE: 0.05 },
       { id: "met_other", targetMDE: 0.3 },
     ]);
+  });
+});
+
+describe("resolvePowerPopulation", () => {
+  const saved = {
+    datasource: "ds_1",
+    userIdTypes: ["user_id", "anonymous_id"],
+    steps: [
+      {
+        source: { type: "factTable" as const, factTableId: "ftb_1" },
+        rowFilters: [
+          { operator: "=" as const, column: "country", values: ["US"] },
+        ],
+      },
+    ],
+  };
+  const request = { datasource: "ds_1", userIdType: "user_id" };
+
+  it("returns the step the query runs", () => {
+    expect(resolvePowerPopulation(saved, request)).toEqual({
+      ok: true,
+      step: saved.steps[0],
+    });
+  });
+
+  it("rejects another Data Source, in the experiment's terms", () => {
+    expect(
+      resolvePowerPopulation(saved, { ...request, datasource: "ds_2" }),
+    ).toEqual({
+      ok: false,
+      violations: [
+        "The Population must use the same Data Source as the experiment.",
+      ],
+    });
+  });
+
+  it("rejects an identifier type the Population does not support", () => {
+    const result = resolvePowerPopulation(saved, {
+      ...request,
+      userIdType: "device_id",
+    });
+    expect(result.ok).toBe(false);
+  });
+
+  it("rejects a Population with a threshold", () => {
+    const result = resolvePowerPopulation(
+      {
+        ...saved,
+        steps: [
+          {
+            ...saved.steps[0],
+            aggregateFilter: ">=3",
+            aggregateFilterColumn: "$$count",
+          },
+        ],
+      },
+      request,
+    );
+    expect(result).toEqual({
+      ok: false,
+      violations: [
+        "Populations with a threshold are not supported for Power Calculations yet.",
+      ],
+    });
   });
 });
