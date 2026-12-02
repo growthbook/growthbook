@@ -37,7 +37,7 @@ export type RequestedReviewer = z.infer<typeof requestedReviewerSchema>;
 export const reviewRequestFields = {
   requestedReviewers: z.array(requestedReviewerSchema).optional(),
   // Derived from requestedReviewers by withReviewerKeys: "user:<id>" and
-  // "team:<id>" for live asks, so the inbox is one indexed $in on both engines.
+  // "team:<id>" for live asks: one indexed $in on both engines.
   reviewerKeys: z.array(z.string()).optional(),
   reviewRequestedAt: z.date().nullable().optional(),
   lastActivityAt: z.date().nullable().optional(),

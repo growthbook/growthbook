@@ -79,8 +79,6 @@ export type NotificationSettingsResponse = {
   types: NotificationTypeInfo[];
 };
 
-export type InboxLane = "need" | "again" | "yours" | "waiting" | "ready";
-
 export type InboxReviewer = ReviewerRef & {
   name: string;
   state: ReviewerState;
@@ -98,48 +96,6 @@ export type ReviewViewReviewer = InboxReviewer & {
 };
 
 export type ReviewEngine = "feature" | "generic";
-
-export type InboxItem = {
-  engine: ReviewEngine;
-  ref: string;
-  target: NotificationEntity;
-  lane: InboxLane;
-  status: string;
-  name: string;
-  title: string | null;
-  parent: { type: string; key: string; name: string } | null;
-  version: number | null;
-  author: { id: string; name: string } | null;
-  reviewers: InboxReviewer[];
-  reviewRequestedAt: string | null;
-  lastActivityAt: string;
-  environments: string[];
-  commentCount: number;
-};
-
-export type InboxResponse = {
-  items: InboxItem[];
-  counts: Partial<Record<InboxLane, number>>;
-  nextCursor: string | null;
-};
-
-export type InboxNeighbor = Pick<
-  InboxItem,
-  "engine" | "ref" | "parent" | "version"
->;
-
-// Where a review sits in the whole inbox (every lane, newest first), for the
-// review page's previous and next arrows. Null when the inbox does not list it.
-export type InboxPositionResponse = {
-  position: {
-    index: number;
-    total: number;
-    lane: InboxLane;
-    lastActivityAt: string;
-    previous: InboxNeighbor | null;
-    next: InboxNeighbor | null;
-  } | null;
-};
 
 export type Person = { id: string; name: string };
 

@@ -1,7 +1,6 @@
 import type { Revision } from "shared/enterprise";
 
-// RevisionModel's read migration. The review inbox also runs it on a projected
-// read: a field read here must be in REVISION_INBOX_PROJECTION.
+// RevisionModel's read migration.
 export function migrateRevision(legacyDoc: unknown): Revision {
   let doc = legacyDoc as Revision;
   // Clear the legacy synthetic `Revision N` title so it's treated as

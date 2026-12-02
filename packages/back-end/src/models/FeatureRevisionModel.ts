@@ -93,7 +93,6 @@ import {
   isDuplicateKeyErrorForIndex,
 } from "back-end/src/util/mongo.util";
 import { runValidateFeatureRevisionHooks } from "back-end/src/enterprise/sandbox/sandbox-eval";
-import { reviewInboxFilter } from "back-end/src/reviews/inboxFilter";
 import { runCasLoop } from "./casLoop";
 import {
   migrateRampScheduleEndCondition,
@@ -2363,103 +2362,6 @@ export async function getRevisionSummariesByPairs(
     dateUpdated: d.dateUpdated,
     requestedReviewers: d.requestedReviewers ?? [],
     reviews: d.reviews ?? [],
-  }));
-}
-
-export type FeatureReviewInboxRow = Pick<
-  FeatureRevisionInterface,
-  | "featureId"
-  | "version"
-  | "title"
-  | "status"
-  | "createdBy"
-  | "requestedReviewers"
-  | "reviewRequestedAt"
-  | "lastActivityAt"
-  | "dateUpdated"
-> & {
-  reviews: Pick<RevisionReview, "userId" | "status" | "timestamp">[];
-  // Which Projects govern the review of a draft nobody was asked to review.
-  metadata?: Pick<
-    RevisionMetadata,
-    "targetingProjects" | "targetingAllProjects"
-  >;
-};
-
-// Only what decides lane and order: the inbox reads every match and loads the
-// rest for its page (getFeatureReviewInboxFootprints). Read access is the
-// caller's, from the parent feature.
-export async function getFeatureReviewInboxRows(
-  organization: string,
-  // Reviewer keys ("user:<id>", "team:<id>"), same as the generic engine.
-  keys: string[],
-  userId: string,
-): Promise<FeatureReviewInboxRow[]> {
-  const docs = await FeatureRevisionModel.find({
-    organization,
-    ...reviewInboxFilter({ keys, userId, authorField: "createdBy.id" }),
-  })
-    .select(
-      "featureId version title status createdBy requestedReviewers reviews.userId reviews.status reviews.timestamp reviewRequestedAt lastActivityAt dateUpdated metadata.targetingProjects metadata.targetingAllProjects",
-    )
-    .lean();
-  return docs.map((d) => ({
-    featureId: d.featureId,
-    version: d.version,
-    ...(d.title ? { title: d.title } : {}),
-    status: d.status,
-    createdBy: d.createdBy,
-    requestedReviewers: d.requestedReviewers ?? [],
-    reviews: d.reviews ?? [],
-    reviewRequestedAt: d.reviewRequestedAt ?? null,
-    lastActivityAt: d.lastActivityAt ?? null,
-    dateUpdated: d.dateUpdated,
-    ...(d.metadata ? { metadata: d.metadata } : {}),
-  }));
-}
-
-export type FeatureReviewInboxFootprint = Pick<
-  FeatureRevisionInterface,
-  "featureId" | "version"
-> &
-  Partial<
-    Pick<
-      FeatureRevisionInterface,
-      | "defaultValue"
-      | "rules"
-      | "environmentsEnabled"
-      | "prerequisites"
-      | "archived"
-      | "metadata"
-      | "holdout"
-      | "rampActions"
-    >
-  >;
-
-export async function getFeatureReviewInboxFootprints(
-  organization: string,
-  pairs: { featureId: string; version: number }[],
-): Promise<FeatureReviewInboxFootprint[]> {
-  if (!pairs.length) return [];
-  const docs = await FeatureRevisionModel.find({
-    organization,
-    $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
-  })
-    .select(
-      "featureId version defaultValue rules environmentsEnabled prerequisites archived metadata holdout rampActions",
-    )
-    .lean();
-  return docs.map((d) => ({
-    featureId: d.featureId,
-    version: d.version,
-    defaultValue: d.defaultValue,
-    rules: d.rules,
-    environmentsEnabled: d.environmentsEnabled,
-    prerequisites: d.prerequisites,
-    archived: d.archived,
-    metadata: d.metadata,
-    holdout: d.holdout,
-    rampActions: d.rampActions,
   }));
 }
 

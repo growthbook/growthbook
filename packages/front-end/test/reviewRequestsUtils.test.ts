@@ -411,7 +411,7 @@ describe("reviewHref", () => {
     expect(reviewHref({ type: "toString", key: "e" }, 1)).toBeNull();
   });
 
-  it("reaches every entity the generic inbox can return", () => {
+  it("reaches every entity a generic review can belong to", () => {
     expect(reviewHref({ type: "sdk-connection", key: "sdk_abc" }, 7)).toBe(
       "/sdks/sdk_abc?v=7#review",
     );

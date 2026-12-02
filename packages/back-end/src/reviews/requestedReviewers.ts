@@ -67,7 +67,7 @@ export function validateReviewers(
 
 // Whose review rights let someone rule on a draft, before its change is
 // measured. A Feature Flag takes its own Project or a governing Targeting
-// Project with its own rule, as the review endpoint and the inbox ask; any other
+// Project with its own rule, as the review endpoint asks; any other
 // object takes every Project it is in.
 export type ReviewerScope =
   | {
