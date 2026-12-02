@@ -12,6 +12,7 @@ export default function DeepMergeBar({
   setShowAllKeys,
   legend,
   blocked,
+  label,
   help = "Only the keys you change are saved. Nested objects merge onto the inherited value; arrays and scalars replace it.",
 }: {
   showAllKeys: boolean;
@@ -19,12 +20,13 @@ export default function DeepMergeBar({
   // The editor is marking the lines the patch changes.
   legend?: boolean;
   blocked?: string;
+  label?: string;
   help?: string;
 }) {
   return (
     <SparsePatchBar
       legend={legend}
-      status={<SparsePatchIndicator help={help} />}
+      status={<SparsePatchIndicator label={label} help={help} />}
     >
       <SparseFullControl
         full={showAllKeys}

@@ -5,12 +5,9 @@ import Callout from "@/ui/Callout";
 import {
   ColumnHeaderRow,
   OverrideRow,
+  seedValue,
 } from "@/components/Features/ConfigOverrideEditor";
-import {
-  isJsonField,
-  normalizeField,
-  typeDefault,
-} from "@/components/Configs/fieldSchema";
+import { isJsonField, normalizeField } from "@/components/Configs/fieldSchema";
 
 // A JSON value edited through its object schema, in the Config editor's rows.
 // With a `base` the value is a sparse patch over it: a field shows the base's
@@ -68,10 +65,7 @@ export default function SchemaValueForm({
           onStart={() =>
             write({
               ...obj,
-              [field.key]:
-                base && field.key in base
-                  ? base[field.key]
-                  : typeDefault(normalizeField(field)),
+              [field.key]: seedValue(field, base?.[field.key]),
             })
           }
           onSet={(v) => write({ ...obj, [field.key]: v })}

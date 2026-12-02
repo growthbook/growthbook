@@ -143,9 +143,7 @@ export function collectInvalidConfigValueKeys({
   for (const err of validate.errors ?? []) {
     const path = err.instancePath ?? "";
     if (path.startsWith("/")) {
-      // Top-level key = first JSON-Pointer segment (un-escaped per RFC 6901).
-      const seg = path.slice(1).split("/")[0];
-      offending.add(seg.replace(/~1/g, "/").replace(/~0/g, "~"));
+      offending.add(jsonPointerSegments(path)[1]);
     } else {
       const addl = (err.params as { additionalProperty?: string })
         ?.additionalProperty;
@@ -225,25 +223,17 @@ export const UNDECLARED_FIELDS_FIX =
 // `path` is written as code reads it; see formatConfigValuePath.
 export type ConfigValueIssue = { path: string; message: string };
 
-// The top-level key an error is about: the first pointer segment, unescaped,
-// or for an error on the object itself, the property it names.
-function topLevelKey(err: ErrorObject): string {
-  const first = (err.instancePath ?? "").split("/")[1];
-  if (first !== undefined) return first.replace(/~1/g, "/").replace(/~0/g, "~");
-  const params = err.params as {
-    missingProperty?: string;
-    additionalProperty?: string;
-  };
-  return params.missingProperty ?? params.additionalProperty ?? "";
+// A JSON Pointer's segments, unescaped per RFC 6901.
+export function jsonPointerSegments(pointer: string): string[] {
+  return pointer
+    .split("/")
+    .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
 }
 
-// Where an error is, as path segments: the pointer's, unescaped, plus the key
-// an error on the parent object names.
+// Where an error is, as path segments: the pointer's, plus the key an error
+// on the parent object names.
 function issueSegments(err: ErrorObject): string[] {
-  const segments = (err.instancePath ?? "")
-    .split("/")
-    .slice(1)
-    .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~"));
+  const segments = jsonPointerSegments(err.instancePath ?? "").slice(1);
   const params = err.params as {
     missingProperty?: string;
     additionalProperty?: string;
@@ -425,7 +415,7 @@ export function collectConfigValueIssuesByKey({
   if (validate(data)) return byKey;
   for (const err of validate.errors ?? []) {
     const issue = configValueIssue(err);
-    const key = topLevelKey(err);
+    const key = issueSegments(err)[0];
     if (!key) continue;
     const list = byKey.get(key) ?? [];
     if (

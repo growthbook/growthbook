@@ -34,6 +34,7 @@ import {
   getJsonLinePath,
   getJsonPathLine,
 } from "@/components/Features/jsonFieldLines";
+import { EDITOR_LINE_HEIGHT } from "@/components/Forms/codeEditorHeight";
 import Field, { FieldProps } from "./Field";
 import { describeJsonSyntaxError } from "./jsonSyntaxHints";
 import styles from "./CodeTextArea.module.scss";
@@ -271,8 +272,8 @@ export type Language =
   | "golang"
   | "rust";
 
-export const FIVE_LINES_HEIGHT = 97;
-export const TEN_LINES_HEIGHT = 194;
+export const FIVE_LINES_HEIGHT = Math.round(5 * EDITOR_LINE_HEIGHT);
+export const TEN_LINES_HEIGHT = Math.round(10 * EDITOR_LINE_HEIGHT);
 // A header's, added to a resizable editor's height so its lines keep theirs.
 const HEADER_HEIGHT = 29;
 
@@ -386,7 +387,9 @@ export function CodeTextAreaFrame({
 }) {
   return (
     <div className={clsx(styles.frame, styles.withHeader)}>
-      <div className={styles.header}>{header}</div>
+      <div className={styles.header} style={{ height: HEADER_HEIGHT }}>
+        {header}
+      </div>
       {children}
     </div>
   );
@@ -793,7 +796,12 @@ export default function CodeTextArea({
                   `}</style>
                 )}
                 {showHeader ? (
-                  <div className={styles.header}>{header}</div>
+                  <div
+                    className={styles.header}
+                    style={{ height: HEADER_HEIGHT }}
+                  >
+                    {header}
+                  </div>
                 ) : null}
                 <AceEditor
                   name={id}

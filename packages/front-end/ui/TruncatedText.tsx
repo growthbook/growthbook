@@ -1,6 +1,6 @@
 import { CSSProperties, ReactNode, useRef } from "react";
 import { Text as RadixText } from "@radix-ui/themes";
-import { useIsOverflowingX, useIsOverflowingY } from "@/hooks/useIsOverflowing";
+import { useIsOverflowingAxis } from "@/hooks/useIsOverflowing";
 import { radixSize } from "@/ui/sizes";
 import { radixWeightMap, TextColors, TextSizes, TextWeights } from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
@@ -38,9 +38,7 @@ export default function TruncatedText({
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const wraps = maxLines > 1;
-  const cutOffX = useIsOverflowingX(ref, !wraps, text);
-  const cutOffY = useIsOverflowingY(ref, wraps, text);
-  const truncated = wraps ? cutOffY : cutOffX;
+  const truncated = useIsOverflowingAxis(ref, wraps ? "y" : "x", true, text);
   const line = (
     <RadixText
       ref={ref}

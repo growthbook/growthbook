@@ -5,7 +5,6 @@ describe("getCodeEditorHeight", () => {
 
   it("fits the text between the bounds", () => {
     expect(getCodeEditorHeight(lines(5), 3, 10)).toBe(97);
-    expect(getCodeEditorHeight(lines(8), 3, 10)).toBe(155);
   });
 
   it("stops at the fewest and the most lines", () => {

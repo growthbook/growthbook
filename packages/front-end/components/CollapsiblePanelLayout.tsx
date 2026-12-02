@@ -100,9 +100,9 @@ export default function CollapsiblePanelLayout({
     const el = layout.current;
     const footerEl = footerBox.current;
     if (!el || !footerEl) return;
-    let measured = el.getBoundingClientRect().width;
+    let lastWidth = el.getBoundingClientRect().width;
     let settle: ReturnType<typeof setTimeout> | undefined;
-    setLayoutWidth(measured);
+    setLayoutWidth(lastWidth);
     setFooterHeight(footerEl.getBoundingClientRect().height);
     const observer = new ResizeObserver((entries) => {
       // Before paint too, so the content is never drawn squeezed for a frame.
@@ -113,8 +113,8 @@ export default function CollapsiblePanelLayout({
             continue;
           }
           const width = entry.contentRect.width;
-          if (width === measured) continue;
-          measured = width;
+          if (width === lastWidth) continue;
+          lastWidth = width;
           // While it moves, the room only shrinks: a panel gives way at
           // once, and one with room to come back waits for it to settle.
           setLayoutWidth((held) => (held ? Math.min(held, width) : width));
@@ -122,7 +122,7 @@ export default function CollapsiblePanelLayout({
           clearTimeout(settle);
           settle = setTimeout(() => {
             setWidthMoving(false);
-            setLayoutWidth(measured);
+            setLayoutWidth(lastWidth);
           }, SETTLE_MS);
         }
       });

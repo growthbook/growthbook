@@ -1,8 +1,10 @@
 import { FeatureValueType, SchemaField } from "shared/types/feature";
 import {
+  ConfigValuePathIssue,
   JSON_SCHEMA_PRESETS,
   PresetKey,
   blankField,
+  capitalizeFirstCharacter,
   collectConfigValueIssues,
   formatConfigValuePath,
   normalizeField,
@@ -442,7 +444,7 @@ export function parseFieldValueInput(
 }
 
 // `path` is where in the field's value, empty for the value itself.
-export type FieldValueIssue = { path: string[]; message: string };
+export type FieldValueIssue = ConfigValuePathIssue;
 
 export function fieldValueIssues(
   field: SchemaField | null,
@@ -463,7 +465,7 @@ export function describeFieldValueIssue({
   path,
   message,
 }: FieldValueIssue): string {
-  if (!path.length) return message.charAt(0).toUpperCase() + message.slice(1);
+  if (!path.length) return capitalizeFirstCharacter(message);
   return `${formatConfigValuePath(path)} ${message}`;
 }
 

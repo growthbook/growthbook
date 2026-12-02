@@ -2,6 +2,7 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import type { Ace } from "ace-builds";
 import isEqual from "lodash/isEqual";
 import { Box, Flex } from "@radix-ui/themes";
+import { CONSTANT_EXTENDS_KEY } from "shared/constants";
 import {
   expandSparseToFull,
   parsePlainJSONObject,
@@ -24,6 +25,7 @@ import { formatJSON } from "@/services/features";
 import { getJsonPathsLines } from "@/components/Features/jsonFieldLines";
 import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
 import useEasedHeight from "@/hooks/useEasedHeight";
+import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
 
 // One editor serves a value whether or not it's a sparse patch, so turning
@@ -76,13 +78,13 @@ export default function SparseValueEditor({
   lineMarks?: LineMark[];
   autoFocus?: boolean;
 }) {
+  const def = defaultValue ?? "";
   const expand = () => {
-    const expanded = expandSparseToFull(value, defaultValue ?? "");
+    const expanded = expandSparseToFull(value, def);
     return formatJSON(expanded) ?? expanded;
   };
-  const [view, setView] = useState<"sparse" | "full">(
-    startFull ? "full" : "sparse",
-  );
+  const initialView = startFull ? "full" : "sparse";
+  const [view, setView] = useState<"sparse" | "full">(initialView);
   const patchKeys = () => Object.keys(parsePlainJSONObject(value) ?? {});
   // The full value as typed, of which `value` keeps the difference.
   const [fullText, setFullText] = useState(() => (startFull ? expand() : ""));
@@ -105,8 +107,7 @@ export default function SparseValueEditor({
     knownValue !== value ||
     knownDefault !== defaultValue
   ) {
-    const nextView =
-      sparse && !wasSparse ? (startFull ? "full" : "sparse") : view;
+    const nextView = sparse && !wasSparse ? initialView : view;
     setWasSparse(sparse);
     setKnownValue(value);
     setKnownDefault(defaultValue);
@@ -117,30 +118,32 @@ export default function SparseValueEditor({
   const shown = full ? fullText : value;
   const setShown = full
     ? (text: string) => {
-        const patch = stripDefaultsForSparse(text, defaultValue ?? "", pinned);
+        const patch = stripDefaultsForSparse(text, def, pinned);
         setFullText(text);
         setKnownValue(patch);
         setValue(patch);
       }
     : setValue;
-  const keptKeys = useMemo(() => {
-    const typed = full ? parsePlainJSONObject(fullText) : null;
-    const base = parsePlainJSONObject(defaultValue ?? "");
-    return typed && base
-      ? Object.keys(base).filter((k) => k !== "$extends" && !(k in typed))
-      : [];
-  }, [full, fullText, defaultValue]);
-  // The whole value is reported by its caller, which marks its lines.
-  const siblingPaths = useReportedJsonValue(
-    sparse ? value : null,
-    defaultValue ?? "",
+  const base = useMemo(() => parsePlainJSONObject(def), [def]);
+  const typed = useMemo(
+    () => (full ? parsePlainJSONObject(fullText) : null),
+    [full, fullText],
   );
+  const keptKeys = useMemo(
+    () =>
+      typed && base
+        ? Object.keys(base).filter(
+            (k) => k !== CONSTANT_EXTENDS_KEY && !(k in typed),
+          )
+        : [],
+    [typed, base],
+  );
+  // The whole value is reported by its caller, which marks its lines.
+  const siblingPaths = useReportedJsonValue(sparse ? value : null, def);
   // In the full value, the lines of what the patch sets (what differs from the
   // default, and the keys it restates) and of where the values beside it
   // differ. The patch alone is already just the changes.
   const patchLines = useMemo(() => {
-    const typed = full ? parsePlainJSONObject(fullText) : null;
-    const base = parsePlainJSONObject(defaultValue ?? "");
     const patch = parsePlainJSONObject(value) ?? {};
     return typed && base
       ? getJsonPathsLines(fullText, [
@@ -151,13 +154,11 @@ export default function SparseValueEditor({
           ...(siblingPaths ?? []),
         ])
       : undefined;
-  }, [full, fullText, defaultValue, value, siblingPaths]);
+  }, [typed, base, fullText, value, siblingPaths]);
   // Full text that isn't an object is stored whole, which Sparse would then
   // show as the patch.
   const switchBlocked =
-    full &&
-    !parsePlainJSONObject(fullText) &&
-    parsePlainJSONObject(defaultValue ?? "")
+    full && !typed && base
       ? "Make the value a valid JSON object to switch views."
       : undefined;
   const [fullscreen, setFullscreen] = useState(false);
@@ -185,15 +186,7 @@ export default function SparseValueEditor({
     return () => document.removeEventListener("keydown", onKey, true);
   }, [fullscreen]);
 
-  // Lock scrolling on the underlying page while the fullscreen overlay is open.
-  useEffect(() => {
-    if (!fullscreen) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [fullscreen]);
+  useBodyScrollLock(fullscreen);
 
   const indicator = sparse ? <SparsePatchIndicator /> : null;
   // Leaving sparse mode would close the overlay.

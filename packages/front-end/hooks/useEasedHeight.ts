@@ -7,15 +7,10 @@ export default function useEasedHeight<T extends HTMLElement>(
 ) {
   const ref = useRef<T>(null);
   const lastHeight = useRef<number | null>(null);
-  const mounted = useRef(false);
 
   useLayoutEffect(() => {
     const el = ref.current;
     const from = lastHeight.current;
-    if (!mounted.current) {
-      mounted.current = true;
-      return;
-    }
     if (!el || from === null) return;
     const to = el.offsetHeight;
     if (

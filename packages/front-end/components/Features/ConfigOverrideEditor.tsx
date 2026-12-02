@@ -352,6 +352,14 @@ function EditableKey({
   );
 }
 
+// What a field starts as once it's set here: the value it replaces, or its
+// type's default. A custom key starts as an empty string, which its type
+// selector changes.
+export function seedValue(field: SchemaField | null, base: unknown): unknown {
+  if (base !== undefined) return base;
+  return field ? typeDefault(normalizeField(field)) : "";
+}
+
 export function OverrideRow({
   field,
   fieldKey,
@@ -794,12 +802,8 @@ export default function ConfigOverrideEditor({
     if (mergesOntoBase(field, base)) {
       setShowAllKeys(key, true);
       setOverride(key, {});
-    } else if (base !== undefined) {
-      setOverride(key, base);
     } else {
-      // Custom (non-schema) keys default to an empty string; the row's type
-      // selector changes the type afterward.
-      setOverride(key, field ? typeDefault(normalizeField(field)) : "");
+      setOverride(key, seedValue(field, base));
     }
   };
 

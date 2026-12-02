@@ -38,14 +38,13 @@
   }
 }
 
-// As tall as CodeTextArea's HEADER_HEIGHT, border included.
+// CodeTextArea sets its height, border included.
 .header {
   display: flex;
   flex: none;
   flex-direction: column;
   justify-content: center;
   box-sizing: border-box;
-  height: 29px;
   padding: 0 var(--space-2);
   border-bottom: 1px solid var(--gray-a3);
   border-radius: calc(var(--radius-2) - 1px) calc(var(--radius-2) - 1px) 0 0;

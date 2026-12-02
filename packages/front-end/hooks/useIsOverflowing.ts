@@ -18,11 +18,17 @@ export default function useIsOverflowing(
   return overflows;
 }
 
-function useIsOverflowingAxis(
+/**
+ * Whether an element's content runs past the element: wider on `x`, taller on
+ * `y`, as clamped lines do. The table inside is watched too: its columns can
+ * outgrow a wrapper whose width holds still. `content` re-checks text that
+ * changes inside a box whose size doesn't.
+ */
+export function useIsOverflowingAxis(
   ref: RefObject<HTMLElement>,
   axis: "x" | "y",
-  enabled: boolean,
-  content: unknown,
+  enabled = true,
+  content?: unknown,
 ): boolean {
   const [overflows, setOverflows] = useState(false);
   useEffect(() => {
@@ -53,24 +59,10 @@ function useIsOverflowingAxis(
   return overflows;
 }
 
-/**
- * Whether an element's content runs wider than the element. The table inside
- * is watched too: its columns can outgrow a wrapper whose width holds still.
- * `content` re-checks text that changes inside a box whose size doesn't.
- */
 export function useIsOverflowingX(
   ref: RefObject<HTMLElement>,
   enabled = true,
   content?: unknown,
 ): boolean {
   return useIsOverflowingAxis(ref, "x", enabled, content);
-}
-
-/** Whether an element's content runs taller than the element, as clamped lines do. */
-export function useIsOverflowingY(
-  ref: RefObject<HTMLElement>,
-  enabled = true,
-  content?: unknown,
-): boolean {
-  return useIsOverflowingAxis(ref, "y", enabled, content);
 }

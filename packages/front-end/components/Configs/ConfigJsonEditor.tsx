@@ -54,11 +54,6 @@ import DeepMergeBar, {
   VIEW_SWITCH_BLOCKED,
 } from "@/components/Configs/DeepMergeBar";
 import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
-import {
-  SparseFullControl,
-  SparsePatchBar,
-  SparsePatchIndicator,
-} from "@/components/Features/SparsePatchToggle";
 import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
 import {
   getJsonPathsLines,
@@ -202,7 +197,7 @@ function mergeOntoInherited(
   if (!own) return ownText;
   const { layers, keys } = splitLayers(own);
   return JSON.stringify(
-    { ...layers, ...(deepMergePatch(inherited, keys) as object) },
+    { ...layers, ...deepMergePatch(inherited, keys) },
     null,
     2,
   );
@@ -356,9 +351,9 @@ export default function ConfigJsonEditor({
   // Held in a ref too so the reseed effect (which must not re-run on a language
   // switch) can read the current language.
   const [schemaLang, setSchemaLang] = useState<SchemaLang>("json");
-  // Display-only schema format for the read-only views, kept separate from the
+  // Display-only schema format for the read-only view, kept separate from the
   // editable buffer's language so viewing as e.g. TS never desyncs the edit
-  // buffer. Per-column so a projection selection doesn't leak across views.
+  // buffer.
   const [ownSchemaSel, setOwnSchemaSel] = useState<string>("json");
   // Non-null means a read-only preview (Protobuf etc.) of the current fields —
   // the editable buffer is left untouched.
@@ -557,7 +552,7 @@ export default function ConfigJsonEditor({
     if (!typed) return;
     const { layers, keys } = splitLayers(typed);
     const { patch, removed } = diffMergePatch(inherited, keys, pinnedValue);
-    const own = { ...layers, ...(patch as object) };
+    const own = { ...layers, ...patch };
     // The same value in another key order isn't a change.
     const ownText = isEqual(own, parsePlainObject(pristineValue))
       ? pristineValue
@@ -717,11 +712,13 @@ export default function ConfigJsonEditor({
       schemaLang,
     ],
   );
-  const lockedFieldKeys = useMemo(() => {
+  const lockedFields = useMemo(() => {
     if (!fullParsedSchema || fullParsedSchema.error) return [];
     const typed = new Map(fullParsedSchema.fields.map((f) => [f.key, f]));
-    return [...inheritedAsParsed].flatMap(([key, field]) =>
-      isEqual(typed.get(key), field) ? [] : [key],
+    return [...inheritedAsParsed].flatMap(([key, base]) =>
+      isEqual(typed.get(key), base)
+        ? []
+        : [{ key, typed: typed.get(key), base }],
     );
   }, [fullParsedSchema, inheritedAsParsed]);
   const shownParsedSchema = fullParsedSchema ?? parsedSchema;
@@ -732,7 +729,8 @@ export default function ConfigJsonEditor({
   const schemaLineMarks = useMemo<LineMark[]>(() => {
     if (schemaLang !== "json") return [];
     const lineOf = jsonPathLineFinder(shownSchemaText);
-    const required = parsePlainObject(shownSchemaText)?.required;
+    const requiredKeys = parsePlainObject(shownSchemaText)?.required;
+    const required: unknown[] = Array.isArray(requiredKeys) ? requiredKeys : [];
     const mark = (
       path: string[],
       text: string,
@@ -747,15 +745,13 @@ export default function ConfigJsonEditor({
         ? mark(["properties", errorPath], error, "error")
         : []),
       ...warnings.flatMap((w) => {
-        const i = Array.isArray(required) ? required.indexOf(w.path) : -1;
+        const i = required.indexOf(w.path);
         return i < 0 ? [] : mark(["required", String(i)], w.message);
       }),
-      ...lockedFieldKeys.flatMap((key) => {
-        const typed = fullParsedSchema?.fields.find((f) => f.key === key);
-        const base = inheritedAsParsed.get(key);
-        if (!typed || !base) return [];
+      ...lockedFields.flatMap(({ key, typed, base }) => {
+        if (!typed) return [];
         const text = "A Config can't change a field it inherits.";
-        const i = Array.isArray(required) ? required.indexOf(key) : -1;
+        const i = required.indexOf(key);
         return [
           ...(typed.required === base.required
             ? []
@@ -766,14 +762,7 @@ export default function ConfigJsonEditor({
         ];
       }),
     ];
-  }, [
-    schemaLang,
-    shownSchemaText,
-    shownParsedSchema,
-    lockedFieldKeys,
-    fullParsedSchema,
-    inheritedAsParsed,
-  ]);
+  }, [schemaLang, shownSchemaText, shownParsedSchema, lockedFields]);
   const setFromFullSchema = (text: string) => {
     setFullSchemaText(text);
     const typed = parseSchemaText(text, schemaLang);
@@ -807,21 +796,14 @@ export default function ConfigJsonEditor({
   );
   const schemaBar = (legend: boolean, ownCount: number) =>
     inheritsSchema ? (
-      <SparsePatchBar
+      <DeepMergeBar
+        label={`Saves only own fields${ownCount > 0 ? "" : " (none)"}`}
+        help={`A Config declares only the fields it adds. The rest come from ${listNames(inheritedSchemaFrom)}, and can't be changed here.`}
         legend={legend}
-        status={
-          <SparsePatchIndicator
-            label={`Saves only own fields${ownCount > 0 ? "" : " (none)"}`}
-            help={`A Config declares only the fields it adds. The rest come from ${listNames(inheritedSchemaFrom)}, and can't be changed here.`}
-          />
-        }
-      >
-        <SparseFullControl
-          full={fullSchema}
-          setFull={toggleFullSchema}
-          blocked={shownSchemaError ? VIEW_SWITCH_BLOCKED : undefined}
-        />
-      </SparsePatchBar>
+        showAllKeys={fullSchema}
+        setShowAllKeys={toggleFullSchema}
+        blocked={shownSchemaError ? VIEW_SWITCH_BLOCKED : undefined}
+      />
     ) : undefined;
 
   const canSave =
@@ -1371,10 +1353,10 @@ export default function ConfigJsonEditor({
                   {shownSchemaWarnings.map((w) => w.message).join("; ")}
                 </HelperText>
               )}
-              {lockedFieldKeys.length > 0 && (
+              {lockedFields.length > 0 && (
                 <HelperText status="warning" size="sm" mt="1">
                   A Config can&apos;t change or remove a field it inherits. Kept
-                  as inherited: {lockedFieldKeys.join(", ")}
+                  as inherited: {lockedFields.map((f) => f.key).join(", ")}
                 </HelperText>
               )}
             </>

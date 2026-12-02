@@ -308,8 +308,8 @@ export default function FeatureValueField(props: Props) {
   // onto the default. Offered whenever the caller wires `setSparse`. When the
   // default isn't a plain object there's nothing to merge onto, so the patch
   // replaces the value (see the toggle tooltip).
-  const defaultIsObject =
-    parsePlainJSONObject(feature?.defaultValue ?? "") !== null;
+  const defaultObject = parsePlainJSONObject(feature?.defaultValue ?? "");
+  const defaultIsObject = defaultObject !== null;
   const sparseToggle =
     valueType === "json" && setSparse && !disabled ? (
       <SparsePatchToggle
@@ -332,9 +332,7 @@ export default function FeatureValueField(props: Props) {
 
   // A sparse value is a patch of an object, which only an object's form shows.
   const sparseBase =
-    sparse && simpleSchema?.type === "object"
-      ? parsePlainJSONObject(feature?.defaultValue ?? "")
-      : null;
+    sparse && simpleSchema?.type === "object" ? defaultObject : null;
   if (
     schemaForm &&
     validationEnabled &&

@@ -8,6 +8,7 @@ import {
   parsePlainJSONObject,
   deepMergePatch,
   formatConfigValuePath,
+  jsonPointerSegments,
 } from "shared/util";
 import {
   buildConstantValueMap,
@@ -107,11 +108,7 @@ export function unacknowledgedSchemaBreakViolations(
       v.replace(
         /(^|\] |: )"([^"]+)" /,
         (_match, prefix: string, pointer: string) =>
-          `${prefix}${formatConfigValuePath(
-            pointer
-              .split("/")
-              .map((s) => s.replace(/~1/g, "/").replace(/~0/g, "~")),
-          )} `,
+          `${prefix}${formatConfigValuePath(jsonPointerSegments(pointer))} `,
       ),
     ]),
   );
