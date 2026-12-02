@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import clsx from "clsx";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiSidebarSimple, PiSidebarSimpleFill } from "react-icons/pi";
@@ -27,6 +28,8 @@ const MIN_CONTENT_WIDTH_PX = 540;
 const COLLAPSE_DELTA_PX = 60;
 const HANDLE_WIDTH_PX = 20;
 const SLIDE_MS = 160;
+// How long the layout's width holds still before it counts as settled.
+const SETTLE_MS = 100;
 
 // True while the panel slides open or shut, narrowing or widening the content
 // beside it each frame. What reflows in steps (a grid counting its columns)
@@ -88,23 +91,48 @@ export default function CollapsiblePanelLayout({
     if (contentBox.current) contentBox.current.inert = busy;
   }, [busy]);
   const [layoutWidth, setLayoutWidth] = useState(0);
+  // True while something around the layout moves its width: the side nav or
+  // the AI Assistant sliding, a window being dragged.
+  const [widthMoving, setWidthMoving] = useState(false);
   const [footerHeight, setFooterHeight] = useState(0);
   // Before paint, so a panel that floats never shows docked first.
   useLayoutEffect(() => {
     const el = layout.current;
     const footerEl = footerBox.current;
     if (!el || !footerEl) return;
-    setLayoutWidth(el.getBoundingClientRect().width);
+    let measured = el.getBoundingClientRect().width;
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    setLayoutWidth(measured);
     setFooterHeight(footerEl.getBoundingClientRect().height);
     const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) {
-        if (entry.target === el) setLayoutWidth(entry.contentRect.width);
-        else setFooterHeight(entry.contentRect.height);
-      }
+      // Before paint too, so the content is never drawn squeezed for a frame.
+      flushSync(() => {
+        for (const entry of entries) {
+          if (entry.target !== el) {
+            setFooterHeight(entry.contentRect.height);
+            continue;
+          }
+          const width = entry.contentRect.width;
+          if (width === measured) continue;
+          measured = width;
+          // While it moves, the room only shrinks: a panel gives way at
+          // once, and one with room to come back waits for it to settle.
+          setLayoutWidth((held) => (held ? Math.min(held, width) : width));
+          setWidthMoving(true);
+          clearTimeout(settle);
+          settle = setTimeout(() => {
+            setWidthMoving(false);
+            setLayoutWidth(measured);
+          }, SETTLE_MS);
+        }
+      });
     });
     observer.observe(el);
     observer.observe(footerEl);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      clearTimeout(settle);
+    };
   }, []);
   // Where the layout starts on the page, so it can reach the screen's bottom
   // and no further.
@@ -143,7 +171,7 @@ export default function CollapsiblePanelLayout({
         MIN_PANEL_WIDTH_PX,
         Math.min(
           Math.round(room * MAX_PANEL_SHARE),
-          narrowWindow && !left ? Infinity : room - minContentWidth,
+          narrowWindow ? Infinity : room - minContentWidth,
         ),
       )
     : Infinity;
@@ -155,8 +183,7 @@ export default function CollapsiblePanelLayout({
   // the content. The layout's own width holds still as the panel docks or
   // floats, so it can't flip back and forth.
   const overlay =
-    !left &&
-    (narrowWindow || (room > 0 && room - panelWidth < minContentWidth));
+    narrowWindow || (room > 0 && room - panelWidth < minContentWidth);
   const measured = narrowWindow || room > 0;
   useLayoutEffect(() => {
     if (measured) onFloatChange?.(overlay);
@@ -241,8 +268,9 @@ export default function CollapsiblePanelLayout({
     };
   }, [mounted, showPanel]);
 
-  // Only the toggle animates; a drag tracks the pointer.
-  const resizing = dragWidth !== null;
+  // Only the toggle animates; a drag tracks the pointer, and a panel that
+  // gives way to what's moving around it doesn't slide against it.
+  const resizing = dragWidth !== null || widthMoving;
   // Nor before the first paint: a panel that floats on load closes at once.
   const [painted, setPainted] = useState(false);
   useEffect(() => {
@@ -360,7 +388,8 @@ export default function CollapsiblePanelLayout({
             <SettledRoomContext.Provider
               value={
                 left
-                  ? layoutWidth && layoutWidth - (open ? panelWidthAtRest : 0)
+                  ? layoutWidth &&
+                    layoutWidth - (open && !overlay ? panelWidthAtRest : 0)
                   : settledRoom
               }
             >

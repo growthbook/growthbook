@@ -242,9 +242,9 @@ const FIELDS_TABLE_MIN_WIDTH_PX = 850;
 // goes under its own.
 const KEY_COLUMN_MIN_PX = 140;
 const VALUE_COLUMN_MIN_PX = 224;
-// The Fields card and page padding around the table. The details rail floats
-// before the table would have to scroll beside it.
-const FIELDS_TABLE_CHROME_PX = 100;
+// The Fields card and page padding around the table, at their widest beside a
+// docked panel. A panel floats before the table would have to scroll beside it.
+const FIELDS_TABLE_CHROME_PX = 106;
 // Two usage badges side by side (a two-digit count and its dots each), and at
 // least its header's width, so it renders at exactly this.
 const USAGE_COLUMN_PX = 136;
