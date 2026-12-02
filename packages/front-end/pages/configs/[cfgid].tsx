@@ -775,11 +775,10 @@ export default function ConfigDetailPage(): React.ReactElement {
     [displayChain],
   );
 
-  // What the chain's `$extends` Constant layers supply, under its own keys as
-  // when served. Checks that skipped them would miss the fields they fill. An
+  // What each Config in the chain gets from its `$extends` Constant layers. An
   // archived base isn't served, so neither are its layers.
-  const layerValues = useMemo(() => {
-    const out: Record<string, unknown> = {};
+  const nodeLayers = useMemo(() => {
+    const out: { key: string; values: Record<string, unknown> }[] = [];
     for (const node of displayChain) {
       if (node.key !== config?.key && data?.archivedByKey?.[node.key]) {
         continue;
@@ -790,15 +789,23 @@ export default function ConfigDetailPage(): React.ReactElement {
       if (!Array.isArray(refs) || !refs.length) continue;
       const layer = squashConstants({ [CONSTANT_EXTENDS_KEY]: refs });
       if (layer && typeof layer === "object" && !Array.isArray(layer)) {
-        Object.assign(out, layer);
+        out.push({ key: node.key, values: { ...layer } });
       }
     }
     return out;
   }, [displayChain, squashConstants, config?.key, data?.archivedByKey]);
 
+  // What those layers supply together, under the chain's own keys as when
+  // served. Checks that skipped them would miss the fields they fill.
+  const layerValues = useMemo(
+    () =>
+      Object.fromEntries(nodeLayers.flatMap((l) => Object.entries(l.values))),
+    [nodeLayers],
+  );
+
   // What this Config resolves to before its own value, which the JSON view's
   // Full merges onto, and the Configs that supply it. References stay raw, as
-  // they're edited there.
+  // they're edited there. An ancestor's layer shows as the values it supplies.
   const inherited = useMemo(() => {
     const others = displayChain.filter((n) => n.key !== displayedConfig?.key);
     const { fields } = resolveConfigChain(
@@ -806,17 +813,26 @@ export default function ConfigDetailPage(): React.ReactElement {
         n.key === displayedConfig?.key ? { ...n, value: "{}" } : n,
       ),
     );
-    const valueSources = new Set(fields.map((f) => f.source));
+    const layers = nodeLayers.filter((l) => l.key !== displayedConfig?.key);
+    const valueSources = new Set([
+      ...fields.map((f) => f.source),
+      ...layers.map((l) => l.key),
+    ]);
     const name = (n: ConfigChainNode) =>
       n.name ?? data?.configNames?.[n.key] ?? n.key;
     return {
-      valueJson: JSON.stringify(
-        Object.fromEntries(fields.map((f) => [f.key, f.value])),
-      ),
+      valueJson: JSON.stringify({
+        ...Object.fromEntries(layers.flatMap((l) => Object.entries(l.values))),
+        ...Object.fromEntries(
+          fields
+            .filter((f) => f.value !== undefined)
+            .map((f) => [f.key, f.value]),
+        ),
+      }),
       valueFrom: others.filter((n) => valueSources.has(n.key)).map(name),
       schemaFrom: others.filter((n) => n.schema?.fields.length).map(name),
     };
-  }, [displayChain, displayedConfig?.key, data?.configNames]);
+  }, [displayChain, displayedConfig?.key, data?.configNames, nodeLayers]);
 
   // The resolved (inherited+own) value cross-field rules run against, with
   // Constant references resolved to what's served. Present keys only.

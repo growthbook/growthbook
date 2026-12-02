@@ -124,8 +124,14 @@ export default function SparseValueEditor({
       ? Object.keys(base).filter((k) => k !== "$extends" && !(k in typed))
       : [];
   }, [full, fullText, defaultValue]);
-  // In the full value, the lines of what the patch sets: what differs from the
-  // default, and the keys it restates.
+  // The whole value is reported by its caller, which marks its lines.
+  const siblingPaths = useReportedJsonValue(
+    sparse ? value : null,
+    defaultValue ?? "",
+  );
+  // In the full value, the lines of what the patch sets (what differs from the
+  // default, and the keys it restates) and of where the values beside it
+  // differ. The patch alone is already just the changes.
   const patchLines = useMemo(() => {
     const typed = full ? parsePlainJSONObject(fullText) : null;
     const base = parsePlainJSONObject(defaultValue ?? "");
@@ -136,12 +142,18 @@ export default function SparseValueEditor({
           ...Object.keys(patch)
             .filter((k) => k in base && isEqual(patch[k], base[k]))
             .map((k) => [k]),
+          ...(siblingPaths ?? []),
         ])
       : undefined;
-  }, [full, fullText, defaultValue, value]);
-  // The patch is already just the changes. The whole value is reported by its
-  // caller, which marks the lines that differ.
-  useReportedJsonValue(sparse ? value : null, defaultValue ?? "");
+  }, [full, fullText, defaultValue, value, siblingPaths]);
+  // Full text that isn't an object is stored whole, which Sparse would then
+  // show as the patch.
+  const switchBlocked =
+    full &&
+    !parsePlainJSONObject(fullText) &&
+    parsePlainJSONObject(defaultValue ?? "")
+      ? "Make the value a valid JSON object to switch views."
+      : undefined;
   const [fullscreen, setFullscreen] = useState(false);
 
   // Sparse patches are small, so default to ~half the normal editor height
@@ -186,6 +198,7 @@ export default function SparseValueEditor({
         {sparse ? (
           <SparseFullControl
             full={view === "full"}
+            blocked={switchBlocked}
             setFull={(next) => {
               if (next) seedFull();
               setView(next ? "full" : "sparse");
