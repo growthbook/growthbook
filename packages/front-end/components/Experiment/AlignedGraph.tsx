@@ -105,7 +105,6 @@ const AlignedGraph: FC<Props> = ({
   let barColorWarning = "#d99132";
   let barColorDanger = "#d94032";
   const barThickness = 18;
-  const barHeight = Math.floor(height / 2) - barThickness / 2;
   const violinOpacitySignificant = 0.9;
   const violinOpacityNotSignificant = 0.4;
   if (barFillType !== "color" && isHovered) {
@@ -224,9 +223,11 @@ const AlignedGraph: FC<Props> = ({
     >
       <ParentSize className="graph-container" debounceTime={1000}>
         {({ height: visHeight }) => {
+          const graphHeight = Math.max(height, visHeight);
+          const barHeight = Math.floor(graphHeight / 2) - barThickness / 2;
           const yScale = scaleLinear({
             domain: [0, 100],
-            range: [0, visHeight],
+            range: [0, graphHeight],
           });
           const xScale = scaleLinear({
             domain: domain,
@@ -256,7 +257,7 @@ const AlignedGraph: FC<Props> = ({
           return (
             <svg
               width={graphWidth}
-              height={height}
+              height={graphHeight}
               className="d-block"
               // Where the mean sits, for a result popover to point at.
               data-mean-x={
@@ -304,7 +305,7 @@ const AlignedGraph: FC<Props> = ({
                     x={0}
                     y={0}
                     width={graphWidth}
-                    height={height}
+                    height={graphHeight}
                     fill={`url(#${maskId}_grad)`}
                   />
                 </mask>
@@ -314,7 +315,7 @@ const AlignedGraph: FC<Props> = ({
                   <GridColumns
                     scale={xScale}
                     width={graphWidth}
-                    height={visHeight}
+                    height={graphHeight}
                     stroke={gridColor}
                     numTicks={numTicks}
                   />
@@ -335,7 +336,7 @@ const AlignedGraph: FC<Props> = ({
                 <Axis
                   key={`test`}
                   orientation={Orientation.top}
-                  top={visHeight}
+                  top={graphHeight}
                   scale={xScale}
                   tickLength={5}
                   tickFormat={tickFormat}

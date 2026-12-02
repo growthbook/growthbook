@@ -629,12 +629,16 @@ const BreakDownResults: FC<{
                       style={{ minWidth: 0 }}
                     >
                       {redesign ? (
-                        <>
-                          <Text weight="regular" color="text-mid">
-                            {dimension}:{" "}
+                        <Flex align="center" style={{ minWidth: 0 }}>
+                          <Text
+                            weight="regular"
+                            color="text-mid"
+                            whiteSpace="nowrap"
+                          >
+                            {dimension}:&nbsp;
                           </Text>
                           {value}
-                        </>
+                        </Flex>
                       ) : (
                         value
                       )}

@@ -45,9 +45,13 @@
   }
 }
 
-// Lines run a touch darker between metrics than under one metric's own rows
-// (its dimension values, or its slices). The :not()s outweigh the table's own
-// last-row rule.
+.sectionCard {
+  :global(td.graph-cell) > *,
+  :global(td.graph-cell) :global(.aligned-graph) {
+    height: 100%;
+  }
+}
+
 .dimensionBreakdown,
 .metricSlices {
   :global(tbody.results-group-row)
@@ -62,7 +66,7 @@
   tbody.labelGroup:not(:first-of-type)
   tr:last-of-type:not(:global(.slice-collapsed)):not(:global(.slice-expanded)) {
   box-shadow:
-    var(--gray-a8) 0 1px inset,
+    var(--slate-a5) 0 1px inset,
     var(--gray-a3) 0 -1px inset;
 }
 
@@ -73,7 +77,7 @@
     :global(.slice-expanded)
   ) {
   box-shadow:
-    var(--gray-a8) 0 1px inset,
+    var(--slate-a5) 0 1px inset,
     var(--gray-a3) 0 -1px inset;
 }
 

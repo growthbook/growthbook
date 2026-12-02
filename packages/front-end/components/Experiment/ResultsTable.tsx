@@ -161,8 +161,8 @@ const METRIC_LABEL_ROW_HEIGHT = 56;
 const LABEL_ONLY_ROW_HEIGHT = 36;
 const SPACER_ROW_HEIGHT = 6;
 
-export const REDESIGN_ROW_HEIGHT = 43;
-export const REDESIGN_COMPACT_ROW_HEIGHT = 51;
+export const REDESIGN_ROW_HEIGHT = 47;
+export const REDESIGN_COMPACT_ROW_HEIGHT = 55;
 export const REDESIGN_NO_VALUE_ROW_TRIM = 4;
 export const REDESIGN_LABEL_ONLY_ROW_HEIGHT = 33;
 export const REDESIGN_SHOW_ALL_ROW_HEIGHT = 36;
@@ -618,9 +618,7 @@ export default function ResultsTable({
       analysis={analysis}
       setAnalysisSettings={setAnalysisSettings}
       mutate={mutate}
-      dropdownEnabled={
-        !redesign && !isHoldout && snapshot?.dimension !== "pre:date"
-      }
+      dropdownEnabled={!isHoldout && snapshot?.dimension !== "pre:date"}
       isHoldout={isHoldout}
       labelMaxWidth={labelMaxWidth}
     />
@@ -631,9 +629,7 @@ export default function ResultsTable({
       variationFilter={variationFilter ?? []}
       setVariationFilter={setVariationFilter}
       baselineRow={baselineRow}
-      dropdownEnabled={
-        !redesign && !isHoldout && snapshot?.dimension !== "pre:date"
-      }
+      dropdownEnabled={!isHoldout && snapshot?.dimension !== "pre:date"}
       isHoldout={isHoldout}
       labelMaxWidth={labelMaxWidth}
     />

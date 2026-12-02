@@ -606,8 +606,9 @@ function TabbedPageContents({
   const showStoppedBanner =
     experiment.status === "stopped" && tab !== "dashboards";
   // Setup's content starts close under the tabs; the other tabs pad their own.
+  const resultsLikeTab = tab === "results" || (isBandit && tab === "explore");
   const bannerMargin = {
-    mt: "3",
+    mt: resultsLikeTab ? "5" : "3",
     mb: tab === "overview" ? "4" : "0",
   } as const;
   const showRunningBanners =
