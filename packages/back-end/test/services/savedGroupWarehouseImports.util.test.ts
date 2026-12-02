@@ -1,5 +1,8 @@
 import { parseRemoteGroupCsv } from "@growthbook/remote-saved-groups-csv-parser";
-import { toMembersCsv } from "back-end/src/services/savedGroupWarehouseImports.util";
+import {
+  importStatusForQuery,
+  toMembersCsv,
+} from "back-end/src/services/savedGroupWarehouseImports.util";
 
 async function parseIds(csv: string, attributeKey: string, numeric = false) {
   const ids: string[] = [];
@@ -33,5 +36,17 @@ describe("toMembersCsv", () => {
       true,
     );
     expect(result).toEqual({ type: "valid", idCount: 3 });
+  });
+});
+
+describe("importStatusForQuery", () => {
+  it.each([
+    ["queued", "running"],
+    ["running", "running"],
+    ["succeeded", "success"],
+    ["failed", "error"],
+    ["partially-succeeded", "error"],
+  ] as const)("maps %s to %s", (queryStatus, importStatus) => {
+    expect(importStatusForQuery(queryStatus)).toBe(importStatus);
   });
 });

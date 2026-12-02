@@ -18,6 +18,7 @@ import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { uploadFile } from "back-end/src/services/files";
 import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
+  importStatusForQuery,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
   toMembersCsv,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
@@ -173,15 +174,11 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     result?: SavedGroupWarehouseImportResult | undefined;
     error?: string | undefined;
   }): Promise<SavedGroupWarehouseImportInterface> {
+    const importStatus = importStatusForQuery(status);
     const updates: UpdateProps<SavedGroupWarehouseImportInterface> = {
       queries,
-      status:
-        status === "running"
-          ? "running"
-          : status === "failed"
-            ? "error"
-            : "success",
-      error: status === "failed" ? (error ?? null) : null,
+      status: importStatus,
+      error: importStatus === "error" ? (error ?? null) : null,
       memberCount: result?.memberCount ?? null,
       uploadVersion: result?.uploadVersion ?? null,
     };
