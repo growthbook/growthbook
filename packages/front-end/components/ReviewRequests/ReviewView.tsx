@@ -17,10 +17,7 @@ import CollapsiblePanelLayout, {
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import SectionFrame from "@/components/SectionFrame";
-import Markdown from "@/components/Markdown/Markdown";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
-import CommentComposer from "@/components/Comments/CommentComposer";
 import { useRefreshNotifications } from "@/components/Notifications/useRefreshNotifications";
 import type {
   ReviewEngine,
@@ -214,7 +211,6 @@ function ReviewContent({
   const history = useReviewHistory(view);
 
   const [editingTitle, setEditingTitle] = useState<string | null>(null);
-  const [editDescription, setEditDescription] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const anchorParam =
     typeof router.query.anchor === "string" ? router.query.anchor : null;
@@ -298,9 +294,6 @@ function ReviewContent({
   const changesFrom = reviewVersions(view);
 
   const p = view.permissions;
-  const canEditDescription = p.canEditDescription && active;
-  // Open only while it can still save: a draft published meanwhile closes it.
-  const editingDescription = editDescription && canEditDescription;
   const myVerdict =
     IN_REVIEW.includes(view.status) &&
     view.verdicts.some((v) => v.userId === userId && !v.stale);
@@ -598,48 +591,6 @@ function ReviewContent({
             } as React.CSSProperties
           }
         >
-          <SectionFrame
-            title="Description"
-            mb="6"
-            actions={
-              canEditDescription && !editingDescription ? (
-                <IconButton
-                  variant="ghost"
-                  color="gray"
-                  size="1"
-                  radius="full"
-                  aria-label="Edit description"
-                  onClick={() => setEditDescription(true)}
-                >
-                  <PiPencilSimple />
-                </IconButton>
-              ) : undefined
-            }
-          >
-            {editingDescription ? (
-              <CommentComposer
-                cta="Save"
-                placeholder="Describe this revision..."
-                initialValue={view.description}
-                autofocus
-                autofocusAtEnd
-                allowEmpty
-                onCancel={() => setEditDescription(false)}
-                onSubmit={async (value) => {
-                  await apiCall(endpoints.description.url, {
-                    method: endpoints.description.method,
-                    body: endpoints.description.body(value.trim()),
-                  });
-                  await refresh();
-                  setEditDescription(false);
-                }}
-              />
-            ) : view.description ? (
-              <Markdown>{view.description}</Markdown>
-            ) : (
-              <Text color="text-low">No description</Text>
-            )}
-          </SectionFrame>
           <Section
             title="Changes"
             target="changes"

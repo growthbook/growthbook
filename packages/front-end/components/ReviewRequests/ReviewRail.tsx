@@ -8,6 +8,10 @@ import Markdown from "@/components/Markdown/Markdown";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import UserAvatar from "@/components/Avatar/UserAvatar";
 import { PanelSection } from "@/components/DetailsPanel";
+import {
+  MarkdownValue,
+  PanelEditButton,
+} from "@/components/DetailsPanelFields";
 import type {
   ReviewComment,
   ReviewRequestView,
@@ -73,12 +77,74 @@ function revisionLine(view: ReviewRequestView): string {
   return `${from}v${draft ?? "?"}${live !== null ? ` · live is v${live}` : ""}`;
 }
 
+// The revision's description, edited in place: its pencil swaps the text for
+// the composer.
+function DescriptionField({
+  view,
+  endpoints,
+  mutate,
+}: {
+  view: ReviewRequestView;
+  endpoints: ReviewEndpoints;
+  mutate: () => Promise<void>;
+}) {
+  const { apiCall } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const canEdit =
+    view.permissions.canEditDescription && ACTIVE.includes(view.status);
+  return (
+    <Metadata
+      size="sm"
+      stacked
+      label="Description"
+      action={
+        canEdit && !editing ? (
+          <PanelEditButton
+            label="Edit description"
+            onClick={() => setEditing(true)}
+          />
+        ) : null
+      }
+      value={
+        // Open only while it can still save: a draft published meanwhile
+        // closes it.
+        editing && canEdit ? (
+          <Box width="100%">
+            <CommentComposer
+              cta="Save"
+              placeholder="Describe this revision..."
+              initialValue={view.description}
+              autofocus
+              autofocusAtEnd
+              allowEmpty
+              compact
+              onCancel={() => setEditing(false)}
+              onSubmit={async (value) => {
+                await apiCall(endpoints.description.url, {
+                  method: endpoints.description.method,
+                  body: endpoints.description.body(value.trim()),
+                });
+                await mutate();
+                setEditing(false);
+              }}
+            />
+          </Box>
+        ) : (
+          <MarkdownValue markdown={view.description} />
+        )
+      }
+    />
+  );
+}
+
 function RequestTab({
   view,
+  endpoints,
   mutate,
   publishBlockedReason,
 }: {
   view: ReviewRequestView;
+  endpoints: ReviewEndpoints;
   mutate: () => Promise<void>;
   publishBlockedReason?: string;
 }) {
@@ -102,6 +168,7 @@ function RequestTab({
       )}
       <PanelSection title="General">
         <Flex direction="column" gap="3">
+          <DescriptionField view={view} endpoints={endpoints} mutate={mutate} />
           <Field label="Author">
             <ReviewerRow name={view.author?.name ?? ""} />
           </Field>
@@ -679,6 +746,7 @@ export default function ReviewRail(props: {
         <TabsContent value="request">
           <RequestTab
             view={view}
+            endpoints={props.endpoints}
             mutate={props.mutate}
             publishBlockedReason={props.publishBlockedReason}
           />
