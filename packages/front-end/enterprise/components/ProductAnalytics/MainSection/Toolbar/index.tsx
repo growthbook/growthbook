@@ -138,15 +138,23 @@ export default function Toolbar({ status }: { status?: ReactNode }) {
         )}
       </Flex>
 
+      {/* Query status shrinks before the date controls wrap, so it never adds a row. */}
+      <Flex
+        align="center"
+        justify="end"
+        style={{ flexGrow: 1, minWidth: 0, height: "32px" }}
+      >
+        {status}
+      </Flex>
+
       {/* Right Side — everything wraps and stays right-aligned as one row. */}
       <Flex
         align="center"
         justify="end"
         wrap="wrap"
         gap="3"
-        style={{ flexGrow: 1, minWidth: 0 }}
+        style={{ minWidth: 0 }}
       >
-        {status}
         {dateControlsDisabled && viewMode !== "dataset" ? (
           <Tooltip
             body={
