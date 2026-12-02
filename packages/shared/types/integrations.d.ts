@@ -371,6 +371,7 @@ export interface ExperimentUnitsQuerySettings {
   skipPartialData: boolean;
   attributionModel: AttributionModel;
   perExposure?: boolean;
+  exposureAttribution?: "mostRecentPreceding" | "allPreceding";
   queryFilter: string;
   phase?: PhaseSQLVar;
   customFields?: Record<string, unknown>;

@@ -48,6 +48,13 @@ export const contextualBanditExposureModel = [
 export type ContextualBanditExposureModel =
   (typeof contextualBanditExposureModel)[number];
 
+export const contextualBanditExposureAttribution = [
+  "mostRecentPreceding",
+  "allPreceding",
+] as const;
+export type ContextualBanditExposureAttribution =
+  (typeof contextualBanditExposureAttribution)[number];
+
 /**
  * Lightweight health summary persisted on the CB doc after each successful
  * results run.
@@ -121,6 +128,7 @@ export const contextualBanditValidator = baseSchema
 
     contextualAttributes: z.array(z.string()),
     exposureModel: z.enum(contextualBanditExposureModel),
+    exposureAttribution: z.enum(contextualBanditExposureAttribution),
 
     decisionMetric: z.string().optional(),
     minUsersPerLeaf: z.number().int().positive(),
@@ -207,6 +215,7 @@ export const apiContextualBanditValidator = namedSchema(
 
     contextualAttributes: z.array(z.string()),
     exposureModel: z.enum(contextualBanditExposureModel),
+    exposureAttribution: z.enum(contextualBanditExposureAttribution),
     decisionMetric: z.string().optional(),
     minUsersPerLeaf: z.number().int().positive(),
     maxLeaves: z.number().int().positive(),
@@ -272,6 +281,12 @@ export const apiCreateContextualBanditBody = z.strictObject({
     .describe(
       'How exposures are analyzed. "firstExposure" (default) analyzes each user from their first exposure; "eachExposure" treats every assignment as a distinct exposure and attributes user-level metrics to the most recent preceding exposure.',
     ),
+  exposureAttribution: z
+    .enum(contextualBanditExposureAttribution)
+    .optional()
+    .describe(
+      'How user-level metric events attach to exposures when exposureModel is "eachExposure" (ignored otherwise). "mostRecentPreceding" (default) credits only the exposure that most recently precedes each event; "allPreceding" credits every exposure that precedes the event within the conversion/lookback window.',
+    ),
   minUsersPerLeaf: z.number().int().positive().optional(),
   maxLeaves: z
     .number()
@@ -308,6 +323,7 @@ export const apiUpdateContextualBanditBody = z.strictObject({
 
   contextualAttributes: z.array(z.string()).optional(),
   exposureModel: z.enum(contextualBanditExposureModel).optional(),
+  exposureAttribution: z.enum(contextualBanditExposureAttribution).optional(),
   decisionMetric: z.string().optional(),
   minUsersPerLeaf: z.number().int().positive().optional(),
   maxLeaves: z
@@ -351,6 +367,7 @@ export const CONTEXTUAL_BANDIT_API_UPDATE_FIELDS = [
   "contextualBanditQueryId",
   "contextualAttributes",
   "exposureModel",
+  "exposureAttribution",
   "decisionMetric",
   "minUsersPerLeaf",
   "maxLeaves",

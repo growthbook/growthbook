@@ -208,6 +208,7 @@ export interface ExperimentSnapshotSettings {
   regressionAdjustmentEnabled: boolean;
   attributionModel: AttributionModel;
   perExposure?: boolean;
+  exposureAttribution?: "mostRecentPreceding" | "allPreceding";
   lookbackOverride?: LookbackOverride;
   experimentId: string;
   queryFilter: string;

@@ -57195,6 +57195,11 @@ paths:
                   enum:
                     - firstExposure
                     - eachExposure
+                exposureAttribution:
+                  type: string
+                  enum:
+                    - mostRecentPreceding
+                    - allPreceding
                 decisionMetric:
                   type: string
                 minUsersPerLeaf:
@@ -57418,6 +57423,18 @@ paths:
                   enum:
                     - firstExposure
                     - eachExposure
+                exposureAttribution:
+                  description: >-
+                    How user-level metric events attach to exposures when
+                    exposureModel is "eachExposure" (ignored otherwise).
+                    "mostRecentPreceding" (default) credits only the exposure
+                    that most recently precedes each event; "allPreceding"
+                    credits every exposure that precedes the event within the
+                    conversion/lookback window.
+                  type: string
+                  enum:
+                    - mostRecentPreceding
+                    - allPreceding
                 minUsersPerLeaf:
                   type: integer
                   exclusiveMinimum: 0
@@ -89460,6 +89477,11 @@ components:
           enum:
             - firstExposure
             - eachExposure
+        exposureAttribution:
+          type: string
+          enum:
+            - mostRecentPreceding
+            - allPreceding
         decisionMetric:
           type: string
         minUsersPerLeaf:
@@ -89565,6 +89587,7 @@ components:
         - banditVersion
         - contextualAttributes
         - exposureModel
+        - exposureAttribution
         - minUsersPerLeaf
         - maxLeaves
         - priorSampleSize
