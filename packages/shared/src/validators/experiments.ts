@@ -3098,6 +3098,49 @@ export const deleteVariationScreenshotValidator = {
   },
 };
 
+export const MAX_RESULT_ADVISORIES = 5;
+
+export const advisoryKinds = [
+  "caution",
+  "insight",
+  "recommendation",
+  "status",
+] as const;
+
+export const apiAdvisoryValidator = namedSchema(
+  "Advisory",
+  z
+    .object({
+      type: z
+        .string()
+        .describe(
+          "Identifies the finding. The shape of `subject` and `evidence` depends on it.",
+        ),
+      kind: z
+        .enum(advisoryKinds)
+        .describe(
+          "How to read the finding: `caution` is something to keep in mind when reading a result, `insight` is something worth knowing, `recommendation` is something to do, and `status` describes where things stand.",
+        ),
+      message: z.string().describe("A readable summary of the finding."),
+      subject: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("What the finding relates to. Its shape depends on `type`."),
+      evidence: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe(
+          "The data that supports the message. Its shape depends on `type`.",
+        ),
+    })
+    .describe(
+      "An interesting finding about the results, with supporting data.",
+    ),
+);
+
+export type ApiAdvisory = z.infer<typeof apiAdvisoryValidator>;
+export type AdvisoryKind = ApiAdvisory["kind"];
+
 export const getExperimentResultsValidator = {
   bodySchema: z.never(),
   querySchema: z
@@ -3114,6 +3157,12 @@ export const getExperimentResultsValidator = {
   paramsSchema: idParams,
   responseSchema: z
     .object({
+      advisories: z
+        .array(apiAdvisoryValidator)
+        .optional()
+        .describe(
+          "Interesting findings about these results that are worth a look, most important first. An empty list means there is nothing to surface.",
+        ),
       experiment: apiExperimentWithEnhancedStatus,
       result: apiExperimentResultsValidator,
     })

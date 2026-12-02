@@ -3,6 +3,7 @@ import {
   DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
   ExperimentMetricInterface,
   getAdjustmentImpactSummaries,
+  getMetricAdvisories,
   getVariationForSupplementalResult,
   MetricResults,
   parseAdjustmentImpactSettings,
@@ -600,6 +601,42 @@ describe("getAdjustmentImpactSummaries", () => {
         ["uncapped", "large"],
         ["cupedUnadjusted", "moderate"],
       ],
+    ]);
+  });
+});
+
+describe("getMetricAdvisories", () => {
+  const primary: Result = {
+    lift: 0.05,
+    standardError: 0.018,
+    pValue: SIGNIFICANT,
+  };
+  // Without the adjustment: a large move, a small one, and a sign flip.
+  const largeMove = { lift: 0.12, standardError: 0.02, pValue: SIGNIFICANT };
+  const smallMove = { lift: 0.051, standardError: 0.02, pValue: SIGNIFICANT };
+  const signFlip = { lift: -0.04, standardError: 0.02, pValue: SIGNIFICANT };
+
+  it("gives one advisory for each flagged variation", () => {
+    const [advisories] = getMetricAdvisories({
+      ...commonArgs,
+      metrics: [
+        makeMetricResults([
+          makeVariation(primary, { uncapped: largeMove }),
+          makeVariation(primary, { uncapped: signFlip }),
+          makeVariation(primary, { uncapped: smallMove }),
+        ]),
+      ],
+    });
+    expect(
+      advisories.map(({ type, subject, evidence }) => [
+        type,
+        subject.metricId,
+        subject.variationIndex,
+        evidence.impact.field,
+      ]),
+    ).toEqual([
+      ["metric-adjustment-impact", "m", 1, "uncapped"],
+      ["metric-adjustment-impact", "m", 2, "uncapped"],
     ]);
   });
 });

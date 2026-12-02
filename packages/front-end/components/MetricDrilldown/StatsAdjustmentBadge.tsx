@@ -2,7 +2,11 @@ import { FC, ReactNode, useMemo } from "react";
 import { PiWarningFill } from "react-icons/pi";
 import {
   AdjustmentImpact,
-  getAdjustmentImpactSummaries,
+  Advisory,
+  formatAdjustmentChange,
+  formatAdjustmentQualifiers,
+  getMetricAdvisories,
+  mostAffectedPerAdjustment,
 } from "shared/experiments";
 import {
   DifferenceType,
@@ -15,8 +19,19 @@ import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefa
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
-import { formatAdjustmentChange, formatAdjustmentQualifiers } from "./helpers";
 import styles from "./StatsAdjustmentBadge.module.scss";
+
+// What the badge takes from each advisory type. Exhaustive: a new type fails
+// to type-check here until it has a case, and a type the badge does not show
+// returns null.
+function toBadgeImpact(advisory: Advisory): AdjustmentImpact | null {
+  switch (advisory.type) {
+    case "metric-adjustment-impact":
+      return advisory.evidence.impact;
+    default:
+      return advisory.type satisfies never;
+  }
+}
 
 /**
  * The large adjustment impacts on each metric row (slice and step rows get
@@ -47,7 +62,7 @@ export function useLargeAdjustmentImpacts({
 
   const impactsByKey = useMemo(() => {
     const metricRows = rows.filter((row) => !row.isChildRow);
-    const summaries = getAdjustmentImpactSummaries({
+    const advisories = getMetricAdvisories({
       metrics: metricRows,
       baselineIndex: baselineRow ?? 0,
       variationFilter,
@@ -60,8 +75,8 @@ export function useLargeAdjustmentImpacts({
     });
     const byKey = new Map<string, AdjustmentImpact[]>();
     metricRows.forEach((row, i) => {
-      const large = summaries[i].filter(
-        ({ effectSize }) => effectSize === "large",
+      const large = mostAffectedPerAdjustment(
+        advisories[i].flatMap((advisory) => toBadgeImpact(advisory) ?? []),
       );
       if (large.length) byKey.set(getKey(row), large);
     });
