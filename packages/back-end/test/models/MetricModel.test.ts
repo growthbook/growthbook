@@ -245,6 +245,9 @@ describe("definitions version exclusion invariants", () => {
   });
 });
 
+// These call model functions directly, against the general rule of testing
+// helpers only. Access-control checks get regression tests wherever they live
+// (PR #7934 review).
 describe("managedBy: config cannot be set from a request", () => {
   const msg = "Cannot mark a Metric as managed by config.yml.";
 
