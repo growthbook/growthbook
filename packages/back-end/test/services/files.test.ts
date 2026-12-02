@@ -6,6 +6,7 @@ import {
   deleteFile,
   getFileInfo,
   getFileSize,
+  getSignedImageUrl,
   getUploadsDir,
   readFileRange,
   readFileStream,
@@ -13,6 +14,7 @@ import {
   uploadFile,
 } from "back-end/src/services/files";
 import { s3FileStorage } from "back-end/src/services/files/s3";
+import { localFileStorage } from "back-end/src/services/files/local";
 import { DestinationConfig } from "back-end/src/services/files/config";
 
 // Commands keep their input, so tests can check what was sent.
@@ -61,6 +63,33 @@ describe("resolveUploadPath", () => {
       "Path must not escape out of the 'uploads' directory.",
     );
   });
+});
+
+describe("getSignedImageUrl", () => {
+  const sign = jest.spyOn(localFileStorage, "getSignedReadUrl");
+  beforeAll(() => sign.mockImplementation(async (key) => `signed:${key}`));
+  afterAll(() => sign.mockRestore());
+
+  it("signs the org's own files, as a key or a stored URL", async () => {
+    for (const path of [
+      "org_a/2025-06/img.png",
+      "https://bucket.example/org_a/2025-06/img.png",
+      "http://localhost:3100/upload/org_a/2025-06/img.png",
+    ]) {
+      expect(await getSignedImageUrl(path, "org_a")).toBe(
+        "signed:org_a/2025-06/img.png",
+      );
+    }
+  });
+
+  it.each([["org_b/img.png"], ["org_a/../org_b/img.png"], ["org_ab/img.png"]])(
+    "won't sign %p for another org",
+    async (path) => {
+      await expect(getSignedImageUrl(path, "org_a")).rejects.toThrow(
+        "File not found",
+      );
+    },
+  );
 });
 
 describe("attachmentDisposition", () => {
