@@ -1445,7 +1445,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       dateUpdated: now,
     });
 
-    mockReachDelayMs = 200;
+    mockReachDelayMs = 20;
     let replayCalls = 0;
     mockConstantNoOpReplay = async (context) => {
       replayCalls++;
