@@ -138,7 +138,7 @@
       "vite": "^6.0.0",
       "ws@5": "^5.2.5",
       "ws@7": "^7.5.11",
-      "@opentelemetry/core@2": "^2.10.0",
+      "@opentelemetry/core@2": "^2.12.1",
       "@opentelemetry/propagator-jaeger@2": "^2.9.0",
       "ip-address@10": "^10.7.4",
       "moment@2": "^2.31.0",
