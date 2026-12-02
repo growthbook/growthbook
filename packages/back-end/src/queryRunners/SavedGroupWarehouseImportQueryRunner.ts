@@ -50,8 +50,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportResult
 > {
   private params: SavedGroupWarehouseImportParams | null = null;
-  // The query's own error, which says more than the runner's generic one
-  private queryError: string | null = null;
 
   // Runs every 30 seconds from start until the import's final status is saved,
   // so the hand-off after the query keeps the lock too.
@@ -104,30 +102,25 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse<{ memberCount: number }[]>> {
-    try {
-      const { rows, statistics } = await (
-        this.integration as SqlIntegration
-      ).runQuery(query, setExternalId, queryMetadata);
-      if (rows.length > MAX_WAREHOUSE_IMPORT_MEMBERS) {
-        throw new Error(
-          `This Population has more than ${MAX_WAREHOUSE_IMPORT_MEMBERS.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
-        );
-      }
-      if (!rows.length) {
-        throw new Error(
-          "This Population has no members in the selected date range.",
-        );
-      }
-      const csv = toMembersCsv(
-        rows.map((row) => row.unit_id),
-        params.attributeKey,
+    const { rows, statistics } = await (
+      this.integration as SqlIntegration
+    ).runQuery(query, setExternalId, queryMetadata);
+    if (rows.length > MAX_WAREHOUSE_IMPORT_MEMBERS) {
+      throw new Error(
+        `This Population has more than ${MAX_WAREHOUSE_IMPORT_MEMBERS.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
       );
-      await uploadFile(params.stagingKey, "text/csv", Buffer.from(csv));
-      return { rows: [{ memberCount: rows.length }], statistics };
-    } catch (e) {
-      this.queryError = e.message;
-      throw e;
     }
+    if (!rows.length) {
+      throw new Error(
+        "This Population has no members in the selected date range.",
+      );
+    }
+    const csv = toMembersCsv(
+      rows.map((row) => row.unit_id),
+      params.attributeKey,
+    );
+    await uploadFile(params.stagingKey, "text/csv", Buffer.from(csv));
+    return { rows: [{ memberCount: rows.length }], statistics };
   }
 
   async runAnalysis(
@@ -188,7 +181,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
           : status === "failed"
             ? "error"
             : "success",
-      error: status === "failed" ? (this.queryError ?? error ?? null) : null,
+      error: status === "failed" ? (error ?? null) : null,
       memberCount: result?.memberCount ?? null,
       uploadVersion: result?.uploadVersion ?? null,
     };
