@@ -568,7 +568,7 @@ export const startExperimentIncrementalRefreshQueries = async (
     eligibleDimensionsWithSlicesUnderMaxCells,
   } = getExposureQueryEligibleDimensions({
     exposureQuery,
-    incrementalRefreshModel,
+    unitsTableDimensions: incrementalRefreshModel?.unitsDimensions ?? null,
     nVariations: params.variationNames.length,
   });
 

@@ -91,7 +91,7 @@ const planFullUpdate = (e: ExperimentInterface) => ({
     metricMap: new Map(metrics.map((m) => [m.id, m])),
     factTableMap,
     metricGroups: [],
-    incrementalRefreshModel: null,
+    unitsTableDimensions: null,
     datasource,
   }),
 });
