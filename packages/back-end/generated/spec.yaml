@@ -17978,8 +17978,9 @@ paths:
                   advisories:
                     description: >-
                       Interesting findings about these results that are worth a
-                      look, most important first. An empty list means there is
-                      nothing to surface.
+                      look, most important first. At most 5 are returned, so
+                      less important findings may be left out. An empty list
+                      means there is nothing to surface.
                     type: array
                     items:
                       $ref: '#/components/schemas/Advisory'
@@ -77074,13 +77075,10 @@ components:
           enum:
             - caution
             - insight
-            - recommendation
-            - status
           description: >-
             How to read the finding: `caution` is something to keep in mind when
-            reading a result, `insight` is something worth knowing,
-            `recommendation` is something to do, and `status` describes where
-            things stand.
+            reading a result, and `insight` is something worth knowing. More
+            kinds may be added, so handle values that are not listed here.
         message:
           type: string
           description: A readable summary of the finding.

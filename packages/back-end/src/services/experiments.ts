@@ -328,8 +328,7 @@ import {
   getContextForApiKeyIdInOrg,
   getContextForUserIdInOrg,
   getEnvironmentIdsFromOrg,
-  getMetricDefaultsForOrg,
-  getSignificanceSettingsForProject,
+  getResultStatusSettings,
 } from "./organizations";
 
 export const DEFAULT_METRIC_ANALYSIS_DAYS = 90;
@@ -7284,21 +7283,18 @@ export async function computeResultsStatus({
   experiment: ExperimentInterface | SafeRolloutInterface;
   onComputed?: (inputs: ResultsStatusInputs) => void;
 }): Promise<ExperimentAnalysisSummaryResultsStatus | undefined> {
-  const statsEngine = analysis.settings.statsEngine;
   const projectId =
     "project" in experiment && typeof experiment.project === "string"
       ? experiment.project
       : undefined;
-  const significance = await getSignificanceSettingsForProject(
-    context,
-    projectId,
-  );
-  const { ciUpper, ciLower } = significance;
-  // The threshold the analysis ran at, so that the status only changes when
-  // the results do.
-  const pValueThreshold =
-    analysis.settings.pValueThreshold ?? significance.pValueThreshold;
-  const metricDefaults = getMetricDefaultsForOrg(context);
+  const {
+    statsEngine,
+    differenceType,
+    pValueThreshold,
+    ciUpper,
+    ciLower,
+    metricDefaults,
+  } = await getResultStatusSettings(context, projectId, analysis.settings);
   const metricMap = await getMetricMap(context);
   const metricGroups = await context.models.metricGroups.getAll();
 
@@ -7315,11 +7311,6 @@ export async function computeResultsStatus({
   if (!variations || !variations.length) {
     return;
   }
-
-  const differenceType =
-    "differenceType" in analysis.settings
-      ? analysis.settings.differenceType
-      : "relative";
 
   onComputed?.({
     variations,

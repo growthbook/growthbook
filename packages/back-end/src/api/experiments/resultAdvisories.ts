@@ -1,17 +1,29 @@
 import {
   AdjustmentImpactArgs,
-  Advisory,
-  byAdvisorySeverity,
+  bySeverity,
   ExperimentMetricInterface,
+  formatAdjustmentChange,
+  formatAdjustmentQualifiers,
   getAdjustmentApiName,
-  getAdvisoryKind,
-  getMetricAdvisories,
-  renderAdvisoryMessage,
+  getAdjustmentImpactsByVariation,
+  getPhaseVariations,
   toMetricResultsList,
+  VariationAdjustmentImpact,
 } from "shared/experiments";
+import { getSnapshotAnalysis } from "shared/util";
 import { ApiAdvisory, MAX_RESULT_ADVISORIES } from "shared/validators";
-import { SnapshotMetric } from "shared/types/experiment-snapshot";
+import { DifferenceType } from "shared/types/stats";
+import {
+  ExperimentSnapshotInterface,
+  SnapshotMetric,
+} from "shared/types/experiment-snapshot";
+import { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentReportResultDimension } from "shared/types/report";
+import { ReqContext } from "back-end/types/request";
+import { logger } from "back-end/src/util/logger";
+import { getResultStatusSettings } from "back-end/src/services/organizations";
+
+type AdvisoryVariation = { id: string; name: string };
 
 // Absent or non-finite numbers are left out rather than reported as zero.
 function finiteOnly(numbers: Record<string, number | null | undefined>) {
@@ -35,31 +47,102 @@ function toEvidenceResult(stats: SnapshotMetric) {
   });
 }
 
-// What each advisory type reports as evidence: everything its message states.
-// Exhaustive, so a new type fails to type-check here until it has a case.
-function toApiEvidence(advisory: Advisory): ApiAdvisory["evidence"] {
-  switch (advisory.type) {
-    case "metric-adjustment-impact": {
-      const { impact, displayed, withoutAdjustment } = advisory.evidence;
-      return {
-        adjustment: getAdjustmentApiName(impact.field),
-        displayed: toEvidenceResult(displayed),
-        withoutAdjustment: toEvidenceResult(withoutAdjustment),
-        ...finiteOnly({
-          relativeChange: impact.relativeChange,
-          standardErrorShift: impact.standardErrorShift,
-        }),
-        signFlipped: impact.signFlipped,
-        significanceChanged: impact.significanceChanged,
-      };
-    }
-    default:
-      return advisory.type satisfies never;
+function formatLift(
+  lift: number | undefined,
+  differenceType: DifferenceType,
+  extraDigits: number,
+): string {
+  if (lift === undefined || !Number.isFinite(lift)) return "no estimate";
+  const text =
+    differenceType === "relative"
+      ? (lift * 100).toFixed(1 + extraDigits)
+      : // Never in exponent form.
+        lift.toLocaleString("en-US", {
+          maximumSignificantDigits: 3 + extraDigits,
+          useGrouping: false,
+        });
+  const unit = differenceType === "relative" ? "%" : "";
+  if (Number(text) === 0) return `${text.replace("-", "")}${unit}`;
+  return `${text.startsWith("-") ? "" : "+"}${text}${unit}`;
+}
+
+const MAX_EXTRA_LIFT_DIGITS = 3;
+
+// Two lifts at the same precision: the fewest digits at which they read
+// differently and neither reads as zero when it is not. Without this a sign
+// flip between two small lifts would read "0.0%" on both sides.
+function formatLiftPair(
+  lifts: [number | undefined, number | undefined],
+  differenceType: DifferenceType,
+): [string, string] {
+  const format = (extraDigits: number): [string, string] => [
+    formatLift(lifts[0], differenceType, extraDigits),
+    formatLift(lifts[1], differenceType, extraDigits),
+  ];
+  for (
+    let extraDigits = 0;
+    extraDigits < MAX_EXTRA_LIFT_DIGITS;
+    extraDigits++
+  ) {
+    const texts = format(extraDigits);
+    const hidesLift = lifts.some(
+      (lift, i) => !!lift && Number.parseFloat(texts[i]) === 0,
+    );
+    if (texts[0] !== texts[1] && !hidesLift) return texts;
   }
+  return format(MAX_EXTRA_LIFT_DIGITS);
+}
+
+// The one advisory type so far: an adjustment with a large effect on a
+// metric's result for a variation. Its kind, message and evidence are all
+// stated here, and the evidence is everything the message states.
+function toAdjustmentImpactAdvisory(
+  { metric, impact, adjusted, unadjusted }: VariationAdjustmentImpact,
+  {
+    variation,
+    dimensionValue,
+    differenceType,
+  }: {
+    variation: AdvisoryVariation;
+    /** Set on a dimension breakdown. */
+    dimensionValue: string | undefined;
+    differenceType: DifferenceType;
+  },
+): ApiAdvisory {
+  const where =
+    dimensionValue === undefined
+      ? ""
+      : ` in dimension value "${dimensionValue}"`;
+  const qualifiers = formatAdjustmentQualifiers(impact);
+  const [withLift, withoutLift] = formatLiftPair(
+    [adjusted.expected, unadjusted.expected],
+    differenceType,
+  );
+  return {
+    type: "metric-adjustment-impact",
+    kind: "caution",
+    message: `${impact.label} has a large effect on "${metric.name}" for "${variation.name}"${where}: ${withLift} with ${impact.label}, ${withoutLift} without. ${formatAdjustmentChange(impact)}${qualifiers ? ` (${qualifiers})` : ""}.`,
+    subject: {
+      metricId: metric.id,
+      variationId: variation.id,
+      ...(dimensionValue !== undefined ? { dimensionValue } : null),
+    },
+    evidence: {
+      adjustment: getAdjustmentApiName(impact.field),
+      displayed: toEvidenceResult(adjusted),
+      withoutAdjustment: toEvidenceResult(unadjusted),
+      ...finiteOnly({
+        relativeChange: impact.relativeChange,
+        standardErrorShift: impact.standardErrorShift,
+      }),
+      signFlipped: impact.signFlipped,
+      significanceChanged: impact.significanceChanged,
+    },
+  };
 }
 
 /**
- * The advisories for a snapshot's analysis, most severe first and capped.
+ * The advisories for an analysis's results, most severe first and capped.
  * Undefined when there are no results, so that "none fired" ([]) stays
  * distinct from "nothing to check".
  */
@@ -75,71 +158,70 @@ export function getResultAdvisories({
   isDimensionBreakdown: boolean;
   metricMap: Map<string, ExperimentMetricInterface>;
   // In the order of the results' variations.
-  variations: { id: string; name: string }[];
+  variations: AdvisoryVariation[];
 } & Omit<AdjustmentImpactArgs, "baselineIndex" | "settings">):
   | ApiAdvisory[]
   | undefined {
   if (!results.length) return undefined;
 
-  const entries = results.flatMap((result) => {
-    const metrics = toMetricResultsList(result.variations, metricMap);
-    const dimensionValue = isDimensionBreakdown ? result.name : undefined;
-    return getMetricAdvisories({
-      ...adjustmentImpactArgs,
-      metrics,
-      baselineIndex: 0,
-    }).flatMap((advisories, i) =>
-      advisories.flatMap((advisory) => {
-        const variation = variations[advisory.subject.variationIndex];
-        if (!variation) return [];
-        return [
-          { advisory, variation, metric: metrics[i].metric, dimensionValue },
-        ];
-      }),
-    );
-  });
-
-  return entries
-    .sort((a, b) => byAdvisorySeverity(a.advisory, b.advisory))
+  return results
+    .flatMap((result) => {
+      const dimensionValue = isDimensionBreakdown ? result.name : undefined;
+      return getAdjustmentImpactsByVariation({
+        ...adjustmentImpactArgs,
+        metrics: toMetricResultsList(result.variations, metricMap),
+        baselineIndex: 0,
+      })
+        .flat()
+        .flatMap((entry) => {
+          const variation = variations[entry.variationIndex];
+          if (entry.impact.effectSize !== "large" || !variation) return [];
+          return [{ entry, variation, dimensionValue }];
+        });
+    })
+    .sort((a, b) => bySeverity(a.entry.impact, b.entry.impact))
     .slice(0, MAX_RESULT_ADVISORIES)
-    .map(({ advisory, variation, metric, dimensionValue }) =>
-      toApiAdvisory(advisory, {
+    .map(({ entry, variation, dimensionValue }) =>
+      toAdjustmentImpactAdvisory(entry, {
         variation,
-        metricName: metric.name,
         dimensionValue,
         differenceType: adjustmentImpactArgs.differenceType,
       }),
     );
 }
 
-function toApiAdvisory(
-  advisory: Advisory,
-  {
-    variation,
-    metricName,
-    dimensionValue,
-    differenceType,
-  }: {
-    variation: { id: string; name: string };
-    metricName: string;
-    dimensionValue: string | undefined;
-    differenceType: AdjustmentImpactArgs["differenceType"];
-  },
-): ApiAdvisory {
-  return {
-    type: advisory.type,
-    kind: getAdvisoryKind(advisory),
-    message: renderAdvisoryMessage(advisory, {
-      metricName,
-      variationName: variation.name,
-      dimensionValue,
-      differenceType,
-    }),
-    subject: {
-      metricId: advisory.subject.metricId,
-      variationId: variation.id,
-      ...(dimensionValue !== undefined ? { dimensionValue } : null),
-    },
-    evidence: toApiEvidence(advisory),
-  };
+/**
+ * The advisories for a snapshot's default analysis. Advisories are an addition
+ * to the results, so a failure to compute them is logged and leaves them out
+ * rather than failing the request.
+ */
+export async function getSnapshotAdvisories({
+  context,
+  experiment,
+  snapshot,
+  metricMap,
+}: {
+  context: ReqContext;
+  experiment: ExperimentInterface;
+  snapshot: ExperimentSnapshotInterface;
+  metricMap: Map<string, ExperimentMetricInterface>;
+}): Promise<ApiAdvisory[] | undefined> {
+  try {
+    const analysis = getSnapshotAnalysis(snapshot);
+    if (!analysis) return undefined;
+    return getResultAdvisories({
+      results: analysis.results,
+      isDimensionBreakdown: !!snapshot.dimension,
+      metricMap,
+      variations: getPhaseVariations(experiment, snapshot.phase),
+      ...(await getResultStatusSettings(
+        context,
+        experiment.project,
+        analysis.settings,
+      )),
+    });
+  } catch (e) {
+    logger.warn(e, "Failed to compute result advisories");
+    return undefined;
+  }
 }

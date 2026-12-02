@@ -3100,12 +3100,7 @@ export const deleteVariationScreenshotValidator = {
 
 export const MAX_RESULT_ADVISORIES = 5;
 
-export const advisoryKinds = [
-  "caution",
-  "insight",
-  "recommendation",
-  "status",
-] as const;
+export const advisoryKinds = ["caution", "insight"] as const;
 
 export const apiAdvisoryValidator = namedSchema(
   "Advisory",
@@ -3119,7 +3114,7 @@ export const apiAdvisoryValidator = namedSchema(
       kind: z
         .enum(advisoryKinds)
         .describe(
-          "How to read the finding: `caution` is something to keep in mind when reading a result, `insight` is something worth knowing, `recommendation` is something to do, and `status` describes where things stand.",
+          "How to read the finding: `caution` is something to keep in mind when reading a result, and `insight` is something worth knowing. More kinds may be added, so handle values that are not listed here.",
         ),
       message: z.string().describe("A readable summary of the finding."),
       subject: z
@@ -3161,7 +3156,7 @@ export const getExperimentResultsValidator = {
         .array(apiAdvisoryValidator)
         .optional()
         .describe(
-          "Interesting findings about these results that are worth a look, most important first. An empty list means there is nothing to surface.",
+          `Interesting findings about these results that are worth a look, most important first. At most ${MAX_RESULT_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
         ),
       experiment: apiExperimentWithEnhancedStatus,
       result: apiExperimentResultsValidator,

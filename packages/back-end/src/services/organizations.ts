@@ -78,7 +78,11 @@ import { MetricInterface } from "shared/types/metric";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterface } from "shared/types/datasource";
 import { LegacyExperimentPhase } from "shared/types/experiment";
-import { PValueCorrection } from "shared/types/stats";
+import {
+  DifferenceType,
+  PValueCorrection,
+  StatsEngine,
+} from "shared/types/stats";
 import { getScopedSettings } from "shared/settings";
 import { TeamInterface } from "shared/types/team";
 import { isExpired } from "shared/api-key-expiration";
@@ -371,6 +375,42 @@ export async function getSignificanceSettingsForProject(
     pValueThreshold:
       settings.pValueThreshold.value ?? DEFAULT_P_VALUE_THRESHOLD,
     pValueCorrection: settings.pValueCorrection.value ?? null,
+  };
+}
+
+/**
+ * What a result's status is judged with. The p-value threshold is the one the
+ * analysis ran at when it stored one, so that the status only changes when the
+ * results do.
+ */
+export async function getResultStatusSettings(
+  context: ReqContext,
+  projectId: string | undefined,
+  analysisSettings: {
+    statsEngine: StatsEngine;
+    pValueThreshold?: number;
+    differenceType?: DifferenceType;
+  },
+): Promise<{
+  statsEngine: StatsEngine;
+  differenceType: DifferenceType;
+  pValueThreshold: number;
+  ciUpper: number;
+  ciLower: number;
+  metricDefaults: MetricDefaults;
+}> {
+  const significance = await getSignificanceSettingsForProject(
+    context,
+    projectId,
+  );
+  return {
+    statsEngine: analysisSettings.statsEngine,
+    differenceType: analysisSettings.differenceType ?? "relative",
+    pValueThreshold:
+      analysisSettings.pValueThreshold ?? significance.pValueThreshold,
+    ciUpper: significance.ciUpper,
+    ciLower: significance.ciLower,
+    metricDefaults: getMetricDefaultsForOrg(context),
   };
 }
 

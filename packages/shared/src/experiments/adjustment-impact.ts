@@ -317,7 +317,10 @@ export function getVariationForSupplementalResult({
   });
 }
 
+// One adjustment's impact on one variation of one metric, with the two results
+// it compares.
 export interface VariationAdjustmentImpact {
+  metric: ExperimentMetricDefinition;
   impact: AdjustmentImpact;
   variationIndex: number;
   adjusted: SnapshotMetric;
@@ -375,6 +378,7 @@ function classifyMetricVariations(
     });
     return [
       {
+        metric,
         impact: { field, label, ...classification },
         variationIndex: index,
         adjusted,
@@ -416,7 +420,7 @@ export function getAdjustmentImpactsByVariation({
  * The most affected variation for each adjustment (the first wins a tie),
  * most severe adjustment first.
  */
-export function mostAffectedPerAdjustment(
+function mostAffectedPerAdjustment(
   impacts: AdjustmentImpact[],
 ): AdjustmentImpact[] {
   const worstByField = new Map<AdjustmentImpact["field"], AdjustmentImpact>();
