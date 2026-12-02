@@ -31,10 +31,6 @@ import {
   cancelExternalJobsForQueries,
   cancelQueryAndConfirm,
 } from "back-end/src/services/queryCancellation";
-import {
-  getBackendFeatureValue,
-  getTrustedOrgAttributes,
-} from "back-end/src/services/growthbook";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import {
@@ -92,53 +88,46 @@ export type StartQueryParams<Rows, ProcessedRows> = {
 };
 
 const FINISH_EVENT = "finish";
-// How long to wait before retrying a query that was queued due to concurrency limit.
-// Wait is doubled on subsequent retries, capped at the maximum
-const INITIAL_CONCURRENCY_TIMEOUT = 250;
-const MAX_CONCURRENCY_TIMEOUT = 4000;
 
-/**
- * How often to re-arm a dropped refresh while the runner is active.
- * Query completions normally drive refresh; this recovers single-shot
- * hand-offs that were lost (stale reads, dropped timers). Long on purpose:
- * recovery, not latency.
- */
-export const REFRESH_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
-/**
- * How a run paces its refresh passes.
- */
-export type RefreshPolicy = {
-  /** Wait between arming a pass and starting it. */
-  debounceMs: number;
-  /** Minimum time between pass starts; finishes inside it share one pass. */
-  minIntervalMs: number;
-  /** An armed pass covers later requests until this point. */
-  armedUntil: "timerFires" | "passStarts";
-  /** Whether passes wait for beforeFirstRefresh to settle. */
-  holdsPassesForBeforeFirstRefresh: boolean;
-  /** Whether the watchdog arms a pass while another is running. */
-  watchdogArmsDuringPass: boolean;
-};
-export const DEBOUNCED_REFRESH: RefreshPolicy = {
-  debounceMs: 1000,
-  minIntervalMs: 0,
-  armedUntil: "timerFires",
-  holdsPassesForBeforeFirstRefresh: false,
-  watchdogArmsDuringPass: false,
-};
-/** A finish after a quiet period refreshes at once. */
-export const FAST_REFRESH: RefreshPolicy = {
-  debounceMs: 0,
-  minIntervalMs: 100,
-  armedUntil: "passStarts",
-  holdsPassesForBeforeFirstRefresh: true,
-  watchdogArmsDuringPass: true,
-};
-/**
- * Stop retrying after this many consecutive failed refresh passes.
- * Missing snapshots (cancel deleted the doc) stand down instead of erroring.
- */
-const MAX_CONSECUTIVE_REFRESH_FAILURES = 5;
+/** Every timing and retry knob of a query runner. */
+export const QUERY_RUNNER_PARAMS = {
+  /** How a run paces its refresh passes and recovers the ones it loses. */
+  refresh: {
+    /**
+     * Minimum time between pass starts. A finish after a quiet period
+     * refreshes at once; finishes inside the interval share one pass.
+     */
+    minIntervalMs: 100,
+    /**
+     * How often to re-arm a dropped refresh while the runner is active.
+     * Query completions normally drive refresh; this recovers single-shot
+     * hand-offs that were lost (stale reads, dropped timers). Long on
+     * purpose: recovery, not latency.
+     */
+    watchdogIntervalMs: 5 * 60 * 1000,
+    /**
+     * Stop retrying after this many consecutive failed passes. Missing
+     * snapshots (cancel deleted the doc) stand down instead of erroring.
+     */
+    maxConsecutiveFailures: 5,
+  },
+  /**
+   * How often a live runner beats: onHeartbeat, its queued query docs, and
+   * each query doc it is executing. Readers use a stale beat to detect an
+   * orphaned run.
+   */
+  heartbeatIntervalMs: 30 * 1000,
+  /**
+   * Wait before retrying a query that was queued by the concurrency limit.
+   * Doubles on each retry, capped at the maximum.
+   */
+  concurrencyRetry: {
+    initialDelayMs: 250,
+    maxDelayMs: 4000,
+  },
+  /** How often to check a still-running query reused from the cache. */
+  reusedQueryPollIntervalMs: 3000,
+} as const;
 const MAX_NAMES_IN_ERROR = 5;
 
 const GENERIC_QUERY_FAILURE_ERROR =
@@ -290,9 +279,6 @@ export abstract class QueryRunner<
   private heartbeatTimer: null | NodeJS.Timeout = null;
   private refreshWatchdogTimer: null | NodeJS.Timeout = null;
   private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
-  /** Set when startAnalysis leaves the run waiting on queries. */
-  private refreshPolicy: RefreshPolicy = DEBOUNCED_REFRESH;
-  private refreshPassRunning = false;
   private consecutiveRefreshFailures = 0;
   /** Serializes refresh passes so two cannot analyze or mutate model at once. */
   private refreshChain: Promise<void> = Promise.resolve();
@@ -385,7 +371,7 @@ export abstract class QueryRunner<
     this.heartbeatTimer = setInterval(() => {
       this.onHeartbeat();
       this.heartbeatQueuedQueries();
-    }, 30000);
+    }, QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
   }
 
   /**
@@ -412,7 +398,7 @@ export abstract class QueryRunner<
     if (this.refreshWatchdogTimer) return;
     this.refreshWatchdogTimer = setInterval(() => {
       this.runRefreshWatchdogCheck();
-    }, REFRESH_WATCHDOG_INTERVAL_MS);
+    }, QUERY_RUNNER_PARAMS.refresh.watchdogIntervalMs);
   }
 
   private stopRefreshWatchdog(): void {
@@ -425,9 +411,6 @@ export abstract class QueryRunner<
   /** Re-arm the refresh when nothing else will. */
   private runRefreshWatchdogCheck(): void {
     logger.debug(`Refresh watchdog tick for ${this.model.id}`);
-    if (this.refreshPassRunning && !this.refreshPolicy.watchdogArmsDuringPass) {
-      return;
-    }
     this.scheduleRefreshPass();
   }
 
@@ -437,39 +420,10 @@ export abstract class QueryRunner<
   }
 
   /**
-   * Attributes that identify this run to the query-runner-fast-refresh flag,
-   * on top of the organization's.
+   * Arm one refresh pass, no earlier than the minimum interval after the last
+   * pass started. An armed pass covers any later request until it starts.
    */
-  protected getRefreshFlagAttributes(): Record<string, unknown> {
-    return {};
-  }
-
-  /**
-   * Picks this run's arm. The fallback is the fast arm, so an install that
-   * cannot reach the CDN still gets it.
-   */
-  private resolveRefreshPolicy(): RefreshPolicy {
-    try {
-      const fast = getBackendFeatureValue("query-runner-fast-refresh", true, {
-        ...getTrustedOrgAttributes(this.context.org),
-        ...this.getRefreshFlagAttributes(),
-      });
-      return fast ? FAST_REFRESH : DEBOUNCED_REFRESH;
-    } catch (e) {
-      logger.warn(
-        e,
-        `Could not read query-runner-fast-refresh for ${this.model.id}`,
-      );
-      return FAST_REFRESH;
-    }
-  }
-
-  /**
-   * Arm one refresh pass, no earlier than `notBefore`, the policy's debounce
-   * from now, or its minimum interval after the last pass started. An armed
-   * pass covers any later request.
-   */
-  private scheduleRefreshPass(notBefore = 0): void {
+  private scheduleRefreshPass(): void {
     if (this.isStopping()) {
       logger.debug(`Skipping refresh of ${this.model.id}: runner concluded`);
       return;
@@ -484,19 +438,14 @@ export abstract class QueryRunner<
       logger.debug(`Refresh of ${this.model.id} already pending`);
       return;
     }
-    const policy = this.refreshPolicy;
-    const now = performance.now();
-    const earliest = Math.max(
-      now + policy.debounceMs,
-      this.lastRefreshStartedAt + policy.minIntervalMs,
-      notBefore,
+    const delay = Math.max(
+      0,
+      this.lastRefreshStartedAt +
+        QUERY_RUNNER_PARAMS.refresh.minIntervalMs -
+        performance.now(),
     );
-    const delay = earliest - now;
     logger.debug(`Refreshing ${this.model.id} in ${delay} ms`);
-    this.refreshTimer = setTimeout(() => {
-      if (policy.armedUntil === "timerFires") this.refreshTimer = null;
-      this.queueRefreshPass();
-    }, delay);
+    this.refreshTimer = setTimeout(() => this.queueRefreshPass(), delay);
   }
 
   /**
@@ -531,14 +480,7 @@ export abstract class QueryRunner<
   /** Enqueue one refresh pass on the serialized chain. */
   private queueRefreshPass(): void {
     this.refreshChain = this.refreshChain
-      .then(async () => {
-        this.refreshPassRunning = true;
-        try {
-          await this.runRefreshPass();
-        } finally {
-          this.refreshPassRunning = false;
-        }
-      })
+      .then(() => this.runRefreshPass())
       .catch(async (e) => {
         // Keep the chain alive; count toward the failure budget.
         if (this.isFinished()) return;
@@ -548,7 +490,8 @@ export abstract class QueryRunner<
           "Unexpected error in refresh pass chain for " + this.model.id,
         );
         if (
-          this.consecutiveRefreshFailures >= MAX_CONSECUTIVE_REFRESH_FAILURES
+          this.consecutiveRefreshFailures >=
+          QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures
         ) {
           await this.shutDownWithError(getErrorMessage(e));
         }
@@ -592,8 +535,7 @@ export abstract class QueryRunner<
    */
   private async runRefreshPass(): Promise<void> {
     // Cleared before the first read, so a finish from here on arms a new pass.
-    if (this.refreshPolicy.armedUntil === "passStarts")
-      this.refreshTimer = null;
+    this.refreshTimer = null;
     if (this.isFinished()) return;
     this.lastRefreshStartedAt = performance.now();
     let latest: Model;
@@ -603,7 +545,10 @@ export abstract class QueryRunner<
     } catch (e) {
       if (this.isFinished()) return;
       this.consecutiveRefreshFailures++;
-      if (this.consecutiveRefreshFailures >= MAX_CONSECUTIVE_REFRESH_FAILURES) {
+      if (
+        this.consecutiveRefreshFailures >=
+        QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures
+      ) {
         if (this.isMissingModelError(e)) {
           this.standDown(
             `model is missing after ${this.consecutiveRefreshFailures} attempts (${
@@ -618,7 +563,7 @@ export abstract class QueryRunner<
       }
       logger.warn(
         e,
-        `Could not re-fetch model for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
+        `Could not re-fetch model for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures}); the refresh watchdog will retry`,
       );
       return;
     }
@@ -643,10 +588,13 @@ export abstract class QueryRunner<
     } catch (e) {
       if (this.isFinished()) return;
       this.consecutiveRefreshFailures++;
-      if (this.consecutiveRefreshFailures < MAX_CONSECUTIVE_REFRESH_FAILURES) {
+      if (
+        this.consecutiveRefreshFailures <
+        QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures
+      ) {
         logger.warn(
           e,
-          `Error refreshing query statuses for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
+          `Error refreshing query statuses for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures}); the refresh watchdog will retry`,
         );
         return;
       }
@@ -729,9 +677,6 @@ export abstract class QueryRunner<
       logger.debug(this.model.id + " runner: Query failed immediately");
       error = "Error running one or more database queries";
       failureCause = getQueryFailureCause(await this.getQueryMap(queries));
-    } else {
-      // Only a run that waits on queries has refresh passes to pace.
-      this.refreshPolicy = this.resolveRefreshPolicy();
     }
 
     const newModel = await this.updateModel({
@@ -748,18 +693,12 @@ export abstract class QueryRunner<
       this.setStatus("finished", error, result);
     } else {
       this.setStatus("running");
-      if (this.refreshPolicy.holdsPassesForBeforeFirstRefresh) {
-        try {
-          await this.beforeFirstRefresh();
-        } finally {
-          this.refreshEnabled = true;
-          // Pick up any query completions that happened before this point.
-          this.scheduleRefreshPass();
-        }
-      } else {
-        this.refreshEnabled = true;
-        this.scheduleRefreshPass();
+      try {
         await this.beforeFirstRefresh();
+      } finally {
+        this.refreshEnabled = true;
+        // Pick up any query completions that happened before this point.
+        this.scheduleRefreshPass();
       }
     }
 
@@ -767,8 +706,8 @@ export abstract class QueryRunner<
   }
 
   /**
-   * Runs once the query DAG is persisted. Whether refresh passes wait for it
-   * is up to the refresh policy. Default is a no-op.
+   * Runs once the query DAG is persisted; refresh passes wait for it to
+   * settle. Default is a no-op.
    */
   protected async beforeFirstRefresh(): Promise<void> {}
 
@@ -1092,7 +1031,7 @@ export abstract class QueryRunner<
 
   public queueQueryExecution(
     query: QueryInterface,
-    timeout: number = INITIAL_CONCURRENCY_TIMEOUT,
+    timeout: number = QUERY_RUNNER_PARAMS.concurrencyRetry.initialDelayMs,
   ) {
     // Queue query randomly within the window [timeout, timeout*2) to reduce race conditions
     const jitter = Math.floor(Math.random() * timeout);
@@ -1115,7 +1054,10 @@ export abstract class QueryRunner<
           );
           this.queueQueryExecution(
             query,
-            Math.min(timeout * 2, MAX_CONCURRENCY_TIMEOUT),
+            Math.min(
+              timeout * 2,
+              QUERY_RUNNER_PARAMS.concurrencyRetry.maxDelayMs,
+            ),
           );
         });
       }, timeout + jitter),
@@ -1124,12 +1066,16 @@ export abstract class QueryRunner<
 
   public async executeQueryWhenReady(
     doc: QueryInterface,
-    currentTimeout: number = INITIAL_CONCURRENCY_TIMEOUT,
+    currentTimeout: number = QUERY_RUNNER_PARAMS.concurrencyRetry
+      .initialDelayMs,
   ): Promise<void> {
     // If too many queries are running against the datastore, use capped exponential backoff to wait until they've finished
     const concurrencyLimitReached = await this.concurrencyLimitReached();
     if (concurrencyLimitReached) {
-      const nextTimeout = Math.min(currentTimeout * 2, MAX_CONCURRENCY_TIMEOUT);
+      const nextTimeout = Math.min(
+        currentTimeout * 2,
+        QUERY_RUNNER_PARAMS.concurrencyRetry.maxDelayMs,
+      );
       this.queueQueryExecution(doc, nextTimeout);
       return;
     }
@@ -1171,13 +1117,13 @@ export abstract class QueryRunner<
       metadata?: InMemoryQueryMetadata;
     },
   ): Promise<void> {
-    // Update heartbeat for the query once every 30 seconds
+    // Update heartbeat for the query periodically
     // This lets us detect orphaned queries where the thread died
     const timer = setInterval(() => {
       updateQuery(this.context, doc, { heartbeat: new Date() }).catch((e) => {
         logger.error(e);
       });
-    }, 30000);
+    }, QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
 
     // Run the query in the background
     logger.debug(`Start executing query in background: ${doc.id}`);
@@ -1312,11 +1258,7 @@ export abstract class QueryRunner<
           // Query still running, periodically check the status
           if (existing.status === "running") {
             logger.debug(
-              "Reusing previous query " +
-                existing.id +
-                " for query " +
-                query +
-                ". Currently running, checking every 3 seconds for changes",
+              `Reusing previous query ${existing.id} for query ${query}. Currently running, checking every ${QUERY_RUNNER_PARAMS.reusedQueryPollIntervalMs} ms for changes`,
             );
             const check = () => {
               getQueriesByIds(this.context, [existing.id], false)
@@ -1331,7 +1273,13 @@ export abstract class QueryRunner<
                     this.onQueryFinish();
                   } else {
                     // Still running, check again after a delay
-                    this.setTimer(existing.id, setTimeout(check, 3000));
+                    this.setTimer(
+                      existing.id,
+                      setTimeout(
+                        check,
+                        QUERY_RUNNER_PARAMS.reusedQueryPollIntervalMs,
+                      ),
+                    );
                   }
                 })
                 .catch(() => {
@@ -1339,7 +1287,10 @@ export abstract class QueryRunner<
                   this.onQueryFinish();
                 });
             };
-            this.setTimer(existing.id, setTimeout(check, 3000));
+            this.setTimer(
+              existing.id,
+              setTimeout(check, QUERY_RUNNER_PARAMS.reusedQueryPollIntervalMs),
+            );
           }
           // Query already finished
           else {

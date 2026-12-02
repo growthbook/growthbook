@@ -8,6 +8,7 @@ import {
   dividesByPopulationCount,
   getShowAsChoice,
   getShowAsOptions,
+  isQuantileValue,
   isRatioValue,
   normalizeShowAs,
   withRequestedDisplayConfig,
@@ -497,6 +498,80 @@ describe("getEffectiveMetricValue", () => {
         getEffectiveMetricValue(cell, opts.values[i], undefined),
       ),
     ).toEqual([100, 25, 100]);
+  });
+
+  it("has no value for an average or percentile without a numerator, but 0 for a total", () => {
+    const opts = getExplorationRenderOpts(
+      metricConfig([
+        metricValue("revenue", "total"),
+        metricValue("revenue", "per_unit"),
+        metricValue("aov", "total"),
+        metricValue("p90"),
+      ]),
+      getFactMetricById,
+    );
+    const empty = { numerator: null, denominator: null };
+    expect(
+      [0, 1, 2, 3].map((i) =>
+        getEffectiveMetricValue(empty, opts.values[i], undefined),
+      ),
+    ).toEqual([0, null, null, null]);
+    // A real 0 / 0 from the warehouse still reads 0.
+    expect(
+      getEffectiveMetricValue(
+        { numerator: 0, denominator: 0 },
+        opts.values[2],
+        undefined,
+      ),
+    ).toBe(0);
+  });
+
+  it("reads an average with a denominator but no numerator as 0", () => {
+    // Sessions but no purchases: the warehouse sums no rows to null.
+    const opts = getExplorationRenderOpts(
+      metricConfig([
+        metricValue("revenue", "per_unit"),
+        metricValue("aov", "total"),
+        metricValue("p90"),
+      ]),
+      getFactMetricById,
+    );
+    const noNumerator = { numerator: null, denominator: 120 };
+    expect(
+      [0, 1, 2].map((i) =>
+        getEffectiveMetricValue(noNumerator, opts.values[i], undefined),
+      ),
+    ).toEqual([0, 0, null]);
+  });
+
+  it("keeps a real per-unit value that has no denominator", () => {
+    // With no unit selected, the query returns no denominator at all.
+    const [opts] = getExplorationRenderOpts(
+      metricConfig([metricValue("revenue", "per_unit")]),
+      getFactMetricById,
+    ).values;
+    expect(
+      getEffectiveMetricValue(
+        { numerator: 42, denominator: null },
+        opts,
+        undefined,
+      ),
+    ).toBe(42);
+    expect(
+      getEffectiveMetricValue(
+        { numerator: 0, denominator: null },
+        opts,
+        undefined,
+      ),
+    ).toBe(0);
+  });
+});
+
+describe("isQuantileValue", () => {
+  it("is true only for values whose metric is a quantile", () => {
+    expect(isQuantileValue(metricValue("p90"), getFactMetricById)).toBe(true);
+    expect(isQuantileValue(metricValue("aov"), getFactMetricById)).toBe(false);
+    expect(isQuantileValue(metricValue(""), getFactMetricById)).toBe(false);
   });
 });
 

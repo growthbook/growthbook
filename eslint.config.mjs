@@ -151,6 +151,11 @@ export default defineConfig([
 
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
+      // Only matters once the React Compiler is enabled in the build.
+      "react-hooks/preserve-manual-memoization": "off",
+      // The preset has this as a warning, and warnings cannot be baselined
+      // in eslint-suppressions.json. Fix: react-hook-form's useWatch().
+      "react-hooks/incompatible-library": "error",
 
       "import/order": [
         "error",
