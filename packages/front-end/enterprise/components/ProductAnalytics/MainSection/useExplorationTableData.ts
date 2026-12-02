@@ -776,7 +776,6 @@ export default function useExplorationTableData(
               exploration,
               submittedExploreState,
               renderOpts,
-              new Date(),
             )
           : sortedRows.map((r) => String(r.dimensions[0] ?? "")),
       );

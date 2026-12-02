@@ -168,7 +168,6 @@ export function ProductAnalyticsExplorerVisualization({
       submittedPreviousTimeFrame,
       (id) => getFactMetricById(id) ?? null,
       getComparisonAlignmentStrategy(comparisonMode),
-      new Date(),
     );
   }, [
     compareEnabled,

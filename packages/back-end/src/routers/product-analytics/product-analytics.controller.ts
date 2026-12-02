@@ -178,7 +178,6 @@ export const postProductAnalyticsRun = async (
     previousTimeFrame,
     getFactMetricById,
     getComparisonAlignmentStrategy(comparisonMode ?? "previousPeriod"),
-    new Date(),
   );
 
   return res.status(200).json({

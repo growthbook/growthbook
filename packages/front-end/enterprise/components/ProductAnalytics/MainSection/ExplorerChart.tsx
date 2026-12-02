@@ -300,20 +300,14 @@ function ExplorerChartPanel({
       return null;
     const chartType = submittedExploreState.chartType;
     const isLineOrArea = chartType === "line" || chartType === "area";
-    const now = new Date();
-    // Line/area charts get a row for every bucket in the date range, up to
-    // now, so the axis covers the whole range: counts and sums drop to 0 and
-    // averages join across (see getJoinGapsSeriesKeys). Bars sort by value,
-    // so filled bars would only pile up at the end; they're filled only for a
-    // Population, as before.
+    // Line/area charts get a row for every bucket in the range the result ran
+    // over, up to when it ran, so the axis covers the whole range: counts and
+    // sums drop to 0 and averages join across (see getJoinGapsSeriesKeys).
+    // Bars sort by value, so filled bars would only pile up at the end;
+    // they're filled only for a Population, as before.
     const rows =
       isLineOrArea || configHasPopulation(submittedExploreState)
-        ? densifyTimeseriesRows(
-            exploration,
-            submittedExploreState,
-            renderOpts,
-            now,
-          )
+        ? densifyTimeseriesRows(exploration, submittedExploreState, renderOpts)
         : (exploration.result.rows ?? []);
     // Every chart type ranks comparison dates against every bucket, as the
     // table does, whether or not it draws them.
@@ -321,7 +315,6 @@ function ExplorerChartPanel({
       exploration,
       submittedExploreState,
       renderOpts,
-      now,
     );
     // Already filled the same way by computeExplorationComparisonPayload.
     const comparisonRows = comparisonExploration?.result?.rows ?? [];

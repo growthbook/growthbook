@@ -762,7 +762,6 @@ export function ExplorerProvider({
                     getComparisonAlignmentStrategy(
                       modeForRequest ?? "previousPeriod",
                     ),
-                    new Date(),
                   )
                 : null;
             finalize(
