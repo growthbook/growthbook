@@ -141,7 +141,9 @@ To build it, follow [design-system-authoring.md](design-system-authoring.md).
 
 ## Replace Legacy Patterns with `@/ui/`
 
-New and rewritten code uses the `@/ui/` component. Bootstrap is legacy: do not add a Bootstrap class in new code. Leave legacy code that you are not otherwise changing. When you refactor code that uses a legacy pattern, migrate it.
+A new page, and a page you rewrite, uses the `@/ui/` component. Bootstrap is legacy: do not add a Bootstrap class in new code. Leave legacy code that you are not otherwise changing. When you refactor code that uses a legacy pattern, migrate it.
+
+Keep each page consistent. When you add to a page that is built with a legacy component, use the same component as the rest of the page: a legacy `Field` next to the other legacy `Field`s, not one `TextField` among them. Migrate the page as a whole, not one control at a time. This does not cover an import that ESLint rejects.
 
 | Instead of                                                           | Use                                                                            |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
@@ -220,7 +222,8 @@ One exception is accepted. When a legacy shared component takes only a `classNam
 
 [Design principle 9](design-principles.md#9-plan-every-state) says which states to design. These rules say how to build them.
 
-- **A disabled or blocked action says why, and what to do next.** Disable the control with a reason before you hide it. Link to the place where the user can fix the problem.
+- **A disabled or blocked action says why, and what to do next.** When the user lacks permission, keep the control visible and disabled, and say why. Do not remove it. Link to the place where the user can fix the problem.
+- A destructive or bulk action asks for confirmation first. Use `@/ui/ConfirmDialog`, or the `confirmation` prop on `DropdownMenuItem`. The confirmation names what the action affects and how many items.
 - Check a blocking condition before the user fills in a form, not on save. Do not offer an option that the server will reject.
 - An async `Button` `onClick` that can fail gets `setError`, or a `try/catch` that renders the error. With neither, a rejected promise fails silently.
 - Show an error as an error, next to the action that caused it: `<Callout status="error">` or `<HelperText status="error">`. Never use muted text. Clear a stale error when the user retries.
