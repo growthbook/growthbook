@@ -21,6 +21,13 @@ import {
   visibleFocusables,
 } from "@/components/Layout/dom";
 import { useSidebarOpen } from "@/components/Layout/SidebarOpenProvider";
+import {
+  removeRootProperty,
+  ROOT_CLASS,
+  ROOT_PROPERTY,
+  setRootClass,
+  setRootProperty,
+} from "@/components/Layout/rootState";
 import AgentChatHistory from "./AgentChatHistory";
 import AgentConversation, {
   AgentComposer,
@@ -215,7 +222,7 @@ export default function AgentPanel({
   // While dragging, straight onto the page and the panel: no re-render.
   const previewPanelWidth = useCallback((width: number) => {
     const css = panelWidthCss(width);
-    document.documentElement.style.setProperty("--agent-rail-width", css);
+    setRootProperty(ROOT_PROPERTY.agentRailWidth, css);
     panelRef.current?.style.setProperty("--agent-panel-width", css);
   }, []);
 
@@ -366,12 +373,11 @@ export default function AgentPanel({
   const dockedShown = docked && shown;
   useIsomorphicLayoutEffect(() => {
     if (!dockedShown) return;
-    const root = document.documentElement;
-    root.style.setProperty("--agent-rail-width", panelWidthCss(panelWidth));
-    root.classList.add("agent-dock-full");
+    setRootProperty(ROOT_PROPERTY.agentRailWidth, panelWidthCss(panelWidth));
+    setRootClass(ROOT_CLASS.agentDockFull, true);
     return () => {
-      root.style.removeProperty("--agent-rail-width");
-      root.classList.remove("agent-dock-full");
+      removeRootProperty(ROOT_PROPERTY.agentRailWidth);
+      setRootClass(ROOT_CLASS.agentDockFull, false);
     };
   }, [dockedShown, panelWidth]);
 

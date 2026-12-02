@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import { NARROW_LAYOUT_BREAKPOINT_PX, NEW_SHELL_CLASS } from "./constants";
+import { NARROW_LAYOUT_BREAKPOINT_PX } from "./constants";
+import { hasRootClass, ROOT_CLASS } from "./rootState";
 
 // --header-height in global.scss, rule for rule. Keep the two in sync.
 const LEGACY_HEADER_HEIGHT_PX = 56;
@@ -19,7 +20,7 @@ function subscribe(listener: () => void) {
 
 // Every table reads this on every render, so it asks for no computed style.
 export function readHeaderHeight(): number {
-  if (!document.documentElement.classList.contains(NEW_SHELL_CLASS)) {
+  if (!hasRootClass(ROOT_CLASS.shell)) {
     return LEGACY_HEADER_HEIGHT_PX;
   }
   const twoRows =

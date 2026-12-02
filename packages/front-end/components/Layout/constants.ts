@@ -1,6 +1,3 @@
-// On <html> while the new app shell renders; sets its sizes in global.scss.
-export const NEW_SHELL_CLASS = "app-shell-new";
-
 /** Below this width the sidebar becomes a drawer. */
 export const NARROW_LAYOUT_BREAKPOINT_PX = 1180;
 

@@ -56,6 +56,7 @@ import HelpMenu from "./HelpMenu";
 import OrgMenu from "./OrgMenu";
 import SidebarProjectSelector from "./SidebarProjectSelector";
 import { prefersReducedMotion, visibleFocusables } from "./dom";
+import { ROOT_CLASS, setRootClass } from "./rootState";
 import { OPTICAL_STROKE, withOpticalWeight } from "./opticalWeight";
 import {
   buildSidebarLinkFilterProps,
@@ -123,9 +124,6 @@ const GROUP_ICONS: Record<NavGroupId, IconType | null> = {
 };
 const ADMIN_LINK = navlinks.find((l) => l.id === "admin");
 
-/** On <html>; sets --sidebar-width (global.scss). */
-const COLLAPSED_CLASS = "app-sidebar-collapsed";
-const BREAKPOINT_SWITCH_CLASS = "app-breakpoint-switch";
 /**
  * Long enough for the drawer closing and menus moving to land while transitions
  * are off.
@@ -133,11 +131,6 @@ const BREAKPOINT_SWITCH_CLASS = "app-breakpoint-switch";
 const BREAKPOINT_SWITCH_MS = 150;
 /** Below this width, opening the docked AI Assistant panel collapses the sidebar. */
 const AUTO_COLLAPSE_MAX_WIDTH = "(max-width: 1599px)";
-/**
- * Turns transitions off while a saved collapsed sidebar is restored, so it
- * doesn't slide shut on load (global.scss).
- */
-const SIDEBAR_RESTORE_CLASS = "app-sidebar-restore";
 /** Matches .sidebar's width transition (Sidebar.module.scss). */
 const SIDEBAR_WIDTH_TRANSITION_MS = 200;
 /**
@@ -159,16 +152,15 @@ const isMac = () =>
  * sidebar that starts collapsed doesn't slide shut on load.
  */
 function snapWithoutTransition(): () => void {
-  const root = document.documentElement;
-  root.classList.add(SIDEBAR_RESTORE_CLASS);
+  setRootClass(ROOT_CLASS.sidebarRestore, true);
   let frame = requestAnimationFrame(() => {
     frame = requestAnimationFrame(() =>
-      root.classList.remove(SIDEBAR_RESTORE_CLASS),
+      setRootClass(ROOT_CLASS.sidebarRestore, false),
     );
   });
   return () => {
     cancelAnimationFrame(frame);
-    root.classList.remove(SIDEBAR_RESTORE_CLASS);
+    setRootClass(ROOT_CLASS.sidebarRestore, false);
   };
 }
 
@@ -633,15 +625,14 @@ export default function Sidebar() {
   useIsomorphicLayoutEffect(() => {
     if (switchedFrom.current === isNarrow) return;
     switchedFrom.current = isNarrow;
-    const root = document.documentElement;
-    root.classList.add(BREAKPOINT_SWITCH_CLASS);
+    setRootClass(ROOT_CLASS.breakpointSwitch, true);
     const timer = window.setTimeout(
-      () => root.classList.remove(BREAKPOINT_SWITCH_CLASS),
+      () => setRootClass(ROOT_CLASS.breakpointSwitch, false),
       BREAKPOINT_SWITCH_MS,
     );
     return () => {
       window.clearTimeout(timer);
-      root.classList.remove(BREAKPOINT_SWITCH_CLASS);
+      setRootClass(ROOT_CLASS.breakpointSwitch, false);
     };
   }, [isNarrow]);
   const collapsed = sidebarCollapsed && !isNarrow;
@@ -709,7 +700,7 @@ export default function Sidebar() {
   useEffect(() => {
     if (!drawer) return;
     const nav = navRef.current;
-    document.documentElement.classList.add("app-drawer-open");
+    setRootClass(ROOT_CLASS.drawerOpen, true);
     // Its focus ring only when opened from the keyboard.
     const fromKeyboard = !!document
       .getElementById("main-menu-toggle")
@@ -758,7 +749,7 @@ export default function Sidebar() {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
-      document.documentElement.classList.remove("app-drawer-open");
+      setRootClass(ROOT_CLASS.drawerOpen, false);
       const active = document.activeElement;
       if (!active || active === document.body || nav?.contains(active)) {
         document
@@ -768,15 +759,14 @@ export default function Sidebar() {
     };
   }, [drawer, setDrawerOpen]);
 
+  // Written in the effect body, not held with a cleanup: a cleanup runs before
+  // every other layout effect of the commit, ahead of the writes it lands with.
   useIsomorphicLayoutEffect(() => {
-    document.documentElement.classList.toggle(
-      COLLAPSED_CLASS,
-      sidebarCollapsed,
-    );
+    setRootClass(ROOT_CLASS.sidebarCollapsed, sidebarCollapsed);
     setNavCollapsed(sidebarCollapsed);
   }, [sidebarCollapsed, setNavCollapsed]);
   useIsomorphicLayoutEffect(
-    () => () => document.documentElement.classList.remove(COLLAPSED_CLASS),
+    () => () => setRootClass(ROOT_CLASS.sidebarCollapsed, false),
     [],
   );
 
@@ -789,7 +779,7 @@ export default function Sidebar() {
     userToggled.current = true;
     // Before the width changes, so the page's padding moves with it
     // (global.scss); cleared once the sidebar stops (below).
-    document.documentElement.classList.add("app-sidebar-motion");
+    setRootClass(ROOT_CLASS.sidebarMotion, true);
     const next = toggleCollapse(autoCollapseState);
     if (next.preferCollapsed !== collapsedPref) {
       setCollapsedPref(next.preferCollapsed);
@@ -817,12 +807,9 @@ export default function Sidebar() {
   // The page's side padding follows the sidebar on its timing while it moves,
   // and switches at once otherwise (global.scss).
   useIsomorphicLayoutEffect(() => {
-    document.documentElement.classList.toggle("app-sidebar-motion", resizing);
+    setRootClass(ROOT_CLASS.sidebarMotion, resizing);
   }, [resizing]);
-  useEffect(
-    () => () => document.documentElement.classList.remove("app-sidebar-motion"),
-    [],
-  );
+  useEffect(() => () => setRootClass(ROOT_CLASS.sidebarMotion, false), []);
   useIsomorphicLayoutEffect(() => {
     const animate = userToggled.current;
     userToggled.current = false;

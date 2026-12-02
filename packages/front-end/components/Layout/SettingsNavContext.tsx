@@ -6,7 +6,6 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useInsertionEffect,
   useMemo,
   useRef,
   useState,
@@ -14,6 +13,7 @@ import {
 import { useRouter } from "next/router";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import usePageAreaCrowded from "./usePageAreaCrowded";
+import { ROOT_CLASS, useRootClassInsertion } from "./rootState";
 import { isSettingsRoute } from "./sidebarNav";
 import {
   SETTINGS_NAV_MIN_WIDTH_PX,
@@ -35,7 +35,7 @@ type SettingsNavContextValue = {
   setDirtySectionIds: (ids: string[]) => void;
   searchRef: RefObject<HTMLInputElement>;
   navMode: "column" | "jumpMenu";
-  /** The docked AI panel narrows Settings (html.settings-narrow). */
+  /** The docked AI panel narrows Settings (the settings-narrow class on <html>). */
   crowded: boolean;
 };
 
@@ -62,12 +62,7 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
   // Before any layout effect: Next's route-change Head reads layout first,
   // and read without the class, entering Settings beside the docked panel
   // slides the page from the column nav's padding to the jump menu's.
-  useInsertionEffect(() => {
-    if (!crowdedSettings) return;
-    const root = document.documentElement;
-    root.classList.add("settings-narrow");
-    return () => root.classList.remove("settings-narrow");
-  }, [crowdedSettings]);
+  useRootClassInsertion(ROOT_CLASS.settingsNarrow, crowdedSettings);
 
   const [activeSection, setActiveSection] = useState("");
   const [counts, setCounts] = useState<Record<string, number>>({});

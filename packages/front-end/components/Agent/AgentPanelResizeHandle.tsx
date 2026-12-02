@@ -10,6 +10,7 @@ import clsx from "clsx";
 import Tooltip from "@/ui/Tooltip";
 import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
 import { useSidebarOpen } from "@/components/Layout/SidebarOpenProvider";
+import { ROOT_CLASS, setRootClass } from "@/components/Layout/rootState";
 import {
   PANEL_DEFAULT_WIDTH,
   PANEL_MIN_WIDTH,
@@ -23,7 +24,6 @@ import {
 import styles from "./AgentPanelResizeHandle.module.scss";
 
 /** On <html> while dragging: no transitions, and the resize cursor everywhere. */
-const RESIZING_CLASS = "agent-dock-resizing";
 
 /** The widest the panel can be now, from the window and the side nav's room. */
 function currentMax(): number {
@@ -90,12 +90,12 @@ export default function AgentPanelResizeHandle({
     drag.current = null;
     setDragging(false);
     setSnapping(false);
-    document.documentElement.classList.remove(RESIZING_CLASS);
+    setRootClass(ROOT_CLASS.agentDockResizing, false);
   };
   useEffect(
     () => () => {
       if (drag.current?.holdTimer) window.clearTimeout(drag.current.holdTimer);
-      document.documentElement.classList.remove(RESIZING_CLASS);
+      setRootClass(ROOT_CLASS.agentDockResizing, false);
     },
     [],
   );
@@ -139,7 +139,7 @@ export default function AgentPanelResizeHandle({
       armed: false,
     };
     setDragging(true);
-    document.documentElement.classList.add(RESIZING_CLASS);
+    setRootClass(ROOT_CLASS.agentDockResizing, true);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const d = drag.current;

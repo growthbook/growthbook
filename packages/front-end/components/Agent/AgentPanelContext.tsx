@@ -11,6 +11,7 @@ import useMediaQuery from "@/hooks/useMediaQuery";
 import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
 import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import { AGENT_PANEL_OVERLAY_QUERY } from "@/components/Layout/constants";
+import { ROOT_CLASS, useRootClassLayout } from "@/components/Layout/rootState";
 import track from "@/services/track";
 
 /**
@@ -132,12 +133,7 @@ export function AgentPanelProvider({
   // side nav, the page) follows the panel's. Written here, not by the panel,
   // which renders nothing while closed.
   const dockMotion = docked && presence !== "closed";
-  useIsomorphicLayoutEffect(() => {
-    if (!dockMotion) return;
-    const root = document.documentElement;
-    root.classList.add("agent-dock-motion");
-    return () => root.classList.remove("agent-dock-motion");
-  }, [dockMotion]);
+  useRootClassLayout(ROOT_CLASS.agentDockMotion, dockMotion);
 
   return (
     <AgentPanelContext.Provider
@@ -156,6 +152,16 @@ export function AgentPanelProvider({
       {children}
     </AgentPanelContext.Provider>
   );
+}
+
+/**
+ * The panel is docked and shown beside the page, from the moment it starts
+ * sliding in until it starts sliding out: what the page's own layout reads
+ * to make room for it. Always false in the old shell.
+ */
+export function useAgentPanelBesidePage(): boolean {
+  const { docked, presence } = useAgentPanel();
+  return docked && presence === "open";
 }
 
 export function useAgentPanel(): AgentPanelContextValue {

@@ -94,7 +94,8 @@
   @media (max-width: 1023px) {
     @include under-jump-menu;
   }
-  :global(html.settings-narrow) & {
+  // The docked AI panel leaves too little room (SettingsNavContext's crowded).
+  &.crowded {
     @include under-jump-menu;
   }
 }

@@ -34,8 +34,9 @@
         --settings-content-max-width
       )
   );
-  // Follows the new sidebar as it collapses.
-  :global(html.app-shell-new) & {
+  // Follows the new sidebar as it collapses (the new app shell:
+  // useNewAppShell).
+  &.followsSidebar {
     transition: left 200ms ease;
 
     @media (prefers-reduced-motion: reduce) {

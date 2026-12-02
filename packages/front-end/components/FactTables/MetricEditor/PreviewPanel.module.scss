@@ -73,7 +73,7 @@
   // Below the form on a wide window too, as below 1024px, so it scrolls with
   // the page. The 957px matches `.layout` in MetricEditor.module.scss.
   @container page (max-width: 957px) {
-    :global(html.app-shell-new.agent-dock-full) & {
+    &.panelBesidePage {
       position: static;
       max-height: none;
     }

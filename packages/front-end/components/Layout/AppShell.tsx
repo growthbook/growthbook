@@ -1,4 +1,4 @@
-import { Fragment, ReactNode, useInsertionEffect, useState } from "react";
+import { Fragment, ReactNode, useState } from "react";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -8,7 +8,7 @@ import Layout from "./Layout";
 import LayoutLite from "./LayoutLite";
 import LegacyLayout from "./legacy/Layout";
 import LegacyLayoutLite from "./legacy/LayoutLite";
-import { NEW_SHELL_CLASS } from "./constants";
+import { ROOT_CLASS, useRootClassInsertion } from "./rootState";
 import { NewAppShellContext, useNewAppShell } from "./newAppShellContext";
 
 export { useNewAppShell };
@@ -40,12 +40,10 @@ export function AppShellProvider({
 
   // An insertion effect, so the class is on before any layout effect under
   // the shell measures against the header.
-  useInsertionEffect(() => {
-    if (newShell === null) return;
-    const root = document.documentElement;
-    root.classList.toggle(NEW_SHELL_CLASS, newShell && organizationRequired);
-    return () => root.classList.remove(NEW_SHELL_CLASS);
-  }, [newShell, organizationRequired]);
+  useRootClassInsertion(
+    ROOT_CLASS.shell,
+    newShell === true && organizationRequired,
+  );
 
   return (
     <NewAppShellContext.Provider value={newShell}>

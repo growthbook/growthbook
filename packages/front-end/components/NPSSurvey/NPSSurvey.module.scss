@@ -16,7 +16,8 @@
   max-width: calc(100vw - 32px);
   animation: nps-in 0.5s cubic-bezier(0.16, 1, 0.3, 1);
 
-  :global(html.app-shell-new) & {
+  // The new app shell (useNewAppShell).
+  &.inShell {
     // Clear of the docked AI Assistant panel while it's open (AgentPanel.tsx).
     right: calc(24px + var(--agent-rail-width, 0px));
     transition: right var(--agent-dock-duration) var(--agent-dock-easing);

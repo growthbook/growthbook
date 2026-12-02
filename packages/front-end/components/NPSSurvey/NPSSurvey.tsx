@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useFeature } from "@growthbook/growthbook-react";
 import { Flex, IconButton, TextArea } from "@radix-ui/themes";
+import clsx from "clsx";
 import { PiArrowLeft, PiX } from "react-icons/pi";
 import { useForm } from "react-hook-form";
 import {
@@ -378,7 +379,13 @@ export default function NPSSurvey() {
   const cat: NpsCategory | null = score !== null ? npsCategoryOf(score) : null;
 
   const card = (
-    <div className={`${styles.wrapper} ${closing ? styles.closing : ""}`}>
+    <div
+      className={clsx(
+        styles.wrapper,
+        newShell === true && styles.inShell,
+        closing && styles.closing,
+      )}
+    >
       <div
         className={styles.card}
         role="dialog"

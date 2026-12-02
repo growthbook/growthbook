@@ -25,6 +25,7 @@ import {
   settingsNavLink,
   SidebarLinkProps,
 } from "./sidebarNav";
+import { useNewAppShell } from "./newAppShellContext";
 import { useSettingsNav } from "./SettingsNavContext";
 import styles from "./SettingsNav.module.scss";
 
@@ -259,12 +260,16 @@ export function SettingsNavBody({ onNavigate }: { onNavigate?: () => void }) {
 
 export default function SettingsNav() {
   const { searchRef } = useSettingsNav();
+  const newShell = useNewAppShell() === true;
   useSettingsSearchShortcut(() => {
     searchRef.current?.focus();
     searchRef.current?.select();
   });
   return (
-    <aside className={styles.nav} aria-label="Settings navigation">
+    <aside
+      className={clsx(styles.nav, newShell && styles.followsSidebar)}
+      aria-label="Settings navigation"
+    >
       <div className={styles.header}>
         <Heading as="h2" size="2xl" mb="0">
           Settings
