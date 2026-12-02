@@ -4,7 +4,7 @@ import { useUser } from "@/services/UserContext";
 import { useNewAppShell } from "@/components/Layout/AppShell";
 import AgentPanel from "./AgentPanel";
 import { useAgentPanel } from "./AgentPanelContext";
-import LegacyAgentPanel from "./legacy/AgentPanel";
+import LegacyAgentPanel from "./legacy/LegacyAgentPanel";
 
 /**
  * Site-wide mount point for the generic GrowthBook agent panel. The actual

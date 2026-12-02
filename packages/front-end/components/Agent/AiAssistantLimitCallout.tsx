@@ -6,6 +6,8 @@ import { formatResetsIn } from "./aiAssistantLimit";
 // As the upgrade modal's Enterprise path.
 const CONTACT_SALES_URL = "https://www.growthbook.io/demo";
 
+export const LIMIT_CALLOUT_ID = "ai-assistant-limit-callout";
+
 export default function AiAssistantLimitCallout({
   id,
   resetsAt,
