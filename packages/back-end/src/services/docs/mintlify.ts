@@ -34,23 +34,32 @@ async function post(kind: "search" | "page", body: unknown): Promise<unknown> {
       "Docs search is not configured on this server",
     );
   }
-  const res = await fetch(`${BASE_URL}/${kind}/${MINTLIFY_DOCS_DOMAIN}`, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${MINTLIFY_ASSISTANT_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT_MS) as NonNullable<
-      Parameters<typeof fetch>[1]
-    >["signal"],
-  });
+  let res: Awaited<ReturnType<typeof fetch>>;
+  try {
+    res = await fetch(`${BASE_URL}/${kind}/${MINTLIFY_DOCS_DOMAIN}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${MINTLIFY_ASSISTANT_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(TIMEOUT_MS) as NonNullable<
+        Parameters<typeof fetch>[1]
+      >["signal"],
+    });
+  } catch {
+    throw new DocsUnavailableError("Docs provider could not be reached");
+  }
   // Mintlify answers 404 for "no results" as well as unknown pages.
   if (res.status === 404) return null;
   if (!res.ok) {
     throw new DocsUnavailableError(`Docs provider returned ${res.status}`);
   }
-  return res.json();
+  try {
+    return await res.json();
+  } catch {
+    throw new DocsUnavailableError("Docs provider returned invalid JSON");
+  }
 }
 
 export async function mintlifySearch(

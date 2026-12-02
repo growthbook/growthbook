@@ -40,7 +40,13 @@ export function modelNameFromPath(path: string): string | null {
 export function cleanMdx(content: string): string {
   const lines = content.split("\n");
   const out: string[] = [];
+  let inFence = false;
   for (let i = 0; i < lines.length; i++) {
+    if (/^\s*(```|~~~)/.test(lines[i])) inFence = !inFence;
+    if (inFence || /^\s*(```|~~~)/.test(lines[i])) {
+      out.push(lines[i]);
+      continue;
+    }
     if (/^export (const|function|default) /.test(lines[i])) {
       if (/;\s*$/.test(lines[i])) continue;
       while (i < lines.length - 1 && !/^[}\])]+;?\s*$/.test(lines[i])) i++;

@@ -21,6 +21,7 @@ import {
 import {
   loadOpenApiSpec,
   OpenApiDocument,
+  renderModel,
   renderOperation,
 } from "back-end/src/services/docs/openApiOperation";
 
@@ -186,6 +187,91 @@ describe("renderOperation", () => {
     expect(responses?.content).toContain("## Responses");
   });
 
+  it("keeps variants combined through allOf, map values, union items and headers", () => {
+    const spec: OpenApiDocument = {
+      paths: {
+        "/v1/rules": {
+          put: {
+            operationId: "putRule",
+            requestBody: {
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      rule: { $ref: "#/components/schemas/Rule" },
+                      labels: {
+                        type: "object",
+                        additionalProperties: { type: "string" },
+                      },
+                      values: {
+                        type: "array",
+                        items: {
+                          anyOf: [{ type: "string" }, { type: "number" }],
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            responses: {
+              "202": {
+                description: "Held",
+                headers: {
+                  Location: {
+                    description: "Where to poll",
+                    schema: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+      components: {
+        schemas: {
+          Rule: {
+            allOf: [
+              {
+                anyOf: [
+                  {
+                    type: "object",
+                    properties: {
+                      type: { type: "string", const: "force" },
+                      value: { type: "string" },
+                    },
+                  },
+                  {
+                    type: "object",
+                    properties: {
+                      type: { type: "string", const: "rollout" },
+                      coverage: { type: "number" },
+                    },
+                  },
+                ],
+              },
+              {
+                type: "object",
+                properties: { allEnvironments: { type: "boolean" } },
+              },
+            ],
+          },
+        },
+      },
+    };
+    const c = renderOperation(spec, "putRule")?.content ?? "";
+    expect(c).toContain('- rule: one of type: "force" | type: "rollout"');
+    expect(c).toContain("- rule.allEnvironments: type boolean");
+    expect(c).toContain('- rule (type: "force").value: type string');
+    expect(c).toContain('- rule (type: "rollout").coverage: type number');
+    expect(c).toContain("- labels{key}: type string");
+    expect(c).toContain("- values[]: one of string | number");
+    expect(c).toContain(
+      "Headers:\n- Location: type string; description Where to poll",
+    );
+  });
+
   it("flags deprecated operations and returns null for unknown ones", () => {
     expect(renderOperation(fixtureSpec, "listOldWidgets")?.content).toContain(
       "Deprecated",
@@ -207,6 +293,14 @@ describe("renderOperation", () => {
     );
     expect(rule?.content).toMatch(/- rule: one of Targeting Rule \|/);
     expect(rule?.content).toContain("- rule (Targeting Rule).allEnvironments");
+
+    const ruleModel = renderModel(spec, "FeatureRuleV2")?.content ?? "";
+    expect(ruleModel).toMatch(/^One of: type: "force" \| type: "rollout"/m);
+    expect(ruleModel).toContain('- (type: "force").value');
+
+    expect(
+      renderOperation(spec, "toggleFeatureV2", "request")?.content,
+    ).toContain("- environments{key}: one of true | false");
 
     let ops = 0;
     for (const item of Object.values(spec.paths)) {
@@ -299,6 +393,19 @@ describe("docs paths and cleanup", () => {
         '<CommercialFeature feature="audit-logging" /> GrowthBook keeps an audit log.\n<Frame>\n  <img src="https://x/y.png" />\n</Frame>\n![shot](https://x/z.png) ```bash theme={null}\ncurl x\n```',
       ),
     ).toBe("GrowthBook keeps an audit log. ```bash curl x ```");
+  });
+
+  it("leaves imports and exports inside code fences alone", () => {
+    const example = [
+      "```tsx",
+      'import { useExperiment } from "@growthbook/growthbook-react";',
+      "",
+      "export default function Component() {",
+      "  return null;",
+      "}",
+      "```",
+    ].join("\n");
+    expect(cleanMdx(`# React\n\n${example}`)).toBe(`# React\n\n${example}`);
   });
 
   it("builds short snippets without Mintlify header lines", () => {

@@ -153,15 +153,23 @@ function mergeAllOf(
 ): JsonObject {
   const properties: JsonObject = {};
   const required: string[] = [];
+  let variants: unknown[] = [];
   const rest = omit(schema, "allOf");
   for (const part of schema.allOf as unknown[]) {
     const { schema: s } = resolve(spec, part, refs);
     if (isObject(s.properties)) Object.assign(properties, s.properties);
     if (Array.isArray(s.required)) required.push(...s.required.map(String));
+    if (!variants.length) variants = variantsOf(s);
   }
   if (isObject(rest.properties)) Object.assign(properties, rest.properties);
   if (Array.isArray(rest.required)) required.push(...rest.required.map(String));
-  return { type: "object", ...rest, properties, required };
+  return {
+    type: "object",
+    ...rest,
+    properties,
+    required,
+    ...(variants.length && !variantsOf(rest).length ? { anyOf: variants } : {}),
+  };
 }
 
 function refName(ref: string): string {
@@ -208,7 +216,30 @@ function variantLabel(spec: OpenApiDocument, v: unknown, i: number): string {
   if (typeof schema.title === "string") return schema.title;
   if (schema.const !== undefined) return JSON.stringify(schema.const);
   if (!hasFields(schema)) return describeType(spec, schema);
-  return `variant ${i + 1}`;
+  return discriminatorLabel(spec, schema) ?? `variant ${i + 1}`;
+}
+
+// Inline variants usually differ by one fixed-value field, like `type`.
+function discriminatorLabel(
+  spec: OpenApiDocument,
+  schema: JsonObject,
+): string | null {
+  if (!isObject(schema.properties)) return null;
+  const entries = Object.entries(schema.properties);
+  entries.sort(([a], [b]) => Number(b === "type") - Number(a === "type"));
+  for (const [key, prop] of entries) {
+    const resolved = resolve(spec, prop, []).schema;
+    const values =
+      resolved.const !== undefined
+        ? [resolved.const]
+        : Array.isArray(resolved.enum)
+          ? resolved.enum
+          : [];
+    if (values.length > 0 && values.length <= 3) {
+      return `${key}: ${values.map((v) => JSON.stringify(v)).join(" | ")}`;
+    }
+  }
+  return null;
 }
 
 const CONSTRAINT_KEYS = [
@@ -277,16 +308,6 @@ function children(
   refs: string[],
   depth: number,
 ): void {
-  const variants = variantsOf(schema);
-  if (variants.length) {
-    variants.forEach((v, i) => {
-      const r = resolve(spec, v, refs);
-      if (r.cycleRef || !hasFields(r.schema)) return;
-      const label = variantLabel(spec, v, i);
-      children(spec, lines, `${name} (${label})`, r.schema, r.refs, depth + 1);
-    });
-    return;
-  }
   const prefix = name ? `${name}.` : "";
   if (isObject(schema.properties)) {
     const req = new Set(
@@ -306,16 +327,33 @@ function children(
   }
   if (schema.type === "array" && schema.items !== undefined) {
     const r = resolve(spec, schema.items, refs);
-    if (!r.cycleRef && hasFields(r.schema)) {
+    if (!r.cycleRef && variantsOf(r.schema).length) {
+      field(spec, lines, `${name}[]`, schema.items, false, refs, depth + 1);
+    } else if (!r.cycleRef && hasFields(r.schema)) {
       children(spec, lines, `${name}[]`, r.schema, r.refs, depth + 1);
     }
   }
-  if (isObject(schema.additionalProperties)) {
-    const r = resolve(spec, schema.additionalProperties, refs);
-    if (!r.cycleRef && hasFields(r.schema)) {
-      children(spec, lines, `${name}{key}`, r.schema, r.refs, depth + 1);
-    }
+  if (
+    isObject(schema.additionalProperties) &&
+    Object.keys(schema.additionalProperties).length > 0
+  ) {
+    field(
+      spec,
+      lines,
+      `${name}{key}`,
+      schema.additionalProperties,
+      false,
+      refs,
+      depth + 1,
+    );
   }
+  variantsOf(schema).forEach((v, i) => {
+    const r = resolve(spec, v, refs);
+    if (r.cycleRef || !hasFields(r.schema)) return;
+    const label = variantLabel(spec, v, i);
+    const variantName = name ? `${name} (${label})` : `(${label})`;
+    children(spec, lines, variantName, r.schema, r.refs, depth + 1);
+  });
 }
 
 function renderSchema(spec: OpenApiDocument, raw: unknown): string[] {
@@ -328,12 +366,32 @@ function renderSchema(spec: OpenApiDocument, raw: unknown): string[] {
   if (typeof r.schema.description === "string" && r.schema.description.trim()) {
     lines.push(r.schema.description.trim());
   }
-  if (r.schema.type === "array" || variantsOf(r.schema).length) {
+  const variants = variantsOf(r.schema);
+  if (r.schema.type === "array") {
     field(spec, lines, "(body)", raw, false, [], 0);
-  } else {
-    children(spec, lines, "", r.schema, r.refs, 0);
+    return lines;
   }
+  if (variants.length) {
+    const labels = variants.map((v, i) => variantLabel(spec, v, i));
+    lines.push(`One of: ${labels.join(" | ")}`);
+  }
+  children(spec, lines, "", r.schema, r.refs, 0);
   return lines;
+}
+
+// Parameters and response headers keep their description beside the schema.
+function paramField(
+  spec: OpenApiDocument,
+  lines: string[],
+  name: string,
+  param: JsonObject,
+): void {
+  const schema: JsonObject = isObject(param.schema) ? { ...param.schema } : {};
+  if (typeof param.description === "string" && param.description) {
+    schema.description ??= param.description;
+  }
+  if (param.deprecated === true) schema.deprecated = true;
+  field(spec, lines, name, schema, param.required === true, [], 0);
 }
 
 function renderParameters(spec: OpenApiDocument, params: unknown): string[] {
@@ -342,23 +400,8 @@ function renderParameters(spec: OpenApiDocument, params: unknown): string[] {
   for (const p of params) {
     const param = resolve(spec, p, []).schema;
     const where = typeof param.in === "string" ? param.in : "query";
-    const schema: JsonObject = isObject(param.schema)
-      ? { ...param.schema }
-      : {};
-    if (typeof param.description === "string" && param.description) {
-      schema.description ??= param.description;
-    }
-    if (param.deprecated === true) schema.deprecated = true;
     groups[where] ??= [];
-    field(
-      spec,
-      groups[where],
-      String(param.name),
-      schema,
-      param.required === true,
-      [],
-      0,
-    );
+    paramField(spec, groups[where], String(param.name), param);
   }
   const out: string[] = [];
   for (const where of ["path", "query", "header"]) {
@@ -419,6 +462,12 @@ export function renderOperation(
           ? `: ${response.description}`
           : "";
       lines.push("", `### ${status}${desc}`);
+      if (isObject(response.headers)) {
+        lines.push("Headers:");
+        for (const [name, header] of Object.entries(response.headers)) {
+          paramField(spec, lines, name, resolve(spec, header, []).schema);
+        }
+      }
       lines.push(...renderContent(spec, response.content));
     }
   }
