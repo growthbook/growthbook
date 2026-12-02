@@ -49,7 +49,7 @@
     "eslint-plugin-import": "^2.31.0",
     "eslint-plugin-no-async-foreach": "^0.1.1",
     "eslint-plugin-react": "^7.37.0",
-    "eslint-plugin-react-hooks": "^5.2.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^16.0.0",
     "growthbook": "^0.2.1",
     "husky": "^7.0.0",
