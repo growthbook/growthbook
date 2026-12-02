@@ -4,6 +4,7 @@ jest.mock("back-end/src/services/docs/mintlify", () => ({
   mintlifyPage: jest.fn(),
 }));
 
+import yaml from "js-yaml";
 import {
   mintlifyPage,
   mintlifySearch,
@@ -34,44 +35,13 @@ const fixtureSpec: OpenApiDocument = {
       post: {
         operationId: "postWidget",
         summary: "Create a widget",
-        parameters: [
-          { $ref: "#/components/parameters/dryRun" },
-          {
-            name: "id",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
+        tags: ["widgets"],
+        "x-codeSamples": [{ lang: "cURL", source: "curl ..." }],
+        parameters: [{ $ref: "#/components/parameters/dryRun" }],
         requestBody: {
-          required: true,
           content: {
             "application/json": {
-              schema: {
-                type: "object",
-                required: ["name", "shape"],
-                properties: {
-                  name: { type: "string", description: "Display name" },
-                  color: { anyOf: [{ type: "string" }, { type: "null" }] },
-                  owner: {
-                    anyOf: [
-                      { $ref: "#/components/schemas/Owner" },
-                      { type: "null" },
-                    ],
-                  },
-                  shape: {
-                    anyOf: [
-                      { title: "Circle", $ref: "#/components/schemas/Circle" },
-                      { title: "Square", $ref: "#/components/schemas/Square" },
-                    ],
-                  },
-                  tags: { type: "array", items: { type: "string" } },
-                  parts: {
-                    type: "array",
-                    items: { $ref: "#/components/schemas/Part" },
-                  },
-                },
-              },
+              schema: { $ref: "#/components/schemas/WidgetInput" },
             },
           },
         },
@@ -80,238 +50,115 @@ const fixtureSpec: OpenApiDocument = {
             description: "Created",
             content: {
               "application/json": {
-                schema: {
-                  type: "object",
-                  properties: {
-                    widget: { $ref: "#/components/schemas/Widget" },
-                  },
-                },
+                schema: { $ref: "#/components/schemas/Widget" },
               },
             },
           },
         },
       },
     },
-    "/v1/old-widgets": {
-      get: {
-        operationId: "listOldWidgets",
-        summary: "List widgets",
-        deprecated: true,
-        responses: {},
-      },
-    },
   },
   components: {
     parameters: {
-      dryRun: {
-        name: "dryRun",
-        in: "query",
-        description: "Validate only",
-        schema: { type: "boolean" },
-      },
+      dryRun: { name: "dryRun", in: "query", schema: { type: "boolean" } },
     },
     schemas: {
-      Owner: {
+      WidgetInput: {
         type: "object",
-        properties: { email: { type: "string" } },
-        required: ["email"],
-      },
-      Circle: {
-        type: "object",
-        properties: {
-          kind: { type: "string", const: "circle" },
-          radius: { type: "number", minimum: 0 },
-        },
-      },
-      Square: {
-        allOf: [
-          { $ref: "#/components/schemas/ShapeBase" },
-          { type: "object", properties: { side: { type: "number" } } },
-        ],
-      },
-      ShapeBase: {
-        type: "object",
-        properties: { kind: { type: "string", enum: ["square"] } },
+        properties: { part: { $ref: "#/components/schemas/Part" } },
       },
       Part: {
         type: "object",
         properties: {
-          label: { type: "string" },
           children: {
             type: "array",
             items: { $ref: "#/components/schemas/Part" },
           },
         },
       },
-      Widget: {
-        type: "object",
-        properties: { id: { type: "string" } },
-      },
+      Widget: { type: "object", properties: { id: { type: "string" } } },
+      Unused: { type: "object" },
     },
   },
 };
 
+function yamlOf(content: string): Record<string, unknown> {
+  const m = content.match(/```yaml\n([\s\S]*)\n```/);
+  if (!m) throw new Error("no yaml block");
+  return yaml.load(m[1]) as Record<string, unknown>;
+}
+
 describe("renderOperation", () => {
-  it("renders params, nullable fields, variants, allOf and recursion", () => {
+  it("returns the operation with only the components it references", () => {
     const out = renderOperation(fixtureSpec, "postWidget");
     expect(out?.title).toBe("Create a widget");
-    const c = out?.content ?? "";
-    expect(c).toContain("POST /api/v1/widgets/{id}");
-    expect(c).toContain("- id: type string; required");
-    expect(c).toContain("- dryRun: type boolean; description Validate only");
-    expect(c).toContain("## Request body (required)");
-    expect(c).toContain(
-      "- name: type string; required; description Display name",
-    );
-    expect(c).toContain("- color: type string | null");
-    expect(c).toContain("- owner: type object | null");
-    expect(c).toContain("- owner.email: type string; required");
-    expect(c).toContain("- shape: one of Circle | Square; required");
-    expect(c).toContain('- shape (Circle).kind: type string; const "circle"');
-    expect(c).toContain("- shape (Circle).radius: type number; minimum 0");
-    expect(c).toContain('- shape (Square).kind: type string; enum "square"');
-    expect(c).toContain("- shape (Square).side: type number");
-    expect(c).toContain("- tags: type string[]");
-    expect(c).toContain("- parts[].label: type string");
-    expect(c).toContain("- parts[].children: type Part[]");
-    expect(c).toContain("### 200: Created");
-    expect(c).toContain("- widget.id: type string");
-  });
-
-  it("limits output to the requested section", () => {
-    const request = renderOperation(fixtureSpec, "postWidget", "request");
-    expect(request?.content).toContain("## Request body");
-    expect(request?.content).not.toContain("## Responses");
-    const responses = renderOperation(fixtureSpec, "postWidget", "responses");
-    expect(responses?.content).not.toContain("## Request body");
-    expect(responses?.content).toContain("## Responses");
-  });
-
-  it("keeps variants combined through allOf, map values, union items and headers", () => {
-    const spec: OpenApiDocument = {
-      paths: {
-        "/v1/rules": {
-          put: {
-            operationId: "putRule",
-            requestBody: {
-              content: {
-                "application/json": {
-                  schema: {
-                    type: "object",
-                    properties: {
-                      rule: { $ref: "#/components/schemas/Rule" },
-                      labels: {
-                        type: "object",
-                        additionalProperties: { type: "string" },
-                      },
-                      values: {
-                        type: "array",
-                        items: {
-                          anyOf: [{ type: "string" }, { type: "number" }],
-                        },
-                      },
-                    },
-                  },
-                },
-              },
-            },
-            responses: {
-              "202": {
-                description: "Held",
-                headers: {
-                  Location: {
-                    description: "Where to poll",
-                    schema: { type: "string" },
-                  },
-                },
-              },
-            },
-          },
-        },
+    expect(out?.content).toContain("POST /api/v1/widgets/{id}");
+    const doc = yamlOf(out?.content ?? "");
+    expect(doc.operation).toMatchObject({ operationId: "postWidget" });
+    expect(doc.operation).not.toHaveProperty("x-codeSamples");
+    expect(doc.operation).not.toHaveProperty("tags");
+    expect(doc.components).toEqual({
+      parameters: { dryRun: expect.any(Object) },
+      schemas: {
+        WidgetInput: expect.any(Object),
+        Part: expect.any(Object),
+        Widget: expect.any(Object),
       },
-      components: {
-        schemas: {
-          Rule: {
-            allOf: [
-              {
-                anyOf: [
-                  {
-                    type: "object",
-                    properties: {
-                      type: { type: "string", const: "force" },
-                      value: { type: "string" },
-                    },
-                  },
-                  {
-                    type: "object",
-                    properties: {
-                      type: { type: "string", const: "rollout" },
-                      coverage: { type: "number" },
-                    },
-                  },
-                ],
-              },
-              {
-                type: "object",
-                properties: { allEnvironments: { type: "boolean" } },
-              },
-            ],
-          },
-        },
-      },
-    };
-    const c = renderOperation(spec, "putRule")?.content ?? "";
-    expect(c).toContain('- rule: one of type: "force" | type: "rollout"');
-    expect(c).toContain("- rule.allEnvironments: type boolean");
-    expect(c).toContain('- rule (type: "force").value: type string');
-    expect(c).toContain('- rule (type: "rollout").coverage: type number');
-    expect(c).toContain("- labels{key}: type string");
-    expect(c).toContain("- values[]: one of string | number");
-    expect(c).toContain(
-      "Headers:\n- Location: type string; description Where to poll",
-    );
+    });
   });
 
-  it("flags deprecated operations and returns null for unknown ones", () => {
-    expect(renderOperation(fixtureSpec, "listOldWidgets")?.content).toContain(
-      "Deprecated",
+  it("limits the operation and its components to the requested section", () => {
+    const request = yamlOf(
+      renderOperation(fixtureSpec, "postWidget", "request")?.content ?? "",
     );
+    expect(request.operation).not.toHaveProperty("responses");
+    expect(Object.keys(request.components as object)).toEqual([
+      "parameters",
+      "schemas",
+    ]);
+    expect(
+      Object.keys((request.components as { schemas: object }).schemas),
+    ).toEqual(["WidgetInput", "Part"]);
+
+    const responses = yamlOf(
+      renderOperation(fixtureSpec, "postWidget", "responses")?.content ?? "",
+    );
+    expect(responses.operation).not.toHaveProperty("requestBody");
+    expect(responses.components).toEqual({
+      schemas: { Widget: expect.any(Object) },
+    });
+  });
+
+  it("returns null for unknown operations and models", () => {
     expect(renderOperation(fixtureSpec, "nope")).toBeNull();
+    expect(renderModel(fixtureSpec, "Nope")).toBeNull();
   });
 
-  it("renders every operation in the generated spec in full", () => {
+  it("renders every operation in the generated spec as valid YAML", () => {
     const spec = loadOpenApiSpec();
     expect(spec).not.toBeNull();
     if (!spec) return;
-    const rule = renderOperation(
-      spec,
-      "postFeatureRevisionRuleAddV2",
-      "request",
-    );
-    expect(rule?.content).toContain(
-      "POST /api/v2/features/{id}/revisions/{version}/rules",
-    );
-    expect(rule?.content).toMatch(/- rule: one of Targeting Rule \|/);
-    expect(rule?.content).toContain("- rule (Targeting Rule).allEnvironments");
-
-    const ruleModel = renderModel(spec, "FeatureRuleV2")?.content ?? "";
-    expect(ruleModel).toMatch(/^One of: type: "force" \| type: "rollout"/m);
-    expect(ruleModel).toContain('- (type: "force").value');
-
-    expect(
-      renderOperation(spec, "toggleFeatureV2", "request")?.content,
-    ).toContain("- environments{key}: one of true | false");
-
     let ops = 0;
     for (const item of Object.values(spec.paths)) {
       for (const op of Object.values(item)) {
         const id = (op as { operationId?: unknown }).operationId;
         if (typeof id !== "string") continue;
         ops++;
-        expect(renderOperation(spec, id)?.content.length).toBeGreaterThan(0);
+        expect(yamlOf(renderOperation(spec, id)?.content ?? "")).toHaveProperty(
+          "operation.operationId",
+          id,
+        );
       }
     }
     expect(ops).toBeGreaterThan(100);
+
+    const rule = yamlOf(renderModel(spec, "FeatureRuleV2")?.content ?? "");
+    expect(rule).toHaveProperty("FeatureRuleV2.allOf");
+    expect(
+      Object.keys((rule.components as { schemas: object }).schemas),
+    ).toEqual(
+      expect.arrayContaining(["FeatureForceRule", "FeatureExperimentRule"]),
+    );
   });
 });
 
@@ -513,7 +360,7 @@ describe("getDocsPage", () => {
       offset = page.nextOffset;
     }
     expect(text.length).toBe(total);
-    expect(text).toContain("## Responses");
+    expect(text).toContain("  responses:");
   });
 
   it("cleans guide pages from Mintlify and returns null when missing", async () => {
@@ -537,7 +384,7 @@ describe("getDocsPage", () => {
     const page = await getDocsPage("api/Metric_model", 0, "all");
     expect(mockPage).not.toHaveBeenCalled();
     expect(page).toMatchObject({ title: "Metric", type: "api" });
-    expect(page?.content).toMatch(/^- id: type string/m);
+    expect(page?.content).toMatch(/^Metric:\n/m);
     expect(await getDocsPage("api/NotAThing_model", 0, "all")).toBeNull();
 
     const spaced = await getDocsPage("api/Experiment%20Rule_model", 0, "all");
