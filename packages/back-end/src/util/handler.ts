@@ -42,6 +42,7 @@ import {
   MergeConflictError,
   SoftWarningError,
   UnscopedRuleError,
+  ForbiddenError,
 } from "./errors";
 import { IS_MULTI_ORG } from "./secrets";
 
@@ -485,16 +486,20 @@ export function createApiRequestHandler<
     if (method !== "get" && !confirmationInHandler) {
       const inner = handler;
       handler = async (req) => {
-        await holdAtRoute(
-          req.context,
-          actions,
-          tags,
-          method,
-          path,
-          req,
-          summary,
-          secretBodyFields,
-        );
+        // A super admin token acting on the whole instance has no org
+        // context, and no confirmation rules to hold on.
+        if (req.context) {
+          await holdAtRoute(
+            req.context,
+            actions,
+            tags,
+            method,
+            path,
+            req,
+            summary,
+            secretBodyFields,
+          );
+        }
         return inner(req);
       };
     }
@@ -515,8 +520,9 @@ export function createApiRequestHandler<
           },
           handler,
         );
-        if (refusal) {
-          const { context } = req as unknown as ApiRequestLocals;
+        const { context } = req as unknown as ApiRequestLocals;
+        // No context for a super admin token acting on the whole instance
+        if (refusal && context) {
           await recordRefusal(context, req, refusal).catch((e) =>
             logger.error(
               e,
@@ -577,6 +583,7 @@ export async function validateIsSuperUserRequest(
   req: {
     user?: UserInterface;
     organization: OrganizationInterface;
+    isSuperAdminToken?: boolean;
   },
   permission: SuperAdminPermission,
 ) {
@@ -591,14 +598,18 @@ export async function validateIsSuperUserRequest(
   }
 
   if (!req.user) {
-    throw new Error(
-      "This endpoint requires the use of a Personal Access Token rather than an API_KEY.",
-    );
+    throw new Error("This endpoint requires a super admin token.");
   }
 
-  if (!hasSuperAdminPermission(req.user.superAdmin, permission)) {
-    throw new Error(
-      `This endpoint requires the Personal Access Token of a super admin with the ${permission} permission.`,
+  // A signed-in super admin's permissions imply `view`, since each one needs
+  // the admin page. A token holds exactly what it was given.
+  const { superAdmin } = req.user;
+  const allowed = req.isSuperAdminToken
+    ? Array.isArray(superAdmin) && superAdmin.includes(permission)
+    : hasSuperAdminPermission(superAdmin, permission);
+  if (!allowed) {
+    throw new ForbiddenError(
+      `This endpoint requires a super admin token with the ${permission} permission.`,
     );
   }
 
