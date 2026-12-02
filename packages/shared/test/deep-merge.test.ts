@@ -1,4 +1,8 @@
-import { deepMergePatch, diffMergePatch } from "../src/util/deep-merge";
+import {
+  deepMergePatch,
+  diffMergePatch,
+  getRestatedPaths,
+} from "../src/util/deep-merge";
 
 describe("deepMergePatch", () => {
   it("merges plain objects recursively, leaving unrestated leaves intact", () => {
@@ -98,6 +102,22 @@ describe("diffMergePatch", () => {
         { retry: { attempts: 9 } },
       ).patch,
     ).toEqual({ retry: { attempts: 3 } });
+  });
+
+  it("finds the paths a patch restates", () => {
+    expect(
+      getRestatedPaths(base, {
+        moderate: [{ relativeChange: 0.1 }],
+        large: [],
+        retry: { timeouts: { connect: 1000, read: 1 }, attempts: 3 },
+        extra: true,
+      }),
+    ).toEqual([
+      ["moderate"],
+      ["retry", "timeouts", "connect"],
+      ["retry", "attempts"],
+    ]);
+    expect(getRestatedPaths(base, {})).toEqual([]);
   });
 
   it("reports the keys a merge can't drop", () => {

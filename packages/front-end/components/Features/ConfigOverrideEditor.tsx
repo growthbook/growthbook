@@ -3,6 +3,7 @@ import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { SchemaField } from "shared/types/feature";
 import {
   deepMergePatch,
+  getRestatedPaths,
   diffMergePatch,
   formatConfigValuePath,
 } from "shared/util";
@@ -391,7 +392,10 @@ function OverrideRow({
   const patchPaths = useMemo(
     () =>
       allKeys
-        ? getDifferingPaths([base, deepMergePatch(base, value)])
+        ? [
+            ...getDifferingPaths([base, deepMergePatch(base, value)]),
+            ...getRestatedPaths(base, value),
+          ]
         : undefined,
     [allKeys, base, value],
   );

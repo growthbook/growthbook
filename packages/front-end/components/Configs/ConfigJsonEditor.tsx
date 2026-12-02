@@ -8,6 +8,7 @@ import { CONSTANT_EXTENDS_KEY } from "shared/constants";
 import {
   deepMergePatch,
   diffMergePatch,
+  getRestatedPaths,
   formatConfigValuePath,
   fieldsToTsType,
   fieldsToProto,
@@ -569,11 +570,14 @@ export default function ConfigJsonEditor({
   const ownValueLines = useMemo(() => {
     if (!fullObject) return undefined;
     const { layers, keys } = splitLayers(fullObject);
+    const { patch } = diffMergePatch(inherited, keys, pinnedValue);
+    // Everything the Config sets: what differs, and what it restates.
     return getJsonPathsLines(fullText, [
       ...getDifferingPaths([inherited, keys]),
+      ...getRestatedPaths(inherited, patch),
       ...Object.keys(layers).map((k) => [k]),
     ]);
-  }, [fullObject, fullText, inherited]);
+  }, [fullObject, fullText, inherited, pinnedValue]);
   const valueError =
     showFullValue && !fullObject ? "Value must be a JSON object" : parseError;
 

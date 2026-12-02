@@ -80,3 +80,14 @@ export function diffMergePatch(
   }
   return { patch, removed };
 }
+
+// The paths where `patch` sets what `base` already has. They change nothing
+// now, but pin the value against a change to the base.
+export function getRestatedPaths(base: unknown, patch: unknown): string[][] {
+  if (!mergesKeyByKey(base, patch) || !isPlainObject(patch)) return [];
+  return Object.entries(patch).flatMap(([k, v]) => {
+    if (isUnsafeMergeKey(k) || !(k in base)) return [];
+    if (isEqual(base[k], v)) return [[k]];
+    return getRestatedPaths(base[k], v).map((path) => [k, ...path]);
+  });
+}

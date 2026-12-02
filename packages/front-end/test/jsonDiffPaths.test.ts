@@ -50,4 +50,13 @@ describe("getDifferingPaths", () => {
   it("is the root when the values themselves don't share a shape", () => {
     expect(getDifferingPaths([{ a: 1 }, [1]])).toEqual([[]]);
   });
+
+  it("marks nothing in values nested too deep to walk", () => {
+    const nest = (leaf: number) => {
+      let value: unknown = leaf;
+      for (let i = 0; i < 100_000; i++) value = { a: value };
+      return value;
+    };
+    expect(getDifferingPaths([nest(1), nest(2)])).toEqual([]);
+  });
 });

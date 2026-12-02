@@ -66,7 +66,7 @@ type JsonEntry = {
 
 // Every object member and array item in a JSON text, in the order written, with
 // its path and the 1-based lines it starts (its key's, for a member) and ends
-// on. Empty when the text isn't valid JSON.
+// on. Empty when the text isn't valid JSON, or is nested too deep to walk.
 function listJsonEntries(json: string): JsonEntry[] {
   try {
     JSON.parse(json);
@@ -122,7 +122,11 @@ function listJsonEntries(json: string): JsonEntry[] {
   skipSpace();
   const root = { path: [], line, endLine: line, offset: i };
   entries.push(root);
-  walk([]);
+  try {
+    walk([]);
+  } catch {
+    return [];
+  }
   root.endLine = line;
   return entries;
 }
