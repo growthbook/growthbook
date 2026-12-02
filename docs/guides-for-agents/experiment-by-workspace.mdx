@@ -1,0 +1,413 @@
+---
+title: "Run a dashboard experiment by workspace"
+sidebarTitle: "Experiment by workspace"
+description: "Give every teammate in a workspace the same dashboard variation, preserve authorization when switching accounts, and measure one outcome per workspace."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "@growthbook/growthbook 2.0.0"
+  - "Node.js 24.12.0"
+---
+
+## TL;DR
+
+Two teammates open the same workspace dashboard from different devices. One saves a view and sends the other a link. If they see different controls, even a simple collaboration task gets harder to interpret. Assign the dashboard layout using the stable ID of the workspace they are authorized to view. Measure the share of exposed workspaces that successfully save a view within an agreed window. Each workspace contributes once whether one member opens the dashboard or a hundred do.
+
+Start in a branch with one server SDK and synthetic memberships. Test two teammates, one member of two workspaces, overlapping requests, and an unauthorized request. Then reconcile workspace-level assignments and outcomes in an approved staging source. A production launch requires the experiment owner to approve the population, access rules, success metric, decision plan and rollout.
+
+## Guide map
+
+| Phase | Work                                                                                                | Evidence                                                                                                    |
+| ----- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 0     | Trace the dashboard route, authoritative membership lookup, access checks and persisted view event. | One canonical workspace identifier, an eligibility rule shared by members, and a working classic dashboard. |
+| 1     | Evaluate the dashboard in a request-scoped Node context and join one success to its workspace.      | Teammate and account-switch tests, unchanged permission behavior and workspace-level counts.                |
+| 100   | Review a mature experiment, select a dashboard and retire the experiment safely.                    | A decision in workspace units, a tested stop for new assignments, and a rollout that preserves saved views. |
+
+## Give this guide to your coding agent
+
+Replace `REPO_PATH` with the application checkout and `GUIDE_URL` with the complete guide URL. Bring the names of the existing dashboard route, membership service and successful save action, if known.
+
+```text
+In REPO_PATH, help us test a dashboard layout by workspace. Read GUIDE_URL in
+full and the repository's local instructions. Follow the operator's instructions,
+actual application contracts and current official SDK and warehouse docs.
+Revalidate versions, source schemas and authorization before editing. Stop and
+request the full Markdown if the guide is unavailable or incomplete.
+Reject this approach if the collaboration boundary or metric unit does not fit.
+
+Use a branch, synthetic memberships and local fixtures. Preserve existing
+authentication, authorization, data access and event semantics. Do not invent
+tenant identities, roles, event definitions, consent, metrics or credentials.
+Seek explicit authorization for deployments, external writes, experiments,
+billable queries and production traffic. Return the files, commands, test
+results, observed receipts, assumptions, deviations, rollback and remaining
+manual work. Distinguish a local assignment proof from a real staging result.
+```
+
+## Inspect the workspace boundary in the application
+
+Trace three requests before editing. First, inspect the dashboard controller and how the server determines the current viewer. Second, inspect the account switcher, deep link or bookmarked dashboard that selects the active workspace. Third, follow the write that actually persists a saved view. Identify which component or table authoritatively supplies the workspace on each path. One service may call it `organizationId`, another `tenant_id`, and an analytics wrapper may attach only the user's most recent account. Write an explicit mapping before treating any of those values as synonyms.
+
+```sh
+rg -n 'workspaceId|workspace_id|organizationId|tenantId|activeWorkspace' .
+rg -n 'dashboard|saveView|saved_view|view_saved|createView' .
+rg -n 'membership|canViewDashboard|requireWorkspace|createScopedInstance' .
+```
+
+Choose the collaboration boundary the product actually promises. A billing account can own several workspaces whose members never interact. Using the billing account ID enrolls those workspaces together and changes both the experiment population and sample size. Conversely, a shared dashboard visible across multiple subprojects may need an organization-level assignment. Ask the dashboard owner who should see the same design when opening a shared link. The resulting entity should have a stable, immutable internal ID. Display names, human-readable URL slugs, member emails and the browser’s most recently selected account make unreliable assignment keys.
+
+Review historical identity transitions. A workspace rename should preserve its ID. An account merger, a workspace split or a delete-and-recreate operation may change the unit. Decide how those events appear in the experiment and which identifiers remain valid for historical joins. For the finite local example, a workspace ID remains stable throughout its seven-day conversion window. If your real product can reparent historical events to a successor workspace, preserve the owning workspace at event time and ask analytics to resolve the migration explicitly. Joining to the current workspace directory can move yesterday's conversions.
+
+Look at delivery boundaries beyond the main page. A dashboard might render on the server, fetch its cards from JSON and hydrate a client-side editor. The server and browser must agree on the chosen layout throughout that page load. Return the authorized layout in the dashboard response or initialization data and have child components reuse it. A second browser-side experiment with a different anonymous ID reintroduces individual assignment even when the server chose correctly. When a tab changes workspaces, drop previous workspace state before replacing the page model.
+
+## Define eligibility, assignment and success
+
+For the reference task, an eligible unit is an authorized customer workspace entering the dashboard during one experiment phase. The workspace is assigned by `workspaceId`; the visible values are `classic` and `compact`. An exposure means the server finished sending a successful eligible dashboard response to an authorized member. Treat this as **server delivery**. The response finishing does not demonstrate that a human viewed a painted dashboard. If your hypothesis requires actual first paint, connect an observed client presentation back to the server-provided assignment and use that definition consistently in analysis.
+
+The primary outcome here is at least one successful saved view by any eligible member of an exposed workspace during the following seven days. Validate the existing event at the persistence boundary. Does it mean a new view was committed, a template was installed automatically, a save button was clicked, or an existing view was renamed? A treatment that merely changes the menu can move button clicks without changing saved views. Decide whether background imports count and whether a member with read-only dashboard access can ever perform the action. Document the denominator implied by including workspaces that have no members able to create views.
+
+Make the experiment’s eligibility conditions functions of the workspace. Account plan, supported schema and the workspace's existing feature entitlement can be appropriate. A member’s browser, individual role or signup date can cause two members of one workspace to clear different rules. If editors alone should see an additional editing action, authorize the action separately in both dashboard layouts. A viewer and an editor can share a compact layout while seeing different permitted controls. When privacy policy permits the same layout for all teammates but restricts event collection for one, suppress that measurement where required. If individual consent is a prerequisite for _serving_ the experiment, resolve how the whole workspace can qualify before promising a team-wide experience.
+
+The reference assumes the event source, preset phase and feature payload agree across serving processes. Deterministic workspace hashing stabilizes assignments given the same experiment, seed, weights, rule order and attributes. It cannot make a process holding an expired configuration agree with a process that just received a new one. Preserve the stable ID and intended configuration throughout the phase. Monitor revision skew separately. Changes to the experiment population or weights deserve a versioned phase and an explicit measurement decision. [Feature flag experiments](/features/feature-flag-experiments) · [Experiment configuration](/app/experiment-configuration)
+
+## Keep access control in front of the experiment
+
+Use your existing auth middleware to identify the viewer. Treat a workspace ID, slug or selection header supplied by the client as a _requested resource_. The membership service or database must resolve that resource and enforce current access before the experiment sees it. Pass the returned canonical workspace ID into the SDK. A valid session establishes who made the request; it does not establish which organization’s dashboard that session can see. An assigned variation never grants permission to read a card, view a billing metric, invite a member or save a workspace view. [Authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+
+For example, a member switches from workspace A to B while a slow A request is in flight. Each server request must own its membership and evaluation context. The browser must discard late A responses after switching to B. If a user leaves workspace A while the dashboard is open, the server must check current access again when that user tries to save. A valid old experiment assignment cannot serve as evidence that they are still a member. Test these transitions using two synthetic tenants in the application’s existing test setup, and preserve the existing denial status and response shape.
+
+The data query feeding the dashboard should already be workspace-scoped. Keep its workspace argument, authorization context and any per-user visibility filters. Build both layouts from that authorized model. A compact version that reads unrestricted rows to fill a new summary card is a change in data access as well as presentation. Exclude such a redesign from this experiment until the corresponding authorization tests exist. A useful baseline is a test that compares the IDs of all records returned by classic and compact for the same authorized viewer and workspace.
+
+## Configure the feature and initialize the server
+
+Create a staging string feature named `workspace-dashboard` whose default value is `classic`. Use an experiment tracking key of `dashboard-layout-v1`, variation IDs `0` and `1`, and corresponding values `classic` and `compact`. Mark the string `workspaceId` attribute as an identifier and select it as the assignment attribute for the experiment. The workspace ID used by the SDK and the corresponding warehouse column may have different names. Write the map explicitly: SDK `workspaceId` → exposure `workspace_id` → fact-table `workspace_id`. Inspect a staging SDK payload for this rule and the assignment attribute before relying on dashboard labels alone.
+
+Keep targeting, distribution and permissions distinct in the configuration. Restrict the test to staging while rehearsing, use only workspace-level conditions, and put a specific exclusion before a catch-all experiment where the rule order calls for it. Look for an existing force rule, flag prerequisite or older experiment that can intercept part of the population. A forced compact response can be useful for a design review but produces no randomized observation. A forced rule aimed at one team member would visibly contradict the shared-dashboard promise. Inspect both the scope and owner of overrides before production. [Targeting attributes](/features/targeting) · [Feature rules](/features/rules)
+
+Install `@growthbook/growthbook@2.0.0` in a clean Node fixture with `npm install --save-exact @growthbook/growthbook@2.0.0`. In an existing app, use the installed package manager and inspect the SDK version that resolves for the actual server process. Reuse the application's existing server client if it supports request-scoped instances. The shared object carries the current feature payload. Every evaluation supplies a separate context for a specific verified membership. Never set a global current user or workspace on an SDK singleton between asynchronous requests. [Node.js SDK](/lib/node)
+
+For a conventional long-running Node server that lacks a client manager, `dashboard-config.mjs` below shows a bounded polling option. Configure `apiHost` and `clientKey` from the appropriate server SDK connection through the existing runtime configuration. A successful read publishes a new read-only snapshot for later requests. Fetches run sequentially, and the helper stops serving a snapshot after its maximum age even if a later refresh fails. These intervals are examples. Choose them using the application's measured failure tolerance and release requirements. Use the platform’s existing configuration delivery mechanism in runtimes whose background timers may be suspended.
+
+```js
+import { GrowthBookClient } from "@growthbook/growthbook";
+
+export async function startDashboardConfig({ apiHost, clientKey,
+  pollMs = 30_000, maxAgeMs = 120_000, onStatus = () => {} }) {
+  let current = null;
+  let lastSuccess = 0;
+  let timer;
+  let stopped = false;
+  async function refresh() {
+    if (stopped) return;
+    const next = new GrowthBookClient({ apiHost, clientKey });
+    try {
+      const receipt = await next.init({ timeout: 1000, streaming: false, skipCache: true });
+      if (!stopped && receipt.success) {
+        const previous = current;
+        current = next;
+        lastSuccess = Date.now();
+        previous?.destroy();
+      }
+      onStatus({ success: receipt.success, source: receipt.source, lastSuccess });
+    } catch {
+      onStatus({ success: false, source: "error", lastSuccess });
+    } finally {
+      if (current !== next) next.destroy();
+      if (!stopped) { timer = setTimeout(refresh, pollMs); timer.unref?.(); }
+    }
+  }
+  await refresh();
+  return {
+    current: () => !stopped && Date.now() - lastSuccess <= maxAgeMs ? current : null,
+    stop() { stopped = true; clearTimeout(timer); current?.destroy(); current = null; },
+  };
+}
+```
+
+Call the manager once during server startup and stop it during normal shutdown. An absent connection, unready client or expired snapshot must result in the known classic layout outside the experiment. Distinguish that case from an ordinary workspace assigned to experimental control. Both receive a familiar dashboard. Only the genuinely assigned workspace belongs in the experiment denominator. Keep a process-level count of fallback responses and configuration age; a spike on one server during the experiment can indicate inconsistent treatment even when the hash function behaves exactly as specified.
+
+## Implement the workspace decision
+
+Save the following as `workspace-assignment.mjs`. The first part builds a small offline feature payload and test client. The application needs only the constants and `chooseDashboard` evaluator. The two arguments to that function must come from the server client manager and the server's verified membership. The function constructs the scoped context immediately before it reads the experiment. It returns the layout and a small, immutable-by-convention observation. No analytics write occurs here.
+
+```js
+import { GrowthBookClient } from "@growthbook/growthbook";
+
+export const flag = "workspace-dashboard";
+export const key = "dashboard-layout-v1";
+export const fixturePayload = {
+  features: { [flag]: {
+    defaultValue: "classic",
+    rules: [{
+      key, hashAttribute: "workspaceId", hashVersion: 2,
+      variations: ["classic", "compact"], weights: [0.5, 0.5],
+    }],
+  } },
+};
+
+// Offline fixture only. The application adapter supplies its initialized server client.
+export function makeClient(payload = {}) {
+  return new GrowthBookClient().initSync({ payload });
+}
+
+export function chooseDashboard(client, membership) {
+  const control = { layout: "classic", exposure: null };
+  if (!client || !membership || typeof membership.workspaceId !== "string" ||
+      !membership.workspaceId.trim() || typeof membership.userId !== "string" ||
+      !membership.userId.trim()) return control;
+  const { userId, workspaceId } = membership;
+  const scope = client.createScopedInstance({ attributes: { id: userId, workspaceId } });
+  const decision = scope.evalFeature(flag);
+  if (!["classic", "compact"].includes(decision.value)) return control;
+  if (decision.source === "force" || decision.source === "defaultValue")
+    return { layout: decision.value, exposure: null };
+  if (decision.source !== "experiment") return control;
+  const assignment = decision.experimentResult;
+  if (decision.experiment?.key !== key || !assignment?.inExperiment ||
+      !assignment.hashUsed || assignment.hashAttribute !== "workspaceId" ||
+      assignment.hashValue !== workspaceId) return control;
+  const expectedLayout = { "0": "classic", "1": "compact" };
+  if (!Object.hasOwn(expectedLayout, assignment.key) ||
+      expectedLayout[assignment.key] !== decision.value) return control;
+  return { layout: decision.value, exposure: {
+    experiment_id: key, variation_id: assignment.key, workspace_id: workspaceId,
+  } };
+}
+```
+
+Check the returned evaluation metadata as well as the layout string. A misconfigured experiment that hashes the individual user can still return a familiar value such as compact. Accepting it would defeat the central requirement while passing a superficial rendering test. This helper expects the exact tracking key, a genuine experiment assignment, the intended hash attribute and hash value, and the correct mapping of variation key to application layout. It accepts a configured feature default or a purposeful group-level forced value as ordinary presentation outside the experiment. Audit the conditions on such rules during review; an SDK cannot infer the design intent behind a member-specific override.
+
+One context carries both the verified actor's ID and the workspace ID. This is useful when the app already uses user attributes for other features. The experiment itself hashes **only the workspace ID**. An experiment using a user attribute for variation assignment and a workspace attribute as an eligibility filter would still split individual teammates. Likewise, setting the main `id` field to a workspace ID for every flag in the application might silently change unrelated user experiments. Give this experiment its own identifier and keep the app's other evaluation boundaries intact.
+
+## Connect the authorized route to an exposure
+
+Save `dashboard-route.mjs` next to the evaluator. This Express-style controller shows how to attach the decision to an existing authenticated handler. Its injected functions deliberately represent the application's existing contracts. `findMembership` resolves the requested workspace against the authenticated actor and an active membership. `canReadDashboard` applies the product's ordinary read policy. `loadDashboard` reads the authorized model, `renderDashboard` renders the chosen view, and `enqueueExposure` writes through the existing analytics system. Keep the handler behind your existing authentication middleware, and use the application's denial behavior wherever it differs from the example.
+
+```js
+import { randomUUID } from "node:crypto";
+import { chooseDashboard } from "./workspace-assignment.mjs";
+
+export function dashboardRoute({ config, findMembership, canReadDashboard,
+  workspaceEligible, loadDashboard, renderDashboard, canTrack, enqueueExposure,
+  onTrackingError }) {
+  return async function dashboard(req, res, next) {
+    try {
+      const userId = req.auth?.userId;
+      if (!userId) return res.sendStatus(401);
+      const member = await findMembership(userId, req.params.workspace);
+      if (!member || member.userId !== userId || !member.active ||
+          !canReadDashboard(member)) return res.sendStatus(404);
+      const model = await loadDashboard(member);
+      const choice = workspaceEligible(member.workspaceId)
+        ? chooseDashboard(config.current(), member)
+        : { layout: "classic", exposure: null };
+      const html = await renderDashboard(choice.layout, model);
+      res.set("Cache-Control", "private, no-store");
+      if (req.method === "GET" && choice.exposure && canTrack(req, member)) {
+        const fields = { ...choice.exposure };
+        const eventId = randomUUID();
+        res.once("finish", () => {
+          if (res.statusCode !== 200) return;
+          const event = { ...fields, event_id: eventId, event: "dashboard_delivered",
+            occurred_at: new Date().toISOString() };
+          Promise.resolve().then(() => enqueueExposure(event)).catch(onTrackingError);
+        });
+      }
+      return res.status(200).type("html").send(html);
+    } catch (error) { return next(error); }
+  };
+}
+```
+
+Register the handler on the existing `GET /workspaces/:workspace/dashboard` route. Use the actual resolver and visibility-aware loaders, and pass the instantiated configuration manager. `workspaceEligible` is synchronous in this example; preload any policy or entitlement fields during the authoritative membership lookup if the real entitlement service is asynchronous. Return HTML via an established template renderer that escapes untrusted model data. The callback is intentionally restricted to a successful GET so a HEAD check cannot create an exposure. Exclude prefetch, synthetic health checks and automated traffic under the team's declared delivery policy. If a browser prefetch is indistinguishable from a human navigation, adopt an observable boundary the instrumentation can establish. [Express response methods](https://expressjs.com/en/api.html) · [Node HTTP response lifecycle](https://nodejs.org/api/http.html#event-finish)
+
+The route's event is named `dashboard_delivered` to communicate what was observed. Point the source query to that name or preserve your existing event name if its contract already matches. The identifier is captured at the authorized decision boundary and retained before the asynchronous delivery callback can run. Attach a fresh event ID per genuine delivery and reuse it for transport retries of that same delivery. A repeat visit can legitimately produce another exposure row. Collapse those rows to one enrolled workspace in the analysis; preserve the raw observations so a later change of variation can still be diagnosed.
+
+Choose a durable collection strategy appropriate to the runtime. A long-running server can hand the event to its existing queue after a response finishes. A process crash before enqueue can lose an event. A serverless runtime can suspend execution as soon as the response is returned. In that environment, connect the delivery observation to the platform's supported continuation or logging facility, or use an authenticated client presentation event with the server's issued assignment. Count queue failures and compare them across role, workspace size and layout. A layout that fails to render or loses its analytics events more often can make the measured cohort change with the treatment.
+
+The save-view controller already knows which workspace owns the successfully committed view. Emit the outcome at that boundary. For a service that receives a view ID and a selected account separately, look up the view under the verified workspace scope again. Never attach the workspace from a mutable last-active field after the asynchronous save returns. An assignment in A and a successful save in B are two legitimate business events. They cannot form a conversion for A simply because the same member generated both.
+
+## Run overlapping requests in the local fixture
+
+Save the next file as `workspace-assignment.test.mjs` beside `workspace-assignment.mjs`. Run `node --test workspace-assignment.test.mjs`. The fixture uses the real SDK and an in-memory payload. It does not create accounts, call GrowthBook or send analytics. Compare the actual metadata for the same member across workspaces and two teammates within one workspace. A balanced-looking histogram over lots of individual users would never reveal the account-switch bug this test is designed to catch.
+
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+import { setImmediate as yieldRequest } from "node:timers/promises";
+import { chooseDashboard, makeClient, fixturePayload, flag, key } from "./workspace-assignment.mjs";
+
+test("teammates, independent workspaces, and a member switching between them", async () => {
+  const client = makeClient(fixturePayload);
+  const calls = [];
+  // Verification probe only. Sending this callback as well as the exposure receipt would double-log.
+  client.setTrackingCallback((exp, result, user) => calls.push({
+    key: exp.key, unit: result.hashValue, attribute: result.hashAttribute,
+    workspace: user.attributes.workspaceId, actor: user.attributes.id,
+    variant: result.key,
+  }));
+  try {
+    const members = [
+      {userId:"alice", workspaceId:"fixture-north"}, {userId:"bob", workspaceId:"fixture-north"},
+      {userId:"alice", workspaceId:"fixture-south"}, {userId:"chao", workspaceId:"fixture-south"},
+    ];
+    const requests = Array.from({length:24}, (_,i) => members[i % members.length]);
+    const replies = await Promise.all(requests.map(async (member) => {
+      await yieldRequest();
+      return chooseDashboard(client, member);
+    }));
+    for (const [i, decision] of replies.entries()) {
+      const member=requests[i];
+      const north=member.workspaceId==="fixture-north";
+      assert.deepEqual(decision, {layout:north?"classic":"compact", exposure:{
+        experiment_id:key, variation_id:north?"0":"1", workspace_id:member.workspaceId,
+      }});
+    }
+    const countByAssignment = (rows) => rows.map((row) => JSON.stringify(row)).sort();
+    assert.deepEqual(countByAssignment(calls),countByAssignment(requests.map(({workspaceId,userId}) => ({
+      key, unit:workspaceId, attribute:"workspaceId", workspace:workspaceId,
+      actor:userId, variant:workspaceId==="fixture-north"?"0":"1",
+    }))));
+  } finally { client.destroy(); }
+});
+
+test("unusable identity, missing payload, force rules and wrong hash cannot produce an exposure", () => {
+  const member = {userId:"alice",workspaceId:"fixture-north"};
+  const baseline = {layout:"classic",exposure:null};
+  const cases = [
+    [null, member, baseline],
+    [fixturePayload, {userId:"alice",workspaceId:""}, baseline],
+    [fixturePayload, {userId:"",workspaceId:"fixture-north"}, baseline],
+    [{},member,baseline],
+    [{features:{[flag]:{defaultValue:"classic",rules:[{force:"compact"}]}}},member,{layout:"compact",exposure:null}],
+    [{features:{[flag]:{defaultValue:"classic",rules:[{force:"classic"}]}}},member,baseline],
+    [{features:{[flag]:{...fixturePayload.features[flag],rules:[
+      {...fixturePayload.features[flag].rules[0],hashAttribute:"id"},
+    ]}}},member,baseline],
+    [{features:{[flag]:{...fixturePayload.features[flag],rules:[
+      {...fixturePayload.features[flag].rules[0],variations:["compact","classic"]},
+    ]}}},member,baseline],
+    [{features:{[flag]:{...fixturePayload.features[flag],rules:[
+      {...fixturePayload.features[flag].rules[0],condition:{workspaceId:"excluded-workspace"}},
+    ]}}},member,baseline],
+  ];
+  for (const [payload,membership,expected] of cases) {
+    const client = payload && makeClient(payload);
+    try { assert.deepEqual(chooseDashboard(client,membership),expected); }
+    finally {client?.destroy();}
+  }
+});
+```
+
+The test includes known synthetic workspace IDs on opposite sides of this particular payload. Their expected values are pinned to the fixture's hashing settings. If your implementation intentionally upgrades a hash version, changes variation keys or chooses a different experiment seed, regenerate and document the fixture's expected results. Preserve the property that all tested members of one workspace match and the switch test exercises two genuinely different variations. A passing switch between two workspaces that both happen to receive classic proves little about stale page or SDK state.
+
+## Count workspaces in the result
+
+The product question is whether a workspace with the compact dashboard is more likely to save a dashboard view. Agree on the exact success event with the event owner. For this example it is the first successfully persisted view within seven days after an eligible workspace's first dashboard exposure. A button click, an autosave retry, and an update rejected by the backend have different meanings. If the user interface changes the rate at which any of them fires, using that signal can make the product look more successful without saving a single additional view.
+
+Carry the authenticated workspace ID from the request that displayed the dashboard into the assignment row. Carry the workspace ID of the _saved view_ into the outcome row. A user might move between workspaces, belong to both, or leave the organization before the analyst runs the query. Looking up their current memberships and joining a historical event to every workspace they belong to can credit one action to two organizations. Preserve the actual actor separately for debugging permitted cases. A teammate who never loaded the experimental dashboard can still complete a workspace outcome if that is the metric the team agreed to measure.
+
+In the [data source configuration](/app/datasources), declare the identifier type `workspace_id`. The experiment assignment query should expose that identifier, the event timestamp, `experiment_id` and `variation_id`. For this fixture the experiment key is `dashboard-layout-v1`, and the variation IDs are `0` and `1`; the evaluated feature key and its string values serve a different purpose in the application. Select the workspace identifier for the analysis. Map the successful-save Fact Table to the same identifier, then define a [proportion metric](/app/metrics) for a qualifying save. Review the metric window and the handling of in-progress conversions in the [experiment configuration](/app/experiment-configuration).
+
+Run this read-only PostgreSQL fixture in a disposable local database. The integer hours are relative to one fixed UTC start instant. The readout happens at hour 480, so a workspace first seen after hour 312 has less than seven full days of follow-up. The fixture uses a strict time ordering and an exclusive upper bound. Consult the generated SQL and the timestamp precision of your own source before reconciling exact boundary events with a GrowthBook result. Local QA explicitly quarantines conflicts and invalid variations; document how actual results handle those records.
+
+```sql
+WITH raw(event_id, workspace_id, actor, kind, experiment_id, variation_id, hour, eligible) AS (
+  VALUES
+    ('e1','w-a','m1','view','dashboard-layout-v1','0',0,true),
+    ('e1','w-a','m1','view','dashboard-layout-v1','0',0,true),
+    ('e2','w-a','m2','view','dashboard-layout-v1','0',2,true),
+    ('s1','w-a','m1','saved',NULL,NULL,4,true),
+    ('s1','w-a','m1','saved',NULL,NULL,4,true),
+    ('s2','w-a','m2','saved',NULL,NULL,5,true),
+    ('e3','w-b','m1','view','dashboard-layout-v1','1',2,true),
+    ('s3','w-b','m1','saved',NULL,NULL,1,true),
+    ('s4','w-b','m1','saved',NULL,NULL,170,true),
+    ('e4','w-c','m3','view','dashboard-layout-v1','1',3,true),
+    ('s5','w-c','m4','saved',NULL,NULL,4,true),
+    ('e5','w-d','m6','view','dashboard-layout-v1','0',3,true),
+    ('e6','w-d','m7','view','dashboard-layout-v1','1',5,true),
+    ('s6','w-d','m7','saved',NULL,NULL,6,true),
+    ('e7','w-e','m8','view','dashboard-layout-v1','0',3,true),
+    ('s7','w-e','m8','saved',NULL,NULL,3,true),
+    ('s8','w-e','m8','save_failed',NULL,NULL,5,true),
+    ('s9','w-e','staff','saved',NULL,NULL,5,false),
+    ('e8','w-f','m9','view','dashboard-layout-v1','1',400,true),
+    ('e9','w-g','m10','view','dashboard-layout-v1',NULL,2,true),
+    ('e10','w-h','m11','view','different-experiment','1',2,true),
+    ('e11',NULL,'m12','view','dashboard-layout-v1','1',2,true),
+    ('e12','w-i','robot','view','dashboard-layout-v1','0',2,false)
+),
+events AS (
+  SELECT DISTINCT * FROM raw
+),
+groups AS (
+  SELECT workspace_id, MIN(hour) AS first_hour, MIN(variation_id) AS variation_id,
+         COUNT(DISTINCT variation_id) AS variations,
+         COUNT(*) FILTER (WHERE variation_id IS NULL OR variation_id NOT IN ('0','1')) AS invalid
+  FROM events
+  WHERE kind = 'view' AND experiment_id = 'dashboard-layout-v1'
+    AND eligible AND NULLIF(workspace_id, '') IS NOT NULL
+  GROUP BY workspace_id
+),
+scored AS (
+  SELECT g.workspace_id, g.variation_id, EXISTS (
+    SELECT 1 FROM events AS s
+    WHERE s.kind = 'saved' AND s.eligible AND s.workspace_id = g.workspace_id
+      AND s.hour > g.first_hour AND s.hour < g.first_hour + 168
+  ) AS converted
+  FROM groups AS g
+  WHERE g.variations = 1 AND g.invalid = 0 AND g.first_hour + 168 <= 480
+)
+SELECT variation_id, COUNT(*) AS workspaces,
+       COUNT(*) FILTER (WHERE converted) AS converted_workspaces
+FROM scored GROUP BY variation_id ORDER BY variation_id;
+```
+
+Expected results in column order are `0, 2, 1` and `1, 2, 1`. For a stronger assertion, replace the last SELECT with `SELECT * FROM scored ORDER BY workspace_id`. The four rows should be `w-a, 0, true`, `w-b, 1, false`, `w-c, 1, true` and `w-e, 0, false`. W-a had two teammates exposed and two saves, plus delivery retries. It contributes one converted workspace. M1 belongs to both w-a and w-b. The w-b save before exposure and the one exactly at the window end do not qualify. M1's successful save in w-a cannot cross that workspace boundary. In w-c one teammate saw the dashboard and another saved a view; this qualifies for the stated workspace outcome.
+
+Other rows are there to make incorrect implementations fail visibly. W-e has a simultaneous save, a failed operation and an excluded staff event; none qualifies. W-d records both variations for the same workspace and requires investigation. W-g is missing the variation key. Query `groups` for `variations <> 1 OR invalid > 0` to see both. W-f has been assigned but its window is still open. W-h belongs to another experiment, the next row lacks a workspace, and w-i is a synthetic bot. Keep counts for each cause alongside the included population. The synthetic eligibility flag represents filters known at event time under the team's policy; do not invent post-assignment exclusions to improve a result.
+
+In a real export `SELECT DISTINCT` removes only identical delivery copies. Check for multiple distinct payloads under a single event ID and quarantine or repair the conflict at ingestion. Then decide whether differing assignments within a workspace indicate a broken hash unit, stale build, forced QA override, edited rule or a workspace merge. Losing these cases preferentially in one arm can bias the comparison. Assign a first eligible timestamp, preserve all diagnostics, and avoid selecting the most recent assignment or whichever teammate eventually saved. Either shortcut lets later behavior change membership in the denominator.
+
+An equally weighted workspace proportion answers a different question from “what fraction of people used save?” A workspace with thirty active members still contributes one opportunity here, just like a workspace with one member. Counting member rows would give the larger workspace more chances to count, and treating those members as independent experimental units understates uncertainty when they influence each other. A small number of organizations can mean low power even with many pageviews. If the desired decision is weighted by seats, contract size or users, define that population and weighting before launch and use an analysis appropriate for a workspace-randomized design. A tool that buckets by workspace does not decide that business question for you.
+
+Make the eligibility definition explicit in the final readout. These results describe workspaces whose members reached the affected dashboard and whose exposure was recorded. Workspaces that paid for the service but never opened this dashboard do not enter the query. If the team wants the effect across every eligible workspace, including inactive ones, define a separate enrollment design that identifies those workspaces before the interface can change whether they appear in the dataset. Counting every workspace in a billing table while measuring only confirmed dashboard users mixes populations. Conversely, filtering to workspaces that saved at least once would remove the failures the metric is meant to count.
+
+The same person may transfer habits from one workspace to the other after seeing the new interface. Stable on-screen assignment prevents teammates in one workspace from receiving different layouts, yet shared operators can still connect the two arms. Consider how often consultants, administrators and support staff work across many workspaces in your product. Record that prevalence while preserving the original workspace assignments. If those relationships dominate or consequences propagate across a parent organization, revisit whether the organization is the right randomization unit for a future test. Changing units halfway through the current readout would require a new design.
+
+Before interpreting the first result, reconcile the number of eligible workspaces per variation against the assignment source over the same time interval, the number with mature conversion windows, and a sample of successes and failures. Use only read access to examine event and generated-result SQL. Preserve identifiers inside the approved analytics environment and return redacted workspace aliases and counts. A staging pair that sees the expected layout demonstrates consistent presentation. The four rows in this fixture separately demonstrate how the numerator and denominator should behave. Neither by itself demonstrates a lift in production.
+
+## Rehearse workspace-switch failures with two signed-in sessions
+
+Use synthetic workspaces with contrasting assignments for this rehearsal. Two independently hashed workspaces can legitimately receive the same variation. Keep the production rule unchanged and search a small set of synthetic IDs against the staging configuration until you have one example of each. Keep those IDs in your test controls. Forcing a QA override can help inspect a layout, but it bypasses the assignment path this rehearsal is intended to exercise.
+
+Create one test member who can access both workspaces and another who can access only the first. Sign in with separate browser profiles so each user has their own session. Visit the dashboard in the first workspace from both profiles. Record the workspace the server authorized, the selected variation and a visible difference that identifies the dashboard. Compare the assignments, then repeat the visit after refresh or from a second device. The two people may legitimately see different actions because their roles differ. A viewer who cannot edit a chart should still be able to establish which dashboard shell they received without gaining edit rights.
+
+Now switch the member with two memberships to the other workspace. Slow the first workspace's dashboard request using your local test transport, allow the second request to finish, then release the delayed first response. The visible dashboard must still belong to the active workspace. Use this test to check every place an old selection can survive: a cached server response, a client query keyed only by user ID, a previously mounted dashboard or an exposure callback that looks up the current workspace when it finally runs. Capture the authorized workspace at evaluation time and carry that value with the response or event. Reading mutable global workspace state when a queue flushes can credit workspace B for a screen that rendered in workspace A.
+
+Repeat the trace with two tabs for the same member. Keep one tab in each workspace and alternate actions. Some applications store the last active workspace in a shared browser cookie or local storage. Verify what the router actually sends for each action and which project or resource the server ultimately resolves. At the event collector, the outcome for each action should belong to that resource's workspace. A later change to the active tab or a transfer of the user to another team does not redefine which workspace owned the original event.
+
+Revoke the single-workspace member's access in a disposable authorization fixture, then repeat a previously successful request. Observe the application's existing access-denied response and check that the request generated no experiment exposure for the revoked workspace. Exercise this using the real membership dependency in staging. A unit test with a trusted workspace ID already supplied can verify bucketing; it cannot prove that an incoming URL, cookie or header was authorized correctly.
+
+During rollback, stop new experiment assignments using the reviewed staging configuration and confirm both workspaces get the intended dashboard after the serving processes receive the update. If rollback also requires changing shared dashboard data, check that the classic renderer can read objects saved by the new UI. A read-only layout change and a dashboard editor that writes a new schema have different rollback costs. Repeat one read, one permitted update if the test includes editing, and one denied request after restoring the classic path. An off switch cannot undo a schema migration or restore a saved layout without a compatible data migration.
+
+Keep historical assignments and outcomes through the analysis window. A post-rollback click should not be stamped with the last experiment label indefinitely simply because a browser remembers it. Have the analyst verify how the configured exposure interval and metric window include subsequent outcomes. At handoff, name the person who can stop new traffic, the engineer who can restore the previous dashboard implementation, and the analyst who can explain the final workspace counts. If a stable workspace identity or trustworthy account-level outcome is missing, complete the integration rehearsal and record that measurement gap before using the traffic to make a product decision.
+
+## Verify rollback and close the rollout
+
+The release owner should review health by workspace from the first staging traces onward. Check unique enrolled workspaces, multiple assignments per workspace, the share of delivered dashboards outside the experiment and the lag before a saved view appears in the fact table. A dashboard can work correctly for one large customer while the experiment has almost no independent workspaces. If only a handful of workspaces qualify, use the pilot for usability findings and support observations; ask the experiment owner what future decision a comparative estimate could support.
+
+Keep the classic renderer and persisted view schema compatible until rollback is complete. After a production decision, have the release owner choose which layout becomes the ordinary response and identify any workspaces with contractual or technical exclusions. Return the feature to its intended state, verify the resulting configuration and inspect several newly served responses from different processes. A person with two open tabs may still have a previously rendered dashboard. Account for that in support instructions instead of rewriting historical assignments to match what a fresh tab would show.
+
+For a temporary pilot with a fixed list of named design partners, a workspace allowlist can be sufficient. That produces useful feedback but does not estimate the difference between randomized groups. The experiment path earns its overhead when the team wants to decide on a rollout using comparable workspaces and a known business outcome. Revisit the choice if the true decision concerns individual productivity, cross-workspace sharing or the impact on high-revenue accounts. Those questions imply different populations, measurement units or weights.
+
+## Definition of done
+
+Return the route and authorization integration, SDK version, verified hash attribute, feature configuration and code-level fallback. Include the observed results for two teammates, two workspaces for one actor, a denied membership and simultaneous requests. Show which actual request carries the recorded exposure and which actual code path commits a saved view. Record the workspace identifier, variation and timestamp semantics through both paths with synthetic examples or redacted aggregates. Add the independent workspace-level numerator and denominator, the data cutoff, conflicting assignment count and the observed rollback date or remaining approval.
+
+Label the tests executed on the local fixture separately from the connected environment. A stable pair of SDK evaluations does not establish that the browser honors the same context after a navigation. A successful warehouse fixture does not establish that the production save event has an immutable resource workspace. Record which web, API and data boundaries the team exercised and give analysts a query revision and experiment phase they can reproduce.
+
+## Sources and freshness
+
+The agent fixture and examples target GrowthBook JavaScript SDK 2.0.0 on Node.js. The offline assignment suite checks real scoped SDK evaluations and the expected layout/variation mapping. The configuration manager was tested across a simulated successful fetch, outage, stale-snapshot expiry, recovery and shutdown. The warehouse proof used 23 synthetic event rows in a local PostgreSQL engine. Recheck [Node client scoping](/lib/node), [assignment rules](/features/feature-flag-experiments), and [data-source identifier types](/app/datasources) when upgrading the client, changing account routing or changing the warehouse event model. No live tenant, experiment or production authorization system is exercised by these examples. Obtain a separate staging readback before reporting end-to-end readiness.
