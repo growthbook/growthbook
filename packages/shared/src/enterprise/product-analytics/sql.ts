@@ -1405,12 +1405,13 @@ function generateUnitAggregationCTE(
   dimensions: DimensionData[],
   unitIndex: number,
   includedSeries: SeriesData[],
-): CTE {
+): CTE & { unitColumn: string } {
+  const unitColumn = `unit${unitIndex}`;
   const selects: string[] = [];
   const groupBys: string[] = [];
 
-  selects.push(`unit${unitIndex}`);
-  groupBys.push(`unit${unitIndex}`);
+  selects.push(unitColumn);
+  groupBys.push(unitColumn);
 
   // Add dimensions
   dimensions.forEach((d) => {
@@ -1431,8 +1432,9 @@ function generateUnitAggregationCTE(
 
   return {
     name: `_factTable${factTableGroup.index}_unit${unitIndex}`,
+    unitColumn,
     sql: `
-    SELECT 
+    SELECT
       ${selects.join(",\n  ")}
     FROM ${sourceCTE.name}
     GROUP BY ${groupBys.join(", ")}
@@ -2319,6 +2321,56 @@ export function generateProductAnalyticsSQL(
     sql,
     orderedMetricIds,
   };
+}
+
+/**
+ * SQL listing a Population's members: one row per unit id, in a `unit_id`
+ * column. Aggregates one population-count series over the population's fact
+ * table with empty dimensions, so the aggregate filter covers the whole date
+ * range rather than each date bucket. Units with a NULL id are omitted, since
+ * they can't be targeted. Fact table template variables must already be
+ * compiled into `factTableMap`.
+ */
+export function generatePopulationMembersSQL(
+  population: ResolvedExplorationPopulation,
+  factTableMap: FactTableMap,
+  dialect: SqlDialect,
+  dateRange: DateRange,
+): string {
+  const factTable = factTableMap.get(population.source.factTableId);
+  if (!factTable) {
+    throw new Error(`Fact table ${population.source.factTableId} not found`);
+  }
+  const series = createPopulationCountSeries(population);
+  const group: FactTableGroup = {
+    index: 0,
+    factTable: toMinimalFactTable(factTable),
+    series: [series],
+    units: [population.unit],
+  };
+  const seriesData = getSeriesData(series, group, dialect);
+  const factTableCTE = generateFactTableCTE(group, dialect, dateRange, []);
+  const rowsCTE = generateFactTableRowsCTE(
+    group,
+    factTableCTE,
+    null,
+    [],
+    dialect,
+  );
+  const unitCTE = generateUnitAggregationCTE(group, rowsCTE, [], 0, [
+    seriesData,
+  ]);
+
+  return format(
+    `
+  WITH
+    ${[factTableCTE, rowsCTE, unitCTE].map((c) => `${c.name} AS (\n${c.sql}\n)`).join(",\n  ")}
+  SELECT ${unitCTE.unitColumn} AS unit_id
+  FROM ${unitCTE.name}
+  WHERE ${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL
+  `,
+    dialect.formatDialect,
+  );
 }
 
 function generateProductAnalyticsRawTableSQL(

@@ -197,46 +197,146 @@ export function buildCompareChartLegendModel(
     .filter((i): i is CompareChartLegendItem => i !== undefined);
 }
 
+type ComparisonPeriodLabels = { currentLabel: string; previousLabel: string };
+
 /**
- * Orders axis-tooltip rows: alphabetically by metric/series label, and for
- * period-compare charts keeps current vs previous for the same metric adjacent
- * (current first, then previous).
+ * Splits series into per-metric groups, in first-appearance order. In compare
+ * mode a metric's current and previous series share a group (current first).
+ * Series without a period are never merged, even when their names match.
+ */
+function groupCompareSeries<T extends { seriesName: string }>(
+  items: T[],
+  comparisonPeriodLabels: ComparisonPeriodLabels | null,
+): { item: T; period: ComparisonTooltipSeriesPeriod }[][] {
+  const groups = new Map<
+    string,
+    { item: T; period: ComparisonTooltipSeriesPeriod }[]
+  >();
+  items.forEach((item, index) => {
+    const { baseName, period } = parseComparisonTooltipSeriesName(
+      item.seriesName,
+      comparisonPeriodLabels,
+    );
+    const key =
+      period === "neutral" ? `neutral:${index}` : `metric:${baseName}`;
+    const group = groups.get(key) ?? [];
+    group.push({ item, period });
+    groups.set(key, group);
+  });
+  return Array.from(groups.values()).map((group) =>
+    // Stable, so same-period entries keep their input order.
+    group.sort(
+      (a, b) =>
+        comparisonTooltipPeriodOrder(a.period) -
+        comparisonTooltipPeriodOrder(b.period),
+    ),
+  );
+}
+
+/**
+ * How axis-tooltip rows are ordered:
+ * - `value`: highest hovered value first, so the order follows the data as
+ *   lines cross. Values on different axes aren't comparable, so rows are
+ *   ranked within their value axis: primary-axis rows first, then secondary.
+ * - `series`: the chart's series order (the legend order).
+ * - `seriesReversed`: the reverse, which reads top-to-bottom like the bands of
+ *   a vertical stack (the first series is the bottom band).
+ */
+export type ProductAnalyticsTooltipRowOrder =
+  | "value"
+  | "series"
+  | "seriesReversed";
+
+/**
+ * Picks the tooltip row order for a chart. Stacked charts list rows like their
+ * bands: a vertical stack's first series is the bottom band, so it reads
+ * top-to-bottom in reverse series order, while a horizontal stack reads
+ * left-to-right in series order. Otherwise rows follow the hovered values.
+ */
+export function getProductAnalyticsTooltipRowOrder(
+  chartType: ExplorationConfig["chartType"],
+): ProductAnalyticsTooltipRowOrder {
+  if (chartType === "stackedHorizontalBar") return "series";
+  if (chartType === "stackedBar" || chartType === "area") {
+    return "seriesReversed";
+  }
+  return "value";
+}
+
+/** Each series' value axis, indexed like the chart's series list. */
+export function getSeriesValueAxes(seriesConfigs: unknown[]): ValueAxis[] {
+  return seriesConfigs.map((config) =>
+    config &&
+    typeof config === "object" &&
+    "valueAxis" in config &&
+    config.valueAxis === "secondary"
+      ? "secondary"
+      : "primary",
+  );
+}
+
+/**
+ * Ranks metric groups by hovered value, highest first. A metric is ranked by
+ * its current value, falling back to its largest value when the current period
+ * has none. Metrics without a value go last, and ties keep series order.
+ */
+function rankGroupsByValue<T extends { value: unknown }>(
+  groups: { item: T; period: ComparisonTooltipSeriesPeriod }[][],
+): { item: T; period: ComparisonTooltipSeriesPeriod }[][] {
+  const ranked = groups.map((group) => {
+    let current: number | null = null;
+    let max: number | null = null;
+    for (const { item, period } of group) {
+      const value = tooltipItemNumericValue(item);
+      if (value === null) continue;
+      if (period === "current" && current === null) current = value;
+      max = max === null ? value : Math.max(max, value);
+    }
+    return { group, rank: current ?? max };
+  });
+  // Stable sort: equal ranks keep series order.
+  ranked.sort((a, b) => {
+    if (a.rank === b.rank) return 0;
+    if (a.rank === null) return 1;
+    if (b.rank === null) return -1;
+    return b.rank - a.rank;
+  });
+  return ranked.map(({ group }) => group);
+}
+
+/**
+ * Orders axis-tooltip rows. `items` arrive in series order. In compare mode
+ * each metric's current and previous rows stay adjacent (current first) and
+ * move together. See `rankGroupsByValue` for how `value` ranks metrics.
+ *
+ * `seriesValueAxes` gives each series' value axis by `seriesIndex`; for
+ * `value`, secondary-axis metrics are ranked separately, after primary ones.
  */
 export function sortProductAnalyticsTooltipAxisItems<
-  T extends { seriesName: string },
+  T extends { seriesName: string; value: unknown; seriesIndex?: number },
 >(
   items: T[],
-  comparisonPeriodLabels: {
-    currentLabel: string;
-    previousLabel: string;
-  } | null,
+  comparisonPeriodLabels: ComparisonPeriodLabels | null,
+  order: ProductAnalyticsTooltipRowOrder,
+  seriesValueAxes: readonly ValueAxis[] = [],
 ): T[] {
-  if (items.length <= 1) return [...items];
-  if (!comparisonPeriodLabels) {
-    return [...items].sort((a, b) =>
-      a.seriesName.localeCompare(b.seriesName, undefined, {
-        sensitivity: "base",
-      }),
-    );
+  let groups = groupCompareSeries(items, comparisonPeriodLabels);
+  if (order === "seriesReversed") groups.reverse();
+  if (order === "value") {
+    // A metric's current and previous series share an axis.
+    const isSecondary = (group: (typeof groups)[number]) => {
+      const seriesIndex = group[0]?.item.seriesIndex;
+      return (
+        seriesIndex !== undefined &&
+        seriesValueAxes[seriesIndex] === "secondary"
+      );
+    };
+    groups = [
+      ...rankGroupsByValue(groups.filter((group) => !isSecondary(group))),
+      ...rankGroupsByValue(groups.filter(isSecondary)),
+    ];
   }
-  return [...items].sort((a, b) => {
-    const ka = parseComparisonTooltipSeriesName(
-      a.seriesName,
-      comparisonPeriodLabels,
-    );
-    const kb = parseComparisonTooltipSeriesName(
-      b.seriesName,
-      comparisonPeriodLabels,
-    );
-    const cmp = ka.baseName.localeCompare(kb.baseName, undefined, {
-      sensitivity: "base",
-    });
-    if (cmp !== 0) return cmp;
-    return (
-      comparisonTooltipPeriodOrder(ka.period) -
-      comparisonTooltipPeriodOrder(kb.period)
-    );
-  });
+  return groups.flatMap((group) => group.map(({ item }) => item));
 }
 
 function getComparisonStackId(
@@ -1195,6 +1295,8 @@ function buildComparePeriodSubHeader(comparisonPeriodLabels: {
 type TooltipAxisItem = {
   axisValue: string | number;
   dataIndex?: number;
+  /** Index into the chart's series list, surfaced by ECharts. */
+  seriesIndex?: number;
   marker: string;
   seriesName: string;
   value: number | [number, number];
@@ -1377,6 +1479,10 @@ type BuildExplorerChartTooltipFormatterArgs = {
   seriesConfigsLength: number;
   formatNumber: (value: number) => string;
   comparisonAlignment?: ComparisonAlignmentStrategy;
+  /** How rows are ordered; see `ProductAnalyticsTooltipRowOrder`. */
+  rowOrder: ProductAnalyticsTooltipRowOrder;
+  /** Each series' value axis (see `getSeriesValueAxes`); defaults to primary. */
+  seriesValueAxes?: ValueAxis[];
 };
 
 export function buildExplorerChartTooltipFormatter({
@@ -1391,6 +1497,8 @@ export function buildExplorerChartTooltipFormatter({
   seriesConfigsLength,
   formatNumber,
   comparisonAlignment,
+  rowOrder,
+  seriesValueAxes = [],
 }: BuildExplorerChartTooltipFormatterArgs):
   | ((params: unknown) => string)
   | undefined {
@@ -1429,6 +1537,8 @@ export function buildExplorerChartTooltipFormatter({
       const itemsSorted = sortProductAnalyticsTooltipAxisItems(
         itemsRaw,
         comparisonPeriodLabels,
+        rowOrder,
+        seriesValueAxes,
       );
       const items = itemsSorted.filter(isShownItem);
       if (!items.length) return "";
@@ -1530,6 +1640,8 @@ export function buildExplorerChartTooltipFormatter({
       const itemsSorted = sortProductAnalyticsTooltipAxisItems(
         itemsRaw,
         comparisonPeriodLabels,
+        rowOrder,
+        seriesValueAxes,
       );
       const items = itemsSorted.filter((item) => {
         if (!isShownItem(item)) return false;

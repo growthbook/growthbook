@@ -130,6 +130,7 @@ import {
   ApiMetric,
   ScheduledStopPlan,
   resolveSavedGroupsInput,
+  DagNode,
 } from "shared/validators";
 import { ComboConstituent, Dimension } from "shared/types/integrations";
 import {
@@ -215,9 +216,12 @@ import {
   addOrUpdateSnapshotAnalysis,
   addOrUpdateSnapshotMultipleAnalysis,
   createExperimentSnapshotModel,
+  deleteQueuedSnapshots,
   findSnapshotById,
   getLatestSnapshotMultipleExperiments,
   getLatestSuccessfulSnapshot,
+  findQueuedSnapshotId,
+  startQueuedSnapshot,
   updateSnapshot,
   updateSnapshotAnalysis,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -277,11 +281,13 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
   getEligiblePrecomputedUnitDimensionIds,
   getExposureQueryEligibleDimensions,
+  resolvePrecomputedUnitDimensions,
 } from "back-end/src/services/dimensions";
 import {
   getErrorMessage,
   BadRequestError,
   ExperimentIncrementalPipelineRequiresFullRefreshError,
+  QueuedSnapshotSupersededError,
   InvalidTrackingKeyError,
   SnapshotInProgressError,
   SoftWarningError,
@@ -294,10 +300,7 @@ import {
   assertIncrementalRefreshPrerequisites,
   exploratoryOverallRequiresFullRefresh,
 } from "back-end/src/enterprise/services/data-pipeline";
-import {
-  ExperimentUpdateLogPlan,
-  ExperimentUpdateExecutionLogger,
-} from "back-end/src/services/experimentUpdateExecutionLogger";
+import { ExperimentUpdateExecutionLogger } from "back-end/src/services/experimentUpdateExecutionLogger";
 import { PAYLOAD_AFFECTING_EXPERIMENT_FIELDS } from "back-end/src/services/experimentPayloadFields";
 import { getScheduledAnalysisEndDate } from "back-end/src/services/scheduledAnalysisEndDate";
 import {
@@ -754,6 +757,25 @@ export function createMetricEligibilityResolver(params: {
   };
 }
 
+type SnapshotSettingsArgs = {
+  experiment: ExperimentInterface;
+  phaseIndex: number;
+  snapshotType: SnapshotType;
+  dimension: string | null;
+  regressionAdjustmentEnabled: boolean;
+  orgPriorSettings: MetricPriorSettings | undefined;
+  orgDisabledPrecomputedDimensions: boolean;
+  settingsForSnapshotMetrics: MetricSnapshotSettings[];
+  metricMap: Map<string, ExperimentMetricInterface>;
+  factTableMap: FactTableMap;
+  metricGroups: MetricGroupInterface[];
+  reweight?: boolean;
+  datasource?: DataSourceInterface;
+  useStickyBucketing?: boolean;
+  eligiblePrecomputedUnitDimensionIds?: string[];
+  cutoff?: Date | null;
+};
+
 export function getSnapshotSettings({
   experiment,
   phaseIndex,
@@ -766,31 +788,16 @@ export function getSnapshotSettings({
   metricMap,
   factTableMap,
   metricGroups,
-  incrementalRefreshModel,
+  unitsTableDimensions,
   reweight,
   datasource,
   useStickyBucketing,
   eligiblePrecomputedUnitDimensionIds = [],
   cutoff,
-}: {
-  experiment: ExperimentInterface;
-  phaseIndex: number;
-  snapshotType: SnapshotType;
-  dimension: string | null;
-  regressionAdjustmentEnabled: boolean;
-  orgPriorSettings: MetricPriorSettings | undefined;
-  orgDisabledPrecomputedDimensions: boolean;
-  settingsForSnapshotMetrics: MetricSnapshotSettings[];
-  metricMap: Map<string, ExperimentMetricInterface>;
-  factTableMap: FactTableMap;
-  metricGroups: MetricGroupInterface[];
-  // Should be null if full refresh
-  incrementalRefreshModel: IncrementalRefreshInterface | null;
-  reweight?: boolean;
-  datasource?: DataSourceInterface;
-  useStickyBucketing?: boolean;
-  eligiblePrecomputedUnitDimensionIds?: string[];
-  cutoff?: Date | null;
+}: SnapshotSettingsArgs & {
+  // The dimensions in the Incremental Pipeline's units table, which limit an
+  // incremental update. Null for any other run.
+  unitsTableDimensions: string[] | null;
 }): ExperimentSnapshotSettings {
   const phase = experiment.phases[phaseIndex];
   if (!phase) {
@@ -850,7 +857,7 @@ export function getSnapshotSettings({
     const { eligibleDimensionsWithSlicesUnderMaxCells } =
       getExposureQueryEligibleDimensions({
         exposureQuery,
-        incrementalRefreshModel,
+        unitsTableDimensions,
         nVariations: getLatestPhaseVariations(experiment).length,
       });
     dimensions =
@@ -1995,6 +2002,7 @@ function shouldIncrementalThrowErrorInsteadOfFallback(
     case "manual-dashboard":
     case "schedule":
     case "update-dashboards":
+    case "dag":
       return false;
     default: {
       triggeredBy satisfies never;
@@ -2003,45 +2011,36 @@ function shouldIncrementalThrowErrorInsteadOfFallback(
   }
 }
 
-export async function planSnapshot({
+async function getSnapshotSettingsArgs({
   experiment,
   context,
+  datasource,
   type,
   triggeredBy,
   phaseIndex,
-  useCache = false,
   defaultAnalysisSettings,
-  additionalAnalysisSettings,
   settingsForSnapshotMetrics,
   metricMap,
   factTableMap,
   reweight,
-  throwIfRequiresFullRefresh,
   cutoff,
 }: {
   experiment: ExperimentInterface;
   context: ReqContext | ApiReqContext;
+  datasource: DataSourceInterface;
   type: SnapshotType;
   triggeredBy: SnapshotTriggeredBy;
   phaseIndex: number;
-  useCache?: boolean;
   defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
-  additionalAnalysisSettings: ExperimentSnapshotAnalysisSettings[];
   settingsForSnapshotMetrics: MetricSnapshotSettings[];
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
   reweight?: boolean;
-  throwIfRequiresFullRefresh?: boolean;
   cutoff?: Date | null;
-}): Promise<PlannedExperimentSnapshot> {
+}): Promise<SnapshotSettingsArgs> {
   const { org: organization } = context;
   const dimension = defaultAnalysisSettings.dimensions[0] || null;
   const metricGroups = await context.models.metricGroups.getAll();
-
-  const datasource = await getDataSourceById(context, experiment.datasource);
-  if (!datasource) {
-    throw new Error("Could not load data source");
-  }
 
   const requestedPrecomputedUnitDimensionIds =
     experiment.precomputedUnitDimensionIds ?? [];
@@ -2064,7 +2063,7 @@ export async function planSnapshot({
           organization.settings?.updateSchedule ?? null,
         )
       : null;
-  const snapshotSettingsArgs = {
+  return {
     experiment,
     phaseIndex,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,
@@ -2095,56 +2094,71 @@ export async function planSnapshot({
           ? scheduledCutoff
           : null,
   };
+}
 
-  const incrementalRefresh = useCache
-    ? await context.models.incrementalRefresh.getByExperimentIdAndPhase(
-        experiment.id,
-        phaseIndex,
-      )
-    : null;
+async function getIncrementalRefreshModelForPlan({
+  context,
+  datasource,
+  snapshotSettingsArgs,
+}: {
+  context: ReqContext | ApiReqContext;
+  datasource: DataSourceInterface;
+  snapshotSettingsArgs: SnapshotSettingsArgs;
+}): Promise<IncrementalRefreshInterface | null> {
+  const { experiment, phaseIndex } = snapshotSettingsArgs;
+  const incrementalRefresh =
+    await context.models.incrementalRefresh.getByExperimentIdAndPhase(
+      experiment.id,
+      phaseIndex,
+    );
+  if (incrementalRefresh) return incrementalRefresh;
 
   // A pre-phase document belongs to the phase whose settings hash it matches,
   // not to whatever phase is latest now. The hashed fields do not depend on the
-  // state document, so probing with a null model yields the same hash the real
+  // state document, so probing without it yields the same hash the real
   // settings will carry.
-  let legacyIncrementalRefresh: IncrementalRefreshInterface | null = null;
-  if (useCache && !incrementalRefresh) {
-    const legacyDoc =
-      await context.models.incrementalRefresh.getLegacyByExperimentIdWithoutPhase(
-        experiment.id,
-      );
-    if (
-      legacyDoc &&
-      legacyDocDescribesPhase({
-        legacyDoc,
-        snapshotSettings: getSnapshotSettings({
-          ...snapshotSettingsArgs,
-          incrementalRefreshModel: null,
-        }),
-        exposureQueries: datasource.settings.queries?.exposure ?? [],
-      })
-    ) {
-      legacyIncrementalRefresh = legacyDoc;
-    }
-  }
+  const legacyDoc =
+    await context.models.incrementalRefresh.getLegacyByExperimentIdWithoutPhase(
+      experiment.id,
+    );
+  return legacyDoc &&
+    legacyDocDescribesPhase({
+      legacyDoc,
+      snapshotSettings: getSnapshotSettings({
+        ...snapshotSettingsArgs,
+        unitsTableDimensions: null,
+      }),
+      exposureQueries: datasource.settings.queries?.exposure ?? [],
+    })
+    ? legacyDoc
+    : null;
+}
 
-  const incrementalRefreshModel =
-    incrementalRefresh ?? legacyIncrementalRefresh;
-
+function buildSnapshotContent({
+  snapshotSettingsArgs,
+  unitsTableDimensions,
+  triggeredBy,
+  defaultAnalysisSettings,
+  additionalAnalysisSettings,
+}: {
+  snapshotSettingsArgs: SnapshotSettingsArgs;
+  unitsTableDimensions: string[] | null;
+  triggeredBy: SnapshotTriggeredBy;
+  defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
+  additionalAnalysisSettings: ExperimentSnapshotAnalysisSettings[];
+}): ExperimentSnapshotInterface {
   const {
-    fullRefresh: standardFullRefresh,
-    fullRefreshReason: standardFullRefreshReason,
-  } = resolveFullRefresh(useCache, incrementalRefreshModel);
-  const fullRefresh = type === "standard" ? standardFullRefresh : false;
-  const fullRefreshReason =
-    type === "standard" ? standardFullRefreshReason : null;
-
+    experiment,
+    phaseIndex,
+    snapshotType: type,
+    dimension,
+  } = snapshotSettingsArgs;
   const snapshotSettings = getSnapshotSettings({
     ...snapshotSettingsArgs,
-    incrementalRefreshModel,
+    unitsTableDimensions,
   });
 
-  const data: ExperimentSnapshotInterface = {
+  return {
     id: generateId("snp_"),
     organization: experiment.organization,
     experiment: experiment.id,
@@ -2182,6 +2196,44 @@ export async function planSnapshot({
     ],
     status: "running",
   };
+}
+
+async function resolveSnapshotRunnerAndSource({
+  context,
+  experiment,
+  datasource,
+  snapshotSettings,
+  metricMap,
+  incrementalRefreshModel,
+  type,
+  triggeredBy,
+  phaseIndex,
+  useCache,
+  throwIfRequiresFullRefresh,
+}: {
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  snapshotSettings: ExperimentSnapshotSettings;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  incrementalRefreshModel: IncrementalRefreshInterface | null;
+  type: SnapshotType;
+  triggeredBy: SnapshotTriggeredBy;
+  phaseIndex: number;
+  useCache: boolean;
+  throwIfRequiresFullRefresh?: boolean;
+}): Promise<{
+  runnerPlan: Awaited<ReturnType<typeof planSnapshotQueryRunner>>;
+  sourceSnapshot: ExperimentSnapshotInterface | null;
+}> {
+  const {
+    fullRefresh: standardFullRefresh,
+    fullRefreshReason: standardFullRefreshReason,
+  } = resolveFullRefresh(useCache, incrementalRefreshModel);
+  const fullRefresh = type === "standard" ? standardFullRefresh : false;
+  const fullRefreshReason =
+    type === "standard" ? standardFullRefreshReason : null;
+
   const integration = getSourceIntegrationObject(context, datasource, true);
 
   let latestOverallSnapshotId: string | null = null;
@@ -2198,10 +2250,10 @@ export async function planSnapshot({
   }
 
   const runnerPlan = await planSnapshotQueryRunner({
-    organization,
+    organization: context.org,
     datasource,
     integration,
-    snapshotSettings: data.settings,
+    snapshotSettings,
     metricMap,
     experiment,
     incrementalRefreshModel,
@@ -2218,46 +2270,146 @@ export async function planSnapshot({
     isLatestPhase: phaseIndex === experiment.phases.length - 1,
   });
 
-  if (runnerPlan.runnerFamily === "incremental-exploratory") {
-    // The snapshot whose run materialized the tables this breakdown reads is
-    // the source of its freshness date. Absent for legacy docs that predate the
-    // field; the UI falls back to the breakdown's own dateCreated in that case.
-    const materializedBySnapshotId =
-      incrementalRefreshModel?.materializedBySnapshotId;
-    const sourceSnapshot = materializedBySnapshotId
-      ? await findSnapshotById(context, materializedBySnapshotId)
-      : null;
-    if (sourceSnapshot) {
-      data.sourceSnapshotId = sourceSnapshot.id;
-      const sourceDataAsOf = getSnapshotDataAsOfDate(sourceSnapshot);
-      data.sourceSnapshotDateCreated = sourceDataAsOf;
-      // The source's data ends at its cutoff, otherwise at its run time.
-      const sourceCutoff = getSnapshotCutoffDate(sourceSnapshot.settings);
-      data.sourceSnapshotEndDate = sourceCutoff ?? sourceDataAsOf;
-      // The tables hold nothing past the source's cutoff, so daily rates and
-      // lookback windows must be sized from it too, not from now.
-      if (sourceCutoff && !snapshotSettingsArgs.cutoff) {
-        data.settings = getSnapshotSettings({
-          ...snapshotSettingsArgs,
-          incrementalRefreshModel,
-          cutoff: sourceCutoff,
-        });
-      }
-    } else if (materializedBySnapshotId) {
-      logger.error(
-        { experimentId: experiment.id, phaseIndex, materializedBySnapshotId },
-        "Source snapshot for exploratory dimension breakdown not found",
-      );
+  if (runnerPlan.runnerFamily !== "incremental-exploratory") {
+    return { runnerPlan, sourceSnapshot: null };
+  }
+
+  // The snapshot whose run materialized the tables this breakdown reads is
+  // the source of its freshness date. Absent for legacy docs that predate the
+  // field; the UI falls back to the breakdown's own dateCreated in that case.
+  const materializedBySnapshotId =
+    incrementalRefreshModel?.materializedBySnapshotId;
+  const sourceSnapshot = materializedBySnapshotId
+    ? await findSnapshotById(context, materializedBySnapshotId)
+    : null;
+  if (!sourceSnapshot && materializedBySnapshotId) {
+    logger.error(
+      { experimentId: experiment.id, phaseIndex, materializedBySnapshotId },
+      "Source snapshot for exploratory dimension breakdown not found",
+    );
+  }
+  return { runnerPlan, sourceSnapshot };
+}
+
+function setSourceSnapshot(
+  data: ExperimentSnapshotInterface,
+  sourceSnapshot: ExperimentSnapshotInterface,
+): void {
+  data.sourceSnapshotId = sourceSnapshot.id;
+  const sourceDataAsOf = getSnapshotDataAsOfDate(sourceSnapshot);
+  data.sourceSnapshotDateCreated = sourceDataAsOf;
+  // The source's data ends at its cutoff, otherwise at its run time.
+  data.sourceSnapshotEndDate =
+    getSnapshotCutoffDate(sourceSnapshot.settings) ?? sourceDataAsOf;
+}
+
+export async function planSnapshot({
+  experiment,
+  context,
+  type,
+  triggeredBy,
+  phaseIndex,
+  useCache = false,
+  defaultAnalysisSettings,
+  additionalAnalysisSettings,
+  settingsForSnapshotMetrics,
+  metricMap,
+  factTableMap,
+  reweight,
+  throwIfRequiresFullRefresh,
+  cutoff,
+}: {
+  experiment: ExperimentInterface;
+  context: ReqContext | ApiReqContext;
+  type: SnapshotType;
+  triggeredBy: SnapshotTriggeredBy;
+  phaseIndex: number;
+  useCache?: boolean;
+  defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
+  additionalAnalysisSettings: ExperimentSnapshotAnalysisSettings[];
+  settingsForSnapshotMetrics: MetricSnapshotSettings[];
+  metricMap: Map<string, ExperimentMetricInterface>;
+  factTableMap: FactTableMap;
+  reweight?: boolean;
+  throwIfRequiresFullRefresh?: boolean;
+  cutoff?: Date | null;
+}): Promise<PlannedExperimentSnapshot> {
+  const datasource = await getDataSourceById(context, experiment.datasource);
+  if (!datasource) {
+    throw new Error("Could not load data source");
+  }
+
+  const snapshotSettingsArgs = await getSnapshotSettingsArgs({
+    experiment,
+    context,
+    datasource,
+    type,
+    triggeredBy,
+    phaseIndex,
+    defaultAnalysisSettings,
+    settingsForSnapshotMetrics,
+    metricMap,
+    factTableMap,
+    reweight,
+    cutoff,
+  });
+  const incrementalRefreshModel = useCache
+    ? await getIncrementalRefreshModelForPlan({
+        context,
+        datasource,
+        snapshotSettingsArgs,
+      })
+    : null;
+  let unitsTableDimensions = incrementalRefreshModel?.unitsDimensions ?? null;
+  const data = buildSnapshotContent({
+    snapshotSettingsArgs,
+    unitsTableDimensions,
+    triggeredBy,
+    defaultAnalysisSettings,
+    additionalAnalysisSettings,
+  });
+
+  const { runnerPlan, sourceSnapshot } = await resolveSnapshotRunnerAndSource({
+    context,
+    experiment,
+    datasource,
+    snapshotSettings: data.settings,
+    metricMap,
+    incrementalRefreshModel,
+    type,
+    triggeredBy,
+    phaseIndex,
+    useCache,
+    throwIfRequiresFullRefresh,
+  });
+  const runnerKind = getSnapshotQueryRunnerKind({
+    runnerFamily: runnerPlan.runnerFamily,
+    fullRefresh: runnerPlan.fullRefresh,
+  });
+  // A full refresh rebuilds the units table and the results runner does not
+  // read it, so only an update is limited to the dimensions the table holds.
+  if (unitsTableDimensions && runnerKind !== "incremental-update") {
+    unitsTableDimensions = null;
+    data.settings = getSnapshotSettings({
+      ...snapshotSettingsArgs,
+      unitsTableDimensions,
+    });
+  }
+  if (sourceSnapshot) {
+    setSourceSnapshot(data, sourceSnapshot);
+    // The tables hold nothing past the source's cutoff, so daily rates and
+    // lookback windows must be sized from it too, not from now.
+    const sourceCutoff = getSnapshotCutoffDate(sourceSnapshot.settings);
+    if (sourceCutoff && !snapshotSettingsArgs.cutoff) {
+      data.settings = getSnapshotSettings({
+        ...snapshotSettingsArgs,
+        unitsTableDimensions,
+        cutoff: sourceCutoff,
+      });
     }
   }
 
-  const snapshot = {
-    ...data,
-    runnerKind: getSnapshotQueryRunnerKind({
-      runnerFamily: runnerPlan.runnerFamily,
-      fullRefresh: runnerPlan.fullRefresh,
-    }),
-  };
+  const snapshot = { ...data, runnerKind };
 
   return {
     snapshot,
@@ -2267,6 +2419,62 @@ export async function planSnapshot({
     fullRefreshReason: runnerPlan.fullRefreshReason,
     settingsForSnapshotMetrics,
   };
+}
+
+// The runner and parent snapshot are set here rather than resolved
+// because the main update this breakdown waits for has not run yet.
+async function planQueuedBreakdown({
+  sourcePlan,
+  defaultAnalysisSettings,
+  context,
+  experiment,
+  datasource,
+  metricMap,
+  factTableMap,
+}: {
+  sourcePlan: PlannedExperimentSnapshot;
+  defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  factTableMap: FactTableMap;
+}): Promise<PlannedExperimentSnapshot["snapshot"]> {
+  const triggeredBy = "dag";
+  const snapshotSettingsArgs = await getSnapshotSettingsArgs({
+    experiment,
+    context,
+    datasource,
+    type: "exploratory",
+    triggeredBy,
+    phaseIndex: sourcePlan.snapshot.phase,
+    defaultAnalysisSettings,
+    settingsForSnapshotMetrics: sourcePlan.settingsForSnapshotMetrics,
+    metricMap,
+    factTableMap,
+    cutoff: getSnapshotCutoffDate(sourcePlan.snapshot.settings),
+  });
+  const data = buildSnapshotContent({
+    snapshotSettingsArgs,
+    unitsTableDimensions: null,
+    triggeredBy,
+    defaultAnalysisSettings,
+    additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(
+      defaultAnalysisSettings,
+    ),
+  });
+  setSourceSnapshot(data, sourcePlan.snapshot);
+  return { ...data, runnerKind: "incremental-exploratory" };
+}
+
+// An Overall Results update on the Incremental Pipeline: the run that builds
+// the tables its breakdowns read.
+function isIncrementalOverallUpdate(
+  runnerKind: SnapshotQueryRunnerKind,
+): boolean {
+  return (
+    runnerKind === "incremental-full" || runnerKind === "incremental-update"
+  );
 }
 
 // Incremental full/update mutates the per-experiment pipeline tables
@@ -2293,6 +2501,308 @@ function getIncrementalRefreshLockRole(
   }
 }
 
+// Takes the lock a snapshot's runner needs. Returns the role now held, or null
+// when the runner needs no lock, and throws when the lock is refused.
+async function acquireIncrementalRefreshLock({
+  context,
+  experiment,
+  datasource,
+  snapshot,
+}: {
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  snapshot: PlannedExperimentSnapshot["snapshot"];
+}): Promise<"writer" | "reader" | null> {
+  const lockRole = getIncrementalRefreshLockRole(snapshot.runnerKind);
+  if (lockRole === null) return null;
+
+  const lockParams = {
+    experimentId: experiment.id,
+    phase: snapshot.phase,
+    snapshotId: snapshot.id,
+    legacyExperimentSettingsHash:
+      getExperimentSettingsHashForIncrementalRefresh(
+        snapshot.settings,
+        datasource.settings.queries?.exposure ?? [],
+      ),
+  };
+  const acquired =
+    lockRole === "reader"
+      ? await context.models.incrementalRefresh.acquireReaderLock({
+          ...lockParams,
+          request: {
+            type: "dimension",
+            // Planning only picks this runner for a single-dimension breakdown.
+            dimension:
+              snapshot.dimension ??
+              snapshot.settings.dimensions.map((d) => d.id).join(","),
+          },
+        })
+      : await context.models.incrementalRefresh.acquireLock(lockParams);
+  if (!acquired) {
+    const state =
+      await context.models.incrementalRefresh.getByExperimentIdAndPhase(
+        experiment.id,
+        snapshot.phase,
+      );
+    const holder = state?.currentExecutionSnapshotId ?? null;
+    // A phase deletion holds the lock under a token that is no snapshot.
+    throw new SnapshotInProgressError(
+      holder?.startsWith("snp_") ? holder : null,
+    );
+  }
+  return lockRole;
+}
+
+// Builds the query runner for a snapshot that is now running and starts its
+// analysis. `planned` is the snapshot as planned; `snapshot` is its stored
+// copy, which the runner updates.
+async function startSnapshotQueryRunner({
+  context,
+  experiment,
+  integration,
+  planned,
+  snapshot,
+  useCache,
+  experimentUpdateExecutionLogger,
+  metricMap,
+  factTableMap,
+}: {
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  integration: SourceIntegrationInterface;
+  planned: PlannedExperimentSnapshot["snapshot"];
+  snapshot: ExperimentSnapshotInterface;
+  useCache: boolean;
+  experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  factTableMap: FactTableMap;
+}): Promise<ExperimentSnapshotQueryRunner> {
+  const { runnerKind } = planned;
+  const snapshotType = planned.type;
+  if (!snapshotType) {
+    throw new Error("Snapshot plan is missing a snapshot type");
+  }
+
+  let queryRunner: ExperimentSnapshotQueryRunner;
+  switch (runnerKind) {
+    case "incremental-exploratory":
+      queryRunner = new ExperimentIncrementalRefreshExploratoryQueryRunner(
+        context,
+        snapshot,
+        integration,
+        false, // TODO(incremental-refresh): allow cache + cache override for exploratory queries
+      );
+      break;
+    case "incremental-full":
+    case "incremental-update":
+      queryRunner = new ExperimentIncrementalRefreshQueryRunner(
+        context,
+        snapshot,
+        integration,
+        false, // always ignore cache for incremental refresh queries
+      );
+      break;
+    case "results":
+      queryRunner = new ExperimentResultsQueryRunner(
+        context,
+        snapshot,
+        integration,
+        useCache,
+      );
+      break;
+    default:
+      runnerKind satisfies never;
+      throw new Error(`Unknown snapshot runner kind: ${runnerKind}`);
+  }
+
+  queryRunner.setExperimentUpdateExecutionLogger(
+    experimentUpdateExecutionLogger,
+  );
+
+  const analysisProps = {
+    snapshotType,
+    snapshotSettings: planned.settings,
+    variationNames: getLatestPhaseVariations(experiment).map((v) => v.name),
+    metricMap,
+    queryParentId: queryRunner.model.id,
+    factTableMap,
+    experimentQueryMetadata: {
+      ...getExperimentQueryMetadata(experiment),
+      ...getSnapshotQueryMetadata(planned),
+    },
+  };
+
+  if (isIncrementalOverallUpdate(runnerKind)) {
+    await (
+      queryRunner as ExperimentIncrementalRefreshQueryRunner
+    ).startAnalysis({
+      ...analysisProps,
+      experimentId: experiment.id,
+      incrementalRefreshStartTime: getNewMetricsUpdate(planned)
+        ? planned.settings.endDate
+        : getIncrementalMetricScanEnd(
+            experiment.phases[planned.phase],
+            planned.settings,
+          ),
+      mode: { kind: runnerKind === "incremental-full" ? "full" : "update" },
+    });
+  } else if (runnerKind === "incremental-exploratory") {
+    await (
+      queryRunner as ExperimentIncrementalRefreshExploratoryQueryRunner
+    ).startAnalysis({
+      ...analysisProps,
+      experimentId: experiment.id,
+      incrementalRefreshStartTime: new Date(),
+    });
+  } else {
+    await (queryRunner as ExperimentResultsQueryRunner).startAnalysis(
+      analysisProps,
+    );
+  }
+
+  return queryRunner;
+}
+
+// Releases the lock of a snapshot that failed to start and, if the snapshot
+// was already stored as running, marks it as failed.
+async function cleanUpFailedSnapshotStart({
+  context,
+  experiment,
+  snapshotId,
+  hasLock,
+  isRunning,
+  error,
+  experimentUpdateExecutionLogger,
+}: {
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  snapshotId: string;
+  hasLock: boolean;
+  isRunning: boolean;
+  error: string;
+  experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null;
+}): Promise<void> {
+  if (hasLock) {
+    await context.models.incrementalRefresh
+      .releaseLock(experiment.id, snapshotId)
+      .catch((releaseErr) =>
+        context.logger.warn(
+          releaseErr,
+          "Failed to release incremental refresh lock during error cleanup",
+        ),
+      );
+  }
+
+  if (isRunning) {
+    await updateSnapshot({
+      context,
+      id: snapshotId,
+      updates: { status: "error", error },
+      conclusion: { concludedBy: "runner" },
+      experimentUpdateExecutionLogger,
+    });
+  }
+}
+
+// Plans and creates, as queued, the breakdowns that run once this Overall
+// Results update succeeds, plus the DAG that starts them.
+async function createQueuedBreakdowns({
+  plan,
+  context,
+  experiment,
+  datasource,
+  metricMap,
+  factTableMap,
+}: {
+  plan: PlannedExperimentSnapshot;
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  datasource: DataSourceInterface;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  factTableMap: FactTableMap;
+}): Promise<void> {
+  const { phase } = plan.snapshot;
+  // Whatever is still queued belongs to the cycle this update supersedes
+  await deleteQueuedSnapshots(context, { experiment: experiment.id, phase });
+
+  const mainAnalysisSettings = plan.snapshot.analyses[0]?.settings;
+  if (!mainAnalysisSettings) return;
+
+  // A dimension that was deleted, or no longer fits the experiment's data
+  // source or identifier type, would run as an unsplit copy of the results.
+  const requestedDimensionIds = [
+    ...new Set(experiment.precomputedUnitDimensionIds),
+  ];
+  const { dimensions, skipped } = await resolvePrecomputedUnitDimensions({
+    context,
+    datasource,
+    exposureQueryId: experiment.exposureQueryId,
+    exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
+    dimensionIds: requestedDimensionIds,
+  });
+  if (skipped.length > 0) {
+    logger.info(
+      { experimentId: experiment.id, skipped },
+      "Ignoring ineligible precomputed unit dimensions",
+    );
+  }
+  const eligibleDimensionIds = new Set(dimensions.map((d) => d.id));
+  const dimensionIds = requestedDimensionIds.filter((id) =>
+    eligibleDimensionIds.has(id),
+  );
+  if (!dimensionIds.length) return;
+
+  const nodes: DagNode[] = [
+    {
+      id: "main",
+      dependsOn: [],
+      type: "experiment-snapshot",
+      targetId: plan.snapshot.id,
+      previousTargetIds: [],
+      maxAttempts: 1,
+    },
+  ];
+  const breakdowns: PlannedExperimentSnapshot["snapshot"][] = [];
+  for (const dimensionId of dimensionIds) {
+    // Copied rather than derived again: a breakdown may only read the tables
+    // if it hashes to the same settings as the run that built them, and
+    // regression adjustment is part of that hash.
+    const defaultAnalysisSettings = {
+      ...mainAnalysisSettings,
+      dimensions: [dimensionId],
+    };
+    const snapshot = await planQueuedBreakdown({
+      sourcePlan: plan,
+      defaultAnalysisSettings,
+      context,
+      experiment,
+      datasource,
+      metricMap,
+      factTableMap,
+    });
+    breakdowns.push(snapshot);
+    nodes.push({
+      id: dimensionId,
+      dependsOn: ["main"],
+      type: "experiment-snapshot",
+      targetId: snapshot.id,
+      previousTargetIds: [],
+      maxAttempts: 3,
+    });
+  }
+
+  // Create the DAG before any snapshots that it contains start
+  await context.models.dags.create({ status: "active", nodes });
+  for (const snapshot of breakdowns) {
+    await createExperimentSnapshotModel({
+      context,
+      data: { ...snapshot, status: "queued", runStarted: null },
+    });
+  }
+}
+
 export async function createSnapshotFromPlan({
   plan,
   context,
@@ -2311,56 +2821,39 @@ export async function createSnapshotFromPlan({
     throw new Error("Could not load data source");
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
-  const { runnerKind } = plan.snapshot;
-  const lockRole = getIncrementalRefreshLockRole(runnerKind);
 
-  const newMetricsUpdate = getNewMetricsUpdate(plan.snapshot);
-  let hasIncrementalRefreshLock = false;
-  if (lockRole !== null) {
-    const lockParams = {
-      experimentId: experiment.id,
+  // The queued snapshot will produce these results, so a second run of the
+  // same breakdown is refused whichever runner it would use. A dashboard's
+  // run is let through: its blocks only take results from a run of their
+  // own, never from the queued one.
+  if (
+    plan.snapshot.dimension &&
+    plan.snapshot.triggeredBy !== "update-dashboards" &&
+    plan.snapshot.triggeredBy !== "manual-dashboard"
+  ) {
+    const queuedId = await findQueuedSnapshotId(context, {
+      experiment: experiment.id,
       phase: plan.snapshot.phase,
-      snapshotId: plan.snapshot.id,
-      legacyExperimentSettingsHash:
-        getExperimentSettingsHashForIncrementalRefresh(
-          plan.snapshot.settings,
-          datasource.settings.queries?.exposure ?? [],
-        ),
-    };
-    hasIncrementalRefreshLock =
-      lockRole === "reader"
-        ? await context.models.incrementalRefresh.acquireReaderLock({
-            ...lockParams,
-            request: {
-              type: "dimension",
-              // Planning only picks this runner for a single-dimension breakdown.
-              dimension:
-                plan.snapshot.dimension ??
-                plan.snapshot.settings.dimensions.map((d) => d.id).join(","),
-            },
-          })
-        : await context.models.incrementalRefresh.acquireLock(lockParams);
-    if (!hasIncrementalRefreshLock) {
-      const state =
-        await context.models.incrementalRefresh.getByExperimentIdAndPhase(
-          experiment.id,
-          plan.snapshot.phase,
-        );
-      const holder = state?.currentExecutionSnapshotId ?? null;
-      // A phase deletion holds the lock under a token that is no snapshot.
-      throw new SnapshotInProgressError(
-        holder?.startsWith("snp_") ? holder : null,
-      );
-    }
+      dimension: plan.snapshot.dimension,
+    });
+    if (queuedId) throw new SnapshotInProgressError(queuedId);
   }
 
-  let createdSnapshotId: string | null = null;
+  const lockRole = await acquireIncrementalRefreshLock({
+    context,
+    experiment,
+    datasource,
+    snapshot: plan.snapshot,
+  });
+
+  let isRunning = false;
   let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
+  const newMetricsUpdate = getNewMetricsUpdate(plan.snapshot);
   const sideEffects = getSnapshotSideEffects(plan.snapshot);
   try {
-    if (newMetricsUpdate && hasIncrementalRefreshLock) {
+    if (newMetricsUpdate && lockRole !== null) {
       await assertIncrementalNewMetricsUpdateBase({
         context,
         snapshot: plan.snapshot,
@@ -2406,105 +2899,46 @@ export async function createSnapshotFromPlan({
       context,
       data: plan.snapshot,
     });
-    createdSnapshotId = snapshot.id;
+    isRunning = true;
 
-    const experimentUpdateLog: ExperimentUpdateLogPlan = {
-      runnerKind,
-      incrementalFallbackReason: plan.incrementalFallbackReason,
-      useCache: plan.useCache,
-      fullRefresh: plan.fullRefresh,
-      fullRefreshReason: plan.fullRefreshReason,
-    };
-
-    const snapshotType = plan.snapshot.type;
-    if (!snapshotType) {
-      throw new Error("Snapshot plan is missing a snapshot type");
+    if (isIncrementalOverallUpdate(plan.snapshot.runnerKind)) {
+      await createQueuedBreakdowns({
+        plan,
+        context,
+        experiment,
+        datasource,
+        metricMap,
+        factTableMap,
+      }).catch((e) => {
+        logger.error(
+          { err: e, experimentId: experiment.id, snapshotId: snapshot.id },
+          "Failed to queue the breakdowns of an Overall Results update",
+        );
+      });
     }
 
     experimentUpdateExecutionLogger = new ExperimentUpdateExecutionLogger(
-      experimentUpdateLog,
+      {
+        runnerKind: plan.snapshot.runnerKind,
+        incrementalFallbackReason: plan.incrementalFallbackReason,
+        useCache: plan.useCache,
+        fullRefresh: plan.fullRefresh,
+        fullRefreshReason: plan.fullRefreshReason,
+      },
       { datasource },
     );
 
-    let queryRunner: ExperimentSnapshotQueryRunner;
-    switch (runnerKind) {
-      case "incremental-exploratory":
-        queryRunner = new ExperimentIncrementalRefreshExploratoryQueryRunner(
-          context,
-          snapshot,
-          integration,
-          false, // TODO(incremental-refresh): allow cache + cache override for exploratory queries
-        );
-        break;
-      case "incremental-full":
-      case "incremental-update":
-        queryRunner = new ExperimentIncrementalRefreshQueryRunner(
-          context,
-          snapshot,
-          integration,
-          false, // always ignore cache for incremental refresh queries
-        );
-        break;
-      case "results":
-        queryRunner = new ExperimentResultsQueryRunner(
-          context,
-          snapshot,
-          integration,
-          plan.useCache,
-        );
-        break;
-      default:
-        runnerKind satisfies never;
-        throw new Error(`Unknown snapshot runner kind: ${runnerKind}`);
-    }
-
-    queryRunner.setExperimentUpdateExecutionLogger(
+    const queryRunner = await startSnapshotQueryRunner({
+      context,
+      experiment,
+      integration,
+      planned: plan.snapshot,
+      snapshot,
+      useCache: plan.useCache,
       experimentUpdateExecutionLogger,
-    );
-
-    const analysisProps = {
-      snapshotType,
-      snapshotSettings: plan.snapshot.settings,
-      variationNames: getLatestPhaseVariations(experiment).map((v) => v.name),
       metricMap,
-      queryParentId: queryRunner.model.id,
       factTableMap,
-      experimentQueryMetadata: {
-        ...getExperimentQueryMetadata(experiment),
-        ...getSnapshotQueryMetadata(plan.snapshot),
-      },
-    };
-
-    if (
-      runnerKind === "incremental-full" ||
-      runnerKind === "incremental-update"
-    ) {
-      await (
-        queryRunner as ExperimentIncrementalRefreshQueryRunner
-      ).startAnalysis({
-        ...analysisProps,
-        experimentId: experiment.id,
-        incrementalRefreshStartTime: newMetricsUpdate
-          ? plan.snapshot.settings.endDate
-          : getIncrementalMetricScanEnd(
-              experiment.phases[plan.snapshot.phase],
-              plan.snapshot.settings,
-            ),
-        mode: { kind: runnerKind === "incremental-full" ? "full" : "update" },
-      });
-    } else if (runnerKind === "incremental-exploratory") {
-      await (
-        queryRunner as ExperimentIncrementalRefreshExploratoryQueryRunner
-      ).startAnalysis({
-        ...analysisProps,
-        experimentId: experiment.id,
-        incrementalRefreshStartTime: new Date(),
-      });
-    } else {
-      await (queryRunner as ExperimentResultsQueryRunner).startAnalysis(
-        analysisProps,
-      );
-    }
+    });
 
     const runningSnapshot = queryRunner.model;
     // Whenever the standard snapshot for an experiment is refreshed, also refresh the associated dashboards in the background
@@ -2537,29 +2971,112 @@ export async function createSnapshotFromPlan({
 
     return queryRunner;
   } catch (e) {
-    if (hasIncrementalRefreshLock) {
-      await context.models.incrementalRefresh
-        .releaseLock(experiment.id, plan.snapshot.id)
-        .catch((releaseErr) =>
-          context.logger.warn(
-            releaseErr,
-            "Failed to release incremental refresh lock during error cleanup",
-          ),
-        );
+    await cleanUpFailedSnapshotStart({
+      context,
+      experiment,
+      snapshotId: plan.snapshot.id,
+      hasLock: lockRole !== null,
+      isRunning,
+      error: e.message,
+      experimentUpdateExecutionLogger,
+    });
+    throw e;
+  }
+}
+
+// Starts a breakdown that an Overall Results update planned and stored as
+// queued. The stored snapshot is the plan, so nothing is planned again here,
+// and that update already scheduled the experiment's next one.
+export async function startQueuedBreakdown({
+  queued,
+  context,
+  experiment,
+}: {
+  queued: PlannedExperimentSnapshot["snapshot"];
+  context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+}): Promise<ExperimentSnapshotQueryRunner> {
+  const datasource = await getDataSourceById(context, experiment.datasource);
+  if (!datasource) {
+    throw new Error("Could not load data source");
+  }
+  const integration = getSourceIntegrationObject(context, datasource, true);
+
+  const metricMap = await getMetricMap(context);
+  const factTableMap = await getFactTableMap(context);
+  expandDerivedMetricsInMap({
+    metricMap,
+    factTableMap,
+    experiment,
+    metricGroups: await context.models.metricGroups.getAll(),
+  });
+
+  const lockRole = await acquireIncrementalRefreshLock({
+    context,
+    experiment,
+    datasource,
+    snapshot: queued,
+  });
+
+  let isRunning = false;
+  let experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
+    null;
+
+  try {
+    // Checked under the lock: the Overall Results run marks its snapshot
+    // successful before it records itself here, and only then releases.
+    const incrementalRefresh =
+      await context.models.incrementalRefresh.getByExperimentIdAndPhase(
+        experiment.id,
+        queued.phase,
+      );
+    if (
+      !queued.sourceSnapshotId ||
+      incrementalRefresh?.materializedBySnapshotId !== queued.sourceSnapshotId
+    ) {
+      throw new QueuedSnapshotSupersededError(
+        "The tables were not built by the Overall Results update this breakdown was queued for.",
+      );
     }
 
-    if (createdSnapshotId) {
-      await updateSnapshot({
-        context,
-        id: createdSnapshotId,
-        updates: {
-          status: "error",
-          error: e.message,
-        },
-        conclusion: { concludedBy: "runner" },
-        experimentUpdateExecutionLogger,
-      });
+    const snapshot = await startQueuedSnapshot(context, queued.id);
+    if (!snapshot) {
+      throw new Error("Snapshot is no longer queued");
     }
+    isRunning = true;
+
+    experimentUpdateExecutionLogger = new ExperimentUpdateExecutionLogger(
+      {
+        runnerKind: queued.runnerKind,
+        incrementalFallbackReason: null,
+        useCache: true,
+        fullRefresh: false,
+        fullRefreshReason: null,
+      },
+      { datasource },
+    );
+
+    return await startSnapshotQueryRunner({
+      context,
+      experiment,
+      integration,
+      planned: queued,
+      snapshot,
+      useCache: true,
+      experimentUpdateExecutionLogger,
+      metricMap,
+      factTableMap,
+    });
+  } catch (e) {
+    await cleanUpFailedSnapshotStart({
+      context,
+      experiment,
+      snapshotId: queued.id,
+      hasLock: lockRole !== null,
+      isRunning,
+      error: e.message,
+      experimentUpdateExecutionLogger,
+    });
     throw e;
   }
 }

@@ -57,7 +57,7 @@ export async function generateReportNotebook(
   context: ReqContext | ApiReqContext,
   reportId: string,
 ): Promise<string> {
-  const report = await getReportById(context.org.id, reportId);
+  const report = await getReportById(context, reportId);
   if (!report) {
     throw new NotFoundError("Could not find report");
   }

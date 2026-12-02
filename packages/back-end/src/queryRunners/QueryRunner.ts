@@ -444,10 +444,13 @@ export abstract class QueryRunner<
     return {};
   }
 
-  /** Picks this run's arm; an unreadable flag means the debounce. */
+  /**
+   * Picks this run's arm. The fallback is the fast arm, so an install that
+   * cannot reach the CDN still gets it.
+   */
   private resolveRefreshPolicy(): RefreshPolicy {
     try {
-      const fast = getBackendFeatureValue("query-runner-fast-refresh", false, {
+      const fast = getBackendFeatureValue("query-runner-fast-refresh", true, {
         ...getTrustedOrgAttributes(this.context.org),
         ...this.getRefreshFlagAttributes(),
       });
@@ -457,7 +460,7 @@ export abstract class QueryRunner<
         e,
         `Could not read query-runner-fast-refresh for ${this.model.id}`,
       );
-      return DEBOUNCED_REFRESH;
+      return FAST_REFRESH;
     }
   }
 

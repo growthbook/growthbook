@@ -66,7 +66,8 @@ import {
   computeBigNumberComparisonTrends,
   getComparisonPeriodLabels,
   parseComparisonTooltipSeriesName,
-  sortProductAnalyticsTooltipAxisItems,
+  getProductAnalyticsTooltipRowOrder,
+  getSeriesValueAxes,
   supportsAlwaysOnComparisonOverlay,
   buildExplorerChartTooltipFormatter,
   buildCompareChartLegendModel,
@@ -128,24 +129,6 @@ function seriesNameFromEChartsSeriesConfig(s: unknown): string | undefined {
     return (s as { name: string }).name;
   }
   return undefined;
-}
-
-/** Legend + series list order: group each metric’s current then previous (same as axis tooltip). */
-function sortSeriesConfigsForCompareLegendOrder(
-  seriesConfigs: unknown[],
-  comparisonPeriodLabels: {
-    currentLabel: string;
-    previousLabel: string;
-  },
-): unknown[] {
-  const tagged = seriesConfigs.map((cfg) => ({
-    cfg,
-    seriesName: seriesNameFromEChartsSeriesConfig(cfg) ?? "",
-  }));
-  return sortProductAnalyticsTooltipAxisItems(
-    tagged,
-    comparisonPeriodLabels,
-  ).map((row) => row.cfg);
 }
 
 function ExplorerChartPanel({
@@ -627,13 +610,6 @@ function ExplorerChartPanel({
       }
     }
 
-    if (comparisonPeriodLabels && seriesConfigs.length > 1) {
-      seriesConfigs = sortSeriesConfigsForCompareLegendOrder(
-        seriesConfigs,
-        comparisonPeriodLabels,
-      );
-    }
-
     // "% of Population" values mixed with other modes get a second value
     // axis: on the right of a vertical chart, on top of a horizontal one.
     const secondaryValueAxisName = getSecondaryValueAxisName(renderOpts);
@@ -793,6 +769,8 @@ function ExplorerChartPanel({
     const xAxis = isHorizontalBar ? valueAxis : categoryAxisOption;
     const yAxis = isHorizontalBar ? categoryAxisOption : valueAxis;
 
+    const tooltipRowOrder = getProductAnalyticsTooltipRowOrder(chartType);
+
     const tooltipFormatter = buildExplorerChartTooltipFormatter({
       chartType,
       resolvedGranularity,
@@ -805,6 +783,8 @@ function ExplorerChartPanel({
       seriesConfigsLength: seriesConfigs.length,
       formatNumber,
       comparisonAlignment,
+      rowOrder: tooltipRowOrder,
+      seriesValueAxes: getSeriesValueAxes(seriesConfigs),
     });
 
     return {
