@@ -28,6 +28,7 @@ import {
 import RampScheduleBadge from "@/components/RampSchedule/RampScheduleBadge";
 import RampTimeline from "@/components/RampSchedule/RampTimeline";
 import { ChangedRuleFields } from "@/components/Features/RuleField";
+import cornerStyles from "@/components/Features/CornerActions.module.scss";
 import SafeRolloutSnapshotProvider from "@/components/SafeRollout/SnapshotProvider";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
@@ -323,7 +324,11 @@ function ReviewRuleCard({
       scaling="90%"
       hasBackground={false}
       data-review-rule={commentHere ? rule.id : undefined}
-      className={clsx(anchored && styles.anchored, live && styles.live)}
+      className={clsx(
+        cornerStyles.noRoom,
+        anchored && styles.anchored,
+        live && styles.live,
+      )}
     >
       <RuleCard
         readOnly
