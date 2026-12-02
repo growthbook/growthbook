@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { buildComparisonExplorationConfig } from "shared/enterprise";
 import {
   ComparisonMode,
@@ -58,7 +64,7 @@ const finishedResults = new Map<string, TileResult>();
 export function useTileResult(request: TileRequest) {
   const { apiCall } = useAuth();
   const { fetchData, fetchExplorationById } = useExploreData();
-  const { begin, cancel } = useExplorationRunner();
+  const { begin } = useExplorationRunner();
 
   // Callers rebuild an equal request every render, so the load keys on its
   // JSON. A stored result doesn't depend on the config, so editing it doesn't
@@ -76,14 +82,17 @@ export function useTileResult(request: TileRequest) {
     fetchExplorationById,
     begin,
   });
-  latest.current = {
-    request,
-    key,
-    apiCall,
-    fetchData,
-    fetchExplorationById,
-    begin,
-  };
+  // A layout effect runs before the load effect below and any click
+  useLayoutEffect(() => {
+    latest.current = {
+      request,
+      key,
+      apiCall,
+      fetchData,
+      fetchExplorationById,
+      begin,
+    };
+  });
 
   const [state, setState] = useState<TileState>(() => {
     const finished = finishedResults.get(key);
@@ -97,6 +106,13 @@ export function useTileResult(request: TileRequest) {
       // Only the newest load or Update may commit, so a slower, older
       // response can't overwrite a newer one.
       const run = latest.current.begin();
+      const finished = isUpdate
+        ? undefined
+        : finishedResults.get(latest.current.key);
+      if (finished) {
+        setState({ status: "ready", result: finished });
+        return;
+      }
       // An Update keeps the current chart up while it runs; the button shows
       // it's busy. A new config clears it, since it no longer matches.
       setState((current) =>
@@ -161,13 +177,6 @@ export function useTileResult(request: TileRequest) {
   );
 
   useEffect(() => {
-    const finished = finishedResults.get(key);
-    if (finished) {
-      // Stops an older load still in flight from replacing it
-      cancel();
-      setState({ status: "ready", result: finished });
-      return;
-    }
     const { request, apiCall, fetchExplorationById } = latest.current;
     const readCached = (config: ExplorationConfig) =>
       apiCall<{
@@ -210,7 +219,7 @@ export function useTileResult(request: TileRequest) {
       ]);
       return { primary, comparison };
     }, false);
-  }, [key, settle, cancel]);
+  }, [key, settle]);
 
   const run = useCallback(() => {
     const { request, fetchData } = latest.current;

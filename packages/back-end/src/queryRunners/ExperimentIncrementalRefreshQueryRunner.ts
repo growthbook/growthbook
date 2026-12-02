@@ -568,7 +568,7 @@ export const startExperimentIncrementalRefreshQueries = async (
     eligibleDimensionsWithSlicesUnderMaxCells,
   } = getExposureQueryEligibleDimensions({
     exposureQuery,
-    incrementalRefreshModel,
+    unitsTableDimensions: incrementalRefreshModel?.unitsDimensions ?? null,
     nVariations: params.variationNames.length,
   });
 
@@ -1500,10 +1500,6 @@ export class ExperimentIncrementalRefreshQueryRunner extends QueryRunner<
     return this.context.permissions.canRunExperimentQueries(
       this.integration.datasource,
     );
-  }
-
-  protected override getRefreshFlagAttributes(): Record<string, unknown> {
-    return { snapshot_id: this.model.id };
   }
 
   protected override onHeartbeat(): void {

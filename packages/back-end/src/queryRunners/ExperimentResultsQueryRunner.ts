@@ -229,7 +229,7 @@ export const startExperimentResultQueries = async (
   const { eligibleDimensionsWithSlices: dimensionsForTraffic } = exposureQuery
     ? getExposureQueryEligibleDimensions({
         exposureQuery,
-        incrementalRefreshModel: null,
+        unitsTableDimensions: null,
         nVariations: snapshotSettings.variations.length,
       })
     : {
@@ -612,10 +612,6 @@ export class ExperimentResultsQueryRunner extends QueryRunner<
     return this.context.permissions.canRunExperimentQueries(
       this.integration.datasource,
     );
-  }
-
-  protected override getRefreshFlagAttributes(): Record<string, unknown> {
-    return { snapshot_id: this.model.id };
   }
 
   prepareAnalysisData(
