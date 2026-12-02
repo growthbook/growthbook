@@ -297,6 +297,10 @@ export default function FeatureValueField({
     }
   }, [value, valueType, allowConfigBacking, configBackingShowPatch, setValue]);
 
+  // Sparse patch mode (JSON features): the value is a partial object merged
+  // onto the default. Offered whenever the caller wires `setSparse`. When the
+  // default isn't a plain object there's nothing to merge onto, so the patch
+  // replaces the value (see the toggle tooltip).
   const defaultIsObject =
     parsePlainJSONObject(feature?.defaultValue ?? "") !== null;
   const sparseToggle =
@@ -627,13 +631,6 @@ export default function FeatureValueField({
     ) : null;
 
   if (valueType === "json") {
-    // Sparse patch mode (JSON features): the value is a partial object merged
-    // onto the default. We show a toggle in the editor's bar and, when on, a
-    // choice of the patch or the full value. Offered whenever the caller wires
-    // `setSparse` — when the default isn't a plain object (array/null/primitive)
-    // there's nothing to merge onto, so the patch simply replaces the value
-    // (see the toggle tooltip).
-    const showSparseToggle = !!sparseToggle;
     const isSparse = !!sparse;
 
     // Cursor-aware insertion targets the Ace editor (the whole-value editor or
@@ -659,7 +656,7 @@ export default function FeatureValueField({
 
     // One editor for both states of the switch, so flipping it keeps the bar
     // and the cursor where they are.
-    if (isSparse || showSparseToggle) {
+    if (isSparse || sparseToggle) {
       return (
         <Box mb="3" ref={jsonEditorBox}>
           {labelRow}
