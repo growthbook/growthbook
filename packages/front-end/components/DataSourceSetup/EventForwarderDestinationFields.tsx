@@ -516,7 +516,7 @@ export default function EventForwarderDestinationFields({
               onChange={(e) => onCatalogChange?.(e.target.value)}
               disabled={disabled}
               placeholder="main"
-              helpText="The Unity Catalog catalog GrowthBook creates the tables in."
+              helpText="The catalog GrowthBook creates the tables in."
             />
           )}
         </Box>
