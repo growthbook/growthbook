@@ -35,7 +35,7 @@ export async function getExperimentConfig(
   const { key } = req.params;
 
   try {
-    const { organization, secret, project } =
+    const { organization, secret } =
       await dangerousLookupOrganizationByApiKey(key);
     if (!organization) {
       return res.status(400).json({
@@ -52,10 +52,7 @@ export async function getExperimentConfig(
 
     const context = await getContextForAgendaJobByOrgId(organization);
 
-    const { overrides, expIdMapping } = await getExperimentOverrides(
-      context,
-      project,
-    );
+    const { overrides, expIdMapping } = await getExperimentOverrides(context);
 
     // TODO: add cache headers?
     res.status(200).json({
@@ -107,7 +104,7 @@ export async function getExperimentsScript(
   const { key } = req.params;
 
   try {
-    const { organization, secret, project } =
+    const { organization, secret } =
       await dangerousLookupOrganizationByApiKey(key);
     if (!organization) {
       return res
@@ -127,7 +124,7 @@ export async function getExperimentsScript(
     const experiments =
       AUTO_EXPERIMENTS_MODE === "disabled"
         ? []
-        : await getAllExperiments(context, { project });
+        : await getAllExperiments(context);
 
     const experimentData: ExperimentData[] = [];
 
