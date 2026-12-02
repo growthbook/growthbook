@@ -17,8 +17,16 @@ const DOCS_ORIGIN = "https://docs.growthbook.io";
 const SNIPPET_CHARS = 600;
 export const PAGE_CHARS = 20000;
 
+function safeDecode(path: string): string {
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
 export function normalizeDocsPath(path: string): string {
-  return path
+  return safeDecode(path)
     .trim()
     .replace(/^https?:\/\/docs\.growthbook\.io/, "")
     .replace(/[?#].*$/, "")
@@ -32,7 +40,7 @@ export function operationIdFromPath(path: string): string | null {
 }
 
 export function modelNameFromPath(path: string): string | null {
-  const m = normalizeDocsPath(path).match(/^api\/([A-Za-z0-9]+)_model$/);
+  const m = normalizeDocsPath(path).match(/^api\/([^/]+)_model$/);
   return m ? m[1] : null;
 }
 
@@ -99,7 +107,7 @@ export function toSearchResult(
   spec: OpenApiDocument | null,
 ): DocsSearchResult {
   const path = normalizeDocsPath(hit.path);
-  const url = `${DOCS_ORIGIN}/${path}`;
+  const url = `${DOCS_ORIGIN}/${encodeURI(path)}`;
   const operationId = operationIdFromPath(path);
   const op =
     operationId && spec ? getOperationSummary(spec, operationId) : null;
@@ -137,7 +145,7 @@ export function toSearchResult(
   return {
     title,
     path,
-    url: `${DOCS_ORIGIN}/${path}`,
+    url: `${DOCS_ORIGIN}/${encodeURI(path)}`,
     type: "guide",
     deprecated: false,
     snippet: makeSnippet(hit.content),
@@ -169,7 +177,7 @@ export async function getDocsPage(
   section: OperationSection,
 ) {
   const path = normalizeDocsPath(rawPath);
-  const url = `${DOCS_ORIGIN}/${path}`;
+  const url = `${DOCS_ORIGIN}/${encodeURI(path)}`;
   const operationId = operationIdFromPath(path);
   const model = operationId ? null : modelNameFromPath(path);
 

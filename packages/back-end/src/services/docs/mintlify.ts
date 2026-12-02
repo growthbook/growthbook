@@ -67,10 +67,24 @@ export async function mintlifySearch(
   pageSize: number,
 ): Promise<MintlifySearchHit[]> {
   const data = await post("search", { query, pageSize });
-  return data === null ? [] : searchResponse.parse(data);
+  if (data === null) return [];
+  const parsed = searchResponse.safeParse(data);
+  if (!parsed.success) {
+    throw new DocsUnavailableError(
+      "Docs provider returned an unexpected response",
+    );
+  }
+  return parsed.data;
 }
 
 export async function mintlifyPage(path: string): Promise<string | null> {
   const data = await post("page", { path });
-  return data === null ? null : pageResponse.parse(data).content;
+  if (data === null) return null;
+  const parsed = pageResponse.safeParse(data);
+  if (!parsed.success) {
+    throw new DocsUnavailableError(
+      "Docs provider returned an unexpected response",
+    );
+  }
+  return parsed.data.content;
 }

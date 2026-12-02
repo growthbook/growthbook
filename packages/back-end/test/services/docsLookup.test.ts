@@ -362,6 +362,14 @@ describe("docs paths and cleanup", () => {
     expect(modelNameFromPath("api/Metric_model")).toBe("Metric");
     expect(modelNameFromPath("/api/FeatureV1_model/")).toBe("FeatureV1");
     expect(modelNameFromPath("api/introduction")).toBeNull();
+    expect(modelNameFromPath("api/Experiment Rule_model")).toBe(
+      "Experiment Rule",
+    );
+    expect(
+      modelNameFromPath(
+        "https://docs.growthbook.io/api/Targeting%20Rule_model",
+      ),
+    ).toBe("Targeting Rule");
   });
 
   it("strips inlined MDX component source and imports", () => {
@@ -531,6 +539,14 @@ describe("getDocsPage", () => {
     expect(page).toMatchObject({ title: "Metric", type: "api" });
     expect(page?.content).toMatch(/^- id: type string/m);
     expect(await getDocsPage("api/NotAThing_model", 0, "all")).toBeNull();
+
+    const spaced = await getDocsPage("api/Experiment%20Rule_model", 0, "all");
+    expect(mockPage).not.toHaveBeenCalled();
+    expect(spaced).toMatchObject({
+      title: "Experiment Rule",
+      type: "api",
+      url: "https://docs.growthbook.io/api/Experiment%20Rule_model",
+    });
   });
 
   it("returns null for unknown operations", async () => {

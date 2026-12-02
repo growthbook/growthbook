@@ -32,6 +32,17 @@ describe("mintlify client", () => {
     );
   });
 
+  it("reports an unexpected response shape as unavailable", async () => {
+    mockFetch.mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => ({ results: "not an array" }),
+    });
+    const err = await mintlifySearch("rules", 5).catch((e) => e);
+    expect(err).toBeInstanceOf(DocsUnavailableError);
+    expect(err.status).toBe(503);
+  });
+
   it("treats a 404 as no results", async () => {
     mockFetch.mockResolvedValue({ status: 404, ok: false });
     await expect(mintlifySearch("rules", 5)).resolves.toEqual([]);
