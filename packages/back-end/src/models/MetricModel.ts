@@ -188,6 +188,10 @@ export async function insertMetric(
     );
   }
 
+  if (metricWithOrganization.managedBy === "config") {
+    throw new Error("Cannot mark a Metric as managed by config.yml.");
+  }
+
   if (metricWithOrganization.managedBy === "admin") {
     throw new Error(
       "We have deprecated support for marking Legacy Metrics as Official via the UI. We suggest using Fact Metrics instead.",
@@ -226,6 +230,9 @@ export async function insertMetrics(
       throw new Error(
         "Cannot mark a metric as managed by the API outside of the API.",
       );
+    }
+    if (metric.managedBy === "config") {
+      throw new Error("Cannot mark a Metric as managed by config.yml.");
     }
     if (metric.managedBy === "admin") {
       throw new Error(
@@ -702,6 +709,11 @@ export async function updateMetric(
   metric: MetricInterface,
   updates: Partial<MetricInterface>,
 ) {
+  // "config" is set only by the config.yml loader; the form resends the unchanged value.
+  if (updates.managedBy === "config" && metric.managedBy !== "config") {
+    throw new Error("Cannot mark a Metric as managed by config.yml.");
+  }
+
   const safeUpdates = (Object.keys(updates) as (keyof MetricInterface)[]).every(
     (k) => FILE_CONFIG_UPDATEABLE_FIELDS.includes(k),
   );
