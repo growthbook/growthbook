@@ -1,95 +1,105 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   accountPredatesNewNav,
-  dismissNavIntro,
-  hasDismissedNavIntro,
+  hasSeenNavIntro,
   isNavIntroDue,
-  NAV_INTRO_COOKIE,
+  markNavIntroSeen,
+  NAV_INTRO_KEY,
 } from "@/services/nav-intro";
 
-const originalCookie = Object.getOwnPropertyDescriptor(document, "cookie");
-
-function installCookieJar(): string[] {
-  const writes: string[] = [];
-  let jar: string[] = [];
-  Object.defineProperty(document, "cookie", {
-    configurable: true,
-    get: () => jar.join("; "),
-    set: (value: string) => {
-      writes.push(value);
-      const pair = value.split(";")[0];
-      const name = pair.split("=")[0];
-      jar = jar.filter((c) => !c.startsWith(`${name}=`));
-      jar.push(pair);
-    },
-  });
-  return writes;
+function blockStorage() {
+  const blocked = () => {
+    throw new DOMException("blocked", "SecurityError");
+  };
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(blocked);
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(blocked);
 }
 
-describe("nav intro cookie", () => {
-  let writes: string[];
+beforeEach(() => {
+  localStorage.clear();
+});
 
-  beforeEach(() => {
-    writes = installCookieJar();
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date("2026-11-18T12:00:00.000Z"));
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("nav intro seen mark", () => {
+  it("is unseen in a browser without the mark", () => {
+    expect(hasSeenNavIntro()).toBe(false);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    if (originalCookie) {
-      Object.defineProperty(document, "cookie", originalCookie);
-    }
+  it("stays seen after it opens once", () => {
+    markNavIntroSeen();
+    expect(hasSeenNavIntro()).toBe(true);
   });
 
-  it("is not dismissed in a browser without the cookie", () => {
-    expect(hasDismissedNavIntro()).toBe(false);
+  it("counts a mark set by a test script as seen", () => {
+    localStorage.setItem(NAV_INTRO_KEY, "1");
+    expect(hasSeenNavIntro()).toBe(true);
   });
 
-  it("stays dismissed after it is dismissed once", () => {
-    dismissNavIntro();
-    expect(hasDismissedNavIntro()).toBe(true);
+  it("counts a browser that blocks storage as having seen it", () => {
+    blockStorage();
+    expect(hasSeenNavIntro()).toBe(true);
+    expect(isNavIntroDue("2025-01-01T00:00:00.000Z")).toBe(false);
   });
 
-  it("counts a cookie set by a test script as dismissed", () => {
-    document.cookie = `${NAV_INTRO_COOKIE}=1; path=/`;
-    expect(hasDismissedNavIntro()).toBe(true);
-  });
-
-  it("writes a site-wide, lax cookie that lasts the 400 days Chrome allows", () => {
-    dismissNavIntro();
-    expect(writes).toHaveLength(1);
-    const attrs = writes[0].split("; ");
-    expect(attrs[0]).toBe("gb_nav_intro_dismissed=1");
-    expect(attrs).toContain("path=/");
-    expect(attrs).toContain("sameSite=lax");
-    expect(attrs).toContain("expires=Thu, 23 Dec 2027 12:00:00 GMT");
+  it("opens without an error in a browser that blocks storage", () => {
+    blockStorage();
+    expect(() => markNavIntroSeen()).not.toThrow();
   });
 });
 
 describe("isNavIntroDue", () => {
-  beforeEach(() => {
-    installCookieJar();
-  });
-
-  afterEach(() => {
-    if (originalCookie) {
-      Object.defineProperty(document, "cookie", originalCookie);
-    }
-  });
-
-  it("is due for an old account in a browser without the cookie", () => {
+  it("is due for an old account in a browser without the mark", () => {
     expect(isNavIntroDue("2025-01-01T00:00:00.000Z")).toBe(true);
   });
 
-  it("is not due once it has been dismissed", () => {
-    dismissNavIntro();
+  it("is not due once it has opened", () => {
+    markNavIntroSeen();
     expect(isNavIntroDue("2025-01-01T00:00:00.000Z")).toBe(false);
   });
 
   it("is not due for an account created at or after the cutoff", () => {
     expect(isNavIntroDue("2026-11-19T00:00:00.000Z")).toBe(false);
     expect(isNavIntroDue("2027-01-01T00:00:00.000Z")).toBe(false);
+  });
+});
+
+describe("navIntroClaimsThisLoad", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it("claims the load while the intro is due", async () => {
+    const navIntro = await import("@/services/nav-intro");
+    expect(navIntro.navIntroClaimsThisLoad("2025-01-01T00:00:00.000Z")).toBe(
+      true,
+    );
+  });
+
+  it("still claims the load after the intro opens and is no longer due", async () => {
+    const navIntro = await import("@/services/nav-intro");
+    navIntro.markNavIntroSeen();
+    expect(navIntro.isNavIntroDue("2025-01-01T00:00:00.000Z")).toBe(false);
+    expect(navIntro.navIntroClaimsThisLoad("2025-01-01T00:00:00.000Z")).toBe(
+      true,
+    );
+  });
+
+  it("does not claim a later load in a browser that has seen it", async () => {
+    localStorage.setItem(NAV_INTRO_KEY, "1");
+    const navIntro = await import("@/services/nav-intro");
+    expect(navIntro.navIntroClaimsThisLoad("2025-01-01T00:00:00.000Z")).toBe(
+      false,
+    );
+  });
+
+  it("does not claim the load for an account that never saw the old navigation", async () => {
+    const navIntro = await import("@/services/nav-intro");
+    expect(navIntro.navIntroClaimsThisLoad("2027-01-01T00:00:00.000Z")).toBe(
+      false,
+    );
   });
 });
 

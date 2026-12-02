@@ -19,7 +19,7 @@ import { isCloud } from "@/services/env";
 import track from "@/services/track";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
-import { isNavIntroDue } from "@/services/nav-intro";
+import { navIntroClaimsThisLoad } from "@/services/nav-intro";
 import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import styles from "./NPSSurvey.module.scss";
 import {
@@ -206,7 +206,7 @@ export default function NPSSurvey() {
       return;
     // One prompt per load: the intro modal would leave this card behind its
     // overlay, unclickable, yet recorded as shown. A later load asks instead.
-    if (newShell === true && isNavIntroDue(accountCreatedAt)) return;
+    if (newShell === true && navIntroClaimsThisLoad(accountCreatedAt)) return;
     const t = window.setTimeout(() => {
       // A background tab still fires this timer; don't spend the once-per-cycle
       // slot on a card nobody saw.

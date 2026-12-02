@@ -4,7 +4,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import Modal from "@/ui/Modal";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
-import { dismissNavIntro, isNavIntroDue } from "@/services/nav-intro";
+import { isNavIntroDue, markNavIntroSeen } from "@/services/nav-intro";
 import { useUser } from "@/services/UserContext";
 import styles from "./NewNavigationIntroModal.module.scss";
 
@@ -15,9 +15,9 @@ const IMAGE_SRC = "/images/announcements/new-navigation.webp";
  * Introduces the new navigation (side nav and docked AI assistant).
  *
  * Opens the first time a browser shows the new shell, for accounts created
- * before it existed. Closing it any way sets a cookie (services/nav-intro),
- * and it doesn't open there again. ?preview=nav-intro opens it regardless,
- * for design and QA.
+ * before it existed. Opening records it in localStorage (services/nav-intro), so it never
+ * opens there again, whether or not it was closed. ?preview=nav-intro opens
+ * it regardless, for design and QA.
  */
 export default function NewNavigationIntroModal() {
   const router = useRouter();
@@ -25,22 +25,17 @@ export default function NewNavigationIntroModal() {
   const { accountCreatedAt } = useUser();
   const [open, setOpen] = useState(false);
   // Opens with the page: the backdrop is there from the start, and the modal
-  // comes in a moment later (NewNavigationIntroModal.module.scss). The cookie
+  // comes in a moment later (NewNavigationIntroModal.module.scss). localStorage
   // is read after mount so the server render and first paint agree.
   useEffect(() => {
     if (!router.isReady) return;
-    if (
-      router.query.preview === PREVIEW_PARAM ||
-      isNavIntroDue(accountCreatedAt)
-    ) {
+    if (isNavIntroDue(accountCreatedAt)) {
+      markNavIntroSeen();
+      setOpen(true);
+    } else if (router.query.preview === PREVIEW_PARAM) {
       setOpen(true);
     }
   }, [router.isReady, router.query.preview, accountCreatedAt]);
-
-  const onOpenChange = (next: boolean) => {
-    if (!next) dismissNavIntro();
-    setOpen(next);
-  };
 
   const descriptionId = useId();
   // Focus goes to the dialog itself, so no focus ring shows until you tab. The
@@ -58,7 +53,7 @@ export default function NewNavigationIntroModal() {
   return (
     <Modal.Root
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={setOpen}
       size="md"
       // "OK, got it", Escape and clicking outside all close it.
       dismissible
@@ -118,7 +113,7 @@ export default function NewNavigationIntroModal() {
         justify="end"
         style={{ padding: "0 var(--space-7) 20px" }}
       >
-        <Button onClick={() => onOpenChange(false)}>OK, got it</Button>
+        <Button onClick={() => setOpen(false)}>OK, got it</Button>
       </Flex>
     </Modal.Root>
   );
