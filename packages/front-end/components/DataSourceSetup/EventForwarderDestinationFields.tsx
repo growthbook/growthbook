@@ -337,7 +337,7 @@ export function EventForwarderEnvironmentField({
   if (locked) {
     return (
       <EventForwarderLockedField
-        label={saved.length > 1 ? "Environments" : "Environment"}
+        label="Forward events from"
         value={saved.join(", ")}
         helpText={`Only events from ${saved.join(", ")} are forwarded. Set at creation.`}
       />
