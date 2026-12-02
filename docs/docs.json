@@ -438,7 +438,8 @@
                   "guides-for-agents/fix-landing-page-test-flicker",
                   "guides-for-agents/experiment-by-workspace",
                   "guides-for-agents/assess-launchdarkly-migration",
-                  "guides-for-agents/remove-a-release-flag"
+                  "guides-for-agents/remove-a-release-flag",
+                  "guides-for-agents/trace-an-experiment-with-zero-users"
                 ]
               }
             ]
