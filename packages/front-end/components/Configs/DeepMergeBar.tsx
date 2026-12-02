@@ -4,6 +4,9 @@ import {
   SparsePatchIndicator,
 } from "@/components/Features/SparsePatchToggle";
 
+// Text that doesn't parse stays in its view: the other can't show it.
+export const VIEW_SWITCH_BLOCKED = "Fix the error below to switch views.";
+
 export default function DeepMergeBar({
   showAllKeys,
   setShowAllKeys,

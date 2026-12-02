@@ -50,7 +50,9 @@ import {
 // eslint-disable-next-line no-restricted-imports
 import Modal from "@/components/Modal";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
-import DeepMergeBar from "@/components/Configs/DeepMergeBar";
+import DeepMergeBar, {
+  VIEW_SWITCH_BLOCKED,
+} from "@/components/Configs/DeepMergeBar";
 import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
 import {
   SparseFullControl,
@@ -205,9 +207,6 @@ function mergeOntoInherited(
     2,
   );
 }
-
-// Text that doesn't parse stays in its view: the other can't show it.
-const VIEW_SWITCH_BLOCKED = "Fix the error below to switch views.";
 
 function listNames(names: string[]): string {
   return new Intl.ListFormat("en", { type: "conjunction" }).format(names);

@@ -1,9 +1,10 @@
-import { CSSProperties, useRef } from "react";
+import { CSSProperties, ReactNode, useRef } from "react";
 import { Text as RadixText } from "@radix-ui/themes";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import { radixSize } from "@/ui/sizes";
 import { radixWeightMap, TextColors, TextSizes, TextWeights } from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
+import { Popover } from "@/ui/Popover";
 
 /**
  * Text cut off with an ellipsis where it runs out of room, with all of it in a
@@ -18,6 +19,7 @@ export default function TruncatedText({
   color,
   className,
   style,
+  popover,
 }: {
   text: string;
   /** Inline, up to this width; without it, as wide as its container. */
@@ -28,30 +30,46 @@ export default function TruncatedText({
   className?: string;
   /** Merged over the truncation styles. */
   style?: CSSProperties;
+  /** Shown on hover once the text is cut off, in place of the tooltip. */
+  popover?: ReactNode;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const truncated = useIsOverflowingX(ref, true, text);
+  const line = (
+    <RadixText
+      ref={ref}
+      as="span"
+      truncate
+      size={size === "inherit" ? undefined : radixSize(size)}
+      weight={radixWeightMap[weight]}
+      tabIndex={truncated && !popover ? 0 : undefined}
+      className={className}
+      style={{
+        display: maxWidth === undefined ? "block" : "inline-block",
+        maxWidth,
+        minWidth: 0,
+        verticalAlign: "bottom",
+        color: color && `var(--color-${color})`,
+        ...style,
+      }}
+    >
+      {text}
+    </RadixText>
+  );
+  if (popover && truncated) {
+    return (
+      <Popover
+        openOnHover
+        side="bottom"
+        align="start"
+        trigger={line}
+        content={popover}
+      />
+    );
+  }
   return (
     <Tooltip content={text} enabled={truncated}>
-      <RadixText
-        ref={ref}
-        as="span"
-        truncate
-        size={size === "inherit" ? undefined : radixSize(size)}
-        weight={radixWeightMap[weight]}
-        tabIndex={truncated ? 0 : undefined}
-        className={className}
-        style={{
-          display: maxWidth === undefined ? "block" : "inline-block",
-          maxWidth,
-          minWidth: 0,
-          verticalAlign: "bottom",
-          color: color && `var(--color-${color})`,
-          ...style,
-        }}
-      >
-        {text}
-      </RadixText>
+      {line}
     </Tooltip>
   );
 }

@@ -297,6 +297,28 @@ export default function FeatureValueField({
     }
   }, [value, valueType, allowConfigBacking, configBackingShowPatch, setValue]);
 
+  const defaultIsObject =
+    parsePlainJSONObject(feature?.defaultValue ?? "") !== null;
+  const sparseToggle =
+    valueType === "json" && setSparse && !disabled ? (
+      <SparsePatchToggle
+        checked={!!sparse}
+        defaultIsObject={defaultIsObject}
+        onChange={(checked) => {
+          // Switching modes rewrites the value so the editor isn't left with a
+          // default-laden patch (on) or a bare patch shown as the full value
+          // (off). See stripDefaultsForSparse / expandSparseToFull.
+          const def = feature?.defaultValue ?? "";
+          setValue(
+            checked
+              ? stripDefaultsForSparse(value, def)
+              : expandSparseToFull(value, def),
+          );
+          setSparse(checked);
+        }}
+      />
+    ) : null;
+
   if (
     validationEnabled &&
     hasJsonValidator &&
@@ -305,6 +327,10 @@ export default function FeatureValueField({
   ) {
     return (
       <>
+        {/* The schema's form has no bar to hold the switch. */}
+        {sparseToggle && defaultIsObject ? (
+          <Box mb="1">{sparseToggle}</Box>
+        ) : null}
         <SimpleSchemaEditor
           schema={simpleSchema}
           value={value}
@@ -607,7 +633,7 @@ export default function FeatureValueField({
     // `setSparse` — when the default isn't a plain object (array/null/primitive)
     // there's nothing to merge onto, so the patch simply replaces the value
     // (see the toggle tooltip).
-    const showSparseToggle = !!setSparse && !disabled;
+    const showSparseToggle = !!sparseToggle;
     const isSparse = !!sparse;
 
     // Cursor-aware insertion targets the Ace editor (the whole-value editor or
@@ -622,26 +648,6 @@ export default function FeatureValueField({
     ) : null;
 
     const labelRow = labelText ? <Box mb="1">{labelText}</Box> : null;
-    const sparseToggle = showSparseToggle ? (
-      <SparsePatchToggle
-        checked={isSparse}
-        defaultIsObject={
-          parsePlainJSONObject(feature?.defaultValue ?? "") !== null
-        }
-        onChange={(checked) => {
-          // Switching modes rewrites the value so the editor isn't left with a
-          // default-laden patch (on) or a bare patch shown as the full value
-          // (off). See stripDefaultsForSparse / expandSparseToFull.
-          const def = feature?.defaultValue ?? "";
-          setValue(
-            checked
-              ? stripDefaultsForSparse(value, def)
-              : expandSparseToFull(value, def),
-          );
-          setSparse?.(checked);
-        }}
-      />
-    ) : null;
 
     const codeEditorHelpText =
       helpText || usedConstantTags ? (

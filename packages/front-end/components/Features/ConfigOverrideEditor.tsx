@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { SchemaField } from "shared/types/feature";
 import {
@@ -14,7 +14,6 @@ import {
   PiTrash,
 } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
-import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
@@ -24,7 +23,6 @@ import HelperText from "@/ui/HelperText";
 import Checkbox from "@/ui/Checkbox";
 import Switch from "@/ui/Switch";
 import TruncatedText from "@/ui/TruncatedText";
-import { Popover } from "@/ui/Popover";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Field from "@/components/Forms/Field";
@@ -34,7 +32,9 @@ import ValueDisplay from "@/components/Features/ValueDisplay";
 import { getCodeEditorHeight } from "@/components/Forms/codeEditorHeight";
 import FieldTypeLabel from "@/components/Configs/FieldTypeLabel";
 import EditorBelowMarker from "@/components/Configs/EditorBelowMarker";
-import DeepMergeBar from "@/components/Configs/DeepMergeBar";
+import DeepMergeBar, {
+  VIEW_SWITCH_BLOCKED,
+} from "@/components/Configs/DeepMergeBar";
 import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
 import FieldValueIssues from "@/components/Configs/FieldValueIssues";
 import useFieldValueIssues from "@/hooks/useFieldValueIssues";
@@ -138,7 +138,8 @@ function OverrideValueInput({
   view?: string;
   // In the merged value, the paths where the override changes the Config's.
   patchPaths?: string[][];
-  editorHeader?: React.ReactNode;
+  // The editor's bar, given why its view can't be switched now, if it can't.
+  editorHeader?: (blocked?: string) => React.ReactNode;
   fieldKey: string;
   value: unknown;
   onChange: (value: unknown) => void;
@@ -229,7 +230,9 @@ function OverrideValueInput({
           disabled={disabled}
           lineMarks={schemaIssues.lineMarks}
           patchLines={patchLines}
-          editorHeader={editorHeader}
+          editorHeader={editorHeader?.(
+            jsonError ? VIEW_SWITCH_BLOCKED : undefined,
+          )}
           editorView={view}
         />
         {jsonError && (
@@ -292,41 +295,6 @@ function OverrideValueInput({
 // React key includes the field key), so the draft is local and committed only
 // on blur/Enter — never per keystroke — and a rename onto an existing key is
 // rejected (reverting to the current key).
-// An inherited object or array, on one line. Once that cuts it off, hovering
-// lays it out in full.
-function InheritedJson({ value }: { value: unknown }): React.ReactElement {
-  const ref = useRef<HTMLElement>(null);
-  const text = valueToDisplayString(value, "json");
-  const truncated = useIsOverflowingX(ref, true, text);
-  const line = (
-    <code
-      ref={ref}
-      style={{
-        display: "block",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-        whiteSpace: "nowrap",
-      }}
-    >
-      {text}
-    </code>
-  );
-  if (!truncated) return line;
-  return (
-    <Popover
-      openOnHover
-      side="bottom"
-      align="start"
-      trigger={line}
-      content={
-        <Box style={{ minWidth: 300, maxWidth: "min(92vw, 560px)" }}>
-          <ValueDisplay value={text} type="json" />
-        </Box>
-      }
-    />
-  );
-}
-
 function EditableKey({
   value,
   taken,
@@ -481,13 +449,16 @@ function OverrideRow({
           view={allKeys ? "full" : "sparse"}
           patchPaths={patchPaths}
           editorHeader={
-            deepMerges ? (
-              <DeepMergeBar
-                legend={!!patchPaths?.length}
-                showAllKeys={showAllKeys}
-                setShowAllKeys={toggleAllKeys}
-              />
-            ) : undefined
+            deepMerges
+              ? (blocked) => (
+                  <DeepMergeBar
+                    legend={!!patchPaths?.length}
+                    showAllKeys={showAllKeys}
+                    setShowAllKeys={toggleAllKeys}
+                    blocked={blocked}
+                  />
+                )
+              : undefined
           }
           constantContext={constantContext}
           disabled={disabled}
@@ -519,11 +490,21 @@ function OverrideRow({
           <Text color="text-low">
             <code>undefined</code>
           </Text>
-        ) : base !== null && typeof base === "object" ? (
-          <InheritedJson value={base} />
         ) : (
           <code style={{ display: "block" }}>
-            <TruncatedText text={valueToDisplayString(base, vt)} />
+            <TruncatedText
+              text={valueToDisplayString(base, vt)}
+              popover={
+                base !== null && typeof base === "object" ? (
+                  <Box style={{ minWidth: 300, maxWidth: "min(92vw, 560px)" }}>
+                    <ValueDisplay
+                      value={valueToDisplayString(base, "json")}
+                      type="json"
+                    />
+                  </Box>
+                ) : undefined
+              }
+            />
           </code>
         )}
       </Box>
