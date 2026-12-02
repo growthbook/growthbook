@@ -7,12 +7,12 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..afcf529546f1ed10162f1adb52972977
              // "opts" argument should be an URL, probably nextUri
              var href = new URL(opts);
 +            // The server picks nextUri/infoUri; following them anywhere else is SSRF.
-+            if (href.origin !== client._coordinatorOrigin(client.protocol, client.host, client.port))
-+                return callback(new Error('refusing to follow ' + href.origin + ': not the configured coordinator'));
++            var refused = client._checkCoordinator(href.protocol, href.hostname, href.port);
++            if (refused) return callback(refused);
              opts = {
                  method: 'GET',
                  host: href.hostname,
-@@ -102,12 +105,38 @@ Client.prototype.request = function(opts, callback) {
+@@ -102,12 +105,44 @@ Client.prototype.request = function(opts, callback) {
  
      opts.headers[client.headers.USER_AGENT] = this.userAgent;
  
@@ -48,24 +48,26 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..afcf529546f1ed10162f1adb52972977
 +    return new URL(protocol + '//' + host + (port ? ':' + port : '')).origin;
 +};
 +
++Client.prototype._checkCoordinator = function(protocol, host, port) {
++    var origin = this._coordinatorOrigin(protocol, host, port);
++    if (origin === this._coordinatorOrigin(this.protocol, this.host, this.port)) return null;
++    return new Error('refusing to follow ' + origin + ': not the configured coordinator');
++};
++
 +Client.prototype._executeRequest = function(opts, contentBody, callback, adapter) {
 +    var client = this;
 +
      // `agents` is a custom property that follow-redirects supports, where
      // it's similar to setting `agent`, but allows for setting it per protocol,
      // so that if we redirect from http -> https (or vice versa) we use the right
-@@ -118,6 +147,16 @@ Client.prototype.request = function(opts, callback) {
+@@ -118,6 +153,12 @@ Client.prototype.request = function(opts, callback) {
          https: new https.Agent({ ...client.ssl, keepAlive: false }),
      };
  
-+    // Redirects may only stay on the coordinator, or upgrade to https on the same host.
 +    // A throw here is emitted as a request error.
 +    opts.beforeRedirect = function(target) {
-+        var to = new URL(client._coordinatorOrigin(target.protocol, target.hostname, target.port));
-+        var coordinator = new URL(client._coordinatorOrigin(client.protocol, client.host, client.port));
-+        if (to.origin === coordinator.origin) return;
-+        if (to.protocol === 'https:' && to.hostname === coordinator.hostname) return;
-+        throw new Error('refusing to follow redirect to ' + to.origin + ': not the configured coordinator');
++        var refused = client._checkCoordinator(target.protocol, target.hostname, target.port);
++        if (refused) throw refused;
 +    };
 +
      var parser = this.jsonParser;
