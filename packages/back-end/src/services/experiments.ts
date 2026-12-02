@@ -4480,10 +4480,14 @@ export function toSnapshotApiInterface(
 
   // Get all variations from the experiment, even if looking at old
   // phase since we don't allow variation names to vary between phases
-  const variationsInSnapshotOrder = getPhaseVariationsInSnapshotOrder(
-    experiment,
-    snapshot,
-  );
+  // A result whose variation is no longer in the phase gets no id or name.
+  const variationIds: string[] = [];
+  const variationNames: string[] = [];
+  getPhaseVariationsInSnapshotOrder(experiment, snapshot).forEach((v, i) => {
+    if (!v) return;
+    variationIds[i] = v.id;
+    variationNames[i] = v.name;
+  });
 
   // Get the default analysis
   const analysis = getSnapshotAnalysis(snapshot);
@@ -4582,10 +4586,9 @@ export function toSnapshotApiInterface(
             ...(metricName ? { metricName } : null),
             variations: s.variations.map((v, i) => {
               const data = v.metrics[m];
-              const variation = variationsInSnapshotOrder[i];
-              const variationName = variation?.name;
+              const variationName = variationNames[i];
               return {
-                variationId: variation?.id ?? "",
+                variationId: variationIds[i],
                 ...(variationName ? { variationName } : null),
                 users: v.users,
                 analyses: [

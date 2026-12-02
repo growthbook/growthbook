@@ -531,7 +531,7 @@ describe("toSnapshotApiInterface variation labels", () => {
     };
 
     expect(toLabels(experiment, snapshot)).toEqual([
-      { variationId: "", variationName: undefined, numerator: 100 },
+      { variationId: undefined, variationName: undefined, numerator: 100 },
       { variationId: "var_b", variationName: "B", numerator: 200 },
       { variationId: "var_c", variationName: "C", numerator: 300 },
     ]);
