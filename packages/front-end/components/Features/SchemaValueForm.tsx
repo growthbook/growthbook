@@ -6,7 +6,11 @@ import {
   ColumnHeaderRow,
   OverrideRow,
 } from "@/components/Features/ConfigOverrideEditor";
-import { normalizeField, typeDefault } from "@/components/Configs/fieldSchema";
+import {
+  isJsonField,
+  normalizeField,
+  typeDefault,
+} from "@/components/Configs/fieldSchema";
 
 // A JSON value edited through its object schema, in the Config editor's rows.
 // With a `base` the value is a sparse patch over it: a field shows the base's
@@ -30,6 +34,15 @@ export default function SchemaValueForm({
       <Callout status="warning">
         The current value isn&apos;t a plain JSON object. Edit it in the JSON
         view.
+      </Callout>
+    );
+  }
+  // A row here holds one scalar.
+  if (fields.some((field) => isJsonField(normalizeField(field)))) {
+    return (
+      <Callout status="warning">
+        This schema has JSON fields, which the form can&apos;t edit. Edit the
+        value in the JSON view.
       </Callout>
     );
   }
