@@ -5,7 +5,7 @@ import {
   hasPermission,
   hasSuperAdminPermission,
 } from "shared/permissions";
-import { SuperAdmin } from "shared/validators";
+import { SuperAdmin, SuperAdminPermission } from "shared/validators";
 import {
   EventUserLoggedIn,
   EventUserRequestedBy,
@@ -56,7 +56,8 @@ import {
 } from "back-end/src/util/secrets";
 import {
   isCrossOrgRequest,
-  isProxyRequest,
+  isProxyLoadReport,
+  isProxyTokenRequest,
 } from "back-end/src/util/superAdminRequests";
 import { getAuthConnection, processJWT } from "back-end/src/services/auth";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
@@ -300,8 +301,8 @@ function authenticateWithApiKey(
         }
         // A user's tokens never carry their super admin access; that takes a
         // super admin token. Deprecated exception: a self-hosted GrowthBook
-        // Proxy set up with a super admin's token keeps the two reads it
-        // serves SDKs from, in MULTI_ORG mode or in an org they aren't in.
+        // Proxy set up with a super admin's token keeps the requests it
+        // makes, in MULTI_ORG mode or in an org they aren't in.
         legacyProxyAccess =
           !IS_CLOUD &&
           !DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT &&
@@ -309,7 +310,7 @@ function authenticateWithApiKey(
           !apiKeyDoc.oauthClientId &&
           !apiKeyDoc.isVisualEditorKey &&
           hasSuperAdminPermission(req.user.superAdmin, "impersonate") &&
-          isProxyRequest(req);
+          isProxyTokenRequest(req);
         req.user = {
           ...req.user,
           superAdmin: legacyProxyAccess ? ["impersonate"] : false,
@@ -489,7 +490,8 @@ function authenticateWithApiKey(
 
 // A super admin token isn't tied to a user or an organization. With an
 // X-Organization header it can read that org. Without one it can only make
-// the instance-wide requests.
+// the instance-wide requests. A token with only the `proxy` permission is
+// limited further, to the requests a GrowthBook Proxy makes.
 function authenticateWithSuperAdminToken(
   req: Request & ApiRequestLocals,
   res: Response & { log: Request["log"] },
@@ -500,13 +502,20 @@ function authenticateWithSuperAdminToken(
 
   _dangerousUseSuperAdminToken(secretKey)
     .then(async (token) => {
+      // `proxy` acts as `impersonate`, but only on the proxy's own requests
+      const proxyAccess =
+        token.permissions.includes("proxy") && isProxyTokenRequest(req);
+      const permissions: SuperAdminPermission[] = token.permissions.filter(
+        (p) => p !== "proxy",
+      );
+      if (proxyAccess) permissions.push("impersonate");
       // Only so `validateIsSuperUserRequest` can check the token's permissions
       const user = {
         id: token.id,
         name: token.description,
         email: "",
         verified: true,
-        superAdmin: token.permissions,
+        superAdmin: permissions,
       };
       const eventAudit = apiKeyEventUser({
         apiKeyId: token.id,
@@ -529,9 +538,9 @@ function authenticateWithSuperAdminToken(
         return runAsRequestSource(getRequestSource(req), next);
       }
 
-      if (!hasSuperAdminPermission(token.permissions, "impersonate")) {
+      if (!hasSuperAdminPermission(permissions, "impersonate")) {
         throw new Error(
-          "This super admin token needs the impersonate permission to use the x-organization header",
+          "This super admin token needs the impersonate permission to make this request with the x-organization header",
         );
       }
       const org = await getOrganizationById(xOrganizationHeader);
@@ -546,11 +555,13 @@ function authenticateWithSuperAdminToken(
       // Read-only in every org, like an org's own read-only API key but with
       // no project restrictions. Writes would need an identity that scheduled
       // work and ownership can point back to, which a token doesn't have.
+      // The one exception: a proxy reporting which uploads it loaded, which
+      // takes publish access to the saved group and creates nothing to own.
       const apiKeyDoc: ApiKeyInterface = {
         id: token.id,
         key: "",
         secret: true,
-        role: "readonly",
+        role: proxyAccess && isProxyLoadReport(req) ? "admin" : "readonly",
         organization: org.id,
         description: token.description,
         dateCreated: token.dateCreated,

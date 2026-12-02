@@ -7,6 +7,7 @@ import {
   canChangeSuperAdmin,
   hasSuperAdminPermission,
   holdsAllSuperAdminPermissions,
+  superAdminTokenGrantPermissions,
   normalizeSuperAdmin,
 } from "shared/permissions";
 import {
@@ -571,7 +572,12 @@ export async function _dangerousAdminPostSuperAdminToken(
   const { description, permissions } = parsed.data;
 
   // Like granting to a user: capped by what the granter holds
-  if (!holdsAllSuperAdminPermissions(req.superAdmin, permissions)) {
+  if (
+    !holdsAllSuperAdminPermissions(
+      req.superAdmin,
+      superAdminTokenGrantPermissions(permissions),
+    )
+  ) {
     return res.status(403).json({
       status: 403,
       message: "You can only give a token permissions you hold yourself",

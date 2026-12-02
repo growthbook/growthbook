@@ -4,10 +4,12 @@ import { ago, date } from "shared/dates";
 import {
   hasSuperAdminPermission,
   holdsAllSuperAdminPermissions,
+  superAdminTokenGrantPermissions,
 } from "shared/permissions";
 import {
   SUPER_ADMIN_TOKEN_PERMISSIONS,
   SuperAdminTokenInterface,
+  SuperAdminTokenPermission as Permission,
 } from "shared/validators";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import CopyableCode from "@/components/Settings/CopyableCode";
@@ -31,15 +33,14 @@ import Table, {
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 
-type Permission = (typeof SUPER_ADMIN_TOKEN_PERMISSIONS)[number];
-
 const WRAP = { overflowWrap: "anywhere" } as const;
 // What each permission lets a token do over the REST API
 const PERMISSION_LABELS: Record<Permission, string> = {
   view: "List organizations",
   create: "Create organizations",
   metadata: "Edit organization details",
-  impersonate: "Read any organization (required for GrowthBook Proxy)",
+  impersonate: "Read any organization",
+  proxy: "Serve SDKs from a GrowthBook Proxy",
 };
 const LIFETIME_DAYS = [30, 90, 180, 365];
 const NEVER = "never";
@@ -105,7 +106,12 @@ function CreateSuperAdminToken({
               label={PERMISSION_LABELS[p]}
               weight="regular"
               value={permissions.includes(p)}
-              disabled={!holdsAllSuperAdminPermissions(superAdmin, [p])}
+              disabled={
+                !holdsAllSuperAdminPermissions(
+                  superAdmin,
+                  superAdminTokenGrantPermissions([p]),
+                )
+              }
               disabledMessage="You don't hold this permission"
               setValue={(v) =>
                 setPermissions(
