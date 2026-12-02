@@ -315,6 +315,14 @@ export function getExperimentFactMetricsQuery(
     ? "first_activation_timestamp"
     : "first_exposure_timestamp";
 
+  const perExposure =
+    !!params.unitsSettings.perExposure &&
+    params.unitsSource === "exposureQuery";
+  const boundToMostRecentExposure =
+    perExposure &&
+    (params.unitsSettings.exposureAttribution ?? "mostRecentPreceding") ===
+      "mostRecentPreceding";
+
   const distinctUsersWhere: string[] = [];
 
   // If activation metric, drop non-activated users unless doing
@@ -633,6 +641,7 @@ export function getExperimentFactMetricsQuery(
         , variation
         , ${timestampColumn} AS timestamp
         ${clusterDimensions.length ? ", first_exposure_timestamp" : ""}
+        ${boundToMostRecentExposure ? ", next_unit_start" : ""}
         , ${dialect.dateTrunc("first_exposure_timestamp", "day")} AS first_exposure_date
         ${
           banditDates?.length
@@ -1083,6 +1092,11 @@ export function getExperimentFactMetricsQuery(
           __distinctUsers d
         LEFT JOIN __factTable${suffix} m ON (
           m.${baseIdType} = d.${baseIdType}
+          ${
+            boundToMostRecentExposure
+              ? `AND m.timestamp >= d.timestamp AND (d.next_unit_start IS NULL OR m.timestamp < d.next_unit_start)`
+              : ""
+          }
         )
       )${downstreamCtes}
     ${
