@@ -16,13 +16,16 @@ function isTerminalErrorStatus(status: string | undefined): boolean {
   return status === "error" || status === "schema_update_error";
 }
 
+// `canPoll`: the status endpoint needs edit access, so viewers skip it.
 export function useEventForwarderProvisioningPoll({
   datasourceId,
   status,
+  canPoll,
   onRefresh,
 }: {
   datasourceId: string;
   status: string | undefined;
+  canPoll: boolean;
   onRefresh: () => Promise<void>;
 }) {
   const { apiCall } = useAuth();
@@ -35,8 +38,10 @@ export function useEventForwarderProvisioningPoll({
   const [erroredAt, setErroredAt] = useState<string | null>(null);
   // When this client last got a status response (ms).
   const [lastPolledAt, setLastPolledAt] = useState<number | null>(null);
-  // A restart's replay can outlast the timeout; it counts from the last report.
+  // A restart's replay can outlast the timeout; it counts from the last
+  // report that wrote more, so a stuck replay still times out.
   const lastReplayingAtRef = useRef(0);
+  const lastReplayedCountRef = useRef(-1);
   const refreshedStatusRef = useRef<string | null>(null);
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
@@ -55,16 +60,24 @@ export function useEventForwarderProvisioningPoll({
     setReplayedCount(result.replayedCount ?? 0);
     setErroredAt(result.erroredAt ?? null);
     setLastPolledAt(Date.now());
-    if (result.replaying) lastReplayingAtRef.current = Date.now();
+    if (
+      result.replaying &&
+      (result.replayedCount ?? 0) > lastReplayedCountRef.current
+    ) {
+      lastReplayedCountRef.current = result.replayedCount ?? 0;
+      lastReplayingAtRef.current = Date.now();
+    }
     await onRefreshRef.current();
   }, [apiCall, datasourceId]);
 
   useEffect(() => {
-    if (!isPending) {
+    if (!canPoll || !isPending) {
       return;
     }
 
     setPollTimedOut(false);
+    lastReplayingAtRef.current = 0;
+    lastReplayedCountRef.current = -1;
 
     const startTime = Date.now();
 
@@ -90,12 +103,12 @@ export function useEventForwarderProvisioningPoll({
     return () => {
       window.clearInterval(intervalId);
     };
-  }, [fetchConnectorStatus, isPending]);
+  }, [canPoll, fetchConnectorStatus, isPending]);
 
   // Once per settled status: a ready forwarder can still have failed writes
   // that only the status sync records.
   useEffect(() => {
-    if (status !== "ready" && !isTerminalErrorStatus(status)) {
+    if (!canPoll || (status !== "ready" && !isTerminalErrorStatus(status))) {
       return;
     }
 
@@ -108,14 +121,15 @@ export function useEventForwarderProvisioningPoll({
     void fetchConnectorStatus().catch(() => {
       // Persisted status remains the source of truth for display.
     });
-  }, [datasourceId, fetchConnectorStatus, status]);
+  }, [canPoll, datasourceId, fetchConnectorStatus, status]);
 
   // Keeps the parked count current:
   // - errored: the backlog grows
   // - ready: a replay shrinks it
   const hasBacklog = backlogCount > 0;
-  const backlogPollMs =
-    status === "error"
+  const backlogPollMs = !canPoll
+    ? null
+    : status === "error"
       ? ERROR_POLL_INTERVAL_MS
       : status === "ready" && hasBacklog
         ? BACKLOG_POLL_INTERVAL_MS

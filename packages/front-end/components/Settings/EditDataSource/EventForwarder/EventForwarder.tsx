@@ -908,18 +908,17 @@ function EventForwarderStoppedBanner({
               : `${daysToDeletion} ${daysToDeletion === 1 ? "day" : "days"}`
           }.`
         : " Events are queuing.";
-  // Viewers without edit access can't act on this, so point them at who can.
-  const ask =
-    "Ask someone who can edit this Data Source to fix the destination and restart forwarding";
-  const guidance = !hasBacklog
-    ? canEdit
+  // Viewers can't act on this or read the queue (the status call needs edit
+  // access), so they're pointed at who can.
+  const guidance = !canEdit
+    ? "Ask someone who can edit this Data Source to fix the destination and restart forwarding."
+    : !hasBacklog
       ? "Fix the destination, then restart forwarding."
-      : `${ask}.`
-    : deleting
-      ? `Each day, events older than ${BACKLOG_RETENTION_DAYS} days are deleted and can't be recovered. ${canEdit ? "Fix the destination, then restart to send what's left." : `${ask}.`}`
-      : approaching
-        ? `${canEdit ? "Fix the destination and restart" : ask} before ${deletionDate} to keep every queued event.`
-        : `Nothing is lost yet. ${canEdit ? "Fix the destination, then restart to send queued events." : `${ask}.`} Queued events are kept for ${BACKLOG_RETENTION_DAYS} days.`;
+      : deleting
+        ? `Each day, events older than ${BACKLOG_RETENTION_DAYS} days are deleted and can't be recovered. Fix the destination, then restart to send what's left.`
+        : approaching
+          ? `Fix the destination and restart before ${deletionDate} to keep every queued event.`
+          : `Nothing is lost yet. Fix the destination, then restart to send queued events. Queued events are kept for ${BACKLOG_RETENTION_DAYS} days.`;
   const details = [
     !deleting && erroredAt
       ? `Oldest event ${formatShortAgo(new Date(erroredAt))}`
@@ -1069,6 +1068,7 @@ export default function EventForwarder({
   } = useEventForwarderProvisioningPoll({
     datasourceId: dataSource.id,
     status: eventForwarderConfig?.status,
+    canPoll: canEdit,
     onRefresh: handleRefresh,
   });
 
