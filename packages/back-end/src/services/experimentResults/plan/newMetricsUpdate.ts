@@ -362,6 +362,7 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   clusterSubUnitIdentifier: "refuses",
   // Only Bandits have it, which the setup blocker refuses.
   banditSettings: "refuses",
+  perExposure: "refuses",
   // A manual snapshot's results came from no query.
   manual: "refuses",
   customFields: "refuses_off_results_pipeline",

@@ -370,6 +370,7 @@ export interface ExperimentUnitsQuerySettings {
   endDateIsCutoff?: boolean;
   skipPartialData: boolean;
   attributionModel: AttributionModel;
+  perExposure?: boolean;
   queryFilter: string;
   phase?: PhaseSQLVar;
   customFields?: Record<string, unknown>;

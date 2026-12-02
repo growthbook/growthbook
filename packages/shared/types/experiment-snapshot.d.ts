@@ -207,6 +207,7 @@ export interface ExperimentSnapshotSettings {
   defaultMetricPriorSettings: MetricPriorSettings;
   regressionAdjustmentEnabled: boolean;
   attributionModel: AttributionModel;
+  perExposure?: boolean;
   lookbackOverride?: LookbackOverride;
   experimentId: string;
   queryFilter: string;
