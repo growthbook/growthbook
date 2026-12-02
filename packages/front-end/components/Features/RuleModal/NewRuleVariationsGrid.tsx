@@ -24,6 +24,7 @@ import {
 } from "@/hooks/useConfigBacking";
 import { FIVE_LINES_HEIGHT } from "@/components/Forms/CodeTextArea";
 import { ValueDiffProvider } from "@/components/Features/ValueDiffContext";
+import EditorBelowMarker from "@/components/Configs/EditorBelowMarker";
 import Field from "@/components/Forms/Field";
 import { PercentField } from "@/components/Forms/PercentSliderField";
 import { CoverageField } from "@/components/Features/FeatureVariationsInput";
@@ -244,6 +245,32 @@ export default function NewRuleVariationsGrid({
     setSparse(checked);
   };
   const canRemove = variations.length > 2;
+  // A JSON value's editor takes the row's width, under it.
+  const stacked = !configBacked && feature.valueType === "json";
+
+  const valueField = (v: RuleVariation) => (
+    <Box width="100%" minWidth="0">
+      <FeatureValueField
+        id={`new-rule-value-${v.id}`}
+        value={v.value}
+        setValue={(value) =>
+          setVariations(
+            variations.map((x) => (x.id === v.id ? { ...x, value } : x)),
+          )
+        }
+        valueType={feature.valueType}
+        feature={feature}
+        sparse={sparse}
+        sparseStartsFull
+        renderJSONInline={stacked}
+        codeInputDefaultHeight={FIVE_LINES_HEIGHT}
+        useDropdown
+        compact
+        size="md"
+        fullWidth
+      />
+    </Box>
+  );
 
   const grid = (
     <Box
@@ -287,7 +314,7 @@ export default function NewRuleVariationsGrid({
             // Blank until named, but its controls still need a name to read.
             const name = v.name || defaultRuleVariationName(i);
             return (
-              <div key={v.id} className={own.row}>
+              <div key={v.id} className={clsx(own.row, stacked && own.stacked)}>
                 <div className={clsx(styles.cell, firstColumn)}>
                   <Flex align="center" gap="2" className={styles.fieldLine}>
                     <VariationNumber number={i} />
@@ -329,29 +356,7 @@ export default function NewRuleVariationsGrid({
                 )}
                 {configBacked ? null : (
                   <div className={styles.cell}>
-                    <Box width="100%" minWidth="0">
-                      <FeatureValueField
-                        id={`new-rule-value-${v.id}`}
-                        value={v.value}
-                        setValue={(value) =>
-                          setVariations(
-                            variations.map((x) =>
-                              x.id === v.id ? { ...x, value } : x,
-                            ),
-                          )
-                        }
-                        valueType={feature.valueType}
-                        feature={feature}
-                        sparse={sparse}
-                        sparseStartsFull
-                        renderJSONInline={false}
-                        codeInputDefaultHeight={FIVE_LINES_HEIGHT}
-                        useDropdown
-                        compact
-                        size="md"
-                        fullWidth
-                      />
-                    </Box>
+                    {stacked ? <EditorBelowMarker /> : valueField(v)}
                   </div>
                 )}
                 <div
@@ -382,6 +387,11 @@ export default function NewRuleVariationsGrid({
                     </Tooltip>
                   </div>
                 </div>
+                {stacked ? (
+                  <div className={clsx(styles.cell, own.below)}>
+                    {valueField(v)}
+                  </div>
+                ) : null}
               </div>
             );
           })}

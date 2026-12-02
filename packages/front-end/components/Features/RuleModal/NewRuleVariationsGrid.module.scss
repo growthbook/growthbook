@@ -4,6 +4,16 @@
   grid-template-columns: subgrid;
 }
 
+.below {
+  grid-column: 1 / -1;
+  padding-top: 0;
+}
+
+// The row's line is under its editor.
+.stacked > :not(.below) {
+  border-bottom: none;
+}
+
 .remove {
   opacity: 0;
   transition: opacity 0.1s ease-in-out;
