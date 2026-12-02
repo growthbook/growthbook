@@ -21,7 +21,7 @@ export type DeferredEventBuffer = {
   entries: Array<{ owner: string; emit: () => Promise<unknown> }>;
   closed?: boolean;
   restored: Set<string>;
-  // In-flight reach lookups; drained before close so their events aren't stragglers.
+  // Pending scans for features that use an updated value; each event waits on its scan, so close waits for these.
   pending?: Promise<unknown>[];
 };
 
