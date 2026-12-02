@@ -910,7 +910,7 @@ function EventForwarderStoppedBanner({
         : " Events are queuing.";
   // Viewers without edit access can't act on this, so point them at who can.
   const ask =
-    "Ask someone who can edit this data source to fix the destination and restart forwarding";
+    "Ask someone who can edit this Data Source to fix the destination and restart forwarding";
   const guidance = !hasBacklog
     ? canEdit
       ? "Fix the destination, then restart forwarding."
