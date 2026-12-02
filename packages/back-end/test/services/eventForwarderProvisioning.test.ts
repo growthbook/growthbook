@@ -18,7 +18,6 @@ import { ensureEventForwarderEventsFactTable } from "back-end/src/services/event
 
 jest.mock("back-end/src/models/DataSourceModel");
 jest.mock("back-end/src/enterprise/licenseUtil", () => ({
-  postPauseEventForwarderToLicenseServer: jest.fn(),
   postProvisionEventForwarderToLicenseServer: jest.fn(),
   postRestartEventForwarderToLicenseServer: jest.fn(),
   postResumeEventForwarderToLicenseServer: jest.fn(),

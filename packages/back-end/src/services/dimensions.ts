@@ -5,7 +5,6 @@ import {
 import { resolveAnalysisIdentifierType } from "shared/util";
 import {
   ExperimentInterface,
-  IncrementalRefreshInterface,
   dimensionTimingValidator,
 } from "shared/validators";
 import { DEFAULT_DIMENSION_TIMING } from "shared/experiments";
@@ -388,19 +387,18 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
 
 export function getExposureQueryEligibleDimensions({
   exposureQuery,
-  incrementalRefreshModel,
+  unitsTableDimensions,
   nVariations,
 }: {
   exposureQuery: ExposureQuery;
-  // Should be null if full refresh
-  incrementalRefreshModel: IncrementalRefreshInterface | null;
+  // The dimensions in the Incremental Pipeline's units table, which limit an
+  // incremental update. Null for any other run.
+  unitsTableDimensions: string[] | null;
   nVariations: number;
 }): EligibleDimensions {
   const allDimensions = getExposureQueryDimensions({ exposureQuery });
-  const eligibleDimensions = incrementalRefreshModel
-    ? allDimensions.filter((d) =>
-        incrementalRefreshModel.unitsDimensions.includes(d.id),
-      )
+  const eligibleDimensions = unitsTableDimensions
+    ? allDimensions.filter((d) => unitsTableDimensions.includes(d.id))
     : allDimensions;
   const eligibleDimensionsWithSlices = getDimensionsWithSpecifiedSlices({
     dimensions: eligibleDimensions,

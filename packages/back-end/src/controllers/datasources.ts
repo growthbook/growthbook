@@ -80,7 +80,7 @@ import {
 } from "back-end/src/services/eventForwarder/writeAccess";
 import { detectEventForwarderWarehouseRegion } from "back-end/src/services/eventForwarder/detectRegion";
 import {
-  pauseEventForwarderThroughLicenseServer,
+  pauseEventForwarder,
   provisionEventForwarderThroughLicenseServer,
   restartEventForwarderThroughLicenseServer,
   resumeEventForwarderThroughLicenseServer,
@@ -1025,10 +1025,7 @@ export async function postPauseEventForwarder(
   }
 
   try {
-    await pauseEventForwarderThroughLicenseServer(
-      context,
-      eventForwarderConfig,
-    );
+    await pauseEventForwarder(context, eventForwarderConfig);
     res.status(200).json({ status: 200 });
   } catch (e) {
     req.log.error(e, "Failed to pause event forwarder");
