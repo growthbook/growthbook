@@ -1,33 +1,45 @@
 ---
 title: "Start Here"
-description: "Give your coding agent a complete GrowthBook implementation guide for feature flags, experiments, migrations, LLM changes, or Kubernetes self-hosting."
+description: "Find a coding-agent guide for feature flags, rollouts, A/B tests, search ranking experiments, migration planning, self-hosting, or troubleshooting."
 sidebarTitle: "Start here"
 ---
 
 These guides are written for AI coding agents and the engineers working with them. Choose the task you want to complete, then give your agent the guide's URL and the copyable prompt near the top of the page.
 
-Each guide includes repository inspection, a reference implementation, configuration, tests, failure handling, rollback, and the evidence needed to finish the task. The agent should adapt the examples to your application and explain any assumptions or missing inputs.
+Each guide asks your agent to inspect the repository, test one controlled case, and show you the evidence. For a rollout, that includes a way to restore the existing behavior. For an investigation, it includes what the agent could establish and what you still need to decide.
 
 ## Choose your task
+
+### Ship and operate features
 
 | Task                                                             | Guide                                                                                                 |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | Add targeted flags and rollouts without an account or client key | [Local flags.ts](/guides-for-agents/local-feature-flags-typescript)                                   |
 | Add feature flags to a Next.js App Router application            | [Production feature flags for Next.js](/guides-for-agents/nextjs-app-router-production-feature-flags) |
-| Run a code-based A/B test with a free GrowthBook plan            | [A/B testing in JavaScript](/guides-for-agents/free-ab-test-javascript)                               |
-| Replace environment-variable, file, or database flags            | [Migrate DIY feature flags](/guides-for-agents/migrate-diy-feature-flags)                             |
-| Compare a new LLM prompt or model with the current behavior      | [Test an LLM prompt or model change](/guides-for-agents/test-llm-prompt-model-change)                 |
-| Operate GrowthBook on your own Kubernetes infrastructure         | [Self-host GrowthBook on Kubernetes](/guides-for-agents/self-host-growthbook-kubernetes)              |
 | Pilot a backend change with two customer workspaces              | [Pilot a FastAPI change](/guides-for-agents/roll-out-a-fastapi-change)                                |
-| Measure a signup test with existing GA4 events                   | [Measure a signup test with GA4](/guides-for-agents/measure-signups-with-ga4)                         |
-| Compare two search rankers using real interactions               | [Compare search rankers](/guides-for-agents/compare-search-rankers-with-interleaving)                 |
-| Test a shorter onboarding flow across app versions               | [Test React Native onboarding](/guides-for-agents/test-onboarding-in-react-native)                    |
-| Serve the assigned headline in the first HTML response           | [Fix landing-page flicker](/guides-for-agents/fix-landing-page-test-flicker)                          |
-| Keep teammates in the same experiment variation                  | [Run a workspace experiment](/guides-for-agents/experiment-by-workspace)                              |
-| Estimate the work to replace LaunchDarkly                        | [Assess a LaunchDarkly migration](/guides-for-agents/assess-launchdarkly-migration)                   |
 | Remove a release flag after rollout                              | [Remove a release flag](/guides-for-agents/remove-a-release-flag)                                     |
-| Locate a missing experiment exposure                             | [Trace an experiment with zero users](/guides-for-agents/trace-an-experiment-with-zero-users)         |
-| Explain an unexpected experiment traffic split                   | [Investigate a sample ratio mismatch](/guides-for-agents/investigate-sample-ratio-mismatch)           |
+| Replace environment-variable, file, or database flags            | [Migrate DIY feature flags](/guides-for-agents/migrate-diy-feature-flags)                             |
+| Operate GrowthBook on your own Kubernetes infrastructure         | [Self-host GrowthBook on Kubernetes](/guides-for-agents/self-host-growthbook-kubernetes)              |
+
+### Run and measure an experiment
+
+| Task                                                        | Guide                                                                                                   |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| Run a code-based A/B test with a free GrowthBook plan       | [A/B testing in JavaScript](/guides-for-agents/free-ab-test-javascript)                                 |
+| Measure a signup test with existing GA4 events              | [Measure a signup test with GA4](/guides-for-agents/measure-signups-with-ga4)                           |
+| Compare two search rankers using real interactions          | [Compare search rankers with interleaving](/guides-for-agents/compare-search-rankers-with-interleaving) |
+| Test a shorter onboarding flow across app versions          | [Test React Native onboarding](/guides-for-agents/test-onboarding-in-react-native)                      |
+| Serve the assigned headline in the first HTML response      | [Fix landing-page flicker](/guides-for-agents/fix-landing-page-test-flicker)                            |
+| Keep teammates in the same experiment variation             | [Run a workspace experiment](/guides-for-agents/experiment-by-workspace)                                |
+| Compare a new LLM prompt or model with the current behavior | [Test an LLM prompt or model change](/guides-for-agents/test-llm-prompt-model-change)                   |
+
+### Investigate an existing system
+
+| Task                                           | Guide                                                                                         |
+| ---------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Estimate the work to replace LaunchDarkly      | [Assess a LaunchDarkly migration](/guides-for-agents/assess-launchdarkly-migration)           |
+| Locate a missing experiment exposure           | [Trace an experiment with zero users](/guides-for-agents/trace-an-experiment-with-zero-users) |
+| Explain an unexpected experiment traffic split | [Investigate a sample ratio mismatch](/guides-for-agents/investigate-sample-ratio-mismatch)   |
 
 ## Hand a guide to your agent
 
