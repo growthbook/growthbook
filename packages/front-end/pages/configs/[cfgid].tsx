@@ -2309,6 +2309,7 @@ export default function ConfigDetailPage(): React.ReactElement {
                                         htmlFor="config-show-overrides"
                                         size="sm"
                                         color="text-low"
+                                        mb="0"
                                       >
                                         Show overrides
                                       </Text>
