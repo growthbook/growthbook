@@ -5,7 +5,7 @@ import { NotFoundError } from "back-end/src/util/errors";
 import { getDocsPage, searchDocs } from "back-end/src/services/docs/docs";
 
 // The router-wide limiter skips logged-in sessions, and every call here can
-// spend the shared Mintlify quota.
+// spend the shared Mintlify quota. Each route keeps its own count.
 export const searchDocsHandler = createApiRequestHandler({
   ...searchDocsValidator,
   rateLimitPerMinute: DOCS_LOOKUP_RATE_LIMIT_MAX,

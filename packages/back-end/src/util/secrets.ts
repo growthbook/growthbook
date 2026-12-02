@@ -425,9 +425,10 @@ export const MINTLIFY_ASSISTANT_API_KEY =
   process.env.MINTLIFY_ASSISTANT_API_KEY || "";
 export const MINTLIFY_DOCS_DOMAIN =
   process.env.MINTLIFY_DOCS_DOMAIN || "growthbook-ea15456d";
+// Per caller, per docs route; search and page each get this many a minute.
 export const DOCS_LOOKUP_RATE_LIMIT_MAX = parseEnvInt(
   process.env.DOCS_LOOKUP_RATE_LIMIT_MAX,
-  60,
+  30,
   { min: 1, name: "DOCS_LOOKUP_RATE_LIMIT_MAX" },
 );
 
