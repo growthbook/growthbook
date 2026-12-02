@@ -6,13 +6,14 @@ import {
   parsePlainJSONObject,
   stripDefaultsForSparse,
 } from "shared/util";
-import SegmentedControl from "@/ui/SegmentedControl";
+import Text from "@/ui/Text";
 import CodeTextArea, {
   LineMark,
   TEN_LINES_HEIGHT,
 } from "@/components/Forms/CodeTextArea";
 import Button from "@/ui/Button";
 import {
+  SparseFullControl,
   SparsePatchBar,
   SparsePatchIndicator,
 } from "@/components/Features/SparsePatchToggle";
@@ -167,19 +168,12 @@ export default function SparseValueEditor({
     status || sparse ? (
       <SparsePatchBar status={status} legend={!!patchLines?.length}>
         {sparse ? (
-          <SegmentedControl
-            aria-label="Keys shown"
-            size="sm"
-            borderless
-            value={view}
-            setValue={(next) => {
-              if (next === "full") setFullText(expand());
-              setView(next);
+          <SparseFullControl
+            full={view === "full"}
+            setFull={(next) => {
+              if (next) setFullText(expand());
+              setView(next ? "full" : "sparse");
             }}
-            options={[
-              { value: "sparse", label: "Sparse" },
-              { value: "full", label: "Full" },
-            ]}
           />
         ) : null}
       </SparsePatchBar>
@@ -204,7 +198,7 @@ export default function SparseValueEditor({
     >
       {fullscreen ? (
         <Flex align="center" gap="3" mb="2">
-          {label ? <Box className="font-weight-bold">{label}</Box> : null}
+          {label ? <Text weight="semibold">{label}</Text> : null}
           <Box ml="auto">
             <Button
               type="button"

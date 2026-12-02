@@ -673,8 +673,8 @@ function ColumnHeaderRow(): React.ReactElement {
 }
 
 // Schema-aware editor for the override patch applied on top of a config-backed
-// value. The Form tab lists the config's fields with typed controls; the JSON
-// tab is the raw escape hatch.
+// value. The Form view lists the config's fields with typed controls; the JSON
+// view is the raw escape hatch.
 export default function ConfigOverrideEditor({
   configKey,
   patch,
@@ -854,8 +854,8 @@ export default function ConfigOverrideEditor({
             </Flex>
           ) : overrides === null ? (
             <Callout status="warning">
-              The current override isn&apos;t a plain JSON object. Edit it on
-              the JSON tab.
+              The current override isn&apos;t a plain JSON object. Edit it in
+              the JSON view.
             </Callout>
           ) : rows.length === 0 && !extensible ? (
             <Text color="text-low">This config defines no fields.</Text>

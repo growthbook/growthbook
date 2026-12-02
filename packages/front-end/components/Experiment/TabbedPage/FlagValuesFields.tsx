@@ -3,8 +3,7 @@ import { FeatureInterface } from "shared/types/feature";
 import FeatureValueField from "@/components/Features/FeatureValueField";
 import { ValueDiffProvider } from "@/components/Features/ValueDiffContext";
 import { FIVE_LINES_HEIGHT } from "@/components/Forms/CodeTextArea";
-import Text from "@/ui/Text";
-import VariationNumber from "@/ui/VariationNumber";
+import VariationLabel from "@/ui/VariationLabel";
 import { variationLabel } from "./variationValues";
 
 export default function FlagValuesFields({
@@ -38,10 +37,7 @@ export default function FlagValuesFields({
             <FeatureValueField
               // On the same row as the constant picker.
               label={
-                <Flex as="span" align="center" gap="2">
-                  <VariationNumber number={v.index} />
-                  <Text weight="medium">{variationLabel(v)}</Text>
-                </Flex>
+                <VariationLabel number={v.index} name={variationLabel(v)} />
               }
               id={`flag-values-${feature.id}-${v.id}`}
               value={values[v.id] ?? ""}

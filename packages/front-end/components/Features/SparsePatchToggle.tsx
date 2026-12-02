@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
+import SegmentedControl from "@/ui/SegmentedControl";
 import Switch from "@/ui/Switch";
 import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
@@ -38,6 +39,30 @@ export function SparsePatchBar({
       </Flex>
       {children}
     </Flex>
+  );
+}
+
+// The two views of a sparse value's editor: the patch itself, or the full
+// value it produces.
+export function SparseFullControl({
+  full,
+  setFull,
+}: {
+  full: boolean;
+  setFull: (full: boolean) => void;
+}) {
+  return (
+    <SegmentedControl
+      aria-label="Keys shown"
+      size="sm"
+      borderless
+      value={full ? "full" : "sparse"}
+      setValue={(view) => setFull(view === "full")}
+      options={[
+        { value: "sparse", label: "Sparse" },
+        { value: "full", label: "Full" },
+      ]}
+    />
   );
 }
 

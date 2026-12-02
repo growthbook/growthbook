@@ -1,5 +1,5 @@
-import SegmentedControl from "@/ui/SegmentedControl";
 import {
+  SparseFullControl,
   SparsePatchBar,
   SparsePatchIndicator,
 } from "@/components/Features/SparsePatchToggle";
@@ -21,17 +21,7 @@ export default function DeepMergeBar({
         <SparsePatchIndicator help="Only the keys you change are saved. Nested objects merge onto the inherited value; arrays and scalars replace it." />
       }
     >
-      <SegmentedControl
-        aria-label="Keys shown"
-        size="sm"
-        borderless
-        value={showAllKeys ? "full" : "sparse"}
-        setValue={(view) => setShowAllKeys(view === "full")}
-        options={[
-          { value: "sparse", label: "Sparse" },
-          { value: "full", label: "Full" },
-        ]}
-      />
+      <SparseFullControl full={showAllKeys} setFull={setShowAllKeys} />
     </SparsePatchBar>
   );
 }
