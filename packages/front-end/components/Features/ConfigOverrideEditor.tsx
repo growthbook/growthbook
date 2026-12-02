@@ -227,6 +227,7 @@ function OverrideValueInput({
           lineMarks={schemaIssues.lineMarks}
           patchLines={patchLines}
           editorHeader={editorHeader}
+          editorView={view}
         />
         {jsonError && (
           <HelperText status="error" size="sm">

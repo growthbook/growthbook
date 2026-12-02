@@ -238,6 +238,7 @@ export default function SparseValueEditor({
           onEditorLoad={onEditorLoad}
           matchValueDisplay
           header={bar}
+          historyKey={sparse ? view : "whole"}
           highlightLines={patchLines ?? highlightLines}
           lineMarks={lineMarks}
           autoFocus={autoFocus}

@@ -812,7 +812,7 @@ export default function ConfigJsonEditor({
         legend={legend}
         status={
           <SparsePatchIndicator
-            label={ownCount > 0 ? "Own fields" : "Own fields (none)"}
+            label={`Saves only own fields${ownCount > 0 ? "" : " (none)"}`}
             help={`A Config declares only the fields it adds. The rest come from ${listNames(inheritedSchemaFrom)}, and can't be changed here.`}
           />
         }
@@ -1297,6 +1297,7 @@ export default function ConfigJsonEditor({
             codeInputDefaultHeight={320}
             constantContext={constantContext}
             editorHeader={valueBar}
+            editorView={showFullValue ? "full" : "sparse"}
             patchLines={ownValueLines}
           />
           {valueError && <HelperText status="error">{valueError}</HelperText>}
@@ -1334,6 +1335,7 @@ export default function ConfigJsonEditor({
                     language={aceMode(schemaLang)}
                     value={shownSchemaText}
                     setValue={setShownSchemaText}
+                    historyKey={showFullSchema ? "full" : "sparse"}
                     minLines={12}
                     maxLines={40}
                     showCopyButton

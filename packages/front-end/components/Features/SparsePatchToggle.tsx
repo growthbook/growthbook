@@ -21,7 +21,7 @@ export function SparsePatchBar({
   children: ReactNode;
 }) {
   return (
-    <Flex align="center" justify="between" gap="3">
+    <Flex align="center" justify="between" gap="3" wrap="wrap">
       <Flex align="center" gap="1">
         {legend ? (
           <span
@@ -76,10 +76,10 @@ export function SparseFullControl({
   );
 }
 
-// Readonly "Sparse patch (i)" badge — for contexts where sparse is inherited
-// from the rule and can't be toggled here (e.g. ramp step editors, fullscreen).
+// Readonly badge, for contexts where sparse is inherited from the rule and
+// can't be toggled here (e.g. ramp step editors, fullscreen).
 export function SparsePatchIndicator({
-  label = "Sparse patch",
+  label = "Saved as sparse patch",
   help = SPARSE_PATCH_HELP,
 }: {
   label?: string;
@@ -112,7 +112,7 @@ export default function SparsePatchToggle({
         value={checked}
         onChange={onChange}
         disabled={disabled}
-        label="Sparse patch"
+        label="Save as sparse patch"
         size="sm"
       />
       <Tooltip

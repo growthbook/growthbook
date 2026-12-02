@@ -105,6 +105,8 @@ export interface Props {
   lineMarks?: LineMark[];
   // A slim bar inside a JSON editor, above its first line.
   editorHeader?: ReactNode;
+  // Which form of the value a JSON editor's text is, when it switches.
+  editorView?: string;
   // Lines of a JSON editor's text that a sparse value changes, highlighted.
   patchLines?: number[];
   // In a table cell: smaller constant tags.
@@ -157,6 +159,7 @@ export default function FeatureValueField({
   autoFocus = false,
   lineMarks,
   editorHeader,
+  editorView,
   patchLines,
   compact = false,
   size,
@@ -704,6 +707,7 @@ export default function FeatureValueField({
           highlightLines={patchLines ?? codeEditorDiffLines}
           lineMarks={lineMarks}
           header={editorHeader}
+          historyKey={editorView}
           matchValueDisplay
           autoFocus={autoFocus}
         />

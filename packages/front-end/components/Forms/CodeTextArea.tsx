@@ -336,6 +336,9 @@ export type Props = CodeTextAreaFieldProps & {
   readOnly?: boolean;
   // Focuses the editor once it loads, its cursor at the start.
   autoFocus?: boolean;
+  // Which form of a value the text is, where one editor shows several. Undo
+  // stops at a switch, as it would put one form's text in another's place.
+  historyKey?: string;
 };
 
 // Ace re-wraps a line on every edit, so wrapping one this long (minified JSON)
@@ -432,6 +435,7 @@ export default function CodeTextArea({
   containerClassName,
   readOnly = false,
   autoFocus = false,
+  historyKey,
   ...otherProps
 }: Props) {
   const fieldProps = otherProps as CodeTextAreaFieldProps;
@@ -587,6 +591,10 @@ export default function CodeTextArea({
     // Only for the replaced text; `place` is that render's.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, value]);
+
+  useEffect(() => {
+    editor?.session.getUndoManager().reset();
+  }, [editor, historyKey]);
 
   // A height the user dragged to stays, whatever the default becomes.
   const [draggedHeight, setDraggedHeight] = useState<number | null>(null);

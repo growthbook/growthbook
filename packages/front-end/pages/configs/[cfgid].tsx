@@ -265,8 +265,15 @@ type ConfigExportPayloads = {
   validationMongrule: string;
 };
 
-// "Resolved" variants walk the inheritance tree (and resolve constants for the value).
-function ConfigExportMenu({ payloads }: { payloads: ConfigExportPayloads }) {
+// The full schema and the resolved value walk the inheritance tree. Resolved
+// also swaps Constant references for what's served.
+function ConfigExportMenu({
+  payloads,
+  inheritsValue,
+}: {
+  payloads: ConfigExportPayloads;
+  inheritsValue: boolean;
+}) {
   const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
     timeout: 2000,
   });
@@ -320,10 +327,15 @@ function ConfigExportMenu({ payloads }: { payloads: ConfigExportPayloads }) {
         </Button>
       }
     >
-      {item("Copy Config", null, payloads.ownValue, VALUE_ITEM_HEIGHT_PX)}
+      {item(
+        "Copy Config",
+        inheritsValue ? "Sparse: only what this Config sets" : null,
+        payloads.ownValue,
+        VALUE_ITEM_HEIGHT_PX,
+      )}
       {item(
         "Copy resolved Config",
-        "Inheritance + Constants resolved",
+        "Full value, with Constants resolved",
         payloads.resolvedValue,
         VALUE_ITEM_HEIGHT_PX,
       )}
@@ -341,7 +353,7 @@ function ConfigExportMenu({ payloads }: { payloads: ConfigExportPayloads }) {
           </React.Fragment>
         ))}
       </DropdownSubMenu>
-      <DropdownSubMenu trigger="Copy resolved schema">
+      <DropdownSubMenu trigger="Copy full schema">
         {SCHEMA_EXPORT_FORMATS.map((f) => (
           <React.Fragment key={f.id}>
             {item(f.label, null, payloads.effectiveSchema[f.id])}
@@ -2224,7 +2236,10 @@ export default function ConfigDetailPage(): React.ReactElement {
                           { value: "json", label: "JSON" },
                         ]}
                       />
-                      <ConfigExportMenu payloads={exportPayloads} />
+                      <ConfigExportMenu
+                        payloads={exportPayloads}
+                        inheritsValue={inherited.valueFrom.length > 0}
+                      />
                     </>
                   }
                 >
