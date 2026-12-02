@@ -432,7 +432,8 @@
                   "guides-for-agents/test-llm-prompt-model-change",
                   "guides-for-agents/self-host-growthbook-kubernetes",
                   "guides-for-agents/roll-out-a-fastapi-change",
-                  "guides-for-agents/measure-signups-with-ga4"
+                  "guides-for-agents/measure-signups-with-ga4",
+                  "guides-for-agents/compare-search-rankers-with-interleaving"
                 ]
               }
             ]
