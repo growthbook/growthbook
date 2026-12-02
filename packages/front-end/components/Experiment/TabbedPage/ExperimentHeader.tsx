@@ -434,7 +434,7 @@ export default function ExperimentHeader({
         updatedReport: ExperimentSnapshotReportInterface;
       }>(`/experiment/${experiment.id}`, {
         method: "POST",
-        body: JSON.stringify({ shareLevel, uid: experiment.uid }),
+        body: JSON.stringify({ shareLevel }),
       })
         .then(() => {
           mutate?.();
@@ -458,7 +458,6 @@ export default function ExperimentHeader({
     }
   }, [
     experiment.id,
-    experiment.uid,
     experiment.shareLevel,
     shareLevel,
     mutate,
