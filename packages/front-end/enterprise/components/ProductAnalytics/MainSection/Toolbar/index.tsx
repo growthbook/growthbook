@@ -148,18 +148,27 @@ export default function Toolbar({ status }: { status?: ReactNode }) {
 
       {/* A zero basis lets the status label truncate instead of wrapping the
           row; its minimum width is still its spinner or Refresh button. */}
+      {status ? (
+        <Flex
+          align="center"
+          justify="end"
+          flexGrow="1"
+          flexBasis="0"
+          height="32px"
+        >
+          {status}
+        </Flex>
+      ) : null}
+
+      {/* Right Side — everything wraps and stays right-aligned as one row. */}
       <Flex
         align="center"
         justify="end"
-        flexGrow="1"
-        flexBasis="0"
-        height="32px"
+        wrap="wrap"
+        gap="3"
+        minWidth="0"
+        ml="auto"
       >
-        {status}
-      </Flex>
-
-      {/* Right Side — everything wraps and stays right-aligned as one row. */}
-      <Flex align="center" justify="end" wrap="wrap" gap="3" minWidth="0">
         {dateControlsDisabled && viewMode !== "dataset" ? (
           <Tooltip
             body={
