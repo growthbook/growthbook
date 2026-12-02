@@ -496,6 +496,8 @@ function serializeExtendsObject(
 export function stripDefaultsForSparse(
   valueStr: string,
   defaultValueStr: string,
+  // Keys the patch already sets, kept even where they match the default.
+  pinned: string[] = [],
 ): string {
   const value = parsePlainJSONObject(valueStr);
   const defaultObj = parsePlainJSONObject(defaultValueStr);
@@ -504,7 +506,11 @@ export function stripDefaultsForSparse(
   const patch: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) {
     if (key === EXTENDS_KEY) continue;
-    if (!(key in defaultObj) || !isEqual(v, defaultObj[key])) {
+    if (
+      !(key in defaultObj) ||
+      !isEqual(v, defaultObj[key]) ||
+      pinned.includes(key)
+    ) {
       patch[key] = v;
     }
   }

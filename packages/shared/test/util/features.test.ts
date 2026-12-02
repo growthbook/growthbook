@@ -4703,6 +4703,16 @@ describe("sparse JSON rule helpers", () => {
         ),
       ).toEqual({});
     });
+
+    it("keeps a pinned key that matches the default", () => {
+      const def = JSON.stringify({ a: 1, b: 2 });
+      const full = JSON.stringify({ a: 1, b: 3 });
+      expect(JSON.parse(stripDefaultsForSparse(full, def))).toEqual({ b: 3 });
+      expect(JSON.parse(stripDefaultsForSparse(full, def, ["a"]))).toEqual({
+        a: 1,
+        b: 3,
+      });
+    });
   });
 
   describe("expandSparseToFull", () => {

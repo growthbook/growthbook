@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import type { Ace } from "ace-builds";
+import isEqual from "lodash/isEqual";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   expandSparseToFull,
@@ -82,8 +83,16 @@ export default function SparseValueEditor({
   const [view, setView] = useState<"sparse" | "full">(
     startFull ? "full" : "sparse",
   );
+  const patchKeys = () => Object.keys(parsePlainJSONObject(value) ?? {});
   // The full value as typed, of which `value` keeps the difference.
   const [fullText, setFullText] = useState(() => (startFull ? expand() : ""));
+  // What the patch set when the full value was seeded. Those keys stay set
+  // even where they match the default, which can change.
+  const [pinned, setPinned] = useState(() => (startFull ? patchKeys() : []));
+  const seedFull = () => {
+    setFullText(expand());
+    setPinned(patchKeys());
+  };
   // Turning sparse on opens the view a new editor would.
   const [wasSparse, setWasSparse] = useState(sparse);
   // The value as this editor last knew it. One that arrives from outside (a
@@ -96,13 +105,13 @@ export default function SparseValueEditor({
     setWasSparse(sparse);
     setKnownValue(value);
     setView(nextView);
-    if (sparse && nextView === "full") setFullText(expand());
+    if (sparse && nextView === "full") seedFull();
   }
   const full = sparse && view === "full";
   const shown = full ? fullText : value;
   const setShown = full
     ? (text: string) => {
-        const patch = stripDefaultsForSparse(text, defaultValue ?? "");
+        const patch = stripDefaultsForSparse(text, defaultValue ?? "", pinned);
         setFullText(text);
         setKnownValue(patch);
         setValue(patch);
@@ -115,14 +124,21 @@ export default function SparseValueEditor({
       ? Object.keys(base).filter((k) => k !== "$extends" && !(k in typed))
       : [];
   }, [full, fullText, defaultValue]);
-  // In the full value, the lines of what differs from the default.
+  // In the full value, the lines of what the patch sets: what differs from the
+  // default, and the keys it restates.
   const patchLines = useMemo(() => {
     const typed = full ? parsePlainJSONObject(fullText) : null;
     const base = parsePlainJSONObject(defaultValue ?? "");
+    const patch = parsePlainJSONObject(value) ?? {};
     return typed && base
-      ? getJsonPathsLines(fullText, getDifferingPaths([base, typed]))
+      ? getJsonPathsLines(fullText, [
+          ...getDifferingPaths([base, typed]),
+          ...Object.keys(patch)
+            .filter((k) => k in base && isEqual(patch[k], base[k]))
+            .map((k) => [k]),
+        ])
       : undefined;
-  }, [full, fullText, defaultValue]);
+  }, [full, fullText, defaultValue, value]);
   // The patch is already just the changes. The whole value is reported by its
   // caller, which marks the lines that differ.
   useReportedJsonValue(sparse ? value : null, defaultValue ?? "");
@@ -171,7 +187,7 @@ export default function SparseValueEditor({
           <SparseFullControl
             full={view === "full"}
             setFull={(next) => {
-              if (next) setFullText(expand());
+              if (next) seedFull();
               setView(next ? "full" : "sparse");
             }}
           />
