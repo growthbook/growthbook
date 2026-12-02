@@ -9,26 +9,22 @@ import {
   ReverseDependencyIndex,
   buildExperimentDependencyIndex,
   buildReverseDependencyIndex,
-  deepMergePatch,
-  ensureConfigBacking,
   filterEnvironmentsByFeature,
   getApplicableEnvIds,
-  getFeatureBaseConfigKey,
   getNamespaceHashAttribute,
   getNamespaceRanges,
   getRulesForEnvironment,
   getTargetingProjectIds,
   includeExperimentInPayload,
   isDefined,
-  isMultiRangeNamespaceFormat,
+  isMultiRangeInPayload,
   namespacesToMap,
-  parsePlainJSONObject,
   recursiveWalk,
   ruleFootprint,
   ruleProjectScope,
   ruleServedToConnection,
   stemRuleId,
-  stripConfigExtends,
+  sdkValueResolver,
 } from "shared/util";
 import {
   getActiveVariations,
@@ -36,7 +32,10 @@ import {
 } from "shared/experiments";
 import { resolveScheduleStopAfter } from "shared/dates";
 import { GroupMap } from "shared/types/saved-group";
-import { SavedGroupFormat } from "shared/types/sdk-connection";
+import {
+  SavedGroupFormat,
+  SDKConnectionInterface,
+} from "shared/types/sdk-connection";
 import { cloneDeep, isNil, pick } from "lodash";
 import md5 from "md5";
 import {
@@ -44,6 +43,7 @@ import {
   FeatureDefinition,
   FeatureDefinitionRule,
   FeatureMetadata,
+  QaOverrideMetadata,
 } from "shared/types/sdk";
 import { ProjectInterface } from "shared/types/project";
 import {
@@ -73,9 +73,17 @@ import {
 import {
   ExperimentInterface,
   ExperimentInterfaceStringDates,
+  ExperimentPhase,
 } from "shared/types/experiment";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { SafeRolloutInterface } from "shared/types/safe-rollout";
+import {
+  QaPlans,
+  applyQaServing,
+  excludeQaMatches,
+  qaOverrideMetadata,
+  targetingOf,
+} from "back-end/src/util/qaOverrides";
 import { getEnvironments } from "back-end/src/util/organization.util";
 import { SDKPayloadKey } from "back-end/types/sdk-payload";
 import { RampMonitoredRuleInfo } from "back-end/src/models/RampScheduleModel";
@@ -180,9 +188,12 @@ export function buildPayloadMetadata<
   const metadata: T = {} as T;
 
   if (opts.includeProjectIdInMetadata && projectsMap) {
-    // Explicit delivery projects as public ids; all-projects emits nothing (absent = all).
+    // Explicit delivery projects as public ids. All projects is marked rather
+    // than listed, since an absent list means no project.
     const ids = getTargetingProjectIds(entity);
-    if (ids !== null) {
+    if (ids === null) {
+      metadata.allProjects = true;
+    } else {
       const publicIds = toProjectPublicIds(
         ids.filter((id) => !!id),
         projectsMap,
@@ -306,7 +317,8 @@ export function mergeConditionAndSavedGroups({
         if (group.type === "condition") {
           // Condition groups must be non-empty
           if (!group.condition || group.condition === "{}") return false;
-        } else {
+        } else if (group.type === "list") {
+          // Remote groups' IDs aren't in GrowthBook, so they're never empty.
           const hasValues = group.hasValues ?? group.values?.length;
           // List groups must have defined values
           if (hasValues === undefined) return false;
@@ -536,13 +548,49 @@ export function getContextualBanditVisualPayloadKeys(
   );
 }
 
-export function getSDKPayloadKeysByDiff(
+// Feature metadata SDK connections embed in their environment's payload, so
+// changing it changes that payload.
+export type EmbeddedFeatureMetadata = {
+  environment: string;
+  tags: boolean;
+  customFields: string[];
+}[];
+
+export const NO_EMBEDDED_FEATURE_METADATA: EmbeddedFeatureMetadata = [];
+
+// The environments whose connections embed metadata the change edits.
+function embeddedFeatureMetadataEnvironments(
+  originalFeature: Pick<FeatureInterface, "tags" | "customFields">,
+  updatedFeature: Pick<FeatureInterface, "tags" | "customFields">,
+  embedded: EmbeddedFeatureMetadata,
+): string[] {
+  const tagsChanged = !isEqual(
+    originalFeature.tags ?? [],
+    updatedFeature.tags ?? [],
+  );
+  return embedded
+    .filter(
+      (connection) =>
+        (connection.tags && tagsChanged) ||
+        connection.customFields.some(
+          (fieldId) =>
+            !isEqual(
+              originalFeature.customFields?.[fieldId] ?? null,
+              updatedFeature.customFields?.[fieldId] ?? null,
+            ),
+        ),
+    )
+    .map((connection) => connection.environment);
+}
+
+// The environments whose SDK payload a feature change alters. Feature events
+// and the SDK cache refresh both use it.
+export function getChangedFeatureEnvironments(
   originalFeature: FeatureInterface,
   updatedFeature: FeatureInterface,
   allowedEnvs: string[],
-  // Every org project id — only consulted when the feature targets all projects.
-  allProjectIds: string[] = [],
-): SDKPayloadKey[] {
+  embedded: EmbeddedFeatureMetadata = NO_EMBEDDED_FEATURE_METADATA,
+): string[] {
   const environments = new Set<string>();
 
   // If the feature is archived both before and after the change, no payloads need to update
@@ -565,27 +613,30 @@ export function getSDKPayloadKeysByDiff(
     "prerequisites",
   ];
 
-  if (
+  const metadataEnvs = embeddedFeatureMetadataEnvironments(
+    originalFeature,
+    updatedFeature,
+    embedded,
+  );
+  getEnabledEnvironments(
+    [originalFeature, updatedFeature],
     allEnvKeys.some(
       (k) => !isEqual(originalFeature[k] ?? null, updatedFeature[k] ?? null),
     )
-  ) {
-    getEnabledEnvironments(
-      [originalFeature, updatedFeature],
-      allowedEnvs,
-    ).forEach((e) => environments.add(e));
-  }
+      ? allowedEnvs
+      : allowedEnvs.filter((e) => metadataEnvs.includes(e)),
+  ).forEach((e) => environments.add(e));
 
   // Diff rules by id; each changed rule invalidates only the envs in its
-  // footprint (union of old and new). Skip envs disabled both before and
-  // after — no payload exists to refresh.
+  // footprint (union of old and new). Skip disabled rules and envs disabled
+  // both before and after — neither is in a payload.
   const envIsRelevant = (e: string): boolean => {
     const oldEnabled = !!originalFeature.environmentSettings?.[e]?.enabled;
     const newEnabled = !!updatedFeature.environmentSettings?.[e]?.enabled;
     return oldEnabled || newEnabled;
   };
   const addRuleEnvs = (rule: FeatureRule | undefined) => {
-    if (!rule) return;
+    if (!rule || rule.enabled === false) return;
     ruleFootprint(rule, allowedEnvs).forEach((e) => {
       if (envIsRelevant(e)) environments.add(e);
     });
@@ -614,12 +665,10 @@ export function getSDKPayloadKeysByDiff(
     (updatedFeature.rules ?? []).forEach(addRuleEnvs);
   }
 
-  const allEnvs = new Set(allowedEnvs);
-
   // Add in environments if their specific settings changed
-  allEnvs.forEach((e) => {
-    const oldSettings = originalFeature.environmentSettings[e];
-    const newSettings = updatedFeature.environmentSettings[e];
+  allowedEnvs.forEach((e) => {
+    const oldSettings = originalFeature.environmentSettings?.[e];
+    const newSettings = updatedFeature.environmentSettings?.[e];
 
     // If the environment is disabled both before and after the change, ignore changes
     if (!oldSettings?.enabled && !newSettings?.enabled) {
@@ -631,6 +680,26 @@ export function getSDKPayloadKeysByDiff(
       environments.add(e);
     }
   });
+
+  return allowedEnvs.filter((e) => environments.has(e));
+}
+
+export function getSDKPayloadKeysByDiff(
+  originalFeature: FeatureInterface,
+  updatedFeature: FeatureInterface,
+  allowedEnvs: string[],
+  // Every org project id — only consulted when the feature targets all projects.
+  allProjectIds: string[] = [],
+  embedded: EmbeddedFeatureMetadata = NO_EMBEDDED_FEATURE_METADATA,
+): SDKPayloadKey[] {
+  const environments = new Set(
+    getChangedFeatureEnvironments(
+      originalFeature,
+      updatedFeature,
+      allowedEnvs,
+      embedded,
+    ),
+  );
 
   const projects = new Set([
     "",
@@ -707,16 +776,34 @@ export function experimentMapForFeatures(
 
 // Gates live in three places — the feature, its rules, and the phases of any
 // experiment those rules reference — and all three become `parentConditions`.
-export function getPrerequisiteIdsInFeatures(
-  features: FeatureInterface[],
-  experimentMap?: Map<string, ExperimentInterface>,
-): string[] {
+// With an `environment`, only gates a payload for that environment can render
+// count; `null` collects every environment's.
+export function getPrerequisiteIdsInFeatures({
+  features,
+  experimentMap,
+  environment,
+}: {
+  features: FeatureInterface[];
+  experimentMap?: Map<string, ExperimentInterface>;
+  environment: string | null;
+}): string[] {
   const ids = new Set<string>();
 
   features.forEach((feature) => {
+    if (
+      environment !== null &&
+      !feature.environmentSettings?.[environment]?.enabled
+    ) {
+      return;
+    }
+
     (feature.prerequisites ?? []).forEach((p) => p?.id && ids.add(p.id));
 
-    (feature.rules ?? []).forEach((rule) => {
+    const rules =
+      environment === null
+        ? (feature.rules ?? [])
+        : getRulesForEnvironment(feature.rules, environment);
+    rules.forEach((rule) => {
       if (!rule || typeof rule !== "object") return;
       if (rule.enabled === false) return;
 
@@ -785,18 +872,25 @@ export function getVisualExperimentPrerequisiteIds(
 
 // A gate whose parent is absent from the payload can never pass, so a delivered
 // feature's prerequisites travel with it even when they target other projects.
-export function featuresWithPrerequisiteClosure(
-  features: FeatureInterface[],
-  featuresMap: Map<string, FeatureInterface>,
-  experimentMap?: Map<string, ExperimentInterface>,
-  seedIds: string[] = [],
-): { features: FeatureInterface[]; carried: Set<string> } {
+export function featuresWithPrerequisiteClosure({
+  features,
+  featuresMap,
+  experimentMap,
+  seedIds = [],
+  environment,
+}: {
+  features: FeatureInterface[];
+  featuresMap: Map<string, FeatureInterface>;
+  experimentMap?: Map<string, ExperimentInterface>;
+  seedIds?: string[];
+  environment: string;
+}): { features: FeatureInterface[]; carried: Set<string> } {
   const carried = new Set<string>();
   const present = new Set(features.map((f) => f.id));
 
   let wanted = [
     ...seedIds,
-    ...getPrerequisiteIdsInFeatures(features, experimentMap),
+    ...getPrerequisiteIdsInFeatures({ features, experimentMap, environment }),
   ];
   while (wanted.length) {
     const next: FeatureInterface[] = [];
@@ -808,7 +902,11 @@ export function featuresWithPrerequisiteClosure(
       carried.add(id);
       next.push(parent);
     }
-    wanted = getPrerequisiteIdsInFeatures(next, experimentMap);
+    wanted = getPrerequisiteIdsInFeatures({
+      features: next,
+      experimentMap,
+      environment,
+    });
   }
 
   return {
@@ -859,7 +957,11 @@ export function buildPrerequisiteProjectReach(
     // filter unless treatEmptyProjectAsGlobal.
     linkParents(
       getTargetingProjectIds(dependent) ?? allProjectIds,
-      getPrerequisiteIdsInFeatures([dependent], experimentMap),
+      getPrerequisiteIdsInFeatures({
+        features: [dependent],
+        experimentMap,
+        environment: null,
+      }),
     );
   }
   for (const { projects, prerequisiteIds } of otherDependents) {
@@ -905,6 +1007,13 @@ export function expandPayloadKeysForPrerequisites(
   });
 
   return out;
+}
+
+// Archived connections no longer serve a payload.
+export function filterRefreshableSDKConnections<
+  T extends Pick<SDKConnectionInterface, "archived">,
+>(connections: T[]): T[] {
+  return connections.filter((c) => !c.archived);
 }
 
 export function getAffectedSDKPayloadKeys(
@@ -968,11 +1077,7 @@ export function applyNamespaceToPayload(
 ): void {
   const nsDefinition = namespacesMap?.get(namespace.name);
 
-  // When the namespace is defined on the org, trust its format; otherwise fall
-  // back to the structural check on the phase/rule's namespace shape.
-  const multiRange = nsDefinition
-    ? nsDefinition.format === "multiRange"
-    : isMultiRangeNamespaceFormat(namespace);
+  const multiRange = isMultiRangeInPayload(namespace, namespacesMap);
 
   // Some legacy docs stored strings like "0.5" in range tuples — coerce defensively.
   const ranges = getNamespaceRanges(namespace).map(
@@ -1044,6 +1149,7 @@ export function getFeatureDefinition({
   includeRuleIds,
   includeExperimentNames,
   includeDraftExperimentRefs,
+  qaPlans,
   namespaces,
   metadataOptions,
   projectsMap,
@@ -1072,6 +1178,8 @@ export function getFeatureDefinition({
   includeRuleIds?: boolean;
   includeExperimentNames?: boolean;
   includeDraftExperimentRefs?: boolean;
+  // How each draft experiment's QA overrides are served on this connection.
+  qaPlans?: QaPlans;
   namespaces?: Map<
     string,
     { hashAttribute?: string; seed?: string; format?: "legacy" | "multiRange" }
@@ -1120,77 +1228,12 @@ export function getFeatureDefinition({
         )
       : val;
 
-  // Config-backing is authoritative via `baseConfig`. For a config-backed
-  // feature, every rule/variation value implicitly serves the base config: if a
-  // value doesn't reference its own (family) config, we prepend the feature's so
-  // resolution flattens the base underneath it. For a NON-config feature, a
-  // value must not carry `@config:` at all — strip any stray ref so it can never
-  // resolve a config (`@const:` refs are kept).
-  const defaultConfigKey = getFeatureBaseConfigKey({
+  const { configBacked, serve: valueForSDK } = sdkValueResolver({
     valueType: feature.valueType,
     baseConfig: feature.baseConfig,
+    defaultValue,
+    resolveRefs: constantMap ? resolveRefs : undefined,
   });
-
-  const jsonDefaultObj = (() => {
-    if (feature.valueType !== "json") return null;
-    // Inject the base config so the resolved default — the sparse merge base for
-    // rules — includes the config layer even when the stored default is a pure
-    // patch (no-op when the default already references its own config). Non-config
-    // features strip any stray `@config:`.
-    const backed = defaultConfigKey
-      ? ensureConfigBacking(defaultValue, defaultConfigKey)
-      : (stripConfigExtends(defaultValue) ?? defaultValue);
-    const base = parsePlainJSONObject(backed);
-    if (!base || !constantMap) return base;
-    const resolved = resolveRefs(base);
-    return resolved !== null &&
-      typeof resolved === "object" &&
-      !Array.isArray(resolved)
-      ? (resolved as Record<string, unknown>)
-      : base;
-  })();
-
-  const valueForSDK = (valueStr: string, sparse?: boolean): unknown => {
-    // Non-object values (array/scalar/string) have replace semantics — ship
-    // them as-is rather than prepending a config base they'd never merge with.
-    const normalized = defaultConfigKey
-      ? valueStr.trim() === "" || parsePlainJSONObject(valueStr) !== null
-        ? ensureConfigBacking(valueStr, defaultConfigKey)
-        : valueStr
-      : // Non-config feature: drop any stray `@config:` so it can't resolve a
-        // config (keeps `@const:` refs).
-        (stripConfigExtends(valueStr) ?? valueStr);
-    if (sparse && jsonDefaultObj) {
-      const patch = parsePlainJSONObject(normalized);
-      if (patch !== null) {
-        // Resolve the patch's constants BEFORE merging so the rule's fields are
-        // spread last and win over the (already-resolved) default — i.e. sparse
-        // fields are "further down". A config-backed rule keeps its own
-        // `$extends` here so it resolves against the config it references (which
-        // may be a descendant it was re-pointed to) — this matches the value the
-        // config-backing editor previews. Non-object resolutions (e.g. a
-        // whole-value JSON constant that resolves to an array) replace outright.
-        const resolvedPatch = resolveRefs(patch);
-        if (
-          resolvedPatch !== null &&
-          typeof resolvedPatch === "object" &&
-          !Array.isArray(resolvedPatch)
-        ) {
-          // Config-backed features get a deep (targeted) sparse patch so a rule
-          // restates only the leaves it changes; plain JSON features keep the
-          // top-level spread. `$extends`-composed chunks stay atomic.
-          return defaultConfigKey
-            ? deepMergePatch(jsonDefaultObj, resolvedPatch)
-            : {
-                ...jsonDefaultObj,
-                ...(resolvedPatch as Record<string, unknown>),
-              };
-        }
-        return resolvedPatch;
-      }
-    }
-    return resolveRefs(getJSONValue(feature.valueType, normalized));
-  };
 
   // Rule source: revision's unified array (draft/published) > feature's (live).
   // Legacy `settings.rules` is test-only — production reads flow through
@@ -1256,8 +1299,12 @@ export function getFeatureDefinition({
     const hasRuleLevelGates = rules?.some((r) => {
       if (r.type === "experiment-ref") {
         const exp = experimentMap.get(r.experimentId);
-        const phase = exp?.phases?.slice(-1)?.[0];
-        return !!phase?.prerequisites?.length;
+        const servings =
+          exp?.status === "draft" ? qaPlans?.get(exp.id) : undefined;
+        const phases = servings?.length
+          ? servings.map((s) => s.phase)
+          : [exp?.phases?.slice(-1)?.[0]];
+        return phases.some((phase) => !!phase?.prerequisites?.length);
       }
       if (r.type === "contextual-bandit-ref") {
         return !!cbMap?.get(r.contextualBanditId)?.prerequisites?.length;
@@ -1268,32 +1315,6 @@ export function getFeatureDefinition({
       return null;
     }
   }
-
-  // If the feature has a holdout and it's enabled for the environment, add holdout as a
-  // pseudo force rule with a prerequisite condition. The environment being enabled is
-  // already checked in the getAllPayloadHoldouts function.
-  const holdoutRule: FeatureDefinitionRule[] =
-    hasPrerequisites &&
-    feature.holdout &&
-    holdoutsMap &&
-    holdoutsMap.get(feature.holdout.id)?.holdout.environmentSettings?.[
-      environment
-    ]?.enabled
-      ? [
-          {
-            ...(includeRuleIds
-              ? { id: `holdout_${md5(feature.id + feature.holdout.id)}` }
-              : {}),
-            parentConditions: [
-              {
-                id: getHoldoutFeatureDefId(feature.holdout.id),
-                condition: { value: "holdoutcontrol" },
-              },
-            ],
-            force: valueForSDK(feature.holdout.value),
-          },
-        ]
-      : [];
 
   // convert prerequisites to force rules (only when connection has prerequisites capability)
   const prerequisiteRules = hasPrerequisites
@@ -1324,10 +1345,11 @@ export function getFeatureDefinition({
     rule: FeatureDefinitionRule | null,
   ): rule is FeatureDefinitionRule => !!rule;
 
-  const defRules = [
-    ...holdoutRule,
-    ...prerequisiteRules,
-    ...(rules
+  // Who the QA overrides served below apply to.
+  const qaMatches: (ConditionInterface | undefined)[] = [];
+
+  const featureRules =
+    rules
       ?.filter((r) => {
         return isRuleEnabled(r, date);
       })
@@ -1344,12 +1366,20 @@ export function getFeatureDefinition({
           const exp = experimentMap.get(r.experimentId);
           if (!exp) return null;
 
-          if (exp.status === "draft" && !includeDraftExperimentRefs)
+          const qaServings =
+            exp.status === "draft" ? qaPlans?.get(exp.id) : undefined;
+          const hasExpQaOverride = !!qaServings?.length;
+
+          if (
+            exp.status === "draft" &&
+            !includeDraftExperimentRefs &&
+            !hasExpQaOverride
+          )
             return null;
 
           if (
             !includeExperimentInPayload(exp, [], {
-              includeDrafts: includeDraftExperimentRefs,
+              includeDrafts: includeDraftExperimentRefs || hasExpQaOverride,
             })
           )
             return null;
@@ -1357,134 +1387,183 @@ export function getFeatureDefinition({
           // Get current experiment phase and use it to set rule properties
           const phase = exp.phases[exp.phases.length - 1];
           if (!phase) return null;
-          if (!hasPrerequisites && phase?.prerequisites?.length) return null;
+          // Everything the rule takes from a phase. QA overrides are served by
+          // building the same rule from an adjusted copy of the phase.
+          const buildRule = (
+            phase: ExperimentPhase,
+          ): FeatureDefinitionRule | null => {
+            const expRule: FeatureDefinitionRule = { ...rule };
 
-          const condition = mergeConditionAndSavedGroups({
-            savedGroupStrategy,
-            condition: phase.condition,
-            savedGroups: phase.savedGroups,
-          });
-          if (condition) {
-            rule.condition = condition;
-          }
-
-          if (phase?.prerequisites?.length) {
-            rule.parentConditions = prerequisiteParentConditions(
-              phase.prerequisites,
+            const condition = mergeConditionAndSavedGroups({
               savedGroupStrategy,
-            );
-          }
-
-          rule.coverage = phase.coverage;
-
-          if (exp.hashAttribute) {
-            rule.hashAttribute = exp.hashAttribute;
-          }
-          if (exp.fallbackAttribute) {
-            rule.fallbackAttribute = exp.fallbackAttribute;
-          }
-          if (exp.disableStickyBucketing) {
-            rule.disableStickyBucketing = exp.disableStickyBucketing;
-          }
-          if (exp.bucketVersion) {
-            rule.bucketVersion = exp.bucketVersion;
-          }
-          if (exp.minBucketVersion) {
-            rule.minBucketVersion = exp.minBucketVersion;
-          }
-          if (
-            phase.namespace &&
-            phase.namespace.enabled &&
-            phase.namespace.name
-          ) {
-            applyNamespaceToPayload(rule, phase.namespace, namespacesMap);
-          }
-
-          if (phase.seed) {
-            rule.seed = phase.seed;
-          }
-          rule.hashVersion = exp.hashVersion;
-
-          // Stopped experiment. Origin/main's Mongoose `[]` seed silently
-          // dropped malformed legacy rules lacking `variations`; we no longer
-          // seed defaults, so guard against missing arrays here and below.
-          if (exp.status === "stopped") {
-            const variation = r.variations?.find(
-              (v) => v.variationId === exp.releasedVariationId,
-            );
-            if (!variation) return null;
-
-            // A config-backed feature composes every arm as a sparse patch on
-            // the base (the invariant above), so force sparse there regardless
-            // of the stored flag — a rule retro-fitted onto config-backing may
-            // still carry sparse=false. Matches the CB-ref / inline-experiment
-            // arms below. Non-config features keep their independent sparse.
-            const armSparse = r.sparse || !!defaultConfigKey;
-
-            // If a variation has been rolled out to 100%
-            rule.force = valueForSDK(variation.value, armSparse);
-          }
-          // Running experiment
-          else {
-            const armSparse = r.sparse || !!defaultConfigKey;
-            rule.variations = getLatestPhaseVariations(exp).map((v) => {
-              const variation = r.variations?.find(
-                (ruleVariation) => v.id === ruleVariation.variationId,
-              );
-              return variation ? valueForSDK(variation.value, armSparse) : null;
+              condition: phase.condition,
+              savedGroups: phase.savedGroups,
             });
-            rule.weights = phase.variationWeights;
-
-            rule.key = exp.trackingKey;
-            const phaseVariations = getLatestPhaseVariations(exp);
-            rule.meta = includeExperimentNames
-              ? phaseVariations.map((v) => ({ key: v.key, name: v.name }))
-              : phaseVariations.map((v) => ({ key: v.key }));
-            rule.phase = exp.phases.length - 1 + "";
-            if (includeExperimentNames) rule.name = exp.name;
-          }
-          if (rule.condition)
-            savedGroupStrategy.finalizeCondition(rule.condition);
-          if (rule.parentConditions)
-            savedGroupStrategy.finalizeCondition(rule.parentConditions);
-          if (metadataOptions) {
-            const expMetadata = buildPayloadMetadata<ExperimentMetadata>(
-              {
-                // No project here — metadata.projects comes solely from the
-                // rule's own scope below, not the experiment's project.
-                customFields: exp.customFields,
-                tags: exp.tags,
-                statusUpdateSchedule: exp.statusUpdateSchedule,
-              },
-              metadataOptions,
-              projectsMap,
-            );
-            if (expMetadata) rule.metadata = expMetadata;
-            applyRuleProjectMetadata(
-              rule,
-              r,
-              deliveryProjects,
-              metadataOptions,
-              projectsMap,
-            );
-          }
-
-          if (allowedKeys) {
-            const picked = pick(
-              rule,
-              allowedKeys.featureRuleKeys,
-            ) as FeatureDefinitionRule;
-            if (includeRuleIds && r.id != null) {
-              (picked as Record<string, unknown>).id = stemRuleId(r.id);
+            if (condition) {
+              expRule.condition = condition;
             }
-            return picked;
+
+            if (phase?.prerequisites?.length) {
+              expRule.parentConditions = prerequisiteParentConditions(
+                phase.prerequisites,
+                savedGroupStrategy,
+              );
+            }
+
+            expRule.coverage = phase.coverage;
+
+            if (exp.hashAttribute) {
+              expRule.hashAttribute = exp.hashAttribute;
+            }
+            if (exp.fallbackAttribute) {
+              expRule.fallbackAttribute = exp.fallbackAttribute;
+            }
+            if (exp.disableStickyBucketing) {
+              expRule.disableStickyBucketing = exp.disableStickyBucketing;
+            }
+            if (exp.bucketVersion) {
+              expRule.bucketVersion = exp.bucketVersion;
+            }
+            if (exp.minBucketVersion) {
+              expRule.minBucketVersion = exp.minBucketVersion;
+            }
+            if (
+              phase.namespace &&
+              phase.namespace.enabled &&
+              phase.namespace.name
+            ) {
+              applyNamespaceToPayload(expRule, phase.namespace, namespacesMap);
+            }
+
+            if (phase.seed) {
+              expRule.seed = phase.seed;
+            }
+            expRule.hashVersion = exp.hashVersion;
+
+            // Stopped experiment. Origin/main's Mongoose `[]` seed silently
+            // dropped malformed legacy rules lacking `variations`; we no longer
+            // seed defaults, so guard against missing arrays here and below.
+            if (exp.status === "stopped") {
+              const variation = r.variations?.find(
+                (v) => v.variationId === exp.releasedVariationId,
+              );
+              if (!variation) return null;
+
+              // A config-backed feature composes every arm as a sparse patch on
+              // the base (the invariant above), so force sparse there regardless
+              // of the stored flag — a rule retro-fitted onto config-backing may
+              // still carry sparse=false. Matches the CB-ref / inline-experiment
+              // arms below. Non-config features keep their independent sparse.
+              const armSparse = r.sparse || configBacked;
+
+              // If a variation has been rolled out to 100%
+              expRule.force = valueForSDK(variation.value, armSparse);
+            }
+            // Running experiment
+            else {
+              const armSparse = r.sparse || configBacked;
+              expRule.variations = getLatestPhaseVariations(exp).map((v) => {
+                const variation = r.variations?.find(
+                  (ruleVariation) => v.id === ruleVariation.variationId,
+                );
+                return variation
+                  ? valueForSDK(variation.value, armSparse)
+                  : null;
+              });
+              expRule.weights = phase.variationWeights;
+
+              expRule.key = exp.trackingKey;
+              const phaseVariations = getLatestPhaseVariations(exp);
+              expRule.meta = includeExperimentNames
+                ? phaseVariations.map((v) => ({ key: v.key, name: v.name }))
+                : phaseVariations.map((v) => ({ key: v.key }));
+              expRule.phase = exp.phases.length - 1 + "";
+              if (includeExperimentNames) expRule.name = exp.name;
+            }
+
+            return expRule;
+          };
+
+          const finalizeExperimentRule = (
+            rule: FeatureDefinitionRule,
+            qaOverride?: QaOverrideMetadata,
+          ) => {
+            if (metadataOptions) {
+              const expMetadata = buildPayloadMetadata<ExperimentMetadata>(
+                {
+                  // No project here — metadata.projects comes solely from the
+                  // rule's own scope below, not the experiment's project.
+                  customFields: exp.customFields,
+                  tags: exp.tags,
+                  statusUpdateSchedule: exp.statusUpdateSchedule,
+                },
+                metadataOptions,
+                projectsMap,
+              );
+              if (expMetadata) rule.metadata = expMetadata;
+              applyRuleProjectMetadata(
+                rule,
+                r,
+                deliveryProjects,
+                metadataOptions,
+                projectsMap,
+              );
+            }
+            // Sent whatever the connection's metadata options are.
+            if (qaOverride) rule.metadata = { ...rule.metadata, qaOverride };
+            targetingOf(rule).forEach((targeting) => {
+              if (targeting.condition)
+                savedGroupStrategy.finalizeCondition(targeting.condition);
+              if (targeting.parentConditions)
+                savedGroupStrategy.finalizeCondition(
+                  targeting.parentConditions,
+                );
+            });
+
+            if (allowedKeys) {
+              const picked = pick(
+                rule,
+                allowedKeys.featureRuleKeys,
+              ) as FeatureDefinitionRule;
+              if (includeRuleIds && (rule.id ?? null) !== null) {
+                (picked as Record<string, unknown>).id = rule.id;
+              }
+              return picked;
+            }
+            return rule;
+          };
+
+          const prerequisitesUnsupported = (served: ExperimentPhase) =>
+            !hasPrerequisites && !!served.prerequisites?.length;
+
+          // One rule per QA override, in place of the draft's own rule.
+          if (qaServings?.length) {
+            return qaServings.flatMap((serving) => {
+              if (prerequisitesUnsupported(serving.phase)) return [];
+              const qaRule = buildRule(serving.phase);
+              const configured = buildRule(phase);
+              if (!qaRule || !configured) return [];
+              qaMatches.push(serving.match);
+              return [
+                finalizeExperimentRule(
+                  applyQaServing(qaRule, exp, serving),
+                  qaOverrideMetadata(configured, exp, serving),
+                ),
+              ];
+            });
           }
-          return rule;
+
+          if (prerequisitesUnsupported(phase)) return null;
+          const expRule = buildRule(phase);
+          if (!expRule) return null;
+          return finalizeExperimentRule(expRule);
         }
 
         if (r.type === "contextual-bandit-ref") {
           const cb = cbMap?.get(r.contextualBanditId);
           if (!cb) return null;
+
+          if (cb.archived) return null;
 
           if (cb.status === "draft") return null;
 
@@ -1542,7 +1621,7 @@ export function getFeatureDefinition({
             // the experiment-ref (MAB) twin above, so they must resolve the same
             // way: sparse when config-backed, a full value otherwise.
             return variation
-              ? valueForSDK(variation.value, !!defaultConfigKey)
+              ? valueForSDK(variation.value, configBacked)
               : null;
           });
           rule.weights = cb.variationWeights
@@ -1619,13 +1698,13 @@ export function getFeatureDefinition({
         }
 
         if (r.type === "force") {
-          rule.force = valueForSDK(r.value, r.sparse || !!defaultConfigKey);
+          rule.force = valueForSDK(r.value, r.sparse || configBacked);
         } else if (r.type === "experiment") {
           // Inline experiment values have no `sparse` flag, but config-backed arms
           // are authored as sparse patches (like the experiment-ref twins), so a
           // bare resolve would drop the base config. Resolve sparse when backed.
           rule.variations = r.values.map((v) =>
-            valueForSDK(v.value, !!defaultConfigKey),
+            valueForSDK(v.value, configBacked),
           );
 
           rule.coverage = r.coverage;
@@ -1663,6 +1742,8 @@ export function getFeatureDefinition({
           }
         } else if (r.type === "rollout") {
           const monitorInfo = rampMonitoredRuleMap?.get(r.id);
+          // Unset coverage means 100%; a null would reach SDKs and serve no one.
+          const coverage = r.coverage ?? 1;
 
           // Monitored rollout rules need hashAttribute + seed to emit experiment-mode
           // payload (tracking key, stable bucketing). Fall back to feature.id (matches
@@ -1673,14 +1754,14 @@ export function getFeatureDefinition({
             const monitoredSeed = r.seed || feature.id;
             // Reuse rollout bucketing so monitored steps do not cause variation hopping.
             const clampedCoverage =
-              r.coverage > 1 ? 1 : r.coverage < 0 ? 0 : r.coverage;
+              coverage > 1 ? 1 : coverage < 0 ? 0 : coverage;
 
             const defaultValue = revision
               ? (revision.defaultValue ?? feature.defaultValue)
               : feature.defaultValue;
 
             rule.variations = [
-              valueForSDK(r.value, r.sparse || !!defaultConfigKey),
+              valueForSDK(r.value, r.sparse || configBacked),
               // valueForSDK (not a bare resolve): a config-backed default is a pure
               // config (`{}` for the base), so a bare resolve would serve an empty
               // object to the control arm instead of the config's value.
@@ -1734,13 +1815,16 @@ export function getFeatureDefinition({
                 "Monitored ramp rule missing hashAttribute — falling back to force rollout payload",
               );
             }
-            rule.force = valueForSDK(r.value, r.sparse || !!defaultConfigKey);
+            rule.force = valueForSDK(r.value, r.sparse || configBacked);
             const clampedCoverage =
-              r.coverage > 1 ? 1 : r.coverage < 0 ? 0 : r.coverage;
+              coverage > 1 ? 1 : coverage < 0 ? 0 : coverage;
             if (clampedCoverage < 1) {
               rule.coverage = clampedCoverage;
               if (r.hashAttribute) {
                 rule.hashAttribute = r.hashAttribute;
+              }
+              if (r.fallbackAttribute) {
+                rule.fallbackAttribute = r.fallbackAttribute;
               }
               if (r.seed) {
                 rule.seed = r.seed;
@@ -1828,8 +1912,45 @@ export function getFeatureDefinition({
         }
         return rule;
       })
-      ?.filter(isRule) ?? []),
-  ];
+      ?.flat()
+      ?.filter(isRule) ?? [];
+
+  // The holdout's force rule sits above the experiment rules, so testers a QA
+  // override applies to must skip it.
+  const holdoutExclusion = excludeQaMatches(qaMatches);
+
+  // If the feature has a holdout and it's enabled for the environment, add holdout as a
+  // pseudo force rule with a prerequisite condition. The environment being enabled is
+  // already checked in the getAllPayloadHoldouts function.
+  const holdoutRule: FeatureDefinitionRule[] =
+    hasPrerequisites &&
+    holdoutExclusion !== null &&
+    feature.holdout &&
+    holdoutsMap &&
+    holdoutsMap.get(feature.holdout.id)?.holdout.environmentSettings?.[
+      environment
+    ]?.enabled
+      ? [
+          {
+            ...(includeRuleIds
+              ? { id: `holdout_${md5(feature.id + feature.holdout.id)}` }
+              : {}),
+            parentConditions: [
+              {
+                id: getHoldoutFeatureDefId(feature.holdout.id),
+                condition: { value: "holdoutcontrol" },
+              },
+            ],
+            ...(holdoutExclusion ? { condition: holdoutExclusion } : {}),
+            force: valueForSDK(feature.holdout.value),
+          },
+        ]
+      : [];
+  holdoutRule.forEach((r) => {
+    if (r.condition) savedGroupStrategy.finalizeCondition(r.condition);
+  });
+
+  const defRules = [...holdoutRule, ...prerequisiteRules, ...featureRules];
 
   let def: FeatureDefinition = {
     // Route through valueForSDK (not a bare resolve) so a config-backed feature's
@@ -2010,4 +2131,16 @@ export function toFeatureMetaInfo(
     revision: f.revision as FeatureMetaInfo["revision"],
     ...(includeDefaultValue && { defaultValue: f.defaultValue ?? "" }),
   };
+}
+
+// Keyed by `${featureId}:${version}`; the first revision for a key wins.
+export function indexRevisions<
+  T extends Pick<FeatureRevisionInterface, "featureId" | "version">,
+>(revisions: T[] | null | undefined): Map<string, T> {
+  const map = new Map<string, T>();
+  for (const r of revisions ?? []) {
+    const key = `${r.featureId}:${r.version}`;
+    if (!map.has(key)) map.set(key, r);
+  }
+  return map;
 }

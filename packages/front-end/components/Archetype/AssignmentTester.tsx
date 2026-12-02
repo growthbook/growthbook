@@ -23,6 +23,7 @@ import DatePicker from "@/components/DatePicker";
 import Button from "@/ui/Button";
 import Frame from "@/ui/Frame";
 import Switch from "@/ui/Switch";
+import { coveragePercentFormatter } from "@/services/utils";
 import styles from "./AssignmentTester.module.scss";
 
 export interface Props {
@@ -153,7 +154,9 @@ export default function AssignmentTester({
             matchedRuleName = "Forced";
             if (matchedRule && matchedRule?.coverage) {
               matchedRuleName =
-                "Rollout (" + matchedRule?.coverage * 100 + "%)";
+                "Rollout (" +
+                coveragePercentFormatter.format(matchedRule.coverage) +
+                ")";
             }
           } else if (tr?.result?.source === "defaultValue") {
             matchedRuleName = "None - Returned Default Value";
@@ -294,7 +297,7 @@ export default function AssignmentTester({
 
   return (
     <>
-      <Flex align="start" justify="between" mt="4" mb="5" gap="4">
+      <Flex align="start" justify="between" mb="5" gap="4">
         <Box flexShrink="1">
           <Heading mb="1" size="4" as="h3">
             Simulate Feature Rules

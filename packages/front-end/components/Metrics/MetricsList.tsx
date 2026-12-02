@@ -1,8 +1,13 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { flushSync } from "react-dom";
 import { date, datetime } from "shared/dates";
 import { isProjectListValidForProject } from "shared/util";
-import { getMetricLink, isFactMetricId } from "shared/experiments";
+import {
+  getFactMetricPrimaryFactTableId,
+  getMetricLink,
+  isFactMetricId,
+} from "shared/experiments";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { useRouter } from "next/router";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
@@ -35,18 +40,16 @@ import { OfficialBadge } from "@/components/Metrics/MetricName";
 import Tooltip from "@/ui/Tooltip";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
-import Button from "@/ui/Button";
 import {
   MetricModal,
   MetricModalState,
 } from "@/components/FactTables/NewMetricModal";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import MetricSearchFilters from "@/components/Search/MetricSearchFilters";
 import PremiumCallout from "@/ui/PremiumCallout";
 import { useDemoDataSourceProject } from "@/hooks/useDemoDataSourceProject";
-import LinkButton from "@/ui/LinkButton";
 import useFactMetricFlow from "@/hooks/useFactMetricFlow";
 import Text from "@/ui/Text";
-import UILink from "@/ui/Link";
 import MetricForm from "@/components/Metrics/MetricForm";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import {
@@ -173,7 +176,7 @@ function MetricRowMenu({ metric }: { metric: MetricTableItem }) {
 
 export interface MetricTableItem {
   id: string;
-  managedBy: "" | "api" | "config" | "admin";
+  managedBy: "" | "api" | "config" | "admin" | "dbt";
   name: string;
   description?: string;
   type: string;
@@ -197,7 +200,6 @@ export interface MetricTableItem {
 
 export function useCombinedMetrics({
   setMetricModalProps,
-  enableRowActions,
   onDuplicateFactMetric,
   onEditFactMetric,
   afterArchive,
@@ -206,9 +208,6 @@ export function useCombinedMetrics({
   // the modal state) - not a stand-in for "does this caller want row
   // actions" anymore now that fact metrics navigate instead of using it.
   setMetricModalProps?: (props: MetricModalState) => void;
-  // The real "did this caller opt into row actions" signal, explicit rather
-  // than inferred from setMetricModalProps's presence.
-  enableRowActions?: boolean;
   // Open the caller's fact metric flow (useFactMetricFlow).
   onDuplicateFactMetric?: (metric: FactMetricInterface) => void;
   onEditFactMetric?: (metric: FactMetricInterface) => void;
@@ -312,18 +311,14 @@ export function useCombinedMetrics({
     }),
     ...factMetrics.map((m) => {
       // Match /fact-metrics/new: the copy gets its fact table's Projects.
-      const seedTable = getFactTableById(
-        m.metricType === "funnel"
-          ? (m.funnelSettings?.steps[0]?.factTableId ?? "")
-          : (m.numerator?.factTableId ?? ""),
-      );
+      const seedTable = getFactTableById(getFactMetricPrimaryFactTableId(m));
       const canDuplicate = permissionsUtil.canCreateFactMetric({
         projects: seedTable ? seedTable.projects || [] : m.projects,
       });
       let canEdit = permissionsUtil.canUpdateFactMetric(m, {});
       let canDelete = permissionsUtil.canDeleteFactMetric(m);
 
-      if (m.managedBy && ["admin", "api"].includes(m.managedBy)) {
+      if (m.managedBy && ["admin", "api", "dbt"].includes(m.managedBy)) {
         canEdit = false;
         canDelete = false;
       }
@@ -365,13 +360,11 @@ export function useCombinedMetrics({
             }
           : undefined,
         onDuplicate:
-          canDuplicate && enableRowActions && onDuplicateFactMetric
+          canDuplicate && onDuplicateFactMetric
             ? () => onDuplicateFactMetric(m)
             : undefined,
         onEdit:
-          canEdit && enableRowActions && onEditFactMetric
-            ? () => onEditFactMetric(m)
-            : undefined,
+          canEdit && onEditFactMetric ? () => onEditFactMetric(m) : undefined,
         onDelete: canDelete
           ? async () => {
               await apiCall(`/fact-metrics/${m.id}`, {
@@ -402,7 +395,6 @@ const MetricsList = (): React.ReactElement => {
     getProjectById,
     metricGroups,
     project,
-    factTables,
     metrics: legacyMetrics,
     ready,
   } = useDefinitions();
@@ -418,7 +410,6 @@ const MetricsList = (): React.ReactElement => {
   const factMetricFlow = useFactMetricFlow("blank-state");
   const combinedMetrics = useCombinedMetrics({
     setMetricModalProps: setModalData,
-    enableRowActions: true,
     onDuplicateFactMetric: (m) => factMetricFlow.open({ duplicate: m }),
     onEditFactMetric: (m) => factMetricFlow.edit(m),
   });
@@ -447,22 +438,6 @@ const MetricsList = (): React.ReactElement => {
       f.datasource !== demoDataSourceId,
   ); // Don't factor in demo datasource metrics
 
-  const hasFactTables = factTables.some((f) =>
-    isProjectListValidForProject(f.projects, project),
-  );
-
-  // Show the create fact table button if there are no legacy metrics and no fact tables
-  // If disableLegacyMetricCreation is true, show the create fact table button if there are no fact tables
-  const showCreateFactTableButton = disableLegacyMetricCreation
-    ? !hasFactTables
-    : !hasLegacyMetrics && !hasFactTables;
-
-  const canCreateFactMetric = permissionsUtil.canCreateFactMetric({
-    projects: project ? [project] : [],
-  });
-  // The new page explains a missing fact table; the old modal can't.
-  const canAddFactMetric =
-    canCreateFactMetric && (factMetricFlow.newFlow || hasFactTables);
   const canCreateLegacyMetric =
     !disableLegacyMetricCreation &&
     permissionsUtil.canCreateMetric({ projects: project ? [project] : [] });
@@ -594,34 +569,12 @@ const MetricsList = (): React.ReactElement => {
           </DocLink>
         </Flex>
         <Box style={{ flex: 1 }} />
-        {envAllowsCreatingMetrics() && !showCreateFactTableButton ? (
+        {envAllowsCreatingMetrics() ? (
           <Flex gap="2" align="center">
             <AutoGenerateMetricsButton
               setShowAutoGenerateMetricsModal={setShowAutoGenerateMetricsModal}
             />
-            <Tooltip
-              content={
-                !canCreateFactMetric
-                  ? "You don't have permission to add Fact Metrics in this Project."
-                  : "Create a Fact Table before adding a metric."
-              }
-              enabled={!canAddFactMetric}
-            >
-              {!canAddFactMetric ? (
-                // A disabled button gets no hover, so the span shows the tooltip.
-                <span style={{ cursor: "not-allowed" }}>
-                  <Button disabled style={{ pointerEvents: "none" }}>
-                    Add metric
-                  </Button>
-                </span>
-              ) : factMetricFlow.newFlow ? (
-                <LinkButton href={factMetricFlow.href()}>Add metric</LinkButton>
-              ) : (
-                <Button onClick={() => factMetricFlow.open()}>
-                  Add metric
-                </Button>
-              )}
-            </Tooltip>
+            {factMetricFlow.createButton()}
             {showLegacyOption && (
               // Legacy creation stays possible for orgs that already use
               // it, tucked behind this menu and a confirmation.
@@ -646,7 +599,7 @@ const MetricsList = (): React.ReactElement => {
                     cta: "Continue with legacy SQL metric",
                     ctaColor: "violet",
                     submit: () => setShowLegacyForm(true),
-                    getConfirmationContent: async () => (
+                    getConfirmationContent: async (close) => (
                       <Flex direction="column" gap="2">
                         <Text as="p" mb="0">
                           Legacy SQL metrics are no longer the recommended way
@@ -654,12 +607,17 @@ const MetricsList = (): React.ReactElement => {
                           types, reuse shared fact tables, and run faster
                           queries.
                         </Text>
-                        {factMetricFlow.newFlow && (
-                          <Text as="p" mb="0">
-                            <UILink href={factMetricFlow.href()}>
-                              Create a Fact Metric instead
-                            </UILink>
-                          </Text>
+                        <Text as="p" mb="0">
+                          If needed, create a fact table first.
+                        </Text>
+                        {factMetricFlow.createButton(
+                          {},
+                          {
+                            variant: "ghost",
+                            children: "Create a Fact Metric instead",
+                          },
+                          // Unmount the focus trap before opening the legacy portal.
+                          () => flushSync(close),
                         )}
                       </Flex>
                     ),
@@ -670,31 +628,32 @@ const MetricsList = (): React.ReactElement => {
               </DropdownMenu>
             )}
           </Flex>
-        ) : permissionsUtil.canCreateFactTable({ projects: [project] }) ? (
-          <Box>
-            <LinkButton href="/fact-tables">Create Fact Table</LinkButton>
-          </Box>
         ) : null}
       </Flex>
       <Box mt="4">
         <CustomMarkdown page={"metricList"} />
       </Box>
-      <Flex justify="between" mb="3" gap="3" align="center">
-        <Box className="relative" width="40%">
-          <Field
-            size="legacy"
-            placeholder="Search..."
-            type="search"
-            {...searchInputProps}
+      <SearchFilterRow
+        mb="3"
+        search={
+          <Box className="relative">
+            <Field
+              size="legacy"
+              placeholder="Search..."
+              type="search"
+              {...searchInputProps}
+            />
+          </Box>
+        }
+        filters={
+          <MetricSearchFilters
+            combinedMetrics={combinedMetrics}
+            searchInputProps={searchInputProps}
+            setSearchValue={setSearchValue}
+            syntaxFilters={syntaxFilters}
           />
-        </Box>
-        <MetricSearchFilters
-          combinedMetrics={combinedMetrics}
-          searchInputProps={searchInputProps}
-          setSearchValue={setSearchValue}
-          syntaxFilters={syntaxFilters}
-        />
-      </Flex>
+        }
+      />
       {metrics.length > 4 && !metricGroups.length ? (
         <PremiumCallout
           commercialFeature="metric-groups"

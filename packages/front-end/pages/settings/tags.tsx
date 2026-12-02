@@ -1,17 +1,30 @@
 import React, { useState, FC } from "react";
 import { TagInterface } from "shared/types/tag";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiMagnifyingGlass } from "react-icons/pi";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import TagsModal from "@/components/Tags/TagsModal";
 import Tag from "@/components/Tags/Tag";
 import { useSearch } from "@/services/search";
-import Field from "@/components/Forms/Field";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Button from "@/ui/Button";
+import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import TextField from "@/ui/TextField";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import TagRowMenu from "@/components/Tags/TagRowMenu";
-import Callout from "@/ui/Callout";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
+import SettingsPage, {
+  SettingsNoAccess,
+} from "@/components/Layout/SettingsPage";
+import { ROW_MENU_COLUMN_WIDTH } from "@/ui/DropdownMenu";
 
 const TagsPage: FC = () => {
   const { tags, mutateDefinitions } = useDefinitions();
@@ -25,29 +38,49 @@ const TagsPage: FC = () => {
   const canDelete = permissionsUtil.canDeleteTag();
   const canManageTags = canCreateAndUpdate || canDelete;
 
-  const { items, searchInputProps, isFiltered, SortableTH, pagination } =
-    useSearch({
-      items: tags || [],
-      localStorageKey: "tags",
-      defaultSortField: "id",
-      defaultSortDir: 1,
-      searchFields: ["id^2", "description"],
-      pageSize: 50,
-      updateSearchQueryOnChange: true,
-    });
+  const {
+    items,
+    searchInputProps,
+    isFiltered,
+    SortableTableColumnHeader,
+    pagination,
+  } = useSearch({
+    items: tags || [],
+    localStorageKey: "tags",
+    defaultSortField: "id",
+    defaultSortDir: 1,
+    searchFields: ["id^2", "description"],
+    pageSize: 50,
+    updateSearchQueryOnChange: true,
+  });
 
   if (!canManageTags) {
-    return (
-      <div className="container-fluid pagecontents">
-        <Callout status="error">
-          You do not have access to view this page.
-        </Callout>
-      </div>
-    );
+    return <SettingsNoAccess title="Tags" />;
   }
 
   return (
-    <div className="container-fluid pagecontents">
+    <SettingsPage
+      title="Tags"
+      description={
+        <>
+          Organize features, experiments, metrics, and more with{" "}
+          <strong>tags</strong>.
+        </>
+      }
+      actions={
+        <Tooltip
+          body="You don't have permission to add tags"
+          shouldDisplay={!canCreateAndUpdate}
+        >
+          <Button
+            disabled={!canCreateAndUpdate}
+            onClick={() => setModalOpen({})}
+          >
+            Add tag
+          </Button>
+        </Tooltip>
+      }
+    >
       {modalOpen && (
         <TagsModal
           existing={modalOpen}
@@ -56,84 +89,65 @@ const TagsPage: FC = () => {
         />
       )}
 
-      <Box mt="4" mb="5">
-        <div className="row align-items-center mb-1">
-          <div className="col-auto">
-            <h2 className="mb-0">Tags</h2>
-          </div>
-          <div className="flex-1" />
-          <div className="col-auto">
-            <Tooltip
-              body="You don't have permission to add tags"
-              shouldDisplay={!canCreateAndUpdate}
-            >
-              <Button
-                disabled={!canCreateAndUpdate}
-                onClick={() => setModalOpen({})}
-              >
-                Add Tag
-              </Button>
-            </Tooltip>
-          </div>
-        </div>
-        <p className="text-gray mb-4">
-          Organize features, experiments, metrics, and more with{" "}
-          <strong>tags</strong>.
-        </p>
-
+      <Box mb="5">
         {tags && tags.length > 0 ? (
           <>
-            <Box className="relative" width="40%" mb="4">
-              <Field
-                size="legacy"
-                placeholder="Search..."
-                type="search"
-                {...searchInputProps}
-              />
-            </Box>
-            <table
-              className="table appbox gbtable table-valign-top"
-              style={{ tableLayout: "fixed", width: "100%" }}
+            <Flex align="center" gap="3" mb="2">
+              <Text weight="medium">{`${tags.length} tag${tags.length === 1 ? "" : "s"}`}</Text>
+              <Box width="280px" flexShrink="0">
+                <TextField
+                  type="search"
+                  aria-label="Search tags"
+                  placeholder="Search tags"
+                  prepend={<PiMagnifyingGlass aria-hidden />}
+                  {...searchInputProps}
+                />
+              </Box>
+            </Flex>
+            <Table
+              variant="list"
+              stickyHeader={false}
+              roundedCorners
+              layout="fixed"
+              mb="4"
             >
-              <thead>
-                <tr>
-                  <SortableTH field="id" style={{ width: "30%" }}>
+              <TableHeader>
+                <TableRow>
+                  <SortableTableColumnHeader
+                    field="id"
+                    style={{ width: "35%" }}
+                  >
                     Tag name
-                  </SortableTH>
-                  <th style={{ width: "30%" }}>Preview</th>
-                  <SortableTH field="description">Description</SortableTH>
-                  <th style={{ width: 40, minWidth: 40 }} />
-                </tr>
-              </thead>
-              <tbody>
+                  </SortableTableColumnHeader>
+                  <SortableTableColumnHeader field="description">
+                    Description
+                  </SortableTableColumnHeader>
+                  <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {items?.map((t) => (
-                  <tr key={t.id}>
-                    <td className="text-gray">
+                  <TableRow key={t.id} align="start">
+                    <TableCell>
                       {canCreateAndUpdate ? (
-                        <a
-                          href="#"
-                          className="link-purple"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            setModalOpen(t);
-                          }}
+                        <Link
+                          aria-label={`Edit tag ${t.id}`}
+                          onClick={() => setModalOpen(t)}
                         >
-                          {t.id}
-                        </a>
+                          <Tag tag={t.id} skipMargin />
+                        </Link>
                       ) : (
-                        <span>{t.id}</span>
+                        <Tag tag={t.id} skipMargin />
                       )}
-                    </td>
-                    <td className="text-gray">
-                      <Tag tag={t.id} skipMargin={true} />
-                    </td>
-                    <td className="text-gray">
+                    </TableCell>
+                    <TableCell>
                       {t.description && t.description.length > 80
                         ? t.description.substring(0, 80).trim() + "..."
                         : (t.description ?? "")}
-                    </td>
-                    <td>
+                    </TableCell>
+                    <TableCell justify="end">
                       <TagRowMenu
+                        name={t.id}
                         canEdit={canCreateAndUpdate}
                         canDelete={canDelete}
                         onEdit={() => setModalOpen(t)}
@@ -145,18 +159,18 @@ const TagsPage: FC = () => {
                           mutateDefinitions();
                         }}
                       />
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
                 {!items.length && isFiltered && (
-                  <tr>
-                    <td colSpan={4} align={"center"}>
+                  <TableRow>
+                    <TableCell colSpan={3} justify="center">
                       No matching tags found.
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 )}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
             {pagination}
           </>
         ) : (
@@ -165,7 +179,7 @@ const TagsPage: FC = () => {
           </p>
         )}
       </Box>
-    </div>
+    </SettingsPage>
   );
 };
 export default TagsPage;

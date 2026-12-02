@@ -4,12 +4,16 @@ import {
   approxTopKCapacity,
   eligibleTopValueExpr,
 } from "./clauses/approx-top-values";
+import { trinoJsonArray } from "./clauses/json-array";
 import { baseDialect } from "./base";
 
 export const prestoDialect: SqlDialect = {
   ...baseDialect,
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "trino",
+  // PrestoDB and Trino < 482 can't parse `IS TRUE` / `IS FALSE`.
+  evalBoolean: (col: string, value: boolean) =>
+    `${col} = ${value ? "true" : "false"}`,
   toTimestamp: (date: Date) =>
     `from_iso8601_timestamp('${date.toISOString()}')`,
   addTime: (
@@ -34,6 +38,7 @@ export const prestoDialect: SqlDialect = {
     const raw = `json_extract_scalar(${jsonCol}, '$.${path}')`;
     return isNumeric ? prestoDialect.castToFloat(raw) : raw;
   },
+  jsonArray: trinoJsonArray,
   hasCountDistinctHLL: () => true,
   hllAggregate: (col: string) => `APPROX_SET(${col})`,
   hllReaggregate: (col: string) => `MERGE(CAST(${col} AS HyperLogLog))`,

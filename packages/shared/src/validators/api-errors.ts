@@ -13,6 +13,19 @@ const checklistItemSchema = z.object({
   hardBlock: z.boolean().optional(),
 });
 
+export const newMetricsUpdateUnavailableReasons = [
+  "no_base_snapshot",
+  "not_latest_phase",
+  "phase_ended",
+  "unsupported_experiment_type",
+  "unsupported_data_source",
+  "incremental_pipeline",
+  "metric_not_supported",
+  "settings_changed",
+  "analysis_dates_changed",
+  "base_incomplete",
+] as const;
+
 const pendingDraftFailureSchema = z.object({
   featureId: z.string(),
   revisionVersion: z.number(),
@@ -42,7 +55,8 @@ export const apiErrorRegistry = {
   },
   checklist_incomplete: {
     status: 409,
-    description: "Required checklist items are incomplete",
+    description:
+      "An experiment start is blocked by its launch checklist or a linked Feature Flag",
     detailsSchema: z.object({
       remainingChecklistItems: z.array(checklistItemSchema),
     }),
@@ -78,6 +92,36 @@ export const apiErrorRegistry = {
       overallResultsAsOf: z.string(),
     }),
   },
+  metrics_already_up_to_date: {
+    status: 409,
+    description:
+      "Every metric of the experiment that an update can compute already has results in the latest Overall Results",
+    detailsSchema: z.object({
+      latestSnapshotId: z
+        .string()
+        .describe("The snapshot of the latest Overall Results"),
+    }),
+  },
+  snapshot_in_progress: {
+    status: 409,
+    description: "An update of the experiment's results is running",
+    detailsSchema: z.object({
+      snapshotId: z
+        .string()
+        .describe(
+          "The snapshot of the update. Poll it to know its status. Absent when it isn't known",
+        )
+        .optional(),
+    }),
+  },
+  new_metrics_update_unavailable: {
+    status: 409,
+    description:
+      'Newly added metrics can\'t be updated on their own; send "updateScope": "all_metrics" instead',
+    detailsSchema: z.object({
+      reason: z.enum(newMetricsUpdateUnavailableReasons),
+    }),
+  },
   invalid_tracking_key: {
     status: 400,
     description:
@@ -86,6 +130,23 @@ export const apiErrorRegistry = {
       pattern: z.string(),
       example: z.string(),
     }),
+  },
+  changes_conflict: {
+    status: 409,
+    description:
+      "Values the changes were made against were saved by someone else since they were loaded",
+    detailsSchema: z.object({
+      fields: z.array(z.string()),
+      featureIds: z.array(z.string()),
+      urlRedirectIds: z.array(z.string()),
+      visualChangesetIds: z.array(z.string()),
+    }),
+  },
+  unscoped_rule: {
+    status: 422,
+    description:
+      "A rule applies to All Environments and All Projects, which the organization doesn't allow without `allowUnscopedRules`",
+    detailsSchema: z.object({ ruleIds: z.array(z.string()) }),
   },
   custom_hook_error: {
     status: 400,

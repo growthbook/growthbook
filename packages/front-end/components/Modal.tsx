@@ -12,12 +12,14 @@ import { truncateString } from "shared/util";
 import { v4 as uuidv4 } from "uuid";
 import { Flex, Text } from "@radix-ui/themes";
 import track, { TrackEventProps } from "@/services/track";
+import { ModalEventName } from "@/types/app-events";
 import ConditionalWrapper from "@/components/ConditionalWrapper";
 import ErrorDisplay from "@/ui/ErrorDisplay";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import UITooltip from "@/ui/Tooltip";
 import { getErrorDetails } from "@/services/apiCallError";
+import { StopSubmit } from "@/ui/Modal/StopSubmit";
 import LoadingOverlay from "./LoadingOverlay";
 import Portal from "./Modal/Portal";
 import Tooltip from "./Tooltip/Tooltip";
@@ -374,7 +376,7 @@ const Modal: FC<ModalProps> = ({
   }
 
   const sendTrackingEvent = useCallback(
-    (eventName: string, additionalProps?: Record<string, unknown>) => {
+    (eventName: ModalEventName, additionalProps?: Record<string, unknown>) => {
       if (trackingEventModalType === "") {
         return;
       }
@@ -482,6 +484,10 @@ const Modal: FC<ModalProps> = ({
                   sendTrackingEvent("modal-submit-success");
                 }
               } catch (e) {
+                if (e instanceof StopSubmit) {
+                  setLoading(false);
+                  return;
+                }
                 setError(e.message);
                 setErrorDetails(getErrorDetails(e));
                 scrollToTop();

@@ -1,7 +1,11 @@
-import Handlebars from "handlebars";
-import escapeRegExp from "lodash/escapeRegExp";
+import { WEBHOOK_SECRET_REFERENCE, webhookSecretKey } from "shared/validators";
 import trimEnd from "lodash/trimEnd";
-import { parseEnvInt, parseEnvIntMap, stringToBoolean } from "shared/util";
+import {
+  parseEnvInt,
+  parseEnvIntMap,
+  stringToBoolean,
+  type AutoExperimentsMode,
+} from "shared/util";
 import {
   GB_SDK_ID_DEV,
   GB_SDK_ID_PROD,
@@ -18,8 +22,11 @@ export const LOG_LEVEL = process.env.LOG_LEVEL;
 export const IS_CLOUD = stringToBoolean(process.env.IS_CLOUD);
 export const IS_MULTI_ORG = stringToBoolean(process.env.IS_MULTI_ORG);
 
-/** Enable GrowthBook OAuth 2.1 Authorization Server endpoints (MCP / CLI login). Default off. */
-export const OAUTH_AS_ENABLED = stringToBoolean(process.env.OAUTH_AS_ENABLED);
+/** Enable GrowthBook OAuth 2.1 Authorization Server endpoints (MCP / CLI login). Default on. */
+export const OAUTH_AS_ENABLED = stringToBoolean(
+  process.env.OAUTH_AS_ENABLED,
+  true,
+);
 
 /**
  * Issuer identifier for the OAuth AS (RFC 8414). Falls back to API_HOST, then
@@ -87,6 +94,17 @@ export const UPLOAD_METHOD = (() => {
 
   return "local";
 })();
+
+/**
+ * The largest CSV a Remote Group upload can be, in MB. 100 MB is about 2.8
+ * million UUIDs or 4 million typical email addresses. It can go up to 5 GB
+ * (5120), S3's limit for one upload.
+ */
+export const REMOTE_SAVED_GROUP_MAX_UPLOAD_MB = parseEnvInt(
+  process.env.REMOTE_SAVED_GROUP_MAX_UPLOAD_MB,
+  100,
+  { min: 1, max: 5120, name: "REMOTE_SAVED_GROUP_MAX_UPLOAD_MB" },
+);
 
 let MONGODB_URI = process.env.MONGODB_URI || "";
 
@@ -322,6 +340,12 @@ export const CRON_ENABLED = !stringToBoolean(process.env.CRON_DISABLED);
 
 export const SENTRY_DSN = process.env.SENTRY_DSN || "";
 
+// OTLP traces of the app's own AI calls and jobs, e.g. GrowthBook's /v1/traces.
+export const INGESTOR_TRACES_ENDPOINT =
+  process.env.INGESTOR_TRACES_ENDPOINT || "";
+export const INGESTOR_TRACES_CLIENT_KEY =
+  process.env.INGESTOR_TRACES_CLIENT_KEY || "";
+
 export const STORE_SEGMENTS_IN_MONGO = stringToBoolean(
   process.env.STORE_SEGMENTS_IN_MONGO,
 );
@@ -330,6 +354,16 @@ export const STORE_SEGMENTS_IN_MONGO = stringToBoolean(
 export const ALLOW_CREATE_METRICS = stringToBoolean(
   process.env.ALLOW_CREATE_METRICS,
 );
+
+// Unset on self-hosted: organizations already using visual editor or URL
+// redirect experiments keep them, but nothing new can be turned on.
+const allowAutoExperiments = process.env.ALLOW_AUTO_EXPERIMENTS;
+export const AUTO_EXPERIMENTS_MODE: AutoExperimentsMode =
+  IS_CLOUD || stringToBoolean(allowAutoExperiments)
+    ? "allowed"
+    : allowAutoExperiments
+      ? "disabled"
+      : "existing-only";
 
 // If set to false AND using a config file, don't allow creating dimension via the UI
 export const ALLOW_CREATE_DIMENSIONS = stringToBoolean(
@@ -514,6 +548,10 @@ export const USE_PROXY =
 export const SUPERADMIN_DEFAULT_ROLE =
   process.env.SUPERADMIN_DEFAULT_ROLE ?? "readonly";
 
+// Super admin only applies to logins whose IdP `sub` starts with this (e.g. "google-oauth2|")
+export const SUPER_ADMIN_AUTH_SUB_PREFIX =
+  process.env.SUPER_ADMIN_AUTH_SUB_PREFIX ?? "";
+
 export const CLOUD_SECRET = process.env.CLOUD_SECRET ?? "";
 
 // Note: the Visual Editor relies on the information in this path, so disabling it will prevent some features from working correctly.
@@ -530,41 +568,40 @@ export type SecretsReplacer = <T extends string | Record<string, string>>(
   },
 ) => T;
 
+// The origin a webhook URL resolves to once its secrets are filled in, which
+// is where the request goes. Null when the URL can't be rendered.
+export function renderedWebhookOrigin(
+  url: string,
+  secrets: Record<string, string>,
+): string | null {
+  try {
+    return new URL(
+      secretsReplacer(secrets)(url, { encode: encodeURIComponent }),
+    ).origin;
+  } catch {
+    return null;
+  }
+}
+
 export const secretsReplacer = (
   secrets: Record<string, string>,
 ): SecretsReplacer => {
   return ((s, options) => {
     const encode = options?.encode || ((s: string) => s);
 
-    const encodedSecrets = Object.keys(secrets).reduce<Record<string, string>>(
-      (encoded, key) => ({
-        ...encoded,
-        [key]: encode(secrets[key]),
-      }),
-      {},
-    );
-
-    const stringReplacer = (s: string) => {
-      // Handlebars can't resolve keys with spaces via plain {{ key }} syntax.
-      // Rewrite any such occurrences to bracket-literal form {{[key]}} so
-      // both new and previously-saved webhooks work correctly.
-      let processed = s;
-      for (const key of Object.keys(encodedSecrets)) {
-        if (!/^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(key)) {
-          const escapedForRegex = escapeRegExp(key);
-          const escapedForReplacement = key.replace(/\$/g, "$$$$");
-          processed = processed.replace(
-            new RegExp(`\\{\\{\\s*${escapedForRegex}\\s*\\}\\}`, "g"),
-            `{{[${escapedForReplacement}]}}`,
-          );
-        }
-      }
-      const template = Handlebars.compile(processed, {
-        noEscape: true,
-        strict: true,
-      });
-      return template(encodedSecrets);
-    };
+    const stringReplacer = (s: string) =>
+      s.replace(
+        WEBHOOK_SECRET_REFERENCE,
+        (_match, open: string, reference: string, close: string) => {
+          const key = webhookSecretKey(reference);
+          if (!Object.prototype.hasOwnProperty.call(secrets, key)) {
+            throw new Error(`"${key}" not defined`);
+          }
+          const value = encode(secrets[key]);
+          // Handlebars rendered `{{{ KEY }}}` like `{{ KEY }}`; a lone brace is literal
+          return open && close ? value : open + value + close;
+        },
+      );
 
     if (typeof s === "string") return stringReplacer(s);
 

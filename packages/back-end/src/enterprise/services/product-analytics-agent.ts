@@ -11,8 +11,10 @@ import {
   dateRangePredefined,
   ExplorationConfig,
   explorationConfigValidator,
+  MetricValue,
   ProductAnalyticsExploration,
   ProductAnalyticsResultRow,
+  ShowAs,
 } from "shared/validators";
 import {
   ColumnInterface,
@@ -21,9 +23,11 @@ import {
 } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import {
-  clearInapplicableShowAs,
-  getEffectiveShowAs,
-  getIsRatioByIndex,
+  normalizeShowAs,
+  getShowAsChoice,
+  configHasPopulation,
+  fillMissingUnits,
+  getExplorationRenderOpts,
   buildExplorationColumns,
   getExplorationCellValue,
   getRelevantFactTableIds,
@@ -35,6 +39,7 @@ import {
   sanitizeDimensions,
   getValidDateGranularities,
   calculateProductAnalyticsDateRange,
+  dividesByPopulationCount,
 } from "shared/enterprise";
 import type { ReqContext } from "back-end/types/request";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
@@ -108,19 +113,25 @@ If you omit unit on a standard metric, the backend will fill in userIdTypes[0] a
 </unit_rules>
 
 <show_as_rules>
-showAs is an optional top-level field that toggles how numeric values are rendered: "total" shows the raw numerator, "per_unit" divides by the unit count (e.g. avg per user).
+showAs is an optional field on each metric value that sets how that value renders:
+- "total" shows the raw numerator.
+- "per_unit" divides it by the unit count (mean metrics only, e.g. average per user).
+- "percent_of_population" divides a proportion's numerator by the Population member count and multiplies by 100 (proportion metrics with a Population only).
+- "per_population_member" divides a mean's numerator by the Population member count, so members with no events count as 0 (mean metrics with a Population only).
 
-DEFAULT: Omit showAs in almost all cases. The UI infers a sensible default from the selected metrics — totals for most datasets, per-unit only for mean metrics whose aggregation makes totals incoherent (max, count distinct).
+DEFAULT: Omit showAs in almost all cases.
+- With a Population: "percent_of_population" for a proportion, "per_population_member" for a mean (every aggregation).
+- Without a Population: "per_unit" for a mean whose aggregation is max or count distinct (a total is incoherent), otherwise "total".
 
-SET showAs explicitly ONLY when the user's request clearly asks for one view:
+SET showAs on a value explicitly ONLY when the user's request clearly asks for one view of that metric:
 - "per user", "per device", "average per X", "rate" → "per_unit"
 - "total X", "sum of X", "how much X did we have" → "total"
+- "percent of the Population", "share of members" → "percent_of_population" (a proportion with a Population)
+- "per Population member", "average per member, including members with no events" → "per_population_member" (a mean with a Population)
 
-showAs has no effect on these dataset types — do not set it:
-- fact_table / data_source datasets (always renders as the raw value)
-- metric datasets where every value is a proportion, retention, dailyParticipation, ratio, or quantile metric (the toggle is hidden in the UI because per-unit is either degenerate or self-contained)
+Do not set showAs on ratio or quantile metric values (it is dropped). Do not set "percent_of_population" or "per_population_member" unless the dataset has a Population (they are dropped). Retention and dailyParticipation only render as "total", and so do proportions without a Population. fact_table / data_source values have no showAs.
 
-Set showAs only when at least one value is a mean metric.
+Never set a top-level showAs; it is deprecated.
 </show_as_rules>
 
 <value_column_rules>
@@ -137,7 +148,6 @@ Common operators: "=", "!=", "in", "not_in", "contains", "not_contains", "starts
 For date columns only, "between" and "not_between" take exactly two values (a lower and an upper bound); "!=" and "is_null" are not offered for date columns.
 CRITICAL — never guess column values for filters. Always call getColumnValues first. Pass a searchTerm for partial matches (e.g. 'US' to find 'United States').
 getColumnValues only works on string-typed columns.
-getColumnValues doesn't support dotted JSON paths (e.g. 'props.plan') yet. Use JSON paths as dimensions or with "is_null" / "not_null" filters, but never with value filters.
 </row_filter_rules>
 
 <date_range_rules>
@@ -163,9 +173,10 @@ runExploration returns resultCsv, config, snapshotId, and rowCount. Use resultCs
 getSnapshot retrieves config and CSV for older/compacted snapshots by snapshotId. Prefer the runExploration return value for the current run.
 
 resultCsv column conventions (so you describe the same numbers the user sees on the chart):
-- Standard metric columns: one value column per metric. The header tells you the mode — "<name>" means raw totals, "<name> per <unit>" means per-unit averages (the value is numerator/denominator). Report the numbers in the header's mode.
+- Standard metric columns: one value column per metric. The header tells you the mode — "<name>" is a total, "<name> (per <unit>)" is per unit (numerator/unit count), "<name> (% of Population)" is the percentage of Population members, and "<name> (per Population member)" is the average per member (numerator/member count; members with no events count as 0). Report the numbers in the header's mode.
+- A "Population count" column is that member count. A day without Population members has no row; the chart shows a gap there, so don't report it as 0.
 - Ratio metric columns: three columns — "<name> Numerator", "<name> Denominator", "<name> Value" (= N/D). Ratio metrics always render as N/D.
-- The column headers reflect the effective showAs (explicit if you set it, otherwise the UI-inferred default). Never assume a different mode than what the header says.
+- The column headers reflect each value's effective showAs (explicit if you set it, otherwise the UI-inferred default). Never assume a different mode than what the header says.
 </tool_notes>
 
 <response_style>
@@ -244,7 +255,7 @@ export function findSnapshot(
 function buildConfigSchemaSummary(): string {
   return [
     "<config_schema>",
-    "Top-level: { type, datasource, chartType, dateRange, dimensions, dataset, showAs? }",
+    "Top-level: { type, datasource, chartType, dateRange, dimensions, dataset }",
     'type: "metric" | "fact_table"',
     'chartType: "line" | "area" | "timeseries-table" | "table" | "bar" | "stackedBar" | "horizontalBar" | "stackedHorizontalBar" | "bigNumber"',
     "dateRange: { predefined, lookbackValue?, lookbackUnit?, startDate?, endDate? }",
@@ -253,18 +264,42 @@ function buildConfigSchemaSummary(): string {
     "  date: { dimensionType: 'date', column: null, dateGranularity: 'auto'|'hour'|'day'|'week'|'month'|'year' }",
     "  dynamic: { dimensionType: 'dynamic', column: string, maxValues: number (1-20) }",
     "  static: { dimensionType: 'static', column: string, values: string[] (1-20) }",
-    'dataset for type="metric": { type: "metric", values: [{ type: "metric", name, metricId, unit, denominatorUnit, rowFilters }] }',
+    'dataset for type="metric": { type: "metric", values: [{ type: "metric", name, metricId, unit, denominatorUnit, rowFilters, showAs? }] }',
     'dataset for type="fact_table": { type: "fact_table", factTableId, values: [{ type: "fact_table", name, valueType: "unit_count"|"count"|"sum", valueColumn, unit, rowFilters }] }',
     'rowFilters: [{ operator: "="|"!="|"in"|"not_in"|"contains"|"not_contains"|"starts_with"|"ends_with"|"matches_pattern"|"not_matches_pattern"|"is_null"|"not_null", column: string, values: string[] }]',
-    'showAs (optional): "total" | "per_unit" — chart-level toggle between raw totals and per-unit averages for mean metrics. Omit to use the smart default (see show_as_rules).',
+    'showAs (optional, per metric value): "total" | "per_unit" | "percent_of_population" | "per_population_member". "total" is the raw numerator, "per_unit" divides by the unit count (means only), "percent_of_population" is a proportion divided by the Population member count as a percentage, and "per_population_member" is a mean divided by the Population member count. Omit to use the smart default (see show_as_rules).',
     "Always pass a complete config object to runExploration.",
     "</config_schema>",
   ].join("\n");
 }
 
+/**
+ * The mode each value that offers Show as renders in, chosen or inferred,
+ * e.g. "Revenue: per_unit".
+ */
+function describeShowAs(
+  config: ExplorationConfig,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): string {
+  if (config.dataset?.type !== "metric") return "";
+  return config.dataset.values
+    .flatMap((v) => {
+      const { showAs } = getShowAsChoice(
+        v,
+        config.showAs,
+        getFactMetricById,
+        configHasPopulation(config),
+      );
+      return showAs === null ? [] : [`${v.name}: ${showAs}`];
+    })
+    .join(", ");
+}
+
 function buildSnapshotSummary(
   prev: ExplorationConfig | null,
   curr: ExplorationConfig,
+  // Must resolve the metrics of both configs.
+  getFactMetricById: (id: string) => FactMetricInterface | null,
 ): string {
   const parts: string[] = [];
 
@@ -283,8 +318,9 @@ function buildSnapshotSummary(
         parts.push(`values: ${valueNames.join(", ")}`);
       }
     }
-    if (curr.showAs) {
-      parts.push(`showAs: ${curr.showAs}`);
+    const showAs = describeShowAs(curr, getFactMetricById);
+    if (showAs) {
+      parts.push(`showAs: ${showAs}`);
     }
     return parts.join(", ");
   }
@@ -327,10 +363,10 @@ function buildSnapshotSummary(
     parts.push("datasource changed");
   }
 
-  if ((prev.showAs ?? null) !== (curr.showAs ?? null)) {
-    parts.push(
-      `showAs: ${prev.showAs ?? "inferred"} → ${curr.showAs ?? "inferred"}`,
-    );
+  const prevShowAs = describeShowAs(prev, getFactMetricById);
+  const currShowAs = describeShowAs(curr, getFactMetricById);
+  if (prevShowAs !== currShowAs) {
+    parts.push(`showAs: ${prevShowAs || "none"} → ${currShowAs || "none"}`);
   }
 
   return parts.length ? parts.join(", ") : "minor config update";
@@ -353,13 +389,9 @@ function buildResultCsv(
 ): string | null {
   if (!rows.length || !config) return null;
 
-  const columns = buildExplorationColumns(config, getFactMetricById);
+  const renderOpts = getExplorationRenderOpts(config, getFactMetricById);
+  const columns = buildExplorationColumns(config, renderOpts);
   if (columns.length === 0) return null;
-
-  const renderOpts = {
-    showAs: getEffectiveShowAs(config, getFactMetricById),
-    isRatioByIndex: getIsRatioByIndex(config, getFactMetricById),
-  };
 
   const hasNoDimensions = !config.dimensions || config.dimensions.length === 0;
 
@@ -377,16 +409,19 @@ function buildResultCsv(
       return typeof raw === "number" ? String(raw) : raw;
     }
     if (raw == null) return "";
+    if (col.kind === "populationCount") return String(raw);
     if (col.sub === "numerator" || col.sub === "denominator") {
       return typeof raw === "number" ? String(raw) : String(raw);
     }
-    // value (ratio) and single: 4dp for ratios/per-unit, integer for totals.
+    // value (ratio) and single: 4dp for divided values (ratios, per unit,
+    // per Population member, % of Population), integer for totals.
     if (typeof raw === "number") {
-      const isRatioOrPerUnit =
+      const showAs = renderOpts.values[col.metricIndex]?.showAs;
+      const isDividedValue =
         col.sub === "value" ||
-        (col.sub === "single" && renderOpts.isRatioByIndex[col.metricIndex]) ||
-        (col.sub === "single" && renderOpts.showAs === "per_unit");
-      return isRatioOrPerUnit ? raw.toFixed(4) : String(raw);
+        showAs === "per_unit" ||
+        dividesByPopulationCount(showAs);
+      return isDividedValue ? raw.toFixed(4) : String(raw);
     }
     return String(raw);
   };
@@ -684,6 +719,67 @@ interface NormalizeResult {
   getFactMetricById: (id: string) => FactMetricInterface | null;
 }
 
+function getReferencedMetricIds(
+  dataset: ExplorationConfig["dataset"] | undefined,
+): string[] {
+  if (dataset?.type !== "metric") return [];
+  return Array.from(
+    new Set(
+      dataset.values.map((v) => v.metricId).filter((id): id is string => !!id),
+    ),
+  );
+}
+
+/** Extends a metric resolver with the metrics `config` references that it lacks. */
+async function withMetricsOf(
+  ctx: ReqContext,
+  config: ExplorationConfig | null,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): Promise<(id: string) => FactMetricInterface | null> {
+  const missingIds = getReferencedMetricIds(config?.dataset).filter(
+    (id) => !getFactMetricById(id),
+  );
+  if (!missingIds.length) return getFactMetricById;
+  const metrics = await ctx.models.factMetrics.getByIds(missingIds);
+  const metricById = new Map(metrics.map((m) => [m.id, m]));
+  return (id) => getFactMetricById(id) ?? metricById.get(id) ?? null;
+}
+
+/**
+ * Why a value's showAs was dropped, what it allows, and what it renders as
+ * instead, e.g. `"Revenue": per_population_member needs a Population (renders
+ * as total)` or `"Signups": per_unit isn't an option; options: total (renders
+ * as total)`.
+ */
+function describeDroppedShowAs(
+  value: MetricValue,
+  droppedMode: ShowAs,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+  hasPopulation: boolean,
+): string {
+  const { options, showAs } = getShowAsChoice(
+    value,
+    undefined,
+    getFactMetricById,
+    hasPopulation,
+  );
+  // No mode (e.g. ratio, quantile) means the metric renders as computed.
+  if (showAs === null) {
+    return `"${value.name}": ${droppedMode} isn't an option (this metric has no showAs options)`;
+  }
+  // Only modes this metric type gains from a Population, e.g. not
+  // per_population_member on a proportion.
+  const needsPopulation =
+    !hasPopulation &&
+    getShowAsChoice(value, undefined, getFactMetricById, true).options.includes(
+      droppedMode,
+    );
+  const reason = needsPopulation
+    ? `${droppedMode} needs a Population`
+    : `${droppedMode} isn't an option; options: ${options.join(", ")}`;
+  return `"${value.name}": ${reason} (renders as ${showAs})`;
+}
+
 async function normalizeConfigForExplorer(
   ctx: ReqContext,
   config: ExplorationConfig,
@@ -756,16 +852,7 @@ async function normalizeConfigForExplorer(
 
   // Load every referenced fact metric once. This map serves both the unit
   // backfill below and the CSV writer downstream — no second round-trip.
-  const referencedMetricIds =
-    dataset.type === "metric"
-      ? Array.from(
-          new Set(
-            dataset.values
-              .map((v) => v.metricId)
-              .filter((id): id is string => !!id),
-          ),
-        )
-      : [];
+  const referencedMetricIds = getReferencedMetricIds(dataset);
   const referencedMetrics = referencedMetricIds.length
     ? await ctx.models.factMetrics.getByIds(referencedMetricIds)
     : [];
@@ -803,54 +890,53 @@ async function normalizeConfigForExplorer(
   dims = sanitized.config.dimensions;
   warnings.push(...sanitized.warnings);
 
-  // Backfill missing units for metric values so the SQL layer emits a
+  // Backfill missing units with the Explorer's rule, so the SQL layer emits a
   // denominator and per_unit rendering works. The agent often omits `unit`
-  // even when it should be set; default to the numerator fact table's primary
-  // userIdType. Only applies to metric datasets — fact_table/data_source
-  // datasets have user-driven unit semantics.
-  if (dataset.type === "metric") {
-    const needsUnit = dataset.values.some(
-      (v) => !v.unit && v.metricId && metricById.has(v.metricId),
+  // even when it should be set.
+  let normalized = fillMissingUnits(
+    { ...config, dimensions: dims, dataset } as ExplorationConfig,
+    getDimensionFactTableById,
+    getFactMetricByIdResolver,
+  );
+  const countMissingUnits = (d: ExplorationConfig["dataset"]) =>
+    d.type === "metric" ? d.values.filter((v) => !v.unit).length : 0;
+  const filledCount =
+    countMissingUnits(dataset) - countMissingUnits(normalized.dataset);
+  if (filledCount > 0) {
+    warnings.push(
+      `Filled in a default unit (the chart's identifier type, else the first userIdType of the metric's fact table) for ${filledCount} metric value(s) where unit was missing. Set unit explicitly for standard metrics (mean, proportion, retention, dailyParticipation) to avoid this.`,
     );
-
-    if (needsUnit) {
-      let filledCount = 0;
-      const newValues = dataset.values.map((v) => {
-        if (v.unit || !v.metricId) return v;
-        const metric = metricById.get(v.metricId);
-        if (!metric) return v;
-        const factTable = getDimensionFactTableById(
-          metric.numerator?.factTableId ?? "",
-        );
-        const defaultUnit = factTable?.userIdTypes?.[0];
-        if (!defaultUnit) return v;
-        filledCount++;
-        return { ...v, unit: defaultUnit };
-      });
-
-      if (filledCount > 0) {
-        dataset = { ...dataset, values: newValues } as typeof dataset;
-        warnings.push(
-          `Filled in default unit (userIdTypes[0] from the metric's fact table) for ${filledCount} metric value(s) where unit was missing. Set unit explicitly for standard metrics (mean, proportion, retention, dailyParticipation) to avoid this.`,
-        );
-      }
-    }
   }
 
-  let normalized = {
-    ...config,
-    dimensions: dims,
-    dataset,
-  } as ExplorationConfig;
-
-  // Strip `showAs` when the current dataset doesn't support it, so we never
-  // persist a value that disagrees with what the chart will actually render.
-  const beforeShowAs = normalized.showAs;
-  normalized = clearInapplicableShowAs(normalized, getFactMetricByIdResolver);
-  if (beforeShowAs !== undefined && normalized.showAs === undefined) {
-    warnings.push(
-      `Dropped showAs="${beforeShowAs}" — it doesn't apply to this dataset (only meaningful for mean metrics). The chart will render totals.`,
+  // Move a deprecated top-level `showAs` onto the values and drop it where it
+  // isn't one of the metric's Show as options, so we never persist a mode that
+  // disagrees with what the chart will actually render.
+  const legacyShowAs = normalized.showAs;
+  const valuesBefore =
+    normalized.dataset.type === "metric" ? normalized.dataset.values : [];
+  normalized = normalizeShowAs(normalized, getFactMetricByIdResolver);
+  const valuesAfter =
+    normalized.dataset.type === "metric" ? normalized.dataset.values : [];
+  // Values the agent set a showAs on that normalizing removed, with the mode
+  // that was removed.
+  const droppedShowAs: { value: MetricValue; droppedMode: ShowAs }[] = [];
+  valuesAfter.forEach((value, i) => {
+    const droppedMode = valuesBefore[i]?.showAs ?? legacyShowAs;
+    if (droppedMode !== undefined && value.showAs === undefined) {
+      droppedShowAs.push({ value, droppedMode });
+    }
+  });
+  if (droppedShowAs.length) {
+    const hasPopulation = configHasPopulation(normalized);
+    const described = droppedShowAs.map(({ value, droppedMode }) =>
+      describeDroppedShowAs(
+        value,
+        droppedMode,
+        getFactMetricByIdResolver,
+        hasPopulation,
+      ),
     );
+    warnings.push(`Dropped showAs: ${described.join("; ")}.`);
   }
 
   return {
@@ -941,7 +1027,11 @@ async function executeRunExploration(
     const prevConfig = explorationConfigFromLatestRun(
       buffer.getLatestToolResult("runExploration"),
     );
-    const summary = buildSnapshotSummary(prevConfig, config);
+    const summary = buildSnapshotSummary(
+      prevConfig,
+      config,
+      await withMetricsOf(ctx, prevConfig, getFactMetricById),
+    );
     const resultCsv = buildResultCsv(
       exploration?.result?.rows ?? [],
       config,
@@ -1173,12 +1263,10 @@ async function executeGetColumnValues(
       .filter((entry): entry is [string, DataSourceInterface] => !!entry[1]),
   );
 
-  // Separate requested columns into queryable (string-typed, top-level),
-  // skipped (wrong type, or a nested JSON field — no live-value lookup for
-  // those yet), and not-found.
+  // Separate requested columns into queryable (string-typed, including
+  // string JSON sub-paths), skipped (wrong type), and not-found.
   const nonStringCols: string[] = [];
   const notFoundCols: string[] = [];
-  const nestedJsonCols: string[] = [];
   const targetsByFactTable = new Map<
     string,
     { factTable: FactTableInterface; columns: ColumnInterface[] }
@@ -1192,10 +1280,6 @@ async function executeGetColumnValues(
     }
     if (found.datatype !== "string") {
       nonStringCols.push(name);
-      continue;
-    }
-    if (name.includes(".")) {
-      nestedJsonCols.push(name);
       continue;
     }
     const column: ColumnInterface = {
@@ -1233,10 +1317,6 @@ async function executeGetColumnValues(
     );
   if (nonStringCols.length)
     warnings.push(`Skipped (non-string type): ${nonStringCols.join(", ")}`);
-  if (nestedJsonCols.length)
-    warnings.push(
-      `Skipped (nested JSON field — live value lookup isn't supported yet): ${nestedJsonCols.join(", ")}`,
-    );
   if (notFoundCols.length)
     warnings.push(`Columns not found: ${notFoundCols.join(", ")}`);
 
@@ -1398,7 +1478,7 @@ const SEARCH_DESCRIPTION =
 
 const GET_AVAILABLE_COLUMNS_DESCRIPTION =
   "Get the columns available for dimensions and filters based on the current selection. " +
-  "Every column can be used in row filters (dotted JSON paths like 'props.plan' only with is_null/not_null, since their values can't be looked up yet); only columns with groupable=true can be used as a dimension column. " +
+  "Every column can be used in row filters (including dotted JSON paths like 'props.plan'); only columns with groupable=true can be used as a dimension column. " +
   "Also returns userIdTypes and a unitNote that tells you exactly how to set the unit field for each value. " +
   "Set source to 'fact_table' and pass factTableId for fact table explorations. " +
   "Set source to 'metric' and pass metricIds for metric explorations — returns the intersection of columns across selected metrics, plus per-metric needsUnit flags.";

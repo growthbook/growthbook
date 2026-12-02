@@ -227,12 +227,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
             style={{
               position: "absolute",
               zIndex: 1000,
-              top:
-                draftExploreState.type === "journey" && showChart
-                  ? 100
-                  : floatingCallout.status === "error"
-                    ? 63
-                    : 15,
+              top: draftExploreState.type === "journey" && showChart ? 100 : 15,
               right: 15,
               width: "auto",
               backgroundColor: "var(--color-panel-solid)",
@@ -242,8 +237,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
             <Callout
               status={floatingCallout.status}
               size="sm"
-              align="center"
-              wrap="nowrap"
+              contentAlign="center"
               icon={
                 floatingCallout.action === null ? (
                   <LoadingSpinner style={{ width: "12px", height: "12px" }} />
@@ -288,6 +282,7 @@ export default function ExplorerMainSection({
     draftExploreState,
     handleSubmit,
     isSubmittable,
+    missingInlineFilterValue,
     collapseFunnelStepsForAnalyze,
   } = useExplorerContext();
 
@@ -454,7 +449,9 @@ export default function ExplorerMainSection({
             <>
               <PiChartLineUp size={48} style={{ color: "var(--gray-a9)" }} />
               <Text size="lg" weight="medium">
-                Configure your explorer to visualize data
+                {missingInlineFilterValue
+                  ? "Choose a value for each required filter to visualize data"
+                  : "Configure your explorer to visualize data"}
               </Text>
             </>
           )}
@@ -472,7 +469,13 @@ export default function ExplorerMainSection({
       py={isSql ? "2" : "3"}
       gap="4"
       id="main-section-wrapper"
-      style={{ flex: "1", minHeight: 0 }}
+      style={{
+        flex: "1",
+        minHeight: 0,
+        // The explorer pages set it so the card ends 32px above the window,
+        // level with the sidebar (Explorer.tsx).
+        paddingBottom: `var(--explorer-page-bottom, ${isSql ? "8px" : "12px"})`,
+      }}
     >
       {showDataSourceSelector ? (
         <Flex align="center" flexShrink="0" height="32px">

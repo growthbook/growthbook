@@ -3,7 +3,11 @@ import { routeConfirmation } from "shared/util";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getUserById } from "back-end/src/models/UserModel";
-import { toApiConfirmation } from "back-end/src/services/confirmations";
+import {
+  heldBodyForDisplay,
+  overridesIn,
+  toApiConfirmation,
+} from "back-end/src/services/confirmations";
 import {
   canDecide,
   decideConfirmation,
@@ -59,7 +63,21 @@ export const getConfirmation = async (
     links: c.links,
     notices: c.notices,
     lastAttemptAt: c.lastAttemptAt,
-    request: { method: c.method, path: c.path, query: c.query, body: c.body },
+    request: {
+      method: c.method,
+      path: c.path,
+      query: c.query,
+      body: heldBodyForDisplay(c),
+    },
+    overrides: [
+      ...new Set([
+        ...overridesIn(c),
+        ...c.actions
+          .map(({ action }) => action)
+          .filter((action) => action.startsWith("override.")),
+      ]),
+    ],
+    sentOverrides: overridesIn(c),
     requester: {
       personal: !!c.userId && !c.assumedRole,
       person: person ? person.name || person.email : null,

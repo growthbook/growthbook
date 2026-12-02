@@ -1,10 +1,10 @@
 import { useRouter } from "next/router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { isFactFunnelMetric } from "shared/experiments";
 import { ExperimentWithSnapshot } from "shared/types/experiment-snapshot";
 
 import { Flex, IconButton } from "@radix-ui/themes";
-import { BsThreeDotsVertical } from "react-icons/bs";
+import { PiDotsThreeVertical } from "react-icons/pi";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
 import Metadata from "@/ui/Metadata";
@@ -56,8 +56,7 @@ export default function FactMetricPage() {
 
   const [isEditing, setIsEditing] = useState(false);
   // Tracking source for an edit started from another page's Edit link.
-  const [editSource, setEditSource] = useState<string | null>(null);
-  const factMetricFlow = useFactMetricFlow("fact-metric");
+  const [editSource, setEditSource] = useState("fact-metric");
   const [actionsContainer, setActionsContainer] =
     useState<HTMLDivElement | null>(null);
 
@@ -74,6 +73,19 @@ export default function FactMetricPage() {
     `metricTabbedPageTab__${fmid}`,
     "overview",
   );
+  const enterInlineEdit = useCallback(
+    (source: string) => {
+      setTab("overview");
+      setEditSource(source);
+      setIsEditing(true);
+    },
+    [setTab],
+  );
+  const {
+    edit: editMetric,
+    editDisabledReason,
+    modal: metricModal,
+  } = useFactMetricFlow("fact-metric", { onInlineEdit: enterInlineEdit });
   const activeTab =
     tab === "experiments" || tab === "bandits" ? tab : "overview";
   const { apiCall } = useAuth();
@@ -104,7 +116,7 @@ export default function FactMetricPage() {
       .length ?? 0;
 
   const factMetric = getFactMetricById(fmid as string);
-  const externallyManaged = ["api", "config"].includes(
+  const externallyManaged = ["api", "dbt", "config"].includes(
     factMetric?.managedBy || "",
   );
   const canEdit =
@@ -117,36 +129,26 @@ export default function FactMetricPage() {
     permissionsUtil.canDeleteFactMetric(factMetric);
   const editViaApiOnly = !!factMetric && isMergeAggregationMetric(factMetric);
 
-  // Edit in place on this page, or in the old FactMetricModal when the
-  // new-metric-creation-flow experiment has this user on the old flow.
   const startEditing = () => {
-    if (!factMetricFlow.newFlow && factMetric) {
-      factMetricFlow.edit(factMetric);
-      return;
-    }
-    setTab("overview");
-    setEditSource(null);
-    setIsEditing(true);
+    if (factMetric) editMetric(factMetric);
   };
 
   useEffect(() => {
     if (!router.isReady || !ready || router.query.edit !== "true") return;
-    // Wait for the flag so the link opens the editor this user is assigned.
-    if (!factMetricFlow.ready) return;
-    if (canEdit && !editViaApiOnly) {
-      startEditing();
-      if (typeof router.query.source === "string") {
-        setEditSource(router.query.source);
-      }
+    if (canEdit && !editViaApiOnly && factMetric) {
+      const source =
+        typeof router.query.source === "string"
+          ? router.query.source
+          : "fact-metric";
+      if (!editMetric(factMetric, source)) return;
     }
-    const { edit, source, ...query } = router.query;
-    void edit;
-    void source;
+    const query = { ...router.query };
+    delete query.edit;
+    delete query.source;
     void router.replace({ pathname: router.pathname, query }, undefined, {
       shallow: true,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [router, ready, canEdit, editViaApiOnly, factMetricFlow.ready]);
+  }, [router, ready, canEdit, editViaApiOnly, factMetric, editMetric]);
 
   if (!ready) return <LoadingOverlay />;
 
@@ -162,13 +164,15 @@ export default function FactMetricPage() {
   const datasource = factMetric.datasource
     ? getDatasourceById(factMetric.datasource)
     : null;
-  const canOpenInExplorer = datasource
-    ? permissionsUtil.canRunMetricQueries(datasource)
-    : false;
+  // Product Analytics has no compound exploration.
+  const canOpenInExplorer =
+    datasource && factMetric?.metricType !== "compound"
+      ? permissionsUtil.canRunMetricQueries(datasource)
+      : false;
 
   return (
     <div className="pagecontents container-fluid">
-      {factMetricFlow.modal}
+      {metricModal}
       {auditModal && (
         <Modal
           trackingEventModalType=""
@@ -293,7 +297,7 @@ export default function FactMetricPage() {
       )}
       <ReplacedByCallout metricId={factMetric.id} />
       <Flex align="start" justify="between" gap="2" wrap="wrap" mb="2">
-        <Flex align="center" gap="3" wrap="wrap" style={{ marginTop: "-4px" }}>
+        <Flex align="center" gap="3" wrap="wrap">
           <Heading size="xl" as="h1" overflowWrap="anywhere" mb="0">
             <MetricName id={factMetric.id} officialBadgePosition="right" />
           </Heading>
@@ -303,15 +307,20 @@ export default function FactMetricPage() {
         </Flex>
         <Flex align="center" gap="2" pr="2" wrap="wrap">
           {!isEditing &&
-            (editViaApiOnly || !canEdit ? (
+            (editViaApiOnly || !canEdit || editDisabledReason ? (
               <Tooltip
                 content={
                   editViaApiOnly
                     ? REST_API_ONLY_EDIT_MESSAGE
-                    : "You don't have permission to edit this Fact Metric."
+                    : !canEdit
+                      ? "You don't have permission to edit this Fact Metric."
+                      : editDisabledReason
                 }
               >
-                <span style={{ cursor: "not-allowed" }}>
+                <span
+                  tabIndex={0}
+                  style={{ cursor: "not-allowed", display: "inline-flex" }}
+                >
                   <Button
                     variant="soft"
                     disabled
@@ -360,8 +369,10 @@ export default function FactMetricPage() {
                 radius="full"
                 size="2"
                 highContrast
+                // Ghost's negative margin would eat the row gap.
+                style={{ margin: 0 }}
               >
-                <BsThreeDotsVertical size={16} />
+                <PiDotsThreeVertical size={16} />
               </IconButton>
             }
             menuPlacement="end"
@@ -373,11 +384,17 @@ export default function FactMetricPage() {
                 setOpenDropdown(false);
                 startEditing();
               }}
-              disabled={!canEdit || editViaApiOnly}
+              disabled={!canEdit || editViaApiOnly || !!editDisabledReason}
             >
               <Tooltip
-                content={REST_API_ONLY_EDIT_MESSAGE}
-                enabled={editViaApiOnly}
+                content={
+                  editViaApiOnly
+                    ? REST_API_ONLY_EDIT_MESSAGE
+                    : !canEdit
+                      ? "You don't have permission to edit this Fact Metric."
+                      : editDisabledReason
+                }
+                enabled={editViaApiOnly || !canEdit || !!editDisabledReason}
               >
                 <span>Edit metric</span>
               </Tooltip>
@@ -393,6 +410,29 @@ export default function FactMetricPage() {
                 }}
               >
                 Convert to Official Metric
+              </DropdownMenuItem>
+            ) : null}
+            {canEdit &&
+            factMetric.managedBy === "admin" &&
+            permissionsUtil.canCreateOfficialResources(factMetric) &&
+            hasCommercialFeature("manage-official-resources") ? (
+              <DropdownMenuItem
+                confirmation={{
+                  confirmationTitle: "Remove official status",
+                  cta: "Remove",
+                  getConfirmationContent: async () =>
+                    "Anyone with edit access will be able to change this metric.",
+                  submit: async () => {
+                    await apiCall(`/fact-metrics/${factMetric.id}`, {
+                      method: "PUT",
+                      body: JSON.stringify({ managedBy: "" }),
+                    });
+                    await mutateDefinitions();
+                  },
+                  closeDropdown: () => setOpenDropdown(false),
+                }}
+              >
+                Remove official status
               </DropdownMenuItem>
             ) : null}
             <DropdownMenuItem
@@ -434,7 +474,7 @@ export default function FactMetricPage() {
           </DropdownMenu>
           <div
             ref={setActionsContainer}
-            style={{ minHeight: isEditing ? 40 : 0, minWidth: 1 }}
+            style={{ minHeight: isEditing ? 32 : 0, minWidth: 1 }}
           />
         </Flex>
       </Flex>
@@ -548,7 +588,7 @@ export default function FactMetricPage() {
             isEditing={isEditing}
             setIsEditing={setIsEditing}
             mutate={mutateDefinitions}
-            source={editSource ?? "fact-metric"}
+            source={editSource}
           />
         </TabsContent>
 

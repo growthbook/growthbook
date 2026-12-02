@@ -1,6 +1,8 @@
+import type { SDKConnectionInterface } from "shared/types/sdk-connection";
 import {
   Permissions,
   getRolePermissions,
+  normalizeSuperAdmin,
   userHasPermission,
 } from "shared/permissions";
 import { uniq } from "lodash";
@@ -17,7 +19,11 @@ import {
 } from "shared/types/organization";
 import { ApiKeyInterface } from "shared/types/apikey";
 import { EventUser } from "shared/types/events/event-types";
-import { eventUserIdentity, eventUserPerson } from "shared/validators";
+import {
+  SuperAdmin,
+  eventUserIdentity,
+  eventUserPerson,
+} from "shared/validators";
 import { TeamInterface } from "shared/types/team";
 import { ProjectInterface } from "shared/types/project";
 import { ExperimentInterface } from "shared/types/experiment";
@@ -41,6 +47,7 @@ import { getEffectiveOrgLimits } from "back-end/src/services/plan-limits";
 import { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
 import { MetricAnalysisModel } from "back-end/src/models/MetricAnalysisModel";
 import {
+  getPersonalAccessTokenCap,
   getPersonalAccessTokenPermissions,
   getUserPermissions,
   getEnvironmentIdsFromOrg,
@@ -52,6 +59,7 @@ import { insertAudit } from "back-end/src/models/AuditModel";
 import { logger } from "back-end/src/util/logger";
 import { encodeArmingApiKeyId } from "back-end/src/util/armingApiKeyId";
 import { UrlRedirectModel } from "back-end/src/models/UrlRedirectModel";
+import { ExperimentQaOverrideModel } from "back-end/src/models/ExperimentQaOverrideModel";
 import { getExperimentsByIds } from "back-end/src/models/ExperimentModel";
 import {
   dangerouslyGetDataSourceByIdBypassPermission,
@@ -65,6 +73,7 @@ import { ExperimentTemplatesModel } from "back-end/src/models/ExperimentTemplate
 import { SafeRolloutModel } from "back-end/src/models/SafeRolloutModel";
 import { SafeRolloutSnapshotModel } from "back-end/src/models/SafeRolloutSnapshotModel";
 import { IncrementalRefreshModel } from "back-end/src/models/IncrementalRefreshModel";
+import { DagModel } from "back-end/src/models/DagModel";
 import { AggregatedFactTableModel } from "back-end/src/models/AggregatedFactTableModel";
 import { AggregatedFactTableRunModel } from "back-end/src/models/AggregatedFactTableRunModel";
 import { DecisionCriteriaModel } from "back-end/src/enterprise/models/DecisionCriteriaModel";
@@ -73,6 +82,7 @@ import { WebhookSecretDataModel } from "back-end/src/models/WebhookSecretModel";
 import { HoldoutModel } from "back-end/src/models/HoldoutModel";
 import { SavedQueryDataModel } from "back-end/src/models/SavedQueryDataModel";
 import { SavedGroupModel } from "back-end/src/models/SavedGroupModel";
+import { SavedGroupUploadModel } from "back-end/src/models/SavedGroupUploadModel";
 import { ConstantModel } from "back-end/src/models/ConstantModel";
 import { ConfigModel } from "back-end/src/models/ConfigModel";
 import { FeatureRevisionLogModel } from "back-end/src/models/FeatureRevisionLogModel";
@@ -92,6 +102,8 @@ import { TeamModel } from "back-end/src/models/TeamModel";
 import { ContextualBanditModel } from "back-end/src/enterprise/models/ContextualBanditModel";
 import { ContextualBanditQueryModel } from "back-end/src/enterprise/models/ContextualBanditQueryModel";
 import { ContextualBanditSnapshotModel } from "back-end/src/enterprise/models/ContextualBanditSnapshotModel";
+import { InterleavingExposureQueryModel } from "back-end/src/enterprise/models/InterleavingExposureQueryModel";
+import { InterleavingSnapshotModel } from "back-end/src/enterprise/models/InterleavingSnapshotModel";
 import { InterleavingModel } from "back-end/src/enterprise/models/InterleavingModel";
 import { ContextualBanditEventModel } from "back-end/src/enterprise/models/ContextualBanditEventModel";
 import { AnalyticsExplorationModel } from "back-end/src/models/AnalyticsExplorationModel";
@@ -132,6 +144,7 @@ export type ModelName =
   | "featureRevisionLogs"
   | "projects"
   | "urlRedirects"
+  | "experimentQaOverrides"
   | "metricAnalysis"
   | "populationData"
   | "populations"
@@ -149,6 +162,7 @@ export type ModelName =
   | "dashboards"
   | "customHooks"
   | "incrementalRefresh"
+  | "dags"
   | "aggregatedFactTables"
   | "aggregatedFactTableRuns"
   | "experimentSnapshotAnalysisChunks"
@@ -156,6 +170,7 @@ export type ModelName =
   | "sdkConnectionCache"
   | "sdkWebhooks"
   | "savedGroups"
+  | "savedGroupUploads"
   | "constants"
   | "configs"
   | "teams"
@@ -181,6 +196,8 @@ export type ModelName =
   | "contextualBandits"
   | "contextualBanditQueries"
   | "contextualBanditSnapshots"
+  | "interleavingExposureQueries"
+  | "interleavingSnapshots"
   | "interleavings"
   | "contextualBanditEvents"
   | "sessionReplays"
@@ -197,6 +214,7 @@ export const modelClasses = {
   featureRevisionLogs: FeatureRevisionLogModel,
   projects: ProjectModel,
   urlRedirects: UrlRedirectModel,
+  experimentQaOverrides: ExperimentQaOverrideModel,
   metricAnalysis: MetricAnalysisModel,
   populationData: PopulationDataModel,
   populations: PopulationModel,
@@ -214,6 +232,7 @@ export const modelClasses = {
   dashboards: DashboardModel,
   customHooks: CustomHookModel,
   incrementalRefresh: IncrementalRefreshModel,
+  dags: DagModel,
   aggregatedFactTables: AggregatedFactTableModel,
   aggregatedFactTableRuns: AggregatedFactTableRunModel,
   experimentSnapshotAnalysisChunks: ExperimentSnapshotAnalysisChunkModel,
@@ -221,6 +240,7 @@ export const modelClasses = {
   sdkConnectionCache: SdkConnectionCacheModel,
   sdkWebhooks: SdkWebhookModel,
   savedGroups: SavedGroupModel,
+  savedGroupUploads: SavedGroupUploadModel,
   constants: ConstantModel,
   configs: ConfigModel,
   teams: TeamModel,
@@ -247,6 +267,8 @@ export const modelClasses = {
   contextualBandits: ContextualBanditModel,
   contextualBanditQueries: ContextualBanditQueryModel,
   contextualBanditSnapshots: ContextualBanditSnapshotModel,
+  interleavingExposureQueries: InterleavingExposureQueryModel,
+  interleavingSnapshots: InterleavingSnapshotModel,
   interleavings: InterleavingModel,
   contextualBanditEvents: ContextualBanditEventModel,
   sessionReplays: SessionReplayModel,
@@ -270,6 +292,13 @@ type ModelInstances = {
  * skipHooks) are read from.
  */
 type OverrideSource = { body?: unknown; query?: Record<string, unknown> };
+// The families whose privileged skip flags answer to their own bypass authority.
+export type SkipFamily =
+  | "feature"
+  | "config"
+  | "constant"
+  | "saved-group"
+  | "sdk-connection";
 
 export class ReqContextClass {
   // When set, guard evaluators use this as their org-wide scan context instead
@@ -302,6 +331,9 @@ export class ReqContextClass {
   // would have. Cleared before the flush itself refreshes.
   public sdkPayloadRefreshBuffer?: {
     keys: SDKPayloadKey[];
+    // Connections refreshed by identity rather than by key (a connection's own
+    // settings changed), so they can't be folded into `keys`.
+    sdkConnections?: SDKConnectionInterface[];
     treatEmptyProjectAsGlobal: boolean;
     // Set when the flush drains the buffer. Fire-and-forget producers that
     // captured the buffer reference before the flush (e.g. a model
@@ -385,6 +417,7 @@ export class ReqContextClass {
       featureRevisionLogs: new FeatureRevisionLogModel(this),
       projects: new ProjectModel(this),
       urlRedirects: new UrlRedirectModel(this),
+      experimentQaOverrides: new ExperimentQaOverrideModel(this),
       metricAnalysis: new MetricAnalysisModel(this),
       populationData: new PopulationDataModel(this),
       populations: new PopulationModel(this),
@@ -402,6 +435,7 @@ export class ReqContextClass {
       dashboards: new DashboardModel(this),
       customHooks: new CustomHookModel(this),
       incrementalRefresh: new IncrementalRefreshModel(this),
+      dags: new DagModel(this),
       aggregatedFactTables: new AggregatedFactTableModel(this),
       aggregatedFactTableRuns: new AggregatedFactTableRunModel(this),
       experimentSnapshotAnalysisChunks:
@@ -410,6 +444,7 @@ export class ReqContextClass {
       sdkConnectionCache: new SdkConnectionCacheModel(this),
       sdkWebhooks: new SdkWebhookModel(this),
       savedGroups: new SavedGroupModel(this),
+      savedGroupUploads: new SavedGroupUploadModel(this),
       constants: new ConstantModel(this),
       configs: new ConfigModel(this),
       teams: new TeamModel(this),
@@ -436,6 +471,8 @@ export class ReqContextClass {
       contextualBandits: new ContextualBanditModel(this),
       contextualBanditQueries: new ContextualBanditQueryModel(this),
       contextualBanditSnapshots: new ContextualBanditSnapshotModel(this),
+      interleavingExposureQueries: new InterleavingExposureQueryModel(this),
+      interleavingSnapshots: new InterleavingSnapshotModel(this),
       interleavings: new InterleavingModel(this),
       contextualBanditEvents: new ContextualBanditEventModel(this),
       sessionReplays: new SessionReplayModel(this),
@@ -447,7 +484,7 @@ export class ReqContextClass {
   public userId = "";
   public email = "";
   public userName = "";
-  public superAdmin = false;
+  public superAdmin: SuperAdmin = false;
 
   // The person a request acts for: the signed-in user, a personal token's
   // owner, or the member whose role an org key assumes. Use it for owners,
@@ -477,9 +514,10 @@ export class ReqContextClass {
     return this.apiKey && this.actorId === this.apiKey ? this.apiKey : null;
   }
 
-  // An org key assuming a member's role may use that member's author rights
-  // only where its own role allows the action too, so it never does more than
-  // the key alone could. `check` runs against the key's own permissions.
+  // An org key assuming a member's role, or a scoped token acting as its user,
+  // may use that person's author rights only where its own role allows the
+  // action too, so it never does more than the key alone could. `check` runs
+  // against the key's own permissions.
   public authorRightsAllow(check: (context: this) => boolean): boolean {
     if (!this.assumingKeyPermissions) return true;
     const keyContext: this = Object.create(this);
@@ -513,7 +551,19 @@ export class ReqContextClass {
   // Who a deferred action runs as: a scoped PAT as the key (so its cap travels
   // with the work), a user as themselves, an org key as itself with its requester.
   public get armer(): { userId?: string; apiKey?: string } {
-    if (this.scopedApiKey) return { apiKey: this.apiKey };
+    if (this.scopedApiKey) {
+      const clientId = this.apiKeyData?.oauthClientId;
+      return {
+        apiKey:
+          this.apiKey && clientId && this.userId
+            ? encodeArmingApiKeyId(this.apiKey, undefined, {
+                clientId,
+                userId: this.userId,
+                armedAt: Date.now(),
+              })
+            : this.apiKey,
+      };
+    }
     if (this.userId) return { userId: this.userId };
     if (!this.apiKey) return {};
     return {
@@ -542,7 +592,7 @@ export class ReqContextClass {
       id: string;
       email: string;
       name?: string;
-      superAdmin?: boolean;
+      superAdmin?: SuperAdmin;
     };
     apiKey?: string;
     role?: string;
@@ -576,7 +626,7 @@ export class ReqContextClass {
       this.userId = user.id;
       this.email = user.email;
       this.userName = user.name || "";
-      this.superAdmin = user.superAdmin || false;
+      this.superAdmin = normalizeSuperAdmin(user.superAdmin);
       this.scopedApiKey = !!apiKeyData?.scoped;
       this.userPermissions = apiKeyData?.userId
         ? getPersonalAccessTokenPermissions(
@@ -587,6 +637,16 @@ export class ReqContextClass {
             restrictedProjects,
           )
         : getUserPermissions(user, org, teams || [], restrictedProjects);
+      if (apiKeyData?.userId && apiKeyData.scoped) {
+        this.assumingKeyPermissions = new Permissions(
+          getPersonalAccessTokenCap(
+            apiKeyData,
+            org,
+            teams || [],
+            restrictedProjects,
+          ),
+        );
+      }
     }
     // If an API key or background job is making this request
     else {
@@ -633,6 +693,11 @@ export class ReqContextClass {
     return stringToBoolean(v);
   }
 
+  // Background jobs (no req) are never blocked by the rule scope setting.
+  public get allowUnscopedRules(): boolean {
+    return !this.overrideSource || this.bodyFlag("allowUnscopedRules");
+  }
+
   private get overrideSource(): OverrideSource | undefined {
     return this.dispatchedRequest ?? this.req;
   }
@@ -664,11 +729,9 @@ export class ReqContextClass {
   // an org-wide Constants bypass clear Config and Feature schema validation.
   // Bulk publish already resolves per item; these keep single-entity paths on
   // the same rule.
-  private hasFlagBypassAuthorityFor(
-    model: "feature" | "config" | "constant" | "saved-group",
-  ): boolean {
-    if (model === "saved-group") {
-      return this.permissions.canRevisionAction("saved-group", "bypass", {
+  private hasFlagBypassAuthorityFor(model: SkipFamily): boolean {
+    if (model === "saved-group" || model === "sdk-connection") {
+      return this.permissions.canRevisionAction(model, "bypass", {
         projects: [],
       });
     }
@@ -688,9 +751,7 @@ export class ReqContextClass {
     );
   }
 
-  public canSkipSchemaValidationFor(
-    model: "feature" | "config" | "constant" | "saved-group",
-  ): boolean {
+  public canSkipSchemaValidationFor(model: SkipFamily): boolean {
     return (
       this.skipRequested("skipSchemaValidation") &&
       this.hasFlagBypassAuthorityFor(model)
@@ -700,9 +761,7 @@ export class ReqContextClass {
   // Force past a custom validation hook that rejected the change. Its own flag
   // (not skipSchemaValidation — a hook failure isn't a schema error), honored
   // only for callers with org-wide bypass authority on the entity's own family.
-  public canSkipHooksFor(
-    model: "feature" | "config" | "constant" | "saved-group",
-  ): boolean {
+  public canSkipHooksFor(model: SkipFamily): boolean {
     return (
       this.skipRequested("skipHooks") && this.hasFlagBypassAuthorityFor(model)
     );
@@ -782,7 +841,11 @@ export class ReqContextClass {
   }
 
   // Record an audit log entry
-  public async auditLog(data: AuditInterfaceInput) {
+  /**
+   * Records an audit event. Pass `id` to write it at most once: a repeat with
+   * the same id throws a duplicate key error.
+   */
+  public async auditLog(data: AuditInterfaceInput, id?: string) {
     const apiKeyUser =
       this.auditUser?.type === "api_key" ? this.auditUser : undefined;
     const auditUser = this.isApiRequest
@@ -806,12 +869,15 @@ export class ReqContextClass {
     if (!auditUser) {
       throw new Error("Must have user or apiKey in context to audit log");
     }
-    await insertAudit({
-      ...data,
-      user: auditUser,
-      organization: this.org.id,
-      dateCreated: new Date(),
-    });
+    await insertAudit(
+      {
+        ...data,
+        user: auditUser,
+        organization: this.org.id,
+        dateCreated: new Date(),
+      },
+      id,
+    );
   }
 
   // Cache common foreign references

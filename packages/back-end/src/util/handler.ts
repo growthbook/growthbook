@@ -1,12 +1,15 @@
 import { Request, RequestHandler } from "express";
+import rateLimit, { MemoryStore } from "express-rate-limit";
 import { z, ZodType, ZodNever, output, core } from "zod";
 import {
   ApiPaginationFields,
   ApiErrorCode,
   ConfirmAction,
   type ConfirmationNotice,
+  SuperAdminPermission,
 } from "shared/validators";
 import { routeConfirmation } from "shared/util";
+import { hasSuperAdminPermission } from "shared/permissions";
 import { UserInterface } from "shared/types/user";
 import { OrganizationInterface } from "shared/types/organization";
 import {
@@ -18,6 +21,7 @@ import {
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { ApiErrorResponse, ApiRequestLocals } from "back-end/types/api";
 import {
+  formatGateLine,
   hookErrorText,
   PublishBlockedError,
 } from "back-end/src/revisions/publishGates";
@@ -31,10 +35,13 @@ import {
   ApiError,
   BulkImportPartialFailureError,
   BulkPublishCommitError,
+  ChecklistIncompleteError,
   ConfirmationRequiredError,
   CustomHookError,
+  DraftLimitError,
   MergeConflictError,
   SoftWarningError,
+  UnscopedRuleError,
 } from "./errors";
 import { IS_MULTI_ORG } from "./secrets";
 
@@ -53,15 +60,50 @@ export type ApiRequest<
     z.infer<QuerySchema>
   >;
 
-// Back-end-only extension of ApiEndpointSpec that adds express middleware.
-// The shared type is intentionally framework-agnostic.
+type RateLimitCaller = Pick<ApiRequestLocals, "apiKey" | "organization"> & {
+  ip?: string;
+};
+
+export type RouteRateLimit = {
+  middleware: RequestHandler;
+  /** Counts one call; returns the 429 body once the caller is over the cap. */
+  check: (req: RateLimitCaller) => Promise<{ message: string } | null>;
+};
+
+export function createRouteRateLimit(max: number): RouteRateLimit {
+  // One store behind both paths, so HTTP and in-process calls share a count.
+  const store = new MemoryStore();
+  const message = { message: `Too many requests, limit to ${max} per minute` };
+  const key = (req: RateLimitCaller) =>
+    req.apiKey || req.organization?.id || req.ip || "";
+  return {
+    middleware: rateLimit({
+      windowMs: 60 * 1000,
+      max,
+      store,
+      standardHeaders: true,
+      legacyHeaders: false,
+      keyGenerator: (req) => key(req as Request & RateLimitCaller),
+      message,
+    }),
+    check: async (req) =>
+      (await store.increment(key(req))).totalHits > max ? message : null,
+  };
+}
+
+// Back-end-only extension of ApiEndpointSpec. Guards are declared here instead
+// of as Express middleware, so the HTTP router and the in-process dispatcher
+// apply the same ones. The shared type is intentionally framework-agnostic.
 export type BackEndApiEndpointSpec<
   ParamsSchema,
   BodySchema,
   QuerySchema,
   ResponseSchema,
 > = ApiEndpointSpec<ParamsSchema, BodySchema, QuerySchema, ResponseSchema> & {
-  middleware?: RequestHandler[];
+  /** `false` makes the route answer like an endpoint that doesn't exist. */
+  enabled?: boolean;
+  /** Per-caller cap for this route, on top of the router-wide one. */
+  rateLimitPerMinute?: number;
   exampleRequest?: ExampleRequest<
     z.infer<ParamsSchema>,
     z.infer<BodySchema>,
@@ -243,6 +285,7 @@ export async function runApiHandler(
       return { status: 202, body: e.body, headers: e.headers };
     }
     const body: ApiErrorResponse = { message: e.message };
+    const { isJwtAuth } = req as unknown as ApiRequestLocals;
     if (e instanceof ApiError) {
       body.code = e.code;
       body.details = e.details;
@@ -260,6 +303,13 @@ export async function runApiHandler(
       body.gates = e.gates;
       body.warnings = e.warnings;
     }
+    // An experiment start's blockers, on the same model.
+    if (e instanceof ChecklistIncompleteError) {
+      body.gates = e.gates;
+      if (!isJwtAuth) {
+        body.message = [e.message, ...e.gates.map(formatGateLine)].join("\n");
+      }
+    }
     // Bulk-publish commit failures carry per-item outcomes so callers can see
     // which entities compensated cleanly.
     if (e instanceof BulkPublishCommitError) {
@@ -272,28 +322,44 @@ export async function runApiHandler(
     if (e instanceof SoftWarningError) {
       body.warnings = e.warnings;
       // Front-end shows a "Save anyway" dialog and doesn't need a retry hint
-      const isJwtAuth = (req as unknown as ApiRequestLocals).isJwtAuth;
       if (!isJwtAuth) {
         body.message =
           e.message +
           '\n\nEither address the warnings or re-send with `"ignoreWarnings": true` in the request body to acknowledge them and proceed.';
       }
     }
+    if (!isJwtAuth) {
+      if (e instanceof UnscopedRuleError) {
+        body.message =
+          e.message +
+          ' Set specific `environments`, or resend with `"allowUnscopedRules": true` in the request body.';
+      }
+      if (e instanceof DraftLimitError) {
+        body.message =
+          e.message +
+          " To create a new one anyway, resend with `?overrideDraftLimit=true`.";
+      }
+    }
     const status = e.status || 400;
     return {
       status,
       body,
-      ...(status < 500 && { refusal: refusalNotices(e) }),
+      // Something missing isn't a check a later try could skip.
+      ...(status < 500 && status !== 404 && { refusal: refusalNotices(e) }),
     };
   }
 }
 
 function refusalNotices(e: Error): ConfirmationNotice[] {
   if (e instanceof PublishBlockedError) return gateNotices(e.gates);
+  if (e instanceof ChecklistIncompleteError) return gateNotices(e.gates);
   if (e instanceof SoftWarningError) {
     return [
       { severity: "warning", messages: [e.message, ...e.warnings], via: null },
     ];
+  }
+  if (e instanceof UnscopedRuleError || e instanceof DraftLimitError) {
+    return [{ severity: "warning", messages: [e.message], via: null }];
   }
   if (e instanceof CustomHookError) {
     return [
@@ -334,7 +400,8 @@ export type OpenApiRoute<
     QuerySchema,
     ResponseSchema
   >;
-  middleware?: RequestHandler[];
+  enabled?: boolean;
+  rateLimit?: RouteRateLimit;
   /** API version prefix for the OpenAPI spec path (default: "v1"). */
   version?: "v1" | "v2";
   deprecated?: boolean;
@@ -389,7 +456,8 @@ export function createApiRequestHandler<
     operationId,
     method,
     path,
-    middleware,
+    enabled,
+    rateLimitPerMinute,
     excludeFromSpec,
     version,
     deprecated,
@@ -397,6 +465,7 @@ export function createApiRequestHandler<
     possibleErrors,
     confirmation,
     confirmationInHandler,
+    secretBodyFields,
   } = data;
 
   return (
@@ -424,6 +493,7 @@ export function createApiRequestHandler<
           path,
           req,
           summary,
+          secretBodyFields,
         );
         return inner(req);
       };
@@ -476,7 +546,11 @@ export function createApiRequestHandler<
       description,
       tags,
       exampleRequest,
-      middleware,
+      enabled,
+      rateLimit:
+        rateLimitPerMinute !== undefined
+          ? createRouteRateLimit(rateLimitPerMinute)
+          : undefined,
       version,
       deprecated,
       deprecationDate,
@@ -499,10 +573,13 @@ export function createApiRequestHandler<
 
 export const statusCodeReturn = z.strictObject({ status: z.number() });
 
-export async function validateIsSuperUserRequest(req: {
-  user?: UserInterface;
-  organization: OrganizationInterface;
-}) {
+export async function validateIsSuperUserRequest(
+  req: {
+    user?: UserInterface;
+    organization: OrganizationInterface;
+  },
+  permission: SuperAdminPermission,
+) {
   if (!IS_MULTI_ORG) {
     throw new Error("This endpoint requires multi-org mode.");
   }
@@ -519,9 +596,9 @@ export async function validateIsSuperUserRequest(req: {
     );
   }
 
-  if (!req.user.superAdmin) {
+  if (!hasSuperAdminPermission(req.user.superAdmin, permission)) {
     throw new Error(
-      "This endpoint requires the Personal Access Token of a super admin.",
+      `This endpoint requires the Personal Access Token of a super admin with the ${permission} permission.`,
     );
   }
 
@@ -614,6 +691,34 @@ export function applyPagination<T>(
       hasMore,
       nextOffset: hasMore ? nextOffset : null,
     },
+  };
+}
+
+/**
+ * Like applyPagination, but pages lightweight keys and only loads the full
+ * items for the requested page. Items are returned in key order; keys whose
+ * item no longer loads are dropped, so `count` can be lower than `limit`.
+ */
+export async function applyPaginationAndLoad<T extends { id: string }>(
+  keys: { id: string }[],
+  query: PaginationQuery,
+  load: (ids: string[]) => Promise<T[]>,
+): Promise<{
+  filtered: T[];
+  returnFields: ApiPaginationFields;
+}> {
+  const { filtered: pageKeys, returnFields } = applyPagination(keys, query);
+  const ids = pageKeys.map((k) => k.id);
+  const byId = new Map(
+    (ids.length ? await load(ids) : []).map((item) => [item.id, item]),
+  );
+  const filtered = ids
+    .map((id) => byId.get(id))
+    .filter((item): item is T => item !== undefined);
+
+  return {
+    filtered,
+    returnFields: { ...returnFields, count: filtered.length },
   };
 }
 

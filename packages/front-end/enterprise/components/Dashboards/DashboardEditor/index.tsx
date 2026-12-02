@@ -1,4 +1,11 @@
-import React, { useCallback, useContext, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { PiCaretDownFill, PiPencilSimpleFill } from "react-icons/pi";
 import { BsThreeDotsVertical } from "react-icons/bs";
 import {
@@ -22,7 +29,6 @@ import { withErrorBoundary } from "@sentry/nextjs";
 import {
   LayoutItem,
   ResponsiveGridLayout,
-  useContainerWidth,
   verticalCompactor,
 } from "react-grid-layout";
 import Heading from "@/ui/Heading";
@@ -73,9 +79,9 @@ export function getGridKeyForBlock(
 
 // Build the RGL LayoutItem[] from blocks. Blocks without an existing layout
 // get stacked full-width below the highest occupied y so they don't collide.
-// minW/minH come from the shared per-type defaults; maxW is the absolute grid
-// cap. Height is intentionally uncapped. None of these constraints are
-// persisted.
+// minW/minH come from the shared per-type defaults, and a block saved shorter
+// than its minH is shown at it; maxW is the absolute grid cap. Height is
+// intentionally uncapped. None of these constraints are persisted.
 export function buildRGLLayout(
   blocks: DashboardBlockInterfaceOrData<DashboardBlockInterface>[],
   cols: number = DASHBOARD_GRID_COLS,
@@ -96,7 +102,7 @@ export function buildRGLLayout(
         x: block.layout.x,
         y: block.layout.y,
         w: Math.min(block.layout.w, maxW),
-        h: Math.max(1, block.layout.h),
+        h: Math.max(bounds.minH, block.layout.h),
         minW: bounds.minW,
         minH: bounds.minH,
         maxW,
@@ -197,6 +203,8 @@ interface Props {
   setIsEditing?: (v: boolean) => void;
   enterEditModeForBlock?: (blockIndex: number) => void;
   editBlockProps?: EditBlockProps;
+  // The caller draws its own title row; only the controls and grid show.
+  hideHeader?: boolean;
 }
 
 function DashboardEditor({
@@ -227,6 +235,7 @@ function DashboardEditor({
   setIsEditing,
   enterEditModeForBlock,
   editBlockProps,
+  hideHeader,
 }: Props) {
   const {
     editSidebarDirty,
@@ -437,155 +446,171 @@ function DashboardEditor({
         dashboardId={id}
       />
       <Box mt={isEditing ? "1" : undefined} mb="3">
-        <Flex align="center" height={DASHBOARD_TOPBAR_HEIGHT} gap="1">
-          {switchToExperimentView ? (
-            <Button variant="ghost" size="sm" onClick={switchToExperimentView}>
-              View Regular Experiment View
-            </Button>
-          ) : (
-            <Flex align="center" gap="2" flexGrow="1" minWidth="0">
-              <Text truncate={true} size="xl">
-                {title}
-              </Text>
-              <ShareStatusBadge
-                shareLevel={
-                  initialShareLevel === "published" ? "organization" : "private"
-                }
-                editLevel={
-                  initialEditLevel === "private" ? "private" : "organization"
-                }
-                isOwner={dashboardOwnerId === userId}
-              />
-            </Flex>
-          )}
-          <DashboardUpdateDisplay
-            dashboardId={id}
-            enableAutoUpdates={enableAutoUpdates}
-            nextUpdate={nextUpdate}
-            dashboardLastUpdated={dashboardLastUpdated}
-            disabled={!!editSidebarDirty}
-            isEditing={isEditing}
-            needsUpdate={needsUpdate}
-            updateTemporaryDashboardResults={updateTemporaryDashboardResults}
-            onUpdated={() => setNeedsUpdate(false)}
-          />
-          {isGeneralDashboard && setIsEditing && !isEditing ? (
-            <Flex align="center" gap="4" ml="4" flexShrink="0">
-              {canManageSharingAndEditLevels && (
-                <Button
-                  variant="outline"
-                  size="md"
-                  onClick={() => setShareModalOpen(true)}
-                >
-                  Share...
-                </Button>
-              )}
+        {/* Viewing, as tall as what's in it, so it starts 24px under the
+          header like other pages' title rows; editing, the editor's 40px. */}
+        {!hideHeader && (
+          <Flex
+            align="center"
+            height={isEditing ? DASHBOARD_TOPBAR_HEIGHT : undefined}
+            gap="1"
+          >
+            {switchToExperimentView ? (
               <Button
-                variant="solid"
-                size="md"
-                disabled={!canEdit}
-                onClick={() => setIsEditing(true)}
+                variant="ghost"
+                size="sm"
+                onClick={switchToExperimentView}
               >
-                <PiPencilSimpleFill className="mr-2" />
-                Edit Blocks
+                View Regular Experiment View
               </Button>
-
-              <DropdownMenu
-                trigger={
-                  <IconButton
-                    variant="ghost"
-                    color="gray"
-                    radius="full"
-                    size="3"
-                    highContrast
+            ) : (
+              <Flex align="center" gap="2" flexGrow="1" minWidth="0">
+                <Text truncate={true} size="xl">
+                  {title}
+                </Text>
+                <ShareStatusBadge
+                  shareLevel={
+                    initialShareLevel === "published"
+                      ? "organization"
+                      : "private"
+                  }
+                  editLevel={
+                    initialEditLevel === "private" ? "private" : "organization"
+                  }
+                  isOwner={dashboardOwnerId === userId}
+                />
+              </Flex>
+            )}
+            <DashboardUpdateDisplay
+              dashboardId={id}
+              enableAutoUpdates={enableAutoUpdates}
+              nextUpdate={nextUpdate}
+              dashboardLastUpdated={dashboardLastUpdated}
+              disabled={!!editSidebarDirty}
+              isEditing={isEditing}
+              needsUpdate={needsUpdate}
+              updateTemporaryDashboardResults={updateTemporaryDashboardResults}
+              onUpdated={() => setNeedsUpdate(false)}
+            />
+            {isGeneralDashboard && setIsEditing && !isEditing ? (
+              <Flex align="center" gap="4" ml="4" flexShrink="0">
+                {canManageSharingAndEditLevels && (
+                  <Button
+                    variant="outline"
+                    size="md"
+                    onClick={() => setShareModalOpen(true)}
                   >
-                    <BsThreeDotsVertical size={18} />
-                  </IconButton>
-                }
-                open={dropdownOpen}
-                onOpenChange={(o) => {
-                  setDropdownOpen(!!o);
-                }}
-                menuPlacement="end"
-                variant="soft"
-              >
-                <DropdownMenuGroup>
-                  {canEdit && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setEditDashboard(true);
-                        setDropdownOpen(false);
-                      }}
+                    Share...
+                  </Button>
+                )}
+                <Button
+                  variant="solid"
+                  size="md"
+                  disabled={!canEdit}
+                  onClick={() => setIsEditing(true)}
+                >
+                  <PiPencilSimpleFill className="mr-2" />
+                  Edit Blocks
+                </Button>
+
+                <DropdownMenu
+                  trigger={
+                    <IconButton
+                      variant="ghost"
+                      color="gray"
+                      radius="full"
+                      size="3"
+                      highContrast
+                      // Its hover area stays within the title row.
+                      style={{ marginTop: 0, marginBottom: 0 }}
                     >
-                      Edit Dashboard Settings
-                    </DropdownMenuItem>
-                  )}
-                  {canDuplicate && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setDuplicateDashboard(true);
-                        setDropdownOpen(false);
-                      }}
-                    >
-                      Duplicate
-                    </DropdownMenuItem>
-                  )}
-                  {queryStrings.length > 0 || savedQueryIds.length > 0 ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={handleViewQueries}>
-                        View queries
-                        <Badge
-                          variant="soft"
-                          radius="full"
-                          label={String(count)}
-                          ml="2"
-                          color={error ? "red" : undefined}
-                        />
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                  {canDelete && (
-                    <>
-                      <DropdownMenuSeparator />
+                      <BsThreeDotsVertical size={18} />
+                    </IconButton>
+                  }
+                  open={dropdownOpen}
+                  onOpenChange={(o) => {
+                    setDropdownOpen(!!o);
+                  }}
+                  menuPlacement="end"
+                  variant="soft"
+                >
+                  <DropdownMenuGroup>
+                    {canEdit && (
                       <DropdownMenuItem
-                        color="red"
-                        confirmation={{
-                          confirmationTitle: "Delete Dashboard?",
-                          cta: "Delete",
-                          submit: async () => {
-                            await apiCall(`/dashboards/${id}`, {
-                              method: "DELETE",
-                            });
-                            if (typeof window !== "undefined") {
-                              window.location.href =
-                                "/product-analytics/dashboards";
-                            }
-                          },
-                          closeDropdown: () => {
-                            setDropdownOpen(false);
-                          },
+                        onClick={() => {
+                          setEditDashboard(true);
+                          setDropdownOpen(false);
                         }}
                       >
-                        Delete
+                        Edit Dashboard Settings
                       </DropdownMenuItem>
-                    </>
+                    )}
+                    {canDuplicate && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setDuplicateDashboard(true);
+                          setDropdownOpen(false);
+                        }}
+                      >
+                        Duplicate
+                      </DropdownMenuItem>
+                    )}
+                    {queryStrings.length > 0 || savedQueryIds.length > 0 ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={handleViewQueries}>
+                          View queries
+                          <Badge
+                            variant="soft"
+                            radius="full"
+                            label={String(count)}
+                            ml="2"
+                            color={error ? "red" : undefined}
+                          />
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                    {canDelete && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          color="red"
+                          confirmation={{
+                            confirmationTitle: "Delete Dashboard?",
+                            cta: "Delete",
+                            submit: async () => {
+                              await apiCall(`/dashboards/${id}`, {
+                                method: "DELETE",
+                              });
+                              if (typeof window !== "undefined") {
+                                window.location.href =
+                                  "/product-analytics/dashboards";
+                              }
+                            },
+                            closeDropdown: () => {
+                              setDropdownOpen(false);
+                            },
+                          }}
+                        >
+                          Delete
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenu>
+                {queriesModalOpen &&
+                  (queryStrings.length > 0 || savedQueryIds.length > 0) && (
+                    <AsyncQueriesModal
+                      close={() => setQueriesModalOpen(false)}
+                      queries={queryStrings}
+                      savedQueries={savedQueryIds}
+                      error={error}
+                    />
                   )}
-                </DropdownMenuGroup>
-              </DropdownMenu>
-              {queriesModalOpen &&
-                (queryStrings.length > 0 || savedQueryIds.length > 0) && (
-                  <AsyncQueriesModal
-                    close={() => setQueriesModalOpen(false)}
-                    queries={queryStrings}
-                    savedQueries={savedQueryIds}
-                    error={error}
-                  />
-                )}
-            </Flex>
-          ) : null}
-        </Flex>
-        {!isEditing && (
+              </Flex>
+            ) : null}
+          </Flex>
+        )}
+        {!isEditing && !hideHeader && (
           <Flex align="center" gap="3">
             <Flex align="center" gap="1">
               <Text weight="medium">Projects:</Text>
@@ -737,6 +762,34 @@ interface DashboardGridProps {
   ) => React.ReactNode;
 }
 
+// The container's width, in whole pixels, once it has held for a frame: while
+// a panel slides beside the grid, its blocks wait and lay out once, where the
+// slide ends. Hidden with its tab the container measures 0, which is ignored,
+// so the grid waits for a real width and keeps its last one meanwhile.
+function useSettledWidth() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let frame = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      cancelAnimationFrame(frame);
+      const next = Math.round(entry.contentRect.width);
+      if (next === 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => setWidth(next));
+      });
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  return [ref, width] as const;
+}
+
 // Wraps blocks in react-grid-layout so users can drag, drop, and resize.
 // Drag/resize are disabled outside edit mode and while a new block is being
 // added. We only persist layout changes from the canonical (lg)
@@ -752,9 +805,7 @@ function DashboardGrid({
   isGeneralDashboard,
   renderBlock,
 }: DashboardGridProps) {
-  const { width, containerRef, mounted } = useContainerWidth({
-    initialWidth: 1280,
-  });
+  const [containerRef, width] = useSettledWidth();
   const [openGapKey, setOpenGapKey] = useState<string | null>(null);
   const [isGridInteracting, setIsGridInteracting] = useState(false);
 
@@ -764,10 +815,12 @@ function DashboardGrid({
       RGL_COLS[RGL_CANONICAL_BREAKPOINT],
     );
     if (!isDefined(stagedBlockIndex) || isAddingBlock) return nextLayout;
-    return nextLayout.map((item, index) => ({
-      ...item,
-      static: index !== stagedBlockIndex,
-    }));
+    // Only the block being edited moves; the rest still make way for it.
+    return nextLayout.map((item, index) =>
+      index === stagedBlockIndex
+        ? item
+        : { ...item, isDraggable: false, isResizable: false },
+    );
   }, [blocks, isAddingBlock, stagedBlockIndex]);
   const gaps = useMemo(() => {
     if (
@@ -825,13 +878,10 @@ function DashboardGrid({
 
   return (
     <div
-      // useContainerWidth gives back React 19's `RefObject<T | null>` but the
-      // codebase is still on React 18 types - cast to satisfy the older
-      // LegacyRef signature without changing runtime behaviour.
-      ref={containerRef as unknown as React.RefObject<HTMLDivElement>}
+      ref={containerRef}
       className={clsx("dashboard-grid-container", { "is-editing": isEditing })}
     >
-      {mounted && (
+      {width > 0 && (
         <ResponsiveGridLayout
           width={width}
           className={clsx("dashboard-grid", {
@@ -877,6 +927,7 @@ function DashboardGrid({
             return (
               <div
                 key={key}
+                data-block-id={key}
                 className={clsx("dashboard-grid-item", {
                   "is-grid-interaction-disabled":
                     isDefined(stagedBlockIndex) && i !== stagedBlockIndex,
@@ -907,7 +958,7 @@ function DashboardGrid({
           })}
         </ResponsiveGridLayout>
       )}
-      {mounted &&
+      {width > 0 &&
         addBlockType &&
         gaps.map((gap) => {
           const gapKey = `${gap.x}-${gap.y}-${gap.w}-${gap.h}`;

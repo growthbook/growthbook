@@ -1,13 +1,18 @@
 import { z } from "zod";
 import { baseSchema } from "./base-model";
 import { eventUserRequestedBy } from "./event-user";
-import { bypassViaValues } from "./shared";
+import {
+  apiPaginationFieldsValidator,
+  bypassViaValues,
+  paginationQueryFields,
+} from "./shared";
 import { namedSchema } from "./openapi-helpers";
 
 // `model.action`, model-first like webhook events. `override.*` actions are the
 // checks a request skips, whatever it changes. `draft` is a change that doesn't
 // reach users yet; `review` approves or rejects one. `experiment.visualEditor`
-// edits what a visual experiment's variations show.
+// edits what a visual experiment's variations show; `experiment.checklist`
+// marks manual launch checklist items complete.
 export const CONFIRM_ACTIONS = [
   "feature.create",
   "feature.draft",
@@ -24,6 +29,7 @@ export const CONFIRM_ACTIONS = [
   "experiment.traffic",
   "experiment.phases",
   "experiment.visualEditor",
+  "experiment.checklist",
   "experiment.other",
   "savedGroup.create",
   "savedGroup.draft",
@@ -55,6 +61,8 @@ export const CONFIRM_ACTIONS = [
   "rampSchedule.delete",
   "rampSchedule.other",
   "settings.approvals",
+  "settings.dataSources",
+  "settings.webhooks",
   "settings.other",
   "access.members",
   "access.teams",
@@ -74,6 +82,8 @@ export const CONFIRM_ACTIONS = [
   "customField.edit",
   "customField.delete",
   "sdkConnection.create",
+  "sdkConnection.draft",
+  "sdkConnection.review",
   "sdkConnection.edit",
   "sdkConnection.delete",
   "metric.create",
@@ -96,19 +106,22 @@ export const CONFIRM_ACTIONS = [
   "override.draftLimit",
   "override.skipChecklist",
   "override.bypassDuplicateKeyCheck",
+  "override.unscopedRules",
   "other.write",
 ] as const;
 export type ConfirmAction = (typeof CONFIRM_ACTIONS)[number];
 
 // The "recommended" rule: everything but creating things, drafting, visual
-// editor changes (made with a person at the editor), and writes with no model
-// of their own.
+// editor changes (made with a person at the editor), ticking manual checklist
+// items (generated ones still gate a start), and writes with no model of their
+// own.
 export const RECOMMENDED_CONFIRM_ACTIONS: readonly ConfirmAction[] =
   CONFIRM_ACTIONS.filter(
     (action) =>
       !action.endsWith(".create") &&
       !action.endsWith(".draft") &&
       action !== "experiment.visualEditor" &&
+      action !== "experiment.checklist" &&
       action !== "other.write",
   );
 
@@ -122,7 +135,22 @@ export const CONFIRM_OVERRIDE_FLAGS = {
   overrideDraftLimit: "override.draftLimit",
   skipChecklist: "override.skipChecklist",
   bypassDuplicateKeyCheck: "override.bypassDuplicateKeyCheck",
+  allowUnscopedRules: "override.unscopedRules",
 } as const satisfies Record<string, ConfirmAction>;
+
+// The override a bypassed check counts as; null when no override covers it.
+export const BYPASS_OVERRIDE_ACTIONS: Record<
+  (typeof bypassViaValues)[number],
+  ConfirmAction | null
+> = {
+  ignoreWarnings: "override.ignoreWarnings",
+  skipSchemaValidation: "override.skipSchemaValidation",
+  skipHooks: "override.skipHooks",
+  bypassApprovalPermission: "override.bypassApproval",
+  restApiBypassesReviews: "override.restBypassesReviews",
+  revertsBypassApproval: null,
+  skipChecklist: "override.skipChecklist",
+};
 
 // The checks a publishing write can ask to skip.
 export const PUBLISH_OVERRIDE_ACTIONS = [
@@ -206,7 +234,7 @@ export const confirmationStatuses = [
 ] as const;
 
 const confirmationResponseValidator = z
-  .strictObject({ status: z.number(), body: z.unknown() })
+  .strictObject({ status: z.number(), body: z.unknown().optional() })
   .nullable();
 
 // A page the person can check before deciding.
@@ -256,11 +284,16 @@ export const confirmationValidator = baseSchema.safeExtend({
   requestedBy: eventUserRequestedBy.nullable(),
   assumedRole: z.boolean(),
   apiKeyId: z.string(),
+  // The OAuth app whose sign-in sent it. Its tokens last an hour, so a confirm
+  // replays the request as whichever token the grant holds by then.
+  oauthClientId: z.string().optional(),
   project: z.string(),
   method: z.string(),
   path: z.string(),
   query: z.record(z.string(), z.unknown()),
-  body: z.unknown(),
+  body: z.unknown().optional(),
+  // Body fields stored encrypted; decrypted for the replay, redacted for display.
+  secretBodyFields: z.array(z.string()).optional(),
   requestHash: z.string(),
   // What the key's rules matched, shown as why it was held.
   actions: z.array(heldActionValidator),
@@ -336,4 +369,28 @@ export const getConfirmationValidator = {
   }),
   bodySchema: z.never(),
   responseSchema: z.strictObject({ confirmation: apiConfirmationValidator }),
+};
+
+export const listConfirmationsValidator = {
+  method: "get" as const,
+  path: "/confirmations",
+  operationId: "listConfirmations",
+  summary: "List confirmations",
+  description:
+    "Lists the held requests made by this API key, or by any token of the same person, newest first. Returns pending ones unless `status` is set.",
+  tags: ["meta"],
+  paramsSchema: z.never(),
+  querySchema: z.strictObject({
+    ...paginationQueryFields,
+    status: z
+      .enum(confirmationStatuses)
+      .optional()
+      .describe("Only return confirmations with this status")
+      .meta({ default: "pending" }),
+  }),
+  bodySchema: z.never(),
+  responseSchema: z.intersection(
+    z.object({ confirmations: z.array(apiConfirmationValidator) }),
+    apiPaginationFieldsValidator,
+  ),
 };

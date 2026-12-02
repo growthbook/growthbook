@@ -29,6 +29,9 @@ const TagsInput: FC<{
   creatable?: boolean;
   customClassName?: string;
   size?: MultiSelectFieldSize;
+  legacyLabelFormatting?: boolean;
+  disabled?: boolean;
+  id?: string;
 }> = ({
   onChange,
   value,
@@ -40,6 +43,9 @@ const TagsInput: FC<{
   creatable = true,
   customClassName,
   size,
+  legacyLabelFormatting,
+  disabled,
+  id,
 }) => {
   const { tags, getTagById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
@@ -125,6 +131,7 @@ const TagsInput: FC<{
     <MultiSelectField
       size={size}
       label={label}
+      legacyLabelFormatting={legacyLabelFormatting}
       options={
         tagOptions.map((t) => {
           // Converts Radix color to hex color to make it compatible with MultiSelectField
@@ -147,6 +154,8 @@ const TagsInput: FC<{
       placeholder={prompt}
       creatable={creatable}
       customClassName={customClassName}
+      disabled={disabled}
+      id={id}
     />
   );
 };

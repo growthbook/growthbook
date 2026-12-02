@@ -8,6 +8,7 @@ import {
   GlobalPermission,
   MemberRoleWithProjects,
   Permission,
+  ProjectMemberRole,
   ProjectScopedPermission,
   SDKAttribute,
   UserPermissions,
@@ -38,6 +39,7 @@ import { InterleavingInterface } from "../validators/interleaving";
 import { EventForwarderConfigInterface } from "../validators/event-forwarder-config";
 import { HoldoutInterface } from "../validators/holdout";
 import type { ExplorationDataset } from "../validators/product-analytics";
+import type { NotificationFilters } from "../validators/event-webhook";
 import {
   PermissionError,
   getExposureQueryProjects,
@@ -52,6 +54,7 @@ import {
 import type { ReviewAuthorityFootprint } from "../util/features";
 import {
   changedProjectRoleProjects,
+  projectRulesGrantAdmin,
   envsAllowedBy,
   hasUnrestrictedEnvAuthority,
   isProjectScopedTeam,
@@ -72,6 +75,8 @@ type NotificationEvent = {
   containsSecrets: boolean;
   projects: string[];
 };
+
+type EventWebhookScope = Pick<NotificationFilters, "projects" | "environments">;
 
 // The Event Forwarder Events fact table is `managedBy: "api"` but is
 // intentionally editable and deletable by users for now, so it skips the
@@ -128,22 +133,6 @@ export class Permissions {
 
   public canDeleteDimension = (): boolean => {
     return this.checkGlobalPermission("createDimensions");
-  };
-
-  public canViewEventWebhook = (): boolean => {
-    return this.checkGlobalPermission("manageEventWebhooks");
-  };
-
-  public canCreateEventWebhook = (): boolean => {
-    return this.checkGlobalPermission("manageEventWebhooks");
-  };
-
-  public canUpdateEventWebhook = (): boolean => {
-    return this.checkGlobalPermission("manageEventWebhooks");
-  };
-
-  public canDeleteEventWebhook = (): boolean => {
-    return this.checkGlobalPermission("manageEventWebhooks");
   };
 
   public canCreateAndUpdateTag = (): boolean => {
@@ -989,10 +978,24 @@ export class Permissions {
     return this.canCreateFactTable({ projects: project ? [project] : [] });
   };
 
+  // Frontend helper to gate "Add Population" UI. Like
+  // canViewCreateFactTableModal, "All Projects" allows it when the user can
+  // create in at least one Project.
+  public canViewCreatePopulation = (
+    project: string,
+    allProjects: { id: string }[],
+  ): boolean => {
+    if (project) return this.canCreatePopulation({ projects: [project] });
+    return (
+      this.canCreatePopulation({ projects: [] }) ||
+      allProjects.some((p) => this.canCreatePopulation({ projects: [p.id] }))
+    );
+  };
+
   public canCreateFactTable = (
     factTable: Pick<FactTableInterface, "projects" | "managedBy">,
   ): boolean => {
-    if (factTable.managedBy && ["admin", "api"].includes(factTable.managedBy)) {
+    if (factTable.managedBy) {
       if (!this.canCreateOfficialResources(factTable)) {
         return false;
       }
@@ -1055,11 +1058,7 @@ export class Permissions {
     factTable: Pick<FactTableInterface, "projects" | "managedBy"> &
       Partial<Pick<FactTableInterface, "id" | "datasource">>,
   ): boolean => {
-    if (
-      factTable.managedBy &&
-      ["admin", "api"].includes(factTable.managedBy) &&
-      !isEventForwarderManagedFactTable(factTable)
-    ) {
+    if (factTable.managedBy && !isEventForwarderManagedFactTable(factTable)) {
       if (!this.canDeleteOfficialResources(factTable)) {
         return false;
       }
@@ -1083,7 +1082,7 @@ export class Permissions {
   public canCreateFactMetric = (
     metric: Pick<FactMetricInterface, "projects" | "managedBy">,
   ): boolean => {
-    if (metric.managedBy && ["admin", "api"].includes(metric.managedBy)) {
+    if (metric.managedBy) {
       if (!this.canCreateOfficialResources(metric)) {
         return false;
       }
@@ -1095,10 +1094,7 @@ export class Permissions {
     existing: Pick<FactMetricInterface, "projects" | "managedBy">,
     updates: UpdateProps<FactMetricInterface>,
   ): boolean => {
-    if (
-      (existing.managedBy && ["admin", "api"].includes(existing.managedBy)) ||
-      (updates.managedBy && ["admin", "api"].includes(updates.managedBy))
-    ) {
+    if (existing.managedBy || updates.managedBy) {
       if (!this.canUpdateOfficialResources(existing, updates)) {
         return false;
       }
@@ -1114,7 +1110,7 @@ export class Permissions {
   public canDeleteFactMetric = (
     metric: Pick<FactMetricInterface, "projects" | "managedBy">,
   ): boolean => {
-    if (metric.managedBy && ["admin", "api"].includes(metric.managedBy)) {
+    if (metric.managedBy) {
       if (!this.canCreateOfficialResources(metric)) {
         return false;
       }
@@ -1230,6 +1226,13 @@ export class Permissions {
     return this.canRevisionAction("saved-group", "bypass", obj);
   };
 
+  public canBypassSDKConnectionApprovalChecks = (obj: {
+    project?: string;
+    projects?: string[];
+  }): boolean => {
+    return this.canRevisionAction("sdk-connection", "bypass", obj);
+  };
+
   public canManageCustomFields = (): boolean => {
     return this.checkProjectFilterPermission(
       { projects: [] },
@@ -1304,7 +1307,10 @@ export class Permissions {
   // project-scoped team, and only on projects they administer: the same
   // authority manageProjects already carries for a member's project roles.
   public canCreateTeam = (team: TeamAuthority): boolean => {
-    return this.canAdministerProjectScopedTeam(team);
+    return (
+      this.canAdministerProjectScopedTeam(team) &&
+      this.canChangeProjectRoles(undefined, team.projectRoles)
+    );
   };
 
   public canUpdateTeam = (
@@ -1322,11 +1328,9 @@ export class Permissions {
     );
     if (!changedKeys.length) return true;
     if (changedKeys.some((key) => key !== "projectRoles")) return false;
-    return this.canManageProjectRoles(
-      changedProjectRoleProjects(
-        existing.projectRoles,
-        updates.projectRoles ?? existing.projectRoles,
-      ),
+    return this.canChangeProjectRoles(
+      existing.projectRoles,
+      updates.projectRoles ?? existing.projectRoles,
     );
   };
 
@@ -1337,6 +1341,15 @@ export class Permissions {
   // Membership grants the whole team's authority, so it is gated like the team.
   public canManageTeamMembership = (team: TeamAuthority): boolean => {
     return this.canAdministerProjectScopedTeam(team);
+  };
+
+  // Joining a team that already carries admin hands it over; removal stays
+  // under canManageTeamMembership so a Project Admin can still take it away.
+  public canAddTeamMembers = (team: TeamAuthority): boolean => {
+    return (
+      this.canManageTeamMembership(team) &&
+      this.canChangeProjectRoles(undefined, team.projectRoles)
+    );
   };
 
   // A whole-member write without manageTeam must leave the global role alone
@@ -1353,8 +1366,24 @@ export class Permissions {
       additionalRoles: info.additionalRoles,
     });
     if (!sameRoleValue(globalRole(existing), globalRole(updated))) return false;
-    return this.canManageProjectRoles(
-      changedProjectRoleProjects(existing.projectRoles, updated.projectRoles),
+    return this.canChangeProjectRoles(
+      existing.projectRoles,
+      updated.projectRoles,
+    );
+  };
+
+  // Every path that grants project roles goes through here. Project-scoped
+  // admin carries more than Project Admin does, so without manageTeam a caller
+  // can't add or change a rule that names it.
+  public canChangeProjectRoles = (
+    before: ProjectMemberRole[] | undefined,
+    after: ProjectMemberRole[] | undefined,
+  ): boolean => {
+    if (this.canManageTeam()) return true;
+    const changed = changedProjectRoleProjects(before, after);
+    return (
+      this.canManageProjectRoles(changed) &&
+      !projectRulesGrantAdmin(after, changed)
     );
   };
 
@@ -1611,7 +1640,8 @@ export class Permissions {
       datasetType === "metric" ||
       datasetType === "fact_table" ||
       datasetType === "funnel" ||
-      datasetType === "journey"
+      datasetType === "journey" ||
+      datasetType === "population"
     ) {
       return this.canRunMetricAnalysisQueries(datasource);
     }
@@ -1891,10 +1921,61 @@ export class Permissions {
     );
   };
 
+  // Legacy webhooks belong to no SDK Connection, so they have no scope to
+  // check: they take the event webhook permission org-wide.
   public canManageLegacySDKWebhooks = (): boolean => {
-    // These webhooks are deprecated
-    // Restrict access to admins by using the event webhooks permission
-    return this.checkGlobalPermission("manageEventWebhooks");
+    return this.hasPermission("manageEventWebhooks", "");
+  };
+
+  // Viewing exposes the webhook's headers and signing key, so it takes the same authority as managing it.
+  public canViewEventWebhook = (webhook: EventWebhookScope): boolean => {
+    return this.canManageEventWebhook(webhook);
+  };
+
+  public canCreateEventWebhook = (webhook: EventWebhookScope): boolean => {
+    return this.canManageEventWebhook(webhook);
+  };
+
+  public canUpdateEventWebhook = (
+    existing: EventWebhookScope,
+    updates: Partial<EventWebhookScope>,
+  ): boolean => {
+    return (
+      this.canManageEventWebhook(existing) &&
+      this.canManageEventWebhook({ ...existing, ...updates })
+    );
+  };
+
+  public canDeleteEventWebhook = (webhook: EventWebhookScope): boolean => {
+    return this.canManageEventWebhook(webhook);
+  };
+
+  // Gates the event webhooks page.
+  public canManageSomeEventWebhooks = (): boolean => {
+    return this.holdsSomewhere("manageEventWebhooks");
+  };
+
+  // Secrets are shared by every webhook, so managing them needs authority over all of them.
+  public canManageWebhookSecrets = (): boolean => {
+    return this.canManageEventWebhook({ projects: [], environments: [] });
+  };
+
+  private canManageEventWebhook(webhook: EventWebhookScope): boolean {
+    // An empty environment filter matches every environment.
+    if (!webhook.environments.length) {
+      return this.checkUnrestrictedEnvAuthority(webhook, "manageEventWebhooks");
+    }
+    return this.checkEnvFilterPermission(
+      webhook,
+      webhook.environments,
+      "manageEventWebhooks",
+    );
+  }
+
+  // The floor under every SDK webhook read and write. Which webhooks it opens
+  // is decided per SDK Connection, by the three checks below.
+  public canManageSomeSDKWebhooks = (): boolean => {
+    return this.holdsSomewhere("manageSDKWebhooks");
   };
 
   public canCreateSDKWebhook = (
@@ -2164,6 +2245,13 @@ export class Permissions {
       updatedObj,
       updatedObj.environment ? [updatedObj.environment] : [],
       permission,
+    );
+  }
+
+  // True if any Project grants the permission, in any environment.
+  private holdsSomewhere(permission: Permission): boolean {
+    return ["", ...Object.keys(this.userPermissions.projects)].some((project) =>
+      this.hasPermission(permission, project),
     );
   }
 

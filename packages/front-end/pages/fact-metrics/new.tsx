@@ -3,7 +3,10 @@ import { useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { isProjectListValidForProject } from "shared/util";
+import { getFactMetricPrimaryFactTableId } from "shared/experiments";
 import { CommercialFeature } from "shared/enterprise";
+import { getFactMetricCommercialFeature } from "@/services/factMetrics";
+import { duplicateFactMetric } from "@/services/metrics";
 import { getSafeReturnUrl } from "@/services/returnUrl";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
@@ -19,6 +22,7 @@ import UpgradeModal from "@/components/Settings/UpgradeModal";
 import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import {
   parseMetricTemplate,
+  parseRowFiltersParam,
   TemplateMetric,
 } from "@/components/FactTables/MetricEditor/templateMetric";
 
@@ -68,6 +72,12 @@ export default function NewFactMetricPage() {
     );
   }
 
+  // ?rowFilters=<json> seeds the fact table's row filters (useFactMetricFlow
+  // sets it, e.g. "Add Fact Metric for this event").
+  const initialRowFilters = initialFactTable
+    ? (parseRowFiltersParam(router.query.rowFilters) ?? undefined)
+    : undefined;
+
   // ?addMetric=<json> (crafted externally - docs, support, onboarding,
   // nothing in this repo generates the link) pre-fills a metric from a
   // template; MetricWorkspace completes the mapping itself (its numerator
@@ -97,36 +107,21 @@ export default function NewFactMetricPage() {
     );
   }
 
-  // Matches the old modal's duplicate normalization (FactMetricList.tsx,
-  // pre-migration): only "admin" managedBy carries over, and only if this
-  // user could create it themselves - otherwise a copy of an API-managed or
-  // admin-managed metric would be rejected outright by the backend instead
-  // of saving as an ordinary metric.
-  const duplicatedManagedBy: "" | "admin" =
-    duplicateSource?.managedBy === "admin" &&
-    permissionsUtil.canCreateOfficialResources(duplicateSource)
-      ? "admin"
-      : "";
-  const duplicateFrom = template
-    ? template
-    : duplicateSource
-      ? {
-          ...duplicateSource,
-          name: duplicateSource.name + " (copy)",
-          managedBy: duplicatedManagedBy,
-        }
-      : null;
+  const duplicateFrom =
+    template ??
+    (duplicateSource
+      ? duplicateFactMetric(
+          duplicateSource,
+          permissionsUtil.canCreateOfficialResources(duplicateSource),
+        )
+      : null);
 
   // Check the Projects the new metric will actually get (MetricWorkspace
   // copies them from its fact table), not just the Project picked in the
   // header. The Add and Duplicate buttons that link here check the same.
   const seedFactTable =
     (duplicateSource &&
-      getFactTableById(
-        duplicateSource.metricType === "funnel"
-          ? (duplicateSource.funnelSettings?.steps[0]?.factTableId ?? "")
-          : (duplicateSource.numerator?.factTableId ?? ""),
-      )) ||
+      getFactTableById(getFactMetricPrimaryFactTableId(duplicateSource))) ||
     initialFactTable;
   const canCreate = permissionsUtil.canCreateFactMetric({
     projects: seedFactTable
@@ -137,20 +132,13 @@ export default function NewFactMetricPage() {
     managedBy: "",
   });
 
-  // MetricEditor's MetricTypeSelect only disables a commercial-gated option
-  // for a fresh choice - it doesn't stop a pre-seeded quantile/retention
-  // template or duplicate from saving, so this stays a page-level gate.
+  // Seeded templates and duplicates can bypass the metric type picker.
   const seedMetricType = template?.metricType ?? duplicateSource?.metricType;
-  const missingCommercialFeature:
-    | "quantile-metrics"
-    | "retention-metrics"
-    | null =
-    seedMetricType === "quantile" && !hasCommercialFeature("quantile-metrics")
-      ? "quantile-metrics"
-      : seedMetricType === "retention" &&
-          !hasCommercialFeature("retention-metrics")
-        ? "retention-metrics"
-        : null;
+  const commercialFeature = getFactMetricCommercialFeature(seedMetricType);
+  const missingCommercialFeature =
+    commercialFeature && !hasCommercialFeature(commercialFeature)
+      ? commercialFeature
+      : null;
 
   const hasDatasource = datasources.some(
     (d) =>
@@ -186,7 +174,7 @@ export default function NewFactMetricPage() {
           </Heading>
           <Badge label="Draft" color="pink" variant="solid" radius="full" />
         </Flex>
-        <div ref={setActionsContainer} style={{ minHeight: 40, minWidth: 1 }} />
+        <div ref={setActionsContainer} style={{ minHeight: 32, minWidth: 1 }} />
       </Flex>
       {!canCreate ? (
         <Callout status="error">
@@ -211,11 +199,10 @@ export default function NewFactMetricPage() {
       ) : missingCommercialFeature ? (
         <UpgradeMessage
           commercialFeature={missingCommercialFeature}
-          upgradeMessage={
-            missingCommercialFeature === "quantile-metrics"
-              ? "create quantile metrics"
-              : "create retention metrics"
-          }
+          upgradeMessage={`create ${
+            // Match the type picker's "Percentile" label.
+            seedMetricType === "quantile" ? "percentile" : seedMetricType
+          } metrics`}
           showUpgradeModal={() =>
             setUpgradeModal({
               source: `${template ? "metric-template" : "metric-duplicate"}-${missingCommercialFeature}`,
@@ -235,6 +222,7 @@ export default function NewFactMetricPage() {
             existing={null}
             duplicateFrom={duplicateFrom}
             initialFactTable={initialFactTable}
+            initialRowFilters={initialRowFilters}
             initialDatasource={
               typeof router.query.datasource === "string"
                 ? router.query.datasource

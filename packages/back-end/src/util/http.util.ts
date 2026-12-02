@@ -1,5 +1,6 @@
 import nodeFetch, { type RequestInit, type Response } from "node-fetch";
 import { ProxyAgent } from "proxy-agent";
+import { BadRequestError } from "./errors";
 import { logger } from "./logger";
 import {
   API_USER_AGENT,
@@ -9,6 +10,13 @@ import {
 } from "./secrets";
 
 const DEFAULT_WEBHOOK_TIMEOUT_SECONDS = 30;
+
+// Non-regex equivalent of `.replace(/\/+$/, "")`, which is polynomial on long runs of slashes
+export function trimTrailingSlashes(str: string): string {
+  let end = str.length;
+  while (end > 0 && str.charCodeAt(end - 1) === 47 /* "/" */) end--;
+  return str.slice(0, end);
+}
 
 // Clamped at read time too, so lowering MAX_WEBHOOK_TIMEOUT_SECONDS later still applies to stored webhooks
 export function getWebhookTimeoutMs(timeoutSeconds?: number | null) {
@@ -25,7 +33,7 @@ export function validateWebhookTimeoutSeconds(timeoutSeconds?: number | null) {
     typeof timeoutSeconds === "number" &&
     timeoutSeconds > MAX_WEBHOOK_TIMEOUT_SECONDS
   ) {
-    throw new Error(
+    throw new BadRequestError(
       `Webhook timeout must be at most ${MAX_WEBHOOK_TIMEOUT_SECONDS} seconds`,
     );
   }
@@ -95,7 +103,7 @@ export const cancellableFetch = async (
 ): Promise<CancellableFetchReturn> => {
   const abortController: AbortController = new AbortController();
 
-  const chunks: string[] = [];
+  const chunks: Buffer[] = [];
 
   const timeout = setTimeout(() => {
     abortController.abort();
@@ -106,7 +114,8 @@ export const cancellableFetch = async (
   const readResponseBody = async (res: Response): Promise<string> => {
     for await (const chunk of res.body) {
       received += chunk.length;
-      chunks.push(chunk.toString());
+      // Decoded once at the end: a multi-byte character can straddle chunks.
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
 
       if (received > abortOptions.maxContentSize) {
         abortController.abort();
@@ -114,7 +123,7 @@ export const cancellableFetch = async (
       }
     }
 
-    return chunks.join("");
+    return Buffer.concat(chunks).toString();
   };
 
   let response: Response | null = null;
