@@ -796,6 +796,10 @@ export default function ConstantDetailPage(): React.ReactElement {
                   constantPublishEnvironments(),
                 )}
                 canBypassApproval={canBypassApproval}
+                canSkipSchemaValidation={permissionsUtil.canBypassFlagApprovalChecks(
+                  { project: undefined },
+                  "constant",
+                )}
                 selectRevision={selectRevision}
                 onPublish={handlePublish}
                 onDiscard={handleDiscard}

@@ -40,6 +40,7 @@ import {
   computeConfigReconciliationPreview,
   configPublishEnvironments,
   constantRequiresReview,
+  diffMergePatch,
   evaluateInvariants,
   fieldsToGolang,
   fieldsToProto,
@@ -1412,9 +1413,16 @@ export default function ConfigDetailPage(): React.ReactElement {
     );
     // Save is disabled while the value can't be parsed.
     if (result.kind === "error") return;
+    // An object merges onto the one it inherits, so only what differs from it
+    // is kept, with what this Config had already set.
+    const { patch } = diffMergePatch(
+      parentFieldValues.get(editKey),
+      result.value,
+      ownValue()[editKey],
+    );
     setSavingValue(true);
     try {
-      await savePropertyValue(editKey, result.value);
+      await savePropertyValue(editKey, patch);
       closeEdits();
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Failed to save value");
