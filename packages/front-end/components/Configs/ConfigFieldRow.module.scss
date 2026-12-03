@@ -71,6 +71,11 @@ $row-height: 32px;
 
 // A JSON value's editor sits in its own row right under this one, with no
 // line or gap between them.
+// An edit's rows read as one block, with no lines between them.
+.joined {
+  --table-row-box-shadow: none;
+}
+
 .editorBelow {
   --table-row-box-shadow: none;
 

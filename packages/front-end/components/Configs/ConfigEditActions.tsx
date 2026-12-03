@@ -23,7 +23,10 @@ export default function ConfigEditActions({
 }) {
   return (
     <TableRow style={background ? { background } : undefined}>
-      <TableViewportCell colSpan={colSpan}>
+      <TableViewportCell
+        colSpan={colSpan}
+        style={{ paddingTop: "var(--space-1)" }}
+      >
         <Flex align="center" justify="end" gap="3">
           <Button
             variant="ghost"

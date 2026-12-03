@@ -40,6 +40,7 @@ import EditableValueFrame, {
 } from "@/components/Features/EditableValueFrame";
 import FieldTypeLabel from "@/components/Configs/FieldTypeLabel";
 import EditorBelowMarker from "@/components/Configs/EditorBelowMarker";
+import useEditorBelow from "@/components/Configs/useEditorBelow";
 import FieldValueIssues from "@/components/Configs/FieldValueIssues";
 import useFieldValueIssues from "@/hooks/useFieldValueIssues";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -171,10 +172,10 @@ export default function ConfigFieldRow({
   const hasJsonEditor = isEditing && fieldValueType(nf) === "json";
 
   const valueCellRef = useRef<HTMLTableCellElement>(null);
+  const editorBelow = useEditorBelow(valueCellRef, hasJsonEditor);
   useEffect(() => {
     const valueCell = valueCellRef.current;
-    // A JSON editor spans the visible width under the row, and takes focus
-    // itself once it loads.
+    // A JSON editor takes focus itself once it loads.
     if (!isEditing || hasJsonEditor || !valueCell) return;
     valueCell
       .querySelector<
@@ -353,7 +354,13 @@ export default function ConfigFieldRow({
       <TableRow
         {...fieldRowTransitionProps(f.key)}
         align="start"
-        className={hasJsonEditor ? styles.editorBelow : undefined}
+        className={
+          editorBelow
+            ? styles.editorBelow
+            : isEditing
+              ? styles.joined
+              : undefined
+        }
         style={tint ? { background: tint } : undefined}
       >
         <TableCell
@@ -403,12 +410,16 @@ export default function ConfigFieldRow({
         <TableCell
           ref={valueCellRef}
           className={styles.valueCell}
-          style={{ overflowWrap: "anywhere" }}
+          style={{
+            overflowWrap: "anywhere",
+            // Keeps the code editor's scrollbar under the pinned column.
+            isolation: hasJsonEditor ? "isolate" : undefined,
+          }}
         >
           <Flex align="center" style={{ minHeight: 32 }}>
             <Box style={{ width: "100%", minWidth: 0 }}>
               {isEditing ? (
-                hasJsonEditor ? (
+                editorBelow ? (
                   <EditorBelowMarker />
                 ) : (
                   valueEditor
@@ -592,9 +603,15 @@ export default function ConfigFieldRow({
           </Flex>
         </TableCell>
       </TableRow>
-      {hasJsonEditor && (
-        <TableRow style={tint ? { background: tint } : undefined}>
-          <TableViewportCell colSpan={6} style={{ paddingTop: 0 }}>
+      {editorBelow && (
+        <TableRow
+          className={styles.joined}
+          style={tint ? { background: tint } : undefined}
+        >
+          <TableViewportCell
+            colSpan={6}
+            style={{ paddingTop: "var(--space-2)" }}
+          >
             {valueEditor}
           </TableViewportCell>
         </TableRow>
