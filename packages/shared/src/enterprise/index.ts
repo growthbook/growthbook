@@ -19,7 +19,7 @@ export * from "./product-analytics/utils";
 export * from "../validators/revisions";
 export * from "./validators/decision-criteria";
 export * from "./validators/experiment-signals";
-export * from "./validators/experiment-signals-model";
+export * from "./validators/dimension-findings-model";
 export * from "./validators/dashboard";
 export * from "./validators/dashboard-block";
 export * from "./validators/dashboard-template";

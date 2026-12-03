@@ -92,7 +92,7 @@ export type CommercialFeature =
   | "interleaving"
   | "cluster-experiments"
   | "human-in-the-loop"
-  | "experiment-signals";
+  | "dimension-findings";
 
 export type CommercialFeaturesMap = Record<AccountPlan, Set<CommercialFeature>>;
 
@@ -311,7 +311,7 @@ const commercialFeaturesEnterpriseOnly: CommercialFeature[] = [
   "feature-configs",
   "releases",
   "human-in-the-loop",
-  "experiment-signals",
+  "dimension-findings",
 ];
 
 const commercialFeaturesEnterprise: CommercialFeature[] = [

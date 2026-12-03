@@ -77,6 +77,10 @@ export default {
     plan: "pro",
     displayName: "Decision Framework",
   },
+  "dimension-findings": {
+    plan: "enterprise",
+    displayName: "Dimension Findings",
+  },
   "encrypt-features-endpoint": {
     plan: "pro",
     displayName: "Encrypt Features Endpoint",
@@ -92,10 +96,6 @@ export default {
   "experiment-impact": {
     plan: "enterprise",
     displayName: "Experiment Impact",
-  },
-  "experiment-signals": {
-    plan: "enterprise",
-    displayName: "Experiment Signals",
   },
   "feature-configs": {
     plan: "enterprise",
