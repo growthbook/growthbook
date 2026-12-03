@@ -132,7 +132,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         />
       </Flex>
       <Box flexShrink="0">
-        <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
+        <Tooltip content="Some configuration changes require running a new SQL query against your Data Source.">
           <Button
             size="sm"
             variant="solid"

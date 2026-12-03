@@ -15,6 +15,9 @@ import FunnelGraphTypeSelector from "./FunnelGraphTypeSelector";
 import FunnelYAxisSelector from "./FunnelYAxisSelector";
 import JourneyGraphTypeSelector from "./JourneyGraphTypeSelector";
 
+// Every toolbar item sits in a row this tall so they line up under align="start".
+const ROW_HEIGHT = "32px";
+
 export default function Toolbar({ status }: { status?: ReactNode }) {
   const {
     draftExploreState,
@@ -125,15 +128,9 @@ export default function Toolbar({ status }: { status?: ReactNode }) {
   return (
     // Wraps only when the toolbar can't fit the status's buttons; labels
     // truncate first.
-    <Flex
-      align="start"
-      wrap="wrap"
-      gap="3"
-      width="100%"
-      style={{ minHeight: "32px" }}
-    >
+    <Flex align="start" wrap="wrap" gap="3" width="100%" minHeight={ROW_HEIGHT}>
       {/* Left Side */}
-      <Flex align="center" gap="3" style={{ flexShrink: 0, height: "32px" }}>
+      <Flex align="center" gap="3" flexShrink="0" height={ROW_HEIGHT}>
         {isFunnel ? (
           <FunnelGraphTypeSelector />
         ) : isJourney ? (
@@ -154,7 +151,7 @@ export default function Toolbar({ status }: { status?: ReactNode }) {
           justify="end"
           flexGrow="1"
           flexBasis="0"
-          height="32px"
+          height={ROW_HEIGHT}
         >
           {status}
         </Flex>
