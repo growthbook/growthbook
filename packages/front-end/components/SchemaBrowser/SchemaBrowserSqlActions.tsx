@@ -5,9 +5,6 @@ import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { CopyIcon } from "@/ui/ActionIcons";
 import Tooltip from "@/ui/Tooltip";
 
-// Radix ghost buttons bleed 4px past their box; rows size them as drawn.
-const GHOST_NO_BLEED = { margin: 0 };
-
 function ActionTooltip({
   content,
   children,
@@ -48,7 +45,6 @@ export function SchemaCopyButton({
         variant="ghost"
         size="1"
         aria-label={ariaLabel}
-        style={GHOST_NO_BLEED}
         onClick={() => performCopy(value)}
       >
         <CopyIcon copied={copySuccess} size="sm" />
@@ -84,11 +80,7 @@ export function SchemaSqlInsertButton({
             ? `${ariaLabel}: ${disabledTooltip}`
             : ariaLabel
         }
-        style={
-          disabled
-            ? { ...GHOST_NO_BLEED, pointerEvents: "none" }
-            : GHOST_NO_BLEED
-        }
+        style={disabled ? { pointerEvents: "none" } : undefined}
         onClick={onClick}
       >
         <PiCodeBlock size={14} />

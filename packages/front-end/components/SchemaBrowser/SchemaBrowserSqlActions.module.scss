@@ -82,7 +82,8 @@ $row-height: 28px;
 }
 
 // Hidden actions take no room, so names use the full row. They stay in the
-// tab order and join the row's flow once it is hovered or focused within.
+// tab order and join the row's flow once it is hovered, focused, or focused
+// within.
 .actions {
   position: absolute;
   inset-inline-end: 2px;
@@ -98,6 +99,7 @@ $row-height: 28px;
 }
 
 .row:hover .actions,
+.row:focus-visible .actions,
 .row:has(:focus-visible) .actions,
 .columnTable tbody tr:hover .actions,
 .columnTable tbody tr:has(:focus-visible) .actions {
@@ -106,10 +108,12 @@ $row-height: 28px;
   pointer-events: auto;
 }
 
-// A ghost icon button sizes to its icon; rows want the full 24px target.
+// A ghost icon button sizes to its icon and bleeds 4px past its box; rows
+// want the full 24px target, laid out as drawn.
 .actions :global(button) {
   width: var(--space-5);
   height: var(--space-5);
+  margin: 0;
   padding: 0;
 }
 
