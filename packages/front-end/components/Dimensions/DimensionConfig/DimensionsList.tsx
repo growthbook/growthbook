@@ -576,17 +576,11 @@ export default function DimensionsList() {
                         {removedFromPostStratification ? (
                           <Text color="text-low">Removed on save</Text>
                         ) : row.postStratificationExposureQueryIds.length ? (
-                          <Tooltip
-                            content={`Used in ${queryList(row.postStratificationExposureQueryIds)}`}
-                          >
-                            <Flex
-                              tabIndex={0}
-                              aria-label={`Used for post-stratification in ${queryList(row.postStratificationExposureQueryIds)}`}
-                              display="inline-flex"
-                            >
-                              <PiCheck />
-                            </Flex>
-                          </Tooltip>
+                          <PostStratificationStatus
+                            used={row.postStratificationExposureQueryIds}
+                            all={row.exposureQueryIds}
+                            queryList={queryList}
+                          />
                         ) : null}
                       </TableCell>
                       <TableCell justify="center">
@@ -713,5 +707,35 @@ function RowActions({
     >
       {items}
     </DropdownMenu>
+  );
+}
+
+function PostStratificationStatus({
+  used,
+  all,
+  queryList,
+}: {
+  used: string[];
+  all: string[];
+  queryList: (ids: string[]) => string;
+}) {
+  const unused = all.filter((id) => !used.includes(id));
+  const description = unused.length
+    ? `Used in ${queryList(used)}. Not used in ${queryList(unused)}.`
+    : `Used in ${queryList(used)}`;
+  return (
+    <Tooltip content={description}>
+      <Flex
+        tabIndex={0}
+        aria-label={`Post-stratification: ${description}`}
+        display="inline-flex"
+      >
+        {unused.length ? (
+          <Text color="text-low">{`${used.length} of ${all.length}`}</Text>
+        ) : (
+          <PiCheck />
+        )}
+      </Flex>
+    </Tooltip>
   );
 }
