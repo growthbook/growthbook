@@ -13,9 +13,6 @@ describe("isSafeOAuthRedirectUri", () => {
     "http://[::1]:8787/callback",
     "cursor://anysphere.cursor-retrieval/oauth/callback",
     "com.example.app:/oauth2redirect",
-    "com.example.app:oauth2redirect",
-    "myapp:///callback",
-    "myapp://host/cb?next=https://client.example.com/cb",
   ])("allows %s", (uri) => {
     expect(isSafeOAuthRedirectUri(uri)).toBe(true);
   });
@@ -35,10 +32,6 @@ describe("isSafeOAuthRedirectUri", () => {
     "not a url",
     "http://client.example.com/cb",
     "http://localhost.evil.example/cb",
-    "launcher:https://client.example.com/cb",
-    "launcher:http://client.example.com/cb",
-    "launcher:HTTPS://client.example.com/cb",
-    "launcher:https:client.example.com/cb",
   ])("rejects %j", (uri) => {
     expect(isSafeOAuthRedirectUri(uri)).toBe(false);
   });

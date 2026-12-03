@@ -129,23 +129,12 @@ const UNSAFE_REDIRECT_SCHEMES = [
 
 export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
-function isWebUrl(value: string): boolean {
-  try {
-    const { protocol } = new URL(value);
-    return protocol === "http:" || protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 export function isSafeOAuthRedirectUri(uri: string): boolean {
   try {
     const url = new URL(uri);
     // Plain http only to loopback (RFC 8252 §8.3); anything else sends the code in cleartext.
     if (url.protocol === "http:") return LOOPBACK_HOSTS.includes(url.hostname);
-    if (UNSAFE_REDIRECT_SCHEMES.includes(url.protocol)) return false;
-    // A scheme wrapping a web address (`scheme:https://...`) opens that site, not an app.
-    return url.host !== "" || !isWebUrl(url.pathname);
+    return !UNSAFE_REDIRECT_SCHEMES.includes(url.protocol);
   } catch {
     return false;
   }

@@ -54,7 +54,11 @@ function getRedirectDestination(redirectUri?: string): string | null {
     const isLoopback =
       (url.protocol === "http:" || url.protocol === "https:") &&
       LOOPBACK_HOSTS.includes(url.hostname);
-    return isLoopback ? null : redirectUri;
+    if (isLoopback) return null;
+    // Show the parsed form: no `user@` prefix to fake a host, and IDN hosts in punycode.
+    url.username = "";
+    url.password = "";
+    return url.href;
   } catch {
     return null;
   }
@@ -420,15 +424,6 @@ export default function OAuthAuthorizePage() {
             Name provided by the application. GrowthBook does not verify
             application identity.
           </Text>
-          {redirectDestination ? (
-            <HelperText status="info" size="sm" mt="2">
-              Authorizing or denying will return you to{" "}
-              <Text as="span" weight="medium" overflowWrap="anywhere">
-                {redirectDestination}
-              </Text>
-              .
-            </HelperText>
-          ) : null}
         </Flex>
       ) : (
         <Heading as="h1" size="xl" mb="4">
@@ -560,6 +555,22 @@ export default function OAuthAuthorizePage() {
               </AccessItem>
             </Flex>
           </Frame>
+
+          {redirectDestination ? (
+            <HelperText status="info" size="sm" mb="3">
+              Authorizing or denying will return you to{" "}
+              <Text
+                as="span"
+                size="inherit"
+                weight="medium"
+                mono
+                overflowWrap="anywhere"
+              >
+                {redirectDestination}
+              </Text>
+              .
+            </HelperText>
+          ) : null}
 
           <Flex gap="3">
             <Button
