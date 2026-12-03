@@ -45,7 +45,8 @@ import {
   getSnapshotSettings,
   planExperimentSnapshot,
   planSnapshot,
-  type PlannedExperimentSnapshot,
+  planUpdateSnapshots,
+  type PlannedMainSnapshot,
 } from "back-end/src/services/experiments";
 import { planMetricFanOut } from "back-end/src/services/experimentQueries/planMetricFanOut";
 import { getQueryableMetricsFromSnapshotSettings } from "back-end/src/services/experimentQueries/experimentQueries";
@@ -1653,7 +1654,7 @@ describe("snapshot planning", () => {
       }),
     );
 
-    let queuedBreakdowns: PlannedExperimentSnapshot["queuedBreakdowns"] = [];
+    let queuedBreakdowns: PlannedMainSnapshot["queuedBreakdowns"] = [];
     const planWith = async (
       unitsTableFullName: string | null,
       type: "standard" | "exploratory" = "standard",
@@ -1750,27 +1751,15 @@ describe("snapshot planning", () => {
       queued: ["exp:device", "dim_a"],
     });
     mockQueuedExposureDimensions = null;
-    // Each is planned in full as of the update's cutoff. Launch stamps it
-    // with its source.
-    expect(queuedBreakdowns).toMatchObject(
+    // Each analyzes what the update does, as of its cutoff, by one dimension
+    expect(queuedBreakdowns.map((b) => b.settings)).toMatchObject(
       ["exp:device", "dim_a"].map((dimension) => ({
-        type: "exploratory",
-        triggeredBy: "dag",
-        runnerKind: "incremental-exploratory",
-        phase: 0,
-        settings: {
-          dimensions: [{ id: dimension }],
-          endDate: cutoff,
-          endDateIsCutoff: true,
-        },
+        dimensions: [{ id: dimension }],
+        endDate: cutoff,
+        endDateIsCutoff: true,
+        exposureQueryId: "eq_1",
       })),
     );
-    for (const breakdown of queuedBreakdowns) {
-      expect(breakdown.analyses[0].settings.dimensions).toEqual([
-        breakdown.dimension,
-      ]);
-      expect(breakdown.sourceSnapshotId).toBeUndefined();
-    }
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),
@@ -2517,6 +2506,143 @@ describe("snapshot planning", () => {
   });
 });
 
+describe("planUpdateSnapshots", () => {
+  const cutoff = new Date("2025-02-03T00:00:00.000Z");
+  const dateCreated = new Date("2025-02-03T01:00:00.000Z");
+  const settings = {
+    endDate: cutoff,
+    endDateIsCutoff: true,
+  } as ExperimentSnapshotSettings;
+  const analysisSettings = makeAnalysisSettings({ regressionAdjusted: true });
+  const makeMainPlan = (dimensions: string[]): PlannedMainSnapshot => ({
+    snapshot: {
+      id: "snp_main",
+      organization: "org_123",
+      experiment: "exp_123",
+      phase: 1,
+      runStarted: dateCreated,
+      dateCreated,
+      error: "",
+      queries: [],
+      dimension: null,
+      settings,
+      type: "standard",
+      triggeredBy: "schedule",
+      unknownVariations: [],
+      multipleExposures: 0,
+      analyses: [
+        {
+          analysisKey: "an_main",
+          dateCreated,
+          results: [],
+          settings: analysisSettings,
+          status: "running",
+        },
+      ],
+      status: "running",
+      runnerKind: "incremental-update",
+    },
+    useCache: true,
+    fullRefresh: false,
+    settingsForSnapshotMetrics: [],
+    incrementalFallbackReason: null,
+    fullRefreshReason: null,
+    queuedBreakdowns: dimensions.map((dimension) => ({
+      dimension,
+      settings: { ...settings, dimensions: [{ id: dimension }] },
+    })),
+  });
+
+  it("plans only the main snapshot when nothing is queued behind it", () => {
+    const planned = makeMainPlan([]);
+
+    const update = planUpdateSnapshots(planned);
+
+    expect(update.main.snapshot).toBe(planned.snapshot);
+    expect(update.queuedSnapshots).toEqual([]);
+    expect(update.dag).toBeNull();
+  });
+
+  it("plans each queued breakdown in full, behind a DAG the main snapshot starts", () => {
+    const planned = makeMainPlan(["exp:device", "dim_a"]);
+
+    const { main, queuedSnapshots, dag } = planUpdateSnapshots(planned);
+
+    expect(main).not.toHaveProperty("queuedBreakdowns");
+    expect(queuedSnapshots).toMatchObject(
+      planned.queuedBreakdowns.map((breakdown) => ({
+        organization: "org_123",
+        experiment: "exp_123",
+        phase: 1,
+        type: "exploratory",
+        triggeredBy: "dag",
+        runnerKind: "incremental-exploratory",
+        status: "queued",
+        runStarted: null,
+        dimension: breakdown.dimension,
+        settings: breakdown.settings,
+        sourceSnapshotId: "snp_main",
+        sourceSnapshotDateCreated: dateCreated,
+        sourceSnapshotEndDate: cutoff,
+      })),
+    );
+    // The main snapshot's analysis settings, so the breakdown hashes to the
+    // tables that snapshot builds
+    expect(queuedSnapshots.map((s) => s.analyses[0].settings)).toEqual([
+      { ...analysisSettings, dimensions: ["exp:device"] },
+      { ...analysisSettings, dimensions: ["dim_a"] },
+    ]);
+    const node = { type: "experiment-snapshot", previousTargetIds: [] };
+    expect(dag).toEqual({
+      nodes: [
+        {
+          ...node,
+          id: "main",
+          targetId: "snp_main",
+          dependsOn: [],
+          maxAttempts: 1,
+        },
+        ...["exp:device", "dim_a"].map((id, i) => ({
+          ...node,
+          id,
+          targetId: queuedSnapshots[i].id,
+          dependsOn: ["main"],
+          maxAttempts: 3,
+        })),
+      ],
+    });
+    expect(
+      new Set(["snp_main", ...queuedSnapshots.map((s) => s.id)]).size,
+    ).toBe(3);
+  });
+
+  it("dates the breakdowns of a new-metrics update as the results it adds metrics to", () => {
+    const planned = makeMainPlan(["dim_a"]);
+    const baseDateCreated = new Date("2025-02-02T20:00:00.000Z");
+    planned.snapshot.updateScope = {
+      kind: "new_metrics",
+      parentSnapshotId: "snp_base",
+      queriedMetricIds: ["met_new"],
+      base: {
+        dateCreated: baseDateCreated,
+        runStarted: null,
+        cutoffDate: cutoff,
+      },
+    };
+
+    const { queuedSnapshots } = planUpdateSnapshots(planned);
+
+    expect(queuedSnapshots).toMatchObject([
+      {
+        sourceSnapshotId: "snp_main",
+        sourceSnapshotDateCreated: baseDateCreated,
+        sourceSnapshotEndDate: cutoff,
+      },
+    ]);
+    expect(queuedSnapshots[0].updateScope).toBeUndefined();
+  });
+});
+
 describe("planExperimentSnapshot", () => {
   const now = new Date("2025-02-15T12:00:00.000Z");
 
@@ -2848,7 +2974,7 @@ describe("planExperimentSnapshot", () => {
       const parent = asParent(scheduled.snapshot);
       const plan = await planRefresh(fixture, refresh, parent);
 
-      expect(plan.snapshot.updateScope?.queriedMetricIds).toEqual([
+      expect(plan.main.snapshot.updateScope?.queriedMetricIds).toEqual([
         "fact__aov",
       ]);
       await expect(
@@ -2979,8 +3105,8 @@ describe("planExperimentSnapshot", () => {
             },
             integration,
           );
-        const storedSql = await sqlFor(parentPlan.snapshot.settings);
-        const planned = asParent(parentPlan.snapshot);
+        const storedSql = await sqlFor(parentPlan.main.snapshot.settings);
+        const planned = asParent(parentPlan.main.snapshot);
         const parent = {
           ...planned,
           ...(correction?.legacyParent
@@ -3103,9 +3229,11 @@ describe("planExperimentSnapshot", () => {
             expect(reasons).toEqual(["metrics_changed"]);
             expect(offered).toBe(true);
             await expect(plan).resolves.toMatchObject({
-              snapshot: {
-                runnerKind,
-                updateScope: { queriedMetricIds: ["fact__guard"] },
+              main: {
+                snapshot: {
+                  runnerKind,
+                  updateScope: { queriedMetricIds: ["fact__guard"] },
+                },
               },
             });
           });
@@ -3144,7 +3272,11 @@ describe("planExperimentSnapshot", () => {
             expect(reasons).toEqual(["metrics_changed"]);
             expect(offered).toBe(true);
             await expect(plan).resolves.toMatchObject({
-              snapshot: { updateScope: { queriedMetricIds: ["fact__guard"] } },
+              main: {
+                snapshot: {
+                  updateScope: { queriedMetricIds: ["fact__guard"] },
+                },
+              },
             });
           });
 
@@ -3252,9 +3384,11 @@ describe("planExperimentSnapshot", () => {
               expect(reasons).toEqual(["metrics_changed"]);
               expect(offered).toBe(true);
               await expect(plan).resolves.toMatchObject({
-                snapshot: {
-                  runnerKind,
-                  updateScope: { queriedMetricIds: ["fact__guard"] },
+                main: {
+                  snapshot: {
+                    runnerKind,
+                    updateScope: { queriedMetricIds: ["fact__guard"] },
+                  },
                 },
               });
             });

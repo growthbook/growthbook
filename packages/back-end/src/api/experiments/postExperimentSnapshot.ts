@@ -15,7 +15,7 @@ import {
   createExperimentSnapshot,
   createExperimentSnapshotFromPlan,
   planExperimentSnapshot,
-  PlannedExperimentSnapshot,
+  PlannedExperimentUpdate,
 } from "back-end/src/services/experiments";
 import { validateSnapshotDimension } from "back-end/src/services/snapshotDimension";
 import {
@@ -199,7 +199,7 @@ async function createDimensionSnapshot({
   });
   if (queuedId) throw new SnapshotInProgressError(queuedId);
 
-  let plan: PlannedExperimentSnapshot;
+  let plan: PlannedExperimentUpdate;
   try {
     plan = await planExperimentSnapshot({
       context,
@@ -236,11 +236,11 @@ async function createDimensionSnapshot({
 
   if (
     latestDimensionSnapshot &&
-    plan.snapshot.sourceSnapshotId &&
-    plan.snapshot.sourceSnapshotDateCreated &&
-    plan.snapshot.sourceSnapshotId ===
+    plan.main.snapshot.sourceSnapshotId &&
+    plan.main.snapshot.sourceSnapshotDateCreated &&
+    plan.main.snapshot.sourceSnapshotId ===
       latestDimensionSnapshot.sourceSnapshotId &&
-    plan.snapshot.analyses.every(({ settings }) =>
+    plan.main.snapshot.analyses.every(({ settings }) =>
       latestDimensionSnapshot.analyses?.some(
         (analysis) =>
           analysis.status === "success" && isEqual(analysis.settings, settings),
@@ -248,7 +248,7 @@ async function createDimensionSnapshot({
     )
   ) {
     const overallResultsAsOf =
-      plan.snapshot.sourceSnapshotDateCreated.toISOString();
+      plan.main.snapshot.sourceSnapshotDateCreated.toISOString();
     throw new DimensionAlreadyUpToDateError(
       `These results were computed from Overall Results as of ${overallResultsAsOf}. ${DIMENSION_ALREADY_UP_TO_DATE_RESUBMIT_INSTRUCTIONS}`,
       overallResultsAsOf,

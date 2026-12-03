@@ -234,7 +234,7 @@ export async function refreshDashboardData(
       type: "standard",
     });
 
-    const mainSnapshot = plannedExperimentMainSnapshot.snapshot;
+    const mainSnapshot = plannedExperimentMainSnapshot.main.snapshot;
     let mainSnapshotUsed = false;
     // Copy the blocks of the dashboard to overwrite their snapshot IDs
     const newBlocks = dashboard.blocks.map((block) => {

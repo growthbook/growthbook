@@ -849,10 +849,12 @@ describe("snapshots API", () => {
       const overallResultsAsOf = new Date("2026-08-03T20:11:46.755Z");
       planExperimentSnapshot.mockResolvedValueOnce({
         runnerKind: "incremental-exploratory",
-        snapshot: {
-          sourceSnapshotId: "snp_src",
-          sourceSnapshotDateCreated: overallResultsAsOf,
-          analyses: [{ settings: analysisSettings }],
+        main: {
+          snapshot: {
+            sourceSnapshotId: "snp_src",
+            sourceSnapshotDateCreated: overallResultsAsOf,
+            analyses: [{ settings: analysisSettings }],
+          },
         },
       });
       getLatestSuccessfulSnapshot.mockResolvedValueOnce({
@@ -944,16 +946,18 @@ describe("snapshots API", () => {
     getDataSourceById.mockReturnValueOnce(incrementalDatasource);
     planExperimentSnapshot.mockResolvedValueOnce({
       runnerKind: "incremental-exploratory",
-      snapshot: {
-        sourceSnapshotId: "snp_src",
-        analyses: [
-          {
-            settings: {
-              differenceType: "relative",
-              pValueThreshold: 0.05,
+      main: {
+        snapshot: {
+          sourceSnapshotId: "snp_src",
+          analyses: [
+            {
+              settings: {
+                differenceType: "relative",
+                pValueThreshold: 0.05,
+              },
             },
-          },
-        ],
+          ],
+        },
       },
     });
     getLatestSuccessfulSnapshot.mockResolvedValueOnce({
@@ -1004,7 +1008,7 @@ describe("snapshots API", () => {
     getDataSourceById.mockReturnValueOnce(incrementalDatasource);
     planExperimentSnapshot.mockResolvedValueOnce({
       runnerKind: "incremental-exploratory",
-      snapshot: { sourceSnapshotId: "snp_src_new" },
+      main: { snapshot: { sourceSnapshotId: "snp_src_new" } },
     });
     getLatestSuccessfulSnapshot.mockResolvedValueOnce({
       id: "snp_dim",
@@ -1045,7 +1049,7 @@ describe("snapshots API", () => {
     getDataSourceById.mockReturnValueOnce(incrementalDatasource);
     planExperimentSnapshot.mockResolvedValueOnce({
       runnerKind: "results",
-      snapshot: {},
+      main: { snapshot: {} },
     });
     getLatestSuccessfulSnapshot.mockResolvedValueOnce({
       id: "snp_dim",

@@ -26,7 +26,10 @@ import type { MetricGroupInterface } from "shared/types/metric-groups";
 import type { StatsEngine } from "shared/types/stats";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
-import type { PlannedExperimentSnapshot } from "back-end/src/services/experiments";
+import type {
+  PlannedMainSnapshot,
+  PlannedSnapshot,
+} from "back-end/src/services/experiments";
 import {
   findLatestSuccessfulOverallSnapshot,
   getLatestSnapshotStatus,
@@ -84,9 +87,9 @@ export async function planNewMetricsUpdate({
   // Today's definitions, including the derived metrics planning expands.
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
-  planSnapshotAt: (cutoff: Date) => Promise<PlannedExperimentSnapshot>;
+  planSnapshotAt: (cutoff: Date) => Promise<PlannedMainSnapshot>;
   generateResultQuerySql: GenerateResultQuerySql;
-}): Promise<PlannedExperimentSnapshot> {
+}): Promise<PlannedMainSnapshot> {
   if (dimension) {
     throw new BadRequestError(
       "Updating newly added metrics can't be combined with a dimension.",
@@ -295,7 +298,7 @@ export async function planNewMetricsUpdate({
 // is on another pipeline, and the cap on updates in a row.
 function getPlanRefusalError(
   refusal: Exclude<NewMetricsUpdateRefusal, "outside_window">,
-  plan: Pick<PlannedExperimentSnapshot, "incrementalFallbackReason">,
+  plan: Pick<PlannedSnapshot, "incrementalFallbackReason">,
 ): NewMetricsUpdateUnavailableError {
   if (refusal === "incremental_pipeline") {
     return new NewMetricsUpdateUnavailableError(
@@ -573,7 +576,7 @@ export async function assertIncrementalNewMetricsUpdateBase({
   newMetricsUpdate,
 }: {
   context: ReqContext | ApiReqContext;
-  snapshot: PlannedExperimentSnapshot["snapshot"];
+  snapshot: PlannedSnapshot["snapshot"];
   newMetricsUpdate: SnapshotNewMetricsUpdate;
 }): Promise<void> {
   assertIncrementalTablesMatchParent({

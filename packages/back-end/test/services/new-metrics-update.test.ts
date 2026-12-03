@@ -25,7 +25,7 @@ import { calculatePowerScalingFactor } from "shared/enterprise";
 import type { ReqContext } from "back-end/types/request";
 import {
   getSnapshotSettings,
-  type PlannedExperimentSnapshot,
+  type PlannedMainSnapshot,
 } from "back-end/src/services/experiments";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
@@ -225,10 +225,10 @@ function makePlan(
   overrides: {
     settings?: Partial<ExperimentSnapshotSettings>;
     analysisSettings?: Partial<ExperimentSnapshotAnalysisSettings>;
-    runnerKind?: PlannedExperimentSnapshot["snapshot"]["runnerKind"];
+    runnerKind?: PlannedMainSnapshot["snapshot"]["runnerKind"];
     metricIds?: string[];
   } = {},
-): PlannedExperimentSnapshot {
+): PlannedMainSnapshot {
   const metricIds = overrides.metricIds ?? ["met_a", "met_b", "met_c"];
   const snapshot = makeParent({
     id: "snp_new",
