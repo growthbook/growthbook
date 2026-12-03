@@ -277,7 +277,7 @@ export default function ExplorerAIChat() {
             background: "var(--color-panel-solid)",
           }}
         >
-          <Flex align="center" gap="2">
+          <Flex align="center" gap="2" minWidth="0">
             <Button
               variant="ghost"
               size="sm"

@@ -103,6 +103,7 @@
     "handlebars": "^4.7.10",
     "isolated-vm": "^6.0.2",
     "jose": "^4.15.5",
+    "jq-wasm": "3.0.0-jq-1.8.2",
     "js-yaml": "^4.3.2",
     "json5": "^2.2.3",
     "jsonwebtoken": "^9.0.3",

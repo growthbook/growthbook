@@ -724,6 +724,9 @@ tags:
       <SchemaDefinition
       schemaRef="#/components/schemas/AdobeExperiencePlatformQueryServiceConnection"
       />
+  - name: Advisory_model
+    x-displayName: Advisory
+    description: <SchemaDefinition schemaRef="#/components/schemas/Advisory" />
   - name: AggregatedFactTable_model
     x-displayName: Aggregated Fact Table
     description: <SchemaDefinition schemaRef="#/components/schemas/AggregatedFactTable" />
@@ -17974,6 +17977,15 @@ paths:
                 properties:
                   experiment:
                     $ref: '#/components/schemas/ExperimentWithEnhancedStatus'
+                  advisories:
+                    description: >-
+                      Interesting findings about these results that are worth a
+                      look, most important first. At most 10 are returned, so
+                      less important findings may be left out. An empty list
+                      means there is nothing to surface.
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Advisory'
                   result:
                     $ref: '#/components/schemas/ExperimentResults'
                 required:
@@ -77256,6 +77268,44 @@ components:
         - phases
         - settings
       additionalProperties: false
+    Advisory:
+      type: object
+      properties:
+        type:
+          type: string
+          description: >-
+            Identifies the finding. The shape of `subject` and `evidence`
+            depends on it.
+        kind:
+          type: string
+          enum:
+            - caution
+            - insight
+          description: >-
+            How to read the finding: `caution` is something to keep in mind when
+            reading a result, and `insight` is something worth knowing. More
+            kinds may be added, so handle values that are not listed here.
+        message:
+          type: string
+          description: A readable summary of the finding.
+        subject:
+          description: What the finding relates to. Its shape depends on `type`.
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+        evidence:
+          description: The data that supports the message. Its shape depends on `type`.
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+      required:
+        - type
+        - kind
+        - message
+      additionalProperties: false
+      description: An interesting finding about the results, with supporting data.
     VisualChangeset:
       type: object
       properties:
@@ -96352,6 +96402,7 @@ x-tagGroups:
   - name: Models
     tags:
       - AdobeExperiencePlatformQueryServiceConnection_model
+      - Advisory_model
       - AggregatedFactTable_model
       - AnalyticsExploration_model
       - Archetype_model

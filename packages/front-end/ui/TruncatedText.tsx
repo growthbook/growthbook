@@ -21,6 +21,7 @@ export default function TruncatedText({
   className,
   style,
   popover,
+  focusable = true,
 }: {
   text: string;
   /** Inline, up to this width; without it, as wide as its container. */
@@ -35,6 +36,8 @@ export default function TruncatedText({
   style?: CSSProperties;
   /** Shown on hover or Enter once cut off, in place of the tooltip. */
   popover?: ReactNode;
+  /** Off inside a button or link, which is already the tab stop. */
+  focusable?: boolean;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
   const wraps = maxLines > 1;
@@ -46,7 +49,7 @@ export default function TruncatedText({
       truncate={!wraps}
       size={size === "inherit" ? undefined : radixSize(size)}
       weight={radixWeightMap[weight]}
-      tabIndex={truncated ? 0 : undefined}
+      tabIndex={truncated && focusable ? 0 : undefined}
       // The popover opens on hover or a click; these keys click it.
       onKeyDown={
         popover && truncated

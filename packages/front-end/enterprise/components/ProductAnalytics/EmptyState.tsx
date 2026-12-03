@@ -78,10 +78,12 @@ export default function EmptyState() {
   return (
     <Box style={{ display: "flex", flex: 1, flexDirection: "column" }}>
       <Flex align="center">
-        <Heading as="h1" size="xl" weight="medium">
-          Product Analytics
-        </Heading>
-        <Flex align="center" gap="2" ml="3">
+        <Box flexShrink="0">
+          <Heading as="h1" size="xl" weight="medium">
+            Product Analytics
+          </Heading>
+        </Box>
+        <Flex align="center" gap="2" ml="3" minWidth="0">
           <DataSourceDropdown />
         </Flex>
       </Flex>
