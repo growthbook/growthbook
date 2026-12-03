@@ -8,6 +8,7 @@ import {
   updateFactFilterPropsValidator,
   updateColumnPropsValidator,
   updateFactTablePropsValidator,
+  putFactTableBodyValidator,
   columnRefValidator,
   metricTypeValidator,
   factTableColumnTypeValidator,
@@ -217,6 +218,7 @@ export type CreateFactTableProps = z.infer<
 export type UpdateFactTableProps = z.infer<
   typeof updateFactTablePropsValidator
 >;
+export type PutFactTableBody = z.infer<typeof putFactTableBodyValidator>;
 export type CreateFactFilterProps = z.infer<
   typeof createFactFilterPropsValidator
 >;
