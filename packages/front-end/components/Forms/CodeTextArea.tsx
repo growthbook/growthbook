@@ -454,6 +454,7 @@ export default function CodeTextArea({
 
   // Throttle cursor updates to avoid excessive re-renders
   const cursorUpdateTimeoutRef = useRef<NodeJS.Timeout>();
+  const loadTimeoutRef = useRef<NodeJS.Timeout>();
 
   const heightProps =
     fullHeight || resizable ? { height: "100%" } : { minLines, maxLines };
@@ -694,6 +695,8 @@ export default function CodeTextArea({
       if (cursorUpdateTimeoutRef.current) {
         clearTimeout(cursorUpdateTimeoutRef.current);
       }
+      // An editor gone before its load timer fires has no selection to clear.
+      clearTimeout(loadTimeoutRef.current);
     };
   }, []);
 
@@ -807,7 +810,7 @@ export default function CodeTextArea({
                     setEditor(e);
                     onEditorLoad?.(e);
                     // Clear auto-selection after editor loads
-                    setTimeout(() => {
+                    loadTimeoutRef.current = setTimeout(() => {
                       e.clearSelection();
                       if (!autoFocus) return;
                       e.moveCursorTo(0, 0);

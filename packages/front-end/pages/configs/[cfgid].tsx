@@ -933,7 +933,7 @@ export default function ConfigDetailPage(): React.ReactElement {
   // the inherited value it replaces.
   const parentFieldValues = useMemo(() => {
     const map = new Map<string, unknown>();
-    if (!data || !displayedConfig || !parentKey) return map;
+    if (!data || !displayedConfig) return map;
     const parentChain = displayChain.filter(
       (n) => n.key !== displayedConfig.key,
     );
@@ -941,7 +941,7 @@ export default function ConfigDetailPage(): React.ReactElement {
       map.set(f.key, f.value);
     }
     return map;
-  }, [data, displayedConfig, parentKey, displayChain]);
+  }, [data, displayedConfig, displayChain]);
 
   // Descendants declaring a key this config also declares; publishing strips the
   // redundant definitions ("base wins"). Above the loading guard for stable hook order.
@@ -1701,7 +1701,10 @@ export default function ConfigDetailPage(): React.ReactElement {
   // An override is an inherited field re-valued here, not one of this config's own fields.
   const isOverrideField = (f: ResolvedField) =>
     f.source === config.key && !ownSchemaKeys.includes(f.key);
-  const overrideCount = resolved.fields.filter(isOverrideField).length;
+  // Only the ones with an inherited value to show.
+  const overrideCount = resolved.fields.filter(
+    (f) => isOverrideField(f) && parentFieldValues.has(f.key),
+  ).length;
   const parentNode = parentKey
     ? data.lineage.find((n) => n.key === parentKey)
     : null;
