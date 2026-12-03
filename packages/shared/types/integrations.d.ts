@@ -1,6 +1,7 @@
 import { BigQueryTimestamp } from "@google-cloud/bigquery";
 import { ExperimentMetricInterface } from "shared/experiments";
 import type {
+  ContextualBanditExposureAttribution,
   InterleavingAnalysis,
   InterleavingVariationRole,
   ResolvedExplorationPopulation,
@@ -371,7 +372,7 @@ export interface ExperimentUnitsQuerySettings {
   skipPartialData: boolean;
   attributionModel: AttributionModel;
   perExposure?: boolean;
-  exposureAttribution?: "mostRecentPreceding" | "allPreceding";
+  exposureAttribution?: ContextualBanditExposureAttribution;
   queryFilter: string;
   phase?: PhaseSQLVar;
   customFields?: Record<string, unknown>;
