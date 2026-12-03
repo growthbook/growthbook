@@ -324,7 +324,6 @@ type DimensionWriteFields = Pick<
   "datasource" | "userIdType" | "precompute" | "projects"
 > & { id?: string };
 
-// Shared by every dimension write path (REST, internal API, config import).
 export async function assertDimensionWriteAllowed(
   context: ReqContext,
   datasource: DataSourceInterface,

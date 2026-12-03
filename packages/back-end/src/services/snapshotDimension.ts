@@ -56,31 +56,6 @@ async function validateUserDimension({
   }
 }
 
-// Checks only the SQL dimensions a dimension string names.
-async function validateSqlDimensionAccess({
-  context,
-  datasource,
-  dimension,
-}: {
-  context: ReqContext | ApiReqContext;
-  datasource: DataSourceInterface;
-  dimension: string;
-}): Promise<void> {
-  const parsed = parseDimensionId(dimension);
-  const ids =
-    parsed.kind === "user"
-      ? [parsed.id]
-      : parsed.kind === "combo"
-        ? parsed.constituentIds.flatMap((c) => {
-            const constituent = parseDimensionId(c);
-            return constituent.kind === "user" ? [constituent.id] : [];
-          })
-        : [];
-  for (const id of ids) {
-    await validateUserDimension({ context, datasource, dimension: id });
-  }
-}
-
 type ReportDimensionScope = {
   dimension?: string | null;
   datasource: string;
@@ -104,11 +79,19 @@ export async function validateReportDimension(
   const datasource = await getDataSourceById(context, next.datasource);
   if (!datasource)
     throw new Error(`Could not find Data Source ${next.datasource}`);
-  await validateSqlDimensionAccess({
-    context,
-    datasource,
-    dimension: next.dimension,
-  });
+  const parsed = parseDimensionId(next.dimension);
+  const ids =
+    parsed.kind === "user"
+      ? [parsed.id]
+      : parsed.kind === "combo"
+        ? parsed.constituentIds.flatMap((c) => {
+            const constituent = parseDimensionId(c);
+            return constituent.kind === "user" ? [constituent.id] : [];
+          })
+        : [];
+  for (const id of ids) {
+    await validateUserDimension({ context, datasource, dimension: id });
+  }
 }
 
 /**

@@ -373,8 +373,6 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
-  // Like metric pickers, offer SQL dimensions from the experiment's project,
-  // keeping any the experiment or this analysis already uses.
   const projectDimensions = useMemo(
     () =>
       dimensions.filter((d) =>
