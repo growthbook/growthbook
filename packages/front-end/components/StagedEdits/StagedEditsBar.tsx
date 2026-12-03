@@ -28,8 +28,9 @@ export default function StagedEditsBar({
   target?: ReactNode;
   saving: boolean;
   saveDisabled?: boolean;
-  // On Settings pages: pinned to the window's bottom, across the Settings nav.
-  pinned?: boolean;
+  // Pinned to the window's bottom: across the Settings nav on Settings pages,
+  // or out to the page content's right edge with "page".
+  pinned?: boolean | "page";
   onDiscard: () => void;
   onSave: () => void;
 }) {
@@ -44,6 +45,7 @@ export default function StagedEditsBar({
         className={clsx(
           styles.bar,
           pinned && styles.pinned,
+          pinned === "page" && styles.pinnedPage,
           newShell && styles.followsSidebar,
         )}
         role="region"

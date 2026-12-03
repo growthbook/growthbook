@@ -565,6 +565,7 @@ export default function DimensionsList() {
 
       {draftCount > 0 && (
         <StagedEditsBar
+          pinned="page"
           changes={
             <Text weight="medium">{plural(draftCount, "unsaved change")}</Text>
           }
