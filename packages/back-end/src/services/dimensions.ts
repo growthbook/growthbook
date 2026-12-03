@@ -479,6 +479,16 @@ async function getQueuedUnitDimensionIds({
   return requestedDimensionIds.filter((id) => eligibleDimensionIds.has(id));
 }
 
+// An Overall Results update on the Incremental Pipeline: the run that builds
+// the tables its breakdowns read.
+export function isIncrementalOverallUpdate(
+  runnerKind: SnapshotQueryRunnerKind,
+): boolean {
+  return (
+    runnerKind === "incremental-full" || runnerKind === "incremental-update"
+  );
+}
+
 // Decides every dimension list of a snapshot once its runner is chosen. The
 // settings fields are stored for the runner to read; the queued lists run as
 // breakdowns after an Overall Results update on the Incremental Pipeline.
@@ -625,8 +635,7 @@ export async function planSnapshotDimensions({
   // availableExposureDimensions AND not already covered in postStratificationDimensions
   const precomputedOnlyDimensions: ExperimentDimension[] = [];
 
-  const queuesBreakdowns =
-    runnerKind === "incremental-full" || runnerKind === "incremental-update";
+  const queuesBreakdowns = isIncrementalOverallUpdate(runnerKind);
 
   let queuedExposureDimensions: string[] = [];
   let queuedStandaloneDimensions: string[] = [];

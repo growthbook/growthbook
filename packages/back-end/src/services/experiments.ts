@@ -276,7 +276,10 @@ import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import { planSnapshotDimensions } from "back-end/src/services/dimensions";
+import {
+  isIncrementalOverallUpdate,
+  planSnapshotDimensions,
+} from "back-end/src/services/dimensions";
 import {
   getErrorMessage,
   BadRequestError,
@@ -2456,16 +2459,6 @@ function planQueuedSnapshot({
     runStarted: null,
     runnerKind: "incremental-exploratory",
   };
-}
-
-// An Overall Results update on the Incremental Pipeline: the run that builds
-// the tables its breakdowns read.
-function isIncrementalOverallUpdate(
-  runnerKind: SnapshotQueryRunnerKind,
-): boolean {
-  return (
-    runnerKind === "incremental-full" || runnerKind === "incremental-update"
-  );
 }
 
 // Incremental full/update mutates the per-experiment pipeline tables
