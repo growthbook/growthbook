@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from "react";
 import { omit } from "lodash";
 import { Flex } from "@radix-ui/themes";
-import { PiPlus, PiUserFill } from "react-icons/pi";
+import { PiCaretDown, PiPlus } from "react-icons/pi";
 import type { FactMetricInterface } from "shared/types/fact-table";
 import {
   isSavedExplorationPopulation,
@@ -266,10 +266,17 @@ export default function MetricTabContent() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  icon={<PiUserFill size={14} />}
-                  aria-label="Identifier type"
+                  icon={<PiCaretDown />}
+                  iconPosition="right"
+                  aria-label={`Counted by ${
+                    unitPicker.value ?? unitPicker.placeholder
+                  }`}
                 >
-                  {unitPicker.value ?? unitPicker.placeholder}
+                  {unitPicker.value ? (
+                    <Text mono>{unitPicker.value}</Text>
+                  ) : (
+                    unitPicker.placeholder
+                  )}
                 </Button>
               }
             >
@@ -281,7 +288,7 @@ export default function MetricTabContent() {
                     setUnitDropdownOpen(false);
                   }}
                 >
-                  <Text>{unit}</Text>
+                  <Text mono>{unit}</Text>
                 </DropdownMenuItem>
               ))}
             </DropdownMenu>

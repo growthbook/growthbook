@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { omit } from "lodash";
+import { Box } from "@radix-ui/themes";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
 import {
@@ -139,6 +140,7 @@ export default function PopulationPicker({
     experiments,
     loading: experimentsLoading,
     error: experimentsError,
+    mutateExperiments,
   } = useExperiments(project, false, "standard", {
     enabled: populationsEnabled || experimentStep !== null,
   });
@@ -321,7 +323,9 @@ export default function PopulationPicker({
 
   return (
     <>
-      {/* A wrapper, since a disabled control doesn't open a tooltip itself. */}
+      {/* A wrapper, since a disabled control doesn't open a tooltip itself.
+          It takes keyboard focus while read-only, so the reason isn't
+          hover-only. */}
       <Tooltip
         enabled={nothingToPick}
         content={`There are no saved Populations or experiments that can be selected as a population for ${
@@ -332,7 +336,7 @@ export default function PopulationPicker({
               : "these metrics"
         }.`}
       >
-        <div>
+        <Box tabIndex={nothingToPick ? 0 : undefined}>
           <Select
             label={
               <Text as="label" weight="medium">
@@ -397,7 +401,7 @@ export default function PopulationPicker({
               </>
             )}
           </Select>
-        </div>
+        </Box>
       </Tooltip>
       {experimentStep && population && (
         <ExperimentPopulationFields
@@ -408,6 +412,7 @@ export default function PopulationPicker({
           experiments={experiments}
           loading={experimentsLoading}
           error={!!experimentsError}
+          onRetry={() => mutateExperiments()}
           onChange={handleExperimentSourceChange}
         />
       )}

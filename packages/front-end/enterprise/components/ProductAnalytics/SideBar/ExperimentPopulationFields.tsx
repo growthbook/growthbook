@@ -6,6 +6,8 @@ import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
+import Link from "@/ui/Link";
+import VariationLabel from "@/ui/VariationLabel";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
@@ -29,6 +31,7 @@ export default function ExperimentPopulationFields({
   experiments,
   loading,
   error,
+  onRetry,
   onChange,
 }: {
   source: ExperimentExposurePopulationSource;
@@ -44,6 +47,7 @@ export default function ExperimentPopulationFields({
   experiments: ExperimentInterfaceStringDates[];
   loading: boolean;
   error: boolean;
+  onRetry: () => void;
   /** `unit` is set when the experiment chosen changes the identifier type. */
   onChange: (source: ExperimentExposurePopulationSource, unit?: string) => void;
 }) {
@@ -76,7 +80,11 @@ export default function ExperimentPopulationFields({
   }, [experiments, datasource, datasourceObj, units, unit, selected]);
 
   if (error) {
-    return <Callout status="error">Unable to load experiments.</Callout>;
+    return (
+      <Callout status="error">
+        Unable to load experiments. <Link onClick={onRetry}>Try again</Link>
+      </Callout>
+    );
   }
 
   const missing = !loading && !!source.experimentId && !selected;
@@ -85,6 +93,10 @@ export default function ExperimentPopulationFields({
     <Flex direction="column" gap="2">
       <SelectField
         label="Experiment"
+        // Kept for its search, since the experiment list can be long; the
+        // label is styled to match the selects around it.
+        legacyLabelFormatting={false}
+        labelWeight="medium"
         value={source.experimentId}
         options={options}
         placeholder={loading ? "Loading..." : "Select an experiment..."}
@@ -160,19 +172,21 @@ export default function ExperimentPopulationFields({
           }}
         >
           <SelectItem value={ALL_VARIATIONS}>All variations</SelectItem>
-          {selected.variations.map((variation) => (
-            <SelectItem key={variation.id} value={variation.id}>
-              {variation.name}
+          {selected.variations.map((variation, i) => (
+            <SelectItem
+              key={variation.id}
+              value={variation.id}
+              textValue={variation.name}
+            >
+              <VariationLabel number={i} name={variation.name} disableTooltip />
             </SelectItem>
           ))}
         </Select>
       )}
       {selected && (
         <HelperText status="info">
-          Includes users exposed during the phase. Only events after a
-          user&apos;s first exposure are counted. Over time, shares of the
-          population are cumulative: users exposed so far, and what they have
-          done since.
+          Counts each user&apos;s events from their first exposure. Over time,
+          shares of the population are cumulative.
         </HelperText>
       )}
     </Flex>
