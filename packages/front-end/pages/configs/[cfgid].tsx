@@ -2649,6 +2649,10 @@ export default function ConfigDetailPage(): React.ReactElement {
                   configPublishEnvironments(config),
                 )}
                 canBypassApproval={canBypassApproval}
+                canSkipSchemaValidation={permissionsUtil.canBypassFlagApprovalChecks(
+                  { project: undefined },
+                  "config",
+                )}
                 publishBlockedReason={
                   config.lock
                     ? `Locked at v${config.lock.version}. Unlock to publish.`

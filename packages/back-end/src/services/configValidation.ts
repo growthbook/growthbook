@@ -48,6 +48,7 @@ import {
 } from "back-end/src/revisions/publishGates";
 import {
   BadRequestError,
+  SchemaValidationError,
   SoftWarningError,
   TerminalPublishError,
 } from "back-end/src/util/errors";
@@ -462,7 +463,7 @@ export async function assertConfigValueValidForPublish(
   if (opts?.deferred) {
     throw new TerminalPublishError(errors.join("; "));
   }
-  throw new BadRequestError(errors.join("; "));
+  throw new SchemaValidationError(errors.join("; "));
 }
 
 // Cross-field invariants, enforced from the revision adapter's applyChanges so

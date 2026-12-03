@@ -204,6 +204,7 @@ export default function ConfigFieldRow({
     isEditing ? f.field : null,
     isEditing ? editText : "",
     isEditing && editKind === "null",
+    true,
   );
   // JSON with slips in it is fixed on Save and shown back, to save again.
   const repairedText =

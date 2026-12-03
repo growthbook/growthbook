@@ -1087,9 +1087,6 @@ const writeConfig = async (
   const valueAffectingChange =
     fieldsToUpdate.value !== undefined ||
     configChangeReachesDescendants(fieldsToUpdate);
-  if (valueAffectingChange) {
-    await assertConfigValueValid(context, proposedLeaf, proposedValues);
-  }
 
   const forceCreateRevision = req.query.forceCreateRevision === "1";
   const bypassApproval = req.query.bypassApproval === "1";
@@ -1179,6 +1176,11 @@ const writeConfig = async (
   // publish leaves nothing behind. Unlock (FlagsBypassApprovals) to publish.
   const willPublish =
     wantsMerge && (!approvalRequired || bypassApproval || autoPublish);
+  // A draft may hold a value its schema rejects, such as one written for a
+  // schema an ancestor hasn't published yet. Publishing is where it's enforced.
+  if (valueAffectingChange && willPublish) {
+    await assertConfigValueValid(context, proposedLeaf, proposedValues);
+  }
   if (willPublish) {
     // Landing a move takes publish in the destination too.
     if (
@@ -1251,13 +1253,15 @@ const writeConfig = async (
           // Validated here rather than against the value read before the write:
           // a CAS retry applies this property to newer content, and the schema
           // has to hold for the aggregate that actually lands.
-          await assertConfigValueValid(
-            context,
-            configValidationLeaf(configDraftState(existing, row), {
-              value: strippedValue,
-            }),
-            { value: strippedValue },
-          );
+          if (willPublish) {
+            await assertConfigValueValid(
+              context,
+              configValidationLeaf(configDraftState(existing, row), {
+                value: strippedValue,
+              }),
+              { value: strippedValue },
+            );
+          }
           return configPatchOps({
             ...(fieldsToUpdate as Record<string, unknown>),
             value: strippedValue,
