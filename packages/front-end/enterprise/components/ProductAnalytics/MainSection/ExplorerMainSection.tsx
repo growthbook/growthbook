@@ -100,11 +100,46 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     !hasSubmittablePayload(submittedExploreState);
   const suppressStaleFloatingCallout =
     sqlEmptyCanvas || (!loading && needsFetch && !isSubmittable);
-  const isTimeoutError = !loading && timedOut;
-  const showBanner =
-    (isStale || loading || isTimeoutError) && !suppressStaleFloatingCallout;
   const retryDisabled =
     !hasSubmittablePayload(draftExploreState) || !isSubmittable;
+  const bannerMode: "loading" | "timeout" | "stale" | null =
+    suppressStaleFloatingCallout
+      ? null
+      : loading
+        ? "loading"
+        : timedOut
+          ? "timeout"
+          : isStale
+            ? "stale"
+            : null;
+  const banner =
+    bannerMode === "loading"
+      ? {
+          status: "info" as const,
+          icon: <LoadingSpinner style={{ width: "12px", height: "12px" }} />,
+          action: null,
+          text: slowJourneyLoading
+            ? "Taking longer than expected…"
+            : "Loading...",
+          title: undefined,
+        }
+      : bannerMode === "timeout"
+        ? {
+            status: "error" as const,
+            icon: undefined,
+            // The timed-out run may still finish server-side; reuse it.
+            action: { label: "Retry", force: false },
+            text: "Query timed out",
+            title: undefined,
+          }
+        : {
+            status: "info" as const,
+            icon: undefined,
+            action: { label: "Refresh", force: true },
+            text: "Latest changes not applied",
+            title:
+              "Some configuration changes require running a new SQL query against your data source",
+          };
 
   return (
     <Flex
@@ -205,7 +240,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                   error={error}
                   submittedExploreState={submittedExploreState}
                   hasChart={showChart}
-                  reserveBannerSpace={showBanner}
+                  reserveBannerSpace={bannerMode !== null}
                   query={query}
                   compareEnabled={compareEnabled}
                   comparisonExploration={comparisonExploration}
@@ -220,7 +255,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         ) : (
           emptyState
         )}
-        {showBanner && (
+        {bannerMode !== null && (
           <Box
             style={{
               position: "absolute",
@@ -233,45 +268,27 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
             }}
           >
             <Callout
-              status={isTimeoutError ? "error" : "info"}
+              status={banner.status}
               size="sm"
               contentAlign="center"
-              icon={
-                loading ? (
-                  <LoadingSpinner style={{ width: "12px", height: "12px" }} />
-                ) : undefined
-              }
+              icon={banner.icon}
               action={
-                !loading ? (
+                banner.action ? (
                   <Button
                     color="inherit"
                     size="sm"
                     variant="solid"
                     disabled={retryDisabled}
-                    // A timeout's run may still finish server-side; reuse it.
-                    onClick={() => handleSubmit({ force: !isTimeoutError })}
+                    onClick={() => handleSubmit({ force: banner.action.force })}
                     icon={<PiArrowsClockwise />}
                   >
-                    {isTimeoutError ? "Retry" : "Refresh"}
+                    {banner.action.label}
                   </Button>
                 ) : undefined
               }
             >
-              <Text
-                size="sm"
-                title={
-                  !loading && !isTimeoutError
-                    ? "Some configuration changes require running a new SQL query against your data source"
-                    : undefined
-                }
-              >
-                {loading
-                  ? slowJourneyLoading
-                    ? "Taking longer than expected…"
-                    : "Loading..."
-                  : isTimeoutError
-                    ? "Query timed out"
-                    : "Latest changes not applied"}
+              <Text size="sm" title={banner.title}>
+                {banner.text}
               </Text>
             </Callout>
           </Box>
