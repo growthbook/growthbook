@@ -426,6 +426,7 @@ export default function OAuthAuthorizePage() {
               <Text as="span" weight="medium" overflowWrap="anywhere">
                 {redirectDestination}
               </Text>
+              .
             </HelperText>
           ) : null}
         </Flex>
