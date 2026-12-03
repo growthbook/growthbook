@@ -175,23 +175,73 @@ export function withCountedIdentifierTypes(
   });
 }
 
+type PastExperimentsDatasource = Pick<
+  DataSourceInterface,
+  "projects" | "settings"
+>;
+
 /**
- * A record holds every assignment query's rows, so only rows from queries
- * still on the data source whose projects the user can read are shown.
+ * Ids of the assignment queries still on the data source whose projects the
+ * user can read. Rows, runs and query names only carry the id, so an id that
+ * a hidden query shares (legacy duplicates) isn't readable.
  */
-export function getReadablePastExperiments(
-  experiments: PastExperiment[],
-  datasource: Pick<DataSourceInterface, "projects" | "settings">,
+export function getReadableExposureQueryIds(
+  datasource: PastExperimentsDatasource,
   canReadProjects: (projects: string[]) => boolean,
-): PastExperiment[] {
-  const readable = new Set(
-    (datasource.settings?.queries?.exposure ?? [])
-      .filter((q) =>
-        canReadProjects(getExposureQueryProjects(q, datasource.projects)),
-      )
-      .map((q) => q.id),
+): Set<string> {
+  const readable = new Set<string>();
+  const hidden = new Set<string>();
+  for (const q of datasource.settings?.queries?.exposure ?? []) {
+    if (canReadProjects(getExposureQueryProjects(q, datasource.projects))) {
+      readable.add(q.id);
+    } else {
+      hidden.add(q.id);
+    }
+  }
+  hidden.forEach((id) => readable.delete(id));
+  return readable;
+}
+
+// Records run before imports split by assignment query have one query that
+// unions all of them.
+const LEGACY_PAST_EXPERIMENTS_QUERY_NAME = "experiments";
+
+/**
+ * A record holds every assignment query's rows, runs and query pointers, so
+ * only those of readable queries still on the data source are shown. A pointer
+ * leads to its query's SQL and result rows, so a hidden query's goes too.
+ */
+export function getReadablePastExperimentsRecord<
+  T extends Pick<
+    PastExperimentsInterface,
+    "experiments" | "queries" | "exposureQueryRuns"
+  >,
+>(
+  record: T,
+  datasource: PastExperimentsDatasource,
+  canReadProjects: (projects: string[]) => boolean,
+): T & { experiments: PastExperiment[] } {
+  const readable = getReadableExposureQueryIds(datasource, canReadProjects);
+  const readableNames = new Set(
+    [...readable].map((id) => getPastExperimentQueryName(id)),
   );
-  return experiments.filter((e) => readable.has(e.exposureQueryId));
+  const readsEvery = (datasource.settings?.queries?.exposure ?? []).every((q) =>
+    readable.has(q.id),
+  );
+  return {
+    ...record,
+    experiments: (record.experiments ?? []).filter((e) =>
+      readable.has(e.exposureQueryId),
+    ),
+    queries: record.queries.filter(
+      (q) =>
+        readableNames.has(q.name) ||
+        (readsEvery && q.name === LEGACY_PAST_EXPERIMENTS_QUERY_NAME),
+    ),
+    exposureQueryRuns: record.exposureQueryRuns?.filter((r) =>
+      readable.has(r.exposureQueryId),
+    ),
+  };
 }
 
 function getMergeReadyWeights(exp: PastExperiment): number[] {

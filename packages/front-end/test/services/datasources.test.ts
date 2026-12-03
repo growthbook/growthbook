@@ -19,7 +19,9 @@ import {
   getInitialExposureQuery,
   getInitialSettings,
   getNewExperimentDatasourceDefaults,
+  getSavedExposureQueryId,
   getSelectableIdentifierTypes,
+  isExposureQueryUnavailable,
   resolveAssignmentIdentifier,
   validateSQL,
 } from "@/services/datasources";
@@ -1039,3 +1041,46 @@ describe("getInitialExposureQuery", () => {
 });
 
 // GA4-specific helpers are covered in googleAnalytics4.test.ts.
+
+describe("saved assignment queries the user can't see", () => {
+  const settings = {
+    queries: {
+      exposure: [
+        makeExposureQuery({
+          id: "anon",
+          userIdType: "anonymous_id",
+          userIdTypes: ["anonymous_id"],
+        }),
+        makeExposureQuery({
+          id: "user",
+          userIdType: "user_id",
+          userIdTypes: ["user_id"],
+        }),
+      ],
+    },
+  };
+
+  it("keeps a saved id that isn't in the visible list", () => {
+    expect(getSavedExposureQueryId(settings, "hidden", "user_id")).toBe(
+      "hidden",
+    );
+    expect(isExposureQueryUnavailable(settings, "hidden")).toBe(true);
+  });
+
+  it("keeps a visible saved id", () => {
+    expect(getSavedExposureQueryId(settings, "anon", "user_id")).toBe("anon");
+    expect(isExposureQueryUnavailable(settings, "anon")).toBe(false);
+  });
+
+  it("matches a legacy record without an id on its identifier", () => {
+    expect(getSavedExposureQueryId(settings, undefined, "user_id")).toBe(
+      "user",
+    );
+    expect(getSavedExposureQueryId(settings, "", "page_id")).toBe("");
+  });
+
+  it("isn't unavailable without an id or before the Data Source loads", () => {
+    expect(isExposureQueryUnavailable(settings, "")).toBe(false);
+    expect(isExposureQueryUnavailable(undefined, "hidden")).toBe(false);
+  });
+});

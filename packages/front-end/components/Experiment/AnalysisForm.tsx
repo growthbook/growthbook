@@ -28,7 +28,9 @@ import {
   getExposureQueriesInScope,
   getExposureQuery,
   getHashAttributeIdentifierTypeMap,
+  getSavedExposureQueryId,
   getSelectableIdentifierTypes,
+  UNAVAILABLE_ASSIGNMENT_QUERY_LABEL,
 } from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import AssignmentQueryFields, {
@@ -210,33 +212,40 @@ const AnalysisForm: FC<{
   );
   /**
    * Show what the experiment analyzes on, even a drifted identifier, so the
-   * form can flag it; with no query yet, pre-fill from the hash attribute.
+   * form can flag it; an unavailable query keeps its saved identifier; with no
+   * query yet, pre-fill from the hash attribute.
    */
   const initialIdentifierType = initialExposureQuery
     ? resolveAnalysisIdentifierType(
         initialExposureQuery,
         experiment.exposureQueryIdentifierType,
       )
-    : getDefaultIdentifierType({
-        identifierTypes: getSelectableIdentifierTypes(
-          initialDatasource
-            ? getExposureQueriesInScope(
-                initialDatasource,
-                experiment.project,
-                holdoutProjects,
-              )
-            : [],
-        ),
-        hashAttributeIdentifierTypeMap:
-          getHashAttributeIdentifierTypeMap(initialDatasource),
-        hashAttribute: experiment.hashAttribute,
-      });
+    : experiment.exposureQueryId
+      ? experiment.exposureQueryIdentifierType
+      : getDefaultIdentifierType({
+          identifierTypes: getSelectableIdentifierTypes(
+            initialDatasource
+              ? getExposureQueriesInScope(
+                  initialDatasource,
+                  experiment.project,
+                  holdoutProjects,
+                )
+              : [],
+          ),
+          hashAttributeIdentifierTypeMap:
+            getHashAttributeIdentifierTypeMap(initialDatasource),
+          hashAttribute: experiment.hashAttribute,
+        });
 
   const form = useForm({
     defaultValues: {
       trackingKey: experiment.trackingKey || "",
       datasource: experiment.datasource || "",
-      exposureQueryId: initialExposureQuery?.id || "",
+      exposureQueryId: getSavedExposureQueryId(
+        initialDatasourceSettings,
+        experiment.exposureQueryId,
+        experiment.userIdType,
+      ),
       exposureQueryIdentifierType: initialIdentifierType,
       isClusterExperiment: !!experiment.isClusterExperiment,
       clusterSubUnitIdentifier: experiment.clusterSubUnitIdentifier ?? "",
@@ -663,7 +672,12 @@ const AnalysisForm: FC<{
                     )}
                     <SetupFieldRow label="Assignment query" content="text">
                       <Text color="text-high">
-                        {exposureQuery?.name || <em>Choose...</em>}
+                        {exposureQuery?.name ||
+                          (assignmentQuerySelection.unavailable ? (
+                            UNAVAILABLE_ASSIGNMENT_QUERY_LABEL
+                          ) : (
+                            <em>Choose...</em>
+                          ))}
                       </Text>
                       <AssignmentQueryDriftWarning
                         selection={assignmentQuerySelection}
@@ -824,6 +838,8 @@ const AnalysisForm: FC<{
                   isClusterExperiment,
                   clusterSubUnitIdentifier,
                 })}
+                // Its subunits can't be listed, so keep the saved one as is.
+                disabled={assignmentQuerySelection.unavailable}
               />
             )}
             {datasource && !isHoldout && (

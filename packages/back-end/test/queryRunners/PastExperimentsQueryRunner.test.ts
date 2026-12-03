@@ -2,7 +2,8 @@ import { PastExperimentResult } from "shared/types/integrations";
 import { PastExperiment } from "shared/types/past-experiments";
 import {
   getPastExperimentsWatermark,
-  getReadablePastExperiments,
+  getReadableExposureQueryIds,
+  getReadablePastExperimentsRecord,
   mergePastExperimentResults,
   rollupPastExperimentQueryStatus,
   withCountedIdentifierTypes,
@@ -314,7 +315,7 @@ describe("withCountedIdentifierTypes", () => {
   });
 });
 
-describe("getReadablePastExperiments", () => {
+describe("getReadablePastExperimentsRecord", () => {
   const query = (id: string, projects?: string[]) => ({
     id,
     name: id,
@@ -329,6 +330,32 @@ describe("getReadablePastExperiments", () => {
     row({ trackingKey: "inherited", exposureQueryId: "eq_inherited" }),
     row({ trackingKey: "removed", exposureQueryId: "eq_removed" }),
   ];
+  const pointer = (name: string) => ({
+    name,
+    query: `qry_${name}`,
+    status: "succeeded" as const,
+  });
+  const run = (exposureQueryId: string) => ({
+    exposureQueryId,
+    identifierTypes: ["user_id"],
+    start: new Date("2024-01-01"),
+    lastRunAt: new Date("2024-01-21"),
+  });
+  const record = {
+    experiments: rows,
+    queries: [
+      pointer("experiments_eq_a"),
+      pointer("experiments_eq_b"),
+      pointer("experiments_eq_inherited"),
+      pointer("experiments_eq_removed"),
+    ],
+    exposureQueryRuns: [
+      run("eq_a"),
+      run("eq_b"),
+      run("eq_inherited"),
+      run("eq_removed"),
+    ],
+  };
   const datasource = {
     projects: ["prj_ds"],
     settings: {
@@ -341,25 +368,140 @@ describe("getReadablePastExperiments", () => {
       },
     },
   };
+  const canReadA = (p: string[]) => p.includes("prj_a") || p.includes("prj_ds");
 
   it("keeps rows whose query's projects, else the data source's, are readable", () => {
     const checked: string[][] = [];
-    const readable = getReadablePastExperiments(rows, datasource, (p) => {
-      checked.push(p);
-      return p.includes("prj_a") || p.includes("prj_ds");
-    });
+    const readable = getReadablePastExperimentsRecord(
+      record,
+      datasource,
+      (p) => {
+        checked.push(p);
+        return canReadA(p);
+      },
+    );
 
-    expect(readable.map((e) => e.trackingKey)).toEqual(["a", "inherited"]);
+    expect(readable.experiments.map((e) => e.trackingKey)).toEqual([
+      "a",
+      "inherited",
+    ]);
     expect(checked).toEqual([["prj_a"], ["prj_b"], ["prj_ds"]]);
   });
 
-  it("drops rows from queries no longer on the data source", () => {
+  it("drops a hidden query's run and its pointer to SQL and rows", () => {
+    const readable = getReadablePastExperimentsRecord(
+      record,
+      datasource,
+      canReadA,
+    );
+
+    expect(readable.queries.map((q) => q.name)).toEqual([
+      "experiments_eq_a",
+      "experiments_eq_inherited",
+    ]);
+    expect(readable.exposureQueryRuns?.map((r) => r.exposureQueryId)).toEqual([
+      "eq_a",
+      "eq_inherited",
+    ]);
+  });
+
+  it("drops rows, runs and pointers of queries no longer on the data source", () => {
+    const readable = getReadablePastExperimentsRecord(
+      record,
+      datasource,
+      () => true,
+    );
+    expect(readable.experiments.map((e) => e.trackingKey)).toEqual([
+      "a",
+      "b",
+      "inherited",
+    ]);
+    expect(readable.queries).toHaveLength(3);
+    expect(readable.exposureQueryRuns).toHaveLength(3);
+
+    const empty = getReadablePastExperimentsRecord(record, {}, () => true);
+    expect(empty.experiments).toEqual([]);
+    expect(empty.queries).toEqual([]);
+  });
+
+  it("keeps a legacy record's single query only when every query is readable", () => {
+    const legacy = {
+      experiments: [row({ trackingKey: "a", exposureQueryId: "eq_a" })],
+      queries: [pointer("experiments")],
+    };
     expect(
-      getReadablePastExperiments(rows, datasource, () => true).map(
-        (e) => e.trackingKey,
-      ),
-    ).toEqual(["a", "b", "inherited"]);
-    expect(getReadablePastExperiments(rows, {}, () => true)).toEqual([]);
+      getReadablePastExperimentsRecord(legacy, datasource, () => true).queries,
+    ).toEqual([pointer("experiments")]);
+    expect(
+      getReadablePastExperimentsRecord(legacy, datasource, canReadA).queries,
+    ).toEqual([]);
+    expect(
+      getReadablePastExperimentsRecord(legacy, datasource, canReadA)
+        .exposureQueryRuns,
+    ).toBeUndefined();
+  });
+
+  it("hides rows, runs and pointers of an id a hidden query shares", () => {
+    const shared = {
+      projects: [],
+      settings: {
+        queries: {
+          exposure: [
+            query("eq_a", ["prj_a"]),
+            query("eq_a", ["prj_b"]),
+            query("eq_c", ["prj_a"]),
+          ],
+        },
+      },
+    };
+    const readable = getReadablePastExperimentsRecord(
+      {
+        experiments: [
+          row({ trackingKey: "a", exposureQueryId: "eq_a" }),
+          row({ trackingKey: "c", exposureQueryId: "eq_c" }),
+        ],
+        queries: [pointer("experiments_eq_a"), pointer("experiments_eq_c")],
+        exposureQueryRuns: [run("eq_a"), run("eq_c")],
+      },
+      shared,
+      canReadA,
+    );
+
+    expect(readable.experiments.map((e) => e.trackingKey)).toEqual(["c"]);
+    expect(readable.queries.map((q) => q.name)).toEqual(["experiments_eq_c"]);
+    expect(readable.exposureQueryRuns?.map((r) => r.exposureQueryId)).toEqual([
+      "eq_c",
+    ]);
+  });
+});
+
+describe("getReadableExposureQueryIds", () => {
+  const query = (id: string, projects: string[]) => ({
+    id,
+    name: id,
+    query: "",
+    userIdType: "user_id",
+    dimensions: [],
+    projects,
+  });
+
+  it("reads an id only when every query with it is readable", () => {
+    const datasource = {
+      settings: {
+        queries: {
+          exposure: [
+            query("eq_shared", ["prj_a"]),
+            query("eq_shared", ["prj_b"]),
+            query("eq_both", ["prj_a"]),
+            query("eq_both", ["prj_a"]),
+            query("eq_b", ["prj_b"]),
+          ],
+        },
+      },
+    };
+    expect([
+      ...getReadableExposureQueryIds(datasource, (p) => p.includes("prj_a")),
+    ]).toEqual(["eq_both"]);
   });
 });
 

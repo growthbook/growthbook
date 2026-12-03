@@ -161,7 +161,7 @@ import {
 import { ApiReqContext, PrivateApiErrorResponse } from "back-end/types/api";
 import {
   PastExperimentsQueryRunner,
-  getReadablePastExperiments,
+  getReadablePastExperimentsRecord,
   withCountedIdentifierTypes,
 } from "back-end/src/queryRunners/PastExperimentsQueryRunner";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
@@ -3130,14 +3130,14 @@ export async function getPastExperimentsList(
     });
   });
 
-  const readableRows = getReadablePastExperiments(
-    pastExperiments.experiments ?? [],
+  const readable = getReadablePastExperimentsRecord(
+    pastExperiments,
     datasource,
     context.permissions.canReadMultiProjectResource,
   );
 
   const trackingKeyMap: Record<string, string | null> = {};
-  readableRows.forEach((e) => {
+  readable.experiments.forEach((e) => {
     const keys = [e.trackingKey, e.trackingKey + "::" + e.exposureQueryId];
     keys.forEach((key) => {
       const id = experimentMap.get(key);
@@ -3150,9 +3150,9 @@ export async function getPastExperimentsList(
   res.status(200).json({
     status: 200,
     experiments: {
-      ...pastExperiments,
+      ...readable,
       experiments: withCountedIdentifierTypes(
-        readableRows,
+        readable.experiments,
         datasource.settings?.queries?.exposure ?? [],
       ),
     },

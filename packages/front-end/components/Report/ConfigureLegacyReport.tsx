@@ -30,7 +30,7 @@ import {
 } from "shared/util";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { getExposureQuery } from "@/services/datasources";
+import { getSavedExposureQueryId } from "@/services/datasources";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useUser } from "@/services/UserContext";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -125,12 +125,11 @@ export default function ConfigureLegacyReport({
     defaultValues: {
       ...report.args,
       differenceType: report.args.differenceType ?? "relative",
-      exposureQueryId:
-        getExposureQuery(
-          datasource?.settings,
-          report.args.exposureQueryId,
-          report.args.userIdType,
-        )?.id || "",
+      exposureQueryId: getSavedExposureQueryId(
+        datasource?.settings,
+        report.args.exposureQueryId,
+        report.args.userIdType,
+      ),
       attributionModel:
         report.args.attributionModel ||
         orgSettings.attributionModel ||

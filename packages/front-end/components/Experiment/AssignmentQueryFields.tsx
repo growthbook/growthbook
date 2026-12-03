@@ -19,7 +19,9 @@ import {
   getHashAttributeIdentifierTypeMap,
   getIdentifierTypeForHashAttribute,
   getSelectableIdentifierTypes,
+  isExposureQueryUnavailable,
   isIdentifierUndeclared,
+  UNAVAILABLE_ASSIGNMENT_QUERY_LABEL,
 } from "@/services/datasources";
 import SelectField, {
   GroupedValue,
@@ -43,6 +45,8 @@ type Selection = {
   outOfScope: boolean;
   /** A kept selection whose query no longer declares its identifier. */
   identifierUndeclared: boolean;
+  /** A kept selection whose query the user can't see, or that was deleted. */
+  unavailable: boolean;
   /** A Holdout's Projects; empty means it covers all Projects. */
   holdoutProjects: string[] | undefined;
   hasExposureQueries: boolean;
@@ -109,6 +113,10 @@ export function useAssignmentQuerySelection({
     keptQuery,
     identifierType,
   );
+  const unavailable = isExposureQueryUnavailable(
+    datasource?.settings,
+    keptQueryId,
+  );
   const exposureQueries = useMemo(
     () =>
       keptQuery && outOfScope ? [...scopedQueries, keptQuery] : scopedQueries,
@@ -138,18 +146,22 @@ export function useAssignmentQuerySelection({
       }),
     [identifierTypes, hashAttributeIdentifierTypeMap, hashAttribute],
   );
-  const exposureQueryOptions = useMemo(
-    () =>
-      exposureQueries
-        .filter(
-          (query) =>
-            query.id === keptQueryId ||
-            !identifierType ||
-            getExposureQueryIdentifierTypes(query).includes(identifierType),
-        )
-        .map((query) => ({ label: query.name, value: query.id })),
-    [exposureQueries, identifierType, keptQueryId],
-  );
+  const exposureQueryOptions = useMemo(() => {
+    const options = exposureQueries
+      .filter(
+        (query) =>
+          query.id === keptQueryId ||
+          !identifierType ||
+          getExposureQueryIdentifierTypes(query).includes(identifierType),
+      )
+      .map((query) => ({ label: query.name, value: query.id }));
+    return unavailable && keptQueryId
+      ? [
+          ...options,
+          { label: UNAVAILABLE_ASSIGNMENT_QUERY_LABEL, value: keptQueryId },
+        ]
+      : options;
+  }, [exposureQueries, identifierType, keptQueryId, unavailable]);
 
   const changeIdentifierType = useCallback(
     (value: string) => {
@@ -266,6 +278,7 @@ export function useAssignmentQuerySelection({
     exposureQueryOptions,
     outOfScope,
     identifierUndeclared,
+    unavailable,
     holdoutProjects,
     hasExposureQueries: !!datasource?.settings?.queries?.exposure?.length,
     setExposureQueryId: selectExposureQueryId,
@@ -275,15 +288,27 @@ export function useAssignmentQuerySelection({
 
 type DriftState = Pick<
   Selection,
-  "outOfScope" | "identifierUndeclared" | "identifierType" | "holdoutProjects"
+  | "outOfScope"
+  | "identifierUndeclared"
+  | "unavailable"
+  | "identifierType"
+  | "holdoutProjects"
 >;
 
 function getDriftNotice({
   outOfScope,
   identifierUndeclared,
+  unavailable,
   identifierType,
   holdoutProjects,
 }: DriftState): { status: "warning" | "info"; message: string } | null {
+  if (unavailable) {
+    return {
+      status: "info",
+      message:
+        "You can't access this assignment query's Projects, or it was deleted. It stays selected unless you choose another.",
+    };
+  }
   if (identifierUndeclared) {
     return {
       status: "warning",
@@ -447,7 +472,8 @@ export default function AssignmentQueryFields({
           onChange={changeIdentifierType}
           initialOption={initialOption}
           placeholder={placeholder}
-          required
+          // An unavailable query's identifier isn't shown, and may not be saved.
+          required={!selection.unavailable}
           disabled={disabled}
           sort={false}
           options={groupedIdentifierTypes}
