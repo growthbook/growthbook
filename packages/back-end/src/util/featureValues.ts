@@ -18,10 +18,20 @@ export class FeatureValueError extends BadRequestError {}
 // editing targeting does not repair (or reject) unrelated legacy values.
 export function mapChangedFeatureValues<T extends FeatureValues>(
   values: T,
-  // `sparse`: the value is a rule's sparse patch on the default value.
-  transform: (value: string, label: string, sparse: boolean) => string,
+  // `sparseBase`: for a rule's sparse patch, the default value it's merged onto.
+  transform: (
+    value: string,
+    label: string,
+    sparseBase: string | null,
+  ) => string,
   previous?: FeatureValues,
+  // The default value sparse patches are merged onto.
+  sparseBase?: string,
 ): T {
+  const baseMoved =
+    sparseBase !== undefined &&
+    previous?.defaultValue !== undefined &&
+    sparseBase !== previous.defaultValue;
   const previousRules = new Map(
     (previous?.rules ?? []).filter(Boolean).map((rule) => [rule.id, rule]),
   );
@@ -33,14 +43,17 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
   ) =>
     typeof value === "string" && value === oldValue
       ? value
-      : transform(value, label, sparse);
+      : transform(value, label, sparse ? (sparseBase ?? null) : null);
   const mapRule = (rule: FeatureRule, index: number): FeatureRule => {
     const stored = rule.id ? previousRules.get(rule.id) : undefined;
     previousRules.delete(rule.id);
     const sparse = isSparseRule(rule);
-    // A value means something else once its rule's sparse flag changes.
+    // A value means something else once its rule's sparse flag changes, and
+    // a sparse one once the default it's merged onto does.
     const prior =
-      stored?.type === rule.type && isSparseRule(stored) === sparse
+      stored?.type === rule.type &&
+      isSparseRule(stored) === sparse &&
+      !(sparse && baseMoved)
         ? stored
         : undefined;
     const label = `Rule #${index + 1}`;

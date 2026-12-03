@@ -4281,17 +4281,12 @@ export function assertFeatureValuesValid(
   const valueFeature = context.canSkipSchemaValidationFor("feature")
     ? { valueType: feature.valueType }
     : feature;
-  const sparseBase = values.defaultValue ?? feature.defaultValue;
   mapChangedFeatureValues(
     values,
-    (value, label, sparse) =>
-      assertStorableFeatureValue(
-        valueFeature,
-        value,
-        label,
-        sparse ? sparseBase : null,
-      ),
+    (value, label, sparseBase) =>
+      assertStorableFeatureValue(valueFeature, value, label, sparseBase),
     previous,
+    values.defaultValue ?? feature.defaultValue,
   );
 }
 
@@ -4327,18 +4322,18 @@ export function collectFeatureValueErrorsForPublish(
   previous?: FeatureValues,
 ): string[] {
   const errors: string[] = [];
-  const sparseBase = values.defaultValue ?? feature.defaultValue;
   mapChangedFeatureValues(
     values,
-    (value, label, sparse) => {
+    (value, label, sparseBase) => {
       try {
-        validateFeatureValue(feature, value, label, sparse ? sparseBase : null);
+        validateFeatureValue(feature, value, label, sparseBase);
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
       }
       return value;
     },
     previous,
+    values.defaultValue ?? feature.defaultValue,
   );
   return errors;
 }

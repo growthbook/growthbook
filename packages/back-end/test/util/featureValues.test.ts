@@ -521,6 +521,52 @@ describe("schema validation overrides", () => {
     },
   );
 
+  it.each([assertFeatureValuesValid, assertFeatureValuesValidForPublish])(
+    "%p rechecks an unchanged sparse rule once its default changes",
+    (validate) => {
+      const feature: typeof jsonFeature = {
+        valueType: "json",
+        jsonSchema: {
+          schemaType: "schema",
+          schema: '{"type":["object","null"],"required":["requiredKey"]}',
+          simple: { type: "object", fields: [] },
+          date: new Date(),
+          enabled: true,
+        },
+      };
+      const sparseRule: FeatureRule = {
+        ...baseRule,
+        type: "force",
+        value: "{}",
+        sparse: true,
+      };
+      const wholeRule: FeatureRule = { ...sparseRule, id: "whole" };
+      delete wholeRule.sparse;
+      const live = {
+        defaultValue: '{"requiredKey":1}',
+        rules: [sparseRule, wholeRule],
+      };
+      expect(() => validate(context(false), feature, live, live)).not.toThrow();
+      // With nothing to merge onto, the patch is served whole.
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { ...live, defaultValue: "null" },
+          live,
+        ),
+      ).toThrow("Rule #1");
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { defaultValue: "null", rules: [wholeRule] },
+          live,
+        ),
+      ).not.toThrow();
+    },
+  );
+
   it("still permits acknowledged schema warnings at publish", () => {
     expect(() =>
       assertFeatureValuesValidForPublish(context(false, true), jsonFeature, {
