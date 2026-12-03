@@ -1,7 +1,7 @@
+import { ReactNode, useState } from "react";
 import { UseFormReturn } from "react-hook-form";
 import { DEFAULT_REGRESSION_ADJUSTMENT_DAYS } from "shared/constants";
-import { Flex, Grid } from "@radix-ui/themes";
-import { PiCaretDown } from "react-icons/pi";
+import { Box, Flex, Separator } from "@radix-ui/themes";
 import { MetricCappingSettings } from "shared/types/fact-table";
 import { getCappingTailState } from "shared/validators";
 import { CreateFactMetricFormProps } from "@/services/metrics";
@@ -9,422 +9,547 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
-import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
+import Heading from "@/ui/Heading";
+import HelperText from "@/ui/HelperText";
+import TextField from "@/ui/TextField";
 import Checkbox from "@/ui/Checkbox";
-import Switch from "@/ui/Switch";
 import { Select, SelectItem } from "@/ui/Select";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
-import { DataListItem } from "@/ui/DataList";
-import Field from "@/components/Forms/Field";
+import SectionFrame from "@/components/SectionFrame";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
+import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import {
+  CardEditButton,
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import { MetricCappingSettingsForm } from "@/components/Metrics/MetricForm/MetricCappingSettingsForm";
-import { MetricDelaySettings } from "@/components/Metrics/MetricForm/MetricDelaySettings";
-import { MetricPriorSettingsForm } from "@/components/Metrics/MetricForm/MetricPriorSettingsForm";
 import {
   cappingOk,
   FormMetricType,
   windowOk,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
-import styles from "./AdvancedSettings.module.scss";
 
-// One row per active tail, upper first (same order as the metric page).
-function cappingSummary(
-  upper: MetricCappingSettings,
-  lower: MetricCappingSettings | null | undefined,
-): DataListItem[] {
-  const tails = getCappingTailState(upper, lower);
-  const row = (
-    cs: MetricCappingSettings,
-    tail: "upper" | "lower",
-  ): DataListItem =>
-    cs.type === "percentile"
-      ? {
-          label: `Percentile capping (${tail === "upper" ? "ceiling" : "floor"})`,
-          value: `${cs.value} (${100 * cs.value} percentile${
-            cs.ignoreZeros ? ", ignoring zeros" : ""
-          })`,
-        }
-      : {
-          label: tail === "upper" ? "Maximum user value" : "Minimum user value",
-          value: `${cs.value}`,
-        };
-  return [
-    ...(tails.upperPercentileCapped || tails.upperAbsoluteCapped
-      ? [row(upper, "upper")]
-      : []),
-    ...(lower && (tails.lowerPercentileCapped || tails.lowerAbsoluteCapped)
-      ? [row(lower, "lower")]
-      : []),
-  ];
+// Edit mode opens with the card where it was and its first field focused.
+export const ADVANCED_CARD_ID = "metric-advanced";
+export const ADVANCED_FIRST_FIELD_ID = "metric-goal";
+
+const IDS = {
+  delay: "metric-delay",
+  targetMDE: "metric-target-mde",
+  minSampleSize: "metric-min-sample-size",
+  maxChange: "metric-max-change",
+  minChange: "metric-min-change",
+};
+
+// Every row's control is as wide, so the rows line up; a pair, or a small
+// field beside other text, takes half of it.
+export const FIELD_WIDTH = "240px";
+export const HALF_WIDTH = `calc((${FIELD_WIDTH} - var(--space-3)) / 2)`;
+
+const DELAY_UNITS = ["minutes", "hours", "days", "weeks"] as const;
+
+const percentFormatter = new Intl.NumberFormat(undefined, {
+  style: "percent",
+  maximumFractionDigits: 2,
+});
+
+function cappingText(
+  cs: MetricCappingSettings | null | undefined,
+  percentile: boolean,
+  absolute: boolean,
+) {
+  if (!cs || !(percentile || absolute)) return null;
+  return percentile
+    ? `Percentile ${cs.value}${cs.ignoreZeros ? " · Ignoring zeros" : ""}`
+    : `Absolute ${cs.value}`;
 }
 
-function Summary({ subtitle }: { subtitle: string }) {
+function AdvancedCard({
+  open,
+  setOpen,
+  onEdit,
+  children,
+}: {
+  open: boolean;
+  setOpen: (open: boolean) => void;
+  onEdit: (() => void) | null;
+  children: ReactNode;
+}) {
   return (
-    <summary className={styles.summary}>
-      <Flex direction="column" gap="1">
-        <Heading as="h4" size="sm" mb="0">
-          Advanced Settings
-        </Heading>
-        <Text size="sm" color="text-mid">
-          {subtitle}
-        </Text>
-      </Flex>
-      <PiCaretDown className={styles.caret} size={16} />
-    </summary>
+    <SectionFrame
+      id={ADVANCED_CARD_ID}
+      title="Advanced Settings"
+      slim
+      collapse={{ open, onOpenChange: setOpen }}
+      className={onEdit ? revealsQuickEdit : undefined}
+      actions={onEdit ? <CardEditButton onClick={onEdit} /> : null}
+    >
+      {children}
+    </SectionFrame>
   );
+}
+
+// A part of the card under its own heading, as the experiment overview
+// splits its card; `divided` rules it off from the part above.
+function CardPart({
+  title,
+  divided = false,
+  children,
+}: {
+  title: string;
+  divided?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {divided ? <Separator size="4" my="2" /> : null}
+      <Box pt={divided ? "4" : "1"} pb="2">
+        <Heading color="text-high" as="h4" size="sm" mb="1">
+          {title}
+        </Heading>
+        {children}
+      </Box>
+    </>
+  );
+}
+
+function Muted({ children }: { children: ReactNode }) {
+  return <Text color="text-mid">{children}</Text>;
 }
 
 export default function AdvancedSettings({
   form,
   formType,
   canEdit,
+  onEdit = null,
 }: {
   form: UseFormReturn<CreateFactMetricFormProps>;
   formType: FormMetricType;
   canEdit: boolean;
+  // Opens page edit mode; null without edit access.
+  onEdit?: (() => void) | null;
 }) {
   const { getDatasourceById } = useDefinitions();
   const { hasCommercialFeature } = useUser();
   const orgSettings = useOrgSettings();
   const { metricDefaults } = useOrganizationMetricDefaults();
+  const [open, setOpen] = useState(false);
 
   const metricType = form.watch("metricType");
   const datasource = getDatasourceById(form.watch("datasource"));
-  const hasRegressionAdjustmentFeature = hasCommercialFeature(
-    "regression-adjustment",
-  );
-  const priorSettings = form.watch("priorSettings");
-  const cappingItems = cappingSummary(
-    form.watch("cappingSettings"),
-    form.watch("lowerCappingSettings"),
-  );
+  const hasCuped = hasCommercialFeature("regression-adjustment");
+  const inverse = form.watch("inverse");
   const windowSettings = form.watch("windowSettings");
+  const upper = form.watch("cappingSettings");
+  const lower = form.watch("lowerCappingSettings");
+  const prior = form.watch("priorSettings");
+  const orgPrior = metricDefaults.priorSettings;
+  const cupedOverride = form.watch("regressionAdjustmentOverride");
+  const cupedEnabled = form.watch("regressionAdjustmentEnabled");
+  const cupedDays = form.watch("regressionAdjustmentDays");
+  const showPercentage =
+    formType === "ratio" || formType === "dailyParticipation";
   const minSampleSizeLabel =
-    formType === "ratio" ? "Minimum numerator total" : "Minimum metric total";
+    formType === "ratio" ? "Min numerator total" : "Min metric total";
+
+  const targetMDETip = `The percentage change to reliably detect before ending an experiment, used to estimate its days left. Organization default: ${metricDefaults.targetMDE * 100}%.`;
+  const priorTip = "Only applies to Bayesian analyses.";
+  const minSampleSizeTip = `Required in an experiment variation before showing results. Organization default: ${metricDefaults.minimumSampleSize}.`;
+  const maxChangeTip = `An experiment that changes the metric by more than this is flagged as suspicious. Organization default: ${metricDefaults.maxPercentageChange * 100}%.`;
+  const minChangeTip = `An experiment that changes the metric by less than this is considered a draw. Organization default: ${metricDefaults.minPercentageChange * 100}%.`;
+
+  const priorSummary = (p: {
+    proper: boolean;
+    mean: number;
+    stddev: number;
+  }) =>
+    p.proper
+      ? `Proper prior · Mean ${p.mean} · Standard deviation ${p.stddev}`
+      : "Improper prior";
+  const orgCuped = orgSettings.regressionAdjustmentEnabled
+    ? `On · ${orgSettings.regressionAdjustmentDays ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
+    : "Off";
+
   if (!canEdit) {
-    const effectivePrior = priorSettings.override
-      ? priorSettings
-      : metricDefaults.priorSettings;
-    const cupedOverride = form.watch("regressionAdjustmentOverride");
-    const cupedEnabled = cupedOverride
-      ? form.watch("regressionAdjustmentEnabled")
-      : orgSettings.regressionAdjustmentEnabled;
-    const cupedDays = cupedOverride
-      ? form.watch("regressionAdjustmentDays")
-      : orgSettings.regressionAdjustmentDays;
-    const items: DataListItem[] = [
-      {
-        label: "Metric goal",
-        value: form.watch("inverse")
-          ? "Decrease the metric value"
-          : "Increase the metric value",
-      },
-      {
-        label: "Target MDE",
-        value: `${form.watch("targetMDE") ?? metricDefaults.targetMDE * 100}%`,
-      },
-      ...(formType !== "quantile"
-        ? [
-            {
-              label: "Regression adjustment (CUPED)",
-              value: cupedEnabled
-                ? `On · ${cupedDays ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} days lookback${cupedOverride ? "" : " · Organization defaults"}`
-                : `Disabled${cupedOverride ? "" : " · Organization defaults"}`,
-            },
-          ]
-        : []),
-      {
-        label: minSampleSizeLabel,
-        value: form.watch("minSampleSize") ?? metricDefaults.minimumSampleSize,
-      },
-      {
-        label: "Use proper prior",
-        value: `${effectivePrior.proper ? "On" : "Off"}${priorSettings.override ? "" : " · Organization defaults"}`,
-      },
-      {
-        label: "Max percent change",
-        value: `${form.watch("maxPercentChange") ?? metricDefaults.maxPercentageChange * 100}%`,
-      },
-      {
-        label: "Min percent change",
-        value: `${form.watch("minPercentChange") ?? metricDefaults.minPercentageChange * 100}%`,
-      },
-      ...(effectivePrior.proper
-        ? [
-            { label: "Prior mean", value: effectivePrior.mean },
-            { label: "Prior standard deviation", value: effectivePrior.stddev },
-          ]
-        : []),
-      ...(windowOk(formType) && windowSettings.delayValue
-        ? [
-            {
-              label: "Metric delay",
-              value: `${windowSettings.delayValue} ${windowSettings.delayUnit} after experiment exposure`,
-            },
-          ]
-        : []),
-      ...(cappingOk(formType) ? cappingItems : []),
-      ...(formType === "ratio" || formType === "dailyParticipation"
-        ? [
-            {
-              label: "Format variation value as a percentage",
-              value: form.watch("displayAsPercentage") ? "Yes" : "No",
-            },
-          ]
-        : []),
-    ];
+    const tails = getCappingTailState(upper, lower);
+    const row = (label: string, value: ReactNode, tooltip?: string) => (
+      <SetupFieldRow label={label} tooltip={tooltip} content="text">
+        <Box minWidth="0">{value}</Box>
+      </SetupFieldRow>
+    );
+    const orDefault = (text: string, overridden: boolean) => (
+      <Text>
+        {text}
+        {overridden ? null : <Muted> · Organization default</Muted>}
+      </Text>
+    );
+    const percent = (value: number | undefined, fallback: number) =>
+      `${value ?? fallback * 100}%`;
 
     return (
-      <Frame px="5" py="5" mb="0">
-        <details open>
-          <Summary subtitle="Metric goal, metric delay, decision framework, thresholds, priors, CUPED" />
-          <Grid
-            asChild
-            columns={{ initial: "1", sm: "2" }}
-            gapX="5"
-            gapY="3"
-            mt="3"
-          >
-            <dl style={{ marginBottom: 0 }}>
-              {items.map(({ label, value }) => (
-                <div key={label}>
-                  <dt style={{ marginBottom: 4 }}>
-                    <Text
-                      size="sm"
-                      weight="semibold"
-                      color="text-mid"
-                      textTransform="uppercase"
-                    >
-                      {label}
-                    </Text>
-                  </dt>
-                  <dd style={{ margin: 0 }}>
-                    <Text size="sm">{value}</Text>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </Grid>
-        </details>
-      </Frame>
+      <AdvancedCard
+        open={open}
+        setOpen={setOpen}
+        onEdit={
+          onEdit
+            ? () => {
+                setOpen(true);
+                onEdit();
+              }
+            : null
+        }
+      >
+        <CardPart title="Analysis">
+          {row(
+            "Metric goal",
+            inverse ? "Decrease the metric value" : "Increase the metric value",
+          )}
+          {windowOk(formType)
+            ? row(
+                "Metric delay",
+                windowSettings.delayValue ? (
+                  `${windowSettings.delayValue} ${windowSettings.delayUnit} after experiment exposure`
+                ) : (
+                  <Muted>None</Muted>
+                ),
+              )
+            : null}
+          {cappingOk(formType) ? (
+            <>
+              {row(
+                "Cap high values",
+                cappingText(
+                  upper,
+                  tails.upperPercentileCapped,
+                  tails.upperAbsoluteCapped,
+                ) ?? <Muted>None</Muted>,
+              )}
+              {row(
+                "Cap low values",
+                cappingText(
+                  lower,
+                  tails.lowerPercentileCapped,
+                  tails.lowerAbsoluteCapped,
+                ) ?? <Muted>None</Muted>,
+              )}
+            </>
+          ) : null}
+          {row(
+            "Target MDE",
+            percent(form.watch("targetMDE"), metricDefaults.targetMDE),
+            targetMDETip,
+          )}
+          {row(
+            "Prior",
+            orDefault(
+              priorSummary(prior.override ? prior : orgPrior),
+              prior.override,
+            ),
+            priorTip,
+          )}
+          {formType !== "quantile"
+            ? row(
+                "CUPED",
+                orDefault(
+                  cupedOverride
+                    ? cupedEnabled
+                      ? `On · ${cupedDays ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
+                      : "Off"
+                    : orgCuped,
+                  cupedOverride,
+                ),
+              )
+            : null}
+        </CardPart>
+        <CardPart title="Display" divided>
+          {row(
+            minSampleSizeLabel,
+            form.watch("minSampleSize") ?? metricDefaults.minimumSampleSize,
+            minSampleSizeTip,
+          )}
+          {row(
+            "Max percent change",
+            percent(
+              form.watch("maxPercentChange"),
+              metricDefaults.maxPercentageChange,
+            ),
+            maxChangeTip,
+          )}
+          {row(
+            "Min percent change",
+            percent(
+              form.watch("minPercentChange"),
+              metricDefaults.minPercentageChange,
+            ),
+            minChangeTip,
+          )}
+          {showPercentage
+            ? row(
+                "Format",
+                form.watch("displayAsPercentage") ? "Percentage" : "Proportion",
+              )
+            : null}
+        </CardPart>
+      </AdvancedCard>
     );
   }
 
   return (
-    <Frame px="5" py="5" mb="0">
-      <details>
-        <Summary subtitle="Metric goal, metric delay, decision framework, thresholds, priors, CUPED" />
-        <Flex direction="column" gap="3" mt="4">
-          <Tabs defaultValue="analysis">
-            <TabsList mb="3" aria-label="Advanced settings">
-              <TabsTrigger value="analysis">Analysis settings</TabsTrigger>
-              <TabsTrigger value="display">Display settings</TabsTrigger>
-            </TabsList>
-            <TabsContent value="analysis" forceMount>
-              <Flex direction="column" gap="3">
-                {
+    <AdvancedCard open={open} setOpen={setOpen} onEdit={null}>
+      <CardPart title="Analysis">
+        <SetupFieldRow label="Metric goal">
+          <Box id={ADVANCED_FIRST_FIELD_ID} width={FIELD_WIDTH}>
+            <Select
+              aria-label="Metric goal"
+              value={inverse ? "1" : "0"}
+              setValue={(v) => form.setValue("inverse", v === "1")}
+            >
+              <SelectItem value="0">Increase the metric value</SelectItem>
+              <SelectItem value="1">Decrease the metric value</SelectItem>
+            </Select>
+          </Box>
+        </SetupFieldRow>
+        {windowOk(formType) ? (
+          <SetupFieldRow label="Metric delay" htmlFor={IDS.delay}>
+            <Flex align="center" gap="3" wrap="wrap">
+              <Box width={HALF_WIDTH}>
+                <TextField
+                  id={IDS.delay}
+                  type="number"
+                  placeholder="0"
+                  {...form.register("windowSettings.delayValue", {
+                    valueAsNumber: true,
+                  })}
+                />
+              </Box>
+              <Box width={HALF_WIDTH}>
+                <Select
+                  aria-label="Delay unit"
+                  value={windowSettings.delayUnit}
+                  setValue={(v) =>
+                    form.setValue(
+                      "windowSettings.delayUnit",
+                      v as (typeof DELAY_UNITS)[number],
+                    )
+                  }
+                >
+                  {DELAY_UNITS.map((unit) => (
+                    <SelectItem key={unit} value={unit}>
+                      {unit[0].toUpperCase() + unit.slice(1)}
+                    </SelectItem>
+                  ))}
+                </Select>
+              </Box>
+              <Text>after experiment exposure</Text>
+            </Flex>
+          </SetupFieldRow>
+        ) : null}
+        {cappingOk(formType) ? (
+          <MetricCappingSettingsForm
+            form={form}
+            datasourceType={datasource?.type}
+            metricType={metricType}
+            allowLowerTailCapping
+          />
+        ) : null}
+        <SetupFieldRow
+          label="Target MDE"
+          tooltip={targetMDETip}
+          htmlFor={IDS.targetMDE}
+        >
+          <Box width={FIELD_WIDTH}>
+            <TextField
+              id={IDS.targetMDE}
+              type="number"
+              step="any"
+              append="%"
+              {...form.register("targetMDE", { valueAsNumber: true })}
+            />
+          </Box>
+        </SetupFieldRow>
+        <SetupFieldRow label="Prior" tooltip={priorTip} content="text">
+          <Flex direction="column" gap="2" align="start">
+            <Checkbox
+              label="Override organization default"
+              weight="regular"
+              description={
+                prior.override
+                  ? undefined
+                  : `Organization default: ${priorSummary(orgPrior)}`
+              }
+              value={prior.override}
+              setValue={(override) =>
+                form.setValue("priorSettings", { ...prior, override })
+              }
+            />
+            {prior.override ? (
+              <Flex direction="column" gap="2" pl="5">
+                <Checkbox
+                  label="Use a proper prior"
+                  weight="regular"
+                  value={prior.proper}
+                  setValue={(proper) =>
+                    form.setValue("priorSettings", { ...prior, proper })
+                  }
+                />
+                {prior.proper ? (
                   <>
-                    <div className={styles.setting}>
-                      <Select
-                        label="Metric goal"
-                        value={form.watch("inverse") ? "1" : "0"}
-                        setValue={(v) => form.setValue("inverse", v === "1")}
-                      >
-                        <SelectItem value="0">
-                          Increase the metric value
-                        </SelectItem>
-                        <SelectItem value="1">
-                          Decrease the metric value
-                        </SelectItem>
-                      </Select>
-                    </div>
-                    {windowOk(formType) && (
-                      <div className={styles.setting}>
-                        <MetricDelaySettings form={form} />
-                      </div>
-                    )}
-                    {cappingOk(formType) && (
-                      <div className={styles.setting}>
-                        <MetricCappingSettingsForm
-                          form={form}
-                          datasourceType={datasource?.type}
-                          metricType={metricType}
-                          allowLowerTailCapping
+                    <Flex align="center" gap="3" wrap="wrap">
+                      <Text>Mean</Text>
+                      <Box width={HALF_WIDTH}>
+                        <TextField
+                          aria-label="Prior mean"
+                          type="number"
+                          step="any"
+                          {...form.register("priorSettings.mean", {
+                            valueAsNumber: true,
+                          })}
                         />
-                      </div>
-                    )}
-                    <div className={styles.setting}>
-                      <Field
-                        label={
-                          <>
-                            <Text as="div" weight="semibold" mb="2">
-                              Target MDE
-                            </Text>
-                            <Text
-                              as="div"
-                              weight="regular"
-                              color="text-mid"
-                              mb="2"
-                            >{`The percentage change that you want to reliably detect before ending your experiment. This is used to estimate the "Days Left" for running experiments. (default ${
-                              metricDefaults.targetMDE * 100
-                            }%)`}</Text>
-                          </>
-                        }
-                        type="number"
-                        step="any"
-                        append="%"
-                        {...form.register("targetMDE", { valueAsNumber: true })}
-                      />
-                    </div>
-                    <div className={styles.setting}>
-                      <MetricPriorSettingsForm
-                        priorSettings={priorSettings}
-                        setPriorSettings={(v) =>
-                          form.setValue("priorSettings", v)
-                        }
-                        metricDefaults={metricDefaults}
-                      />
-                    </div>
-                    {formType !== "quantile" && (
-                      <div className={styles.setting}>
-                        <PremiumTooltip commercialFeature="regression-adjustment">
-                          <Text weight="semibold" as="div" mb="1">
-                            Regression adjustment (CUPED)
-                          </Text>
-                        </PremiumTooltip>
-                        <Switch
-                          label="Override organization-level settings"
-                          value={form.watch("regressionAdjustmentOverride")}
-                          onChange={(v) =>
-                            form.setValue("regressionAdjustmentOverride", v)
-                          }
-                          disabled={!hasRegressionAdjustmentFeature}
+                      </Box>
+                      <Text>Standard deviation</Text>
+                      <Box width={HALF_WIDTH}>
+                        <TextField
+                          aria-label="Prior standard deviation"
+                          type="number"
+                          step="any"
+                          {...form.register("priorSettings.stddev", {
+                            valueAsNumber: true,
+                          })}
                         />
-                        {form.watch("regressionAdjustmentOverride") && (
-                          <Flex direction="column" gap="2" mt="2">
-                            <Checkbox
-                              label="Apply regression adjustment for this metric"
-                              value={
-                                !!form.watch("regressionAdjustmentEnabled")
-                              }
-                              setValue={(v) =>
-                                form.setValue("regressionAdjustmentEnabled", v)
-                              }
-                              disabled={!hasRegressionAdjustmentFeature}
-                            />
-                            <Field
-                              label="Pre-exposure lookback period (days)"
-                              type="number"
-                              append="days"
-                              min="0"
-                              disabled={!hasRegressionAdjustmentFeature}
-                              {...form.register("regressionAdjustmentDays", {
-                                valueAsNumber: true,
-                              })}
-                            />
-                          </Flex>
-                        )}
-                      </div>
+                      </Box>
+                    </Flex>
+                    {prior.stddev > 0 ? (
+                      <Text size="sm" color="text-mid">
+                        The average lift is{" "}
+                        {percentFormatter.format(prior.mean)}, with ~68% of
+                        lifts between{" "}
+                        {percentFormatter.format(prior.mean - prior.stddev)} and{" "}
+                        {percentFormatter.format(prior.mean + prior.stddev)}
+                      </Text>
+                    ) : (
+                      <HelperText status="error" size="sm">
+                        Standard deviation must be above 0
+                      </HelperText>
                     )}
                   </>
-                }
+                ) : null}
               </Flex>
-            </TabsContent>
-            <TabsContent value="display" forceMount>
-              <Flex direction="column" gap="3">
-                {
-                  <>
-                    <div className={styles.setting}>
-                      <Field
-                        label={
-                          <>
-                            <Text as="div" weight="semibold" mb="2">
-                              {minSampleSizeLabel}
-                            </Text>
-                            <Text
-                              as="div"
-                              weight="regular"
-                              color="text-mid"
-                              mb="2"
-                            >{`Required in an experiment variation before showing results (default ${metricDefaults.minimumSampleSize})`}</Text>
-                          </>
-                        }
-                        type="number"
-                        {...form.register("minSampleSize", {
-                          valueAsNumber: true,
-                        })}
-                      />
-                    </div>
-                    <div className={styles.setting}>
-                      <Field
-                        label={
-                          <>
-                            <Text as="div" weight="semibold" mb="2">
-                              Max percent change
-                            </Text>
-                            <Text
-                              as="div"
-                              weight="regular"
-                              color="text-mid"
-                              mb="2"
-                            >{`An experiment that changes the metric by more than this percent will be flagged as suspicious (default ${
-                              metricDefaults.maxPercentageChange * 100
-                            }%)`}</Text>
-                          </>
-                        }
-                        type="number"
-                        step="any"
-                        append="%"
-                        {...form.register("maxPercentChange", {
-                          valueAsNumber: true,
-                        })}
-                      />
-                    </div>
-                    <div className={styles.setting}>
-                      <Field
-                        label={
-                          <>
-                            <Text as="div" weight="semibold" mb="2">
-                              Min percent change
-                            </Text>
-                            <Text
-                              as="div"
-                              weight="regular"
-                              color="text-mid"
-                              mb="2"
-                            >{`An experiment that changes the metric by less than this percent will be considered a draw (default ${
-                              metricDefaults.minPercentageChange * 100
-                            }%)`}</Text>
-                          </>
-                        }
-                        type="number"
-                        step="any"
-                        append="%"
-                        {...form.register("minPercentChange", {
-                          valueAsNumber: true,
-                        })}
-                      />
-                    </div>
-                    {(formType === "ratio" ||
-                      formType === "dailyParticipation") && (
-                      <Checkbox
-                        label="Format variation value as a percentage"
-                        value={form.watch("displayAsPercentage") ?? false}
-                        setValue={(v) =>
-                          form.setValue("displayAsPercentage", v)
-                        }
-                        description="Will render variation values as a percentage rather than a proportion (e.g. 34% instead of 0.34)."
-                      />
-                    )}
-                  </>
+            ) : null}
+          </Flex>
+        </SetupFieldRow>
+        {formType !== "quantile" ? (
+          <SetupFieldRow label="CUPED" content="text">
+            <Flex direction="column" gap="2" align="start">
+              <Checkbox
+                label={
+                  <PremiumTooltip commercialFeature="regression-adjustment">
+                    Override organization default
+                  </PremiumTooltip>
                 }
-              </Flex>
-            </TabsContent>
-          </Tabs>
-        </Flex>
-      </details>
-    </Frame>
+                weight="regular"
+                description={
+                  cupedOverride
+                    ? undefined
+                    : `Organization default: ${orgCuped}`
+                }
+                value={cupedOverride}
+                setValue={(v) =>
+                  form.setValue("regressionAdjustmentOverride", v)
+                }
+                disabled={!hasCuped}
+              />
+              {cupedOverride ? (
+                <Flex direction="column" gap="2" pl="5">
+                  <Checkbox
+                    label="Apply CUPED to this metric"
+                    weight="regular"
+                    value={!!cupedEnabled}
+                    setValue={(v) =>
+                      form.setValue("regressionAdjustmentEnabled", v)
+                    }
+                    disabled={!hasCuped}
+                  />
+                  <Flex align="center" gap="3">
+                    <Text>Pre-exposure lookback</Text>
+                    <Box width={HALF_WIDTH}>
+                      <TextField
+                        aria-label="Pre-exposure lookback"
+                        type="number"
+                        min="0"
+                        append="days"
+                        disabled={!hasCuped}
+                        {...form.register("regressionAdjustmentDays", {
+                          valueAsNumber: true,
+                        })}
+                      />
+                    </Box>
+                  </Flex>
+                </Flex>
+              ) : null}
+            </Flex>
+          </SetupFieldRow>
+        ) : null}
+      </CardPart>
+      <CardPart title="Display" divided>
+        <SetupFieldRow
+          label={minSampleSizeLabel}
+          tooltip={minSampleSizeTip}
+          htmlFor={IDS.minSampleSize}
+        >
+          <Box width={FIELD_WIDTH}>
+            <TextField
+              id={IDS.minSampleSize}
+              type="number"
+              {...form.register("minSampleSize", { valueAsNumber: true })}
+            />
+          </Box>
+        </SetupFieldRow>
+        <SetupFieldRow
+          label="Max percent change"
+          tooltip={maxChangeTip}
+          htmlFor={IDS.maxChange}
+        >
+          <Box width={FIELD_WIDTH}>
+            <TextField
+              id={IDS.maxChange}
+              type="number"
+              step="any"
+              append="%"
+              {...form.register("maxPercentChange", {
+                valueAsNumber: true,
+              })}
+            />
+          </Box>
+        </SetupFieldRow>
+        <SetupFieldRow
+          label="Min percent change"
+          tooltip={minChangeTip}
+          htmlFor={IDS.minChange}
+        >
+          <Box width={FIELD_WIDTH}>
+            <TextField
+              id={IDS.minChange}
+              type="number"
+              step="any"
+              append="%"
+              {...form.register("minPercentChange", {
+                valueAsNumber: true,
+              })}
+            />
+          </Box>
+        </SetupFieldRow>
+        {showPercentage ? (
+          <SetupFieldRow label="Format" content="text">
+            <Checkbox
+              label="Show as a percentage"
+              weight="regular"
+              description="e.g. 34% instead of 0.34"
+              value={form.watch("displayAsPercentage") ?? false}
+              setValue={(v) => form.setValue("displayAsPercentage", v)}
+            />
+          </SetupFieldRow>
+        ) : null}
+      </CardPart>
+    </AdvancedCard>
   );
 }

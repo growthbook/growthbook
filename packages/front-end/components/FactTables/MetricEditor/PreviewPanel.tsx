@@ -6,7 +6,7 @@ import { CreateFactMetricFormProps } from "@/services/metrics";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
+import SegmentedControl from "@/ui/SegmentedControl";
 import Callout from "@/ui/Callout";
 import Code from "@/components/SyntaxHighlighting/Code";
 import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
@@ -60,72 +60,75 @@ export default function PreviewPanel({
       mb="0"
       data-metric-preview
     >
-      <Tabs
-        className={styles.tabRoot}
-        value={view}
-        onValueChange={(v) => setView(v as "preview" | "sql")}
-      >
+      <Flex direction="column" minHeight="0">
         <Flex justify="between" align="center" className={styles.header}>
           <Heading as="h4" size="sm" mb="0">
             Preview
           </Heading>
-          <TabsList className={styles.tabs}>
-            <TabsTrigger value="preview">Preview</TabsTrigger>
-            <TabsTrigger value="sql">SQL</TabsTrigger>
-          </TabsList>
+          <SegmentedControl
+            aria-label="Preview view"
+            size="sm"
+            value={view}
+            setValue={setView}
+            options={[
+              { value: "preview", label: "Preview" },
+              { value: "sql", label: "SQL" },
+            ]}
+          />
         </Flex>
 
         <Box className={styles.content} width="100%">
-          <TabsContent value="sql" className={styles.sqlPreview}>
-            {previewSql?.sql ? (
-              <Flex direction="column" gap="4">
-                <Text size="sm" color="text-mid" as="div">
-                  Illustrative SQL showing how experiments calculate this
-                  metric. The Preview tab runs a simpler daily query without
-                  exposure, metric windows, or per-unit capping.
-                </Text>
-                <div>
-                  <Text weight="semibold" as="div" mb="1">
-                    Metric value (per user)
+          {view === "sql" ? (
+            <Box className={styles.sqlPreview}>
+              {previewSql?.sql ? (
+                <Flex direction="column" gap="4">
+                  <Text size="sm" color="text-mid" as="div">
+                    Illustrative SQL showing how experiments calculate this
+                    metric. The Preview tab runs a simpler daily query without
+                    exposure, metric windows, or per-unit capping.
                   </Text>
-                  <Code
-                    language="sql"
-                    code={previewSql.sql}
-                    showLineNumbers={false}
-                  />
-                </div>
-                {previewSql.denominatorSQL && (
                   <div>
                     <Text weight="semibold" as="div" mb="1">
-                      Denominator
+                      Metric value (per user)
                     </Text>
                     <Code
                       language="sql"
-                      code={previewSql.denominatorSQL}
+                      code={previewSql.sql}
                       showLineNumbers={false}
                     />
                   </div>
-                )}
-                <div>
-                  <Text weight="semibold" as="div" mb="1">
-                    Experiment results
-                  </Text>
-                  <Code
-                    language="sql"
-                    code={previewSql.experimentSQL}
-                    showLineNumbers={false}
-                  />
-                </div>
-              </Flex>
-            ) : (
-              <Text color="text-mid" as="div">
-                Configure a metric definition to see the illustrative SQL.
-              </Text>
-            )}
-          </TabsContent>
-          <TabsContent
-            value="preview"
-            forceMount
+                  {previewSql.denominatorSQL && (
+                    <div>
+                      <Text weight="semibold" as="div" mb="1">
+                        Denominator
+                      </Text>
+                      <Code
+                        language="sql"
+                        code={previewSql.denominatorSQL}
+                        showLineNumbers={false}
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <Text weight="semibold" as="div" mb="1">
+                      Experiment results
+                    </Text>
+                    <Code
+                      language="sql"
+                      code={previewSql.experimentSQL}
+                      showLineNumbers={false}
+                    />
+                  </div>
+                </Flex>
+              ) : (
+                <Text color="text-mid" as="div">
+                  Configure a metric definition to see the illustrative SQL.
+                </Text>
+              )}
+            </Box>
+          ) : null}
+          {/* Stays mounted while hidden, so its query survives a look at the SQL. */}
+          <Box
             className={styles.previewContent}
             style={{
               display: view === "preview" ? undefined : "none",
@@ -157,9 +160,9 @@ export default function PreviewPanel({
                 />
               </Flex>
             )}
-          </TabsContent>
+          </Box>
         </Box>
-      </Tabs>
+      </Flex>
     </Frame>
   );
 }

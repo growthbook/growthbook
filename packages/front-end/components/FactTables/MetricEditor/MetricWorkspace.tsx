@@ -2,10 +2,10 @@ import { quantileSettingsValidator } from "shared/validators";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/router";
 import { isEmptyInlineFilterPlaceholder } from "shared/experiments";
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import omit from "lodash/omit";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   CreateFactMetricProps,
   FactMetricInterface,
@@ -29,15 +29,43 @@ import { useAuth } from "@/services/auth";
 import track from "@/services/track";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import Button from "@/ui/Button";
+import usePageTop from "@/hooks/usePageTop";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import MetricEditor from "@/components/FactTables/MetricEditor/MetricEditor";
 import TemplateFieldMapping from "@/components/FactTables/MetricEditor/TemplateFieldMapping";
 import { FactMetricSeed } from "@/components/FactTables/MetricEditor/templateMetric";
-import { readHeaderHeight } from "@/components/Layout/headerHeight";
+import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 
 import styles from "./MetricWorkspace.module.scss";
+
+/**
+ * A metric page, at least a screen tall, so the save ribbon at its foot starts
+ * at the screen's bottom even under short content.
+ */
+export function RibbonPage({
+  setRibbonEl,
+  children,
+}: {
+  setRibbonEl: (el: HTMLDivElement | null) => void;
+  children: ReactNode;
+}) {
+  const page = useRef<HTMLDivElement>(null);
+  const top = usePageTop(page);
+  return (
+    <Flex
+      ref={page}
+      direction="column"
+      // The ribbon reaches down into the page's bottom padding.
+      style={{
+        minHeight: `calc(100vh - ${top}px - var(--page-bottom-padding))`,
+      }}
+    >
+      <Box flexGrow="1">{children}</Box>
+      <div ref={setRibbonEl} className={styles.ribbonSlot} />
+    </Flex>
+  );
+}
 import { createNavigationCancellation } from "./navigationCancellation";
 
 type DefaultsContext = Pick<
@@ -121,10 +149,16 @@ export default function MetricWorkspace({
   mutate,
   onSaved,
   onCancel,
-  actionsContainer,
+  ribbonEl,
   source,
+  detailRows = null,
+  onStartEdit = null,
 }: {
   existing: FactMetricInterface | null;
+  // More rows for the Details card, after the form's own.
+  detailRows?: ReactNode;
+  // Opens edit mode from a view-mode link; null without edit access.
+  onStartEdit?: (() => void) | null;
   // Seeds defaults for a brand-new metric (create payload, not update) -
   // distinct from `existing`, which also decides POST vs PUT. Partial since
   // a metric template has no id/owner/tags/etc. of its own yet. When its
@@ -148,7 +182,8 @@ export default function MetricWorkspace({
   mutate: () => Promise<unknown>;
   onSaved?: (metric: FactMetricInterface) => void | Promise<unknown>;
   onCancel?: () => void;
-  actionsContainer: HTMLDivElement | null;
+  // Where the save ribbon goes: the page's RibbonSlot.
+  ribbonEl: HTMLElement | null;
   // Tracking source, matching what FactMetricModal reports for the same
   // entry point.
   source: string;
@@ -185,41 +220,6 @@ export default function MetricWorkspace({
         ? !!compoundComponents?.length &&
           compoundComponents.every((c) => !!c.factTableId)
         : !!numeratorTable && (metricType !== "ratio" || !!denominatorTable);
-  const workspaceRef = useRef<HTMLDivElement>(null);
-  const [actionsRight, setActionsRight] = useState(16);
-  const [floating, setFloating] = useState(false);
-  useEffect(() => {
-    if (!actionsContainer || !isEditing) {
-      setFloating(false);
-      return;
-    }
-    const updateFloating = () => {
-      // Keep the actions inline until the full header button area has passed
-      // behind the top navigation, rather than switching at its first edge.
-      // The floating card only fits while the preview is pinned beside the
-      // form (PreviewPanel.module.scss); one column, it would cover the form.
-      const preview = workspaceRef.current?.querySelector(
-        "[data-metric-preview]",
-      );
-      setFloating(
-        !!preview &&
-          getComputedStyle(preview).position === "sticky" &&
-          window.scrollY > 0 &&
-          actionsContainer.getBoundingClientRect().bottom < readHeaderHeight(),
-      );
-    };
-    updateFloating();
-    window.addEventListener("scroll", updateFloating, { passive: true });
-    window.addEventListener("resize", updateFloating);
-    // Docking or undocking the AI panel resizes the workspace, not the window.
-    const resizeObserver = new ResizeObserver(updateFloating);
-    if (workspaceRef.current) resizeObserver.observe(workspaceRef.current);
-    return () => {
-      window.removeEventListener("scroll", updateFloating);
-      window.removeEventListener("resize", updateFloating);
-      resizeObserver.disconnect();
-    };
-  }, [actionsContainer, isEditing]);
   const [error, setError] = useState<string | null>(null);
   // The error shows above the form, so bring it into view on a failed save.
   const errorRef = useRef<HTMLDivElement>(null);
@@ -257,19 +257,6 @@ export default function MetricWorkspace({
   const [needsMapping, setNeedsMapping] = useState(
     () => !!duplicateFrom?.numerator && !duplicateFrom.numerator.factTableId,
   );
-
-  useEffect(() => {
-    const workspace = workspaceRef.current;
-    if (!workspace) return;
-    const observer = new ResizeObserver(() => {
-      setActionsRight(
-        document.documentElement.clientWidth -
-          workspace.getBoundingClientRect().right,
-      );
-    });
-    observer.observe(workspace);
-    return () => observer.disconnect();
-  }, [needsMapping]);
 
   // Unsaved-changes guard. Snapshots skip unfilled inline-filter prompts,
   // which MetricEditor adds on its own when editing starts.
@@ -416,6 +403,19 @@ export default function MetricWorkspace({
     }
   }
 
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      await handleSave();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   function handleDiscard() {
     if (isDirty()) setConfirmLeave(() => discard);
     else discard();
@@ -466,55 +466,32 @@ export default function MetricWorkspace({
     />
   );
 
-  const actions = (
-    <Flex
-      direction="column"
-      gap="3"
-      className={floating ? styles.floatingActions : undefined}
-      style={floating ? { right: actionsRight } : undefined}
-    >
-      <Flex gap="3" justify="between" align="center">
-        {floating && (
-          <Flex direction="column" className={styles.title}>
-            <Text weight="semibold" truncate>
-              {form.watch("name") || "New Fact Metric"}
-            </Text>
-            <Text size="sm" color="text-mid">
-              {existing ? "Unsaved changes" : "Unsaved draft"}
-            </Text>
-          </Flex>
-        )}
-        <Flex gap="2" ml="auto" flexShrink="0">
-          <Button variant="soft" color="gray" onClick={handleDiscard}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSave}
-            setError={setError}
-            disabled={!representable || !hasFactTables}
-          >
-            Save metric
-          </Button>
-        </Flex>
-      </Flex>
-    </Flex>
+  const ribbon = (
+    <StagedEditsBar
+      changes={
+        <Text weight="medium">
+          {existing ? "Unsaved changes" : "New Fact Metric"}
+        </Text>
+      }
+      saving={saving}
+      saveDisabled={!representable || !hasFactTables}
+      onDiscard={handleDiscard}
+      onSave={save}
+    />
   );
 
   return (
-    <Flex
-      direction="column"
-      gap="3"
-      ref={workspaceRef}
-      className={isEditing && floating ? styles.withFloatingActions : undefined}
-    >
+    <Flex direction="column" gap="3">
       {leaveDialog}
-      {isEditing && actionsContainer && createPortal(actions, actionsContainer)}
+      {isEditing && ribbonEl && createPortal(ribbon, ribbonEl)}
       {error && (
         <Callout ref={errorRef} status="error">
           {error}
         </Callout>
       )}
       <MetricEditor
+        detailRows={detailRows}
+        onStartEdit={onStartEdit}
         existingMetric={existing}
         form={form}
         canEdit={isEditing}

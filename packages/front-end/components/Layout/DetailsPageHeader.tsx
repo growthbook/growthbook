@@ -222,8 +222,8 @@ export function DetailsPageTabs({
   onValueChange,
   triggers,
   revisionPicker,
-  detailsOpen,
-  setDetailsOpen,
+  detailsOpen = false,
+  setDetailsOpen = null,
   leftPanel = null,
   statusBar,
 }: {
@@ -231,8 +231,9 @@ export function DetailsPageTabs({
   onValueChange: (value: string) => void;
   triggers: ReactNode;
   revisionPicker?: ReactNode;
-  detailsOpen: boolean;
-  setDetailsOpen: (open: boolean) => void;
+  // The details panel's toggle; none without a panel.
+  detailsOpen?: boolean;
+  setDetailsOpen?: ((open: boolean) => void) | null;
   // A left panel's name and toggle, before the tabs.
   leftPanel?: Pick<
     ComponentProps<typeof DetailsPanelToggle>,
@@ -284,7 +285,9 @@ export function DetailsPageTabs({
                 {revisionPicker}
               </Box>
             ) : null}
-            <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
+            {setDetailsOpen ? (
+              <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
+            ) : null}
           </Flex>
         </Box>
         {statusBar}

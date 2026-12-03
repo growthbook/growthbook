@@ -1,6 +1,6 @@
 import { useRouter } from "next/router";
 import { useState } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { isProjectListValidForProject } from "shared/util";
 import { getFactMetricPrimaryFactTableId } from "shared/experiments";
@@ -10,7 +10,7 @@ import { duplicateFactMetric } from "@/services/metrics";
 import { getSafeReturnUrl } from "@/services/returnUrl";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import Heading from "@/ui/Heading";
+import { DetailsPageTitleBar } from "@/components/Layout/DetailsPageHeader";
 import Badge from "@/ui/Badge";
 import PageHead from "@/components/Layout/PageHead";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -19,7 +19,9 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
 import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
-import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import MetricWorkspace, {
+  RibbonPage,
+} from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import {
   parseMetricTemplate,
   parseRowFiltersParam,
@@ -28,8 +30,7 @@ import {
 
 export default function NewFactMetricPage() {
   const router = useRouter();
-  const [actionsContainer, setActionsContainer] =
-    useState<HTMLDivElement | null>(null);
+  const [ribbonEl, setRibbonEl] = useState<HTMLDivElement | null>(null);
   const {
     project,
     ready,
@@ -153,7 +154,7 @@ export default function NewFactMetricPage() {
     !!template && factMetrics.some((f) => f.name === template.name);
 
   return (
-    <div className="pagecontents container-fluid">
+    <>
       {upgradeModal && (
         <UpgradeModal
           close={() => setUpgradeModal(null)}
@@ -167,83 +168,85 @@ export default function NewFactMetricPage() {
           { display: "New Fact Metric" },
         ]}
       />
-      <Flex align="center" justify="between" gap="3" wrap="wrap" mb="3">
-        <Flex align="center" gap="3" wrap="wrap">
-          <Heading as="h1" mb="0">
-            New Fact Metric
-          </Heading>
+      <DetailsPageTitleBar
+        title="New Fact Metric"
+        badges={
           <Badge label="Draft" color="pink" variant="solid" radius="full" />
-        </Flex>
-        <div ref={setActionsContainer} style={{ minHeight: 32, minWidth: 1 }} />
-      </Flex>
-      {!canCreate ? (
-        <Callout status="error">
-          You don&apos;t have permission to create Fact Metrics in this Project.{" "}
-          <Link href={returnUrl}>{backLabel}</Link>
-        </Callout>
-      ) : !hasDatasource ? (
-        <Callout status="info">
-          Connect a Data Source to create a metric.{" "}
-          <Link href="/datasources">Connect Data Source</Link>
-        </Callout>
-      ) : !hasFactTable ? (
-        <Callout status="info">
-          Create a fact table to define your metric.{" "}
-          <Link href="/fact-tables">Go to fact tables</Link>
-        </Callout>
-      ) : templateError ? (
-        <Callout status="error" mb="3">
-          Failed to parse metric template: {templateError}{" "}
-          <Link href={returnUrl}>{backLabel}</Link>
-        </Callout>
-      ) : missingCommercialFeature ? (
-        <UpgradeMessage
-          commercialFeature={missingCommercialFeature}
-          upgradeMessage={`create ${
-            // Match the type picker's "Percentile" label.
-            seedMetricType === "quantile" ? "percentile" : seedMetricType
-          } metrics`}
-          showUpgradeModal={() =>
-            setUpgradeModal({
-              source: `${template ? "metric-template" : "metric-duplicate"}-${missingCommercialFeature}`,
-              commercialFeature: missingCommercialFeature,
-            })
-          }
-        />
-      ) : (
-        <>
-          {nameCollision && template && (
-            <Callout status="warning" mb="3">
-              A metric with the name &quot;{template.name}&quot; already exists.
+        }
+      />
+      <RibbonPage setRibbonEl={setRibbonEl}>
+        <Box pt="5">
+          {!canCreate ? (
+            <Callout status="error">
+              You don&apos;t have permission to create Fact Metrics in this
+              Project. <Link href={returnUrl}>{backLabel}</Link>
             </Callout>
+          ) : !hasDatasource ? (
+            <Callout status="info">
+              Connect a Data Source to create a metric.{" "}
+              <Link href="/datasources">Connect Data Source</Link>
+            </Callout>
+          ) : !hasFactTable ? (
+            <Callout status="info">
+              Create a fact table to define your metric.{" "}
+              <Link href="/fact-tables">Go to fact tables</Link>
+            </Callout>
+          ) : templateError ? (
+            <Callout status="error" mb="3">
+              Failed to parse metric template: {templateError}{" "}
+              <Link href={returnUrl}>{backLabel}</Link>
+            </Callout>
+          ) : missingCommercialFeature ? (
+            <UpgradeMessage
+              commercialFeature={missingCommercialFeature}
+              upgradeMessage={`create ${
+                // Match the type picker's "Percentile" label.
+                seedMetricType === "quantile" ? "percentile" : seedMetricType
+              } metrics`}
+              showUpgradeModal={() =>
+                setUpgradeModal({
+                  source: `${template ? "metric-template" : "metric-duplicate"}-${missingCommercialFeature}`,
+                  commercialFeature: missingCommercialFeature,
+                })
+              }
+            />
+          ) : (
+            <>
+              {nameCollision && template && (
+                <Callout status="warning" mb="3">
+                  A metric with the name &quot;{template.name}&quot; already
+                  exists.
+                </Callout>
+              )}
+              <MetricWorkspace
+                ribbonEl={ribbonEl}
+                existing={null}
+                duplicateFrom={duplicateFrom}
+                initialFactTable={initialFactTable}
+                initialRowFilters={initialRowFilters}
+                initialDatasource={
+                  typeof router.query.datasource === "string"
+                    ? router.query.datasource
+                    : undefined
+                }
+                isEditing={true}
+                mutate={mutateDefinitions}
+                onSaved={(metric: FactMetricInterface) =>
+                  router.replace(`/fact-metrics/${metric.id}`)
+                }
+                onCancel={() => router.push(returnUrl)}
+                source={
+                  typeof router.query.source === "string"
+                    ? router.query.source
+                    : template
+                      ? "querystring"
+                      : "direct"
+                }
+              />
+            </>
           )}
-          <MetricWorkspace
-            actionsContainer={actionsContainer}
-            existing={null}
-            duplicateFrom={duplicateFrom}
-            initialFactTable={initialFactTable}
-            initialRowFilters={initialRowFilters}
-            initialDatasource={
-              typeof router.query.datasource === "string"
-                ? router.query.datasource
-                : undefined
-            }
-            isEditing={true}
-            mutate={mutateDefinitions}
-            onSaved={(metric: FactMetricInterface) =>
-              router.replace(`/fact-metrics/${metric.id}`)
-            }
-            onCancel={() => router.push(returnUrl)}
-            source={
-              typeof router.query.source === "string"
-                ? router.query.source
-                : template
-                  ? "querystring"
-                  : "direct"
-            }
-          />
-        </>
-      )}
-    </div>
+        </Box>
+      </RibbonPage>
+    </>
   );
 }

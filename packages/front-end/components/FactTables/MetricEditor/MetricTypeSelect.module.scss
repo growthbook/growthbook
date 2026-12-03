@@ -37,6 +37,12 @@
   border-radius: var(--radius-2);
   background: var(--accent-a3);
   color: var(--accent-11);
+
+  &.small {
+    width: 24px;
+    height: 24px;
+    border-radius: var(--radius-1);
+  }
 }
 
 .title {

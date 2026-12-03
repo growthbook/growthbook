@@ -43,7 +43,6 @@ const EditTagsForm: FC<{
         value={form.watch("tags")}
         onChange={(tags) => form.setValue("tags", tags)}
       />
-      <div style={{ height: 200 }} />
     </ModalStandard>
   );
 };

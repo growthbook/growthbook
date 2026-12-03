@@ -12,6 +12,7 @@ import {
 import { flushSync } from "react-dom";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiSidebarSimple, PiSidebarSimpleFill } from "react-icons/pi";
+import usePageTop from "@/hooks/usePageTop";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Tooltip from "@/ui/Tooltip";
@@ -143,30 +144,7 @@ export default function CollapsiblePanelLayout({
   }, []);
   // Where the layout starts on the page, so it can reach the screen's bottom
   // and no further.
-  const [layoutTop, setLayoutTop] = useState(0);
-  // Before paint, so the first frame isn't drawn a screen tall.
-  useLayoutEffect(() => {
-    const el = layout.current;
-    if (!el) return;
-    const measure = () =>
-      setLayoutTop(el.getBoundingClientRect().top + window.scrollY);
-    measure();
-    // Moved by whatever above it changes size: what comes before it, and
-    // before each of its ancestors. A page held a screen tall wouldn't
-    // change size with them.
-    const observer = new ResizeObserver(measure);
-    for (let node: Element | null = el; node && node !== document.body; ) {
-      for (let s = node.previousElementSibling; s; s = s.previousElementSibling)
-        observer.observe(s);
-      node = node.parentElement;
-    }
-    observer.observe(document.body);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
+  const layoutTop = usePageTop(layout);
   const [previewCollapsed, setPreviewCollapsed] = useState(false);
   const settledRoom = useContext(SettledRoomContext);
   const room = !left && settledRoom !== null ? settledRoom : layoutWidth;

@@ -17,43 +17,12 @@
   padding: var(--space-5);
 }
 
+// As a slim SectionFrame's header, over a rule across the card.
 .header {
   flex-shrink: 0;
-  margin: 0 var(--space-5);
-  padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--gray-a5);
-}
-
-.tabs {
-  padding: 2px;
-  background: var(--gray-a2);
-  border: 1px solid var(--gray-a4);
-  border-radius: var(--radius-2);
-  box-shadow: none;
-
-  [role="tab"] {
-    border-radius: var(--radius-1);
-    height: 24px;
-    padding: var(--space-1) var(--space-3);
-    font-size: 12px;
-    color: var(--gray-11);
-
-    :global(.rt-BaseTabListTriggerInner) {
-      inset: 0;
-      border-radius: var(--radius-1);
-    }
-
-    &::before,
-    &::after {
-      display: none;
-    }
-
-    &[data-state="active"] {
-      background: var(--color-panel-solid);
-      box-shadow: var(--shadow-1);
-      color: var(--gray-12);
-    }
-  }
+  min-height: calc(24px + 2 * var(--space-2));
+  padding: var(--space-2) var(--space-5);
+  box-shadow: inset 0 -1px 0 0 var(--gray-a5);
 }
 
 .panel {
@@ -65,10 +34,18 @@
   min-width: 0;
   overflow: hidden;
 
+  // Under the page's pinned tabs, where it has them.
+  --panel-top: 72px;
+  :global(.details-tabs) ~ * & {
+    --panel-top: calc(var(--tabs-bottom) + var(--space-4));
+  }
   @media (min-width: 1024px) {
     position: sticky;
-    top: var(--metric-preview-top, 72px);
-    max-height: calc(100dvh - var(--metric-preview-top, 72px) - 16px);
+    top: var(--panel-top);
+    // Ends above the save ribbon while editing.
+    max-height: calc(
+      100dvh - var(--panel-top) - 16px - var(--bottom-bar-clearance, 0px)
+    );
   }
   // Below the form on a wide window too, as below 1024px, so it scrolls with
   // the page. The 957px matches `.layout` in MetricEditor.module.scss.
@@ -78,12 +55,6 @@
       max-height: none;
     }
   }
-}
-
-.tabRoot {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
 }
 
 .content {
