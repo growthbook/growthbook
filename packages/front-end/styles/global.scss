@@ -727,6 +727,8 @@ pre {
   .experiment-tabs {
     // Sticky, so it has to match the page it scrolls over.
     background-color: var(--page-bg);
+    position: sticky;
+    z-index: 930;
     // NB: make sure shared reports & shared experiments look good
     top: var(--tabs-top);
     height: var(--tabs-bar-height);
@@ -784,10 +786,6 @@ pre {
         }
       }
     }
-    &.pinned {
-      position: sticky;
-      z-index: 930;
-    }
   }
   .analysis-settings-top {
     background-color: var(--color-panel-translucent);
@@ -816,8 +814,9 @@ pre {
 .details-tabs {
   // White, as the header above it is, over the page's violet.
   background-color: var(--color-panel-solid);
+  position: sticky;
+  z-index: 930;
   top: var(--tabs-top);
-  transition: box-shadow 150ms;
   .header-tabs {
     height: var(--tabs-bar-height);
     // Tabs as tall as the row, so their labels centre with what's beside
@@ -832,11 +831,6 @@ pre {
   box-shadow: inset 0 -1px 0 0 var(--gray-a5);
   .rt-BaseTabList {
     box-shadow: none;
-  }
-
-  &.pinned {
-    position: sticky;
-    z-index: 930;
   }
 }
 .analysis-settings-bar {
