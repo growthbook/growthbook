@@ -112,8 +112,8 @@ function TypedDateField({
       min={`${MIN_TYPED_YEAR}-01-01`}
       max={`${MAX_TYPED_YEAR}-12-31`}
       containerClassName="mb-0"
+      size="md"
       className={styles.typedDate}
-      style={{ width: 130, height: 32 }}
       disabled={disabled}
       outlineStyle={invalid ? "error" : undefined}
       value={text}

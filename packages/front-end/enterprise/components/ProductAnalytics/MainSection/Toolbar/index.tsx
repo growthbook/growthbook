@@ -22,8 +22,10 @@ import JourneyGraphTypeSelector from "./JourneyGraphTypeSelector";
 export default function Toolbar() {
   const {
     draftExploreState,
+    setDraftExploreState,
     handleSubmit,
     isStale,
+    isSubmittable,
     compareEnabled,
     comparisonMode,
     managedWarehouseUnavailable,
@@ -120,6 +122,13 @@ export default function Toolbar() {
       };
     }
 
+    // Same gate as Update: a required inline filter left empty would be
+    // stripped on submit, running the query unfiltered. Stage the range and
+    // let the auto-submit pick it up once the config is complete.
+    if (!isSubmittable) {
+      setDraftExploreState(next);
+      return;
+    }
     if (isEqual(next, draftExploreState)) {
       // `setDraft` skips the next auto-submit, which an unchanged draft never
       // triggers, so it would swallow a later one. Nothing changed: only rerun
