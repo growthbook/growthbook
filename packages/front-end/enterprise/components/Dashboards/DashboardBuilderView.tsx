@@ -20,6 +20,7 @@ import {
   DashboardInterface,
   DashboardVersionInterface,
 } from "shared/enterprise";
+import { useHideAgentPanel } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import PageHead from "@/components/Layout/PageHead";
@@ -140,6 +141,7 @@ export default function DashboardBuilderView({
   const { apiCall } = useAuth();
   // Off when the flag or AI was turned off after this draft was started.
   const assistantOn = useDashboardBuilderEnabled();
+  useHideAgentPanel();
   const [railOpen, setRailOpen] = useState(true);
   const [publishOpen, setPublishOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);

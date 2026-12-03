@@ -2,6 +2,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
 } from "react";
@@ -38,6 +39,7 @@ interface AgentPanelContextValue {
   closePanel: () => void;
   togglePanel: () => void;
   toggleExpanded: () => void;
+  setHidden: (hidden: boolean) => void;
 }
 
 const AgentPanelContext = createContext<AgentPanelContextValue | null>(null);
@@ -67,7 +69,10 @@ export function AgentPanelProvider({
 }) {
   const { hasCommercialFeature } = useUser();
   const { aiEnabled } = useAISettings();
-  const available = hasCommercialFeature("ai-suggestions") && aiEnabled;
+  // A page with its own assistant, such as the dashboard builder, hides this one.
+  const [hidden, setHidden] = useState(false);
+  const available =
+    hasCommercialFeature("ai-suggestions") && aiEnabled && !hidden;
 
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -147,6 +152,7 @@ export function AgentPanelProvider({
         closePanel,
         togglePanel,
         toggleExpanded,
+        setHidden,
       }}
     >
       {children}
@@ -170,4 +176,14 @@ export function useAgentPanel(): AgentPanelContextValue {
     throw new Error("useAgentPanel must be used within an AgentPanelProvider");
   }
   return ctx;
+}
+
+// Hides the site-wide assistant while the calling page is mounted.
+export function useHideAgentPanel() {
+  const { setHidden, closePanel } = useAgentPanel();
+  useEffect(() => {
+    closePanel();
+    setHidden(true);
+    return () => setHidden(false);
+  }, [setHidden, closePanel]);
 }
