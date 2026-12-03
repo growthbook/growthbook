@@ -18,7 +18,7 @@ jest.mock("back-end/src/enterprise/services/ai", () => ({
 import type { AIChatMessage } from "shared/ai-chat";
 import type { ReqContext } from "back-end/types/request";
 import {
-  _buildGeneralAgentSystemPrompt,
+  buildGeneralAgentSystemPrompt,
   _coerceBody,
   _offScreenDashboardWrite,
   _requiresMutationConfirmation,
@@ -31,7 +31,7 @@ describe("general agent system prompt", () => {
   const context = { org: { settings: {} } } as ReqContext;
 
   it("translates canonical skill runtime instructions", () => {
-    const prompt = _buildGeneralAgentSystemPrompt(context);
+    const prompt = buildGeneralAgentSystemPrompt(context);
 
     expect(prompt).toContain(
       "translate every `gb-call METHOD PATH [body]` example into",
@@ -53,7 +53,7 @@ describe("general agent system prompt", () => {
   });
 
   it("does not advertise concrete skills outside the generated index", () => {
-    const prompt = _buildGeneralAgentSystemPrompt(context);
+    const prompt = buildGeneralAgentSystemPrompt(context);
 
     expect(prompt).not.toContain("such as `growthbook-docs`");
     expect(prompt).not.toContain("`feature-flags/references/flag-create`");
@@ -61,7 +61,7 @@ describe("general agent system prompt", () => {
   });
 
   it("asks for a concise final response", () => {
-    const prompt = _buildGeneralAgentSystemPrompt(context);
+    const prompt = buildGeneralAgentSystemPrompt(context);
 
     expect(prompt).toContain("End with ONE short plain-text markdown message");
     expect(prompt).toContain("reference specific numbers from the API");
@@ -116,6 +116,24 @@ describe("coerceBody (callApi defensive parsing)", () => {
 });
 
 describe("requiresMutationConfirmation (deterministic mutation gate)", () => {
+  it("gates a draft block that runs the agent's own SQL", () => {
+    const path = "/api/v2/dashboards/dash_1/draft/blocks";
+    expect(
+      _requiresMutationConfirmation({
+        method: "POST",
+        path,
+        body: { type: "sql-exploration" },
+      }),
+    ).toBe(true);
+    expect(
+      _requiresMutationConfirmation({
+        method: "POST",
+        path,
+        body: { type: "metric-exploration" },
+      }),
+    ).toBe(false);
+  });
+
   it("never gates GET requests", () => {
     expect(
       _requiresMutationConfirmation({
