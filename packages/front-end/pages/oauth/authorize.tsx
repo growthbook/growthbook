@@ -2,7 +2,7 @@ import { useRouter } from "next/router";
 import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { PiArrowCounterClockwise, PiLock, PiUserCircle } from "react-icons/pi";
-import { LOOPBACK_HOSTS } from "shared/validators";
+import { getOAuthRedirectDestination } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { DefinitionsProvider } from "@/services/DefinitionsContext";
@@ -38,31 +38,6 @@ type AuthorizeInfoResponse = {
   organizations?: { id: string; name: string }[];
   user?: { id: string; email: string; name: string };
 };
-
-// Where the authorization code will be delivered. This is the one signal on
-// this page the app cannot fake: the code always goes to a redirect_uri
-// pre-registered by the client.
-//
-// Loopback targets hand the code to something already running on this
-// machine, so a bare "localhost:8787" is noise and is not shown. Every other
-// target is shown in full, custom schemes included: the scheme alone doesn't
-// say which app or site receives the code.
-function getRedirectDestination(redirectUri?: string): string | null {
-  if (!redirectUri) return null;
-  try {
-    const url = new URL(redirectUri);
-    const isLoopback =
-      (url.protocol === "http:" || url.protocol === "https:") &&
-      LOOPBACK_HOSTS.includes(url.hostname);
-    if (isLoopback) return null;
-    // Show the parsed form: no `user@` prefix to fake a host, and IDN hosts in punycode.
-    url.username = "";
-    url.password = "";
-    return url.href;
-  } catch {
-    return null;
-  }
-}
 
 // Shared narrow-page wrapper so the consent and success screens can't drift.
 function ConsentPageWrapper({ children }: { children: ReactNode }) {
@@ -405,7 +380,7 @@ export default function OAuthAuthorizePage() {
   }
 
   const claimedName = info?.client?.clientName;
-  const redirectDestination = getRedirectDestination(info?.redirectUri);
+  const redirectDestination = getOAuthRedirectDestination(info?.redirectUri);
   const showDetails = !!info?.client && !fatalError;
 
   return (

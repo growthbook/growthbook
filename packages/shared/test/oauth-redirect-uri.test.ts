@@ -1,4 +1,5 @@
 import {
+  getOAuthRedirectDestination,
   isSafeOAuthRedirectUri,
   OAUTH_DCR_MAX_LIST_ITEMS,
   OAUTH_DCR_MAX_URI_LENGTH,
@@ -104,5 +105,33 @@ describe("oauthDcrRequestValidator", () => {
       [field]: value,
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe("getOAuthRedirectDestination", () => {
+  it.each([
+    ["https://client.example.com/cb?x=1", "https://client.example.com/cb?x=1"],
+    [
+      "cursor://anysphere.cursor-mcp/oauth/callback",
+      "cursor://anysphere.cursor-mcp/oauth/callback",
+    ],
+    ["com.example.app:/oauth2redirect", "com.example.app:/oauth2redirect"],
+    ["https://app.growthbook.io@evil.example/cb", "https://evil.example/cb"],
+    ["https://user:pass@evil.example/cb", "https://evil.example/cb"],
+    ["https://grоwthbook.io/cb", "https://xn--grwthbook-12h.io/cb"],
+    ["https://localhost.evil.example/cb", "https://localhost.evil.example/cb"],
+  ])("shows %s as %s", (uri, shown) => {
+    expect(getOAuthRedirectDestination(uri)).toBe(shown);
+  });
+
+  it.each([
+    "http://localhost:8787/callback",
+    "https://127.0.0.1/cb",
+    "http://[::1]:8787/callback",
+    "not a url",
+    "",
+    undefined,
+  ])("shows nothing for %j", (uri) => {
+    expect(getOAuthRedirectDestination(uri)).toBeNull();
   });
 });

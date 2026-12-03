@@ -140,6 +140,24 @@ export function isSafeOAuthRedirectUri(uri: string): boolean {
   }
 }
 
+// What the consent page shows as the code's destination: null for loopback (noise),
+// else the parsed URI without credentials and with punycode hosts, so it can't mimic another host.
+export function getOAuthRedirectDestination(
+  redirectUri?: string,
+): string | null {
+  if (!redirectUri) return null;
+  try {
+    const url = new URL(redirectUri);
+    const isWeb = url.protocol === "http:" || url.protocol === "https:";
+    if (isWeb && LOOPBACK_HOSTS.includes(url.hostname)) return null;
+    url.username = "";
+    url.password = "";
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
 // Generous bounds for registration metadata; real clients register one or two redirect URIs.
 export const OAUTH_DCR_MAX_LIST_ITEMS = 10;
 export const OAUTH_DCR_MAX_URI_LENGTH = 2048;
