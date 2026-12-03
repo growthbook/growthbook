@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import rateLimit from "express-rate-limit";
 import bodyParser from "body-parser";
 import { wrapController } from "back-end/src/routers/wrapController";
 import * as rawController from "./oauth-as.controller";
@@ -15,6 +16,19 @@ const openCors = cors({
 });
 
 const urlencoded = bodyParser.urlencoded({ extended: false });
+
+// Registration needs no credentials, so cap it per IP. A client registers once
+// per install, so this is far above real use. Per replica: MemoryStore isn't shared.
+const registerRateLimit = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: "too_many_requests",
+    error_description: "Too many client registrations. Try again later.",
+  },
+});
 
 /**
  * Public OAuth AS routes — mount BEFORE auth.middleware.
@@ -32,6 +46,7 @@ oauthAsPublicRouter.options("/oauth/register", openCors);
 oauthAsPublicRouter.post(
   "/oauth/register",
   openCors,
+  registerRateLimit,
   urlencoded,
   controller.postRegister,
 );

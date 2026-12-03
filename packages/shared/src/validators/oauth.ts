@@ -129,16 +129,45 @@ const UNSAFE_REDIRECT_SCHEMES = [
 
 export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
+function isWebUrl(value: string): boolean {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function isSafeOAuthRedirectUri(uri: string): boolean {
   try {
     const url = new URL(uri);
     // Plain http only to loopback (RFC 8252 §8.3); anything else sends the code in cleartext.
     if (url.protocol === "http:") return LOOPBACK_HOSTS.includes(url.hostname);
-    return !UNSAFE_REDIRECT_SCHEMES.includes(url.protocol);
+    if (UNSAFE_REDIRECT_SCHEMES.includes(url.protocol)) return false;
+    // A scheme wrapping a web address (`scheme:https://...`) opens that site, not an app.
+    return url.host !== "" || !isWebUrl(url.pathname);
   } catch {
     return false;
   }
 }
+
+// Generous bounds for registration metadata; real clients register one or two redirect URIs.
+export const OAUTH_DCR_MAX_LIST_ITEMS = 10;
+export const OAUTH_DCR_MAX_URI_LENGTH = 2048;
+const MAX_NAME_LENGTH = 256;
+const MAX_SCOPE_LENGTH = 1024;
+const MAX_TOKEN_LENGTH = 100;
+
+const dcrOptionalUri = z
+  .string()
+  .max(OAUTH_DCR_MAX_URI_LENGTH)
+  .url()
+  .optional()
+  .or(z.literal(""));
+const dcrTokenList = z
+  .array(z.string().max(MAX_TOKEN_LENGTH))
+  .max(OAUTH_DCR_MAX_LIST_ITEMS)
+  .optional();
 
 /** RFC 7591 registration request body (public MCP clients).
  * Not `.strict()` — clients (e.g. Cursor) send optional metadata like logo_uri.
@@ -149,23 +178,28 @@ export const oauthDcrRequestValidator = z.object({
     .array(
       z
         .string()
+        .max(OAUTH_DCR_MAX_URI_LENGTH)
         .url()
         .refine(
           isSafeOAuthRedirectUri,
           "Redirect URI must be https, loopback http, or an app scheme",
         ),
     )
-    .min(1),
+    .min(1)
+    .max(OAUTH_DCR_MAX_LIST_ITEMS),
   token_endpoint_auth_method: z.literal("none").optional(),
-  grant_types: z.array(z.string()).optional(),
-  response_types: z.array(z.string()).optional(),
-  client_name: z.string().optional(),
-  client_uri: z.string().url().optional().or(z.literal("")),
-  logo_uri: z.string().url().optional().or(z.literal("")),
-  tos_uri: z.string().url().optional().or(z.literal("")),
-  policy_uri: z.string().url().optional().or(z.literal("")),
-  scope: z.string().optional(),
-  contacts: z.array(z.string()).optional(),
+  grant_types: dcrTokenList,
+  response_types: dcrTokenList,
+  client_name: z.string().max(MAX_NAME_LENGTH).optional(),
+  client_uri: dcrOptionalUri,
+  logo_uri: dcrOptionalUri,
+  tos_uri: dcrOptionalUri,
+  policy_uri: dcrOptionalUri,
+  scope: z.string().max(MAX_SCOPE_LENGTH).optional(),
+  contacts: z
+    .array(z.string().max(MAX_NAME_LENGTH))
+    .max(OAUTH_DCR_MAX_LIST_ITEMS)
+    .optional(),
 });
 
 export type OAuthDcrRequest = z.infer<typeof oauthDcrRequestValidator>;
