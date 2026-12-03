@@ -1,6 +1,9 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
-import { getExposureQueryIdentifierTypes } from "shared/util";
+import {
+  getExposureQueryIdentifierTypes,
+  isProjectListValidForProject,
+} from "shared/util";
 import { expandMetricGroups } from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
@@ -274,7 +277,9 @@ export default function AnalysisPlanAdvanced({
             .filter(
               (d) =>
                 d.datasource === datasourceId &&
-                (!identifierType || d.userIdType === identifierType),
+                (!identifierType || d.userIdType === identifierType) &&
+                (isProjectListValidForProject(d.projects, experiment.project) ||
+                  experiment.precomputedUnitDimensionIds?.includes(d.id)),
             )
             .map((d) => ({ label: d.name, value: d.id }))
         : [],
@@ -284,6 +289,8 @@ export default function AnalysisPlanAdvanced({
       dimensions,
       identifierType,
       hasCommercialFeature,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
     ],
   );
   const unitDimensionIds = experiment.precomputedUnitDimensionIds || [];

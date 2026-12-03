@@ -434,10 +434,19 @@ const AnalysisForm: FC<{
                 resolveAnalysisIdentifierType(
                   exposureQuery,
                   exposureQueryIdentifierType,
-                )),
+                )) &&
+            (isProjectListValidForProject(d.projects, experiment.project) ||
+              experiment.precomputedUnitDimensionIds?.includes(d.id)),
         )
         .map((d) => ({ label: d.name, value: d.id })),
-    [dimensions, datasourceField, exposureQuery, exposureQueryIdentifierType],
+    [
+      dimensions,
+      datasourceField,
+      exposureQuery,
+      exposureQueryIdentifierType,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
+    ],
   );
   const datasourceHasWritableEphemeralPipelineEnabled = useMemo(
     () =>
