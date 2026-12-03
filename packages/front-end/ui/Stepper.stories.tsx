@@ -1,22 +1,26 @@
 import { useState } from "react";
-import { Box } from "@radix-ui/themes";
-import Stepper from "@/components/Stepper/Stepper";
+import { Flex } from "@radix-ui/themes";
+import Stepper from "@/ui/Stepper";
 
 export default function StepperStories() {
-  const [stepperStep, setStepperStep] = useState(0);
+  const [current, setCurrent] = useState(0);
 
   return (
-    <Box>
+    <Flex direction="column" gap="5">
       <Stepper
-        step={stepperStep}
-        setStep={setStepperStep}
-        setError={() => {}}
+        current={current}
+        onSelect={setCurrent}
+        steps={[{ label: "Step 1" }, { label: "Step 2" }, { label: "Step 3" }]}
+      />
+      <Stepper
+        current={0}
+        onSelect={setCurrent}
         steps={[
-          { label: "Step 1", enabled: true },
-          { label: "Step 2", enabled: true },
-          { label: "Step 3", enabled: true },
+          { label: "Reachable" },
+          { label: "Blocked", disabled: true },
+          { label: "Blocked", disabled: true },
         ]}
       />
-    </Box>
+    </Flex>
   );
 }

@@ -25,6 +25,7 @@ import { ModalEventName } from "@/types/app-events";
 import { Size as SharedSize } from "@/ui/sizes";
 import ErrorDisplay from "../ErrorDisplay";
 import styles from "./Modal.module.scss";
+import useResizeAnimation from "./useResizeAnimation";
 
 // "max" and "fill" are not steps on the t-shirt scale; both fill the viewport
 // ("fill" with no chrome at all).
@@ -124,6 +125,8 @@ type RootProps = TrackingEventModalProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   size?: Size;
+  /** Changing it, or size, eases the dialog to its new size; null never animates. */
+  resizeKey?: string | null;
   padding?: Padding;
   dismissible?: boolean;
   /** Radix's corner close, for a composition with no other way out. */
@@ -138,6 +141,7 @@ function Root({
   open,
   onOpenChange,
   size = "md",
+  resizeKey = null,
   padding = "gutter",
   dismissible = false,
   showCloseButton = false,
@@ -153,7 +157,9 @@ function Root({
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
+  const contentRef = useResizeAnimation<HTMLDivElement>(
+    resizeKey === null ? null : `${size}:${resizeKey}`,
+  );
 
   const setError = useCallback(
     (message: string | null, details: string | null = null) => {
