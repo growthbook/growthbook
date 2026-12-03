@@ -543,7 +543,6 @@ export default function OAuthAuthorizePage() {
               >
                 {redirectDestination}
               </Text>
-              .
             </HelperText>
           ) : null}
 
