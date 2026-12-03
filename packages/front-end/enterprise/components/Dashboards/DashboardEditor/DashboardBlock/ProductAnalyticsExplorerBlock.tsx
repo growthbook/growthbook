@@ -163,6 +163,10 @@ export default function ProductAnalyticsExplorerBlock({
         )}
       {state.status === "loading" ? (
         <LoadingSpinner />
+      ) : state.status === "stillRunning" ? (
+        <TilePrompt>
+          This block&apos;s query is still running. Check back in a few minutes.
+        </TilePrompt>
       ) : state.status === "error" ? (
         isManagedWarehousePendingQueryError(state.error) ? (
           <Flex justify="center" p="4">
@@ -300,12 +304,24 @@ function TileBody({
   return (
     <Flex direction="column" gap="2" style={{ height: "100%", minHeight: 0 }}>
       {result?.updateError && (
-        <Callout status="warning" size="sm">
-          Update failed: {result.updateError}
+        <Callout status="error" size="sm">
+          Update failed, so this shows the earlier result: {result.updateError}
+        </Callout>
+      )}
+      {result?.updateStillRunning && (
+        <Callout status="info" size="sm">
+          This Update is still running, so this shows the earlier result. Check
+          back in a few minutes.
         </Callout>
       )}
       {compareEnabled && result?.comparisonError && (
         <ComparisonErrorCallout error={result.comparisonError} />
+      )}
+      {compareEnabled && result?.comparisonStillRunning && (
+        <Callout status="info" size="sm">
+          The comparison period is still running, so only the current period is
+          shown. Check back in a few minutes.
+        </Callout>
       )}
       {isTableChartType(block.config?.chartType) ? (
         <ExplorerDataTable

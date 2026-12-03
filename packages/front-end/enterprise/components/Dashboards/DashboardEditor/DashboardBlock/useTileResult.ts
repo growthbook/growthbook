@@ -20,8 +20,6 @@ import useExplorationRunner, {
   isRunning,
 } from "@/enterprise/components/ProductAnalytics/useExplorationRunner";
 
-const STILL_RUNNING =
-  "This block's query is still running. Check back in a few minutes.";
 const QUERY_FAILED =
   "This block's query failed. Ask someone who can edit this dashboard to check the block's settings.";
 
@@ -31,13 +29,21 @@ export type TileResult = {
   comparison: ProductAnalyticsExploration | null;
   // Set when the comparison failed but the primary result came back
   comparisonError: string | null;
+  // Set when polling stopped before the comparison finished; the server
+  // keeps running it
+  comparisonStillRunning: boolean;
   // Set when an Update failed, by request or in the query, and this is the
   // earlier result it kept
   updateError: string | null;
+  // Set when polling stopped before an Update finished, and this is the
+  // earlier result it kept
+  updateStillRunning: boolean;
 };
 
 type TileState =
   | { status: "loading" }
+  // Polling stopped before the first load finished; the server keeps running it
+  | { status: "stillRunning" }
   | { status: "miss" }
   | { status: "error"; error: string }
   | { status: "ready"; result: TileResult };
@@ -119,17 +125,25 @@ export function useTileResult(request: TileRequest) {
       // An Update keeps the current chart up while it runs; the button shows
       // it's busy. It clears an earlier failure, so a retry doesn't read as
       // failed. A new config clears the chart, since it no longer matches.
-      setState((current) =>
-        isUpdate && current.status === "ready"
-          ? { ...current, result: { ...current.result, updateError: null } }
-          : { status: "loading" },
-      );
-      const fail = (error: string) =>
+      const keepOrSet = (
+        update: Pick<TileResult, "updateError" | "updateStillRunning">,
+        otherwise: TileState,
+      ) =>
         setState((current) =>
           isUpdate && current.status === "ready"
-            ? { ...current, result: { ...current.result, updateError: error } }
-            : { status: "error", error },
+            ? { ...current, result: { ...current.result, ...update } }
+            : otherwise,
         );
+      keepOrSet(
+        { updateError: null, updateStillRunning: false },
+        { status: "loading" },
+      );
+      const fail = (error: string) =>
+        keepOrSet(
+          { updateError: error, updateStillRunning: false },
+          { status: "error", error },
+        );
+      let comparisonStillRunning = false;
       const commit = ({ primary, comparison }: Loaded) => {
         if (!primary.data) {
           if (primary.error) fail(primary.error);
@@ -149,10 +163,17 @@ export function useTileResult(request: TileRequest) {
           // A comparison that fails or times out leaves the primary up
           comparison: comparison?.error ? null : (comparison?.data ?? null),
           comparisonError: comparison?.error ?? null,
+          comparisonStillRunning,
           updateError: null,
+          updateStillRunning: false,
         };
-        // A failed result isn't kept, so a remount reads the cache again
-        if (!queryFailed && !isRunning(primary) && !isRunning(comparison)) {
+        // A failed or unfinished result isn't kept, so a remount reads again
+        const finished =
+          !queryFailed &&
+          !comparisonStillRunning &&
+          !isRunning(primary) &&
+          !isRunning(comparison);
+        if (finished) {
           finishedResults.set(key, result);
         }
         setState({ status: "ready", result });
@@ -178,9 +199,18 @@ export function useTileResult(request: TileRequest) {
         if (!outcome) return;
         const [primary, comparison] = outcome.results;
         loaded = { primary: primary ?? loaded.primary, comparison };
+        // Polling stopped, not the query: it isn't a failure
         if (outcome.timedOut) {
-          if (isRunning(loaded.primary)) return fail(STILL_RUNNING);
-          loaded.comparison = { ...noResult, error: STILL_RUNNING };
+          if (isRunning(loaded.primary)) {
+            return keepOrSet(
+              { updateError: null, updateStillRunning: true },
+              { status: "stillRunning" },
+            );
+          }
+          if (isRunning(loaded.comparison)) {
+            comparisonStillRunning = true;
+            loaded.comparison = null;
+          }
         }
       }
       commit(loaded);
