@@ -38,7 +38,6 @@ export default function DataSourcePicker({
           <Flex align="center" gap="2">
             <TruncatedText
               text={current?.name || "Select a Data Source"}
-              size="md"
               weight="medium"
               focusable={false}
             />
