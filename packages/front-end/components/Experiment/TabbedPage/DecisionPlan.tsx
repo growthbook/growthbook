@@ -10,7 +10,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import DecisionCriteriaModal from "@/components/DecisionCriteria/DecisionCriteriaModal";
 import DecisionCriteriaSelectorModal from "@/components/DecisionCriteria/DecisionCriteriaSelectorModal";
 import EditScheduleModal from "@/components/Experiment/EditScheduleModal";
-import PowerAnalysisEntry from "@/components/PowerCalculation/Flow/PowerAnalysisEntry";
+import usePowerAnalysisEntry from "@/components/PowerCalculation/Flow/usePowerAnalysisEntry";
 import Frame from "@/ui/Frame";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
@@ -118,6 +118,16 @@ export default function DecisionPlan({
   const close = () => setEditing(null);
   const times = scheduleTimes(experiment);
   const scheduled = !!(times.starts || times.ends);
+  // The schedule's Power row, or null when there is nothing to show in it.
+  const powerEntry = usePowerAnalysisEntry({
+    experiment: plan,
+    editable:
+      canEdit && plan.status === "draft" && !hasPendingScheduledStart(plan),
+    mutate,
+  });
+  // With a Power row the panel is a list of rows even when nothing is
+  // scheduled, so the three line up.
+  const asRows = scheduled || !!powerEntry;
   const hasEnd = !!scheduledEnd(experiment.statusUpdateSchedule);
 
   return (
@@ -172,16 +182,16 @@ export default function DecisionPlan({
       <SetupFieldRow
         label="Schedule"
         content="panel"
-        labelAlign={scheduled ? "top" : "center"}
+        labelAlign={asRows ? "top" : "center"}
       >
         <Panel>
           <Flex direction="column" gap="3">
             <QuickEditRow
               label="Edit schedule"
               onEdit={scheduleEditable ? () => setEditing("schedule") : null}
-              align={scheduled ? "start" : "center"}
+              align={asRows ? "start" : "center"}
             >
-              {scheduled ? (
+              {asRows ? (
                 <Flex direction="column" gap="3" flexGrow="1">
                   <InnerRow label={times.started ? "Started" : "Starts"}>
                     <Text color="text-high">{times.starts ?? "Manually"}</Text>
@@ -194,20 +204,10 @@ export default function DecisionPlan({
                 <Text color="text-high">Starts and ends manually.</Text>
               )}
             </QuickEditRow>
-            {/* Outside the schedule's click-to-edit row, and shown whether or
-              not anything is scheduled. */}
-            <PowerAnalysisEntry
-              experiment={plan}
-              editable={
-                canEdit &&
-                plan.status === "draft" &&
-                !hasPendingScheduledStart(plan)
-              }
-              mutate={mutate}
-              wrap={(node) =>
-                scheduled ? <InnerRow label="Power">{node}</InnerRow> : node
-              }
-            />
+            {/* Outside the schedule's click-to-edit row. */}
+            {powerEntry ? (
+              <InnerRow label="Power">{powerEntry}</InnerRow>
+            ) : null}
           </Flex>
         </Panel>
       </SetupFieldRow>
