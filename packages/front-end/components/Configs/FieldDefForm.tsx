@@ -615,7 +615,7 @@ export default function FieldDefForm({
       </TableRow>
       {stacked && (
         <TableRow className={styles.editRow} style={{ background: tint }}>
-          <TableViewportCell colSpan={6} pt="2">
+          <TableViewportCell colSpan={6} pt="2" pr="5">
             <Box className={inPlaceEditor}>{valueInput}</Box>
           </TableViewportCell>
         </TableRow>

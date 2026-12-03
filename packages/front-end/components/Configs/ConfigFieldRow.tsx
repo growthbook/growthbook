@@ -1,3 +1,4 @@
+import clsx from "clsx";
 import React, { ReactNode, useEffect, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import {
@@ -409,9 +410,7 @@ export default function ConfigFieldRow({
         </TableCell>
         <TableCell
           ref={valueCellRef}
-          className={`${styles.valueCell} ${
-            hasJsonEditor ? styles.jsonCell : ""
-          }`}
+          className={clsx(styles.valueCell, hasJsonEditor && styles.jsonCell)}
           style={{ overflowWrap: "anywhere" }}
         >
           <Flex align="center" style={{ minHeight: 32 }}>
@@ -606,7 +605,7 @@ export default function ConfigFieldRow({
           className={styles.joined}
           style={tint ? { background: tint } : undefined}
         >
-          <TableViewportCell colSpan={6} pt="2">
+          <TableViewportCell colSpan={6} pt="2" pr="5">
             {valueEditor}
           </TableViewportCell>
         </TableRow>
