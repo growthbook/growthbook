@@ -1,4 +1,3 @@
-import { v4 as uuidv4 } from "uuid";
 import {
   calculateProductAnalyticsDateRange,
   resolveSavedPopulation,
@@ -16,7 +15,7 @@ import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/
 import {
   getRemoteSavedGroup,
   getRemoteSavedGroupForUpload,
-  storagePrefix,
+  newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
 import {
   BadRequestError,
@@ -37,12 +36,10 @@ export async function startWarehouseImport(
 ): Promise<SavedGroupWarehouseImportInterface> {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
 
-  const savedPopulation = await context.models.populations.getById(
+  const savedPopulation = await getImportPopulation(
+    context,
     source.populationId,
   );
-  if (!savedPopulation) {
-    throw new NotFoundError(`Population ${source.populationId} not found.`);
-  }
   const resolved = resolveSavedPopulation({
     population: { populationId: savedPopulation.id, unit: source.unit },
     savedPopulation,
@@ -118,7 +115,7 @@ export async function startWarehouseImport(
       dateRange,
       // Never empty: getRemoteSavedGroupForUpload rejects a group without one
       attributeKey: group.attributeKey ?? "",
-      stagingKey: `${storagePrefix(context, group.id)}/staging/${uuidv4()}.csv`,
+      stagingKey: newStagingKey(context, group.id),
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.
@@ -146,6 +143,17 @@ async function expireRunningImport(
 }
 
 /**
+ * An import needs read access to its Population as well as its Saved Group,
+ * since it shows the Population's definition. Without it, this 404s the same
+ * as a Population that doesn't exist.
+ */
+async function getImportPopulation(context: ReqContext, populationId: string) {
+  const population = await context.models.populations.getById(populationId);
+  if (!population) throw new NotFoundError("Population not found.");
+  return population;
+}
+
+/**
  * One of a remote Saved Group's imports, for polling. A running import whose
  * process died is failed here, so polling it ends.
  */
@@ -160,6 +168,7 @@ export async function getWarehouseImport(
   if (!found || found.savedGroupId !== group.id) {
     throw new NotFoundError("Could not find that warehouse import");
   }
+  await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;
   return (
     (await context.models.savedGroupWarehouseImports.expireIfStale(found.id)) ??

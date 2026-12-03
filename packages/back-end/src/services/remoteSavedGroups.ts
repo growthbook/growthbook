@@ -90,8 +90,18 @@ type Context = RemoteSavedGroupsContext;
 
 const DOWNLOAD_URL_MINUTES = 15;
 
-export function storagePrefix(context: Context, savedGroupId: string) {
+function storagePrefix(context: Context, savedGroupId: string) {
   return `${context.org.id}/remote-saved-groups/${savedGroupId}`;
+}
+
+// New files wait here until createRemoteSavedGroupUpload makes them an upload.
+function stagingPrefix(context: Context, savedGroupId: string) {
+  return `${storagePrefix(context, savedGroupId)}/staging/`;
+}
+
+/** A new, unused location to stage a CSV for one of the group's uploads. */
+export function newStagingKey(context: Context, savedGroupId: string) {
+  return `${stagingPrefix(context, savedGroupId)}${uuidv4()}.csv`;
 }
 
 /** Also checks the flag is on and the group is remote; 404 if it can't be read. */
@@ -165,7 +175,7 @@ export async function getRemoteSavedGroupUploadUrl(
   id: string,
 ) {
   const group = await getRemoteSavedGroupForUpload(context, id);
-  const fileKey = `${storagePrefix(context, group.id)}/staging/${uuidv4()}.csv`;
+  const fileKey = newStagingKey(context, group.id);
   const expiresInMinutes = 15;
   const { signedUrl, fields } = await getSignedUploadUrl(
     fileKey,
@@ -280,15 +290,17 @@ export async function createRemoteSavedGroupUpload(
   const group = await getRemoteSavedGroupForUpload(context, id);
 
   // Only this group's uploads, so the key can't point at other files.
-  const prefix = storagePrefix(context, group.id);
-  if (!sourceKey.startsWith(`${prefix}/staging/`) || sourceKey.includes("..")) {
+  if (
+    !sourceKey.startsWith(stagingPrefix(context, group.id)) ||
+    sourceKey.includes("..")
+  ) {
     throw new BadRequestError("Invalid fileKey");
   }
   const existing =
     await context.models.savedGroupUploads.getBySourceKey(sourceKey);
   if (existing) return finishUpload(context, existing);
 
-  const fileKey = `${prefix}/uploads/${uuidv4()}.csv`;
+  const fileKey = `${storagePrefix(context, group.id)}/uploads/${uuidv4()}.csv`;
   try {
     await copyFile(sourceKey, fileKey);
   } catch {

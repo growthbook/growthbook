@@ -24,11 +24,9 @@ const BaseClass = MakeModelClass({
 });
 
 /**
- * Imports of warehouse data into remote Saved Groups. Access is checked on the
- * Saved Group by `services/savedGroupWarehouseImports.ts`, the only caller.
+ * Entity to track imports of warehouse data into remote Saved Groups. Access is checked on the
+ * Saved Group by `services/savedGroupWarehouseImports.ts`.
  *
- * An import only ever changes while it's running: every write after it's
- * created checks that, so a stale import can't be both failed and finished.
  */
 export class SavedGroupWarehouseImportModel extends BaseClass {
   protected canRead(): boolean {
