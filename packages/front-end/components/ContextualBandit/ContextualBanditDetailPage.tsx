@@ -821,23 +821,6 @@ export default function ContextualBanditDetailPage({
                     <em>None</em>
                   )}
                 </DetailSectionColumn>
-              </Grid>
-              <Grid columns="3" gap="4" mt="4">
-                <DetailSectionColumn label="Exploratory Stage">
-                  {formatExploratoryStage(cb.burnInValue, cb.burnInUnit)}
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Update Cadence">
-                  {formatUpdateCadence(cb.scheduleValue, cb.scheduleUnit)}
-                </DetailSectionColumn>
-                <DetailSectionColumn label="Prior variation sample size">
-                  {(cb.priorSampleSize ?? 0) > 0 ? (
-                    cb.priorSampleSize
-                  ) : (
-                    <em>None</em>
-                  )}
-                </DetailSectionColumn>
-              </Grid>
-              <Grid columns="3" gap="4" mt="4">
                 <DetailSectionColumn label="Exposure counting">
                   {cb.exposureModel === "eachExposure" ? (
                     <>
@@ -852,6 +835,21 @@ export default function ContextualBanditDetailPage({
                     </>
                   ) : (
                     "First exposure per user"
+                  )}
+                </DetailSectionColumn>
+              </Grid>
+              <Grid columns="3" gap="4" mt="4">
+                <DetailSectionColumn label="Exploratory Stage">
+                  {formatExploratoryStage(cb.burnInValue, cb.burnInUnit)}
+                </DetailSectionColumn>
+                <DetailSectionColumn label="Update Cadence">
+                  {formatUpdateCadence(cb.scheduleValue, cb.scheduleUnit)}
+                </DetailSectionColumn>
+                <DetailSectionColumn label="Prior variation sample size">
+                  {(cb.priorSampleSize ?? 0) > 0 ? (
+                    cb.priorSampleSize
+                  ) : (
+                    <em>None</em>
                   )}
                 </DetailSectionColumn>
               </Grid>
