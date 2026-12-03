@@ -18,7 +18,10 @@ import {
   resolveAnalysisIdentifierType,
   parseOptionalInt,
 } from "shared/util";
-import { applyDerivedDimensionSettings } from "shared/experiments";
+import {
+  applyDerivedDimensionSettings,
+  omitUnconfirmedDimensionSettings,
+} from "shared/experiments";
 import {
   DataSourceInterface,
   DataSourceParams,
@@ -620,7 +623,10 @@ export async function createDataSource(
 
   let model: DataSourceDocument;
   try {
-    model = (await DataSourceModel.create(datasource)) as DataSourceDocument;
+    model = (await DataSourceModel.create({
+      ...datasource,
+      settings: omitUnconfirmedDimensionSettings(datasource.settings),
+    })) as DataSourceDocument;
   } catch (error) {
     // The fixed managed-warehouse id can lose to {id, organization} instead of
     // the partial index. Either duplicate key means the org already has one.
@@ -936,7 +942,13 @@ export async function updateDataSource(
         organization: context.org.id,
       },
       {
-        $set: updates,
+        // Comparisons and the audit entry keep the derived values
+        $set: updates.settings
+          ? {
+              ...updates,
+              settings: omitUnconfirmedDimensionSettings(updates.settings),
+            }
+          : updates,
       },
     );
   } catch (error) {

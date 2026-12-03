@@ -1,3 +1,4 @@
+import cloneDeep from "lodash/cloneDeep";
 import omit from "lodash/omit";
 import {
   ExperimentDimension,
@@ -13,6 +14,7 @@ import {
   getDimensionsWithSpecifiedSlices,
   getExposureQueryDimensions,
   getExposureQueryEligibleDimensions,
+  omitUnconfirmedDimensionSettings,
   syncDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
 } from "../src/experiments/dimension-settings";
@@ -372,6 +374,24 @@ describe("deriving dimension settings", () => {
       ...stored(),
       dimensionSettingsConfirmed: true,
     });
+  });
+
+  it("stores settings only once confirmed, and reads back the same", () => {
+    const query = omit(roomy, "postStratificationDimensions");
+    const read: DataSourceSettings = {
+      queries: { exposure: [cloneDeep(query)] },
+    };
+    applyDerivedDimensionSettings(read);
+
+    const saved = omitUnconfirmedDimensionSettings(read);
+    expect(saved).toEqual({ queries: { exposure: [query] } });
+    expect(read.dimensionSettings).toHaveLength(1);
+    const readBack = cloneDeep(saved);
+    applyDerivedDimensionSettings(readBack);
+    expect(readBack).toEqual(read);
+
+    const confirmed = { ...read, dimensionSettingsConfirmed: true };
+    expect(omitUnconfirmedDimensionSettings(confirmed)).toBe(confirmed);
   });
 });
 

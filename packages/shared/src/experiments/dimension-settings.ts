@@ -1,3 +1,4 @@
+import { omit } from "lodash";
 import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -236,6 +237,24 @@ export function applyDerivedDimensionSettings(
   exposureQueries.forEach((q) => {
     q.postStratificationDimensions = derivePostStratificationDimensions(q);
   });
+}
+
+// Unconfirmed settings are derived on every read, so storing them would only
+// leave copies that nothing reads.
+export function omitUnconfirmedDimensionSettings(
+  settings: DataSourceSettings,
+): DataSourceSettings {
+  if (settings.dimensionSettingsConfirmed) return settings;
+  const rest = omit(settings, "dimensionSettings");
+  const exposure = rest.queries?.exposure;
+  if (!rest.queries || !exposure) return rest;
+  return {
+    ...rest,
+    queries: {
+      ...rest.queries,
+      exposure: exposure.map((q) => omit(q, "postStratificationDimensions")),
+    },
+  };
 }
 
 function getColumnsWithValues(exposureQuery: ExposureQuery): Set<string> {
