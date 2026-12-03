@@ -11,6 +11,7 @@ import Tooltip from "@/ui/Tooltip";
 import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
 import { useSidebarOpen } from "@/components/Layout/SidebarOpenProvider";
 import { ROOT_CLASS, setRootClass } from "@/components/Layout/rootState";
+import handle from "@/components/Layout/RailResizeHandle.module.scss";
 import {
   PANEL_DEFAULT_WIDTH,
   PANEL_MIN_WIDTH,
@@ -211,8 +212,8 @@ export default function AgentPanelResizeHandle({
       aria-valuenow={shown}
       tabIndex={0}
       className={clsx(
-        styles.handle,
-        dragging && styles.dragging,
+        handle.handle,
+        dragging && handle.dragging,
         snapping && styles.snapping,
       )}
       onPointerDown={onPointerDown}

@@ -15,6 +15,7 @@ import { PiSidebarSimple, PiSidebarSimpleFill } from "react-icons/pi";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Tooltip from "@/ui/Tooltip";
+import handle from "@/components/Layout/RailResizeHandle.module.scss";
 import styles from "./CollapsiblePanelLayout.module.scss";
 
 export const PANEL_WIDTH_PX = 360;
@@ -26,8 +27,7 @@ const MAX_PANEL_SHARE = 2 / 3;
 const MIN_CONTENT_WIDTH_PX = 540;
 // Drag this far past the minimum width to close the panel instead.
 const COLLAPSE_DELTA_PX = 60;
-const HANDLE_WIDTH_PX = 20;
-const SLIDE_MS = 160;
+const SLIDE_MS = 220;
 // How long the layout's width holds still before it counts as settled.
 const SETTLE_MS = 100;
 
@@ -193,6 +193,9 @@ export default function CollapsiblePanelLayout({
 
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
     e.preventDefault();
+    // Keeps the resize cursor and the handle's line wherever the pointer goes.
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragWidth(panelWidth);
     const startX = e.clientX;
     const startWidth = panelWidth;
     let rawDrag = panelWidth;
@@ -324,40 +327,37 @@ export default function CollapsiblePanelLayout({
         transition:
           resizing || !painted
             ? "none"
-            : `width ${SLIDE_MS}ms ease, ${left ? "margin-right" : "margin-left"} ${SLIDE_MS}ms ease`,
+            : `width ${SLIDE_MS}ms var(--agent-dock-easing), ${left ? "margin-right" : "margin-left"} ${SLIDE_MS}ms var(--agent-dock-easing)`,
         ...overlaid,
       }}
     >
       <Box
         onPointerDown={startDrag}
-        className={clsx(styles.dragHandle, left && styles.dragHandleLeft)}
-        style={{
-          position: "absolute",
-          top: 0,
-          bottom: 0,
-          ...(left
-            ? { right: -HANDLE_WIDTH_PX / 2 }
-            : { left: -HANDLE_WIDTH_PX / 2 }),
-          width: HANDLE_WIDTH_PX,
-          cursor: "col-resize",
-          touchAction: "none",
-          zIndex: 1,
-        }}
+        className={clsx(
+          handle.handle,
+          left && handle.onRight,
+          dragWidth !== null && handle.dragging,
+        )}
       />
-      {/* Clips the contents mid-slide; the handle sits outside it so it
-          can straddle the border. Clip, not hidden, so what's inside can
-          still stick to the window. */}
-      <Box height="100%" style={{ overflow: "clip" }}>
+      {/* Clips the contents mid-slide, pinned to the panel's inner edge so
+          they slide off the page's. The handle sits outside to straddle the
+          border. Clip, not hidden, so what's inside can still stick. */}
+      <Flex
+        height="100%"
+        justify={left ? "end" : "start"}
+        style={{ overflow: "clip" }}
+      >
         {/* Holds its width mid-slide so the contents don't reflow. A
             full-height column: the panel lays out and scrolls its own. */}
         <Flex
           direction="column"
           height="100%"
+          flexShrink="0"
           style={{ width: `${panelWidth}px` }}
         >
           {panel}
         </Flex>
-      </Box>
+      </Flex>
     </Box>
   ) : null;
 

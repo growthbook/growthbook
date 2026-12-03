@@ -20,7 +20,8 @@
   // pageTopOffset.ts): where sticky bars pin and what full-window pages
   // leave room for.
   --page-top-offset: calc(var(--header-height) + var(--pinned-bar-height, 0px));
-  // Keep in sync with AGENT_DOCK_MOTION_MS (AgentPanelContext.tsx).
+  // Keep in sync with AGENT_DOCK_MOTION_MS (AgentPanelContext.tsx), and with
+  // the detail rails' slide (SLIDE_MS, CollapsiblePanelLayout.tsx).
   --agent-dock-duration: 220ms;
   --agent-dock-easing: cubic-bezier(0.22, 1, 0.36, 1);
 
