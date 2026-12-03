@@ -1015,6 +1015,7 @@ export default function Sidebar() {
         </Link>
         {isNarrow ? (
           <IconButton
+            type="button"
             ref={closeRef}
             variant="ghost"
             color="gray"

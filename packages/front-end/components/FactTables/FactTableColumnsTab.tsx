@@ -357,6 +357,7 @@ function ColumnsTable({
                     <TableCell className={styles.iconCell}>
                       {expandable ? (
                         <IconButton
+                          type="button"
                           variant="ghost"
                           size="1"
                           aria-expanded={isOpen}

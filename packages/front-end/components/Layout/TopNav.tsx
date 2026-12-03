@@ -66,6 +66,7 @@ const TopNav: FC<{
         <div className={clsx(styles.navbar, toggleLeftMenu && styles.withMenu)}>
           {toggleLeftMenu ? (
             <IconButton
+              type="button"
               variant="ghost"
               color="gray"
               size="2"

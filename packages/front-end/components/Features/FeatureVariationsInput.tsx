@@ -320,6 +320,7 @@ export default function FeatureVariationsInput({
                           !onlySafeToEditVariationMetadata && (
                             <Tooltip content="Customize split" side="top">
                               <IconButton
+                                type="button"
                                 variant="ghost"
                                 color="violet"
                                 radius="full"

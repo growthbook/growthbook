@@ -146,6 +146,7 @@ export const InterleavingExposureQueries: FC<
                   <DropdownMenu
                     trigger={
                       <IconButton
+                        type="button"
                         variant="ghost"
                         color="gray"
                         radius="full"
@@ -178,6 +179,7 @@ export const InterleavingExposureQueries: FC<
                 )}
 
                 <IconButton
+                  type="button"
                   variant="ghost"
                   color="gray"
                   radius="full"

@@ -32,6 +32,7 @@ export default function LegacyChatHistory({
       variant="soft"
       trigger={
         <IconButton
+          type="button"
           variant="ghost"
           size="1"
           title="Chat history"

@@ -68,6 +68,7 @@ export default function ResultsVariationsFilter({
         align="start"
         trigger={
           <IconButton
+            type="button"
             variant="ghost"
             color={filteringApplied ? "violet" : "gray"}
             size="1"

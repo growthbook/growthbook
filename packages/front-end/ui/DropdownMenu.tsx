@@ -82,6 +82,7 @@ export const MoreMenuTrigger = forwardRef<
 >(function MoreMenuTrigger({ label, size = "md", ...props }, ref) {
   return (
     <IconButton
+      type="button"
       ref={ref}
       variant="ghost"
       color="gray"

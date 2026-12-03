@@ -121,7 +121,6 @@ export function sidebarMenuTriggerProps({
   className?: string | false;
 }) {
   return {
-    type: "button" as const,
     className: clsx(
       look.className,
       className,

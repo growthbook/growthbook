@@ -280,6 +280,7 @@ export default function FunnelStepCard({
                 </Text>
               </Box>
               <IconButton
+                type="button"
                 className={styles.editBtn}
                 variant="ghost"
                 size="1"
@@ -296,6 +297,7 @@ export default function FunnelStepCard({
         </Flex>
         <Flex align="center" gap="1" style={{ flexShrink: 0 }}>
           <IconButton
+            type="button"
             variant="ghost"
             size="1"
             radius="full"

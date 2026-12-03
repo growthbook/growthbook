@@ -199,6 +199,7 @@ export default function LegacyAgentPanel({
             onSelect={handleSelectConversation}
           />
           <IconButton
+            type="button"
             variant="ghost"
             size="1"
             onClick={handleNewChat}
@@ -209,6 +210,7 @@ export default function LegacyAgentPanel({
           </IconButton>
           {onToggleExpanded && (
             <IconButton
+              type="button"
               variant="ghost"
               size="1"
               onMouseDown={(event) => event.preventDefault()}
@@ -226,6 +228,7 @@ export default function LegacyAgentPanel({
             </IconButton>
           )}
           <IconButton
+            type="button"
             variant="ghost"
             size="1"
             onClick={onClose}

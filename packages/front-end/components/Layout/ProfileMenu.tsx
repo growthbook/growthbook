@@ -354,6 +354,7 @@ export default function ProfileMenu({
 
   const trigger = sidebarItem ? (
     <button
+      type="button"
       {...sidebarMenuTriggerProps({
         look: sidebarItem,
         menu: "profile",
@@ -383,6 +384,7 @@ export default function ProfileMenu({
   ) : (
     // Size 2 is 24px, matching the AI Assistant button.
     <IconButton
+      type="button"
       variant="ghost"
       color="gray"
       size="2"
