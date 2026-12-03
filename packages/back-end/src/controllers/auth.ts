@@ -219,7 +219,9 @@ export async function postLogin(
   validatePasswordFormat(password);
 
   const user = await getUserByEmail(email);
-  const waitSeconds = await startPasswordAttempt(user?.id ?? email);
+  const waitSeconds = await startPasswordAttempt(
+    user?.id ?? email.toLowerCase(),
+  );
   if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
   const valid = await verifyPassword(user, password);
