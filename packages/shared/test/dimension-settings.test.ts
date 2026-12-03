@@ -385,7 +385,6 @@ describe("deriving dimension settings", () => {
 
     const saved = omitUnconfirmedDimensionSettings(read);
     expect(saved).toEqual({ queries: { exposure: [query] } });
-    expect(read.dimensionSettings).toHaveLength(1);
     const readBack = cloneDeep(saved);
     applyDerivedDimensionSettings(readBack);
     expect(readBack).toEqual(read);

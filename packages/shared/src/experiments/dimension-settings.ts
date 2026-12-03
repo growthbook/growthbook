@@ -226,8 +226,8 @@ export function deriveDimensionSettings(
   }));
 }
 
-// Mutates. Stored values only count once the settings are confirmed, and then
-// an explicit `[]` or `false` is kept.
+// Mutates. Confirmed settings are left as stored, so an explicit `[]` or
+// `false` is kept.
 export function applyDerivedDimensionSettings(
   settings: DataSourceSettings,
 ): void {
