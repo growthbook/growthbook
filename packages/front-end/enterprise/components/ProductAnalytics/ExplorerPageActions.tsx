@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiLink } from "react-icons/pi";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { stripExplorerDraftFields } from "@/enterprise/components/ProductAnalytics/util";
@@ -8,13 +8,12 @@ import SaveToDashboardModal, {
 } from "@/enterprise/components/ProductAnalytics/SaveToDashboardModal";
 import PaidFeatureBadge from "@/components/GetStarted/PaidFeatureBadge";
 import ShareUrlPopover from "@/ui/ShareUrlPopover";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import track from "@/services/track";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
-import styles from "./ExplorerPageActions.module.scss";
 
 export default function ExplorerPageActions() {
   const [showSaveToDashboardModal, setShowSaveToDashboardModal] =
@@ -81,66 +80,70 @@ export default function ExplorerPageActions() {
       <Flex align="center" gap="2" minWidth="0">
         {canSaveToDashboard(draftExploreState.type) ? (
           <Tooltip
-            body={saveToDashboardDisabledReason || ""}
-            shouldDisplay={!!saveToDashboardDisabledReason}
-            className={styles.saveButtonTrigger}
+            content={saveToDashboardDisabledReason}
+            enabled={!!saveToDashboardDisabledReason}
           >
-            <Button
-              size="md"
-              truncate
-              // The badge renders nothing when the feature is available, but a
-              // non-null icon still takes a gap slot and pushes the label over.
-              icon={
-                hasDashboardsFeature ? undefined : (
-                  <PaidFeatureBadge
-                    commercialFeature="product-analytics-dashboards"
-                    useTip={false}
-                    inheritColor
-                  />
-                )
-              }
-              disabled={!!saveToDashboardDisabledReason}
-              onClick={() => {
-                if (!hasDashboardsFeature) {
-                  setShowUpgradeModal(true);
-                } else {
-                  setShowSaveToDashboardModal(true);
+            {/* A disabled button fires no hover events, so the tooltip sits on
+                this wrapper. */}
+            <Box minWidth="0">
+              <Button
+                size="md"
+                truncate
+                // The badge renders nothing when the feature is available, but a
+                // non-null icon still takes a gap slot and pushes the label over.
+                icon={
+                  hasDashboardsFeature ? undefined : (
+                    <PaidFeatureBadge
+                      commercialFeature="product-analytics-dashboards"
+                      useTip={false}
+                      inheritColor
+                    />
+                  )
                 }
-              }}
-            >
-              Save to Dashboard
-            </Button>
+                disabled={!!saveToDashboardDisabledReason}
+                onClick={() => {
+                  if (!hasDashboardsFeature) {
+                    setShowUpgradeModal(true);
+                  } else {
+                    setShowSaveToDashboardModal(true);
+                  }
+                }}
+              >
+                Save to Dashboard
+              </Button>
+            </Box>
           </Tooltip>
         ) : null}
-        <ShareUrlPopover
-          title="Share this exploration"
-          description="Anyone in your organization with read access to the Data Source this exploration uses, can open this exploration."
-          trigger={
-            <IconButton
-              size="2"
-              variant="solid"
-              color="violet"
-              aria-label="Share exploration link"
-              className={styles.shareButton}
-              style={{ height: 32, width: 32 }}
-            >
-              <PiLink size={20} />
-            </IconButton>
-          }
-          side="bottom"
-          align="end"
-          onCopy={
-            trackingSource
-              ? () => {
-                  track("Product Analytics Explorer: Copy Link Clicked", {
-                    source: trackingSource,
-                    type: draftExploreState.type,
-                    chart_type: draftExploreState.chartType,
-                  });
-                }
-              : undefined
-          }
-        />
+        <Box flexShrink="0">
+          <ShareUrlPopover
+            title="Share this exploration"
+            description="Anyone in your organization with read access to the Data Source this exploration uses, can open this exploration."
+            trigger={
+              <IconButton
+                size="2"
+                variant="solid"
+                color="violet"
+                aria-label="Share exploration link"
+                style={{ height: 32, width: 32 }}
+              >
+                <PiLink size={20} />
+              </IconButton>
+            }
+            side="bottom"
+            align="end"
+            onCopy={
+              trackingSource
+                ? () => {
+                    track("Product Analytics Explorer: Copy Link Clicked", {
+                      source: trackingSource,
+                      type: draftExploreState.type,
+                      chart_type: draftExploreState.chartType,
+                    });
+                  }
+                : undefined
+            }
+          />
+        </Box>
       </Flex>
     </>
   );
