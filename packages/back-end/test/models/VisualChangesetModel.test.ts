@@ -469,6 +469,7 @@ describe("updateVisualChange", () => {
       { id: visualChangeset.id, organization: "org_123" },
       {
         $set: {
+          dateUpdated: expect.any(Date),
           visualChanges: [
             {
               id: "vch_123",

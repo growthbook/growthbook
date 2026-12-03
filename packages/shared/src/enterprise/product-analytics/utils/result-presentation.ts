@@ -7,7 +7,13 @@ import type {
   ProductAnalyticsValue,
   ShowAs,
 } from "../../../validators/product-analytics";
-import { getDraftOrSavedMetric, getShowAsChoice } from "./show-as";
+import { configHasPopulation } from "../populations";
+import {
+  dividesByPopulationCount,
+  getDraftOrSavedMetric,
+  getShowAsChoice,
+  getShowAsLabel,
+} from "./show-as";
 import { getSharedUnit } from "./units";
 
 // ---- showAs inference & applicability ---------------------------------------
@@ -18,16 +24,24 @@ import { getSharedUnit } from "./units";
 // drift between what the chart renders and what the agent sees in its CSV.
 
 /**
- * Value-axis title when no custom `valueAxisLabel` is set. Empty unless every
- * value on the axis renders the same way (see `sharedShowAs`).
+ * Title of the (left) value axis when no custom `valueAxisLabel` is set. Empty
+ * unless every value on that axis renders the same way.
  */
 export function getDefaultValueAxisName({
-  sharedShowAs,
+  primaryAxisShowAs,
   sharedUnit,
 }: ExplorationRenderOpts): string {
-  if (sharedShowAs === null) return "";
-  if (sharedShowAs === "total") return "Total";
-  return sharedUnit ? `Per ${sharedUnit}` : "Per unit";
+  if (primaryAxisShowAs === null) return "";
+  return getShowAsLabel(primaryAxisShowAs, sharedUnit);
+}
+
+export function getSecondaryValueAxisName(
+  renderOpts: ExplorationRenderOpts,
+): string | null {
+  const secondaryShowAs =
+    renderOpts.values.find((v) => v.valueAxis === "secondary")?.showAs ?? null;
+  if (secondaryShowAs === null) return null;
+  return getShowAsLabel(secondaryShowAs, renderOpts.sharedUnit);
 }
 
 /**
@@ -45,7 +59,10 @@ export function getValueAxisName(
 }
 
 /** A value's display name; "Metric N" when it was saved blank. */
-function getValueName(value: ProductAnalyticsValue, index: number): string {
+export function getValueName(
+  value: ProductAnalyticsValue,
+  index: number,
+): string {
   return value.name.trim() ? value.name : `Metric ${index + 1}`;
 }
 
@@ -54,19 +71,21 @@ function getValueName(value: ProductAnalyticsValue, index: number): string {
  * or "Revenue (total)". Parenthesized so it reads as a note, not part of a
  * name that may already say "per user".
  */
-function getAnnotatedName(
+export function getAnnotatedName(
   value: ProductAnalyticsValue,
   index: number,
   showAs: ShowAs,
   sharedUnit: string | null,
 ): string {
   const name = getValueName(value, index);
-  if (showAs === "total") return `${name} (total)`;
-  const unit =
-    ("unit" in value && typeof value.unit === "string" ? value.unit : null) ||
-    sharedUnit ||
-    "unit";
-  return `${name} (per ${unit})`;
+  const valueUnit =
+    "unit" in value && typeof value.unit === "string" ? value.unit : null;
+  const label = getShowAsLabel(showAs, valueUnit || sharedUnit);
+  return `${name} (${lowercaseFirstLetter(label)})`;
+}
+
+function lowercaseFirstLetter(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
 /**
@@ -74,19 +93,82 @@ function getAnnotatedName(
  * the effective showAs and whether the underlying metric is a ratio. Ratios
  * always render as N/D regardless of showAs. Without render settings (no
  * dataset value at that index) the raw numerator is used.
+ *
+ * `populationCount` is the result row's population member count, undefined
+ * when the request has no population. Required so no caller can forget it.
+ * Modes that divide by it are null (no data) when the row has no members,
+ * since a share of nobody isn't 0%.
+ *
+ * Averages and percentiles (see `hasNoValueWhenEmpty`) are null when there's
+ * no data: neither can be calculated over nothing. An average with a
+ * denominator but no numerator is a real 0 (sessions with no purchases), since
+ * the warehouse sums no matching rows to null. A missing denominator still
+ * falls back to the numerator, since per-unit results have none when no unit
+ * is selected.
  */
 export function getEffectiveMetricValue(
   v: { numerator: number | null; denominator: number | null },
-  opts: Pick<ValueRenderOpts, "showAs" | "isRatio"> | undefined,
-): number {
+  opts: Pick<ValueRenderOpts, "showAs" | "isRatio" | "isQuantile"> | undefined,
+  populationCount: number | undefined,
+): number | null {
+  if (hasNoValueWhenEmpty(opts)) {
+    if (v.numerator === null) {
+      return v.denominator && !opts?.isQuantile ? 0 : null;
+    }
+    return v.denominator ? v.numerator / v.denominator : v.numerator;
+  }
   const num = v.numerator ?? 0;
-  if (opts?.isRatio) {
+  if (!opts) return num;
+  if (opts.isRatio) {
     return v.denominator ? num / v.denominator : num;
   }
-  if (opts?.showAs === "per_unit") {
-    return v.denominator ? num / v.denominator : num;
+  // No mode (e.g. a quantile): the raw value.
+  if (opts.showAs === null) return num;
+  switch (opts.showAs) {
+    case "total":
+      return num;
+    case "per_unit":
+      return v.denominator ? num / v.denominator : num;
+    case "percent_of_population": {
+      if (!populationCount) return null;
+      const shareOfPopulation = num / populationCount;
+      return shareOfPopulation * 100;
+    }
+    case "per_population_member":
+      if (!populationCount) return null;
+      return num / populationCount;
+    default: {
+      const exhaustiveCheck: never = opts.showAs;
+      return exhaustiveCheck;
+    }
   }
-  return num;
+}
+
+/**
+ * Whether a value can't be calculated from no data: an average (a ratio or a
+ * per-unit value) or a percentile. A date bucket with no data has no value for
+ * it, where a count or sum is 0. Filled buckets are written that way (see
+ * `densifyTimeseriesRows`), and charts join a line across them.
+ */
+export function hasNoValueWhenEmpty(
+  opts: Pick<ValueRenderOpts, "showAs" | "isRatio" | "isQuantile"> | undefined,
+): boolean {
+  return (
+    Boolean(opts?.isRatio) ||
+    Boolean(opts?.isQuantile) ||
+    opts?.showAs === "per_unit"
+  );
+}
+
+/** Whether a dataset value is a quantile (percentile) metric. */
+export function isQuantileValue(
+  value: ProductAnalyticsValue,
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): boolean {
+  return (
+    value.type === "metric" &&
+    getDraftOrSavedMetric(value, getFactMetricById)?.metricType === "quantile"
+  );
 }
 
 /** Whether a dataset value is a ratio metric. Only metric values can be. */
@@ -100,22 +182,49 @@ export function isRatioValue(
   );
 }
 
+/** The value axis a value is drawn against. */
+export type ValueAxis = "primary" | "secondary";
+
+/**
+ * Whether a mode moves to the secondary axis when other modes share the chart:
+ * "% of Population" is a percentage, on a different scale from every other
+ * mode.
+ */
+function usesOwnAxisWhenMixed(showAs: ShowAs | null): boolean {
+  return showAs === "percent_of_population";
+}
+
 /** How one dataset value renders. */
 export type ValueRenderOpts = {
-  showAs: ShowAs;
+  /** Null when the value has no mode (ratios, quantiles). */
+  showAs: ShowAs | null;
   isRatio: boolean;
+  isQuantile: boolean;
   /** Chart legend and tooltip name. */
   seriesName: string;
+  /**
+   * "secondary" for a "% of Population" value when other values use another
+   * mode: it's on a different scale, so it gets its own right-hand axis.
+   */
+  valueAxis: ValueAxis;
 };
 
 /** How a config's values render: each value, plus what they share. */
 export type ExplorationRenderOpts = {
   /** Index-aligned with `dataset.values`; empty for funnels and journeys. */
   values: ValueRenderOpts[];
-  /** The mode every value renders in; null when modes differ or no value offers a choice. */
+  /**
+   * The mode every value renders in; null when modes differ or no value has a
+   * mode (ratios, quantiles).
+   */
   sharedShowAs: ShowAs | null;
-  /** Some values render as totals and others per unit. */
+  /** Values render in more than one mode, e.g. totals beside per unit. */
   modesAreMixed: boolean;
+  /**
+   * The mode every value on the left axis renders in; null when they differ or
+   * none of them names one (ratios, quantiles).
+   */
+  primaryAxisShowAs: ShowAs | null;
   /** See `getSharedUnit`. */
   sharedUnit: string | null;
 };
@@ -124,6 +233,7 @@ const NO_VALUES_RENDER_OPTS: ExplorationRenderOpts = {
   values: [],
   sharedShowAs: null,
   modesAreMixed: false,
+  primaryAxisShowAs: null,
   sharedUnit: null,
 };
 
@@ -137,35 +247,70 @@ export function getExplorationRenderOpts(
 ): ExplorationRenderOpts {
   if (!datasetHasValues(config?.dataset)) return NO_VALUES_RENDER_OPTS;
   const { values } = config.dataset;
+  const hasPopulation = configHasPopulation(config);
   const choices = values.map((v) =>
-    getShowAsChoice(v, config.showAs, getFactMetricById),
+    getShowAsChoice(v, config.showAs, getFactMetricById, hasPopulation),
   );
-  const someValueOffersShowAs = choices.some(
-    (choice) => choice.options.length > 0,
+  const modes = new Set(
+    choices
+      .map((choice) => choice.showAs)
+      .filter((showAs): showAs is ShowAs => showAs !== null),
   );
-  const modes = new Set(choices.map((choice) => choice.showAs));
-  const sharedShowAs =
-    someValueOffersShowAs && modes.size === 1 ? [...modes][0] : null;
-  const modesAreMixed = someValueOffersShowAs && sharedShowAs === null;
+  // Ratios and quantiles have no mode, so a chart with one shares none. A
+  // metric that isn't found doesn't count, since its type is unknown.
+  const hasMetricWithoutMode = values.some(
+    (v, i) =>
+      choices[i].showAs === null &&
+      v.type === "metric" &&
+      getDraftOrSavedMetric(v, getFactMetricById) !== null,
+  );
+  const onlyMode = (set: Set<ShowAs>) =>
+    set.size === 1 && !hasMetricWithoutMode ? [...set][0] : null;
+  const sharedShowAs = onlyMode(modes);
+  const modesAreMixed = modes.size > 0 && sharedShowAs === null;
   const sharedUnit = getSharedUnit(config, getFactMetricById);
+
+  // When other values share the chart, values whose mode uses its own axis
+  // (see usesOwnAxisWhenMixed) move to the secondary axis. The primary axis is
+  // then titled by the modes left on it, and has no title when they differ.
+  const primaryModes = new Set(
+    [...modes].filter((mode) => !usesOwnAxisWhenMixed(mode)),
+  );
+  const hasSecondAxis =
+    [...modes].some(usesOwnAxisWhenMixed) &&
+    (primaryModes.size > 0 || hasMetricWithoutMode);
+  const valueAxisFor = (showAs: ShowAs | null): ValueAxis =>
+    hasSecondAxis && usesOwnAxisWhenMixed(showAs) ? "secondary" : "primary";
+  const primaryAxisShowAs = hasSecondAxis
+    ? onlyMode(primaryModes)
+    : sharedShowAs;
 
   // Annotate series names when the axis title can't tell readers how the
   // values are calculated.
   const hasCustomAxisTitle = config.chartSettings?.valueAxisLabel !== undefined;
   const axisTitleNamesTheUnit = !hasCustomAxisTitle && sharedUnit !== null;
   const annotateNames =
-    modesAreMixed || (sharedShowAs === "per_unit" && !axisTitleNamesTheUnit);
+    modesAreMixed ||
+    (sharedShowAs === "per_unit" && !axisTitleNamesTheUnit) ||
+    (dividesByPopulationCount(sharedShowAs) && hasCustomAxisTitle);
 
   return {
-    values: values.map((v, i) => ({
-      showAs: choices[i].showAs,
-      isRatio: isRatioValue(v, getFactMetricById),
-      seriesName: annotateNames
-        ? getAnnotatedName(v, i, choices[i].showAs, sharedUnit)
-        : getValueName(v, i),
-    })),
+    values: values.map((v, i) => {
+      const { showAs } = choices[i];
+      return {
+        showAs,
+        isRatio: isRatioValue(v, getFactMetricById),
+        isQuantile: isQuantileValue(v, getFactMetricById),
+        seriesName:
+          annotateNames && showAs !== null
+            ? getAnnotatedName(v, i, showAs, sharedUnit)
+            : getValueName(v, i),
+        valueAxis: valueAxisFor(showAs),
+      };
+    }),
     sharedShowAs,
     modesAreMixed,
+    primaryAxisShowAs,
     sharedUnit,
   };
 }
@@ -197,7 +342,23 @@ export type ExplorationColumn =
        * - "single": one column whose value respects the effective showAs.
        */
       sub: "numerator" | "denominator" | "value" | "single";
+    }
+  | {
+      /** Each row's Population member count, last when the chart has one. */
+      kind: "populationCount";
+      key: string;
+      label: string;
     };
+
+/**
+ * Metric columns that split into current and previous in compare mode. A
+ * ratio compares only its Value; its Numerator / Denominator are hidden.
+ */
+export function isComparedMetricColumn(
+  col: ExplorationColumn,
+): col is Extract<ExplorationColumn, { kind: "metric" }> {
+  return col.kind === "metric" && (col.sub === "single" || col.sub === "value");
+}
 
 /**
  * Compute the human-readable labels used for dimension columns. Date and
@@ -277,11 +438,15 @@ export function buildExplorationColumns(
       return;
     }
 
-    // A plain header means total, unless per-unit columns sit beside it.
-    const annotate = showAs === "per_unit" || modesAreMixed;
-    const singleLabel = annotate
-      ? getAnnotatedName(v, metricIndex, showAs, sharedUnit)
-      : name;
+    // A plain header means total, unless other modes' columns sit beside it.
+    const annotate =
+      showAs === "per_unit" ||
+      dividesByPopulationCount(showAs) ||
+      modesAreMixed;
+    const singleLabel =
+      annotate && showAs !== null
+        ? getAnnotatedName(v, metricIndex, showAs, sharedUnit)
+        : name;
     cols.push({
       kind: "metric",
       key: `__metric_${metricIndex}__`,
@@ -290,6 +455,14 @@ export function buildExplorationColumns(
       sub: "single",
     });
   });
+
+  if (configHasPopulation(config)) {
+    cols.push({
+      kind: "populationCount",
+      key: "__population_count__",
+      label: "Population count",
+    });
+  }
 
   return cols;
 }
@@ -308,12 +481,16 @@ export function getExplorationCellValue(
     // shared schema for funnels is dimension-only (no metric columns), so
     // values is always undefined for funnel callers and treated as empty.
     values?: { numerator: number | null; denominator: number | null }[];
+    populationCount?: number;
   },
   col: ExplorationColumn,
   renderOpts: ExplorationRenderOpts,
 ): string | number | null {
   if (col.kind === "dimension") {
     return row.dimensions[col.dimIndex] ?? null;
+  }
+  if (col.kind === "populationCount") {
+    return row.populationCount ?? null;
   }
   const v = row.values?.[col.metricIndex];
   if (!v) return null;
@@ -324,8 +501,18 @@ export function getExplorationCellValue(
       return v.numerator / v.denominator;
     return null;
   }
-  if (v.numerator == null) return null;
-  return getEffectiveMetricValue(v, renderOpts.values[col.metricIndex]);
+  // With population members that day, no events from them is a real 0
+  // (getEffectiveMetricValue handles no members). Other modes can't tell 0
+  // from no data.
+  const isOverMembers = dividesByPopulationCount(
+    renderOpts.values[col.metricIndex]?.showAs,
+  );
+  if (v.numerator == null && !isOverMembers) return null;
+  return getEffectiveMetricValue(
+    v,
+    renderOpts.values[col.metricIndex],
+    row.populationCount,
+  );
 }
 
 function getRowTotal(
@@ -333,7 +520,9 @@ function getRowTotal(
   opts: ExplorationRenderOpts,
 ): number {
   return (row.values ?? []).reduce(
-    (sum, v, i) => sum + getEffectiveMetricValue(v, opts.values[i]),
+    (sum, v, i) =>
+      sum +
+      (getEffectiveMetricValue(v, opts.values[i], row.populationCount) ?? 0),
     0,
   );
 }

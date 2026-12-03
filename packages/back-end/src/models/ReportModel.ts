@@ -7,6 +7,7 @@ import {
   ExperimentSnapshotReportInterface,
   ReportInterface,
 } from "shared/types/report";
+import { isDefined } from "shared/util";
 import { migrateExperimentReport } from "back-end/src/util/migrations";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
@@ -15,7 +16,11 @@ import {
   healMetricOverrides,
   validateMetricOverrides,
 } from "back-end/src/util/priors";
-import { getAllExperiments } from "./ExperimentModel";
+import {
+  getAllExperiments,
+  getExperimentById,
+  getExperimentsByIds,
+} from "./ExperimentModel";
 import { queriesSchema } from "./QueryModel";
 
 const reportSchema = new mongoose.Schema({
@@ -102,7 +107,57 @@ export async function createReport(
   return toInterface(report) as ExperimentSnapshotReportInterface;
 }
 
-export async function getReportById(
+export function isReportSharedWithUser(
+  report: ReportInterface,
+  userId: string | undefined,
+): boolean {
+  if (!report.userId || report.userId === userId) return true;
+  // Reports saved before share controls existed have neither field and were
+  // always visible to the organization.
+  return report.type === "experiment"
+    ? report.status !== "private"
+    : report.shareLevel !== "private";
+}
+
+// Legacy reports have no edit level; ownerless ones come from API keys. A
+// missing edit level is shown as "organization" in the app.
+export function isReportSharedForEditing(report: ReportInterface): boolean {
+  return (
+    !report.userId ||
+    report.type === "experiment" ||
+    report.editLevel !== "private"
+  );
+}
+
+// Reports have no project of their own; read access follows the experiment.
+export async function canReadReport(
+  context: ReqContext | ApiReqContext,
+  report: ReportInterface,
+): Promise<boolean> {
+  if (!isReportSharedWithUser(report, context.actingUserId)) return false;
+  if (!report.experimentId) return true;
+  return !!(await getExperimentById(context, report.experimentId));
+}
+
+async function filterReadableReports(
+  context: ReqContext | ApiReqContext,
+  reports: ReportInterface[],
+): Promise<ReportInterface[]> {
+  const experimentIds = [
+    ...new Set(reports.map((r) => r.experimentId).filter(isDefined)),
+  ];
+  const readable = new Set(
+    (await getExperimentsByIds(context, experimentIds)).map((e) => e.id),
+  );
+  return reports.filter(
+    (r) =>
+      isReportSharedWithUser(r, context.actingUserId) &&
+      (!r.experimentId || readable.has(r.experimentId)),
+  );
+}
+
+// For system callers with no user to check, like query runners.
+export async function dangerouslyGetReportByIdBypassPermission(
   organization: string,
   id: string,
 ): Promise<ReportInterface | null> {
@@ -113,6 +168,17 @@ export async function getReportById(
   });
 
   return report ? toInterface(report) : null;
+}
+
+export async function getReportById(
+  context: ReqContext | ApiReqContext,
+  id: string,
+): Promise<ReportInterface | null> {
+  const report = await dangerouslyGetReportByIdBypassPermission(
+    context.org.id,
+    id,
+  );
+  return report && (await canReadReport(context, report)) ? report : null;
 }
 
 export async function getReportByUid(
@@ -144,16 +210,32 @@ export async function getReportsByOrg(
       (r) => r.experimentId && expIds.has(r.experimentId),
     );
   }
-  return reports;
+  return filterReadableReports(context, reports);
 }
 
 export async function getReportsByExperimentId(
-  organization: string,
+  context: ReqContext | ApiReqContext,
   experimentId: string,
 ): Promise<ReportInterface[]> {
-  return (await ReportModel.find({ organization, experimentId })).map((r) =>
-    toInterface(r),
-  );
+  const reports = await ReportModel.find({
+    organization: context.org.id,
+    experimentId,
+  });
+  return filterReadableReports(context, reports.map(toInterface));
+}
+
+// Public share links have no user, so only public reports are returned.
+export async function getPublicReportsByExperimentId(
+  organization: string,
+  experimentId: string,
+): Promise<ExperimentSnapshotReportInterface[]> {
+  const reports = await ReportModel.find({
+    organization,
+    experimentId,
+    type: "experiment-snapshot",
+    shareLevel: "public",
+  });
+  return reports.map(toInterface) as ExperimentSnapshotReportInterface[];
 }
 
 export async function findReportsByQueryId(ids: string[]) {

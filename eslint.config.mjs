@@ -151,6 +151,11 @@ export default defineConfig([
 
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "warn",
+      // Only matters once the React Compiler is enabled in the build.
+      "react-hooks/preserve-manual-memoization": "off",
+      // The preset has this as a warning, and warnings cannot be baselined
+      // in eslint-suppressions.json. Fix: react-hook-form's useWatch().
+      "react-hooks/incompatible-library": "error",
 
       "import/order": [
         "error",
@@ -360,7 +365,7 @@ export default defineConfig([
   {
     files: [
       "./packages/docs/pages/_app.tsx",
-      "./packages/front-end/components/Auth/InAppHelp.tsx",
+      "./packages/front-end/components/Auth/legacy/InAppHelp.tsx",
       "./packages/front-end/components/Dimensions/DimensionChooser.tsx",
       "./packages/front-end/components/Experiment/ImportExperimentModal.tsx",
       "./packages/front-end/components/Experiment/NewExperimentForm.tsx",

@@ -96,8 +96,8 @@ New data models use `MakeModelClass()` in `src/models/`. Define a Zod schema in 
 
 ### Front-end: UI Component Hierarchy
 
-1. **`@/ui/`** (design system) — preferred: Button, Badge, Tabs, Table, Select, Callout, etc.
-2. **`@radix-ui/themes`** — for layout: Flex, Box, Grid, Text, Heading.
+1. **`@/ui/`** (design system) — preferred.
+2. **`@radix-ui/themes`** — when `@/ui/` has no equivalent.
 3. **`components/`** — existing domain-specific components.
 4. Bootstrap is legacy — do not use it in new code.
 
@@ -114,10 +114,19 @@ Three tiers: global (`manageTeam`, `manageBilling`), project-scoped (`manageFeat
 - **TypeScript strict mode** — never use `any`; use `unknown` for untrusted data and validate it with Zod.
 - **Environment variables** — only reference `process.env` in `back-end/src/util/secrets.ts` or `front-end/pages/api/init.ts`. Standalone CLIs (such as `packages/dbt`) read theirs in their entry point only.
 - **Logging** — back-end uses `import { logger } from "util/logger"`, not `console.log`.
-- **Testing policy** — write tests for utility/helper functions; do not write tests for front-end components or back-end routers/controllers/models.
 - **Zod as source of truth** — infer types from schemas (`z.infer<typeof mySchema>`); do not duplicate type definitions.
 - **ESLint suppression** — never suppress lint errors by prefixing variables, params, or imports with `_`; remove unused code.
 - **Nullish comparisons** — use strict `===`/`!==`, never loose `==`/`!=`. When both `null` and `undefined` mean absent, normalize first: `(x ?? null) !== null`. Use `null`, not `undefined`, as the explicit “no value” sentinel in state and APIs when possible.
+
+## Testing
+
+- **Any layer may be tested.** Test a change at the lowest level where its behaviour is visible: pure logic as a unit test, database and permission behaviour through the model and API suites (`test/models`, `test/api` with `setupApp()`), UI only when a component holds consequential state.
+- **A new test must fail without the change it accompanies** and catch a regression that types, schemas and existing tests would miss. Run it against the old code to confirm. Do not write tests that restate the diff.
+- **No new test is fine** when types, schemas or existing tests already cover the change. Say so in one line in the PR description.
+- **Assert what the code must not do only when that is the requirement** (permissions, validation, data isolation) or when reproducing a fixed bug. Do not add tests that old behaviour is gone after a refactor.
+- **Use the in-memory MongoDB the test setup provides and `test/factories`** rather than mocking our own modules. Mock only external services.
+- **Add cases to the nearest existing test file** before creating a new one.
+- **Never weaken or delete a failing test to make it pass.**
 
 ## Detailed Guidance
 
@@ -129,7 +138,12 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - Permissions: `.agents/guides/permissions.md`
 - Flag-family authority (Feature Flags, Configs, Constants, Saved Groups): `.agents/guides/flag-family-authority.md`
 - How revisions become live state (both engines, landing, recovery): `.agents/guides/revisions-architecture.md`
-- Front-end React/UI: `.agents/guides/frontend/react-patterns.md`
+- Custom hooks on an entity (contract, checklist for a new entity): `.agents/guides/custom-hooks.md`
+- Front-end UI components, styling, icons, accessibility, states: `.agents/guides/frontend/ui-components.md`
+- Design principles (designing or reviewing screens, flows, components): `.agents/guides/frontend/design-principles.md`
+- UI review checklist (reviewing a UI change): `.agents/guides/frontend/ui-review.md`
+- Design system authoring (changing `packages/front-end/ui/`): `.agents/guides/frontend/design-system-authoring.md`
+- UI and API message copy: `.agents/guides/ui-copy-style.md`
 - Front-end data fetching: `.agents/guides/frontend/data-fetching.md`
 - Back-end APIs: `.agents/guides/backend/api-patterns.md`
 - Back-end models: `.agents/guides/backend/model-patterns.md`

@@ -44,6 +44,7 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { updateReport } from "back-end/src/models/ReportModel";
 import { parseDimension } from "back-end/src/services/experiments";
+import { cancelExperimentSnapshot } from "back-end/src/services/snapshotCancellation";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import { assertIncrementalRefreshPrerequisites } from "back-end/src/enterprise/services/data-pipeline";
 import { ExperimentIncrementalPipelineRequiresFullRefreshError } from "back-end/src/util/errors";
@@ -195,6 +196,7 @@ export const startExperimentIncrementalRefreshExploratoryQueries = async (
   const metricSourceGroups = getIncrementalRefreshMetricSources({
     metrics: factMetrics,
     existingMetricSources: existingSources ?? [],
+    extendExistingSources: false,
     integration,
     snapshotSettings,
   });
@@ -412,7 +414,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
 
   protected override onHeartbeat(): void {
     this.context.models.incrementalRefresh
-      .touchLockHeartbeat(this.model.experiment, this.model.id)
+      .touchReaderHeartbeat(this.model.experiment, this.model.id)
       .catch((e) =>
         this.context.logger.warn(
           e,
@@ -479,6 +481,23 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       this.integration,
       this.startQuery.bind(this),
     );
+  }
+
+  // A writer that cleared this run's reader entry while its queries were
+  // starting saw an empty query list and cancelled none of them, so finish
+  // that cancel here, before a refresh pass can conclude the run itself.
+  protected override async beforeFirstRefresh(): Promise<void> {
+    if (
+      this.model.status === "running" &&
+      !(await this.context.models.incrementalRefresh.isLockedBySnapshotId(
+        this.model.experiment,
+        this.model.id,
+      ))
+    ) {
+      await cancelExperimentSnapshot(this.context, this.model, {
+        interruptedByWriter: true,
+      });
+    }
   }
 
   // largely copied from ExperimentResultsQueryRunner

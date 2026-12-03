@@ -27,7 +27,6 @@ import {
   ExperimentMetricDefinition,
 } from "shared/experiments";
 import { ErrorBoundary } from "@sentry/nextjs";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { MetricAnalysisInterface } from "shared/types/metric-analysis";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { SSRPolyfills } from "@/hooks/useSSRPolyfills";
@@ -36,6 +35,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownSubMenu,
+  MoreMenuTrigger,
 } from "@/ui/DropdownMenu";
 import { useExperiments } from "@/hooks/useExperiments";
 import {
@@ -105,6 +105,10 @@ export type BlockProps<T extends DashboardBlockInterface> = {
   mutate: () => void;
   isEditing: boolean;
   ssrPolyfills?: SSRPolyfills;
+  // Set where no dashboard header runs the blocks, so a block runs itself
+  selfUpdate?: boolean;
+  // A spot in the block's title row for the block's own action
+  headerActionSlot?: HTMLElement | null;
 } & ObjectProps<T>;
 
 interface Props<DashboardBlock extends DashboardBlockInterface> {
@@ -132,6 +136,7 @@ interface Props<DashboardBlock extends DashboardBlockInterface> {
   canEdit?: boolean;
   setIsEditing?: (value: boolean) => void;
   enterEditModeForBlock?: (blockIndex: number) => void;
+  selfUpdate?: boolean;
 }
 
 const BLOCK_COMPONENTS: {
@@ -182,6 +187,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
   canEdit,
   setIsEditing,
   enterEditModeForBlock,
+  selfUpdate = false,
 }: Props<T>) {
   const { experimentsMap, loading: experimentsLoading } = useExperiments();
   const {
@@ -208,6 +214,8 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
   );
 
   const [editTitle, setEditTitle] = useState(false);
+  const [headerActionSlot, setHeaderActionSlot] =
+    useState<HTMLDivElement | null>(null);
   const shouldShowGlobalControlOptOutBadge =
     Boolean(dashboardGlobalControls?.dateRange) &&
     isDashboardGlobalControlSupportedBlock(block) &&
@@ -518,6 +526,8 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                   : ({} as ExperimentSnapshotAnalysis)
               }
               mutate={mutate}
+              selfUpdate={selfUpdate}
+              headerActionSlot={headerActionSlot}
               // objectProps should be validated above to actually contain all the keys and not be Partial
               {...(objectProps as unknown as ObjectProps<T>)}
             />
@@ -636,6 +646,7 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
           </>
         )}
 
+        {selfUpdate && <Flex ref={setHeaderActionSlot} align="center" />}
         {isEditing ? (
           <div>
             {!editingBlock && (
@@ -645,14 +656,11 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
                 variant="soft"
                 menuPlacement="end"
                 trigger={
-                  <IconButton
-                    variant="ghost"
-                    radius="full"
-                    size="1"
+                  <MoreMenuTrigger
+                    size="sm"
+                    label={`More actions for ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
                     onClick={(e) => e.stopPropagation()}
-                  >
-                    <BsThreeDotsVertical />
-                  </IconButton>
+                  />
                 }
               >
                 <DropdownMenuItem
@@ -717,14 +725,11 @@ export default function DashboardBlock<T extends DashboardBlockInterface>({
               variant="soft"
               menuPlacement="end"
               trigger={
-                <IconButton
-                  variant="ghost"
-                  radius="full"
-                  size="1"
+                <MoreMenuTrigger
+                  size="sm"
+                  label={`More actions for ${block.title || BLOCK_TYPE_INFO[block.type].name}`}
                   onClick={(e) => e.stopPropagation()}
-                >
-                  <BsThreeDotsVertical />
-                </IconButton>
+                />
               }
             >
               <DropdownMenuItem

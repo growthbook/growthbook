@@ -1,7 +1,6 @@
 import React, { FC, useState, ReactElement } from "react";
 import { Invite, MemberRoleInfo } from "shared/types/organization";
 import { PiX } from "react-icons/pi";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import { date, datetime } from "shared/dates";
 import { Box, IconButton } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -10,7 +9,10 @@ import {
   memberRuleRows,
 } from "@/components/Settings/Team/RoleRuleLabel";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import { MEMBER_COLUMN_WIDTHS } from "@/components/Settings/Team/memberTableWidths";
+import {
+  MEMBER_COLUMN_WIDTHS,
+  MEMBER_TABLE_MIN_WIDTH,
+} from "@/components/Settings/Team/memberTableWidths";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import Callout from "@/ui/Callout";
@@ -27,6 +29,7 @@ import {
   DropdownMenu,
   DropdownMenuGroup,
   DropdownMenuItem,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 import ChangeRoleModal from "./ChangeRoleModal";
 
@@ -137,7 +140,13 @@ const InviteList: FC<{
       )}
       {resending && <LoadingOverlay />}
       {resendMessage}
-      <Table variant="surface" layout="fixed">
+      <Table
+        variant="list"
+        stickyHeader={false}
+        stickyLastColumn
+        layout="fixed"
+        minTableWidth={MEMBER_TABLE_MIN_WIDTH}
+      >
         <TableHeader>
           <TableRow>
             <TableColumnHeader width={MEMBER_COLUMN_WIDTHS.emailNoName}>
@@ -168,7 +177,7 @@ const InviteList: FC<{
               project,
             });
             return (
-              <TableRow key={key}>
+              <TableRow key={key} align="start">
                 <TableCell>{email}</TableCell>
                 <TableCell title={datetime(dateCreated)}>
                   {date(dateCreated)}
@@ -182,19 +191,9 @@ const InviteList: FC<{
                   </TableCell>
                 )}
                 <TableCell />
-                <TableCell justify="end">
+                <TableCell justify="end" pl="0">
                   <DropdownMenu
-                    trigger={
-                      <IconButton
-                        variant="ghost"
-                        color="gray"
-                        radius="full"
-                        size="2"
-                        highContrast
-                      >
-                        <BsThreeDotsVertical size={18} />
-                      </IconButton>
-                    }
+                    trigger={<RowMenuTrigger label={`Actions for ${email}`} />}
                     menuPlacement="end"
                     variant="soft"
                   >

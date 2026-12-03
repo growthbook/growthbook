@@ -172,7 +172,6 @@ const UPDATABLE_KEYS: (keyof ExperimentInterface)[] = [
   "banditConversionWindowUnit",
   "customFields",
   "shareLevel",
-  "uid",
   "analysisSummary",
   "dismissedWarnings",
   "holdoutId",
@@ -652,6 +651,7 @@ export async function planExperimentUpdate(
       await assertExperimentPrecomputedUnitDimensionIdsAreValid({
         context,
         datasource: effectiveDatasource,
+        experimentId: experiment.id,
         exposureQueryId: effectiveExposureQueryId,
         exposureQueryIdentifierType: effectiveExposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
