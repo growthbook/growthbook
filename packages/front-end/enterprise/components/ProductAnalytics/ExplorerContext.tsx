@@ -87,6 +87,8 @@ export interface ExplorerContextValue {
   exploration: ProductAnalyticsExploration | null;
   query: QueryInterface | null;
   loading: boolean;
+  /** The last run's error, even after the draft moves on. Use `queryPhase` to
+   * ask whether the draft's own query failed. */
   error: string | null;
   queryPhase: ExplorerQueryPhase;
   commonColumns: Pick<ColumnInterface, "column" | "name">[];

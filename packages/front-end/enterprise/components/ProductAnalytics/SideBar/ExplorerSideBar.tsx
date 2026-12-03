@@ -85,7 +85,6 @@ export default function ExplorerSideBar({
     handleSubmit,
     isSubmittable,
     isStale,
-    error,
     queryPhase,
   } = useExplorerContext();
   const { factTables, getFactTableById, project } = useDefinitions();
@@ -203,7 +202,7 @@ export default function ExplorerSideBar({
     >
       {/* queryPhase drops an error kept from an earlier config. */}
       {queryPhase.type === "error" && renderingInDashboardSidebar ? (
-        <Callout status="error">{error}</Callout>
+        <Callout status="error">{queryPhase.message}</Callout>
       ) : null}
       {hideHeaderActions ? null : headerActions ? (
         <Flex justify="end" align="center" wrap="wrap" py="2" gap="2">

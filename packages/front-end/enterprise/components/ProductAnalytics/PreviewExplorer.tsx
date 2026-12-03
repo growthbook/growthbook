@@ -94,7 +94,6 @@ function PreviewBody({
     exploration,
     submittedExploreState,
     loading,
-    error,
     isSubmittable,
     managedWarehouseUnavailable,
     handleSubmit,
@@ -132,7 +131,7 @@ function PreviewBody({
       )}
       {/* queryPhase drops an error kept from an earlier config. */}
       {queryPhase.type === "error" ? (
-        <Callout status="error">{error}</Callout>
+        <Callout status="error">{queryPhase.message}</Callout>
       ) : loading && !exploration ? (
         <Flex p="4" align="center" justify="center">
           <LoadingSpinner />

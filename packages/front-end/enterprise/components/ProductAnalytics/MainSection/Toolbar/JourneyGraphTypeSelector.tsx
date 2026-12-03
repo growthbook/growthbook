@@ -23,6 +23,7 @@ export default function JourneyGraphTypeSelector() {
     exploration,
     error,
     loading,
+    queryPhase,
   } = useExplorerContext();
 
   const hasData = (exploration?.result?.rows?.length ?? 0) > 0;
@@ -31,8 +32,10 @@ export default function JourneyGraphTypeSelector() {
     hasSubmittablePayload(submittedExploreState) &&
     (exploration?.result?.rows.some((row) => (row.journey?.count ?? 0) > 0) ??
       false);
+  // The pane follows the last outcome, which the chart and table still show;
+  // the icon flags only a failure of the query the draft would run.
   const hasError = !!error && !loading;
-  const showQueryError = hasData && hasError;
+  const showQueryError = hasData && queryPhase.type === "error";
   const activeValue = journeyPreferredView({
     chartType: draftExploreState.chartType,
     hasData,
