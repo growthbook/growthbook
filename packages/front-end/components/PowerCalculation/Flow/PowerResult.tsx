@@ -24,10 +24,10 @@ import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import Drawer from "@/ui/Drawer";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import PopulationSummary from "./PopulationSummary";
 import PowerResultTable from "./PowerResultTable";
 import PowerSettingsRail, { RAIL_WIDTH, RailDraft } from "./PowerSettingsRail";
-import Tooltip from "@/ui/Tooltip";
 import {
   getDaysToPower,
   getPowerResults,
