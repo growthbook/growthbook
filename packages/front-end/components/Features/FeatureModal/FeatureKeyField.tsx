@@ -10,7 +10,7 @@ const FeatureKeyField: FC<{
 }> = ({ keyField }) => (
   <Field
     size="legacy"
-    label="Feature key"
+    label="Feature Flag key"
     {...keyField}
     pattern={FEATURE_KEY_PATTERN}
     placeholder={useOrgSettings().featureKeyExample || "my-feature"}

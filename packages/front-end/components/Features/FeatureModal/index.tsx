@@ -427,7 +427,7 @@ export default function FeatureModal({
         <AnimatedHeight>
           {creatingInDemoProject && (
             <Callout status="warning" mb="3">
-              You are creating a feature in the Sample Data Project.
+              You are creating a Feature Flag in the Sample Data Project.
             </Callout>
           )}
 
@@ -612,7 +612,7 @@ export default function FeatureModal({
                 label={
                   <LabelWithHelp
                     label="Default value when enabled"
-                    help="After creating your feature, you will be able to add targeted rules such as A/B Tests and Percentage Rollouts to control exactly how it gets released to users."
+                    help="After creating your Feature Flag, you will be able to add targeted rules such as A/B Tests and Percentage Rollouts to control exactly how it gets released to users."
                   />
                 }
                 id="defaultValue"

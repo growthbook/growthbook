@@ -8,6 +8,7 @@ import RadioGroup from "@/ui/RadioGroup";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Tooltip from "@/ui/Tooltip";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 
 // Controlled targeting-projects editor, collapsed to a link until opted in.
 // Projects the viewer may not target are disabled rather than omitted.
@@ -127,30 +128,26 @@ export default function TargetingProjectsField({
   return (
     <Box {...marginProps} mt={tucked && !enabled ? "-2" : marginProps.mt}>
       {!enabled ? (
-        <Box display="inline-block">
-          <Link onClick={() => setEnabled(true)}>
-            <Flex align="center" gap="1">
-              <PiPlus />
-              Targeting Projects
-              <Tooltip content={help}>
-                <Flex as="span" display="inline-flex">
-                  <PiInfo color="var(--color-text-low)" />
-                </Flex>
-              </Tooltip>
-            </Flex>
-          </Link>
-        </Box>
+        <Tooltip content={help}>
+          <Box display="inline-block">
+            <Link onClick={() => setEnabled(true)}>
+              <Flex align="center" gap="1">
+                <PiPlus />
+                Targeting Projects
+                <PiInfo color="var(--color-text-low)" />
+              </Flex>
+            </Link>
+          </Box>
+        </Tooltip>
       ) : (
         <>
           <Flex align="center" gap="1" mb="3">
             <label className="mb-0" style={{ fontWeight: 600 }}>
-              Additional Targeting Projects
+              <LabelWithHelp
+                label="Additional Targeting Projects"
+                help={help}
+              />
             </label>
-            <Tooltip content={help}>
-              <Flex as="span" display="inline-flex">
-                <PiInfo color="var(--color-text-low)" />
-              </Flex>
-            </Tooltip>
             <Box flexGrow="1" />
             <Link
               type="button"

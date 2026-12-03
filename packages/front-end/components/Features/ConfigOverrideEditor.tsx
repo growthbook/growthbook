@@ -702,6 +702,11 @@ function AddFieldControl({
         placeholder={
           extensible ? "Add or create a field…" : "Add a field to override…"
         }
+        aria-label={
+          extensible
+            ? "Add or create a field to override"
+            : "Add a field to override"
+        }
         createable={extensible}
         keepCreatableWhenEmpty
         formatCreateLabel={(v) => `Add "${v}"`}

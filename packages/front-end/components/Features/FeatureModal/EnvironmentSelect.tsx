@@ -58,9 +58,12 @@ const EnvironmentSelect: FC<{
 
   const isEnabled = (env: Environment) =>
     !!environmentSettings[env.id]?.enabled;
-  const [specific, setSpecific] = useState(
-    () => !environmentsUserCanAccess.every(isEnabled),
-  );
+  const everyAllowedOn =
+    environmentsUserCanAccess.length > 0 &&
+    environmentsUserCanAccess.every(isEnabled);
+  // Keeps a list in view once it's picked or edited, even with every one on.
+  const [specific, setSpecific] = useState(false);
+  const allEnvironments = everyAllowedOn && !specific;
 
   return (
     <div className="form-group">
@@ -78,7 +81,7 @@ const EnvironmentSelect: FC<{
         collapsible={!isEditing}
         label=""
         environments={relevantEnvironments}
-        allEnvironments={!specific}
+        allEnvironments={allEnvironments}
         setAllEnvironments={(all) => {
           setSpecific(!all);
           if (!all) return;
@@ -89,12 +92,13 @@ const EnvironmentSelect: FC<{
         selectedEnvironments={relevantEnvironments
           .filter(isEnabled)
           .map((env) => env.id)}
-        setSelectedEnvironments={(ids) =>
+        setSelectedEnvironments={(ids) => {
+          setSpecific(true);
           relevantEnvironments.forEach((env) => {
             const on = ids.includes(env.id);
             if (on !== isEnabled(env) && mayEnable(env.id)) setValue(env, on);
-          })
-        }
+          });
+        }}
         lockedEnvironmentIds={relevantEnvironments
           .filter((env) => !mayEnable(env.id))
           .map((env) => env.id)}

@@ -162,7 +162,7 @@ export default function RuleEnvironmentScopeField({
                   </Flex>
                 }
               >
-                <span>
+                <span tabIndex={0}>
                   <Text color="text-low" size="sm">
                     +{overflow.length} more
                   </Text>
@@ -191,7 +191,7 @@ export default function RuleEnvironmentScopeField({
             gap="0"
             disabled={disabled}
             options={[
-              { value: "all", label: "All environments" },
+              { value: "all", label: "All Environments" },
               { value: "specific", label: "Specific environments" },
             ]}
           />
