@@ -131,8 +131,9 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
           maxWidth="100%"
         />
       </Flex>
-      <Box flexShrink="0">
-        <Tooltip content="Some configuration changes require running a new SQL query against your Data Source.">
+      {/* The Box is the trigger, so the tooltip still opens when Refresh is disabled. */}
+      <Tooltip content="Some configuration changes require running a new SQL query against your Data Source.">
+        <Box flexShrink="0">
           <Button
             size="sm"
             variant="solid"
@@ -142,8 +143,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
           >
             Refresh
           </Button>
-        </Tooltip>
-      </Box>
+        </Box>
+      </Tooltip>
     </Flex>
   ) : null;
 
