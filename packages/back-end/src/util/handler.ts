@@ -45,6 +45,7 @@ import {
   ForbiddenError,
 } from "./errors";
 import { IS_MULTI_ORG } from "./secrets";
+import { DUPLICATE_KEY_ERROR_MESSAGE, isDuplicateKeyError } from "./mongo.util";
 
 export type { ApiEndpointSpec, ExampleRequest, HttpVerb, RequestSchemas };
 
@@ -284,6 +285,19 @@ export async function runApiHandler(
   } catch (e) {
     if (e instanceof ConfirmationRequiredError) {
       return { status: 202, body: e.body, headers: e.headers };
+    }
+    if (isDuplicateKeyError(e)) {
+      return {
+        status: 400,
+        body: { message: DUPLICATE_KEY_ERROR_MESSAGE },
+        refusal: [
+          {
+            severity: "error",
+            messages: [DUPLICATE_KEY_ERROR_MESSAGE],
+            via: null,
+          },
+        ],
+      };
     }
     const body: ApiErrorResponse = { message: e.message };
     const { isJwtAuth } = req as unknown as ApiRequestLocals;
