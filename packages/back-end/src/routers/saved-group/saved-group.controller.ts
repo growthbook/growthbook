@@ -62,6 +62,10 @@ import {
 } from "back-end/src/revisions/util";
 import { getAdapter } from "back-end/src/revisions";
 import { isPureRevertPatch } from "back-end/src/revisions/revertPurity";
+import {
+  isValidRevertBypass,
+  revertRestoresTargetSnapshot,
+} from "back-end/src/services/configRevertBypass";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
 import {
   dispatchSavedGroupRevisionEvent,
@@ -1016,8 +1020,40 @@ export const putSavedGroup = async (
       // Reverts restore an already-reviewed state. When the org enables
       // "reverts bypass approval", any editor may publish a revert without
       // approval (edit permission already enforced earlier in this handler).
-      const isRevertBypass =
-        !!revertedFrom && !!org.settings?.revertsBypassApproval;
+      // Keyed on the revision's verified `revertedFrom`, and only when the
+      // changes restore that revision's state. Mirrors config and constant.
+      const revertSource = revision.revertedFrom
+        ? await context.models.revisions.getById(revision.revertedFrom)
+        : null;
+      let isRevertBypass = false;
+      if (
+        isValidRevertBypass({
+          revision: revertSource,
+          entityType: "saved-group",
+          entityId: savedGroup.id,
+          revertsBypassApproval: !!org.settings?.revertsBypassApproval,
+        }) &&
+        revertSource
+      ) {
+        const revertAdapter = getAdapter("saved-group");
+        const targetSnap = revertAdapter.buildSnapshot(
+          applyPatchToSnapshot(
+            revertSource.target.snapshot as Record<string, unknown>,
+            revertSource.target.proposedChanges,
+          ),
+        ) as Record<string, unknown>;
+        const proposedSnap = revertAdapter.buildSnapshot(
+          applyPatchToSnapshot(
+            savedGroup as unknown as Record<string, unknown>,
+            patchOps,
+          ),
+        ) as Record<string, unknown>;
+        isRevertBypass = revertRestoresTargetSnapshot({
+          changedFields: Object.keys(fieldsToUpdate),
+          proposedSnapshot: proposedSnap,
+          targetSnapshot: targetSnap,
+        });
+      }
       if (!isRevertBypass) {
         const isMetadataOnlyChange =
           Object.keys(fieldsToUpdate).length > 0 &&
