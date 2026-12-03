@@ -191,6 +191,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       );
     // A lost update is expected once the import is stale. Logging is for the
     // case that already created a version, which the import then can't name.
+    // A process that died before this runs is logged when the import expires.
     if (!updated) {
       const latest = await this.getLatestModel();
       if (result?.uploadVersion !== undefined) {

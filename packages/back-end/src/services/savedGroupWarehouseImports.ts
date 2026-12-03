@@ -139,7 +139,9 @@ async function expireRunningImport(
   const running = await imports.getRunning(savedGroupId);
   // Finished between the failed insert and now
   if (!running) return true;
-  return (await imports.expireIfStale(running.id)) !== null;
+  const expired = await imports.expireIfStale(running.id);
+  if (expired) await logIfVersionPublishedUnrecorded(context, expired);
+  return expired !== null;
 }
 
 /**
@@ -170,8 +172,42 @@ export async function getWarehouseImport(
   }
   await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;
-  return (
-    (await context.models.savedGroupWarehouseImports.expireIfStale(found.id)) ??
-    found
+  const expired = await context.models.savedGroupWarehouseImports.expireIfStale(
+    found.id,
   );
+  if (expired) await logIfVersionPublishedUnrecorded(context, expired);
+  return expired ?? found;
+}
+
+/**
+ * The process that published the version is gone, so it never logged this
+ * itself. A failed lookup must not hide the expired import: the next read
+ * finds it already failed and would not check again.
+ */
+async function logIfVersionPublishedUnrecorded(
+  context: ReqContext,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  if (warehouseImport.uploadVersion !== null) return;
+  try {
+    const upload = await context.models.savedGroupUploads.getByWarehouseImport(
+      warehouseImport.savedGroupId,
+      warehouseImport.id,
+    );
+    if (!upload) return;
+    context.logger.error(
+      {
+        importId: warehouseImport.id,
+        savedGroupId: warehouseImport.savedGroupId,
+        uploadVersion: upload.version,
+        status: warehouseImport.status,
+      },
+      "Warehouse import published a Saved Group version after it was no longer running",
+    );
+  } catch (e) {
+    context.logger.error(
+      e,
+      "Failed to check whether an expired warehouse import had already published a version",
+    );
+  }
 }
