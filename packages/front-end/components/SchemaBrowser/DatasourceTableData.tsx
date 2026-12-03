@@ -258,15 +258,16 @@ export default function DatasourceSchema({
                     <tr key={`${table.tableName}:${column.columnName}:${i}`}>
                       <td className="pl-3">
                         <div className={actionStyles.row}>
-                          <TruncatedText
-                            text={column.columnName}
-                            color={column.jsonField ? "text-low" : undefined}
-                            className={
-                              column.jsonField
-                                ? actionStyles.jsonField
-                                : undefined
-                            }
-                          />
+                          {column.jsonField ? (
+                            <Box pl="4" minWidth="0">
+                              <TruncatedText
+                                text={column.columnName}
+                                color="text-low"
+                              />
+                            </Box>
+                          ) : (
+                            <TruncatedText text={column.columnName} />
+                          )}
                           <span
                             className={clsx(
                               actionStyles.actions,

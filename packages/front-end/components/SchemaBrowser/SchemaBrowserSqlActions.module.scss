@@ -18,15 +18,6 @@ $row-height: 28px;
   height: $icon-size;
 }
 
-.panelHeader {
-  gap: $icon-gap;
-  min-height: var(--space-5);
-}
-
-.jsonField {
-  padding-left: $icon-size;
-}
-
 .schemaTrigger {
   display: flex;
   align-items: center;

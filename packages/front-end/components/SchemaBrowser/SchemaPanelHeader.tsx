@@ -1,12 +1,10 @@
 import { ReactNode } from "react";
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowClockwise } from "react-icons/pi";
 import LoadingSpinner from "@/components/LoadingSpinner";
-import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
 import SchemaIconButton from "./SchemaIconButton";
-import styles from "./SchemaBrowserSqlActions.module.scss";
 
 export default function SchemaPanelHeader({
   icon,
@@ -18,7 +16,7 @@ export default function SchemaPanelHeader({
   actions?: ReactNode;
 }) {
   return (
-    <Flex align="center" className={styles.panelHeader}>
+    <Flex align="center" gap="2" minHeight="var(--space-5)">
       <Text color="text-low">{icon}</Text>
       <TruncatedText text={title} weight="semibold" />
       {actions ? (
@@ -53,11 +51,9 @@ export function SchemaRefreshButton({
       tooltip={
         <>
           {`Last Updated: ${new Date(dateUpdated).toLocaleString()}`}
-          {blockedReason ? (
-            <Callout status="warning" size="sm" mt="2">
-              {blockedReason}
-            </Callout>
-          ) : null}
+          {/* Plain text: a callout's colors are made for the page, not for the
+              tooltip's inverted surface. */}
+          {blockedReason ? <Box mt="1">{blockedReason}</Box> : null}
         </>
       }
     >
