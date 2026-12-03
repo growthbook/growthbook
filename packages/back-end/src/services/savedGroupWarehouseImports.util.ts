@@ -7,6 +7,11 @@ import { TooManyRequestsError } from "back-end/src/util/errors";
 // streaming tab).
 export const MAX_WAREHOUSE_IMPORT_MEMBERS = 10_000;
 
+// Ids are cast to text in SQL, and SQL Server's cast (varchar(256)) silently
+// cuts longer ones to 256 characters. Allowing at most 255 means a cut id
+// always fails this limit instead of being imported as the wrong id.
+export const MAX_WAREHOUSE_IMPORT_ID_LENGTH = 255;
+
 // shortcut: counted per process, so each back-end process allows this many.
 // Streaming removes the memory reason for it, but it still bounds open
 // warehouse queries.

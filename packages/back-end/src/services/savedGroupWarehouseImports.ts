@@ -192,7 +192,7 @@ export async function getWarehouseImport(
   const found =
     await context.models.savedGroupWarehouseImports.getById(importId);
   if (!found || found.savedGroupId !== group.id) {
-    throw new NotFoundError("Could not find that warehouse import");
+    throw new NotFoundError("Could not find that warehouse import.");
   }
   await getImportPopulation(context, found.source.populationId);
   if (found.status !== "running") return found;

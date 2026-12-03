@@ -14,12 +14,12 @@ import type {
   ExternalIdCallback,
   QueryResponse,
 } from "shared/types/integrations";
-import { MAX_ID_LENGTH } from "@growthbook/remote-saved-groups-csv-parser";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { deleteFile, uploadFile } from "back-end/src/services/files";
 import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
   importStatusForQuery,
+  MAX_WAREHOUSE_IMPORT_ID_LENGTH,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
   toMembersCsv,
   withWarehouseImportSlot,
@@ -129,11 +129,14 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         "This Population has no members in the selected date range.",
       );
     }
-    // The upload check rejects these anyway, but only after the whole CSV is
-    // built, which unbounded ids could make huge.
-    if (rows.some((row) => String(row.unit_id).length > MAX_ID_LENGTH)) {
+    // Checked before the CSV is built, which unbounded ids could make huge.
+    if (
+      rows.some(
+        (row) => String(row.unit_id).length > MAX_WAREHOUSE_IMPORT_ID_LENGTH,
+      )
+    ) {
       throw new Error(
-        `This Population has member ids longer than ${MAX_ID_LENGTH.toLocaleString("en-US")} characters, which Saved Groups don't support.`,
+        `This Population has member ids longer than ${MAX_WAREHOUSE_IMPORT_ID_LENGTH} characters, the most that can be imported.`,
       );
     }
     const csv = toMembersCsv(
