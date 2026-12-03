@@ -48,9 +48,11 @@ export default function SchemaValueForm({
 
   return (
     <Box
-      className="rounded"
       p="3"
-      style={{ background: "var(--color-panel-solid)" }}
+      style={{
+        background: "var(--color-panel-solid)",
+        borderRadius: "var(--radius-2)",
+      }}
     >
       <ColumnHeaderRow />
       {fields.map((field) => (

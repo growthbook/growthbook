@@ -44,6 +44,7 @@ import {
   stemRuleId,
   stripConfigExtends,
   toApiNamespace,
+  isSparseRule,
   validateFeatureValue,
   contextualBanditTargetingServes,
   monitoringConfigToApi,
@@ -4237,10 +4238,11 @@ export function validateFeatureRuleValues(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
   rule: FeatureRule,
 ): void {
+  const sparse = isSparseRule(rule);
   switch (rule.type) {
     case "force":
     case "rollout":
-      assertStorableFeatureValue(feature, rule.value, "Value");
+      assertStorableFeatureValue(feature, rule.value, "Value", sparse);
       break;
     case "experiment":
       (rule.values ?? []).forEach((v, i) =>
@@ -4250,7 +4252,12 @@ export function validateFeatureRuleValues(
     case "experiment-ref":
     case "contextual-bandit-ref":
       (rule.variations ?? []).forEach((v, i) =>
-        assertStorableFeatureValue(feature, v.value, `Variation ${i + 1}`),
+        assertStorableFeatureValue(
+          feature,
+          v.value,
+          `Variation ${i + 1}`,
+          sparse,
+        ),
       );
       break;
     case "safe-rollout":
@@ -4278,7 +4285,8 @@ export function assertFeatureValuesValid(
     : feature;
   mapChangedFeatureValues(
     values,
-    (value, label) => assertStorableFeatureValue(valueFeature, value, label),
+    (value, label, sparse) =>
+      assertStorableFeatureValue(valueFeature, value, label, sparse),
     previous,
   );
 }
@@ -4317,9 +4325,9 @@ export function collectFeatureValueErrorsForPublish(
   const errors: string[] = [];
   mapChangedFeatureValues(
     values,
-    (value, label) => {
+    (value, label, sparse) => {
       try {
-        validateFeatureValue(feature, value, label);
+        validateFeatureValue(feature, value, label, sparse);
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
       }
@@ -4441,6 +4449,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
               valFeature,
               v.value,
               `${ruleLabel} variation ${i + 1}`,
+              r.sparse,
             ),
           })),
           ...(r.sparse !== undefined && { sparse: r.sparse }),
@@ -4496,6 +4505,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
+            r.sparse,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],
@@ -4520,6 +4530,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
+            r.sparse,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],

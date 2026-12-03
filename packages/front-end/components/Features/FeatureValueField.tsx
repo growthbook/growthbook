@@ -1173,7 +1173,11 @@ function SchemaFormFrame({
           </Text>
         </Box>
       ) : null}
-      <Box className="bg-highlight rounded" p="3">
+      <Box
+        className="bg-highlight"
+        p="3"
+        style={{ borderRadius: "var(--radius-2)" }}
+      >
         <Flex align="center" justify="between" gap="3" mb="2">
           <Box>{start}</Box>
           <SegmentedControl

@@ -2253,6 +2253,58 @@ describe("validateFeatureValue", () => {
     });
   });
 
+  describe("sparse patches with a schema", () => {
+    const f: Pick<FeatureInterface, "valueType" | "jsonSchema"> = {
+      valueType: "json",
+      jsonSchema: {
+        schemaType: "schema",
+        schema: JSON.stringify({
+          type: "object",
+          required: ["a", "b"],
+          properties: {
+            a: { type: "string" },
+            b: {
+              type: "object",
+              required: ["c"],
+              properties: { c: { type: "integer" } },
+            },
+          },
+          additionalProperties: false,
+        }),
+        simple: { type: "object", fields: [] },
+        date: new Date(),
+        enabled: true,
+      },
+    };
+
+    it("doesn't require the keys a patch leaves to the default", () => {
+      expect(() => validateFeatureValue(f, '{"a":"x"}', "testVal")).toThrow(
+        "Missing required field",
+      );
+      expect(validateFeatureValue(f, '{"a":"x"}', "testVal", true)).toEqual(
+        '{"a":"x"}',
+      );
+      expect(validateFeatureValue(f, "{}", "testVal", true)).toEqual("{}");
+    });
+
+    it.each([
+      { name: "a wrong type", value: '{"a":1}' },
+      { name: "a key the schema doesn't have", value: '{"z":1}' },
+      { name: "a nested object missing its required key", value: '{"b":{}}' },
+      { name: "a value that isn't an object", value: "[]" },
+    ])("still rejects $name", ({ value }) => {
+      expect(() =>
+        validateFeatureValue(f, value, "testVal", true),
+      ).toThrowError();
+    });
+
+    it("repairs a loose patch", () => {
+      expect(validateFeatureValue(f, "{a:'x',}", "testVal", true)).toEqual(
+        '{"a": "x"}',
+      );
+    });
+  });
+
   describe("string values with a schema", () => {
     const stringFeature = (
       schema: object,

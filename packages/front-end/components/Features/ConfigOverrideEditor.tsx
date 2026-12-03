@@ -918,9 +918,11 @@ export default function ConfigOverrideEditor({
             <Text color="text-low">This config defines no fields.</Text>
           ) : (
             <Box
-              className="rounded"
               p="3"
-              style={{ background: "var(--color-panel-solid)" }}
+              style={{
+                background: "var(--color-panel-solid)",
+                borderRadius: "var(--radius-2)",
+              }}
             >
               {hasSchemaFields && (
                 <Flex align="center" justify="between" gap="3" mb="1">

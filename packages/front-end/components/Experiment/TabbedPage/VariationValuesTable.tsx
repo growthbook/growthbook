@@ -794,6 +794,7 @@ function FlagColumn({
       variations,
       valueFor,
       (v) => `${feature.id}, ${variationLabel(v)}`,
+      sparse,
     );
     if (!dryRun && Object.keys(repaired).length) {
       stage({ values: repaired });

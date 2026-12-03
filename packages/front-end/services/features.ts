@@ -31,6 +31,7 @@ import {
   getNewDraftExperimentsToPublish,
   getRulesForEnvironment,
   validateAndFixCondition,
+  isSparseRule,
   validateFeatureValue,
   categorizeUnregisteredAttributes,
   extractConditionAttributeKeys,
@@ -754,6 +755,7 @@ export function validateFeatureRule(
       feature,
       rule.value,
       "Value to Force",
+      rule.sparse,
     );
     if (newValue !== rule.value) {
       hasChanges = true;
@@ -793,6 +795,7 @@ export function validateFeatureRule(
         feature,
         v.value,
         "Variation #" + i,
+        rule.sparse,
       );
       if (newValue !== v.value) {
         hasChanges = true;
@@ -837,6 +840,7 @@ export function validateFeatureRule(
       feature,
       rule.value,
       "Value to Rollout",
+      isSparseRule(rule),
     );
     if (newValue !== rule.value) {
       hasChanges = true;

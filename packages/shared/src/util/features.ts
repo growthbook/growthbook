@@ -4,6 +4,8 @@ import { jsonrepair } from "jsonrepair";
 import stringify from "json-stringify-pretty-compact";
 import cloneDeep from "lodash/cloneDeep";
 import isEqual from "lodash/isEqual";
+import isPlainObject from "lodash/isPlainObject";
+import omit from "lodash/omit";
 import { evalCondition } from "@growthbook/growthbook";
 import {
   ContextualBanditRefRule,
@@ -247,19 +249,27 @@ export function getCompiledValidator(schemaString: string): ValidateFunction {
   return validate;
 }
 
+// A sparse patch sets some of the value's keys and the default supplies the
+// rest, so none is required of it. Each key it does set is checked in full,
+// which holds whatever the default becomes.
+function getSparsePatchSchema(jsonSchema: object): string {
+  return JSON.stringify(omit(jsonSchema, "required"));
+}
+
 export function validateJSONFeatureValue(
   // eslint-disable-next-line
   value: any,
   feature: Pick<FeatureInterface, "jsonSchema">,
   // Non-json flags hold a raw scalar; coerce instead of JSON-parsing (default keeps json behavior).
   valueType?: FeatureValueType,
+  sparse = false,
 ) {
-  const { schemaString, validationEnabled } = getValidation(feature);
+  const { schemaString, jsonSchema, validationEnabled } =
+    getValidation(feature);
   if (!validationEnabled || !schemaString) {
     return { valid: true, enabled: validationEnabled, errors: [] };
   }
   try {
-    const validate = getCompiledValidator(schemaString);
     let parsedValue;
     if (valueType === "string") {
       parsedValue = value;
@@ -284,6 +294,12 @@ export function validateJSONFeatureValue(
       parsedValue = value;
     }
 
+    // Only an object merges onto the default; anything else is served as is.
+    const validate = getCompiledValidator(
+      sparse && isPlainObject(parsedValue)
+        ? getSparsePatchSchema(jsonSchema)
+        : schemaString,
+    );
     return {
       valid: validate(parsedValue),
       enabled: validationEnabled,
@@ -325,6 +341,8 @@ export function validateFeatureValue(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
   value: string,
   label?: string,
+  // The value is a sparse patch on the default, not the whole value.
+  sparse = false,
 ): string {
   const type = feature.valueType;
   const prefix = label ? label + ": " : "";
@@ -371,7 +389,12 @@ export function validateFeatureValue(
       }
     }
     // validate with JSON schema if set and enabled
-    const { valid, errors } = validateJSONFeatureValue(parsedValue, feature);
+    const { valid, errors } = validateJSONFeatureValue(
+      parsedValue,
+      feature,
+      undefined,
+      sparse,
+    );
     if (!valid) {
       throw new Error(prefix + errors.join(", "));
     }
@@ -388,6 +411,11 @@ export function validateFeatureValue(
   }
 
   return value;
+}
+
+// Whether a rule's values are sparse patches on the default value.
+export function isSparseRule(rule: FeatureRule): boolean {
+  return "sparse" in rule && !!rule.sparse;
 }
 
 // Repairs and parses JSON a user hand-wrote (single quotes, unquoted keys,
@@ -666,9 +694,9 @@ export function getRevertValueValidationWarnings(
   };
 
   const warnings: string[] = [];
-  const check = (value: string, label: string) => {
+  const check = (value: string, label: string, sparse = false) => {
     try {
-      validateFeatureValue(target, value, label);
+      validateFeatureValue(target, value, label, sparse);
     } catch (e) {
       warnings.push(e instanceof Error ? e.message : String(e));
     }
@@ -683,7 +711,7 @@ export function getRevertValueValidationWarnings(
     switch (rule.type) {
       case "force":
       case "rollout":
-        check(rule.value, label);
+        check(rule.value, label, rule.sparse);
         break;
       case "experiment":
         rule.values.forEach((v, j) =>
@@ -691,6 +719,10 @@ export function getRevertValueValidationWarnings(
         );
         break;
       case "experiment-ref":
+        rule.variations.forEach((v, j) =>
+          check(v.value, `${label} variation #${j + 1}`, rule.sparse),
+        );
+        break;
       case "contextual-bandit-ref":
         rule.variations.forEach((v, j) =>
           check(v.value, `${label} variation #${j + 1}`),

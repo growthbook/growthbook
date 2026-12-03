@@ -493,6 +493,21 @@ describe("schema validation overrides", () => {
     ).toThrow();
   });
 
+  it.each([assertFeatureValuesValid, assertFeatureValuesValidForPublish])(
+    "%p leaves a sparse rule's required keys to the default",
+    (validate) => {
+      const rule: FeatureRule = { ...baseRule, type: "force", value: "{}" };
+      expect(() =>
+        validate(context(false), jsonFeature, { rules: [rule] }),
+      ).toThrow("Rule #1");
+      expect(() =>
+        validate(context(false), jsonFeature, {
+          rules: [{ ...rule, sparse: true }],
+        }),
+      ).not.toThrow();
+    },
+  );
+
   it("still permits acknowledged schema warnings at publish", () => {
     expect(() =>
       assertFeatureValuesValidForPublish(context(false, true), jsonFeature, {

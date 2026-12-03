@@ -104,18 +104,37 @@ export default function SparseValueEditor({
   // seen before it's saved.
   const [knownValue, setKnownValue] = useState(value);
   const [knownDefault, setKnownDefault] = useState(defaultValue);
+  // Full text that isn't an object is stored whole, so its repair arrives
+  // whole: the full value, of which only the difference is kept.
+  const [repairedPatch, setRepairedPatch] = useState<string | null>(null);
   if (
     wasSparse !== sparse ||
     knownValue !== value ||
     knownDefault !== defaultValue
   ) {
     const nextView = sparse && !wasSparse ? initialView : view;
+    const repaired =
+      wasSparse &&
+      sparse &&
+      view === "full" &&
+      knownValue.trim() !== "" &&
+      !parsePlainJSONObject(knownValue) &&
+      !!parsePlainJSONObject(value);
+    const patch = repaired ? stripDefaultsForSparse(value, def, pinned) : null;
     setWasSparse(sparse);
     setKnownValue(value);
     setKnownDefault(defaultValue);
     setView(nextView);
-    if (sparse && nextView === "full") seedFull();
+    setRepairedPatch(patch === value ? null : patch);
+    if (repaired) {
+      setFullText(formatJSON(value) ?? value);
+    } else if (value !== repairedPatch && sparse && nextView === "full") {
+      seedFull();
+    }
   }
+  useEffect(() => {
+    if (repairedPatch !== null) setValue(repairedPatch);
+  }, [repairedPatch, setValue]);
   const full = sparse && view === "full";
   const shown = full ? fullText : value;
   const setShown = full
@@ -123,6 +142,7 @@ export default function SparseValueEditor({
         const patch = stripDefaultsForSparse(text, def, pinned);
         setFullText(text);
         setKnownValue(patch);
+        setRepairedPatch(null);
         setValue(patch);
       }
     : setValue;

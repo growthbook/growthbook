@@ -114,6 +114,19 @@ describe("diffMergePatch", () => {
     ).toEqual({ retry: base.retry, large: [{ relativeChange: 2 }] });
   });
 
+  it("reports what a pinned key leaves out once it's an object again", () => {
+    expect(
+      diffMergePatch(
+        base,
+        { ...base, retry: { attempts: 5 } },
+        { retry: null },
+      ),
+    ).toEqual({
+      patch: { retry: { attempts: 5 } },
+      removed: [["retry", "timeouts"]],
+    });
+  });
+
   it("finds the paths a patch restates", () => {
     expect(
       getRestatedPaths(base, {

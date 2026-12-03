@@ -1,6 +1,6 @@
 import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
-import { validateFeatureValue } from "shared/util";
+import { isSparseRule, validateFeatureValue } from "shared/util";
 import isEqual from "lodash/isEqual";
 import { BadRequestError } from "./errors";
 
@@ -18,7 +18,8 @@ export class FeatureValueError extends BadRequestError {}
 // editing targeting does not repair (or reject) unrelated legacy values.
 export function mapChangedFeatureValues<T extends FeatureValues>(
   values: T,
-  transform: (value: string, label: string) => string,
+  // `sparse`: the value is a rule's sparse patch on the default value.
+  transform: (value: string, label: string, sparse: boolean) => string,
   previous?: FeatureValues,
 ): T {
   const previousRules = new Map(
@@ -28,15 +29,17 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
     value: string,
     oldValue: string | undefined,
     label: string,
+    sparse = false,
   ) =>
     typeof value === "string" && value === oldValue
       ? value
-      : transform(value, label);
+      : transform(value, label, sparse);
   const mapRule = (rule: FeatureRule, index: number): FeatureRule => {
     const stored = rule.id ? previousRules.get(rule.id) : undefined;
     previousRules.delete(rule.id);
     const prior = stored?.type === rule.type ? stored : undefined;
     const label = `Rule #${index + 1}`;
+    const sparse = isSparseRule(rule);
     switch (rule.type) {
       case "force":
       case "rollout":
@@ -46,6 +49,7 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
             rule.value,
             prior && "value" in prior ? prior.value : undefined,
             label,
+            sparse,
           ),
         };
       case "experiment":
@@ -82,6 +86,7 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
                 variation.value,
                 priorValue,
                 `${label} variation #${i + 1}`,
+                sparse,
               ),
             };
           }),

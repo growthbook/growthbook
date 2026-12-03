@@ -76,20 +76,16 @@ export function diffMergePatch(
     if (isUnsafeMergeKey(k)) continue;
     const isPinned = Object.prototype.hasOwnProperty.call(pins, k);
     if (k in base && isEqual(base[k], v) && !isPinned) continue;
-    // A pin that wasn't an object replaced the key whole, and still does.
-    const pinnedWhole = isPinned && !isPlainObject(pins[k]);
-    if (
-      !(k in base) ||
-      !isMergeable(base[k]) ||
-      !isMergeable(v) ||
-      pinnedWhole
-    ) {
+    if (!(k in base) || !isMergeable(base[k]) || !isMergeable(v)) {
       patch[k] = v;
       continue;
     }
     const child = diffMergePatch(base[k], v, pins[k]);
     removed.push(...child.removed.map((path) => [k, ...path]));
-    if (Object.keys(child.patch).length || isPlainObject(pins[k])) {
+    if (isPinned && !isPlainObject(pins[k])) {
+      // A pin that wasn't an object set the key whole, so all of it stays set.
+      patch[k] = v;
+    } else if (Object.keys(child.patch).length || isPinned) {
       patch[k] = child.patch;
     }
   }
