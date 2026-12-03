@@ -525,7 +525,7 @@ export default function DateRangeComparePanel({
               </>
             ) : (
               <>
-                <Box mb="3">
+                <Flex direction="column" gap="1" mb="3">
                   <Flex align="center" gap="2" style={{ minWidth: 0 }}>
                     <TypedDateField
                       id={`${customComparisonId}-range-start`}
@@ -564,11 +564,11 @@ export default function DateRangeComparePanel({
                     />
                   </Flex>
                   {typedRangeError ? (
-                    <Box id={typedRangeErrorId} mt="1">
+                    <Box id={typedRangeErrorId}>
                       <HelperText status="error">{typedRangeError}</HelperText>
                     </Box>
                   ) : null}
-                </Box>
+                </Flex>
               </>
             )}
 
