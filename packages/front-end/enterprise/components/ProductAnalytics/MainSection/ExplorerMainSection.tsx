@@ -120,14 +120,17 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     </Flex>
   ) : queryPhase.type === "stale" ? (
     <Flex align="center" gap="2" flexGrow="1" role="status">
-      {/* A zero width keeps the label out of the row's minimum, so it
-          truncates and the toolbar only wraps once Refresh can't fit. */}
-      <TruncatedText
-        text="Latest changes not applied"
-        size="sm"
-        color="text-mid"
-        style={{ width: 0, flexGrow: 1, textAlign: "right" }}
-      />
+      {/* A zero width (not just a zero basis) keeps the label out of the row's
+          minimum, so it truncates and the toolbar only wraps once Refresh
+          can't fit. */}
+      <Flex flexGrow="1" width="0" justify="end">
+        <TruncatedText
+          text="Latest changes not applied"
+          size="sm"
+          color="text-mid"
+          maxWidth="100%"
+        />
+      </Flex>
       <Box flexShrink="0">
         <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
           <Button
