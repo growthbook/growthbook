@@ -78,6 +78,11 @@ export function buildEventForwarderStatusResponse(
     status,
     phase: connectorStatus.phase as EventForwarderConnectorPhase,
     message: connectorStatus.message,
+    backlogCount: connectorStatus.backlogCount,
+    replaying: connectorStatus.replaying,
+    replayedCount: connectorStatus.replayedCount,
+    erroredAt: connectorStatus.erroredAt,
+    backlogCountedAt: connectorStatus.backlogCountedAt,
   };
 }
 
@@ -204,7 +209,6 @@ export async function provisionEventForwarderThroughLicenseServer(
   }
 
   try {
-    const attributeSchema = context.org.settings?.attributeSchema ?? [];
     const datasource = await getDataSourceById(
       context,
       eventForwarderConfig.datasourceId,
@@ -269,11 +273,6 @@ export async function provisionEventForwarderThroughLicenseServer(
           datasourceId: eventForwarderConfig.datasourceId,
           topic: eventForwarderConfig.topic,
           sinkType: "bigquery",
-          bigqueryProjectId: projectId,
-          tablePrefix,
-          bigqueryDataset: decrypted.dataset.trim(),
-          serviceAccountKeyJson: (decrypted.serviceAccountKey ?? "").trim(),
-          attributeSchema,
           connectorName:
             eventForwarderConfig.connectorName?.trim() || undefined,
           connectorId: eventForwarderConfig.connectorId?.trim() || undefined,
@@ -308,8 +307,6 @@ export async function provisionEventForwarderThroughLicenseServer(
           datasourceId: eventForwarderConfig.datasourceId,
           topic: eventForwarderConfig.topic,
           sinkType: "snowflake",
-          snowflake: decrypted,
-          attributeSchema,
           connectorName:
             eventForwarderConfig.connectorName?.trim() || undefined,
           connectorId: eventForwarderConfig.connectorId?.trim() || undefined,
@@ -457,8 +454,8 @@ export async function provisionEventForwarderThroughLicenseServer(
 }
 
 /**
- * Pushes updated connection credentials to the license server for an
- * existing event forwarder. Called from `putDataSource` when the datasource
+ * Tells the license server an existing event forwarder's credentials changed
+ * so the consumer retries. Called from `putDataSource` when the datasource
  * connection params change but no explicit `eventForwarderConfig` draft is
  * provided. Skips if no connector name is recorded (provisioning hasn't
  * completed).
@@ -470,7 +467,6 @@ export async function provisionEventForwarderThroughLicenseServer(
 export async function updateEventForwarderCredentialsThroughLicenseServer(
   context: ReqContext,
   eventForwarderConfig: EventForwarderConfigInterface | null,
-  datasourceParams?: EventForwarderDatasourceParams,
 ): Promise<void> {
   if (!eventForwarderConfig) {
     return;
@@ -483,62 +479,15 @@ export async function updateEventForwarderCredentialsThroughLicenseServer(
 
   try {
     switch (eventForwarderConfig.sinkType) {
-      case "bigquery": {
-        const bigqueryConnectionParams = datasourceParams as
-          | BigQueryConnectionParams
-          | undefined;
-        const decrypted =
-          decryptEventForwarderConfigModel<BigQueryEventForwarderStoredConfig>(
-            eventForwarderConfig,
-          );
-        const projectId = getBigQueryEventForwarderProjectId(
-          decrypted,
-          bigqueryConnectionParams,
-        );
-
-        if (!projectId) {
-          throw new Error(
-            "Missing BigQuery project id for event forwarder credential update",
-          );
-        }
-
-        const tablePrefix =
-          await resolveBigQueryEventForwarderTablePrefix(eventForwarderConfig);
-
-        await postUpdateEventForwarderCredentialsToLicenseServer({
-          organizationId: context.org.id,
-          datasourceId: eventForwarderConfig.datasourceId,
-          connectorName,
-          sinkType: "bigquery",
-          bigqueryProjectId: projectId,
-          tablePrefix,
-          bigqueryDataset: decrypted.dataset.trim(),
-          serviceAccountKeyJson: (decrypted.serviceAccountKey ?? "").trim(),
-        });
-        break;
-      }
-      case "snowflake": {
-        const decrypted =
-          decryptEventForwarderConfigModel<SnowflakeEventForwarderStoredConfig>(
-            eventForwarderConfig,
-          );
-
-        await postUpdateEventForwarderCredentialsToLicenseServer({
-          organizationId: context.org.id,
-          datasourceId: eventForwarderConfig.datasourceId,
-          connectorName,
-          sinkType: "snowflake",
-          snowflake: decrypted,
-        });
-        break;
-      }
+      case "bigquery":
+      case "snowflake":
       case "databricks":
         // Creds already re-encrypted into the config doc; the license server just acks.
         await postUpdateEventForwarderCredentialsToLicenseServer({
           organizationId: context.org.id,
           datasourceId: eventForwarderConfig.datasourceId,
           connectorName,
-          sinkType: "databricks",
+          sinkType: eventForwarderConfig.sinkType,
         });
         break;
       default:
@@ -641,7 +590,7 @@ export async function resumeEventForwarderThroughLicenseServer(
 
 /**
  * Restarts an errored event forwarder after the user fixed the destination.
- * - The license server clears the consumer's error.
+ * - The consumer retries writes and replays parked events.
  * - Back to pending so the status poll re-reads the outcome.
  */
 export async function restartEventForwarderThroughLicenseServer(
