@@ -23,6 +23,7 @@ import {
   getEffectiveLookbackOverride,
   getFactMetricFactTableIds,
   getFactMetricPrimaryFactTableId,
+  getNewMetricsUpdate,
   parseDimensionId,
 } from "shared/experiments";
 import {
@@ -99,6 +100,34 @@ import {
 import { ReqContextClass } from "back-end/src/services/context";
 import { findDimensionsByOrganization } from "back-end/src/models/DimensionModel";
 import { getEffectiveAccountPlan } from "back-end/src/enterprise";
+
+// Each report owns a copy of its snapshot, so it can be refreshed on its own.
+export function copySnapshotForReport(
+  snapshot: ExperimentSnapshotInterface,
+): ExperimentSnapshotInterface {
+  const copy: ExperimentSnapshotInterface = {
+    ...snapshot,
+    id: generateId("snp_"),
+    type: "report",
+    triggeredBy: "manual",
+  };
+  // A report snapshot has no lineage, so a new-metrics update's dates become
+  // the ones its copied results were computed at.
+  const newMetricsUpdate = getNewMetricsUpdate(snapshot);
+  if (newMetricsUpdate) {
+    copy.dateCreated = newMetricsUpdate.base.dateCreated;
+    copy.runStarted = newMetricsUpdate.base.runStarted;
+  }
+  delete copy.updateScope;
+  // A formerly-empty Mongoose Map can come back missing.
+  if (copy.health?.traffic && !copy.health.traffic.dimension) {
+    copy.health = {
+      ...copy.health,
+      traffic: { ...copy.health.traffic, dimension: {} },
+    };
+  }
+  return copy;
+}
 
 export function getAnalysisSettingsFromReportArgs(
   args: LegacyExperimentReportArgs,

@@ -14,12 +14,10 @@ import {
 import {
   expandMetricGroups,
   getAllVariations,
-  getNewMetricsUpdate,
   setCorrectedPValues,
 } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
 import { ReqContext } from "back-end/types/request";
-import { generateId } from "back-end/src/util/uuid";
 import { assumeUtc } from "back-end/src/util/dates";
 import {
   getExperimentById,
@@ -58,6 +56,7 @@ import {
   assertCanUpdateReport,
   assertValidReportClusterConfig,
   canReadSnapshot,
+  copySnapshotForReport,
   createReportSnapshot,
   generateExperimentReportSSRData,
 } from "back-end/src/services/reports";
@@ -76,26 +75,17 @@ export async function postReportFromSnapshot(
 
   const reportArgs = req.body || {};
 
-  const snapshot = await findSnapshotById(context, req.params.snapshot);
-  if (!snapshot || !(await canReadSnapshot(context, snapshot))) {
+  const experimentSnapshot = await findSnapshotById(
+    context,
+    req.params.snapshot,
+  );
+  if (
+    !experimentSnapshot ||
+    !(await canReadSnapshot(context, experimentSnapshot))
+  ) {
     throw new Error("Invalid snapshot id");
   }
-  // Prepare a new report-specific snapshot
-  // A report snapshot has no lineage, so a new-metrics update's dates become
-  // the ones its copied results were computed at.
-  const newMetricsUpdate = getNewMetricsUpdate(snapshot);
-  if (newMetricsUpdate) {
-    snapshot.dateCreated = newMetricsUpdate.base.dateCreated;
-    snapshot.runStarted = newMetricsUpdate.base.runStarted;
-  }
-  snapshot.id = generateId("snp_");
-  snapshot.type = "report";
-  snapshot.triggeredBy = "manual";
-  delete snapshot.updateScope;
-  if (snapshot?.health?.traffic && !snapshot?.health?.traffic?.dimension) {
-    // fix a weird corruption in the model where formerly-empty Mongoose Map comes back missing:
-    snapshot.health.traffic.dimension = {};
-  }
+  const snapshot = copySnapshotForReport(experimentSnapshot);
 
   const experiment = await getExperimentById(context, snapshot.experiment);
 
@@ -407,6 +397,74 @@ export async function deleteReport(
 
   res.status(200).json({
     status: 200,
+  });
+}
+
+export async function postDuplicateReport(
+  req: AuthRequest<null, { id: string }>,
+  res: Response,
+) {
+  const context = getContextFromReq(req);
+  const { org } = context;
+
+  // Returns null for a report this user can't read, private ones included.
+  const report = await getReportById(context, req.params.id);
+  if (!report || report.type !== "experiment-snapshot") {
+    throw new NotFoundError("Could not find report");
+  }
+
+  const experiment = await getExperimentById(
+    context,
+    report.experimentId || "",
+  );
+  if (!experiment) {
+    throw new NotFoundError("Could not find experiment");
+  }
+  if (!context.permissions.canCreateReport(experiment)) {
+    context.permissions.throwPermissionError();
+  }
+
+  const reportSnapshot = await findSnapshotById(context, report.snapshot);
+  if (!reportSnapshot) {
+    throw new NotFoundError("Could not find the report's results");
+  }
+  if (reportSnapshot.status === "running") {
+    throw new BadRequestError(
+      "This report is still updating. Try again when it finishes.",
+    );
+  }
+  // Copy the results too, so the duplicate opens without running queries.
+  const snapshot = copySnapshotForReport(reportSnapshot);
+
+  const doc = await createReport(org.id, {
+    experimentId: report.experimentId,
+    userId: req.userId,
+    title: `Copy of ${report.title}`,
+    description: report.description,
+    type: "experiment-snapshot",
+    snapshot: snapshot.id,
+    experimentMetadata: report.experimentMetadata,
+    experimentAnalysisSettings: report.experimentAnalysisSettings,
+  });
+
+  snapshot.report = doc.id;
+  await createExperimentSnapshotModel({ context, data: snapshot });
+
+  await req.audit({
+    event: "experiment.analysis",
+    entity: {
+      object: "experiment",
+      id: experiment.id,
+    },
+    details: JSON.stringify({
+      report: doc.id,
+      duplicatedFrom: report.id,
+    }),
+  });
+
+  res.status(200).json({
+    status: 200,
+    report: doc,
   });
 }
 
