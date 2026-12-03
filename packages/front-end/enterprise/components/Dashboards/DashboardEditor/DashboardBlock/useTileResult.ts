@@ -23,21 +23,27 @@ import useExplorationRunner, {
 const QUERY_FAILED =
   "This block's query failed. Ask someone who can edit this dashboard to check the block's settings.";
 
+type ComparisonOutcome =
+  | null
+  | { status: "ready"; exploration: ProductAnalyticsExploration }
+  // The comparison failed but the primary result came back
+  | { status: "failed"; error: string }
+  // Polling stopped before the comparison finished; the server keeps running it
+  | { status: "stillRunning" };
+
+// Set when an Update didn't land, and the result is the earlier one it kept
+type UpdateOutcome =
+  | null
+  // Failed by request or in the query
+  | { status: "failed"; error: string }
+  // Polling stopped before it finished
+  | { status: "stillRunning" };
+
 export type TileResult = {
   exploration: ProductAnalyticsExploration;
   query: QueryInterface | null;
-  comparison: ProductAnalyticsExploration | null;
-  // Set when the comparison failed but the primary result came back
-  comparisonError: string | null;
-  // Set when polling stopped before the comparison finished; the server
-  // keeps running it
-  comparisonStillRunning: boolean;
-  // Set when an Update failed, by request or in the query, and this is the
-  // earlier result it kept
-  updateError: string | null;
-  // Set when polling stopped before an Update finished, and this is the
-  // earlier result it kept
-  updateStillRunning: boolean;
+  comparison: ComparisonOutcome;
+  update: UpdateOutcome;
 };
 
 type TileState =
@@ -62,6 +68,14 @@ export type TileRequest = {
 type Loaded = { primary: ExplorationPoll; comparison: ExplorationPoll | null };
 
 const noResult: ExplorationPoll = { data: null, query: null, error: null };
+
+// A comparison that fails leaves the primary up
+const toComparison = (poll: ExplorationPoll | null): ComparisonOutcome =>
+  poll?.error
+    ? { status: "failed", error: poll.error }
+    : poll?.data
+      ? { status: "ready", exploration: poll.data }
+      : null;
 
 // Each tile's last finished result by request key, so a remounted tile (the
 // dashboard page swaps its whole tree when editing starts or ends) paints it
@@ -125,26 +139,19 @@ export function useTileResult(request: TileRequest) {
       // An Update keeps the current chart up while it runs; the button shows
       // it's busy. It clears an earlier failure, so a retry doesn't read as
       // failed. A new config clears the chart, since it no longer matches.
-      const keepOrSet = (
-        update: Pick<TileResult, "updateError" | "updateStillRunning">,
-        otherwise: TileState,
-      ) =>
+      const keepOrSet = (update: UpdateOutcome, otherwise: TileState) =>
         setState((current) =>
           isUpdate && current.status === "ready"
-            ? { ...current, result: { ...current.result, ...update } }
+            ? { ...current, result: { ...current.result, update } }
             : otherwise,
         );
-      keepOrSet(
-        { updateError: null, updateStillRunning: false },
-        { status: "loading" },
-      );
+      keepOrSet(null, { status: "loading" });
       const fail = (error: string) =>
-        keepOrSet(
-          { updateError: error, updateStillRunning: false },
-          { status: "error", error },
-        );
-      let comparisonStillRunning = false;
-      const commit = ({ primary, comparison }: Loaded) => {
+        keepOrSet({ status: "failed", error }, { status: "error", error });
+      const commit = (
+        primary: ExplorationPoll,
+        comparison: ComparisonOutcome,
+      ) => {
         if (!primary.data) {
           if (primary.error) fail(primary.error);
           else setState({ status: "miss" });
@@ -160,19 +167,18 @@ export function useTileResult(request: TileRequest) {
         const result: TileResult = {
           exploration: primary.data,
           query: primary.query,
-          // A comparison that fails or times out leaves the primary up
-          comparison: comparison?.error ? null : (comparison?.data ?? null),
-          comparisonError: comparison?.error ?? null,
-          comparisonStillRunning,
-          updateError: null,
-          updateStillRunning: false,
+          comparison,
+          update: null,
         };
         // A failed or unfinished result isn't kept, so a remount reads again
         const finished =
           !queryFailed &&
-          !comparisonStillRunning &&
           !isRunning(primary) &&
-          !isRunning(comparison);
+          comparison?.status !== "stillRunning" &&
+          !(
+            comparison?.status === "ready" &&
+            comparison.exploration.status === "running"
+          );
         if (finished) {
           finishedResults.set(key, result);
         }
@@ -190,7 +196,7 @@ export function useTileResult(request: TileRequest) {
       if (isRunning(loaded.primary) || isRunning(loaded.comparison)) {
         // A run that outlasts the server's wait comes back "running". An
         // Update leaves the current chart up until it finishes.
-        if (!isUpdate) commit(loaded);
+        if (!isUpdate) commit(loaded.primary, toComparison(loaded.comparison));
         const runStarted = loaded.primary.data?.runStarted;
         const outcome = await run.pollUntilDone(
           [loaded.primary, loaded.comparison],
@@ -203,17 +209,16 @@ export function useTileResult(request: TileRequest) {
         if (outcome.timedOut) {
           if (isRunning(loaded.primary)) {
             return keepOrSet(
-              { updateError: null, updateStillRunning: true },
+              { status: "stillRunning" },
               { status: "stillRunning" },
             );
           }
           if (isRunning(loaded.comparison)) {
-            comparisonStillRunning = true;
-            loaded.comparison = null;
+            return commit(loaded.primary, { status: "stillRunning" });
           }
         }
       }
-      commit(loaded);
+      commit(loaded.primary, toComparison(loaded.comparison));
     },
     [],
   );

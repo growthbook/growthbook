@@ -237,9 +237,10 @@ function TileBody({
   // A comparison still running has no rows yet, and the payload would fill
   // them with zeros, so it waits until it finishes.
   const rawComparison =
-    result?.comparison?.status === "running"
-      ? null
-      : (result?.comparison ?? null);
+    result?.comparison?.status === "ready" &&
+    result.comparison.exploration.status !== "running"
+      ? result.comparison.exploration
+      : null;
   const submittedConfig = config ?? exploration?.config ?? null;
   // The resolved previous window lives on the comparison exploration's config.
   const submittedPreviousTimeFrame = rawComparison?.config?.dateRange ?? null;
@@ -303,26 +304,24 @@ function TileBody({
   const error = exploration.error || null;
   return (
     <Flex direction="column" gap="2" style={{ height: "100%", minHeight: 0 }}>
-      {result?.updateError && (
+      {result?.update?.status === "failed" ? (
         <Callout status="error" size="sm">
-          Update failed, so this shows the earlier result: {result.updateError}
+          Update failed, so this shows the earlier result: {result.update.error}
         </Callout>
-      )}
-      {result?.updateStillRunning && (
+      ) : result?.update?.status === "stillRunning" ? (
         <Callout status="info" size="sm">
           This Update is still running, so this shows the earlier result. Check
           back in a few minutes.
         </Callout>
-      )}
-      {compareEnabled && result?.comparisonError && (
-        <ComparisonErrorCallout error={result.comparisonError} />
-      )}
-      {compareEnabled && result?.comparisonStillRunning && (
+      ) : null}
+      {!compareEnabled ? null : result?.comparison?.status === "failed" ? (
+        <ComparisonErrorCallout error={result.comparison.error} />
+      ) : result?.comparison?.status === "stillRunning" ? (
         <Callout status="info" size="sm">
           The comparison period is still running, so only the current period is
           shown. Check back in a few minutes.
         </Callout>
-      )}
+      ) : null}
       {isTableChartType(block.config?.chartType) ? (
         <ExplorerDataTable
           exploration={exploration}
