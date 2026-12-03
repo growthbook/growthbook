@@ -125,6 +125,29 @@ jest.mock("back-end/src/revisions/bulkPublish/registry", () => {
   );
 });
 
+// A Constant or Config update logs its `.updated` event from a fire-and-forget payload
+// refresh, so it can land after the request returns — and after the shared cleanup,
+// inside the next test. Track those refreshes so they can be awaited.
+const mockPendingRefreshes = new Set<Promise<unknown>>();
+jest.mock("back-end/src/services/constants", () => {
+  const actual = jest.requireActual("back-end/src/services/constants");
+  return {
+    ...actual,
+    resolvableValueChanged: (...args: unknown[]) => {
+      const p = actual.resolvableValueChanged(...args);
+      mockPendingRefreshes.add(p);
+      p.finally(() => mockPendingRefreshes.delete(p)).catch(() => {});
+      return p;
+    },
+  };
+});
+
+async function settleRefreshes() {
+  while (mockPendingRefreshes.size) {
+    await Promise.allSettled([...mockPendingRefreshes]);
+  }
+}
+
 const ORG_ID = "org_publish_failure";
 
 const org = {
@@ -151,7 +174,9 @@ function makeContext(): ReqContextClass {
 const { app, setReqContext } = setupApp();
 
 describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
-  afterEach(() => {
+  // Runs before the shared cleanup, so no event outlives the test that caused it.
+  afterEach(async () => {
+    await settleRefreshes();
     mockConstantNoOpReplay = null;
     mockFailConstantNoOpMerge = false;
     mockFailFeatureApply = false;
@@ -1447,6 +1472,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
 
     // So its event has to reach consumers. Dropping the buffer wholesale on abort —
     // the behaviour before this — left a durable change permanently unannounced.
+    await settleRefreshes();
     const events = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID })
