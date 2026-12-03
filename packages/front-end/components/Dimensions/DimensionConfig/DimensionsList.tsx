@@ -557,15 +557,20 @@ export default function DimensionsList() {
                     ) : null}
                   </TableCell>
                   <TableCell justify="center">
-                    <Checkbox
-                      value={precomputeOffForOrg ? false : row.precompute}
-                      setValue={(v) => togglePrecompute(row, v)}
-                      disabled={!!disabledReason}
-                      disabledMessage={disabledReason ?? undefined}
-                      label={
-                        <VisuallyHidden>Pre-compute {row.name}</VisuallyHidden>
-                      }
-                    />
+                    {/* A block wrapper, so the inline label doesn't sit on the text baseline. */}
+                    <Flex justify="center">
+                      <Checkbox
+                        value={precomputeOffForOrg ? false : row.precompute}
+                        setValue={(v) => togglePrecompute(row, v)}
+                        disabled={!!disabledReason}
+                        disabledMessage={disabledReason ?? undefined}
+                        label={
+                          <VisuallyHidden>
+                            Pre-compute {row.name}
+                          </VisuallyHidden>
+                        }
+                      />
+                    </Flex>
                   </TableCell>
                   <TableCell>
                     <RowActions
