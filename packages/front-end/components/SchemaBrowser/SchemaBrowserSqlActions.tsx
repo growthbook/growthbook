@@ -1,8 +1,11 @@
 import { ReactNode } from "react";
+import { IconButton } from "@radix-ui/themes";
 import { PiCodeBlock, PiCopy } from "react-icons/pi";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
+
+// Radix ghost buttons bleed 4px past their box; rows size them as drawn.
+const GHOST_NO_BLEED = { margin: 0 };
 
 function ActionTooltip({
   content,
@@ -36,17 +39,16 @@ export function SchemaCopyButton({
   if (!copySupported) return null;
   return (
     <ActionTooltip content={copySuccess ? "Copied" : tooltip}>
-      <Button
+      <IconButton
+        type="button"
         variant="ghost"
-        size="sm"
-        color="inherit"
-        stopPropagation
+        size="1"
         aria-label={tooltip}
-        icon={<PiCopy size={14} />}
+        style={GHOST_NO_BLEED}
         onClick={() => performCopy(value)}
       >
-        {null}
-      </Button>
+        <PiCopy size={14} />
+      </IconButton>
     </ActionTooltip>
   );
 }
@@ -65,19 +67,21 @@ export function SchemaSqlInsertButton({
   const label = disabled && disabledTooltip ? disabledTooltip : tooltip;
   return (
     <ActionTooltip content={label}>
-      <Button
+      <IconButton
+        type="button"
         variant="ghost"
-        size="sm"
-        color="inherit"
-        stopPropagation
+        size="1"
         disabled={disabled}
         aria-label={label}
-        icon={<PiCodeBlock size={14} />}
-        style={disabled ? { pointerEvents: "none" } : undefined}
+        style={
+          disabled
+            ? { ...GHOST_NO_BLEED, pointerEvents: "none" }
+            : GHOST_NO_BLEED
+        }
         onClick={onClick}
       >
-        {null}
-      </Button>
+        <PiCodeBlock size={14} />
+      </IconButton>
     </ActionTooltip>
   );
 }

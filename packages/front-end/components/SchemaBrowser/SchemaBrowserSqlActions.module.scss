@@ -83,16 +83,11 @@
   pointer-events: auto;
 }
 
-// The app pads ghost buttons with a three-class !important rule; match both.
-.actions :global(button.rt-Button.rt-variant-ghost) {
+// A ghost icon button sizes to its icon; rows want the full 24px target.
+.actions :global(button) {
   width: var(--space-5);
-  min-width: var(--space-5);
   height: var(--space-5);
-  padding: 0 !important;
-}
-
-.actions :global(button .rt-Text) {
-  display: none;
+  padding: 0;
 }
 
 .actions :global(button:hover),
