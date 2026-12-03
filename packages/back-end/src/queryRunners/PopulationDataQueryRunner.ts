@@ -34,13 +34,13 @@ import { expandDenominatorMetrics } from "back-end/src/util/sql";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { getFactMetricGroups } from "back-end/src/services/experimentQueries/experimentQueries";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
+} from "./QueryExecutor";
 
 export interface PopulationDataQueryParams {
   populationSettings: PopulationDataQuerySettings;

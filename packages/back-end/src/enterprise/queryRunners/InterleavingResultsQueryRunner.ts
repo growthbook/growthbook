@@ -7,7 +7,8 @@ import {
 } from "shared/validators";
 import type { InterleavingMetricQueryResponseRows } from "shared/types/integrations";
 import { preferenceSignTest, pairedDeltaTest } from "stats-ts";
-import { QueryMap, QueryRunner } from "back-end/src/queryRunners/QueryRunner";
+import { QueryRunner } from "back-end/src/queryRunners/QueryRunner";
+import { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import { markPendingQueriesAsFailed } from "back-end/src/models/QueryModel";
 import { cancelExternalJobsForQueries } from "back-end/src/services/queryCancellation";
 import { ResolvedInterleavingMetric } from "back-end/src/enterprise/services/interleavingMetrics";

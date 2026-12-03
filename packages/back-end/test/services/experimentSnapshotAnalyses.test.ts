@@ -15,7 +15,7 @@ import {
   addOrUpdateSnapshotAnalysis,
   addOrUpdateSnapshotMultipleAnalysis,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { getQueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { getQueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
   createSnapshotAnalysesBatched,
   createSnapshotAnalysis,
@@ -37,6 +37,9 @@ jest.mock("back-end/src/services/stats", () => ({
 
 jest.mock("back-end/src/queryRunners/QueryRunner", () => ({
   QueryRunner: class {},
+}));
+
+jest.mock("back-end/src/queryRunners/QueryExecutor", () => ({
   getQueryMap: jest.fn(),
 }));
 

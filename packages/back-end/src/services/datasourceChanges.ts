@@ -36,7 +36,7 @@ import {
 } from "back-end/src/services/datasource";
 import { syncEventForwarderAfterDatasourceUpdate } from "back-end/src/services/eventForwarder/datasourceLifecycle";
 import { cancelQueryAndConfirm } from "back-end/src/services/queryCancellation";
-import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryRunner";
+import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
 import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
 import { BadRequestError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";

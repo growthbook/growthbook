@@ -90,13 +90,13 @@ import {
   getNewMetricsUpdateStartQuery,
 } from "back-end/src/services/experimentResults/query/newMetricsUpdateQueries";
 import { SnapshotResult } from "./ExperimentResultsQueryRunner";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
+} from "./QueryExecutor";
 import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
 import {

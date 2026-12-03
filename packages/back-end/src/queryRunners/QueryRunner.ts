@@ -25,17 +25,6 @@ import {
   SnapshotRunnerRole,
 } from "back-end/src/services/experimentUpdateExecutionLogger";
 
-export {
-  getQueryMap,
-  QUERY_CANCELLED_BY_USER_ERROR,
-} from "back-end/src/queryRunners/QueryExecutor";
-export type {
-  QueryMap,
-  RowsType,
-  ProcessedRowsType,
-  StartQueryParams,
-} from "back-end/src/queryRunners/QueryExecutor";
-
 export type RunnerStatus = "pending" | "running" | "finishing" | "finished";
 
 export type InterfaceWithQueries = {
@@ -84,7 +73,6 @@ export const QUERY_RUNNER_PARAMS = {
      */
     maxConsecutiveFailures: 5,
   },
-  ...QUERY_EXECUTOR_PARAMS,
 } as const;
 const MAX_NAMES_IN_ERROR = 5;
 
@@ -182,7 +170,7 @@ export abstract class QueryRunner<
   public error = "";
   /** False until startAnalysis lets refresh passes run. */
   private refreshEnabled = false;
-  private queries: QueryExecutor;
+  private executor: QueryExecutor;
   private heartbeatTimer: null | NodeJS.Timeout = null;
   private refreshWatchdogTimer: null | NodeJS.Timeout = null;
   private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
@@ -204,7 +192,7 @@ export abstract class QueryRunner<
     this.integration = integration;
     this.context = context;
     this.emitter = new EventEmitter();
-    this.queries = new QueryExecutor({
+    this.executor = new QueryExecutor({
       context,
       integration,
       useCache,
@@ -234,12 +222,13 @@ export abstract class QueryRunner<
     failureCause?: QueryRunnerFailureCause;
   }): Promise<Model>;
 
-  private clearAllTimers(): void {
+  /** Drop the pending refresh pass and shut the executor down. */
+  private abortPendingWork(): void {
     if (this.refreshTimer) {
       clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
     }
-    this.queries.clearTimers();
+    this.executor.shutdown();
   }
 
   private isFinished(): boolean {
@@ -260,8 +249,8 @@ export abstract class QueryRunner<
     if (this.heartbeatTimer) return;
     this.heartbeatTimer = setInterval(() => {
       this.onHeartbeat();
-      this.queries.heartbeatQueued(this.model.queries);
-    }, QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
+      this.executor.heartbeatQueued(this.model.queries);
+    }, QUERY_EXECUTOR_PARAMS.heartbeatIntervalMs);
   }
 
   private stopHeartbeat(): void {
@@ -291,7 +280,8 @@ export abstract class QueryRunner<
     this.scheduleRefreshPass();
   }
 
-  async onQueryFinish() {
+  /** A query may have reached a terminal status; arm a refresh pass. */
+  protected onQueryFinish(): void {
     logger.debug(`Query finished for ${this.model.id} runner`);
     this.scheduleRefreshPass();
   }
@@ -337,11 +327,11 @@ export abstract class QueryRunner<
     });
   }
 
-  /** Clear timers, persist the error, and finish the runner. */
+  /** Abort pending work, persist the error, and finish the runner. */
   private async shutDownWithError(error: string): Promise<void> {
     this.setStatus("finishing");
     this.stopRefreshWatchdog();
-    this.clearAllTimers();
+    this.abortPendingWork();
     const fullError = "Error finalizing query results: " + error;
     try {
       await this.writeErrorIfStillActive(fullError);
@@ -382,7 +372,7 @@ export abstract class QueryRunner<
    */
   private standDown(reason: string): void {
     logger.warn(`Runner of ${this.model.id} standing down: ${reason}`);
-    this.clearAllTimers();
+    this.abortPendingWork();
     this.setStatus("finished", "");
   }
 
@@ -460,7 +450,7 @@ export abstract class QueryRunner<
     try {
       const queryMap = await this.refreshQueryStatuses();
       if (this.isFinished()) return;
-      await this.queries.startReadyQueries(this.model.queries, queryMap);
+      await this.executor.startReadyQueries(this.model.queries, queryMap);
       this.consecutiveRefreshFailures = 0;
     } catch (e) {
       if (this.isFinished()) return;
@@ -531,7 +521,7 @@ export abstract class QueryRunner<
     const queryStatus = this.getOverallQueryStatus();
     if (queryStatus === "succeeded") {
       logger.debug(this.model.id + " runner: Query already succeeded (cached)");
-      const queryMap = await this.queries.getQueryMap(queries);
+      const queryMap = await this.executor.getQueryMap(queries);
       try {
         // No refresh loop yet; incomplete cached results fail the run now.
         assertQueryMapComplete(queries, queryMap);
@@ -550,7 +540,7 @@ export abstract class QueryRunner<
       logger.debug(this.model.id + " runner: Query failed immediately");
       error = "Error running one or more database queries";
       failureCause = getQueryFailureCause(
-        await this.queries.getQueryMap(queries),
+        await this.executor.getQueryMap(queries),
       );
     }
 
@@ -614,7 +604,7 @@ export abstract class QueryRunner<
     this.status = status;
     this.error = error;
     this.result = result;
-    if (this.isStopping()) this.queries.stop();
+    if (this.isStopping()) this.executor.stop();
 
     if (this.status === "running") {
       this.startHeartbeat();
@@ -659,9 +649,13 @@ export abstract class QueryRunner<
     logger.debug("Refreshing query statuses for " + this.model.id);
     if (!this.hasQueriesToRefresh()) return new Map();
 
-    const { hasChanges, queryMap } = await this.queries.syncPointers(
-      this.model.queries,
+    // A cancel can swap this.model during the read; the synced pointers
+    // belong to the model they were read from.
+    const model = this.model;
+    const { pointers, hasChanges, queryMap } = await this.executor.syncPointers(
+      model.queries,
     );
+    model.queries = pointers;
     const queryStatus = this.getOverallQueryStatus();
 
     // A mid-run runner whose queries have settled must conclude even when no
@@ -788,8 +782,8 @@ export abstract class QueryRunner<
       return;
     }
 
-    await this.queries.cancelPending(this.model.queries);
-    this.clearAllTimers();
+    await this.executor.cancelPending(this.model.queries);
+    this.abortPendingWork();
     const newModel = await this.updateModel({
       queries: [],
       status: "failed",
@@ -802,11 +796,11 @@ export abstract class QueryRunner<
   }
 
   /** Create one query of the run. Called by subclasses from startQueries. */
-  public startQuery<
+  protected startQuery<
     Rows extends RowsType,
     ProcessedRows extends ProcessedRowsType,
   >(params: StartQueryParams<Rows, ProcessedRows>): Promise<QueryPointer> {
-    return this.queries.startQuery(params);
+    return this.executor.startQuery(params);
   }
 
   protected getOverallQueryStatus(): QueryStatus {

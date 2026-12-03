@@ -36,22 +36,23 @@ export type RowsType = Record<
   string,
   string | boolean | number | object | undefined
 >[];
-// eslint-disable-next-line
-export type ProcessedRowsType = Record<string, any>;
+export type ProcessedRowsType = Record<string, unknown>;
 
 // Not stored on the query doc; merged into the run metadata in executeQuery
 type InMemoryQueryMetadata = Pick<QueryMetadata, "factTableIds">;
+
+type RunQuery<Rows> = (
+  query: string,
+  setExternalId: ExternalIdCallback,
+  queryMetadata: RunQueryMetadata,
+) => Promise<QueryResponse<Rows>>;
 
 export type StartQueryParams<Rows, ProcessedRows> = {
   name: string;
   displayTitle?: string;
   query: string;
   dependencies: string[];
-  run: (
-    query: string,
-    setExternalId: ExternalIdCallback,
-    queryMetadata: RunQueryMetadata,
-  ) => Promise<QueryResponse<Rows>>;
+  run: RunQuery<Rows>;
   /** @deprecated */
   process?: (rows: Rows) => ProcessedRows;
   onSuccess?: (rows: Rows) => void | Promise<void>;
@@ -64,9 +65,9 @@ export type StartQueryParams<Rows, ProcessedRows> = {
 /** Timing and retry knobs for executing queries. */
 export const QUERY_EXECUTOR_PARAMS = {
   /**
-   * How often a live runner beats: onHeartbeat, its queued query docs, and
-   * each query doc it is executing. Readers use a stale beat to detect an
-   * orphaned run.
+   * Heartbeat period of a query doc: each one being executed, and the queued
+   * ones on every heartbeatQueued call. Readers use a stale beat to detect
+   * an orphaned run.
    */
   heartbeatIntervalMs: 30 * 1000,
   /**
@@ -85,47 +86,54 @@ export const QUERY_EXECUTOR_PARAMS = {
 // it, so cancellation is detected by prefix.
 export const QUERY_CANCELLED_BY_USER_ERROR = "Query cancelled by user";
 
+/**
+ * Read the query docs behind the pointers, keyed by pointer name. With a
+ * cache, a doc cached for the same query id is reused and newly read
+ * result-bearing successes are added to it.
+ */
 export async function getQueryMap(
   context: ReqContext,
-  queries: Queries,
+  pointers: Queries,
   cache?: QueryMap,
 ): Promise<QueryMap> {
-  // Only fetch queries that are not already in the cache
-  const idsToFetch = queries
-    .filter((p) => !cache || !cache.has(p.name))
-    .map((p) => p.query);
+  const map: QueryMap = new Map();
+  for (const pointer of pointers) {
+    const cached = cache?.get(pointer.name);
+    if (cached?.id === pointer.query) {
+      map.set(pointer.name, cached);
+    }
+  }
+
+  const idsToFetch = pointers
+    .filter((pointer) => !map.has(pointer.name))
+    .map((pointer) => pointer.query);
 
   const queryDocs = await getQueriesByIds(context, idsToFetch);
 
-  const map: QueryMap = new Map(cache);
-  queryDocs.forEach((query) => {
-    const pointer = queries.find((qp) => qp.query === query.id);
-    if (pointer) {
-      map.set(pointer.name, query);
+  queryDocs.forEach((queryDoc) => {
+    const pointer = pointers.find((p) => p.query === queryDoc.id);
+    if (!pointer) return;
 
-      // Cache only result-bearing successes so a partial read is re-fetched.
-      if (
-        query.status === "succeeded" &&
-        query.result !== undefined &&
-        query.result !== null &&
-        cache
-      ) {
-        cache.set(pointer.name, query);
-      }
+    map.set(pointer.name, queryDoc);
+
+    // Cache only result-bearing successes so a partial read is re-fetched.
+    if (
+      cache &&
+      queryDoc.status === "succeeded" &&
+      queryDoc.result !== undefined &&
+      queryDoc.result !== null
+    ) {
+      cache.set(pointer.name, queryDoc);
     }
   });
 
   return map;
 }
 
-type QueryCallbacks = {
-  run: (
-    query: string,
-    setExternalId: ExternalIdCallback,
-    queryMetadata: RunQueryMetadata,
-  ) => Promise<QueryResponse<RowsType>>;
-  process?: (rows: RowsType) => ProcessedRowsType;
-  onSuccess?: (rows: RowsType) => void | Promise<void>;
+type QueryCallbacks<Rows, ProcessedRows> = {
+  run: RunQuery<Rows>;
+  process?: (rows: Rows) => ProcessedRows;
+  onSuccess?: (rows: Rows) => void | Promise<void>;
   onFailure: () => void;
   metadata?: InMemoryQueryMetadata;
 };
@@ -147,8 +155,11 @@ export class QueryExecutor {
   private ownerId: string;
   /** Called whenever a query may have reached a terminal status. */
   private onQueryFinish: () => void;
-  /** Callbacks of queries that have not started executing yet. */
-  private runCallbacks: Record<string, QueryCallbacks> = {};
+  /** Starts a query that has not started executing yet, keyed by query id. */
+  private pendingExecutions: Record<
+    string,
+    (doc: QueryInterface) => Promise<void>
+  > = {};
   /** Concurrency retries and reused-query polls, keyed by query id. */
   private pendingTimers: Record<string, NodeJS.Timeout> = {};
   private finishedQueryMapCache: QueryMap = new Map();
@@ -292,23 +303,13 @@ export class QueryExecutor {
 
     const defaultOnFailure = () => {};
     const onFailure = specifiedOnFailureCallback ?? defaultOnFailure;
-    const runCallbacksEntry = {
-      run,
-      process: process as ((rows: RowsType) => ProcessedRowsType) | undefined,
-      onFailure,
-      onSuccess: onSuccess as
-        | ((rows: RowsType) => void | Promise<void>)
-        | undefined,
-      metadata,
-    };
+    const callbacks = { run, process, onFailure, onSuccess, metadata };
     if (readyToRun) {
-      this.executeQuery(doc, { run, process, onFailure, onSuccess, metadata });
-    } else if (dependenciesComplete && !runAtEnd) {
-      this.runCallbacks[doc.id] = runCallbacksEntry;
-      this.queueQueryExecution(doc);
+      this.executeQuery(doc, callbacks);
     } else {
-      // save callback methods for execution later
-      this.runCallbacks[doc.id] = runCallbacksEntry;
+      this.pendingExecutions[doc.id] = (latestDoc) =>
+        this.executeQuery(latestDoc, callbacks);
+      if (dependenciesComplete && !runAtEnd) this.queueQueryExecution(doc);
     }
 
     return {
@@ -344,7 +345,6 @@ export class QueryExecutor {
       // in queued state
 
       const failedDependencies: QueryPointer[] = [];
-      const succeededDependencies: QueryPointer[] = [];
       const pendingDependencies: QueryPointer[] = [];
 
       const dependencyIds: string[] = query.dependencies ?? [];
@@ -352,11 +352,9 @@ export class QueryExecutor {
         const dependencyQuery = pointers.find((q) => q.query === dependencyId);
         if (dependencyQuery === undefined) {
           throw new Error(`Dependency ${dependencyId} not found in model`);
-        } else if (dependencyQuery.status === "succeeded") {
-          succeededDependencies.push(dependencyQuery);
         } else if (dependencyQuery.status === "failed") {
           failedDependencies.push(dependencyQuery);
-        } else {
+        } else if (dependencyQuery.status !== "succeeded") {
           pendingDependencies.push(dependencyQuery);
         }
       });
@@ -395,93 +393,51 @@ export class QueryExecutor {
         }
       }
 
-      if (succeededDependencies.length === dependencyIds.length) {
-        logger.debug(`${query.id}: Dependencies completed, running...`);
-        const runCallbacks = this.runCallbacks[query.id];
-        if (runCallbacks === undefined) {
-          logger.debug(`${query.id}: Run callbacks not found..`);
-          await updateQuery(this.context, query, {
-            finishedAt: new Date(),
-            status: "failed",
-            error: `Run callbacks not found`,
-          });
-          this.onQueryFinish();
-        } else {
-          if (await this.concurrencyLimitReached()) {
-            this.queueQueryExecution(query);
-          } else {
-            await this.executeQuery(query, runCallbacks);
-          }
-        }
+      logger.debug(`${query.id}: Dependencies completed, running...`);
+      const execute = this.pendingExecutions[query.id];
+      if (execute === undefined) {
+        logger.debug(`${query.id}: Run callbacks not found..`);
+        await updateQuery(this.context, query, {
+          finishedAt: new Date(),
+          status: "failed",
+          error: `Run callbacks not found`,
+        });
+        this.onQueryFinish();
+      } else if (await this.concurrencyLimitReached()) {
+        this.queueQueryExecution(query);
+      } else {
+        await execute(query);
       }
     }
   }
 
   /**
-   * Read the query docs behind the pointers and copy each doc's status onto
-   * its pointer.
+   * Read the query docs behind the pointers and return the pointers with
+   * each doc's status applied. The pointers passed in are left untouched.
    */
   public async syncPointers(pointers: Queries): Promise<{
+    pointers: Queries;
     hasChanges: boolean;
     queryMap: QueryMap;
   }> {
-    // Reuse matching result-bearing successes; re-fetch the rest so partial reads can recover.
-    const queryMap: QueryMap = new Map();
-    for (const pointer of pointers) {
-      const queryId = pointer.query;
-      const cachedQuery = this.finishedQueryMapCache.get(pointer.name);
-      if (cachedQuery?.id === queryId) {
-        queryMap.set(pointer.name, cachedQuery);
-      }
-    }
-
-    const idsToFetch = pointers
-      .filter((pointer) => !queryMap.has(pointer.name))
-      .map((p) => p.query);
-
-    const queries = await getQueriesByIds(this.context, idsToFetch);
-
-    queries.forEach((queryDoc) => {
-      const pointer = pointers.find((p) => p.query === queryDoc.id);
-      if (!pointer) return;
-
-      queryMap.set(pointer.name, queryDoc);
-
-      // Cache succeeded queries that still carry their stored result. Partial
-      // reads are left uncached so the next pass re-reads them.
-      if (
-        queryDoc.status === "succeeded" &&
-        queryDoc.result !== undefined &&
-        queryDoc.result !== null
-      ) {
-        this.finishedQueryMapCache.set(pointer.name, queryDoc);
-      }
-    });
+    const queryMap = await this.getQueryMap(pointers);
 
     let hasChanges = false;
-    pointers.forEach((pointer) => {
+    const synced = pointers.map((pointer) => {
       const queryDoc = queryMap.get(pointer.name);
-      if (!queryDoc || pointer.status === queryDoc.status) {
-        return;
-      }
+      if (!queryDoc || pointer.status === queryDoc.status) return pointer;
       hasChanges = true;
-      pointer.status = queryDoc.status;
+      return { ...pointer, status: queryDoc.status };
     });
 
-    return {
-      hasChanges,
-      queryMap,
-    };
+    return { pointers: synced, hasChanges, queryMap };
   }
 
   public async getQueryMap(pointers: Queries): Promise<QueryMap> {
     return getQueryMap(this.context, pointers, this.finishedQueryMapCache);
   }
 
-  /**
-   * Fail every queued or running query and cancel its warehouse job. Timers
-   * are left to the owner, which clears them with its own.
-   */
+  /** Fail every queued or running query and cancel its warehouse job. */
   public async cancelPending(pointers: Queries): Promise<void> {
     // Pointer status lags Mongo (the polling runner pushes updates), so a
     // "queued" pointer can have a "running" Mongo doc with externalId set.
@@ -520,19 +476,25 @@ export class QueryExecutor {
    * when ready.
    */
   public heartbeatQueued(pointers: Queries): void {
-    const ids = pointers.map((q) => q.query);
-    if (!ids.length) return;
+    const ids = pointers
+      .filter((q) => q.status === "queued")
+      .map((q) => q.query);
     touchQueuedQueriesHeartbeat(this.context, ids).catch((e) =>
       logger.warn(e, `Failed to heartbeat queued queries for ${this.ownerId}`),
     );
   }
 
-  /** Refuse new timers and executions. Pending timers keep running. */
+  /**
+   * The run concluded: start nothing new. Timers already pending still fire,
+   * and a query one of them claims is failed instead of run.
+   */
   public stop(): void {
     this.stopped = true;
   }
 
-  public clearTimers(): void {
+  /** Stop, and drop the pending timers as well. */
+  public shutdown(): void {
+    this.stop();
     for (const id of Object.keys(this.pendingTimers)) {
       clearTimeout(this.pendingTimers[id]);
       delete this.pendingTimers[id];
@@ -591,8 +553,8 @@ export class QueryExecutor {
     }
 
     this.clearTimer(doc.id);
-    const runCallbacks = this.runCallbacks[doc.id];
-    if (runCallbacks === undefined) {
+    const execute = this.pendingExecutions[doc.id];
+    if (execute === undefined) {
       logger.debug(`${doc.id}: Run callbacks not found..`);
       await updateQuery(this.context, doc, {
         finishedAt: new Date(),
@@ -601,7 +563,7 @@ export class QueryExecutor {
       });
       return this.onQueryFinish();
     }
-    return this.executeQuery(doc, runCallbacks);
+    return execute(doc);
   }
 
   private async executeQuery<
@@ -615,17 +577,7 @@ export class QueryExecutor {
       onFailure,
       onSuccess,
       metadata,
-    }: {
-      run: (
-        query: string,
-        setExternalId: ExternalIdCallback,
-        queryMetadata: RunQueryMetadata,
-      ) => Promise<QueryResponse<Rows>>;
-      process?: (rows: Rows) => ProcessedRows;
-      onFailure: () => void;
-      onSuccess?: (rows: Rows) => void | Promise<void>;
-      metadata?: InMemoryQueryMetadata;
-    },
+    }: QueryCallbacks<Rows, ProcessedRows>,
   ): Promise<void> {
     // Update heartbeat for the query periodically
     // This lets us detect orphaned queries where the thread died
