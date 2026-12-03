@@ -3877,9 +3877,9 @@ async function applyDetachRampActions(
         context,
         action.rampScheduleId,
         async (existing) => {
-          // Rule ids are client-chosen, so only this feature's targets may match.
           const detached = rampTargetsDetachedBy(
-            existing.targets.filter((t) => t.entityId === featureId),
+            existing.targets,
+            featureId,
             action.ruleId,
           );
           // Matching nothing, only the flag's own schedule may be touched (e.g. an empty one cleaned up).

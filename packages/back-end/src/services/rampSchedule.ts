@@ -1192,7 +1192,7 @@ export async function planRampBaseStateSyncForPublish(
       if (schedule.status === "running" && schedule.steps.length > 0) {
         return schedule;
       }
-      const detached = detachedRampTargets(schedule, detaching);
+      const detached = detachedRampTargets(feature.id, schedule, detaching);
       return detached.length
         ? {
             ...schedule,

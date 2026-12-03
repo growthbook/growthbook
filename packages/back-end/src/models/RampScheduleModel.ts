@@ -1051,6 +1051,15 @@ export class RampScheduleModel extends BaseClass {
     return doc ?? null;
   }
 
+  public async dangerousGetByIdsBypassPermission(
+    ids: string[],
+  ): Promise<RampScheduleInterface[]> {
+    return this._find(
+      { id: { $in: ids } },
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
   public async findByTargetRule(
     ruleId: string,
     environment?: string | null,

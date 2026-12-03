@@ -221,7 +221,8 @@ describe("findStoredRuleCounterpart", () => {
 });
 
 describe("rampTargetsDetachedBy", () => {
-  const ids = (ruleIds: string[]) => ruleIds.map((ruleId) => ({ ruleId }));
+  const ids = (ruleIds: string[]) =>
+    ruleIds.map((ruleId) => ({ ruleId, entityId: "f1" }));
   it.each([
     [
       "the literal id, not its migrated sibling",
@@ -248,6 +249,24 @@ describe("rampTargetsDetachedBy", () => {
       [],
     ],
   ])("matches %s", (_, targets, ruleId, expected) => {
-    expect(rampTargetsDetachedBy(ids(targets), ruleId)).toEqual(ids(expected));
+    expect(rampTargetsDetachedBy(ids(targets), "f1", ruleId)).toEqual(
+      ids(expected),
+    );
+  });
+
+  it.each([
+    ["exact", "fr_1", "fr_1"],
+    ["suffixed to bare legacy", "fr_1", "fr_1__prod"],
+    ["bare to migrated suffix", "fr_1__dev", "fr_1"],
+  ])("never matches another flag's target (%s)", (_, targetId, ruleId) => {
+    const own = { ruleId: "fr_9", entityId: "f1" };
+    const foreign = { ruleId: targetId, entityId: "f2" };
+    expect(rampTargetsDetachedBy([own, foreign], "f1", ruleId)).toEqual([]);
+  });
+
+  it("keeps the flag's own match when another flag shares the rule id", () => {
+    const own = { ruleId: "fr_1", entityId: "f1" };
+    const foreign = { ruleId: "fr_1", entityId: "f2" };
+    expect(rampTargetsDetachedBy([own, foreign], "f1", "fr_1")).toEqual([own]);
   });
 });

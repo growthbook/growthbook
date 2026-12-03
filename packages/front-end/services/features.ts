@@ -914,6 +914,7 @@ export function getRevisionPublishEnvs({
   });
 
   const rampEnvs = rampActionFootprint({
+    featureId: liveFeature.id,
     rampActions,
     liveRules: liveFeature.rules ?? [],
     environmentIds,

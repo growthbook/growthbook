@@ -135,9 +135,14 @@ export default function RevertModal({
   const rampDetaches = targetRevision
     ? getRevertRampDetachActions(feature.id, targetRevision, rampSchedules)
     : [];
-  const rampStopWarning = revertRampStopWarning(rampDetaches, rampSchedules, {
-    draft: mode === "new",
-  });
+  const rampStopWarning = revertRampStopWarning(
+    feature.id,
+    rampDetaches,
+    rampSchedules,
+    {
+      draft: mode === "new",
+    },
+  );
 
   const environmentIds = environments.map((e) => e.id);
   const changedRuleEnvs = environmentIds.filter(
@@ -173,6 +178,7 @@ export default function RevertModal({
     : changedRuleEnvs;
   // Detached ramps are felt wherever their rule serves, as the server gates.
   const rampEnvs = rampActionFootprint({
+    featureId: feature.id,
     rampActions: rampDetaches,
     liveRules: feature.rules ?? [],
     environmentIds,

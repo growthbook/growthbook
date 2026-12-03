@@ -59,7 +59,7 @@ export async function resolveRevertRampStops(
     schedules: schedules.filter((s) =>
       detaches.some((d) => d.rampScheduleId === s.id),
     ),
-    warning: revertRampStopWarning(detaches, schedules, {
+    warning: revertRampStopWarning(feature.id, detaches, schedules, {
       apiRequest: context.isApiRequest,
     }),
   };
