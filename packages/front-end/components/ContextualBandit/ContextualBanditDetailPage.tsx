@@ -824,7 +824,7 @@ export default function ContextualBanditDetailPage({
                 <DetailSectionColumn label="Exposure counting">
                   {cb.exposureModel === "eachExposure" ? (
                     <>
-                      Every exposure as a distinct session{" "}
+                      Every exposure as distinct{" "}
                       <Text color="text-low">
                         (
                         {cb.exposureAttribution === "allPreceding"
