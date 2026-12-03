@@ -529,6 +529,11 @@ const useSSO = usingOpenId();
 
 // Pre-auth requests when not using SSO
 if (!useSSO) {
+  if (!EXPRESS_TRUST_PROXY_OPTS) {
+    logger.warn(
+      "EXPRESS_TRUST_PROXY_OPTS is not set. If GrowthBook runs behind a proxy or load balancer, set it, or all users share one sign-in rate limit.",
+    );
+  }
   // Per client IP and per process (the default MemoryStore isn't shared)
   const localAuthRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
