@@ -429,10 +429,10 @@ export default function DimensionsList() {
                 Source
               </SortableTableColumnHeader>
               <TableColumnHeader>Identifier types</TableColumnHeader>
-              <TableColumnHeader>
+              <TableColumnHeader justify="center">
                 Post-stratification ({postStratificationCount})
               </TableColumnHeader>
-              <TableColumnHeader>
+              <TableColumnHeader justify="center">
                 Pre-compute ({precomputeCount})
               </TableColumnHeader>
               <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
@@ -485,7 +485,7 @@ export default function DimensionsList() {
                   <TableCell>
                     <Text mono>{row.identifierTypes.join(", ")}</Text>
                   </TableCell>
-                  <TableCell>
+                  <TableCell justify="center">
                     {removedFromPostStratification ? (
                       <Text color="text-low">Removed on save</Text>
                     ) : row.postStratificationExposureQueryIds.length ? (
@@ -502,7 +502,7 @@ export default function DimensionsList() {
                       </Tooltip>
                     ) : null}
                   </TableCell>
-                  <TableCell>
+                  <TableCell justify="center">
                     <Checkbox
                       value={precomputeOffForOrg ? false : row.precompute}
                       setValue={(v) => togglePrecompute(row, v)}
