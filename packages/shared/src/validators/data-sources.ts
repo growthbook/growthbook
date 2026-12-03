@@ -245,38 +245,6 @@ const dataSourceSettingsInput = {
     ),
 };
 
-export const updateDataSourceValidator = {
-  bodySchema: z
-    .object({
-      name: z.string().min(1).optional(),
-      description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
-      projectIds: z.array(z.string()).optional(),
-      ...dataSourceSettingsInput,
-    })
-    .strict(),
-  querySchema: z.never(),
-  paramsSchema: idParams,
-  responseSchema: z
-    .object({
-      dataSource: apiDataSourceValidator,
-      eventForwarderWarning: z
-        .string()
-        .optional()
-        .describe(
-          "Set if the update saved but syncing the Event Forwarder failed",
-        ),
-    })
-    .strict(),
-  summary: "Update a data source",
-  description:
-    'Fields left out keep their current values. To clear one, send an explicit empty value (`[]`, `""` or `false`). Connection settings are changed in the app.',
-  confirmation: ["settings.dataSources"] as const,
-  operationId: "updateDataSource",
-  tags: ["data-sources"],
-  method: "post" as const,
-  path: "/data-sources/:id",
-};
-
 const tlsFields = {
   ssl: z.boolean().optional(),
   caCert: z.string().optional(),
@@ -473,6 +441,44 @@ export const postDataSourceValidator = {
   tags: ["data-sources"],
   method: "post" as const,
   path: "/data-sources",
+};
+
+export const updateDataSourceValidator = {
+  bodySchema: z
+    .object({
+      name: z.string().min(1).optional(),
+      description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
+      projectIds: z.array(z.string()).optional(),
+      connection: apiDataSourceConnectionValidator
+        .optional()
+        .describe(
+          "Same shape as on create; `type` must match. Optional fields left out keep their stored values and an empty secret keeps the stored one, but a new host, port or account drops the stored secrets. Tested before it's saved.",
+        ),
+      ...dataSourceSettingsInput,
+    })
+    .strict(),
+  querySchema: z.never(),
+  paramsSchema: idParams,
+  responseSchema: z
+    .object({
+      dataSource: apiDataSourceValidator,
+      eventForwarderWarning: z
+        .string()
+        .optional()
+        .describe(
+          "Set if the update saved but syncing the Event Forwarder failed",
+        ),
+    })
+    .strict(),
+  summary: "Update a data source",
+  description:
+    'Fields left out keep their current values. To clear one, send an explicit empty value (`[]`, `""` or `false`).',
+  confirmation: ["settings.dataSources"] as const,
+  secretBodyFields: ["connection"] as const,
+  operationId: "updateDataSource",
+  tags: ["data-sources"],
+  method: "post" as const,
+  path: "/data-sources/:id",
 };
 
 export const deleteDataSourceValidator = {

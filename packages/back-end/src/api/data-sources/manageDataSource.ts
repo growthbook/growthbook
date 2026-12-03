@@ -36,7 +36,7 @@ import { createApiRequestHandler } from "back-end/src/util/handler";
 
 type SettingsInput = Omit<
   z.infer<typeof updateDataSourceValidator.bodySchema>,
-  "name" | "description" | "projectIds"
+  "name" | "description" | "projectIds" | "connection"
 >;
 
 /**
@@ -261,11 +261,13 @@ export const updateDataSource = createApiRequestHandler(
 )(async (req) => {
   const { context } = req;
   const datasource = await getDataSource(context, req.params.id);
-  const { name, description, projectIds, ...settingsInput } = req.body;
+  const { name, description, projectIds, connection, ...settingsInput } =
+    req.body;
   if (projectIds?.length) {
     await context.models.projects.ensureProjectsExist(projectIds);
   }
   const hasSettings = Object.keys(settingsInput).length > 0;
+  const { type, ...params } = connection ?? { type: undefined };
 
   const { eventForwarderWarning } = await updateDataSourceWithChecks(
     context,
@@ -273,6 +275,8 @@ export const updateDataSource = createApiRequestHandler(
     {
       name,
       projects: projectIds,
+      type,
+      params: connection && (params as Partial<DataSourceParams>),
       settings: hasSettings
         ? applyApiDataSourceSettings(settingsInput, datasource.settings)
         : undefined,

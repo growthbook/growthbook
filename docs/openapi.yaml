@@ -25064,8 +25064,7 @@ paths:
       summary: Update a data source
       description: >-
         Fields left out keep their current values. To clear one, send an
-        explicit empty value (`[]`, `""` or `false`). Connection settings are
-        changed in the app.
+        explicit empty value (`[]`, `""` or `false`).
       tags:
         - data-sources
       parameters:
@@ -25087,6 +25086,40 @@ paths:
                   type: array
                   items:
                     type: string
+                connection:
+                  description: >-
+                    Same shape as on create; `type` must match. Optional fields
+                    left out keep their stored values and an empty secret keeps
+                    the stored one, but a new host, port or account drops the
+                    stored secrets. Tested before it's saved.
+                  oneOf:
+                    - title: Postgres Connection
+                      $ref: '#/components/schemas/PostgresConnection'
+                    - title: Redshift Connection
+                      $ref: '#/components/schemas/RedshiftConnection'
+                    - title: Vertica Connection
+                      $ref: '#/components/schemas/VerticaConnection'
+                    - title: Mysql Connection
+                      $ref: '#/components/schemas/MysqlConnection'
+                    - title: Mssql Connection
+                      $ref: '#/components/schemas/MssqlConnection'
+                    - title: Snowflake Connection
+                      $ref: '#/components/schemas/SnowflakeConnection'
+                    - title: Big Query Connection
+                      $ref: '#/components/schemas/BigQueryConnection'
+                    - title: Athena Connection
+                      $ref: '#/components/schemas/AthenaConnection'
+                    - title: Presto Connection
+                      $ref: '#/components/schemas/PrestoConnection'
+                    - title: Databricks Connection
+                      $ref: '#/components/schemas/DatabricksConnection'
+                    - title: Click House Connection
+                      $ref: '#/components/schemas/ClickHouseConnection'
+                    - title: Mixpanel Connection
+                      $ref: '#/components/schemas/MixpanelConnection'
+                    - title: Adobe Experience Platform Query Service Connection
+                      $ref: >-
+                        #/components/schemas/AdobeExperiencePlatformQueryServiceConnection
                 eventTracker:
                   description: '`eventForwarder` is only accepted unchanged'
                   type: string
