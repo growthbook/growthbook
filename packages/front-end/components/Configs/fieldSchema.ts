@@ -441,8 +441,7 @@ export function parseFieldValueInput(
   }
 }
 
-// `path` is where in the field's value, empty for the value itself.
-
+// An issue's `path` is where in the field's value, empty for the value itself.
 export function fieldValueIssues(
   field: SchemaField | null,
   value: unknown,
