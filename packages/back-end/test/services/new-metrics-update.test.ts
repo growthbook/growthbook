@@ -1857,7 +1857,11 @@ describe("starting a new-metrics update's queries", () => {
       id: "snp_refresh",
       settings: makeSettings(["met_a", "met_b", "met_c"], {
         exposureQueryId: "eq_1",
-        healthQueryDimensions: [],
+        exposureDimensions: {
+          unitsQuery: [],
+          healthQuery: [],
+          postStratification: [],
+        },
       }),
       updateScope: getNewMetricsUpdateLineage(makeParent(), ["met_c"]),
     });

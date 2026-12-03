@@ -187,8 +187,7 @@ export function getSnapshotSettingsFromSafeRolloutArgs(
     secondaryMetrics: [],
     guardrailMetrics: settings.guardrailMetrics,
     dimensions: [],
-    unitsQueryDimensions: settings.unitsQueryDimensions,
-    healthQueryDimensions: settings.healthQueryDimensions,
+    exposureDimensions: settings.exposureDimensions,
     variations: settings.variations.map((v) => ({
       id: v.id,
       weight: v.weight,
@@ -387,17 +386,20 @@ export function getSafeRolloutSnapshotSettings({
     customFields: customFields ?? {},
     datasourceId: safeRollout.datasourceId || "",
     dimensions: settings.dimensions.map((id) => ({ id })),
-    ...planResultsRunnerQueryDimensions({
-      exposureDimensions: exposureQuery
-        ? getDimensionsWithSpecifiedSlices({
-            dimensions: getExposureQueryDimensions({ exposureQuery }),
-            exposureQuery,
-          })
-        : [],
-      // The queries run without the dimensions stored above.
-      snapshotDimensions: [],
-      runsHealthQuery: !!runHealthTrafficQuery,
-    }),
+    exposureDimensions: {
+      ...planResultsRunnerQueryDimensions({
+        exposureDimensions: exposureQuery
+          ? getDimensionsWithSpecifiedSlices({
+              dimensions: getExposureQueryDimensions({ exposureQuery }),
+              exposureQuery,
+            })
+          : [],
+        // The queries run without the dimensions stored above.
+        snapshotDimensions: [],
+        runsHealthQuery: !!runHealthTrafficQuery,
+      }),
+      postStratification: [],
+    },
     // Honor the rolling floor so post-restart snapshots skip prior-run exposures.
     startDate:
       safeRollout.analysisStartedAt || safeRollout.startedAt || new Date(),

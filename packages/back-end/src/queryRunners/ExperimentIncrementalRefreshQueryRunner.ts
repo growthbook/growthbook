@@ -553,13 +553,14 @@ export const startExperimentIncrementalRefreshQueries = async (
     resolvedExposureQuery,
   );
 
-  const unitsQueryDimensions = (
-    snapshotSettings.unitsQueryDimensions ?? []
-  ).map((d) => d.id);
-  const healthQueryDimensions = snapshotSettings.healthQueryDimensions ?? null;
+  const { exposureDimensions } = snapshotSettings;
+  const unitsQueryDimensions = (exposureDimensions?.unitsQuery ?? []).map(
+    (d) => d.id,
+  );
+  const healthQueryDimensions = exposureDimensions?.healthQuery ?? null;
 
   const parentPrecomputedDimensions = getExperimentDimensionsWithSlices(
-    snapshotSettings.postStratificationDimensions,
+    exposureDimensions?.postStratification,
   );
   const isolatedDimensionIds = new Set(
     getIsolatedDimensionIds(snapshotSettings),

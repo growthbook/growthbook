@@ -1695,9 +1695,9 @@ describe("snapshot planning", () => {
       const { settings } = plan.snapshot;
       return {
         runnerKind: plan.snapshot.runnerKind,
-        units: settings.unitsQueryDimensions?.map((d) => d.id),
-        health: settings.healthQueryDimensions?.map((d) => d.id),
-        postStratification: settings.postStratificationDimensions,
+        units: settings.exposureDimensions?.unitsQuery.map((d) => d.id),
+        health: settings.exposureDimensions?.healthQuery?.map((d) => d.id),
+        postStratification: settings.exposureDimensions?.postStratification,
         dimensions: settings.dimensions,
         queued: update.queuedSnapshots.map((s) => s.dimension),
       };

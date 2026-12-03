@@ -212,7 +212,8 @@ export const startExperimentResultQueries = async (
       : "";
 
   // Settings for health query
-  const healthQueryDimensions = snapshotSettings.healthQueryDimensions ?? null;
+  const healthQueryDimensions =
+    snapshotSettings.exposureDimensions?.healthQuery ?? null;
   const runTrafficQuery = !scope && healthQueryDimensions !== null;
   const dimensionsForTraffic = getExperimentDimensionsWithSlices(
     healthQueryDimensions ?? [],
@@ -228,7 +229,7 @@ export const startExperimentResultQueries = async (
     dimensions: [
       ...snapshotDimensions,
       ...getExperimentDimensionsWithSlices(
-        snapshotSettings.unitsQueryDimensions,
+        snapshotSettings.exposureDimensions?.unitsQuery,
       ),
     ],
     segment: segmentObj,

@@ -163,7 +163,7 @@ describe("planSnapshotDimensions", () => {
   // The Incremental Pipeline's units table holds every column, unsliced
   const columns = ["country", "browser", "device", "os", "plan"].map((id) => ({
     id,
-    slices: [],
+    slices: null,
   }));
 
   type Case = {
@@ -176,7 +176,7 @@ describe("planSnapshotDimensions", () => {
     unitsTableDimensions?: string[];
     // `dimensions` when it is not just the requested dimension
     dimensions?: typeof precomputed;
-    units: typeof sliced;
+    units: typeof sliced | typeof columns;
     health: typeof sliced | null;
     postStratification: typeof sliced;
   };
@@ -360,9 +360,11 @@ describe("planSnapshotDimensions", () => {
       expect(planned).toMatchObject({
         dimensions,
         precomputedUnitDimensionIds: [],
-        unitsQueryDimensions: units,
-        healthQueryDimensions: health,
-        postStratificationDimensions: postStratification,
+        exposureDimensions: {
+          unitsQuery: units,
+          healthQuery: health,
+          postStratification,
+        },
       });
     },
   );

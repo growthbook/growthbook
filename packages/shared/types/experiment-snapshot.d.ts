@@ -1,5 +1,5 @@
 import { MidExperimentPowerCalculationResult } from "shared/enterprise";
-import { BanditResult } from "shared/validators";
+import { BanditResult, ExposureDimensionsForSnapshot } from "shared/validators";
 import { CovariateImbalanceResult } from "shared/health";
 import {
   AnalysisKeyType,
@@ -121,12 +121,6 @@ export interface MetricForSnapshot {
   };
 }
 
-/** An assignment-query dimension column and its specified slices. */
-export interface ExposureDimensionForSnapshot {
-  id: string;
-  slices: string[];
-}
-
 export interface DimensionForSnapshot {
   /** Encodes type and id (e.g. `exp:country`, `pre:date`). */
   id: string;
@@ -213,20 +207,10 @@ export interface ExperimentSnapshotSettings {
   // gets their own query
   precomputedUnitDimensionIds?: string[];
 
-  // Snapshots created after #7917 landed also have these three dimension lists
-  // that used to be computed within the runner but now are materialized here
-  // in the snapshot settings.
-
-  // These are the dimensions that the snapshot's units query should write
-  // besides the ones in `dimensions`. The incremental pipeline stores them
-  // as raw columns, so its entries have no slices.
-  unitsQueryDimensions?: ExposureDimensionForSnapshot[];
-  // These are the dimensions that the snapshot should union together for health analysis.
-  // No health query runs when this is null or missing.
-  healthQueryDimensions?: ExposureDimensionForSnapshot[] | null;
-  // These are the dimensions that the snapshot should use for post-stratification.
-  // Empty for cluster experiments, which are not post-stratified.
-  postStratificationDimensions?: ExposureDimensionForSnapshot[];
+  // Snapshots created after #7917 landed also have the assignment-query
+  // dimensions their queries read. The runners used to compute these; a
+  // snapshot without the field reads none and runs no health query.
+  exposureDimensions?: ExposureDimensionsForSnapshot;
 
   metricSettings: MetricForSnapshot[];
   goalMetrics: string[];

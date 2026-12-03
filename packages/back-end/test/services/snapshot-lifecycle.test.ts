@@ -655,10 +655,14 @@ describe("snapshot lifecycle", () => {
           runnerKind: "incremental-update",
           snapshot: {
             settings: {
-              unitsQueryDimensions: [
-                { id: "country", slices: [] },
-                { id: "browser", slices: [] },
-              ],
+              exposureDimensions: {
+                unitsQuery: [
+                  { id: "country", slices: null },
+                  { id: "browser", slices: null },
+                ],
+                healthQuery: null,
+                postStratification: [],
+              },
             } as ExperimentSnapshotSettings,
           },
         });

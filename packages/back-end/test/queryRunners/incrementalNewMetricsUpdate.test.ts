@@ -159,7 +159,11 @@ function snapshotSettings(
   return {
     manual: false,
     dimensions: [],
-    healthQueryDimensions: [],
+    exposureDimensions: {
+      unitsQuery: [],
+      healthQuery: [],
+      postStratification: [],
+    },
     metricSettings: metricIds.map(metricSettings),
     goalMetrics: metricIds,
     secondaryMetrics: [],
@@ -716,12 +720,14 @@ describe("the dimensions planned on the snapshot settings", () => {
       params: {
         snapshotSettings: {
           ...snapshotSettings(BASE_METRICS, LATER_END),
-          unitsQueryDimensions: ["country", "browser", "device"].map((id) => ({
-            id,
-            slices: [],
-          })),
-          healthQueryDimensions: [sliced("country"), sliced("browser")],
-          postStratificationDimensions: [sliced("country")],
+          exposureDimensions: {
+            unitsQuery: ["country", "browser", "device"].map((id) => ({
+              id,
+              slices: null,
+            })),
+            healthQuery: [sliced("country"), sliced("browser")],
+            postStratification: [sliced("country")],
+          },
         },
         incrementalRefreshStartTime: LATER_END,
       },

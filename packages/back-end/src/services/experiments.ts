@@ -2774,7 +2774,7 @@ export async function startPlannedResultsUpdate({
   try {
     // Planning read the units table's dimensions before the lock was held.
     const unitsQueryDimensions = (
-      main.snapshot.settings.unitsQueryDimensions ?? []
+      main.snapshot.settings.exposureDimensions?.unitsQuery ?? []
     ).map((d) => d.id);
     if (
       main.snapshot.runnerKind === "incremental-update" &&

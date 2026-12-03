@@ -248,8 +248,11 @@ describe("getSafeRolloutSnapshotSettings — units and health query dimensions",
       });
 
       const planned = {
-        unitsQueryDimensions: [{ id: "country", slices: ["US"] }],
-        healthQueryDimensions: health,
+        exposureDimensions: {
+          unitsQuery: [{ id: "country", slices: ["US"] }],
+          healthQuery: health,
+          postStratification: [],
+        },
       };
       expect(settings).toMatchObject(planned);
       expect(

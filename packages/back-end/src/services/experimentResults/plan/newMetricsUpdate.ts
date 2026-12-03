@@ -379,11 +379,10 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   dimensions: "refuses_off_results_pipeline",
   lookbackOverride: "refuses_off_results_pipeline",
   precomputedUnitDimensionIds: "refuses_off_results_pipeline",
-  unitsQueryDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
-  healthQueryDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
-  // TODO(dimensions): refuse off the Results pipeline once this can differ
-  // from the `precomputed:` entries in `dimensions`.
-  postStratificationDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
+  // TODO(dimensions): refuse off the Results pipeline once its
+  // `postStratification` can differ from the `precomputed:` entries in
+  // `dimensions`.
+  exposureDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
   attributionModel: { ignoredBecause: OUTDATED_REASON_REFUSES },
   exposureQueryIdentifierType: { ignoredBecause: OUTDATED_REASON_REFUSES },
   regressionAdjustmentEnabled: {

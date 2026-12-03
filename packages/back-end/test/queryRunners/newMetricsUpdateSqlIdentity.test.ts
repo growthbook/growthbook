@@ -1,5 +1,6 @@
 import type { ExposureQuery } from "shared/types/datasource";
 import type { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
+import type { ExposureDimensionsForSnapshot } from "shared/validators";
 import type { FactMetricInterface } from "shared/types/fact-table";
 import type { SegmentInterface } from "shared/types/segment";
 import type { ApiReqContext } from "back-end/types/api";
@@ -343,24 +344,21 @@ describe("comparing a pipeline-mode lineage's generated SQL", () => {
 
 describe("a run whose snapshot has no dimensions of its own", () => {
   const sqlWith = (
-    planned: Pick<
-      ExperimentSnapshotSettings,
-      "unitsQueryDimensions" | "healthQueryDimensions"
-    >,
+    planned?: Pick<ExposureDimensionsForSnapshot, "unitsQuery" | "healthQuery">,
   ) =>
     makeGenerator({})({
       settings: {
         ...settings,
         metricSettings: levels[0].metricSettings,
-        ...planned,
+        exposureDimensions: planned && { ...planned, postStratification: [] },
       },
       queryParentId: "snp_base",
     });
 
   it("splits its units table and traffic query by the dimensions planned on its settings", async () => {
     const sql = await sqlWith({
-      unitsQueryDimensions: [{ id: "country", slices: ["US"] }],
-      healthQueryDimensions: [{ id: "browser", slices: ["chrome"] }],
+      unitsQuery: [{ id: "country", slices: ["US"] }],
+      healthQuery: [{ id: "browser", slices: ["chrome"] }],
     });
     expect(sql.get("snp_base")).toContain("dim_exp_country");
     expect(sql.get("snp_base")).not.toContain("dim_exp_browser");
@@ -368,11 +366,11 @@ describe("a run whose snapshot has no dimensions of its own", () => {
   });
 
   it("runs the traffic query the planner asked for, whatever its dimensions", async () => {
-    const sql = await sqlWith({ healthQueryDimensions: [] });
+    const sql = await sqlWith({ unitsQuery: [], healthQuery: [] });
     expect(sql.get("traffic")).not.toContain("dim_exp_");
   });
 
-  it.each([{}, { healthQueryDimensions: null }])(
+  it.each([undefined, { unitsQuery: [], healthQuery: null }])(
     "writes no dimension to its units table and runs no traffic query when none was planned, as for a report: %o",
     async (planned) => {
       const sql = await sqlWith(planned);
