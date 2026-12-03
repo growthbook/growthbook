@@ -24,7 +24,6 @@ $toggle-gap-below: 8px;
   position: absolute;
   top: 0;
   left: $key-inset;
-  right: $key-inset;
   z-index: 1;
   height: $toggle-height;
   transform: translateY(calc(-100% - #{$toggle-gap-below}));
@@ -32,7 +31,22 @@ $toggle-gap-below: 8px;
 
 // Inset from both edges by the key input's.
 .drawer {
-  padding: var(--space-2) $key-inset;
+  padding: 0 $key-inset var(--space-2);
+}
+
+.drawerBox {
+  position: relative;
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-2);
+}
+
+// The editor switch, under the box's top right corner.
+.drawerMode {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 1;
 }
 
 .drawerNote {

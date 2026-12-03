@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { SchemaField } from "shared/types/feature";
 import { simpleSchemaFieldToJSONSchema } from "shared/util";
-import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import {
   PiCaretDownBold,
   PiCaretUpBold,
@@ -629,7 +629,7 @@ export default function FieldDefForm({
         {/* No height of its own: shut, the drawer is only its toggle. */}
         <TableViewportCell colSpan={6} style={{ padding: 0, height: 0 }}>
           <Box position="relative">
-            <Flex align="center" gap="3" className={styles.drawerToggle}>
+            <Flex align="center" className={styles.drawerToggle}>
               <Link
                 aria-expanded={configureOpen}
                 onClick={() => setConfigureOpen((open) => !open)}
@@ -643,15 +643,14 @@ export default function FieldDefForm({
                   )}
                 </Flex>
               </Link>
-              {configureOpen && (
-                <>
-                  <Separator size="4" style={{ flex: 1 }} />
-                  {modeSwitch}
-                </>
-              )}
             </Flex>
             <Collapse open={configureOpen}>
-              <Box className={styles.drawer}>{body}</Box>
+              <Box className={styles.drawer}>
+                <Box className={styles.drawerBox}>
+                  <Box className={styles.drawerMode}>{modeSwitch}</Box>
+                  {body}
+                </Box>
+              </Box>
             </Collapse>
             {err && (
               <Box className={styles.drawerNote} mt={configureOpen ? "0" : "2"}>
