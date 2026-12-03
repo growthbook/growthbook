@@ -1203,20 +1203,24 @@ export function resolveAssignmentIdentifier({
 }
 
 // Where an assignment attribute leads, preferring the current table; null
-// when it doesn't settle one identifier or the selection already follows it.
+// when it doesn't settle one identifier, the selection already follows it, or
+// the selection is unavailable, which stays until the user chooses another.
 export function followAssignmentAttribute({
   queries,
   hashAttribute,
   hashAttributeIdentifierTypeMap,
   exposureQueryId,
   identifierType,
+  unavailable = false,
 }: {
   queries: ExposureQuery[];
   hashAttribute: string;
   hashAttributeIdentifierTypeMap: Map<string, string[]>;
   exposureQueryId: string;
   identifierType: string;
+  unavailable?: boolean;
 }): { exposureQueryId: string; identifierType: string } | null {
+  if (unavailable) return null;
   const attributeIdentifiers = (
     hashAttributeIdentifierTypeMap.get(hashAttribute) ?? []
   ).filter((t) =>

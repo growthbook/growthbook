@@ -987,6 +987,24 @@ describe("assignment identifier binding", () => {
     expect(follow("users", "id")).toBeNull();
     expect(follow("users", "unlinked")).toBeNull();
   });
+
+  it("leaves an unavailable selection for the user to change", () => {
+    const follow = (unavailable: boolean) =>
+      followAssignmentAttribute({
+        queries: [users, visitors, both],
+        hashAttribute: "deviceId",
+        hashAttributeIdentifierTypeMap: links,
+        exposureQueryId: "hidden",
+        identifierType: "anonymous_id",
+        unavailable,
+      });
+    expect(follow(true)).toBeNull();
+    // Out of scope rather than unavailable, it still follows.
+    expect(follow(false)).toEqual({
+      exposureQueryId: "visitors",
+      identifierType: "anonymous_id",
+    });
+  });
 });
 
 describe("getInitialExposureQuery", () => {

@@ -38,6 +38,7 @@ import {
 import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
+  isExposureQueryUnavailable,
   getHashAttributeIdentifierTypeMap,
   resolveAssignmentIdentifier,
 } from "@/services/datasources";
@@ -545,6 +546,10 @@ export default function AnalysisPlan({
         hashAttributeIdentifierTypeMap,
         exposureQueryId,
         identifierType,
+        unavailable: isExposureQueryUnavailable(
+          selectedDatasource?.settings,
+          exposureQueryId,
+        ),
       }),
     [
       scopedQueries,
@@ -552,6 +557,7 @@ export default function AnalysisPlan({
       hashAttributeIdentifierTypeMap,
       exposureQueryId,
       identifierType,
+      selectedDatasource?.settings,
     ],
   );
   // Before it runs, an empty selection fills in and a new assignment attribute

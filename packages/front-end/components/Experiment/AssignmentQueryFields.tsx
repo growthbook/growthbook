@@ -206,12 +206,12 @@ export function useAssignmentQuerySelection({
 
   // A hash attribute switch means the units changed, so follow it to a linked
   // identifier. The first value is the loaded one, not a switch, so saved
-  // selections are left alone.
+  // selections are left alone, as is an unavailable one.
   const previousHashAttributeRef = useRef(hashAttribute);
   useEffect(() => {
     const previous = previousHashAttributeRef.current;
     previousHashAttributeRef.current = hashAttribute;
-    if (!previous || previous === hashAttribute) return;
+    if (!previous || previous === hashAttribute || unavailable) return;
     const next = getIdentifierTypeForHashAttribute({
       identifierTypes,
       hashAttributeIdentifierTypeMap,
@@ -225,6 +225,7 @@ export function useAssignmentQuerySelection({
     hashAttributeIdentifierTypeMap,
     identifierType,
     changeIdentifierType,
+    unavailable,
   ]);
 
   // Repair the identifier before the query; selectable queries depend on it.
