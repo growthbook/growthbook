@@ -318,6 +318,9 @@ export type DimensionConfigRow = {
   // Assignment queries where the flagged column has values but doesn't fit
   // the cell budget
   overBudgetExposureQueryIds: string[];
+  // Assignment queries that pre-compute the column outside post-stratification,
+  // so it runs as its own exploratory query there
+  exploratoryExposureQueryIds: string[];
 };
 
 // Expects settings as returned by the API, where unconfirmed settings are
@@ -362,6 +365,15 @@ export function getDimensionConfigRows({
           })
           .map((q) => q.id)
       : [];
+    const exploratoryExposureQueryIds = precompute
+      ? queries
+          .filter(
+            (q) =>
+              getColumnsWithValues(q).has(column) &&
+              !q.postStratificationDimensions?.includes(dimension),
+          )
+          .map((q) => q.id)
+      : [];
     return {
       dimension,
       name: column,
@@ -375,6 +387,7 @@ export function getDimensionConfigRows({
         .filter((q) => q.postStratificationDimensions?.includes(dimension))
         .map((q) => q.id),
       overBudgetExposureQueryIds,
+      exploratoryExposureQueryIds,
     };
   });
 
@@ -388,6 +401,7 @@ export function getDimensionConfigRows({
       precompute: !!d.precompute,
       postStratificationExposureQueryIds: [],
       overBudgetExposureQueryIds: [],
+      exploratoryExposureQueryIds: [],
     }),
   );
 
