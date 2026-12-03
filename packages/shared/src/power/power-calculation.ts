@@ -7,7 +7,8 @@ import type {
 } from "shared/types/power-calculation";
 import { resolveSavedPopulation } from "../enterprise/product-analytics/populations";
 import {
-  isValidPowerCalculationParams,
+  getInvalidPowerCalculationParams,
+  InvalidPowerCalculationParam,
   MetricParams,
   PowerCalculationParams,
   PowerCalculationResults,
@@ -131,14 +132,89 @@ export function computePowerCalculationResults(
     return { type: "error", description: "No metrics to calculate power for." };
   }
   const params = toPowerCalculationParams(calc);
-  if (!isValidPowerCalculationParams(calc.statsEngineSettings.type, params)) {
+  const invalid = getInvalidPowerCalculationParams(
+    calc.statsEngineSettings.type,
+    params,
+  );
+  if (invalid.length) {
     return {
       type: "error",
-      description:
-        "Traffic or metric values are missing or out of range. Check the inputs for each metric.",
+      description: describeInvalidPowerInputs(params, invalid),
     };
   }
   return powerMetricWeeks(params);
+}
+
+const PRIOR_KEYS: InvalidPowerCalculationParam["key"][] = [
+  "overrideProper",
+  "overridePriorLiftMean",
+  "overridePriorLiftStandardDeviation",
+  "metricProper",
+  "metricPriorLiftMean",
+  "metricPriorLiftStandardDeviation",
+];
+
+/**
+ * Says which input stops the calculation, by metric name. A metric whose
+ * measured values are all zero had no data for the population (for example,
+ * it reads tables the population's units are not in), which gets its own
+ * sentence because the fix is to change or remove the metric.
+ */
+export function describeInvalidPowerInputs(
+  params: PowerCalculationParams,
+  invalid: InvalidPowerCalculationParam[],
+): string {
+  const sentences: string[] = [];
+
+  if (invalid.some((i) => !i.metricId && i.key === "usersPerWeek")) {
+    sentences.push(
+      "No users were found for this population. Check the population, or set users per week in Edit inputs.",
+    );
+  }
+
+  const byMetric = new Map<string, InvalidPowerCalculationParam["key"][]>();
+  invalid.forEach(({ metricId, key }) => {
+    if (!metricId) return;
+    byMetric.set(metricId, [...(byMetric.get(metricId) ?? []), key]);
+  });
+
+  byMetric.forEach((keys, metricId) => {
+    const metric = params.metrics[metricId];
+    const name = `"${metric?.name || metricId}"`;
+
+    const noData =
+      metric?.type === "binomial"
+        ? !metric.conversionRate
+        : !!metric && !metric.mean && !metric.standardDeviation;
+    if (noData) {
+      sentences.push(
+        `${name} has no data for the users in this population. Check that it uses the same data as the population, set its values in Edit inputs, or remove it from the goal metrics.`,
+      );
+      return;
+    }
+
+    const problems: string[] = [];
+    if (keys.includes("effectSize")) {
+      problems.push("expected effect size must be greater than 0");
+    }
+    if (keys.includes("conversionRate")) {
+      problems.push("conversion rate must be between 0% and 100%");
+    }
+    if (keys.includes("mean")) problems.push("mean is missing");
+    if (keys.includes("standardDeviation")) {
+      problems.push("standard deviation must be greater than 0");
+    }
+    if (keys.some((k) => PRIOR_KEYS.includes(k))) {
+      problems.push("prior settings are missing");
+    }
+    if (problems.length) {
+      sentences.push(`${name}: ${problems.join("; ")}.`);
+    }
+  });
+
+  return sentences.length
+    ? sentences.join(" ")
+    : "Traffic or metric values are missing or out of range. Check the inputs for each metric.";
 }
 
 /** Applies a request's overrides to the stored ones. `null` clears a value. */

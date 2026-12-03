@@ -196,6 +196,77 @@ describe("toPowerCalculationParams", () => {
     );
     expect(computePowerCalculationResults(settings()).type).toBe("success");
   });
+
+  describe("error messages", () => {
+    const description = (s: PowerCalculationSettings) => {
+      const result = computePowerCalculationResults(s);
+      return result.type === "error" ? result.description : "";
+    };
+
+    it("names a metric that had no data for the population", () => {
+      const message = description(
+        settings({
+          measured: {
+            usersPerWeek: 10000,
+            metrics: {
+              met_rev: { mean: 0, standardDeviation: 0 },
+              met_conv: { conversionRate: 0.1 },
+            },
+          },
+        }),
+      );
+      expect(message).toMatch(/"Revenue" has no data/);
+      expect(message).toMatch(/remove it from the goal metrics/);
+      expect(message).not.toMatch(/Conversion/);
+    });
+
+    it("treats a zero conversion rate as no data", () => {
+      expect(
+        description(
+          settings({
+            measured: {
+              usersPerWeek: 10000,
+              metrics: {
+                met_rev: { mean: 10, standardDeviation: 20 },
+                met_conv: { conversionRate: 0 },
+              },
+            },
+          }),
+        ),
+      ).toMatch(/"Conversion" has no data/);
+    });
+
+    it("names the field when a metric has data but one value is out of range", () => {
+      expect(
+        description(
+          settings({
+            overrides: { metrics: { met_rev: { standardDeviation: 0 } } },
+          }),
+        ),
+      ).toBe('"Revenue": standard deviation must be greater than 0.');
+      expect(
+        description(
+          settings({
+            metrics: {
+              met_rev: {
+                ...metricBase,
+                effectSize: 0,
+                name: "Revenue",
+                type: "mean",
+              },
+              met_conv: { ...metricBase, name: "Conversion", type: "binomial" },
+            },
+          }),
+        ),
+      ).toBe('"Revenue": expected effect size must be greater than 0.');
+    });
+
+    it("says when the population has no users", () => {
+      expect(
+        description(settings({ measured: { usersPerWeek: 0, metrics: {} } })),
+      ).toMatch(/^No users were found for this population/);
+    });
+  });
 });
 
 describe("mergePowerCalculationOverrides", () => {
