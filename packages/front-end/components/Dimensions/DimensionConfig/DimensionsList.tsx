@@ -33,7 +33,6 @@ import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
-import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
@@ -492,34 +491,10 @@ export default function DimensionsList() {
                     c.dimension === row.dimension &&
                     c.postStratificationExposureQueryIds.length,
                 );
-              const noValuesIds = row.problems
-                .filter((p) => p.type === "no-values")
-                .map((p) => p.exposureQueryId);
               return (
                 <TableRow key={row.id}>
                   <TableCell>
-                    <Flex direction="column" gap="1">
-                      <Text weight="medium">{row.name}</Text>
-                      {!precomputeOffForOrg &&
-                        noValuesIds.length > 0 &&
-                        (noValuesIds.length === 1 ? (
-                          <HelperText status="warning" size="sm">
-                            {`No values in the ${queryName(noValuesIds[0])} query`}
-                          </HelperText>
-                        ) : (
-                          <Tooltip content={queryList(noValuesIds)}>
-                            <Flex
-                              tabIndex={0}
-                              aria-label={`No values in ${queryList(noValuesIds)}`}
-                              display="inline-flex"
-                            >
-                              <HelperText status="warning" size="sm">
-                                {`No values in ${noValuesIds.length} assignment queries`}
-                              </HelperText>
-                            </Flex>
-                          </Tooltip>
-                        ))}
-                    </Flex>
+                    <Text weight="medium">{row.name}</Text>
                   </TableCell>
                   <TableCell>{row.sourceLabel}</TableCell>
                   <TableCell>
