@@ -63,14 +63,14 @@ export const getExperimentResults = createApiRequestHandler(
   );
 
   return {
-    // NB: intentionally first for agents
+    experiment: apiExperiment,
+    // NB: intentionally ahead of the much larger result, for agents
     advisories: await getSnapshotAdvisories({
       context: req.context,
       experiment,
       snapshot,
       metricMap: metricsById,
     }),
-    experiment: apiExperiment,
     result: {
       ...result,
       health: toApiResultHealth({

@@ -17975,17 +17975,17 @@ paths:
               schema:
                 type: object
                 properties:
+                  experiment:
+                    $ref: '#/components/schemas/ExperimentWithEnhancedStatus'
                   advisories:
                     description: >-
                       Interesting findings about these results that are worth a
-                      look, most important first. At most 5 are returned, so
+                      look, most important first. At most 10 are returned, so
                       less important findings may be left out. An empty list
                       means there is nothing to surface.
                     type: array
                     items:
                       $ref: '#/components/schemas/Advisory'
-                  experiment:
-                    $ref: '#/components/schemas/ExperimentWithEnhancedStatus'
                   result:
                     $ref: '#/components/schemas/ExperimentResults'
                 required:

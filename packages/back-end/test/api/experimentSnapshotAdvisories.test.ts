@@ -61,6 +61,7 @@ const variations = [
 const args = {
   isDimensionBreakdown: false,
   metricMap,
+  metricRoles: { goalMetrics: [], guardrailMetrics: [] },
   variations,
   metricDefaults: { minimumSampleSize: 150 } as MetricDefaults,
   statsEngine: "frequentist" as const,
@@ -211,7 +212,7 @@ describe("computeSnapshotAdvisories", () => {
     });
   });
 
-  it("writes an absolute lift without a percent sign", () => {
+  it("writes an absolute effect without a percent sign", () => {
     const [advisory] =
       computeSnapshotAdvisories({
         ...args,
@@ -243,7 +244,7 @@ describe("computeSnapshotAdvisories", () => {
       "+0.000000123 with it, -0.000000045 without",
     ],
   ])(
-    "writes small %s lifts with enough digits to tell them apart",
+    "writes small %s effects with enough digits to tell them apart",
     (differenceType, [lift, unadjustedLift, standardError], text) => {
       const [advisory] =
         computeSnapshotAdvisories({
@@ -436,5 +437,41 @@ describe("computeSnapshotAdvisories", () => {
     expect(advisories?.map((a) => a.subject?.metricId)).toEqual(
       metricIds.slice(2).reverse(),
     );
+  });
+
+  it("lists goal metrics first, then guardrails, then the rest", () => {
+    // The shift, and so the severity, is largest on the secondary metric and
+    // smallest on the goal.
+    const withShift = (shift: number) =>
+      variationWithCuped(
+        stats(0.05, 0.018, SIGNIFICANT),
+        stats(0.05 + shift, 0.02, SIGNIFICANT),
+      );
+    const advisories = computeSnapshotAdvisories({
+      ...args,
+      metricRoles: {
+        goalMetrics: ["met_revenue"],
+        guardrailMetrics: ["met_orders"],
+      },
+      results: [
+        result("All", [
+          {
+            met_clicks: baseline,
+            met_orders: baseline,
+            met_revenue: baseline,
+          },
+          {
+            met_clicks: withShift(0.12),
+            met_orders: withShift(0.1),
+            met_revenue: withShift(0.08),
+          },
+        ]),
+      ],
+    });
+    expect(advisories?.map((a) => a.subject?.metricId)).toEqual([
+      "met_revenue",
+      "met_orders",
+      "met_clicks",
+    ]);
   });
 });

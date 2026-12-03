@@ -14,6 +14,7 @@ import { ApiAdvisory, MAX_API_ADVISORIES, Variation } from "shared/validators";
 import { DifferenceType } from "shared/types/stats";
 import {
   ExperimentSnapshotInterface,
+  ExperimentSnapshotSettings,
   SnapshotMetric,
 } from "shared/types/experiment-snapshot";
 import { ExperimentInterface } from "shared/types/experiment";
@@ -32,6 +33,7 @@ interface SnapshotAdvisoryArgs
   // The overall result is named "All", which is not a dimension value.
   isDimensionBreakdown: boolean;
   metricMap: Map<string, ExperimentMetricInterface>;
+  metricRoles: MetricRoles;
   // The variation each of the results' variations belongs to; null for one
   // that has since been removed, which gets no advisories.
   variations: (Pick<Variation, "id" | "name"> | null)[];
@@ -63,17 +65,17 @@ function toEvidenceResult(stats: SnapshotMetric) {
   });
 }
 
-function formatLift(
-  lift: number | undefined,
+function formatEffect(
+  effect: number | undefined,
   differenceType: DifferenceType,
   extraDigits: number,
 ): string {
-  if (lift === undefined || !Number.isFinite(lift)) return "no estimate";
+  if (effect === undefined || !Number.isFinite(effect)) return "no estimate";
   const text =
     differenceType === "relative"
-      ? (lift * 100).toFixed(1 + extraDigits)
+      ? (effect * 100).toFixed(1 + extraDigits)
       : // Never in exponent form.
-        lift.toLocaleString("en-US", {
+        effect.toLocaleString("en-US", {
           maximumSignificantDigits: 3 + extraDigits,
           useGrouping: false,
         });
@@ -82,31 +84,43 @@ function formatLift(
   return `${text.startsWith("-") ? "" : "+"}${text}${unit}`;
 }
 
-const MAX_EXTRA_LIFT_DIGITS = 3;
+const MAX_EXTRA_EFFECT_DIGITS = 3;
 
-// Two lifts at the same precision: the fewest digits at which they read
+// Two effects at the same precision: the fewest digits at which they read
 // differently and neither reads as zero when it is not. Without this a sign
-// flip between two small lifts would read "0.0%" on both sides.
-function formatLiftPair(
-  lifts: [number | undefined, number | undefined],
+// flip between two small effects would read "0.0%" on both sides.
+function formatEffectPair(
+  effects: [number | undefined, number | undefined],
   differenceType: DifferenceType,
 ): [string, string] {
   const format = (extraDigits: number): [string, string] => [
-    formatLift(lifts[0], differenceType, extraDigits),
-    formatLift(lifts[1], differenceType, extraDigits),
+    formatEffect(effects[0], differenceType, extraDigits),
+    formatEffect(effects[1], differenceType, extraDigits),
   ];
   for (
     let extraDigits = 0;
-    extraDigits < MAX_EXTRA_LIFT_DIGITS;
+    extraDigits < MAX_EXTRA_EFFECT_DIGITS;
     extraDigits++
   ) {
     const texts = format(extraDigits);
-    const hidesLift = lifts.some(
-      (lift, i) => !!lift && Number.parseFloat(texts[i]) === 0,
+    const hidesEffect = effects.some(
+      (effect, i) => !!effect && Number.parseFloat(texts[i]) === 0,
     );
-    if (texts[0] !== texts[1] && !hidesLift) return texts;
+    if (texts[0] !== texts[1] && !hidesEffect) return texts;
   }
-  return format(MAX_EXTRA_LIFT_DIGITS);
+  return format(MAX_EXTRA_EFFECT_DIGITS);
+}
+
+type MetricRoles = Pick<
+  ExperimentSnapshotSettings,
+  "goalMetrics" | "guardrailMetrics"
+>;
+
+// Goal metrics come before guardrails, and guardrails before everything else.
+function getMetricRoleRank(metricId: string, roles: MetricRoles): number {
+  if (roles.goalMetrics.includes(metricId)) return 0;
+  if (roles.guardrailMetrics.includes(metricId)) return 1;
+  return 2;
 }
 
 // The one advisory type so far: an adjustment with a large effect on a
@@ -130,14 +144,14 @@ function toAdjustmentImpactAdvisory(
       ? ""
       : ` in dimension value "${dimensionValue}"`;
   const qualifiers = formatAdjustmentQualifiers(impact, " and ");
-  const [withLift, withoutLift] = formatLiftPair(
+  const [withEffect, withoutEffect] = formatEffectPair(
     [adjusted.expected, unadjusted.expected],
     differenceType,
   );
   return {
     type: "metric-adjustment-impact",
     kind: "caution",
-    message: `${impact.label} has a large effect on "${metric.name}" for "${variation.name}"${where}: ${withLift} with it, ${withoutLift} without. ${formatAdjustmentChange(impact)}${qualifiers ? ` (${qualifiers})` : ""}.`,
+    message: `${impact.label} has a large effect on "${metric.name}" for "${variation.name}"${where}: ${withEffect} with it, ${withoutEffect} without. ${formatAdjustmentChange(impact)}${qualifiers ? ` (${qualifiers})` : ""}.`,
     subject: {
       metricId: metric.id,
       variationId: variation.id,
@@ -158,7 +172,8 @@ function toAdjustmentImpactAdvisory(
 }
 
 /**
- * The advisories for an analysis's results, most severe first and capped.
+ * The advisories for an analysis's results, capped. Goal metrics come first,
+ * then guardrails, then the rest, and the most severe first within each.
  * Undefined when there are no results, so that "none fired" ([]) stays
  * distinct from "nothing to check".
  */
@@ -166,6 +181,7 @@ export function computeSnapshotAdvisories({
   results,
   isDimensionBreakdown,
   metricMap,
+  metricRoles,
   variations,
   ...adjustmentImpactArgs
 }: SnapshotAdvisoryArgs): ApiAdvisory[] | undefined {
@@ -186,7 +202,12 @@ export function computeSnapshotAdvisories({
           return [{ entry, variation, dimensionValue }];
         });
     })
-    .sort((a, b) => bySeverity(a.entry.impact, b.entry.impact))
+    .sort(
+      (a, b) =>
+        getMetricRoleRank(a.entry.metric.id, metricRoles) -
+          getMetricRoleRank(b.entry.metric.id, metricRoles) ||
+        bySeverity(a.entry.impact, b.entry.impact),
+    )
     .slice(0, MAX_API_ADVISORIES)
     .map(({ entry, variation, dimensionValue }) =>
       toAdjustmentImpactAdvisory(entry, {
@@ -220,6 +241,7 @@ export async function getSnapshotAdvisories({
       results: analysis.results,
       isDimensionBreakdown: !!snapshot.dimension,
       metricMap,
+      metricRoles: snapshot.settings,
       variations: getPhaseVariationsInSnapshotOrder(experiment, snapshot),
       ...(await getMetricResultStatusSettings(
         context,

@@ -3098,7 +3098,7 @@ export const deleteVariationScreenshotValidator = {
   },
 };
 
-export const MAX_API_ADVISORIES = 5;
+export const MAX_API_ADVISORIES = 10;
 
 export const advisoryKinds = ["caution", "insight"] as const;
 
@@ -3152,13 +3152,13 @@ export const getExperimentResultsValidator = {
   paramsSchema: idParams,
   responseSchema: z
     .object({
+      experiment: apiExperimentWithEnhancedStatus,
       advisories: z
         .array(apiAdvisoryValidator)
         .optional()
         .describe(
           `Interesting findings about these results that are worth a look, most important first. At most ${MAX_API_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
         ),
-      experiment: apiExperimentWithEnhancedStatus,
       result: apiExperimentResultsValidator,
     })
     .strict(),
