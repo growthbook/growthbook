@@ -23,7 +23,11 @@ import {
   resolveSavedPopulation,
 } from "shared/enterprise";
 import type { PopulationRuleFactTable } from "shared/populations";
-import { isProjectListValidForProject } from "shared/util";
+import {
+  getExposureQueryIdentifierTypes,
+  isProjectListValidForProject,
+} from "shared/util";
+import type { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import type { GroupedValue, SingleValue } from "@/components/Forms/SelectField";
 import { metricTypeLabel } from "@/components/Metrics/FactMetricTypeDisplayName";
 
@@ -71,7 +75,7 @@ export function getUnitConflict(
   if (!lockedUnit || !metricSupportsUnitSelection(metric)) return null;
   if (getMetricIdentifierTypes(metric, getFactTableById).includes(lockedUnit))
     return null;
-  return `This metric's Fact Table has no ${lockedUnit} identifier type. Change the identifier type below to use it.`;
+  return `This metric's Fact Table has no ${lockedUnit} identifier type. Change the identifier type to use it.`;
 }
 
 /** The chart-level unit of a metric dataset, read across its values. */
@@ -202,6 +206,77 @@ export function getPopulationFactTableId(
 }
 
 /**
+ * Whether any metric is chosen and loaded. Until one is, a population can be
+ * picked first and nothing limits which.
+ */
+export function hasLoadedMetric(
+  values: MetricValue[],
+  getFactMetricById: (id: string) => FactMetricInterface | null,
+): boolean {
+  return values.some(
+    (value) => !!value.metricId && getFactMetricById(value.metricId) !== null,
+  );
+}
+
+/**
+ * The identifier types an experiment population can count by on a Data
+ * Source: those of its experiment assignment queries, in their order.
+ */
+export function getExperimentPopulationIdentifierTypes(
+  datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null,
+): string[] {
+  return [
+    ...new Set(
+      (datasource?.settings?.queries?.exposure ?? []).flatMap((query) =>
+        getExposureQueryIdentifierTypes(query),
+      ),
+    ),
+  ];
+}
+
+/**
+ * The identifier types one experiment's population can be counted by: those
+ * of its assignment query. Empty when the query is no longer on the Data
+ * Source.
+ */
+export function getExperimentIdentifierTypes(
+  experiment: { exposureQueryId: string },
+  datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null,
+): string[] {
+  const query = (datasource?.settings?.queries?.exposure ?? []).find(
+    (q) => q.id === experiment.exposureQueryId,
+  );
+  return query ? getExposureQueryIdentifierTypes(query) : [];
+}
+
+/**
+ * Whether an experiment's users can be a metric chart's population: it reads
+ * from the chart's Data Source, has run, and its assignment query has one of
+ * the identifier types the chart can count by. `units` is null before any
+ * metric is chosen, when the experiment picked supplies the identifier type.
+ */
+export function experimentFitsPopulationChart(
+  experiment: {
+    datasource: string;
+    exposureQueryId: string;
+    phases: unknown[];
+  },
+  chart: {
+    datasourceId: string;
+    datasource: Pick<DataSourceInterfaceWithParams, "settings"> | null;
+    units: string[] | null;
+  },
+): boolean {
+  if (experiment.datasource !== chart.datasourceId) return false;
+  if (!experiment.phases.length) return false;
+  const types = getExperimentIdentifierTypes(experiment, chart.datasource);
+  const units = chart.units;
+  return units === null
+    ? types.length > 0
+    : types.some((type) => units.includes(type));
+}
+
+/**
  * Whether these metrics can take an ad-hoc experiment population: at least one
  * has loaded and every loaded one is a type Populations support. Unlike a saved
  * Population, they don't have to share a Fact Table.
@@ -255,7 +330,7 @@ export function getMetricChartExperimentPopulationViolations({
  * current Project, the query would accept it (`resolveSavedPopulation`: the
  * chart's Data Source, a single step, the chart's identifier type, or any
  * when none is chosen yet), and its step reads from the metrics' shared Fact
- * Table.
+ * Table. Before any metric is chosen (`anyFactTable`), every Fact Table fits.
  */
 export function populationFitsMetricChart(
   candidate: Pick<
@@ -267,6 +342,8 @@ export function populationFitsMetricChart(
     datasource: string;
     /** The metrics' shared Fact Table; null when they don't share one. */
     factTableId: string | null;
+    /** No metric is chosen yet, so no Fact Table is required. */
+    anyFactTable?: boolean;
     unit: string | null;
   },
 ): boolean {
@@ -282,7 +359,8 @@ export function populationFitsMetricChart(
     });
     return (
       resolved.ok &&
-      resolved.population.source.factTableId === chart.factTableId
+      (chart.anyFactTable ||
+        resolved.population.source.factTableId === chart.factTableId)
     );
   });
 }

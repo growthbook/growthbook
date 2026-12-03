@@ -2,13 +2,16 @@ import React, { useMemo } from "react";
 import { Flex } from "@radix-ui/themes";
 import { omit } from "lodash";
 import type { ExperimentExposurePopulationSource } from "shared/validators";
-import { getExposureQueryIdentifierTypes } from "shared/util";
+import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { useExperiments } from "@/hooks/useExperiments";
+import {
+  experimentFitsPopulationChart,
+  getExperimentIdentifierTypes,
+} from "@/enterprise/components/ProductAnalytics/metricMixing";
 
 // Radix Select items can't use an empty string.
 const LATEST_PHASE = "__latest__";
@@ -16,50 +19,61 @@ const ALL_VARIATIONS = "__all__";
 
 /**
  * Chooses the experiment, phase and variation behind a metric chart's ad-hoc
- * population. Rendered only once that kind of population is picked, so the
- * experiment list isn't fetched for every chart.
+ * population.
  */
 export default function ExperimentPopulationFields({
   source,
   unit,
   datasource,
+  units,
+  experiments,
+  loading,
+  error,
   onChange,
 }: {
   source: ExperimentExposurePopulationSource;
   /** The chart's identifier type; members are counted by it. */
   unit: string;
   datasource: string;
-  onChange: (source: ExperimentExposurePopulationSource) => void;
+  /**
+   * The identifier types the chart's metrics can be counted by; an experiment
+   * with any of them is offered, and choosing it switches to one it has. Null
+   * before any metric is chosen, when the experiment supplies it.
+   */
+  units: string[] | null;
+  experiments: ExperimentInterfaceStringDates[];
+  loading: boolean;
+  error: boolean;
+  /** `unit` is set when the experiment chosen changes the identifier type. */
+  onChange: (source: ExperimentExposurePopulationSource, unit?: string) => void;
 }) {
-  const { project, getDatasourceById } = useDefinitions();
-  const { experiments, loading, error } = useExperiments(
-    project,
-    false,
-    "standard",
-  );
-
-  const exposureQueries = useMemo(
-    () => getDatasourceById(datasource)?.settings?.queries?.exposure ?? [],
-    [getDatasourceById, datasource],
-  );
+  const { getDatasourceById } = useDefinitions();
+  const datasourceObj = getDatasourceById(datasource);
 
   const selected = experiments.find((e) => e.id === source.experimentId);
-  const options = useMemo(() => {
-    const fits = experiments.filter((e) => {
-      if (e.datasource !== datasource || !e.phases.length) return false;
-      const exposureQuery = exposureQueries.find(
-        (q) => q.id === e.exposureQueryId,
-      );
-      return (
-        !!exposureQuery &&
-        getExposureQueryIdentifierTypes(exposureQuery).includes(unit)
-      );
-    });
+  const { options, selectedFits } = useMemo(() => {
+    const listed = experiments.filter((e) =>
+      experimentFitsPopulationChart(e, {
+        datasourceId: datasource,
+        datasource: datasourceObj,
+        units,
+      }),
+    );
+    const selectedFits =
+      !selected ||
+      experimentFitsPopulationChart(selected, {
+        datasourceId: datasource,
+        datasource: datasourceObj,
+        units: [unit],
+      });
     // Keep the applied experiment listed once it no longer fits, so the
     // select still names it.
-    if (selected && !fits.includes(selected)) fits.push(selected);
-    return fits.map((e) => ({ label: e.name, value: e.id }));
-  }, [experiments, datasource, exposureQueries, unit, selected]);
+    if (selected && !listed.includes(selected)) listed.push(selected);
+    return {
+      options: listed.map((e) => ({ label: e.name, value: e.id })),
+      selectedFits,
+    };
+  }, [experiments, datasource, datasourceObj, units, unit, selected]);
 
   if (error) {
     return <Callout status="error">Unable to load experiments.</Callout>;
@@ -75,20 +89,36 @@ export default function ExperimentPopulationFields({
         options={options}
         placeholder={loading ? "Loading..." : "Select an experiment..."}
         disabled={loading}
-        onChange={(experimentId) =>
-          onChange({ type: "experimentExposure", experimentId })
-        }
+        onChange={(experimentId) => {
+          const experiment = experiments.find((e) => e.id === experimentId);
+          const types = experiment
+            ? getExperimentIdentifierTypes(experiment, datasourceObj)
+            : [];
+          onChange(
+            { type: "experimentExposure", experimentId },
+            // Switch to an identifier type the experiment has, when it lacks
+            // the chart's current one.
+            types.includes(unit)
+              ? undefined
+              : types.find((type) => units === null || units.includes(type)),
+          );
+        }}
       />
       {!loading && !options.length && (
         <HelperText status="warning">
-          No experiments on this Data Source have an assignment query with the{" "}
-          {unit} identifier type.
+          No experiments on this Data Source can be used with this chart.
         </HelperText>
       )}
       {missing && (
         <Callout status="warning">
           This experiment was deleted or you don&apos;t have access to it.
-          Choose another experiment or None.
+          Choose another experiment or All users.
+        </Callout>
+      )}
+      {!selectedFits && (
+        <Callout status="warning">
+          This experiment can&apos;t be used with the {unit} identifier type on
+          this Data Source. Choose another experiment or identifier type.
         </Callout>
       )}
       {selected && selected.phases.length > 1 && (
