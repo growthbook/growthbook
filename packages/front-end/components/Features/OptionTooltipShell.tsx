@@ -7,7 +7,7 @@ import OverflowText from "@/components/Experiment/TabbedPage/OverflowText";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
-import { Popover } from "@/ui/Popover";
+import { OPTION_HOVER_DELAY_MS, Popover } from "@/ui/Popover";
 
 export const OPTION_LABEL_MAX_WIDTH = 200;
 const TOOLTIP_MAX_WIDTH = 280;
@@ -169,6 +169,7 @@ export function OptionPopover({
   return (
     <Popover
       openOnHover
+      hoverDelay={OPTION_HOVER_DELAY_MS}
       anchorOnly
       side={side ?? (isValue ? "top" : "right")}
       sideOffset={8}

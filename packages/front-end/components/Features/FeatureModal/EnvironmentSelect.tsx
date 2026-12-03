@@ -1,12 +1,4 @@
-import {
-  FC,
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { FC, useCallback, useEffect, useMemo, useRef } from "react";
 import { Box } from "@radix-ui/themes";
 import { Environment } from "shared/types/organization";
 import { FeatureEnvironment } from "shared/types/feature";
@@ -66,34 +58,17 @@ const EnvironmentSelect: FC<{
 
   const isEnabled = (env: Environment) =>
     !!environmentSettings[env.id]?.enabled;
-  const everyOn =
-    relevantEnvironments.length > 0 && relevantEnvironments.every(isEnabled);
-  // Keeps a list in view once it's picked or edited, even with every one on.
-  const [specific, setSpecific] = useState(false);
-  const allEnvironments = everyOn && !specific;
-  const labelId = useId();
+  const allEnvironments =
+    environmentsUserCanAccess.length > 0 &&
+    environmentsUserCanAccess.every(isEnabled);
 
   return (
-    <Box mb="4" role="group" aria-labelledby={labelId}>
-      <Box id={labelId} mb="1">
-        <UIText as="label" weight="semibold">
-          Include in SDK payloads
-        </UIText>
-      </Box>
-
-      {!isEditing && (
-        <UIText as="div" size="sm" color="text-mid" mb="3">
-          Initial state only, can be changed later.
-        </UIText>
-      )}
-
+    <Box mb="4">
       <RuleEnvironmentScopeField
-        collapsible={!isEditing}
-        label=""
+        label="Include in SDK payloads"
         environments={relevantEnvironments}
         allEnvironments={allEnvironments}
         setAllEnvironments={(all) => {
-          setSpecific(!all);
           if (!all) return;
           environmentsUserCanAccess.forEach((env) => {
             if (!isEnabled(env)) setValue(env, true);
@@ -103,7 +78,6 @@ const EnvironmentSelect: FC<{
           .filter(isEnabled)
           .map((env) => env.id)}
         setSelectedEnvironments={(ids) => {
-          setSpecific(true);
           relevantEnvironments.forEach((env) => {
             const on = ids.includes(env.id);
             if (on !== isEnabled(env) && mayEnable(env.id)) setValue(env, on);
@@ -114,6 +88,17 @@ const EnvironmentSelect: FC<{
           .map((env) => env.id)}
         lockedMessage="You don't have permission to enable this environment."
         emptyWarning={null}
+        pickTurnsOn
+        defaultEnvironmentIds={environmentsUserCanAccess
+          .filter((env) => env.defaultState ?? true)
+          .map((env) => env.id)}
+        helpText={
+          isEditing ? null : (
+            <UIText as="span" size="sm" color="text-mid">
+              Initial state only, can be changed later
+            </UIText>
+          )
+        }
       />
     </Box>
   );

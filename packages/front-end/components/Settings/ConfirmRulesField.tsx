@@ -1,21 +1,14 @@
 import { useMemo, useRef, useState } from "react";
-import clsx from "clsx";
 import { Box, Flex, IconButton, VisuallyHidden } from "@radix-ui/themes";
 import { createFilter } from "react-select";
-import {
-  PiCaretDown,
-  PiCaretRight,
-  PiCheckBold,
-  PiMinusBold,
-  PiPlusBold,
-  PiTrash,
-} from "react-icons/pi";
+import { PiCaretDown, PiCaretRight, PiPlusBold, PiTrash } from "react-icons/pi";
 import { ConfirmRule } from "shared/validators";
 import useApi from "@/hooks/useApi";
 import EnvironmentScopeCell from "@/components/Settings/EnvironmentScopeCell";
 import { SingleValue } from "@/components/Forms/SelectField";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
+import OptionCheck from "@/components/Forms/OptionCheck";
 import Table, {
   TableBody,
   TableCell,
@@ -193,15 +186,11 @@ function ActionsField({
         const open = category ? isOpen(category) : false;
         return (
           <Flex align="center" gap="1" data-action={option.value}>
-            <Flex
-              flexShrink="0"
-              className={clsx(
-                styles.check,
-                (isChecked || isPartly) && styles.checked,
-              )}
-            >
-              {isPartly ? <PiMinusBold /> : <PiCheckBold />}
-            </Flex>
+            <OptionCheck
+              checked={isChecked}
+              partly={isPartly}
+              implied={!value.includes(option.value)}
+            />
             {category ? (
               <IconButton
                 type="button"
@@ -209,6 +198,7 @@ function ActionsField({
                 color="gray"
                 size="1"
                 className={styles.caret}
+                data-row-control
                 aria-label={`${open ? "Hide" : "Show"} ${option.label} actions`}
                 tabIndex={-1}
                 aria-expanded={open}
