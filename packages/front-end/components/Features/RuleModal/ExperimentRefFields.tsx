@@ -238,6 +238,7 @@ export default function ExperimentRefFields({
         >
           <FlagValuesFields
             feature={feature}
+            valueType={feature.valueType}
             variations={experimentVariations.map((v, i) => ({
               id: v.id,
               name: v.name,

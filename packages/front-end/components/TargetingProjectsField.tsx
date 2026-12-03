@@ -1,14 +1,13 @@
 import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
-import { PiInfo, PiPlusBold, PiX } from "react-icons/pi";
+import { PiInfo, PiPlus, PiX } from "react-icons/pi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import RadioGroup from "@/ui/RadioGroup";
 import Link from "@/ui/Link";
-import Text from "@/ui/Text";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
 
 // Controlled targeting-projects editor, collapsed to a link until opted in.
 // Projects the viewer may not target are disabled rather than omitted.
@@ -25,6 +24,8 @@ export type TargetingProjectsFieldProps = {
   // (or duplicate) form passes nothing-yet, since the server judges the whole
   // set as an addition.
   baseline?: { allProjects: boolean; targetingProjects: string[] };
+  // While collapsed, sit close under the project selector above.
+  tucked?: boolean;
 } & MarginProps;
 
 export default function TargetingProjectsField({
@@ -35,6 +36,7 @@ export default function TargetingProjectsField({
   setTargetingProjects,
   entityLabel = "Feature Flag",
   baseline: baselineProp,
+  tucked = false,
   ...marginProps
 }: TargetingProjectsFieldProps) {
   const { projects, targetingOptOutProjectIds } = useDefinitions();
@@ -123,20 +125,19 @@ export default function TargetingProjectsField({
   const help = `Also include this ${entityLabel} in these Projects' SDK payloads`;
 
   return (
-    <Box {...marginProps}>
+    <Box {...marginProps} mt={tucked && !enabled ? "-2" : marginProps.mt}>
       {!enabled ? (
         <Box display="inline-block">
-          <Link
-            type="button"
-            className="hover-underline"
-            weight="medium"
-            onClick={() => setEnabled(true)}
-          >
-            <PiPlusBold className="mr-1" />
-            Targeting Projects
-            <Tooltip body={<Text as="div">{help}</Text>}>
-              <PiInfo color="var(--color-text-low)" className="ml-1" />
-            </Tooltip>
+          <Link onClick={() => setEnabled(true)}>
+            <Flex align="center" gap="1">
+              <PiPlus />
+              Targeting Projects
+              <Tooltip content={help}>
+                <Flex as="span" display="inline-flex">
+                  <PiInfo color="var(--color-text-low)" />
+                </Flex>
+              </Tooltip>
+            </Flex>
           </Link>
         </Box>
       ) : (
@@ -145,8 +146,10 @@ export default function TargetingProjectsField({
             <label className="mb-0" style={{ fontWeight: 600 }}>
               Additional Targeting Projects
             </label>
-            <Tooltip body={help}>
-              <PiInfo />
+            <Tooltip content={help}>
+              <Flex as="span" display="inline-flex">
+                <PiInfo color="var(--color-text-low)" />
+              </Flex>
             </Tooltip>
             <Box flexGrow="1" />
             <Link

@@ -1557,7 +1557,6 @@ export default function RampScheduleSection({
               value={String(patch.force ?? "")}
               setValue={(v) => setPatchFn("force", v)}
               feature={feature}
-              useDropdown={feature.valueType === "boolean"}
               sparse={sparse}
               condensed
             />

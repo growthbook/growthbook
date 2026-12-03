@@ -119,6 +119,7 @@ export default function FlagValuesModal({
       <Box pt="2">
         <FlagValuesFields
           feature={feature}
+          valueType={feature.valueType}
           variations={variations}
           values={values}
           setValue={(id, next) =>

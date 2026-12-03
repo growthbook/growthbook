@@ -322,6 +322,7 @@ export default function NewRuleVariationsGrid({
                 )}
                 <VariationValueCells
                   feature={feature}
+                  valueType={feature.valueType}
                   id={`new-rule-value-${v.id}`}
                   value={v.value}
                   setValue={(value) =>

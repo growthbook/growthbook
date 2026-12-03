@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
-import { FeatureInterface } from "shared/types/feature";
+import { FeatureInterface, FeatureValueType } from "shared/types/feature";
 import EditorBelowMarker from "@/components/Configs/EditorBelowMarker";
 import FeatureValueField from "@/components/Features/FeatureValueField";
 import SparsePatchToggle from "@/components/Features/SparsePatchToggle";
@@ -13,15 +13,16 @@ import styles from "./VariationValuesTable.module.scss";
 
 // A JSON or Config-backed value is edited at the row's width, under it.
 function valueTakesRow(
-  feature: FeatureInterface,
+  valueType: FeatureValueType,
   configBackingOptionKeys?: string[],
 ): boolean {
-  return !!configBackingOptionKeys || feature.valueType === "json";
+  return !!configBackingOptionKeys || valueType === "json";
 }
 
 // A variation's value in its table row.
 export function VariationValueCells({
   feature,
+  valueType,
   id,
   value,
   setValue,
@@ -30,7 +31,9 @@ export function VariationValueCells({
   configBackingOptionKeys,
   marker = true,
 }: {
-  feature: FeatureInterface;
+  // Absent while the flag is still being created.
+  feature?: FeatureInterface;
+  valueType: FeatureValueType;
   id: string;
   value: string;
   setValue: (value: string) => void;
@@ -43,14 +46,14 @@ export function VariationValueCells({
   configBackingOptionKeys?: string[];
 }) {
   const configBacked = !!configBackingOptionKeys;
-  const stacked = valueTakesRow(feature, configBackingOptionKeys);
+  const stacked = valueTakesRow(valueType, configBackingOptionKeys);
   const field = (
     <Box width="100%" minWidth="0">
       <FeatureValueField
         id={id}
         value={value}
         setValue={setValue}
-        valueType={feature.valueType}
+        valueType={valueType}
         feature={feature}
         renderJSONInline
         codeInputDefaultHeight={FIVE_LINES_HEIGHT}
@@ -61,7 +64,6 @@ export function VariationValueCells({
         configBackingShowPatch={configBacked}
         lockConfigBacking={configBacked}
         collapseEmptyOverrides
-        useDropdown
         compact
         size="md"
         fullWidth
@@ -82,6 +84,7 @@ export function VariationValueCells({
 
 export default function FlagValuesFields({
   feature,
+  valueType,
   variations,
   values,
   setValue,
@@ -90,7 +93,8 @@ export default function FlagValuesFields({
   sparseStartsFull,
   configBackingOptionKeys,
 }: {
-  feature: FeatureInterface;
+  feature?: FeatureInterface;
+  valueType: FeatureValueType;
   variations: { id: string; name: string; index: number }[];
   values: Record<string, string>;
   setValue: (variationId: string, value: string) => void;
@@ -101,7 +105,7 @@ export default function FlagValuesFields({
   sparseStartsFull?: boolean;
   configBackingOptionKeys?: string[];
 }) {
-  const valueBelow = valueTakesRow(feature, configBackingOptionKeys);
+  const valueBelow = valueTakesRow(valueType, configBackingOptionKeys);
   return (
     <Box className="appbox" mb="0" style={{ overflow: "hidden" }}>
       <ValueDiffProvider>
@@ -137,7 +141,8 @@ export default function FlagValuesFields({
               </div>
               <VariationValueCells
                 feature={feature}
-                id={`flag-values-${feature.id}-${v.id}`}
+                valueType={valueType}
+                id={`flag-values-${feature?.id ?? "new"}-${v.id}`}
                 value={values[v.id] ?? ""}
                 setValue={(next) => setValue(v.id, next)}
                 sparse={sparse}

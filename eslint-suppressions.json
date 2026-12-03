@@ -1127,12 +1127,6 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
     "react-hooks/incompatible-library": {
       "count": 1
     }

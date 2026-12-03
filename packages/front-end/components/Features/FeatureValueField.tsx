@@ -30,7 +30,6 @@ import {
 } from "shared/util";
 import { FaRegTrashAlt } from "react-icons/fa";
 import stringify from "json-stringify-pretty-compact";
-import clsx from "clsx";
 // eslint-disable-next-line no-restricted-imports -- the bare checkbox, inline beside a field label; @/ui/Checkbox brings its own label and layout
 import { Box, Checkbox as RadixCheckbox, Flex } from "@radix-ui/themes";
 import { PiCaretDownFill, PiPlusBold } from "react-icons/pi";
@@ -50,7 +49,6 @@ import Modal from "@/components/Modal";
 import { GBAddCircle } from "@/components/Icons";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import TextField from "@/ui/TextField";
-import RadioGroup from "@/ui/RadioGroup";
 import ConfigOverrideEditor, {
   hasNoOverrides,
 } from "@/components/Features/ConfigOverrideEditor";
@@ -83,6 +81,11 @@ import {
 import { ConfigEnvironmentsBadge } from "./ConfigValueBadges";
 import { useEditorDiffLines } from "./ValueDiffContext";
 
+const BOOLEAN_OPTIONS = [
+  { label: "TRUE", value: "true" },
+  { label: "FALSE", value: "false" },
+];
+
 export interface Props {
   valueType?: FeatureValueType;
   label?: string | ReactNode;
@@ -101,7 +104,6 @@ export interface Props {
   constantContext?: { project?: string; excludeKeys?: string[] };
   renderJSONInline?: boolean;
   disabled?: boolean;
-  useDropdown?: boolean;
   codeInputDefaultHeight?: number;
   // Number fields fill their container rather than sitting at a fixed width.
   fullWidth?: boolean;
@@ -165,7 +167,6 @@ export default function FeatureValueField(props: Props) {
     constantContext,
     renderJSONInline,
     disabled = false,
-    useDropdown = false,
     codeInputDefaultHeight,
     fullWidth = false,
     autoFocus = false,
@@ -411,60 +412,23 @@ export default function FeatureValueField(props: Props) {
       </>
     );
   }
-  if (valueType === "boolean" && useDropdown) {
+  if (valueType === "boolean") {
     return (
       <SelectField
-        options={[
-          { label: "TRUE", value: "true" },
-          { label: "FALSE", value: "false" },
-        ]}
+        options={BOOLEAN_OPTIONS}
         isSearchable={false}
         value={value}
-        onChange={(v) => {
-          setValue(v);
-        }}
+        onChange={setValue}
         label={label}
         disabled={disabled}
         size={size}
+        helpText={helpText}
       />
     );
   }
 
-  if (valueType === "boolean" && !useDropdown) {
-    return (
-      <div className={clsx("form-group", { "mb-0": label === undefined })}>
-        {label !== undefined && (
-          <Text as="label" weight="semibold">
-            {label}
-          </Text>
-        )}
-        <div>
-          <RadioGroup
-            disabled={disabled}
-            options={[
-              {
-                label: "TRUE",
-                value: "true",
-              },
-              {
-                label: "FALSE",
-                value: "false",
-              },
-            ]}
-            value={value}
-            setValue={(v) => {
-              setValue(v);
-            }}
-          />
-        </div>
-        {helpText && (
-          <Text as="p" size="sm" color="text-low">
-            {helpText}
-          </Text>
-        )}
-      </div>
-    );
-  }
+  // A table row supplies its own spacing.
+  const jsonMargin = compact ? "0" : label === undefined ? "3" : "4";
 
   if (valueType === "json" && allowConfigBacking) {
     // Configs eligible to back this value: JSON-typed, in scope, not archived,
@@ -570,7 +534,7 @@ export default function FeatureValueField(props: Props) {
         : "None";
 
       return (
-        <Box mb="4">
+        <Box mb={compact ? "0" : "4"}>
           {label !== undefined && !isExactConfig && (
             <Box mb="1" mt="3">
               <Text as="label" weight="semibold">
@@ -731,7 +695,7 @@ export default function FeatureValueField(props: Props) {
     // and the cursor where they are.
     if (isSparse || sparseToggle) {
       return (
-        <Box mb="3" ref={jsonEditorBox}>
+        <Box mb={jsonMargin} ref={jsonEditorBox}>
           {labelRow}
           <SparseValueEditor
             sparse={isSparse}
@@ -757,7 +721,7 @@ export default function FeatureValueField(props: Props) {
     }
 
     return (
-      <Box mb="3">
+      <Box mb={jsonMargin}>
         <CodeTextArea
           label={label}
           language="json"
@@ -857,7 +821,15 @@ export default function FeatureValueField(props: Props) {
       <TextField
         multiline
         ref={stringInputRef}
-        label={label}
+        label={
+          label === undefined || typeof label === "string" ? (
+            label
+          ) : (
+            <Text as="label" weight="semibold">
+              {label}
+            </Text>
+          )
+        }
         value={value}
         placeholder={placeholder}
         onChange={(e) => {
@@ -907,11 +879,13 @@ export default function FeatureValueField(props: Props) {
       />
     );
 
-  return (
-    <>
+  return valueType === "string" ? (
+    <Box mb={label === undefined ? undefined : "4"}>
       {field}
       {emptyStringConfirmField}
-    </>
+    </Box>
+  ) : (
+    field
   );
 }
 
@@ -1009,59 +983,18 @@ function SimpleSchemaPrimitiveEditor<T = unknown>({
 
   switch (field.type) {
     case "boolean":
-      return label ? (
-        <div className={clsx("form-group", containerClassName)}>
-          <label htmlFor={uuid} className={labelClassName}>
-            {label}
-          </label>
-          <div>
-            <RadioGroup
-              options={[
-                {
-                  label: "TRUE",
-                  value: "true",
-                },
-                {
-                  label: "FALSE",
-                  value: "false",
-                },
-              ]}
-              value={value ? "true" : "false"}
-              setValue={(v) => {
-                setValue((v === "true") as T);
-              }}
-              disabled={(!field.required && !isset) || disabled}
-            />
-          </div>
-          {helpText && (
-            <small className="form-text text-muted">{helpText}</small>
-          )}
-        </div>
-      ) : (
-        <>
-          <div>
-            <RadioGroup
-              options={[
-                {
-                  label: "TRUE",
-                  value: "true",
-                },
-                {
-                  label: "FALSE",
-                  value: "false",
-                },
-              ]}
-              value={value ? "true" : "false"}
-              setValue={(v) => {
-                setValue((v === "true") as T);
-              }}
-              disabled={(!field.required && !isset) || disabled}
-            />
-          </div>
-          {helpText && (
-            <small className="form-text text-muted">{helpText}</small>
-          )}
-        </>
+      return (
+        <SelectField
+          options={BOOLEAN_OPTIONS}
+          isSearchable={false}
+          value={value ? "true" : "false"}
+          onChange={(v) => setValue((v === "true") as T)}
+          containerClassName={containerClassName}
+          labelClassName={labelClassName}
+          label={label}
+          disabled={(!field.required && !isset) || disabled}
+          helpText={helpText}
+        />
       );
     case "string":
       return (
