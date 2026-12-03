@@ -11,19 +11,15 @@ import { formatNumericLikeForDisplay } from "shared/util";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import Text from "@/ui/Text";
-import {
-  formatExplorationTableCell,
-  isQueryTimeoutError,
-} from "@/enterprise/components/ProductAnalytics/util";
+import { formatExplorationTableCell } from "@/enterprise/components/ProductAnalytics/util";
 import useExplorationTableData from "./useExplorationTableData";
 
 export default function ExplorerDataTable({
   exploration,
   error,
   submittedExploreState,
-  loading,
   hasChart = false,
-  isStale = false,
+  reserveBannerSpace = false,
   query = null,
   compareEnabled = false,
   comparisonExploration = null,
@@ -33,9 +29,9 @@ export default function ExplorerDataTable({
   exploration: ProductAnalyticsExploration | null;
   error: string | null;
   submittedExploreState: ExplorationConfig | null;
-  loading: boolean;
   hasChart?: boolean;
-  isStale?: boolean;
+  /** The floating Refresh/Retry banner is showing over the header row. */
+  reserveBannerSpace?: boolean;
   query?: QueryInterface | null;
   compareEnabled?: boolean;
   comparisonExploration?: ProductAnalyticsExploration | null;
@@ -157,10 +153,7 @@ export default function ExplorerDataTable({
           : undefined
       }
       renderCell={renderCell}
-      // Room for the floating Refresh/Retry banner in the header row.
-      paddingTop={
-        (isStale || loading || isQueryTimeoutError(error)) && !hasChart ? 35 : 0
-      }
+      paddingTop={reserveBannerSpace && !hasChart ? 35 : 0}
     />
   );
 }

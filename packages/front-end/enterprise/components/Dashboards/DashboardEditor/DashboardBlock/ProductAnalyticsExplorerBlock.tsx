@@ -226,7 +226,6 @@ export function ProductAnalyticsExplorerVisualization({
           serverTableTrendsByRow={comparisonPayload?.tableTrendsByRow ?? null}
           error={data.exploration.error ?? error?.message ?? null}
           submittedExploreState={submittedConfig ?? data.exploration.config}
-          loading={isLoading}
           hasChart={false}
           query={data?.query ?? null}
         />

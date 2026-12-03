@@ -14,7 +14,6 @@ import {
   createEmptyFunnelStep,
   getAvailableDimensionColumns,
   getQueryTimeoutErrorMessage,
-  isQueryTimeoutError,
   getColumnTopValues,
   normalizeFunnelStepOrder,
   normalizeTimelessSqlConfig,
@@ -716,23 +715,18 @@ describe("resolveSqlPreviewTimestamp", () => {
   });
 });
 
-describe("query timeout errors", () => {
-  it.each([true, false])(
-    "recognizes timeout copy for isFunnel=%s",
-    (isFunnel) => {
-      const message = getQueryTimeoutErrorMessage(isFunnel);
-      expect(message).toContain("Try a shorter date range");
-      expect(message.includes("or fewer steps")).toBe(isFunnel);
-      expect(isQueryTimeoutError(message)).toBe(true);
-    },
-  );
+describe("getQueryTimeoutErrorMessage", () => {
+  it("suggests fewer steps for funnels", () => {
+    expect(getQueryTimeoutErrorMessage(true)).toBe(
+      "This query is taking longer than expected. Try a shorter date range or fewer steps, then run again.",
+    );
+  });
 
-  it.each([null, "", "Invalid SQL", "Permission denied"])(
-    "does not offer a timeout retry for %s",
-    (error) => {
-      expect(isQueryTimeoutError(error)).toBe(false);
-    },
-  );
+  it("suggests only a shorter date range otherwise", () => {
+    expect(getQueryTimeoutErrorMessage(false)).toBe(
+      "This query is taking longer than expected. Try a shorter date range, then run again.",
+    );
+  });
 });
 
 describe("normalizeFunnelStepOrder", () => {

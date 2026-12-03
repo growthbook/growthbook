@@ -15,7 +15,6 @@ import Button from "@/ui/Button";
 import {
   explorerMainPresentation,
   hasSubmittablePayload,
-  isQueryTimeoutError,
   isTableChartType,
   isTimelessSqlExploration,
 } from "@/enterprise/components/ProductAnalytics/util";
@@ -66,6 +65,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     submittedExploreState,
     loading,
     error,
+    timedOut,
     isStale,
     needsFetch,
     query,
@@ -100,7 +100,9 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     !hasSubmittablePayload(submittedExploreState);
   const suppressStaleFloatingCallout =
     sqlEmptyCanvas || (!loading && needsFetch && !isSubmittable);
-  const isTimeoutError = !loading && isQueryTimeoutError(error);
+  const isTimeoutError = !loading && timedOut;
+  const showBanner =
+    (isStale || loading || isTimeoutError) && !suppressStaleFloatingCallout;
   const retryDisabled =
     !hasSubmittablePayload(draftExploreState) || !isSubmittable;
 
@@ -202,9 +204,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                   exploration={exploration}
                   error={error}
                   submittedExploreState={submittedExploreState}
-                  loading={loading}
                   hasChart={showChart}
-                  isStale={isStale}
+                  reserveBannerSpace={showBanner}
                   query={query}
                   compareEnabled={compareEnabled}
                   comparisonExploration={comparisonExploration}
@@ -219,64 +220,62 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         ) : (
           emptyState
         )}
-        {(isStale || loading || isTimeoutError) &&
-          !suppressStaleFloatingCallout && (
-            <Box
-              style={{
-                position: "absolute",
-                zIndex: 1000,
-                top:
-                  draftExploreState.type === "journey" && showChart ? 100 : 15,
-                right: 15,
-                width: "auto",
-                backgroundColor: "var(--color-panel-solid)",
-                borderRadius: "var(--radius-3)",
-              }}
+        {showBanner && (
+          <Box
+            style={{
+              position: "absolute",
+              zIndex: 1000,
+              top: draftExploreState.type === "journey" && showChart ? 100 : 15,
+              right: 15,
+              width: "auto",
+              backgroundColor: "var(--color-panel-solid)",
+              borderRadius: "var(--radius-3)",
+            }}
+          >
+            <Callout
+              status={isTimeoutError ? "error" : "info"}
+              size="sm"
+              contentAlign="center"
+              icon={
+                loading ? (
+                  <LoadingSpinner style={{ width: "12px", height: "12px" }} />
+                ) : undefined
+              }
+              action={
+                !loading ? (
+                  <Button
+                    color="inherit"
+                    size="sm"
+                    variant="solid"
+                    disabled={retryDisabled}
+                    // A timeout's run may still finish server-side; reuse it.
+                    onClick={() => handleSubmit({ force: !isTimeoutError })}
+                    icon={<PiArrowsClockwise />}
+                  >
+                    {isTimeoutError ? "Retry" : "Refresh"}
+                  </Button>
+                ) : undefined
+              }
             >
-              <Callout
-                status={isTimeoutError ? "error" : "info"}
+              <Text
                 size="sm"
-                contentAlign="center"
-                icon={
-                  loading ? (
-                    <LoadingSpinner style={{ width: "12px", height: "12px" }} />
-                  ) : undefined
-                }
-                action={
-                  !loading ? (
-                    <Button
-                      color="inherit"
-                      size="sm"
-                      variant="solid"
-                      disabled={retryDisabled}
-                      // A timeout's run may still finish server-side; reuse it.
-                      onClick={() => handleSubmit({ force: !isTimeoutError })}
-                      icon={<PiArrowsClockwise />}
-                    >
-                      {isTimeoutError ? "Retry" : "Refresh"}
-                    </Button>
-                  ) : undefined
+                title={
+                  !loading && !isTimeoutError
+                    ? "Some configuration changes require running a new SQL query against your data source"
+                    : undefined
                 }
               >
-                <Text
-                  size="sm"
-                  title={
-                    !loading && !isTimeoutError
-                      ? "Some configuration changes require running a new SQL query against your data source"
-                      : undefined
-                  }
-                >
-                  {loading
-                    ? slowJourneyLoading
-                      ? "Taking longer than expected…"
-                      : "Loading..."
-                    : isTimeoutError
-                      ? "Query timed out"
-                      : "Latest changes not applied"}
-                </Text>
-              </Callout>
-            </Box>
-          )}
+                {loading
+                  ? slowJourneyLoading
+                    ? "Taking longer than expected…"
+                    : "Loading..."
+                  : isTimeoutError
+                    ? "Query timed out"
+                    : "Latest changes not applied"}
+              </Text>
+            </Callout>
+          </Box>
+        )}
       </Flex>
     </Flex>
   );
