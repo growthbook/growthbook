@@ -2703,19 +2703,15 @@ async function cleanUpFailedSnapshotStart({
   }
 }
 
-// Stores the snapshots queued behind this Overall Results update and the DAG
+// Creates the snapshots queued behind this Overall Results update and the DAG
 // that starts them.
-async function storeQueuedSnapshots({
+async function createQueuedSnapshots({
   plan,
   context,
 }: {
   plan: PlannedResultsUpdate;
   context: ReqContext | ApiReqContext;
 }): Promise<void> {
-  const { experiment, phase } = plan.main.snapshot;
-  // Whatever is still queued belongs to the cycle this update supersedes
-  await deleteQueuedSnapshots(context, { experiment, phase });
-
   if (!plan.dag) return;
 
   // Create the DAG before any snapshots that it contains start
@@ -2848,12 +2844,19 @@ export async function startPlannedResultsUpdate({
     isRunning = true;
 
     if (isIncrementalOverallUpdate(main.snapshot.runnerKind)) {
-      await storeQueuedSnapshots({ plan, context }).catch((e) => {
+      try {
+        // Whatever is still queued belongs to the cycle this update supersedes
+        await deleteQueuedSnapshots(context, {
+          experiment: experiment.id,
+          phase: main.snapshot.phase,
+        });
+        await createQueuedSnapshots({ plan, context });
+      } catch (e) {
         logger.error(
           { err: e, experimentId: experiment.id, snapshotId: snapshot.id },
           "Failed to queue the breakdowns of an Overall Results update",
         );
-      });
+      }
     }
 
     experimentUpdateExecutionLogger = new ExperimentUpdateExecutionLogger(
