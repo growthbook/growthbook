@@ -409,12 +409,10 @@ export default function ConfigFieldRow({
         </TableCell>
         <TableCell
           ref={valueCellRef}
-          className={styles.valueCell}
-          style={{
-            overflowWrap: "anywhere",
-            // Keeps the code editor's scrollbar under the pinned column.
-            isolation: hasJsonEditor ? "isolate" : undefined,
-          }}
+          className={`${styles.valueCell} ${
+            hasJsonEditor ? styles.jsonCell : ""
+          }`}
+          style={{ overflowWrap: "anywhere" }}
         >
           <Flex align="center" style={{ minHeight: 32 }}>
             <Box style={{ width: "100%", minWidth: 0 }}>
@@ -608,10 +606,7 @@ export default function ConfigFieldRow({
           className={styles.joined}
           style={tint ? { background: tint } : undefined}
         >
-          <TableViewportCell
-            colSpan={6}
-            style={{ paddingTop: "var(--space-2)" }}
-          >
+          <TableViewportCell colSpan={6} pt="2">
             {valueEditor}
           </TableViewportCell>
         </TableRow>

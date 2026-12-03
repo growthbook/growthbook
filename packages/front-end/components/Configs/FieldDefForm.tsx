@@ -568,8 +568,7 @@ export default function FieldDefForm({
         </TableCell>
         <TableCell
           ref={valueCellRef}
-          // Keeps the code editor's scrollbar under the pinned column.
-          style={valueIsJson ? { isolation: "isolate" } : undefined}
+          className={valueIsJson ? rowStyles.jsonCell : undefined}
         >
           {withValue && (
             <>
@@ -616,10 +615,7 @@ export default function FieldDefForm({
       </TableRow>
       {stacked && (
         <TableRow className={styles.editRow} style={{ background: tint }}>
-          <TableViewportCell
-            colSpan={6}
-            style={{ paddingTop: "var(--space-2)" }}
-          >
+          <TableViewportCell colSpan={6} pt="2">
             <Box className={inPlaceEditor}>{valueInput}</Box>
           </TableViewportCell>
         </TableRow>

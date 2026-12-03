@@ -71,6 +71,11 @@ $row-height: 32px;
 
 // A JSON value's editor sits in its own row right under this one, with no
 // line or gap between them.
+// Keeps a code editor's scrollbar under the pinned column.
+.jsonCell {
+  isolation: isolate;
+}
+
 // An edit's rows read as one block, with no lines between them.
 .joined {
   --table-row-box-shadow: none;
