@@ -1676,6 +1676,17 @@ class TestPostStratificationDimensions(TestCase):
         self.assertEqual(subset_result, self._run(browser_only_rows))
         self.assertNotEqual(subset_result, self._run(rows))
 
+    def test_missing_columns_are_ignored(self):
+        rows = _post_strat_rows()
+        self.assertEqual(
+            self._run(rows, post_stratification_dimensions=["browser", "missing"]),
+            self._run(rows, post_stratification_dimensions=["browser"]),
+        )
+        self.assertEqual(
+            self._run(rows, post_stratification_dimensions=["missing"]),
+            self._run(rows.drop(columns=["dim_exp_browser", "dim_exp_region"])),
+        )
+
     def test_empty_list_is_unstratified(self):
         rows = _post_strat_rows()
         self.assertEqual(
