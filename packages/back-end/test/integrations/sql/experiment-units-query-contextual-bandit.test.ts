@@ -13,7 +13,7 @@ const datasource = {
 const cbExposureQuery = {
   query:
     "SELECT user_id, timestamp, experiment_id, variation_id, leaf_id, bandit_version, variation_weights FROM cb_assignments",
-  userIdType: "user_id",
+  identifierType: "user_id",
 };
 
 function makeUnitsSettings(
@@ -101,7 +101,7 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
           exposureQuery: {
             query:
               "SELECT user_id, timestamp, experiment_id, variation_id FROM cb_assignments",
-            userIdType: "user_id",
+            identifierType: "user_id",
           },
           banditSettings: {
             contextualBandit: true,
@@ -127,7 +127,7 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
           exposureQuery: {
             query:
               "SELECT user_id, timestamp, experiment_id, variation_id, country, bandit_version FROM cb_assignments",
-            userIdType: "user_id",
+            identifierType: "user_id",
           },
           banditSettings: {
             contextualBandit: true,
@@ -154,7 +154,7 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
           exposureQuery: {
             query:
               "SELECT user_id, timestamp, experiment_id, variation_id, country, bandit_version FROM cb_assignments",
-            userIdType: "user_id",
+            identifierType: "user_id",
           },
           banditSettings: {
             contextualBandit: true,
@@ -188,7 +188,7 @@ describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) 
     // Each raw assignment row gets a unique per-user key, so two assignments
     // sharing a timestamp stay separate units instead of merging.
     expect(c).toContain(
-      "ROW_NUMBER()OVER(PARTITIONBYe.ORDERBYe.timestamp,e.variation)ASexposure_row",
+      "ROW_NUMBER()OVER(PARTITIONBYe.user_idORDERBYe.timestamp,e.variation)ASexposure_row",
     );
     // The units GROUP BY keys on that row key, not the raw timestamp.
     expect(c).toContain(",e.exposure_row)");
@@ -212,9 +212,11 @@ describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) 
 
     // next_unit_start comes from LEAD over the DISTINCT (user, timestamp) set,
     // so tied rows read the same next-distinct start and share one window.
-    expect(c).toContain("SELECTDISTINCT,timestampFROM__experimentExposures");
     expect(c).toContain(
-      "LEAD(timestamp)OVER(PARTITIONBYORDERBYtimestamp)ASnext_unit_start",
+      "SELECTDISTINCTuser_id,timestampFROM__experimentExposures",
+    );
+    expect(c).toContain(
+      "LEAD(timestamp)OVER(PARTITIONBYuser_idORDERBYtimestamp)ASnext_unit_start",
     );
     // Each per-row unit reads that shared value and carries it as next_unit_start.
     expect(c).toContain("MIN(e.next_distinct_start)ASnext_unit_start");
@@ -240,7 +242,7 @@ describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) 
     // user's last exposure. leadInFrame(toNullable(...)) over a full-partition
     // frame keeps the last row genuinely NULL so it reads as "no upper bound".
     expect(c).toContain(
-      "leadInFrame(toNullable(timestamp))OVER(PARTITIONBYORDERBYtimestampROWSBETWEENUNBOUNDEDPRECEDINGANDUNBOUNDEDFOLLOWING)ASnext_unit_start",
+      "leadInFrame(toNullable(timestamp))OVER(PARTITIONBYuser_idORDERBYtimestampROWSBETWEENUNBOUNDEDPRECEDINGANDUNBOUNDEDFOLLOWING)ASnext_unit_start",
     );
     expect(c).not.toContain("LEAD(timestamp)OVER");
   });
