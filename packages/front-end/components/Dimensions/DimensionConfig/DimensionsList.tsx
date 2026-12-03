@@ -442,17 +442,31 @@ export default function DimensionsList() {
                     <Flex direction="column" gap="1">
                       <Text weight="medium">{row.name}</Text>
                       {!precomputeOffForOrg &&
-                        row.problems.map((p) => (
-                          <HelperText
-                            key={`${p.type}-${p.exposureQueryId}`}
-                            status="warning"
-                            size="sm"
-                          >
-                            {p.type === "no-values"
-                              ? `No values in the ${queryName(p.exposureQueryId)} query`
-                              : `Over budget in the ${queryName(p.exposureQueryId)} query`}
-                          </HelperText>
-                        ))}
+                        (["no-values", "over-budget"] as const).map((type) => {
+                          const ids = row.problems
+                            .filter((p) => p.type === type)
+                            .map((p) => p.exposureQueryId);
+                          if (!ids.length) return null;
+                          const label =
+                            type === "no-values" ? "No values" : "Over budget";
+                          return ids.length === 1 ? (
+                            <HelperText key={type} status="warning" size="sm">
+                              {`${label} in the ${queryName(ids[0])} query`}
+                            </HelperText>
+                          ) : (
+                            <Tooltip key={type} content={queryList(ids)}>
+                              <Flex
+                                tabIndex={0}
+                                aria-label={`${label} in ${queryList(ids)}`}
+                                display="inline-flex"
+                              >
+                                <HelperText status="warning" size="sm">
+                                  {`${label} in ${ids.length} assignment queries`}
+                                </HelperText>
+                              </Flex>
+                            </Tooltip>
+                          );
+                        })}
                     </Flex>
                   </TableCell>
                   <TableCell>{row.sourceLabel}</TableCell>
