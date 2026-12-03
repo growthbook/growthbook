@@ -6,7 +6,11 @@ import addMonths from "date-fns/addMonths";
 import addDays from "date-fns/addDays";
 import addHours from "date-fns/addHours";
 import formatRelative from "date-fns/formatRelative";
-import { format as formatWithZone, formatInTimeZone } from "date-fns-tz";
+import {
+  format as formatWithZone,
+  formatInTimeZone,
+  zonedTimeToUtc,
+} from "date-fns-tz";
 
 export function dateNoYear(date: string | Date): string {
   if (!date) return "";
@@ -114,6 +118,21 @@ export function dateStringArrayBetweenDates(
   return dateArray;
 }
 
+const IANA_ZONED_TIMESTAMP_RE =
+  /^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s+([A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)+)$/;
+
+/**
+ * Parses timestamps with a trailing IANA timezone name (e.g. Trino/Presto
+ * `timestamp with time zone` strings like `"2024-11-25 10:00:00.000 Asia/Shanghai"`),
+ * which `new Date()` rejects.
+ */
+function parseIanaZonedTimestamp(dateStr: string): Date | null {
+  const match = IANA_ZONED_TIMESTAMP_RE.exec(dateStr.trim());
+  if (!match) return null;
+  const parsed = zonedTimeToUtc(match[1], match[2]);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
 export function getValidDate(
   dateStr: string | Date | null | number | undefined,
   fallback?: Date,
@@ -123,10 +142,16 @@ export function getValidDate(
   if (!dateStr) return fallback;
 
   const d = new Date(dateStr);
-  if (isNaN(d.getTime())) {
-    return fallback;
+  if (!isNaN(d.getTime())) {
+    return d;
   }
-  return d;
+
+  if (typeof dateStr === "string") {
+    const zoned = parseIanaZonedTimestamp(dateStr);
+    if (zoned) return zoned;
+  }
+
+  return fallback;
 }
 /**
  * This function will offset the time passed in
@@ -146,9 +171,12 @@ export function getValidDateOffsetByUTC(
 export function parseWarehouseDate(value: string | Date | number): Date {
   if (typeof value !== "string") return new Date(value);
   const s = value.trim();
-  return /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)
-    ? new Date(`${s.replace(" ", "T")}Z`)
-    : new Date(s);
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s)) {
+    return new Date(`${s.replace(" ", "T")}Z`);
+  }
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) return d;
+  return parseIanaZonedTimestamp(s) ?? d;
 }
 
 // Compact relative time using single-char units: "5s ago", "3m ago", "2h ago", "7d ago"

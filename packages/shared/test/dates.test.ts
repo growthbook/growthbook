@@ -28,6 +28,26 @@ describe("getValidDate", () => {
     expect(getValidDate(t, fallback)).toEqual(d);
     expect(getValidDate(d.toISOString(), fallback)).toEqual(d);
   });
+
+  it("Parses timestamps with IANA timezone suffixes", () => {
+    const fallback = new Date(2020, 1, 5, 10, 0, 0);
+
+    expect(
+      getValidDate("2024-11-25 10:00:00.000 Asia/Shanghai", fallback),
+    ).toEqual(new Date("2024-11-25T02:00:00.000Z"));
+    expect(
+      getValidDate("2024-11-25 10:00:00 America/New_York", fallback),
+    ).toEqual(new Date("2024-11-25T15:00:00.000Z"));
+    expect(
+      getValidDate(
+        "2024-11-25T10:00:00.123 America/Argentina/Buenos_Aires",
+        fallback,
+      ),
+    ).toEqual(new Date("2024-11-25T13:00:00.123Z"));
+    expect(
+      getValidDate("2024-11-25 10:00:00.000 Invalid/Timezone", fallback),
+    ).toEqual(fallback);
+  });
 });
 
 describe("datetimeWithZone", () => {
@@ -64,6 +84,9 @@ describe("parseWarehouseDate", () => {
     const d = new Date("2026-10-01T07:00:00Z");
     expect(parseWarehouseDate(d).getTime()).toBe(d.getTime());
     expect(parseWarehouseDate(d.getTime()).getTime()).toBe(d.getTime());
+    expect(
+      parseWarehouseDate("2024-11-25 10:00:00.000 Asia/Shanghai").toISOString(),
+    ).toBe("2024-11-25T02:00:00.000Z");
   });
 });
 
