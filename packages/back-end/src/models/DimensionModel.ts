@@ -213,8 +213,6 @@ export function toDimensionApiInterface(
     query: dimension.sql,
     timing: getDimensionTiming(dimension),
     nullLabel: dimension.nullLabel || "",
-    precompute: !!dimension.precompute,
-    projects: dimension.projects || [],
     datasourceId: dimension.datasource || "",
     dateCreated: dimension.dateCreated?.toISOString() || "",
     dateUpdated: dimension.dateUpdated?.toISOString() || "",

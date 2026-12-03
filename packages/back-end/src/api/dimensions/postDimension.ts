@@ -11,23 +11,12 @@ import {
   toDimensionApiInterface,
 } from "back-end/src/models/DimensionModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import {
-  assertDimensionWriteAllowed,
-  validateDimensionBeforeSave,
-} from "back-end/src/services/dimensions";
+import { validateDimensionBeforeSave } from "back-end/src/services/dimensions";
 
 export const postDimension = createApiRequestHandler(postDimensionValidator)(
   async (req) => {
-    if (
-      !req.context.permissions.canCreateDimension({
-        projects: req.body.projects,
-      })
-    ) {
+    if (!req.context.permissions.canCreateDimension({})) {
       req.context.permissions.throwPermissionError();
-    }
-
-    if (req.body.projects?.length) {
-      await req.context.models.projects.ensureProjectsExist(req.body.projects);
     }
 
     const organization = req.organization.id;
@@ -46,12 +35,6 @@ export const postDimension = createApiRequestHandler(postDimensionValidator)(
       userIdType: req.body.identifierType,
       timing: req.body.timing,
     });
-    await assertDimensionWriteAllowed(req.context, datasourceDoc, {
-      datasource: datasourceDoc.id,
-      userIdType: req.body.identifierType,
-      precompute: !!req.body.precompute,
-      projects: req.body.projects ?? [],
-    });
 
     const dimension = await createDimension({
       datasource: req.body.datasourceId,
@@ -62,8 +45,6 @@ export const postDimension = createApiRequestHandler(postDimensionValidator)(
       sql: req.body.query,
       timing: req.body.timing ?? DEFAULT_DIMENSION_TIMING,
       nullLabel: req.body.nullLabel ?? "",
-      precompute: !!req.body.precompute,
-      projects: req.body.projects ?? [],
       id: uniqid("dim_"),
       dateCreated: new Date(),
       dateUpdated: new Date(),

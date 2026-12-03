@@ -27,16 +27,8 @@ export const updateDimension = createApiRequestHandler(
   if (!dimension || !(await hasDimensionReadAccess(req.context, dimension))) {
     throw new NotFoundError("Could not find dimension with that id");
   }
-  if (
-    !req.context.permissions.canUpdateDimension(
-      dimension,
-      req.body.projects ? { projects: req.body.projects } : {},
-    )
-  ) {
+  if (!req.context.permissions.canUpdateDimension(dimension, {})) {
     req.context.permissions.throwPermissionError();
-  }
-  if (req.body.projects?.length) {
-    await req.context.models.projects.ensureProjectsExist(req.body.projects);
   }
   const datasourceDoc = await getDataSourceById(
     req.context,
@@ -58,10 +50,6 @@ export const updateDimension = createApiRequestHandler(
   if (req.body.query) updates.sql = req.body.query;
   if (req.body.timing !== undefined) updates.timing = req.body.timing;
   if (req.body.nullLabel !== undefined) updates.nullLabel = req.body.nullLabel;
-  if (req.body.precompute !== undefined) {
-    updates.precompute = req.body.precompute;
-  }
-  if (req.body.projects) updates.projects = req.body.projects;
   if (req.body.managedBy !== undefined) {
     updates.managedBy = req.body.managedBy;
   }
