@@ -1106,16 +1106,6 @@ export function getSafeRolloutResultStatus({
   }
 }
 
-export function getPresetDecisionCriteriaForOrg(
-  settings?: OrganizationSettings,
-) {
-  return !settings?.defaultDecisionCriteriaId
-    ? PRESET_DECISION_CRITERIA
-    : PRESET_DECISION_CRITERIAS.find(
-        (dc) => dc.id === settings.defaultDecisionCriteriaId,
-      );
-}
-
 export function resolveDecisionCriteria(
   id: string | undefined,
   getCustom: (id: string) => DecisionCriteriaData | undefined,
