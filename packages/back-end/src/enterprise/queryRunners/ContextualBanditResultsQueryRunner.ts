@@ -18,6 +18,7 @@ import {
   ContextualBanditSrmQueryResponseRows,
   ExperimentAggregateUnitsQueryResponseRows,
   ExperimentMetricQueryResponseRows,
+  ExperimentUnitsQuerySettings,
 } from "shared/types/integrations";
 import type {
   ExperimentSnapshotAnalysisSettings,
@@ -113,6 +114,11 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
       identifierQuote,
     );
 
+    const healthUnitsSettings: ExperimentUnitsQuerySettings = {
+      ...cbUnitsSettings,
+      perExposure: false,
+    };
+
     if (!hasUsableContextualBanditTargeting(cbUnitsSettings)) {
       logger.warn(
         `Contextual bandit ${this.snapshotSettings.experimentId} (snapshot ${this.model.id}) has no usable targeting attribute columns ` +
@@ -187,7 +193,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
       dimensions: [],
       segment: null,
       settings: expSnapshotSettings,
-      unitsSettings: cbUnitsSettings,
+      unitsSettings: healthUnitsSettings,
       factTableMap,
       useUnitsTable: false,
     });
@@ -209,7 +215,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
     );
 
     const canComputeSrm = queryHasContextualBanditSrmColumns(
-      cbUnitsSettings.exposureQuery.query,
+      healthUnitsSettings.exposureQuery.query,
       identifierQuote,
     );
     if (!canComputeSrm) {
@@ -225,7 +231,7 @@ export class ContextualBanditResultsQueryRunner extends QueryRunner<
       this.integration.runContextualBanditSrmQuery
     ) {
       const srmSql = this.integration.getContextualBanditSrmQuery({
-        settings: cbUnitsSettings,
+        settings: healthUnitsSettings,
         variationKeys: Object.fromEntries(
           cb.variations.map((v) => [v.id, v.key]),
         ),
