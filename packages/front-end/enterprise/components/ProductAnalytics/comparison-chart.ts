@@ -263,6 +263,20 @@ export function getProductAnalyticsTooltipRowOrder(
   return "value";
 }
 
+/** Each series' dataset value index, by series index; null when it has none. */
+export function getSeriesValueIndexes(
+  seriesConfigs: unknown[],
+): (number | null)[] {
+  return seriesConfigs.map((config) =>
+    config &&
+    typeof config === "object" &&
+    "valueIndex" in config &&
+    typeof config.valueIndex === "number"
+      ? config.valueIndex
+      : null,
+  );
+}
+
 /** Each series' value axis, indexed like the chart's series list. */
 export function getSeriesValueAxes(seriesConfigs: unknown[]): ValueAxis[] {
   return seriesConfigs.map((config) =>
@@ -836,10 +850,11 @@ function eChartsDataItemAt(
   return point.fraction ? { value, fraction: point.fraction } : { value };
 }
 
-/** Each series config carries its `valueAxis`, for `assignSecondaryValueAxis`. */
+/** Each series config carries its `valueAxis`, for `assignSecondaryValueAxis`,
+ * and its `valueIndex`, for `getSeriesValueIndexes`. */
 type ExplorerChartCompareSeriesMeta = Pick<
   ExplorerSeriesMeta,
-  "metricId" | "name" | "valueAxis"
+  "metricId" | "name" | "valueAxis" | "valueIndex"
 >;
 
 /**
@@ -909,7 +924,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
 
   for (let ki = 0; ki < K; ki++) {
     const sk = sourceSeriesKeys[ki]!;
-    const { name, valueAxis } = sourceSeriesMeta[sk];
+    const { name, valueAxis, valueIndex } = sourceSeriesMeta[sk];
     const currName = formatComparisonMetricLabel(
       name,
       comparisonPeriodLabels.currentLabel,
@@ -940,6 +955,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
     series.push({
       name: currName,
       valueAxis,
+      valueIndex,
       type: "bar" as const,
       data: currData,
       color: seriesColor(ki),
@@ -957,6 +973,7 @@ export function buildExplorerCompareSparseFlatBarSeries(args: {
     series.push({
       name: prevName,
       valueAxis,
+      valueIndex,
       type: "bar" as const,
       data: prevData,
       color: comparisonSeriesColor(ki),
@@ -1037,7 +1054,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
 
   return sourceSeriesKeys
     .map((seriesKey, idx) => {
-      const { name, valueAxis } = sourceSeriesMeta[seriesKey];
+      const { name, valueAxis, valueIndex } = sourceSeriesMeta[seriesKey];
       const seriesDataMap = sourceDataMap[seriesKey];
       const displayName = comparisonPeriodLabels
         ? formatComparisonMetricLabel(
@@ -1060,6 +1077,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
         return {
           name: displayName,
           valueAxis,
+          valueIndex,
           data,
           color,
           ...joinGaps,
@@ -1089,6 +1107,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           return {
             name: displayName,
             valueAxis,
+            valueIndex,
             data,
             type: "bar" as const,
           };
@@ -1101,6 +1120,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           return {
             name: displayName,
             valueAxis,
+            valueIndex,
             data,
             color,
             type: "bar" as const,
@@ -1143,6 +1163,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
         return {
           name: displayName,
           valueAxis,
+          valueIndex,
           data,
           color,
           type: "bar" as const,
@@ -1159,6 +1180,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
           return {
             name: displayName,
             valueAxis,
+            valueIndex,
             data,
             color,
             ...joinGaps,
@@ -1184,6 +1206,7 @@ export function buildExplorerChartComparisonSeriesList(params: {
         const lineConfig = {
           name: displayName,
           valueAxis,
+          valueIndex,
           data,
           color,
           ...joinGaps,
@@ -1357,8 +1380,9 @@ function populationFractionHtml({
 }
 
 function buildGroupedCompareTooltipRows(
-  formatNumber: (value: number) => string,
+  formatSeriesValue: (value: number, seriesIndex: number | undefined) => string,
   items: Array<{
+    seriesIndex?: number;
     marker: string;
     seriesName: string;
     value: number | [number, number];
@@ -1382,7 +1406,9 @@ function buildGroupedCompareTooltipRows(
     const numValue = Array.isArray(item.value) ? item.value[1] : item.value;
     if (numValue === null || numValue === undefined) return "No data";
     const formatted =
-      typeof numValue === "number" ? formatNumber(numValue) : String(numValue);
+      typeof numValue === "number"
+        ? formatSeriesValue(numValue, item.seriesIndex)
+        : String(numValue);
     const fraction = item.data?.fraction;
     return fraction ? populationFractionHtml(fraction) + formatted : formatted;
   };
@@ -1483,6 +1509,11 @@ type BuildExplorerChartTooltipFormatterArgs = {
   rowOrder: ProductAnalyticsTooltipRowOrder;
   /** Each series' value axis (see `getSeriesValueAxes`); defaults to primary. */
   seriesValueAxes?: ValueAxis[];
+  /**
+   * Each series' value formatter by `seriesIndex` (see `getSeriesValueIndexes`);
+   * defaults to `formatNumber`.
+   */
+  seriesValueFormatters?: ((value: number) => string)[];
 };
 
 export function buildExplorerChartTooltipFormatter({
@@ -1499,9 +1530,21 @@ export function buildExplorerChartTooltipFormatter({
   comparisonAlignment,
   rowOrder,
   seriesValueAxes = [],
+  seriesValueFormatters = [],
 }: BuildExplorerChartTooltipFormatterArgs):
   | ((params: unknown) => string)
   | undefined {
+  const formatSeriesValue = (
+    value: number,
+    seriesIndex: number | undefined,
+  ): string => {
+    const format =
+      seriesIndex !== undefined
+        ? seriesValueFormatters[seriesIndex]
+        : undefined;
+    return (format ?? formatNumber)(value);
+  };
+
   const useDateGranularityTooltip =
     Boolean(resolvedGranularity) && !compositeCategoryAxisTooltip;
 
@@ -1518,7 +1561,10 @@ export function buildExplorerChartTooltipFormatter({
   // by its fraction.
   const formatItemValueHtml = (item: Omit<TooltipAxisItem, "dataIndex">) => {
     const numValue = tooltipItemNumericValue(item);
-    const formatted = numValue !== null ? formatNumber(numValue) : "No data";
+    const formatted =
+      numValue !== null
+        ? formatSeriesValue(numValue, item.seriesIndex)
+        : "No data";
     const valueHtml = `<b>${formatted}</b>`;
     if (numValue === null) return valueHtml;
 
@@ -1613,7 +1659,7 @@ export function buildExplorerChartTooltipFormatter({
       const seriesRows =
         useGroupedCompareRows && comparisonPeriodLabels
           ? buildGroupedCompareTooltipRows(
-              formatNumber,
+              formatSeriesValue,
               items,
               comparisonPeriodLabels,
               isBar ? "bar" : "line",
@@ -1683,7 +1729,7 @@ export function buildExplorerChartTooltipFormatter({
           }
         }
         const seriesRows = buildGroupedCompareTooltipRows(
-          formatNumber,
+          formatSeriesValue,
           items,
           comparisonPeriodLabels,
           isExplorerBarChartType(chartType) ? "bar" : "line",

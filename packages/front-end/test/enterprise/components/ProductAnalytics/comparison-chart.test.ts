@@ -568,6 +568,23 @@ describe("buildExplorerChartTooltipFormatter row order", () => {
       "Bravo",
     ]);
   });
+
+  it("formats each row with its own series' formatter", () => {
+    const formatter = buildExplorerChartTooltipFormatter({
+      ...args,
+      rowOrder: "value",
+      // Reordered rows must keep their own formatter; Charlie has none.
+      seriesValueFormatters: [(v) => `USD ${v}`, (v) => `${v}s`],
+    });
+    const items = dateItems.map((item, seriesIndex) => ({
+      ...item,
+      seriesIndex,
+    }));
+    const html = formatter?.(items) ?? "";
+    expect(html).toContain("<b>USD 5</b>");
+    expect(html).toContain("<b>90s</b>");
+    expect(html).toContain("<b>20</b>");
+  });
 });
 
 describe("parseComparisonTooltipSeriesName", () => {

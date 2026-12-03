@@ -69,6 +69,10 @@ import {
   isRowFilterComplete,
 } from "@/components/FactTables/rowFilterUtils";
 import { renumberStepNames } from "@/components/FactTables/funnelStepUpdates";
+import {
+  formatExplorerValue,
+  type ExplorerValueFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 export const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
   metric: "Metric",
@@ -1569,7 +1573,12 @@ export function formatDateByGranularity(
  */
 export type ExplorationTableColumnFormat =
   | { type: "text" }
-  | { type: "number"; fractionDigits: number };
+  | { type: "number"; fractionDigits: number }
+  | {
+      type: "value";
+      format: Exclude<ExplorerValueFormat, null>;
+      currency: string;
+    };
 
 /**
  * The single place result-table cells become display strings. Rows hold
@@ -1581,6 +1590,16 @@ export function formatExplorationTableCell(
   format: ExplorationTableColumnFormat | undefined,
 ): string {
   if (value == null) return "";
+  if (
+    format?.type === "value" &&
+    typeof value === "number" &&
+    Number.isFinite(value)
+  ) {
+    return formatExplorerValue(value, format.format, {
+      currency: format.currency,
+      formatPlain: String,
+    });
+  }
   if (
     format?.type === "number" &&
     typeof value === "number" &&

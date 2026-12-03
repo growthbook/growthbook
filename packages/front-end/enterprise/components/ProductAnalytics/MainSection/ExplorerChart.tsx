@@ -68,12 +68,19 @@ import {
   parseComparisonTooltipSeriesName,
   getProductAnalyticsTooltipRowOrder,
   getSeriesValueAxes,
+  getSeriesValueIndexes,
   supportsAlwaysOnComparisonOverlay,
   buildExplorerChartTooltipFormatter,
   buildCompareChartLegendModel,
   type CompareCategoryAxisKey,
   compareBarFramePx,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
+import {
+  formatExplorerValue,
+  getExplorerValueFormats,
+  getValueAxisFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
+import { useCurrency } from "@/hooks/useCurrency";
 import ComparisonTrendLabel from "@/enterprise/components/ProductAnalytics/ComparisonTrendLabel";
 import ComparisonChartLegend from "@/enterprise/components/ProductAnalytics/ComparisonChartLegend";
 import {
@@ -169,7 +176,8 @@ function ExplorerChartPanel({
   const chartsContext = useDashboardCharts();
   // Distinct per chart so separate charts and dashboard blocks each link
   const chartId = useId();
-  const { getFactMetricById } = useDefinitions();
+  const { getFactMetricById, getFactTableById } = useDefinitions();
+  const displayCurrency = useCurrency();
 
   // ECharts only auto-resizes on window resize, not when its parent container
   // changes (e.g. a dashboard block being resized via react-grid-layout or the
@@ -212,6 +220,16 @@ function ExplorerChartPanel({
   const renderOpts: RenderOpts = useMemo(
     () => getExplorationRenderOpts(submittedExploreState, getFactMetricById),
     [submittedExploreState, getFactMetricById],
+  );
+  const valueFormats = useMemo(
+    () =>
+      getExplorerValueFormats(
+        submittedExploreState,
+        renderOpts,
+        getFactMetricById,
+        getFactTableById,
+      ),
+    [submittedExploreState, renderOpts, getFactMetricById, getFactTableById],
   );
 
   // Empty string hides the axis name; unset falls back to the inferred default.
@@ -708,6 +726,11 @@ function ExplorerChartPanel({
       splitLine: { lineStyle: { color: gridLineColor, width: 1 } },
     };
 
+    const primaryAxisFormat = getValueAxisFormat(
+      valueFormats,
+      renderOpts,
+      "primary",
+    );
     const primaryValueAxis = {
       type: "value" as const,
       // Anchored to 0 unless a line chart opts out; `scale: true` lets ECharts
@@ -718,7 +741,15 @@ function ExplorerChartPanel({
       ...axisTitle(valueAxisName, valueNameMaxWidth),
       nameLocation: "middle" as const,
       nameTextStyle,
-      axisLabel: { color: textColor, formatter: formatNumber },
+      axisLabel: {
+        color: textColor,
+        formatter: (value: number) =>
+          formatExplorerValue(value, primaryAxisFormat, {
+            currency: displayCurrency,
+            compact: true,
+            formatPlain: formatNumber,
+          }),
+      },
       splitLine: { lineStyle: { color: gridLineColor, width: 1 } },
     };
     const valueAxis = buildValueAxes(
@@ -778,6 +809,16 @@ function ExplorerChartPanel({
       comparisonAlignment,
       rowOrder: tooltipRowOrder,
       seriesValueAxes: getSeriesValueAxes(seriesConfigs),
+      seriesValueFormatters: getSeriesValueIndexes(seriesConfigs).map(
+        (valueIndex) => (value: number) =>
+          formatExplorerValue(
+            value,
+            valueIndex !== null
+              ? (valueFormats[valueIndex]?.value ?? null)
+              : null,
+            { currency: displayCurrency, formatPlain: formatNumber },
+          ),
+      ),
     });
 
     return {
@@ -850,6 +891,8 @@ function ExplorerChartPanel({
     submittedPreviousTimeFrame,
     submittedComparisonMode,
     renderOpts,
+    valueFormats,
+    displayCurrency,
     textColor,
     gridLineColor,
     tooltipBackgroundColor,
@@ -1128,7 +1171,17 @@ function ExplorerChartPanel({
                 >
                   <BigValueChart
                     value={card.value}
-                    formatter={formatNumber}
+                    formatter={(value) =>
+                      formatExplorerValue(
+                        value,
+                        valueFormats[metricIndex]?.value ?? null,
+                        {
+                          currency: displayCurrency,
+                          compact: true,
+                          formatPlain: formatNumber,
+                        },
+                      )
+                    }
                     label={card.label}
                     fillContainer
                     compareSlot={

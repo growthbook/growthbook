@@ -40,6 +40,11 @@ import {
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useCurrency } from "@/hooks/useCurrency";
+import {
+  getExplorationColumnFormat,
+  getExplorerValueFormats,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 // In compare mode only metric columns split into current and previous (a
 // ratio's Numerator / Denominator are hidden)
@@ -542,6 +547,7 @@ export default function useExplorationTableData(
   },
 ): ExplorationTableData {
   const { getFactMetricById, getFactTableById } = useDefinitions();
+  const displayCurrency = useCurrency();
   const compareEnabled = options?.compareEnabled ?? false;
   const comparisonExploration = options?.comparisonExploration ?? null;
   const serverTableTrendsByRow = options?.serverTableTrendsByRow ?? null;
@@ -578,6 +584,17 @@ export default function useExplorationTableData(
   const renderOpts: RenderOpts = useMemo(
     () => getExplorationRenderOpts(submittedExploreState, getFactMetricById),
     [submittedExploreState, getFactMetricById],
+  );
+
+  const valueFormats = useMemo(
+    () =>
+      getExplorerValueFormats(
+        submittedExploreState,
+        renderOpts,
+        getFactMetricById,
+        getFactTableById,
+      ),
+    [submittedExploreState, renderOpts, getFactMetricById, getFactTableById],
   );
 
   const columns = useMemo(
@@ -885,12 +902,29 @@ export default function useExplorationTableData(
     if (tableCompareActive && firstDimensionIsDate) {
       textKeys.push(PREV_BUCKET_DATE_KEY);
     }
-    return buildExplorationTableColumnFormats(
+    const formats = buildExplorationTableColumnFormats(
       rowData,
       textKeys,
       numberKeyGroups,
     );
-  }, [columns, rowData, tableCompareActive, firstDimensionIsDate]);
+    for (const col of columns) {
+      const format = getExplorationColumnFormat(col, valueFormats);
+      if (format === null) continue;
+      for (const key of [col.key, `${col.key}__curr`, `${col.key}__prev`]) {
+        if (key in formats) {
+          formats[key] = { type: "value", format, currency: displayCurrency };
+        }
+      }
+    }
+    return formats;
+  }, [
+    columns,
+    rowData,
+    tableCompareActive,
+    firstDimensionIsDate,
+    valueFormats,
+    displayCurrency,
+  ]);
 
   if (funnelTableData) return funnelTableData;
   if (journeyTableData) return journeyTableData;
