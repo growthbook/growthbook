@@ -837,6 +837,24 @@ export default function ContextualBanditDetailPage({
                   )}
                 </DetailSectionColumn>
               </Grid>
+              <Grid columns="3" gap="4" mt="4">
+                <DetailSectionColumn label="Exposure counting">
+                  {cb.exposureModel === "eachExposure" ? (
+                    <>
+                      Every exposure as a distinct session{" "}
+                      <Text color="text-low">
+                        (
+                        {cb.exposureAttribution === "allPreceding"
+                          ? "all preceding exposures in the window"
+                          : "most recent exposure"}
+                        )
+                      </Text>
+                    </>
+                  ) : (
+                    "First exposure per user"
+                  )}
+                </DetailSectionColumn>
+              </Grid>
               {droppedContextualAttributes.length > 0 && (
                 <Callout status="warning" mt="4">
                   <Flex direction="column" gap="2">
