@@ -636,10 +636,17 @@ export async function planSnapshotDimensions({
     queuedExposureDimensions = precomputedOnlyDimensions.map(
       (d) => "exp:" + d.id,
     );
+    // A failed lookup queues nothing rather than failing the update
     queuedStandaloneDimensions = await getQueuedUnitDimensionIds({
       context,
       experiment,
       datasource,
+    }).catch((e) => {
+      logger.error(
+        { err: e, experimentId: experiment.id },
+        "Failed to queue the breakdowns of an Overall Results update",
+      );
+      return [];
     });
   }
 

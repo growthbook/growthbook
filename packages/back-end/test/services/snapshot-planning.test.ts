@@ -1731,6 +1731,12 @@ describe("snapshot planning", () => {
       queued: ["dim_a"],
     };
     expect(await planWith("db.schema.units_exp_123")).toEqual(update);
+    // A failed lookup queues nothing and the update is still planned
+    jest.mocked(findDimensionsByIds).mockRejectedValueOnce(new Error("down"));
+    expect(await planWith("db.schema.units_exp_123")).toEqual({
+      ...update,
+      queued: [],
+    });
     // A dashboard update's dimensions are not expanded but it still
     // post-stratifies
     expect(await planWith("db.schema.units_exp_123", "exploratory")).toEqual({

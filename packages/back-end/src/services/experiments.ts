@@ -2379,7 +2379,8 @@ export function planUpdateSnapshots({
   queuedDimensions: string[];
   queuedSettings: ExperimentSnapshotSettings;
 }): PlannedResultsUpdate {
-  if (!queuedDimensions.length) {
+  const mainAnalysisSettings = main.snapshot.analyses[0]?.settings;
+  if (!queuedDimensions.length || !mainAnalysisSettings) {
     return { main, queuedSnapshots: [], dag: null };
   }
   const queuedSnapshots = queuedDimensions.map((dimension) =>
@@ -2387,6 +2388,7 @@ export function planUpdateSnapshots({
       dimension,
       settings: queuedSettings,
       mainSnapshot: main.snapshot,
+      mainAnalysisSettings,
     }),
   );
 
@@ -2419,15 +2421,13 @@ function planQueuedSnapshot({
   dimension,
   settings,
   mainSnapshot,
+  mainAnalysisSettings,
 }: {
   dimension: string;
   settings: ExperimentSnapshotSettings;
   mainSnapshot: RunnableSnapshot;
+  mainAnalysisSettings: ExperimentSnapshotAnalysisSettings;
 }): RunnableSnapshot {
-  const mainAnalysisSettings = mainSnapshot.analyses[0]?.settings;
-  if (!mainAnalysisSettings) {
-    throw new Error("Snapshot is missing its default analysis settings");
-  }
   // Copied rather than derived again: a breakdown may only read the tables
   // if it hashes to the same settings as the run that built them, and
   // regression adjustment is part of that hash.
@@ -2717,7 +2717,16 @@ async function createQueuedSnapshots({
   // Create the DAG before any snapshots that it contains start
   await context.models.dags.create({ status: "active", ...plan.dag });
   for (const data of plan.queuedSnapshots) {
-    await createExperimentSnapshotModel({ context, data });
+    try {
+      await createExperimentSnapshotModel({ context, data });
+    } catch (e) {
+      // The DAG treats a node whose snapshot is missing as finished, so the
+      // other breakdowns still run
+      logger.error(
+        { err: e, experimentId: data.experiment, dimension: data.dimension },
+        "Failed to queue a breakdown of an Overall Results update",
+      );
+    }
   }
 }
 

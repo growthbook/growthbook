@@ -771,7 +771,7 @@ describe("snapshot lifecycle", () => {
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
       });
 
-      it("stores the DAG before the snapshots it starts, and runs the update if storing one fails", async () => {
+      it("stores the DAG before the snapshots it starts, and runs the update and the other breakdowns if storing one fails", async () => {
         const context = makeContext();
         createExperimentSnapshotModelMock
           .mockImplementationOnce(
@@ -783,6 +783,12 @@ describe("snapshot lifecycle", () => {
           plan: updatePlan(),
           ...args(context),
         });
+
+        expect(
+          createExperimentSnapshotModelMock.mock.calls.map(
+            ([{ data }]) => data.dimension,
+          ),
+        ).toEqual([null, "dim_a", "dim_b"]);
 
         expect(
           (context.models.dags.create as jest.Mock).mock.invocationCallOrder[0],
