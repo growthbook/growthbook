@@ -298,7 +298,8 @@ export default function Welcome({
             <div>
               <h3 className="h2">Forgot Password</h3>
               <Callout status="success" mb="3">
-                Password reset link sent to <strong>{email}</strong>.
+                If an account exists for <strong>{email}</strong>, a password
+                reset link has been sent to it.
               </Callout>
               <p>Click the link in the email to reset your password.</p>
               <p>

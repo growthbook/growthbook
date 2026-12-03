@@ -10,7 +10,13 @@ import {
   findOrganizationById,
   hasOrganization,
 } from "back-end/src/models/OrganizationModel";
+import {
+  clearPasswordAttempts,
+  startPasswordAttempt,
+} from "back-end/src/models/PasswordAttemptModel";
 import { IS_CLOUD, IS_LOCALHOST } from "back-end/src/util/secrets";
+import { formatRetryWait } from "back-end/src/util/passwordAttempts";
+import { isEmailEnabled } from "back-end/src/services/email";
 import {
   deleteAuthCookies,
   getAuthConnection,
@@ -212,25 +218,29 @@ export async function postLogin(
 
   validatePasswordFormat(password);
 
+  const waitSeconds = await startPasswordAttempt(email);
+  if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
+
   const user = await getUserByEmail(email);
-  if (!user) {
-    req.log.info("Unknown email: " + email);
-    return res.status(400).json({
-      status: 400,
-      message: "Invalid email or password",
-    });
-  }
-
   const valid = await verifyPassword(user, password);
-  if (!valid) {
-    req.log.info("Invalid password for: " + email);
+  if (!user || !valid) {
+    req.log.info((user ? "Invalid password for: " : "Unknown email: ") + email);
     return res.status(400).json({
       status: 400,
       message: "Invalid email or password",
     });
   }
 
+  await clearPasswordAttempts(email);
   sendLocalSuccessResponse(req, res, user);
+}
+
+function sendTooManyAttempts(res: Response, waitSeconds: number) {
+  res.set("Retry-After", String(waitSeconds));
+  return res.status(429).json({
+    status: 429,
+    message: `Too many failed attempts. Try again in ${formatRetryWait(waitSeconds)}.`,
+  });
 }
 
 export async function postRegister(
@@ -255,6 +265,9 @@ export async function postRegister(
   const existingUser = await getUserByEmail(email);
   if (existingUser) {
     // Try to login to existing account
+    const waitSeconds = await startPasswordAttempt(email);
+    if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
+
     const valid = await verifyPassword(existingUser, password);
     if (!valid) {
       return res.status(400).json({
@@ -263,6 +276,7 @@ export async function postRegister(
       });
     }
 
+    await clearPasswordAttempts(email);
     return sendLocalSuccessResponse(req, res, existingUser);
   }
 
@@ -346,7 +360,16 @@ export async function postForgotPassword(
     throw new Error("Invalid email");
   }
 
-  await createForgotPasswordToken(email);
+  // Same reply for every address: the link is created and sent after replying
+  createForgotPasswordToken(email).catch((e) =>
+    logger.error(e, "Failed to send password reset link"),
+  );
+
+  if (!isEmailEnabled()) {
+    throw new Error(
+      "Email server not configured. Check server logs for reset link.",
+    );
+  }
 
   res.status(200).json({
     status: 200,
@@ -453,6 +476,7 @@ export async function postResetPassword(
 
   await updatePassword(userId, password);
   await deleteForgotPasswordToken(token);
+  await clearPasswordAttempts(email);
 
   // Revoke all refresh tokens for the user
   // Revoke all active JWT sessions for the user
@@ -482,11 +506,15 @@ export async function postChangePassword(
     throw new Error("Invalid user");
   }
 
+  const waitSeconds = await startPasswordAttempt(user.email);
+  if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
+
   const valid = await verifyPassword(user, currentPassword);
   if (!valid) {
     throw new Error("Current password is incorrect");
   }
 
+  await clearPasswordAttempts(user.email);
   await updatePassword(user.id, newPassword);
 
   // Revoke all refresh tokens for the user
