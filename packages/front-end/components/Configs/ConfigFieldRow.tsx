@@ -111,7 +111,6 @@ export default function ConfigFieldRow({
   onStartEdit,
   onSubmit,
   keptKeys = [],
-  keepsSchemaIssues = true,
   onCancelEdit,
   onEditDefinition,
   onRemoveField,
@@ -141,8 +140,6 @@ export default function ConfigFieldRow({
   onSubmit: () => void;
   // Inherited keys the open edit leaves out, which stay served.
   keptKeys?: string[];
-  // Whether a save may keep a value its schema rejects, as an unarmed draft may.
-  keepsSchemaIssues?: boolean;
   onCancelEdit: () => void;
   onEditDefinition: () => void;
   onRemoveField: () => void;
@@ -211,7 +208,7 @@ export default function ConfigFieldRow({
     isEditing ? f.field : null,
     isEditing ? editText : "",
     isEditing && editKind === "null",
-    keepsSchemaIssues,
+    true,
   );
   // JSON with slips in it is fixed on Save and shown back, to save again.
   const repairedText =
@@ -226,7 +223,7 @@ export default function ConfigFieldRow({
         ? parsedEdit.error
         : null
       : schemaIssues.blocking && schemaIssues.issues.length
-        ? "This draft is set to publish, so the value must match this field's schema"
+        ? "The value doesn't match this field's schema"
         : null;
 
   const tint = isEditing

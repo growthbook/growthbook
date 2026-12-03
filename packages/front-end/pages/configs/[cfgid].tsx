@@ -31,7 +31,6 @@ import {
   getConstantRevisionChange,
   getLiveRevision,
   getRevisionNumberById,
-  isArmedToPublish,
   isRevisionEditLockedBySchedule,
 } from "shared/enterprise";
 import { isActiveDraftStatus } from "shared/validators";
@@ -2419,10 +2418,6 @@ export default function ConfigDetailPage(): React.ReactElement {
                                   keptKeys={(overrideEdit?.removed ?? []).map(
                                     formatConfigValuePath,
                                   )}
-                                  keepsSchemaIssues={
-                                    !selectedRevision ||
-                                    !isArmedToPublish(selectedRevision)
-                                  }
                                   onCancelEdit={closeEdits}
                                   onEditDefinition={() =>
                                     startEdit({ kind: "field", key: f.key })

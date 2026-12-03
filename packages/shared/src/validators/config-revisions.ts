@@ -70,6 +70,9 @@ const newDraftMetadataFields = {
     .optional(),
 };
 
+const DRAFT_SCHEMA_MISMATCH_NOTE =
+  "\n\nIf the draft's value no longer matches the Config's effective schema, the request returns a 422 listing each mismatch. Send `ignoreWarnings` to keep it in the draft; publishing checks the schema again. A draft set to publish refuses the write.";
+
 // ---- Shared response schemas ----
 
 const revisionStatusSchema = z.enum(revisionStatus);
@@ -376,7 +379,8 @@ export const postConfigRevisionRevertValidator = {
   operationId: "postConfigRevisionRevert",
   summary: "Revert the config to a prior revision",
   description:
-    "Creates a new draft (or immediately publishes) whose content matches the specified historical revision. Defaults to creating a draft; when the org enables 'reverts bypass approval' it defaults to publishing immediately. Pass `strategy` to override.\n\nIf the reverted value no longer matches the Config's effective schema, a revert staged as a draft returns a 422 listing each mismatch. Send `ignoreWarnings: true` to stage it anyway. Publishing checks the schema again.",
+    "Creates a new draft (or immediately publishes) whose content matches the specified historical revision. Defaults to creating a draft; when the org enables 'reverts bypass approval' it defaults to publishing immediately. Pass `strategy` to override." +
+    DRAFT_SCHEMA_MISMATCH_NOTE,
   tags: ["config-revisions"],
   paramsSchema: revisionParamsStrict,
   bodySchema: z
@@ -532,12 +536,6 @@ export const postConfigRevisionRecallReviewValidator = {
 
 // ---- Field-edit endpoint validators ----
 
-const draftSchemaMismatchNote = (acknowledgment: string) =>
-  `\n\nIf the draft's value would no longer match the Config's effective schema, the request returns a 422 listing each mismatch. Send ${acknowledgment} to keep it in the draft anyway, for example while an ancestor's schema change is still unpublished. Publishing checks the schema again. A draft scheduled to publish, or set to publish on approval, refuses the write instead.`;
-const DRAFT_SCHEMA_MISMATCH_NOTE = draftSchemaMismatchNote(
-  "`ignoreWarnings: true`",
-);
-
 export const putConfigRevisionMetadataValidator = {
   method: "put" as const,
   path: "/configs-revisions/:key/:version/metadata",
@@ -651,7 +649,7 @@ export const deleteConfigRevisionPropertyValidator = {
   summary: "Remove one property from a config draft revision's value",
   description:
     'Stages removal of a single property from this config\'s own value on the draft; the config then inherits that property from its parent (if any). Every other property is untouched. Pass `version: "new"` to auto-create a draft.' +
-    draftSchemaMismatchNote("the `ignoreWarnings=true` query parameter"),
+    DRAFT_SCHEMA_MISMATCH_NOTE,
   tags: ["config-revisions"],
   paramsSchema: revisionParams,
   bodySchema: z.never(),
