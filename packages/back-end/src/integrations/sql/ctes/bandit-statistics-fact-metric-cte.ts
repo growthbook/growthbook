@@ -15,6 +15,7 @@ export function getBanditStatisticsFactMetricCTE(
     factTablesWithIndices,
     regressionAdjustedTableIndices,
     percentileTableIndices,
+    perExposure = false,
   }: {
     baseIdType: string;
     metricData: BanditMetricData[];
@@ -22,6 +23,7 @@ export function getBanditStatisticsFactMetricCTE(
     factTablesWithIndices: { factTable: FactTableInterface; index: number }[];
     regressionAdjustedTableIndices: Set<number>;
     percentileTableIndices: Set<number>;
+    perExposure?: boolean;
   },
 ): string {
   const renormalizedWeight = `bpw.weight / NULLIF(vwt.variation_weight_total, 0)`;
@@ -112,6 +114,7 @@ export function getBanditStatisticsFactMetricCTE(
             ? ""
             : `LEFT JOIN __userMetricAgg${suffix} m${suffix} ON (
           m${suffix}.${baseIdType} = m.${baseIdType}
+          ${perExposure ? `AND m${suffix}.timestamp = m.timestamp` : ""}
         )`
         }
         ${

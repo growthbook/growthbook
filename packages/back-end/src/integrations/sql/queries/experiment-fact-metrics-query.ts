@@ -799,11 +799,13 @@ export function getExperimentFactMetricsQuery(
                 : ""
             }
             ${
-              // Funnel resolution anchors exposure-relative windows on this;
-              // source 0 drives the per-unit table.
-              hasFunnelMetrics && f.index === 0
-                ? `, MIN(umj.timestamp) AS timestamp`
-                : ""
+              // perExposure keeps each exposure as its own observation, so the
+              // exposure timestamp is a grouping key.
+              perExposure
+                ? `, umj.timestamp AS timestamp`
+                : hasFunnelMetrics && f.index === 0
+                  ? `, MIN(umj.timestamp) AS timestamp`
+                  : ""
             }
             ${renderAggColumns(columnsForSource(f.index).agg)}
           FROM
@@ -827,6 +829,11 @@ export function getExperimentFactMetricsQuery(
             ${dimensionCols.map((c) => `, umj.${c.alias}`).join("")}
             ${useBanditPeriods ? `, umj.bandit_period` : ""}
             , umj.${baseIdType}
+            ${
+              // Keep the exposure key through aggregation so two exposures for
+              // the same user stay separate observations instead of merging.
+              perExposure ? `, umj.timestamp` : ""
+            }
             ${
               clusterIdColumn && f.index === 0 ? `, umj.${clusterIdColumn}` : ""
             }
@@ -1165,6 +1172,7 @@ export function getExperimentFactMetricsQuery(
             factTablesWithIndices,
             regressionAdjustedTableIndices,
             percentileTableIndices,
+            perExposure,
           })
         : `
     -- One row per variation/dimension with aggregations
@@ -1184,6 +1192,7 @@ export function getExperimentFactMetricsQuery(
       factTablesWithIndices,
       percentileTableIndices,
       useClusterRollup,
+      perExposure,
     })}
     `
     }`,

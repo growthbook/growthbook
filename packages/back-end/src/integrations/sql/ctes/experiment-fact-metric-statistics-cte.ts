@@ -102,6 +102,7 @@ export function getExperimentFactMetricStatisticsCTE(
     factTablesWithIndices,
     percentileTableIndices,
     useClusterRollup = false,
+    perExposure = false,
   }: {
     dimensionCols: DimensionColumnData[];
     metricData: FactMetricData[];
@@ -128,6 +129,12 @@ export function getExperimentFactMetricStatisticsCTE(
      * cluster-level queries, which analyze the cluster as a standard unit.
      */
     useClusterRollup?: boolean;
+    /**
+     * Per-exposure analysis keys each observation on (unit, exposure
+     * timestamp) rather than the unit alone, so cross-source joins must match
+     * the exposure timestamp too.
+     */
+    perExposure?: boolean;
   },
 ): string {
   const useArrayQuantileGrid = dialect.hasArrayQuantileGrid();
@@ -357,6 +364,7 @@ export function getExperimentFactMetricStatisticsCTE(
             ? ""
             : `LEFT JOIN ${joinedMetricTableName}${suffix} m${suffix} ON (
           m${suffix}.${baseIdType} = m.${baseIdType}
+          ${perExposure ? `AND m${suffix}.timestamp = m.timestamp` : ""}
         )`
         }
         ${

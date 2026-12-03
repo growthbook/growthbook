@@ -251,4 +251,30 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
     expect(c).not.toContain(",next_unit_start");
     expect(c).not.toContain(boundPredicate);
   });
+
+  it("keeps the exposure timestamp as a grouping key through metric aggregation", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+      }),
+    );
+
+    // The per-user aggregate groups by the base id AND the exposure
+    // timestamp, so two exposures for the same user stay separate
+    // observations instead of merging before counts/squares are computed.
+    expect(c).toContain(",umj.user_id,umj.timestamp");
+  });
+
+  it("first exposure does not group metric aggregation by the exposure timestamp", () => {
+    const c = compact(
+      buildSql({ contextualBandit: true, query: cbExposureQuery }),
+    );
+
+    // Without perExposure each user is a single observation, so the exposure
+    // timestamp is not a grouping key in the per-user aggregate.
+    expect(c).not.toContain(",umj.user_id,umj.timestamp");
+  });
 });
