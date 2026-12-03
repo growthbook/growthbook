@@ -59,7 +59,7 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
   const optionGap = gap ?? (options.some((o) => o.description) ? "2" : "1");
 
   const generatedLabelId = useId();
-  const labelId = label != null ? generatedLabelId : undefined;
+  const labelId = (label ?? null) !== null ? generatedLabelId : undefined;
 
   // get color for selected option
   const selectedOption = options.find((o) => o.value === value);
@@ -75,7 +75,7 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
       ref={ref}
     >
       <Flex direction={"column"} style={width != null ? { width } : undefined}>
-        {label != null ? (
+        {(label ?? null) !== null ? (
           <UIText
             id={labelId}
             weight="semibold"
