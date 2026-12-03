@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
-import { Box, Flex, Grid } from "@radix-ui/themes";
+import { upperFirst } from "lodash";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiArrowClockwise, PiChartBar } from "react-icons/pi";
+import { ago } from "shared/dates";
 import {
   getAttachedTargetMDEOverrides,
   PowerCalculationSettings,
@@ -23,7 +26,8 @@ import Drawer from "@/ui/Drawer";
 import Text from "@/ui/Text";
 import PopulationSummary from "./PopulationSummary";
 import PowerResultTable from "./PowerResultTable";
-import PowerSettingsRail, { RailDraft } from "./PowerSettingsRail";
+import PowerSettingsRail, { RAIL_WIDTH, RailDraft } from "./PowerSettingsRail";
+import Tooltip from "@/ui/Tooltip";
 import {
   getDaysToPower,
   getPowerResults,
@@ -109,7 +113,6 @@ export default function PowerResult({
   refresh,
   mutate,
   mutateExperiment,
-  openSetup,
   openInputs,
   close,
 }: {
@@ -122,7 +125,6 @@ export default function PowerResult({
   refresh: () => Promise<unknown>;
   mutate: () => Promise<unknown>;
   mutateExperiment: () => void;
-  openSetup: () => void;
   openInputs: () => void;
   close: () => void;
 }) {
@@ -201,10 +203,42 @@ export default function PowerResult({
     await mutate();
   };
 
+  // Traffic and variations go back to the experiment's own.
+  const phase = experiment.phases[experiment.phases.length - 1];
+  const resetAll =
+    phase && (syncStatus?.weightsDiffer || syncStatus?.coverageDiffers)
+      ? () => {
+          setError(null);
+          setJustAttached(null);
+          update({
+            variationWeights: phase.variationWeights,
+            coverage: phase.coverage,
+          }).catch((e) => setError(e.message));
+        }
+      : null;
+
+  const [refreshing, setRefreshing] = useState(false);
+  const runAgain = () => {
+    setError(null);
+    setRefreshing(true);
+    refresh()
+      .catch((e) => setError(e.message))
+      .finally(() => setRefreshing(false));
+  };
+
   return (
     <>
-      <Drawer.Body>
-        <Grid columns={{ initial: "1", md: "280px 1fr" }} gap="6">
+      {/* Two columns that scroll on their own, in place of a Drawer.Body. */}
+      <Flex flexGrow="1" minHeight="0" overflow="hidden">
+        <Box
+          flexShrink="0"
+          py="5"
+          pl="6"
+          pr="5"
+          overflowY="auto"
+          width={RAIL_WIDTH}
+          style={{ boxShadow: "inset -1px 0 0 var(--gray-a5)" }}
+        >
           <PowerSettingsRail
             calc={calc}
             draft={draft}
@@ -212,100 +246,115 @@ export default function PowerResult({
             commit={commit}
             disabled={!editable}
             weightsError={parsed.weightsError}
+            resetAll={resetAll}
           />
+        </Box>
 
-          <Flex direction="column" gap="4" minWidth="0">
-            <Flex align="start" justify="between" gap="3" wrap="wrap">
-              <Box>
-                {results?.type === "success" ? (
-                  <Heading as="h3" size="md">
-                    {days !== null
-                      ? `Run for ${days} days to power every metric`
-                      : `More than ${results.weeks.length * 7} days are needed to power every metric`}
-                  </Heading>
-                ) : (
-                  <Heading as="h3" size="md">
-                    Power could not be calculated
-                  </Heading>
-                )}
-              </Box>
+        <Flex
+          direction="column"
+          gap="4"
+          flexGrow="1"
+          minWidth="0"
+          py="5"
+          pl="5"
+          pr="6"
+          overflowY="auto"
+        >
+          <Flex align="center" justify="between" gap="3">
+            <Flex align="center" gap="2" minWidth="0">
+              <Flex flexShrink="0" style={{ color: "var(--color-text-high)" }}>
+                <PiChartBar size={18} />
+              </Flex>
+              <Heading as="h3" size="lg" mb="0">
+                {results?.type !== "success"
+                  ? "Power could not be calculated"
+                  : days !== null
+                    ? `Run for ${days} days to power every metric`
+                    : `More than ${results.weeks.length * 7} days are needed to power every metric`}
+              </Heading>
+            </Flex>
+            <Flex align="center" gap="3" flexShrink="0">
+              <Text size="sm" color="text-low">
+                {upperFirst(ago(calc.dateUpdated))}
+              </Text>
               {editable ? (
-                <Flex gap="3" align="center">
-                  <Button variant="ghost" size="sm" onClick={openSetup}>
-                    New calculation
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    setError={setError}
-                    onClick={async () => {
-                      await refresh();
-                    }}
+                <Tooltip content="Run the queries again">
+                  <IconButton
+                    variant="outline"
+                    color="gray"
+                    size="2"
+                    aria-label="Run the queries again"
+                    loading={refreshing}
+                    onClick={runAgain}
                   >
-                    Run queries again
-                  </Button>
-                </Flex>
+                    <PiArrowClockwise />
+                  </IconButton>
+                </Tooltip>
               ) : null}
             </Flex>
-
-            {!editable ? (
-              <Callout status="info">
-                This is the Power Calculation the experiment was planned with.
-                It can no longer be changed.
-              </Callout>
-            ) : null}
-
-            {syncStatus?.stale ? (
-              <Callout status="warning">
-                The experiment&apos;s goal metrics have changed since this was
-                calculated.{" "}
-                {editable ? "Run the queries again to include them." : ""}
-              </Callout>
-            ) : null}
-
-            <PopulationSummary
-              calc={calc}
-              action={
-                editable ? <Link onClick={openInputs}>Edit inputs</Link> : null
-              }
-            />
-
-            {results?.type === "success" ? (
-              <PowerResultTable metrics={calc.metrics} results={results} />
-            ) : results ? (
-              <Callout status="warning">{results.description}</Callout>
-            ) : null}
-
-            {syncStatus?.variationCountDiffers ? (
-              <Text color="text-mid">
-                This calculation has {calc.variationWeights.length} variations
-                and the experiment has a different number. Variations are
-                changed on the experiment itself.
-              </Text>
-            ) : syncStatus?.weightsDiffer || syncStatus?.coverageDiffers ? (
-              <Text color="text-mid">
-                The traffic split or traffic included here differs from the
-                experiment&apos;s. Attaching does not change them; edit the
-                experiment to match.
-              </Text>
-            ) : null}
-
-            {justAttached !== null ? (
-              <Callout status="success">
-                Power analysis attached.{" "}
-                {justAttached > 0
-                  ? `Target MDE updated for ${justAttached} ${justAttached === 1 ? "metric" : "metrics"}.`
-                  : "Target MDEs were already up to date."}
-              </Callout>
-            ) : null}
-            {error ? <Callout status="error">{error}</Callout> : null}
           </Flex>
-        </Grid>
-      </Drawer.Body>
+
+          <PopulationSummary
+            calc={calc}
+            action={
+              editable ? (
+                <Link size="sm" onClick={openInputs}>
+                  Edit inputs
+                </Link>
+              ) : null
+            }
+          />
+
+          {!editable ? (
+            <Callout status="info">
+              This is the Power Calculation the experiment was planned with. It
+              can no longer be changed.
+            </Callout>
+          ) : null}
+
+          {syncStatus?.stale ? (
+            <Callout status="warning">
+              The experiment&apos;s goal metrics have changed since this was
+              calculated.{" "}
+              {editable ? "Run the queries again to include them." : ""}
+            </Callout>
+          ) : null}
+
+          {results?.type === "success" ? (
+            <PowerResultTable metrics={calc.metrics} results={results} />
+          ) : results ? (
+            <Callout status="warning">{results.description}</Callout>
+          ) : null}
+
+          {syncStatus?.variationCountDiffers ? (
+            <Text size="sm" color="text-mid">
+              This calculation has {calc.variationWeights.length} variations and
+              the experiment has a different number. Variations are changed on
+              the experiment itself.
+            </Text>
+          ) : syncStatus?.weightsDiffer || syncStatus?.coverageDiffers ? (
+            <Text size="sm" color="text-mid">
+              The traffic split or traffic included here differs from the
+              experiment&apos;s. Attaching does not change them; edit the
+              experiment to match.
+            </Text>
+          ) : null}
+
+          {justAttached !== null ? (
+            <Callout status="success">
+              Power analysis attached.{" "}
+              {justAttached > 0
+                ? `Target MDE updated for ${justAttached} ${justAttached === 1 ? "metric" : "metrics"}.`
+                : "Target MDEs were already up to date."}
+            </Callout>
+          ) : null}
+          {error ? <Callout status="error">{error}</Callout> : null}
+        </Flex>
+      </Flex>
       <Drawer.Footer justify="between" align="center">
         <Box>
           {editable ? (
-            <Text color="text-mid">
+            <Text size="sm" color="text-mid">
               {attachBlockedReason ??
                 (changes.length
                   ? `Attaching updates the target MDE for ${changes.length} ${changes.length === 1 ? "metric" : "metrics"} on this experiment`

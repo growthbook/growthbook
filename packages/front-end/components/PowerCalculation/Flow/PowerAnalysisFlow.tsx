@@ -1,11 +1,19 @@
-import { useState } from "react";
+import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
+import { PopulationDataInterface } from "shared/types/population-data";
 import LoadingSpinner from "@/components/LoadingSpinner";
+import AsyncQueriesModal from "@/components/Queries/AsyncQueriesModal";
+import useApi from "@/hooks/useApi";
 import usePowerCalculation from "@/hooks/usePowerCalculation";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Drawer from "@/ui/Drawer";
+import {
+  DropdownMenu,
+  DropdownMenuItem,
+  MoreMenuTrigger,
+} from "@/ui/DropdownMenu";
 import PowerInputs from "./PowerInputs";
 import PowerPopulationSetup from "./PowerPopulationSetup";
 import PowerResult from "./PowerResult";
@@ -44,20 +52,65 @@ export default function PowerAnalysisFlow({
   } = usePowerCalculation(experiment.id);
   const [view, setView] = useState<View>("result");
   const [actionError, setActionError] = useState<string | null>(null);
+  const [queriesOpen, setQueriesOpen] = useState(false);
+
+  // The queries behind the current result, for "View queries".
+  const { data: populationData } = useApi<{
+    populationData: PopulationDataInterface | null;
+  }>(`/population-data/${calc?.populationDataId}`, {
+    shouldRun: () => !!calc?.populationDataId,
+  });
+  const queryIds =
+    populationData?.populationData?.queries?.map((q) => q.query) ?? [];
+
+  // Every screen sits under the same header; the result and inputs screens
+  // add a menu to it. The footer always has the way out, so there is no
+  // corner close.
+  const header = (menu?: ReactNode) => (
+    <Drawer.Header
+      description={`for ${experiment.name}`}
+      showCloseButton={false}
+    >
+      <Drawer.Title>Power Analysis</Drawer.Title>
+      {menu}
+    </Drawer.Header>
+  );
+  const menu = (
+    <DropdownMenu
+      trigger={<MoreMenuTrigger label="More actions" />}
+      menuPlacement="end"
+    >
+      {editable ? (
+        <DropdownMenuItem onClick={() => setView("setup")}>
+          New calculation
+        </DropdownMenuItem>
+      ) : null}
+      <DropdownMenuItem
+        disabled={!queryIds.length}
+        onClick={() => setQueriesOpen(true)}
+      >
+        View queries
+      </DropdownMenuItem>
+    </DropdownMenu>
+  );
 
   if (loading) {
     return (
-      <Drawer.Body>
-        <Flex justify="center" py="9">
-          <LoadingSpinner />
-        </Flex>
-      </Drawer.Body>
+      <>
+        {header()}
+        <Drawer.Body>
+          <Flex justify="center" py="9">
+            <LoadingSpinner />
+          </Flex>
+        </Drawer.Body>
+      </>
     );
   }
 
   if (error) {
     return (
       <>
+        {header()}
         <Drawer.Body>
           <Callout status="error">{error.message}</Callout>
         </Drawer.Body>
@@ -72,21 +125,25 @@ export default function PowerAnalysisFlow({
 
   if (editable && (!calc || view === "setup")) {
     return (
-      <PowerPopulationSetup
-        experiment={experiment}
-        initialPopulation={calc?.population}
-        run={async (population) => {
-          await create({ population });
-          setView("result");
-        }}
-        close={calc ? () => setView("result") : close}
-      />
+      <>
+        {header()}
+        <PowerPopulationSetup
+          experiment={experiment}
+          initialPopulation={calc?.population}
+          run={async (population) => {
+            await create({ population });
+            setView("result");
+          }}
+          close={calc ? () => setView("result") : close}
+        />
+      </>
     );
   }
 
   if (!calc) {
     return (
       <>
+        {header()}
         <Drawer.Body>
           <Callout status="info">
             This experiment has no Power Calculation.
@@ -104,6 +161,7 @@ export default function PowerAnalysisFlow({
   if (calc.status === "running") {
     return (
       <>
+        {header()}
         <Drawer.Body>
           <PowerRunning cancel={cancel} />
         </Drawer.Body>
@@ -119,6 +177,7 @@ export default function PowerAnalysisFlow({
   if (calc.status === "error") {
     return (
       <>
+        {header()}
         <Drawer.Body>
           <Flex direction="column" gap="3">
             <Callout status="error">
@@ -155,31 +214,44 @@ export default function PowerAnalysisFlow({
 
   if (editable && view === "inputs") {
     return (
-      <PowerInputs
-        calc={calc}
-        update={async (body) => {
-          await update(body);
-        }}
-        back={() => setView("result")}
-      />
+      <>
+        {header(menu)}
+        <PowerInputs
+          calc={calc}
+          update={async (body) => {
+            await update(body);
+          }}
+          back={() => setView("result")}
+        />
+      </>
     );
   }
 
   return (
-    <PowerResult
-      experiment={experiment}
-      calc={calc}
-      syncStatus={syncStatus}
-      editable={editable}
-      update={async (body) => {
-        await update(body);
-      }}
-      refresh={refresh}
-      mutate={mutate}
-      mutateExperiment={mutateExperiment}
-      openSetup={() => setView("setup")}
-      openInputs={() => setView("inputs")}
-      close={close}
-    />
+    <>
+      {header(menu)}
+      {queriesOpen ? (
+        <AsyncQueriesModal
+          queries={queryIds}
+          savedQueries={[]}
+          error={populationData?.populationData?.error}
+          close={() => setQueriesOpen(false)}
+        />
+      ) : null}
+      <PowerResult
+        experiment={experiment}
+        calc={calc}
+        syncStatus={syncStatus}
+        editable={editable}
+        update={async (body) => {
+          await update(body);
+        }}
+        refresh={refresh}
+        mutate={mutate}
+        mutateExperiment={mutateExperiment}
+        openInputs={() => setView("inputs")}
+        close={close}
+      />
+    </>
   );
 }

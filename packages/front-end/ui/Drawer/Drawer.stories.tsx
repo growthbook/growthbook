@@ -43,12 +43,11 @@ export default function DrawerStories() {
         dismissible={dismissible}
         trackingEventModalType=""
       >
-        <Drawer.Header>
+        <Drawer.Header
+          description={`Slides in from the ${side ?? "right"} at size ${size}`}
+        >
           <Drawer.Title>GrowthBook Drawer</Drawer.Title>
         </Drawer.Header>
-        <Drawer.Description>
-          {`Slides in from the ${side ?? "right"} at size ${size}`}
-        </Drawer.Description>
         <Drawer.Body>
           <Flex direction="column" gap="5">
             <Flex direction="column" gap="1">

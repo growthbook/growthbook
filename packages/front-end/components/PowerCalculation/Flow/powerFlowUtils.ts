@@ -16,6 +16,14 @@ const integerFormatter = new Intl.NumberFormat(undefined, {
   maximumFractionDigits: 0,
 });
 
+const compactFormatter = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumSignificantDigits: 3,
+});
+
+// 20600 -> "20.6k", for a column that has no room for the full number.
+export const formatCompact = (v: number) =>
+  compactFormatter.format(v).toLowerCase();
 export const formatPercent = (v: number) => percentFormatter.format(v);
 export const formatNumber = (v: number) => numberFormatter.format(v);
 export const formatInteger = (v: number) => integerFormatter.format(v);

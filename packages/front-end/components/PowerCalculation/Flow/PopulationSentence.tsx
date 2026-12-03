@@ -56,6 +56,49 @@ export function usePopulationDescription(
   }
 }
 
+// A short name for where the users come from, and how many row filters
+// narrow it.
+export function usePopulationSource(
+  population: PowerCalculationPopulation,
+  datasourceId: string | undefined,
+): { name: string; filterCount: number } {
+  const { getFactTableById, getDatasourceById } = useDefinitions();
+  const { populations } = usePopulations(undefined, {
+    enabled: population.type === "population",
+  });
+
+  switch (population.type) {
+    case "manual":
+      return { name: "Manual entry", filterCount: 0 };
+    case "factTable":
+      return {
+        name:
+          getFactTableById(population.factTableId)?.name ??
+          population.factTableId,
+        filterCount: population.rowFilters.length,
+      };
+    case "exposureQuery": {
+      const query = getDatasourceById(
+        datasourceId ?? "",
+      )?.settings?.queries?.exposure?.find(
+        (q) => q.id === population.exposureQueryId,
+      );
+      return {
+        name: population.trackingKey ?? query?.name ?? "Assignment query",
+        filterCount: 0,
+      };
+    }
+    case "population": {
+      const saved = populations.find((p) => p.id === population.populationId);
+      const step = saved ? getSinglePopulationStep(saved) : null;
+      return {
+        name: saved?.name ?? "Population",
+        filterCount: step?.rowFilters.length ?? 0,
+      };
+    }
+  }
+}
+
 export default function PopulationSentence({
   population,
   datasourceId,

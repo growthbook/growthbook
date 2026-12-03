@@ -28,10 +28,6 @@ export default function PowerAnalysisDrawer({
       trackingEventModalType="power-analysis"
       trackingEventModalSource="experiment-analysis-plan"
     >
-      <Drawer.Header>
-        <Drawer.Title>Power Analysis</Drawer.Title>
-      </Drawer.Header>
-      <Drawer.Description>for {experiment.name}</Drawer.Description>
       <PowerAnalysisFlow
         experiment={experiment}
         editable={editable}

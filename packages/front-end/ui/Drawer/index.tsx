@@ -33,8 +33,9 @@ import styles from "./Drawer.module.scss";
 //
 // Use it when the work needs more room than a Modal gives, or when the page
 // behind it is worth keeping in view. Like Modal it is a set of composable
-// primitives: <Drawer.Root>, <Drawer.Header>, <Drawer.Title>,
-// <Drawer.Description>, <Drawer.Body>, <Drawer.Footer>, <Drawer.Close>.
+// primitives: <Drawer.Root>, <Drawer.Header>, <Drawer.Title>, <Drawer.Body>,
+// <Drawer.Footer>, <Drawer.Close>. A layout that needs more than one scrolling
+// column can put its own flex box where the Body would go.
 //
 // It is Radix Themes' Dialog underneath, so focus is trapped, the page behind
 // does not scroll, Escape closes it, and it renders in a themed portal.
@@ -216,35 +217,61 @@ function Root({
 }
 
 // ---------------------------------------------------------------------------
-// Header — a fixed row at the top: the title on the left, then any actions,
-// then the close button.
+// Header — a fixed block at the top, closed off by a hairline: the title on
+// the left with an optional description under it, then any actions (a ⋮ menu,
+// say), then the close button.
 // ---------------------------------------------------------------------------
 
 function Header({
   children,
+  description,
   showCloseButton = true,
 }: {
   children: ReactNode;
+  /** A line under the title. Pair it with `hasDescription` on the Root. */
+  description?: ReactNode;
   /** The corner close. Leave it off only when the footer has a way out. */
   showCloseButton?: boolean;
 }) {
   const { close } = useDrawerContext();
   return (
-    <Flex flexShrink="0" justify="between" align="center" gap="3" pt="5" px="6">
-      {children}
+    <Flex
+      flexShrink="0"
+      justify="between"
+      align="start"
+      gap="3"
+      px="6"
+      pt="5"
+      pb="4"
+      style={{ boxShadow: "inset 0 -1px 0 var(--gray-a5)" }}
+    >
+      <Box flexGrow="1" minWidth="0">
+        <Flex justify="between" align="center" gap="3">
+          {children}
+        </Flex>
+        {description ? (
+          <Dialog.Description
+            size="1"
+            mt="1"
+            style={{ color: "var(--color-text-low)" }}
+          >
+            {description}
+          </Dialog.Description>
+        ) : null}
+      </Box>
       {showCloseButton ? (
         <Dialog.Close>
           <IconButton
             variant="ghost"
             color="gray"
             radius="full"
-            size="3"
+            size="2"
             highContrast
             aria-label="Close"
             // Driven explicitly, like a footer's Cancel.
             onClick={close}
           >
-            <PiX size={20} />
+            <PiX size={18} />
           </IconButton>
         </Dialog.Close>
       ) : null}
@@ -262,10 +289,11 @@ function Title({ children }: { children: ReactNode }) {
   );
 }
 
+// A description outside the header, for a drawer with no Header.
 function Description({ children }: { children: ReactNode }) {
   return (
-    <Box flexShrink="0" px="6" mt="1">
-      <Dialog.Description size="3" style={{ color: "var(--color-text-mid)" }}>
+    <Box flexShrink="0" px="6" mt="4">
+      <Dialog.Description size="2" style={{ color: "var(--color-text-mid)" }}>
         {children}
       </Dialog.Description>
     </Box>
@@ -282,14 +310,13 @@ function Body({ children }: { children: ReactNode }) {
   return (
     <ScrollArea
       type="auto"
-      mt="4"
       ref={bodyRef}
       scrollbars="vertical"
       className={styles.bodyScrollArea}
     >
       <Box
         className={styles.body}
-        style={{ padding: "0 var(--space-6) var(--space-5)" }}
+        style={{ padding: "var(--space-5) var(--space-6)" }}
       >
         {error && <ErrorDisplay error={error} details={errorDetails} mb="5" />}
         {children}
