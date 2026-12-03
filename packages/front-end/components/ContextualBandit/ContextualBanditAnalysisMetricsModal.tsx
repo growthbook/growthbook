@@ -349,7 +349,7 @@ export default function ContextualBanditAnalysisMetricsModal({
         <Separator size="4" my="4" />
 
         <Box mb="4">
-          <ContextualBanditExposureModelField />
+          <ContextualBanditExposureModelField showRefreshNote />
         </Box>
 
         <Separator size="4" my="4" />

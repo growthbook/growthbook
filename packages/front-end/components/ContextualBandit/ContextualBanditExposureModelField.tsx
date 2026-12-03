@@ -5,9 +5,14 @@ import {
   ContextualBanditExposureModel,
 } from "shared/validators";
 import Checkbox from "@/ui/Checkbox";
+import HelperText from "@/ui/HelperText";
 import RadioGroup from "@/ui/RadioGroup";
 
-export default function ContextualBanditExposureModelField() {
+export default function ContextualBanditExposureModelField({
+  showRefreshNote = false,
+}: {
+  showRefreshNote?: boolean;
+}) {
   const form = useFormContext();
 
   const exposureModel = (form.watch("exposureModel") ??
@@ -55,11 +60,16 @@ export default function ContextualBanditExposureModelField() {
                   "allPreceding" satisfies ContextualBanditExposureAttribution,
                 label: "All preceding exposures in the window",
                 description:
-                  "Each metric event credits every exposure that precedes it within the conversion window.",
+                  "Each metric event credits every exposure that precedes it within the conversion window. One event can count toward several exposures, so conversions are double-counted.",
               },
             ]}
           />
         </Box>
+      ) : null}
+      {showRefreshNote ? (
+        <HelperText status="info" size="sm" mt="3">
+          Changes take effect on the next refresh.
+        </HelperText>
       ) : null}
     </Box>
   );
