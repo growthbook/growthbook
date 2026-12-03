@@ -492,37 +492,33 @@ export default function DimensionsList() {
                     c.dimension === row.dimension &&
                     c.postStratificationExposureQueryIds.length,
                 );
+              const noValuesIds = row.problems
+                .filter((p) => p.type === "no-values")
+                .map((p) => p.exposureQueryId);
               return (
                 <TableRow key={row.id}>
                   <TableCell>
                     <Flex direction="column" gap="1">
                       <Text weight="medium">{row.name}</Text>
                       {!precomputeOffForOrg &&
-                        (["no-values", "over-budget"] as const).map((type) => {
-                          const ids = row.problems
-                            .filter((p) => p.type === type)
-                            .map((p) => p.exposureQueryId);
-                          if (!ids.length) return null;
-                          const label =
-                            type === "no-values" ? "No values" : "Over budget";
-                          return ids.length === 1 ? (
-                            <HelperText key={type} status="warning" size="sm">
-                              {`${label} in the ${queryName(ids[0])} query`}
-                            </HelperText>
-                          ) : (
-                            <Tooltip key={type} content={queryList(ids)}>
-                              <Flex
-                                tabIndex={0}
-                                aria-label={`${label} in ${queryList(ids)}`}
-                                display="inline-flex"
-                              >
-                                <HelperText status="warning" size="sm">
-                                  {`${label} in ${ids.length} assignment queries`}
-                                </HelperText>
-                              </Flex>
-                            </Tooltip>
-                          );
-                        })}
+                        noValuesIds.length > 0 &&
+                        (noValuesIds.length === 1 ? (
+                          <HelperText status="warning" size="sm">
+                            {`No values in the ${queryName(noValuesIds[0])} query`}
+                          </HelperText>
+                        ) : (
+                          <Tooltip content={queryList(noValuesIds)}>
+                            <Flex
+                              tabIndex={0}
+                              aria-label={`No values in ${queryList(noValuesIds)}`}
+                              display="inline-flex"
+                            >
+                              <HelperText status="warning" size="sm">
+                                {`No values in ${noValuesIds.length} assignment queries`}
+                              </HelperText>
+                            </Flex>
+                          </Tooltip>
+                        ))}
                     </Flex>
                   </TableCell>
                   <TableCell>{row.sourceLabel}</TableCell>
