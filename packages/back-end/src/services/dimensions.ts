@@ -221,6 +221,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   exposureQueryId,
   exposureQueryIdentifierType,
   dimensionIds,
+  previousDimensionIds = [],
 }: {
   context: ReqContext;
   datasource: DataSourceInterface | null;
@@ -229,6 +230,9 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   exposureQueryId: string | undefined;
   exposureQueryIdentifierType?: string;
   dimensionIds: string[];
+  // Already on the experiment: not re-checked for read access, so other edits
+  // keep working after a dimension's projects change.
+  previousDimensionIds?: string[];
 }): Promise<void> {
   // Nothing to validate when clearing the config
   if (dimensionIds.length === 0) {
@@ -271,12 +275,21 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     dimensionIds,
   });
 
-  const missing = skipped.filter((s) => s.reason === "not-found");
+  const addedIds = dimensionIds.filter(
+    (id) => !previousDimensionIds.includes(id),
+  );
+  const unreadable = (
+    await findDimensionsByIds(addedIds, context.org.id)
+  ).filter((d) => !context.permissions.canReadMultiProjectResource(d.projects));
+  const missing = [
+    ...skipped
+      .filter((s) => s.reason === "not-found")
+      .map((s) => s.dimensionId),
+    ...unreadable.map((d) => d.id),
+  ];
   if (missing.length > 0) {
     throw new Error(
-      `Unknown precomputedUnitDimensionIds: ${missing
-        .map((s) => s.dimensionId)
-        .join(", ")}`,
+      `Unknown precomputedUnitDimensionIds: ${missing.join(", ")}`,
     );
   }
 
