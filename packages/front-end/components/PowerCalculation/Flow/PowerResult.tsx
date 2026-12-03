@@ -165,6 +165,8 @@ export default function PowerResult({
 
   const pendingChanges = Object.keys(parsed.body).length > 0;
   const changes = syncStatus?.targetMDEChanges ?? [];
+  // Every effect size already matches the experiment's target MDE.
+  const nothingToAttach = changes.length === 0;
   const attachBlockedReason = !editable
     ? null
     : editsBlockedReason
@@ -345,32 +347,36 @@ export default function PowerResult({
         <Box>
           {editable ? (
             <Text size="sm" color="text-mid">
-              {attachBlockedReason ??
-                (changes.length
-                  ? `Attaching updates the target MDE for ${changes.length} ${changes.length === 1 ? "metric" : "metrics"} on this experiment`
-                  : syncStatus?.attached
-                    ? "The experiment's target MDEs match this calculation"
-                    : "")}
+              {nothingToAttach
+                ? "Changes here are saved as you make them. The experiment's target MDEs already match this calculation."
+                : (attachBlockedReason ??
+                  `Attaching updates the target MDE for ${changes.length} ${changes.length === 1 ? "metric" : "metrics"} on this experiment`)}
             </Text>
           ) : null}
         </Box>
         <Flex gap="3" align="center">
-          <Button variant="ghost" onClick={close}>
-            {editable ? "Cancel" : "Close"}
-          </Button>
-          {editable ? (
-            <Button
-              disabled={
-                !!attachBlockedReason ||
-                results?.type !== "success" ||
-                !changes.length
-              }
-              setError={setError}
-              onClick={attach}
-            >
-              Attach to experiment
+          {!editable ? (
+            <Button variant="ghost" onClick={close}>
+              Close
             </Button>
-          ) : null}
+          ) : nothingToAttach ? (
+            // Edits are already saved, so there is nothing to cancel or
+            // attach: one way out.
+            <Button onClick={close}>Done</Button>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={close}>
+                Cancel
+              </Button>
+              <Button
+                disabled={!!attachBlockedReason || results?.type !== "success"}
+                setError={setError}
+                onClick={attach}
+              >
+                Attach to experiment
+              </Button>
+            </>
+          )}
         </Flex>
       </Drawer.Footer>
     </>
