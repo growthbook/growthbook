@@ -156,8 +156,8 @@ export function getExplorationColumnFormat(
 
 /**
  * Formats a number in a value format. Plain numbers use `formatPlain`, each
- * surface's own number formatter. `compact` shortens large currency amounts
- * ("$1.2M") for axis ticks and big numbers.
+ * surface's own number formatter. `compact` shortens currency amounts for axis
+ * ticks and big numbers: "$1.2M", and "$0" rather than "$0.00".
  */
 export function formatExplorerValue(
   value: number,
@@ -176,7 +176,7 @@ export function formatExplorerValue(
     case null:
       return formatPlain(value);
     case "currency":
-      if (compact && Math.abs(value) >= 1000) {
+      if (compact && (value === 0 || Math.abs(value) >= 1000)) {
         return new Intl.NumberFormat(undefined, {
           style: "currency",
           currency,

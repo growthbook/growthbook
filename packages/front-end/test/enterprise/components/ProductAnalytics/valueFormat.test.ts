@@ -308,6 +308,10 @@ describe("formatExplorerValue", () => {
     expect(
       formatExplorerValue(12.5, "currency", { ...opts, compact: true }),
     ).toBe("$12.50");
+    expect(formatExplorerValue(0, "currency", { ...opts, compact: true })).toBe(
+      "$0",
+    );
+    expect(formatExplorerValue(0, "currency", opts)).toBe("$0.00");
   });
 
   it("formats durations, sizes and percentages", () => {
