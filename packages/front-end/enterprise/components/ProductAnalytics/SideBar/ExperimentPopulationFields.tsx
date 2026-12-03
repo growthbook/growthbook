@@ -6,6 +6,8 @@ import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
+import LabelWithHelp from "@/ui/LabelWithHelp";
+import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import VariationLabel from "@/ui/VariationLabel";
 import { Select, SelectItem } from "@/ui/Select";
@@ -91,31 +93,38 @@ export default function ExperimentPopulationFields({
 
   return (
     <Flex direction="column" gap="2">
-      <SelectField
-        label="Experiment"
-        // Kept for its search, since the experiment list can be long; the
-        // label is styled to match the selects around it.
-        legacyLabelFormatting={false}
-        labelWeight="medium"
-        value={source.experimentId}
-        options={options}
-        placeholder={loading ? "Loading..." : "Select an experiment..."}
-        disabled={loading}
-        onChange={(experimentId) => {
-          const experiment = experiments.find((e) => e.id === experimentId);
-          const types = experiment
-            ? getExperimentIdentifierTypes(experiment, datasourceObj)
-            : [];
-          onChange(
-            { type: "experimentExposure", experimentId },
-            // Switch to an identifier type the experiment has, when it lacks
-            // the chart's current one.
-            types.includes(unit)
-              ? undefined
-              : types.find((type) => units === null || units.includes(type)),
-          );
-        }}
-      />
+      {/* The label sits outside the legacy select, laid out as @/ui/Select
+          lays out its own, so it lines up with the selects around it. */}
+      <Flex direction="column">
+        <Text as="label" weight="medium">
+          <LabelWithHelp
+            label="Experiment"
+            help="Members are those exposed during the phase. Only events after a member's first exposure count. On a chart by date, % of Population and per-member values are running totals up to each day, not that day alone."
+          />
+        </Text>
+        <SelectField
+          // Kept for its search, since the experiment list can be long.
+          aria-label="Experiment"
+          value={source.experimentId}
+          options={options}
+          placeholder={loading ? "Loading..." : "Select an experiment..."}
+          disabled={loading}
+          onChange={(experimentId) => {
+            const experiment = experiments.find((e) => e.id === experimentId);
+            const types = experiment
+              ? getExperimentIdentifierTypes(experiment, datasourceObj)
+              : [];
+            onChange(
+              { type: "experimentExposure", experimentId },
+              // Switch to an identifier type the experiment has, when it lacks
+              // the chart's current one.
+              types.includes(unit)
+                ? undefined
+                : types.find((type) => units === null || units.includes(type)),
+            );
+          }}
+        />
+      </Flex>
       {!loading && !options.length && (
         <HelperText status="warning">
           No experiments on this Data Source can be used with this chart.
@@ -182,12 +191,6 @@ export default function ExperimentPopulationFields({
             </SelectItem>
           ))}
         </Select>
-      )}
-      {selected && (
-        <HelperText status="info">
-          Counts each user&apos;s events from their first exposure. Over time,
-          shares of the population are cumulative.
-        </HelperText>
       )}
     </Flex>
   );
