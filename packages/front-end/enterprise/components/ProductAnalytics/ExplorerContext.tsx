@@ -620,7 +620,7 @@ export function ExplorerProvider({
               previousPeriod: comparison.previousPeriod,
             }
           : null,
-        timeout: boolean = false,
+        { timeout = false }: { timeout?: boolean } = {},
       ) => {
         if (!run.isCurrent()) return;
         setPolling(false);
@@ -774,7 +774,7 @@ export function ExplorerProvider({
                   null,
                   latestComparisonQuery,
                   null,
-                  true,
+                  { timeout: true },
                 );
               } else {
                 finalize(
