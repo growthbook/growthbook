@@ -1,12 +1,12 @@
 import {
+  dimensionFindingsValidator,
   experimentSignalsDimension,
-  experimentSignalsValidator,
-  getPendingSignalsDimension,
-  isSafeSignalsDimensionKey,
+  getPendingDimensionFindingsEntry,
+  isSafeDimensionFindingsKey,
 } from "shared/enterprise";
 
 const baseDoc = {
-  id: "sig_1",
+  id: "dfnd_1",
   organization: "org_1",
   dateCreated: new Date(),
   dateUpdated: new Date(),
@@ -16,7 +16,7 @@ const baseDoc = {
   dagId: "dag_1",
   settings: { fdrHigh: 0.01, fdrSome: 0.05 },
   dimensions: {
-    dim_pending: getPendingSignalsDimension(),
+    dim_pending: getPendingDimensionFindingsEntry(),
     dim_done: {
       status: "done",
       snapshotId: "snp_a",
@@ -39,9 +39,9 @@ const baseDoc = {
   },
 };
 
-describe("isSafeSignalsDimensionKey", () => {
+describe("isSafeDimensionFindingsKey", () => {
   it.each(["dim_abc123", "country", "my-dim_1"])("accepts %p", (id) => {
-    expect(isSafeSignalsDimensionKey(id)).toBe(true);
+    expect(isSafeDimensionFindingsKey(id)).toBe(true);
   });
 
   it.each([
@@ -53,14 +53,14 @@ describe("isSafeSignalsDimensionKey", () => {
     "prototype",
     "dim\0null",
   ])("rejects %p", (id) => {
-    expect(isSafeSignalsDimensionKey(id)).toBe(false);
+    expect(isSafeDimensionFindingsKey(id)).toBe(false);
   });
 });
 
-describe("getPendingSignalsDimension", () => {
+describe("getPendingDimensionFindingsEntry", () => {
   it("is a valid pending entry", () => {
     expect(
-      experimentSignalsDimension.parse(getPendingSignalsDimension()),
+      experimentSignalsDimension.parse(getPendingDimensionFindingsEntry()),
     ).toEqual({
       status: "pending",
       testsRun: 0,
@@ -70,10 +70,10 @@ describe("getPendingSignalsDimension", () => {
   });
 });
 
-describe("experimentSignalsValidator", () => {
+describe("dimensionFindingsValidator", () => {
   it("accepts a document with a pending and a done entry", () => {
-    expect(experimentSignalsValidator.parse(baseDoc)).toMatchObject({
-      id: "sig_1",
+    expect(dimensionFindingsValidator.parse(baseDoc)).toMatchObject({
+      id: "dfnd_1",
       snapshotId: "snp_main",
     });
   });
@@ -81,14 +81,14 @@ describe("experimentSignalsValidator", () => {
   it("accepts a document without a dagId", () => {
     const { dagId, ...withoutDagId } = baseDoc;
     expect(dagId).toBe("dag_1");
-    expect(experimentSignalsValidator.safeParse(withoutDagId).success).toBe(
+    expect(dimensionFindingsValidator.safeParse(withoutDagId).success).toBe(
       true,
     );
   });
 
   it("rejects an unknown top-level field", () => {
     expect(
-      experimentSignalsValidator.safeParse({ ...baseDoc, status: "queued" })
+      dimensionFindingsValidator.safeParse({ ...baseDoc, status: "queued" })
         .success,
     ).toBe(false);
   });

@@ -7,7 +7,7 @@ import {
 } from "./experiment-signals";
 
 // One document per Overall Results update.
-export const experimentSignalsValidator = baseSchema
+export const dimensionFindingsValidator = baseSchema
   .extend({
     experiment: z.string(),
     phase: z.number(),
@@ -22,11 +22,15 @@ export const experimentSignalsValidator = baseSchema
   })
   .strict();
 
-export type ExperimentSignalsInterface = z.infer<
-  typeof experimentSignalsValidator
+export type DimensionFindingsInterface = z.infer<
+  typeof dimensionFindingsValidator
 >;
 
-const UNSAFE_SIGNALS_DIMENSION_KEYS = ["__proto__", "constructor", "prototype"];
+const UNSAFE_DIMENSION_FINDINGS_KEYS = [
+  "__proto__",
+  "constructor",
+  "prototype",
+];
 
 /**
  * Dimension IDs are record keys and part of the `dimensions.<id>` update path.
@@ -36,15 +40,15 @@ const UNSAFE_SIGNALS_DIMENSION_KEYS = ["__proto__", "constructor", "prototype"];
  * Unsafe IDs are skipped rather than encoded. Keeping the whole rule here makes
  * switching to encoding a one-file change.
  */
-export function isSafeSignalsDimensionKey(id: string): boolean {
+export function isSafeDimensionFindingsKey(id: string): boolean {
   if (id === "") return false;
   if (id.startsWith("$")) return false;
   if (id.includes(".") || id.includes("\0")) return false;
-  return !UNSAFE_SIGNALS_DIMENSION_KEYS.includes(id);
+  return !UNSAFE_DIMENSION_FINDINGS_KEYS.includes(id);
 }
 
 // The entry a dimension gets when its breakdown is planned but has not run.
-export function getPendingSignalsDimension(): ExperimentSignalsDimension {
+export function getPendingDimensionFindingsEntry(): ExperimentSignalsDimension {
   return {
     status: "pending",
     testsRun: 0,

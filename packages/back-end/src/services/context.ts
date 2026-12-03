@@ -76,7 +76,7 @@ import { SafeRolloutModel } from "back-end/src/models/SafeRolloutModel";
 import { SafeRolloutSnapshotModel } from "back-end/src/models/SafeRolloutSnapshotModel";
 import { IncrementalRefreshModel } from "back-end/src/models/IncrementalRefreshModel";
 import { DagModel } from "back-end/src/models/DagModel";
-import { ExperimentSignalsModel } from "back-end/src/enterprise/models/ExperimentSignalsModel";
+import { DimensionFindingsModel } from "back-end/src/enterprise/models/DimensionFindingsModel";
 import { AggregatedFactTableModel } from "back-end/src/models/AggregatedFactTableModel";
 import { AggregatedFactTableRunModel } from "back-end/src/models/AggregatedFactTableRunModel";
 import { DecisionCriteriaModel } from "back-end/src/enterprise/models/DecisionCriteriaModel";
@@ -168,7 +168,7 @@ export type ModelName =
   | "customHooks"
   | "incrementalRefresh"
   | "dags"
-  | "experimentSignals"
+  | "dimensionFindings"
   | "aggregatedFactTables"
   | "aggregatedFactTableRuns"
   | "experimentSnapshotAnalysisChunks"
@@ -241,7 +241,7 @@ export const modelClasses = {
   customHooks: CustomHookModel,
   incrementalRefresh: IncrementalRefreshModel,
   dags: DagModel,
-  experimentSignals: ExperimentSignalsModel,
+  dimensionFindings: DimensionFindingsModel,
   aggregatedFactTables: AggregatedFactTableModel,
   aggregatedFactTableRuns: AggregatedFactTableRunModel,
   experimentSnapshotAnalysisChunks: ExperimentSnapshotAnalysisChunkModel,
@@ -447,7 +447,7 @@ export class ReqContextClass {
       customHooks: new CustomHookModel(this),
       incrementalRefresh: new IncrementalRefreshModel(this),
       dags: new DagModel(this),
-      experimentSignals: new ExperimentSignalsModel(this),
+      dimensionFindings: new DimensionFindingsModel(this),
       aggregatedFactTables: new AggregatedFactTableModel(this),
       aggregatedFactTableRuns: new AggregatedFactTableRunModel(this),
       experimentSnapshotAnalysisChunks:

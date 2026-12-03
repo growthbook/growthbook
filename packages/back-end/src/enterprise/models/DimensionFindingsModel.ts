@@ -1,13 +1,13 @@
 import {
+  DimensionFindingsInterface,
   ExperimentSignalsDimension,
-  ExperimentSignalsInterface,
+  dimensionFindingsValidator,
   experimentSignalsDimension,
-  experimentSignalsValidator,
-  isSafeSignalsDimensionKey,
+  isSafeDimensionFindingsKey,
 } from "shared/enterprise";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
 
-export const COLLECTION_NAME = "experimentsignals";
+export const COLLECTION_NAME = "dimensionfindings";
 
 // Runner errors can carry SQL and warehouse detail, and this document is read
 // by the UI and the REST API.
@@ -18,7 +18,9 @@ const MAX_ERROR_LENGTH = 500;
  * as null, which the schema rejects on the way back out. Drop those keys so a
  * stored entry always matches the validator.
  */
-function parseDimensionEntry(entry: unknown): ExperimentSignalsDimension {
+function parseDimensionFindingsEntry(
+  entry: unknown,
+): ExperimentSignalsDimension {
   const parsed = experimentSignalsDimension.parse(entry);
   return Object.fromEntries(
     Object.entries(parsed).filter(([, value]) => value !== undefined),
@@ -39,17 +41,17 @@ function isSnapshotId(snapshotId: string): boolean {
  */
 function assertSafeWriteTarget(snapshotId: string, dimensionId: string): void {
   if (!isSnapshotId(snapshotId)) {
-    throw new Error("Signals snapshot id must be a string");
+    throw new Error("Dimension findings snapshot id must be a string");
   }
-  if (!isSafeSignalsDimensionKey(dimensionId)) {
-    throw new Error(`Unsafe signals dimension key: ${dimensionId}`);
+  if (!isSafeDimensionFindingsKey(dimensionId)) {
+    throw new Error(`Unsafe dimension key: ${dimensionId}`);
   }
 }
 
 const BaseClass = MakeModelClass({
-  schema: experimentSignalsValidator,
+  schema: dimensionFindingsValidator,
   collectionName: COLLECTION_NAME,
-  idPrefix: "sig_",
+  idPrefix: "dfnd_",
   globallyUniquePrimaryKeys: true,
   readonlyFields: ["experiment", "phase", "snapshotId"],
   additionalIndexes: [
@@ -59,20 +61,20 @@ const BaseClass = MakeModelClass({
   // No audit log: these are machine-written and high-volume, like dags.
 });
 
-export class ExperimentSignalsModel extends BaseClass {
+export class DimensionFindingsModel extends BaseClass {
   // create() cannot store a key that the atomic writes would refuse to address.
-  protected async customValidation(doc: ExperimentSignalsInterface) {
+  protected async customValidation(doc: DimensionFindingsInterface) {
     const unsafe = Object.keys(doc.dimensions).filter(
-      (id) => !isSafeSignalsDimensionKey(id),
+      (id) => !isSafeDimensionFindingsKey(id),
     );
     if (unsafe.length) {
-      throw new Error(`Unsafe signals dimension keys: ${unsafe.join(", ")}`);
+      throw new Error(`Unsafe dimension keys: ${unsafe.join(", ")}`);
     }
   }
 
   public async getBySnapshotId(
     snapshotId: string,
-  ): Promise<ExperimentSignalsInterface | null> {
+  ): Promise<DimensionFindingsInterface | null> {
     if (!isSnapshotId(snapshotId)) return null;
     return this._findOne({ snapshotId });
   }
@@ -81,7 +83,7 @@ export class ExperimentSignalsModel extends BaseClass {
   // that is not a string is dropped before it can reach the query as an operator.
   public async getBySnapshotIds(
     snapshotIds: string[],
-  ): Promise<ExperimentSignalsInterface[]> {
+  ): Promise<DimensionFindingsInterface[]> {
     const ids = snapshotIds.filter((id) => typeof id === "string");
     if (!ids.length) return [];
     return this._find({ snapshotId: { $in: ids } });
@@ -92,13 +94,13 @@ export class ExperimentSignalsModel extends BaseClass {
    * Several breakdowns can finish at once, so this never reads the document
    * first and never rewrites the whole `dimensions` record.
    */
-  public async setDimensionEntry(
+  public async setDimensionFindingsEntry(
     snapshotId: string,
     dimensionId: string,
     entry: ExperimentSignalsDimension,
   ): Promise<boolean> {
     assertSafeWriteTarget(snapshotId, dimensionId);
-    const parsed = parseDimensionEntry(entry);
+    const parsed = parseDimensionFindingsEntry(entry);
 
     const result = await this._dangerousGetCollection().updateOne(
       {
@@ -120,7 +122,7 @@ export class ExperimentSignalsModel extends BaseClass {
    * Marks one dimension failed unless it is already done, so a late failure
    * from an earlier attempt cannot undo a retry that succeeded.
    */
-  public async markDimensionFailed(
+  public async markDimensionFindingsFailed(
     snapshotId: string,
     dimensionId: string,
     {
@@ -129,7 +131,7 @@ export class ExperimentSignalsModel extends BaseClass {
     }: { breakdownSnapshotId?: string; error: string },
   ): Promise<boolean> {
     assertSafeWriteTarget(snapshotId, dimensionId);
-    const parsed = parseDimensionEntry({
+    const parsed = parseDimensionFindingsEntry({
       status: "failed",
       // The entry's snapshotId is the breakdown's, not the update's.
       snapshotId: breakdownSnapshotId,
@@ -166,10 +168,10 @@ export class ExperimentSignalsModel extends BaseClass {
   }
 
   protected hasPremiumFeature(): boolean {
-    return this.context.hasPremiumFeature("experiment-signals");
+    return this.context.hasPremiumFeature("dimension-findings");
   }
 
-  protected canRead(doc: ExperimentSignalsInterface) {
+  protected canRead(doc: DimensionFindingsInterface) {
     const { experiment } = this.getForeignRefs(doc);
     return this.context.permissions.canReadSingleProjectResource(
       experiment?.project,
