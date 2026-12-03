@@ -148,6 +148,20 @@ async function settleRefreshes() {
   }
 }
 
+// `updateFeature` logs `feature.updated` from its own fire-and-forget `onFeatureUpdate`,
+// a same-module call the mock above can't see, so wait for the event itself.
+async function waitForEvent(filter: Record<string, unknown>) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const found = await mongoose.connection
+      .collection("events")
+      .findOne({ organizationId: ORG_ID, ...filter });
+    if (found) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error(`timed out waiting for event ${JSON.stringify(filter)}`);
+}
+
 const ORG_ID = "org_publish_failure";
 
 const org = {
@@ -174,7 +188,7 @@ function makeContext(): ReqContextClass {
 const { app, setReqContext } = setupApp();
 
 describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
-  // Runs before the shared cleanup, so no event outlives the test that caused it.
+  // Runs before the shared cleanup, so no Constant or Config event outlives its test.
   afterEach(async () => {
     await settleRefreshes();
     mockConstantNoOpReplay = null;
@@ -1224,6 +1238,8 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     // compensation. Dropping every deferred event — the behaviour before ownership
     // was tracked — leaves consumers permanently behind live state, and passed the
     // whole suite. The constant rolled back, so its event must NOT appear.
+    await waitForEvent({ event: "feature.updated", objectId: "sat-feat" });
+    await settleRefreshes();
     const events = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID })
