@@ -533,6 +533,8 @@ if (!useSSO) {
   const localAuthRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: LOCAL_AUTH_RATE_LIMIT_MAX,
+    // Without trust proxy, req.ip may be a load balancer shared by every caller.
+    skip: () => !EXPRESS_TRUST_PROXY_OPTS,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
