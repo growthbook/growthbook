@@ -3,7 +3,6 @@ import {
   decisionCriteriaInterface,
 } from "shared/enterprise";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
-import { getExperimentsUsingDecisionCriteria } from "back-end/src/models/ExperimentModel";
 
 const BaseClass = MakeModelClass({
   schema: decisionCriteriaInterface,
@@ -36,17 +35,6 @@ export class DecisionCriteriaModel extends BaseClass {
       this.context.org.settings?.defaultDecisionCriteriaId;
     if (existing.id === defaultDecisionCriteriaId) {
       throw new Error("Cannot delete organization default decision criteria");
-    }
-    const experiments = await getExperimentsUsingDecisionCriteria(
-      this.context,
-      existing.id,
-    );
-    if (experiments.length > 0) {
-      throw new Error(
-        `Cannot delete decision criteria used by ${experiments.length} ${
-          experiments.length === 1 ? "experiment" : "experiments"
-        }. Update those experiments to use different decision criteria first.`,
-      );
     }
   }
   protected canDelete(): boolean {

@@ -2369,16 +2369,6 @@ export async function getExperimentsUsingSegment(
   });
 }
 
-export async function getExperimentsUsingDecisionCriteria(
-  context: ReqContext | ApiReqContext,
-  id: string,
-) {
-  return await findExperiments(context, {
-    organization: context.org.id,
-    "decisionFrameworkSettings.decisionCriteriaId": id,
-  });
-}
-
 /**
  * @param context
  * @param experiment
