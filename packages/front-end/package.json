@@ -83,7 +83,6 @@
     "date-fns-tz": "^2.0.1",
     "decimal.js": "^10.5.0",
     "diff": "^8.0.3",
-    "diff2html": "^3.4.56",
     "echarts": "^6.1.0",
     "echarts-for-react": "^3.0.2",
     "handlebars": "^4.7.10",

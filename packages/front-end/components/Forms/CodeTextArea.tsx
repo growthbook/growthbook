@@ -817,7 +817,7 @@ export default function CodeTextArea({
                       e.focus();
                     }, 100);
                   }}
-                  mode={language}
+                  mode={language === "yml" ? "yaml" : language}
                   theme={theme === "light" ? LIGHT_THEME : DARK_THEME}
                   width="inherit"
                   value={value}

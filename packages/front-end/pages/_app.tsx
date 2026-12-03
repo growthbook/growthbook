@@ -31,7 +31,6 @@ import {
   isTelemetryEnabled,
 } from "@/services/env";
 import LoadingOverlay from "@/components/LoadingOverlay";
-import "diff2html/bundles/css/diff2html.min.css";
 import "react-grid-layout/css/styles.css";
 import { AppShellGate, AppShellLayout } from "@/components/Layout/AppShell";
 import { AppearanceUIThemeProvider } from "@/services/AppearanceUIThemeProvider";
