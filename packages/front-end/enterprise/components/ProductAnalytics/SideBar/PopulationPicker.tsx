@@ -391,13 +391,12 @@ export default function PopulationPicker({
             )}
             {showExperimentOption && (
               <>
+                {/* One option per kind of ad-hoc population, so a separator
+                    sets them apart without a heading repeating the option. */}
                 <SelectSeparator />
-                <SelectGroup>
-                  <SelectLabel>Experiments</SelectLabel>
-                  <SelectItem value={EXPERIMENT_POPULATION}>
-                    Users in an experiment
-                  </SelectItem>
-                </SelectGroup>
+                <SelectItem value={EXPERIMENT_POPULATION}>
+                  Users in an experiment
+                </SelectItem>
               </>
             )}
           </Select>
