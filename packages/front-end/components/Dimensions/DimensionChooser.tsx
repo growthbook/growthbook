@@ -373,11 +373,15 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  const selectedDimensionIds = useMemo(() => {
+    const parsed = parseDimensionId(value);
+    return parsed.kind === "combo" ? parsed.constituentIds : [value];
+  }, [value]);
   const projectDimensions = useMemo(
     () =>
       dimensions.filter((d) =>
         isDimensionOfferedForProject(d, experiment?.project, [
-          value,
+          ...selectedDimensionIds,
           ...(experiment?.precomputedUnitDimensionIds ?? []),
         ]),
       ),
@@ -385,7 +389,7 @@ export default function DimensionChooser({
       dimensions,
       experiment?.project,
       experiment?.precomputedUnitDimensionIds,
-      value,
+      selectedDimensionIds,
     ],
   );
 

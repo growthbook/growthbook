@@ -2,6 +2,7 @@ import { hasSuperAdminPermission } from "shared/permissions";
 import { Response } from "express";
 import cloneDeep from "lodash/cloneDeep";
 import pick from "lodash/pick";
+import isEqual from "lodash/isEqual";
 import { z } from "zod";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import {
@@ -1404,6 +1405,17 @@ export async function updateExposureQuery(
       previous: exposureQuery,
       updated: updatedExposureQuery,
     });
+    // The flags apply to every query on the data source, so changing them
+    // needs more than access to this query.
+    if (
+      !isEqual(
+        synced.dimensionSettings,
+        copy.settings.dimensionSettings ?? [],
+      ) &&
+      !context.permissions.canUpdateDataSourceSettings(dataSource)
+    ) {
+      context.permissions.throwPermissionError();
+    }
     copy.settings.dimensionSettings = synced.dimensionSettings;
     updatedExposureQuery.postStratificationDimensions =
       synced.postStratificationDimensions;
