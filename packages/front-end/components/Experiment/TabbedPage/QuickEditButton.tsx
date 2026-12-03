@@ -3,7 +3,6 @@ import { Flex, IconButton } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PiPencilSimple } from "react-icons/pi";
 import Tooltip from "@/ui/Tooltip";
-import Button from "@/ui/Button";
 import styles from "./QuickEditButton.module.scss";
 
 /** Put on whatever should reveal its quick-edit buttons on hover. */
@@ -17,17 +16,6 @@ export const revealedByQuickEdit = styles.edit;
  * `revealsQuickEdit`; its `QuickEditButton` takes `fillsRow`.
  */
 export const editsOnClick = styles.clickFrame;
-
-/** A card's "Edit", shown while its `revealsQuickEdit` card is pointed at. */
-export function CardEditButton({ onClick }: { onClick: () => void }) {
-  return (
-    <span className={styles.edit}>
-      <Button variant="ghost" size="sm" onClick={onClick}>
-        Edit
-      </Button>
-    </span>
-  );
-}
 
 /** A value edited by clicking anywhere on its row; read-only without `onEdit`. */
 export function QuickEditRow({

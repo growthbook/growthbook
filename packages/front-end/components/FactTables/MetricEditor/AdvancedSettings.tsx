@@ -18,20 +18,12 @@ import { Select, SelectItem } from "@/ui/Select";
 import SectionFrame from "@/components/SectionFrame";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import {
-  CardEditButton,
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
 import { MetricCappingSettingsForm } from "@/components/Metrics/MetricForm/MetricCappingSettingsForm";
 import {
   cappingOk,
   FormMetricType,
   windowOk,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
-
-// Edit mode opens with the card where it was and its first field focused.
-export const ADVANCED_CARD_ID = "metric-advanced";
-export const ADVANCED_FIRST_FIELD_ID = "metric-goal";
 
 const IDS = {
   delay: "metric-delay",
@@ -67,22 +59,17 @@ function cappingText(
 function AdvancedCard({
   open,
   setOpen,
-  onEdit,
   children,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
-  onEdit: (() => void) | null;
   children: ReactNode;
 }) {
   return (
     <SectionFrame
-      id={ADVANCED_CARD_ID}
       title="Advanced Settings"
       slim
       collapse={{ open, onOpenChange: setOpen }}
-      className={onEdit ? revealsQuickEdit : undefined}
-      actions={onEdit ? <CardEditButton onClick={onEdit} /> : null}
     >
       {children}
     </SectionFrame>
@@ -121,13 +108,10 @@ export default function AdvancedSettings({
   form,
   formType,
   canEdit,
-  onEdit = null,
 }: {
   form: UseFormReturn<CreateFactMetricFormProps>;
   formType: FormMetricType;
   canEdit: boolean;
-  // Opens page edit mode; null without edit access.
-  onEdit?: (() => void) | null;
 }) {
   const { getDatasourceById } = useDefinitions();
   const { hasCommercialFeature } = useUser();
@@ -187,18 +171,7 @@ export default function AdvancedSettings({
       `${value ?? fallback * 100}%`;
 
     return (
-      <AdvancedCard
-        open={open}
-        setOpen={setOpen}
-        onEdit={
-          onEdit
-            ? () => {
-                setOpen(true);
-                onEdit();
-              }
-            : null
-        }
-      >
+      <AdvancedCard open={open} setOpen={setOpen}>
         <CardPart title="Analysis">
           {row(
             "Metric goal",
@@ -295,10 +268,10 @@ export default function AdvancedSettings({
   }
 
   return (
-    <AdvancedCard open={open} setOpen={setOpen} onEdit={null}>
+    <AdvancedCard open={open} setOpen={setOpen}>
       <CardPart title="Analysis">
         <SetupFieldRow label="Metric goal">
-          <Box id={ADVANCED_FIRST_FIELD_ID} width={FIELD_WIDTH}>
+          <Box width={FIELD_WIDTH}>
             <Select
               aria-label="Metric goal"
               value={inverse ? "1" : "0"}

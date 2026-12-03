@@ -55,7 +55,9 @@ export default function FactMetricPage() {
   const router = useRouter();
   const { fmid } = router.query;
 
-  const [isEditing, setIsEditing] = useState(false);
+  // Details: the Details card alone, from its pencils. Full: everything.
+  const [editMode, setEditMode] = useState<"details" | "full" | null>(null);
+  const isEditing = editMode !== null;
   // Tracking source for an edit started from another page's Edit link.
   const [editSource, setEditSource] = useState("fact-metric");
   const [ribbonEl, setRibbonEl] = useState<HTMLDivElement | null>(null);
@@ -74,7 +76,7 @@ export default function FactMetricPage() {
     (source: string) => {
       setTab("overview");
       setEditSource(source);
-      setIsEditing(true);
+      setEditMode("full");
     },
     [setTab],
   );
@@ -122,6 +124,10 @@ export default function FactMetricPage() {
 
   const startEditing = () => {
     if (factMetric) editMetric(factMetric);
+  };
+  const startEditingDetails = () => {
+    setEditSource("fact-metric");
+    setEditMode("details");
   };
 
   useEffect(() => {
@@ -431,11 +437,12 @@ export default function FactMetricPage() {
               ribbonEl={ribbonEl}
               existing={factMetric}
               isEditing={isEditing}
-              setIsEditing={setIsEditing}
+              detailsOnly={editMode === "details"}
+              setIsEditing={(editing) => setEditMode(editing ? "full" : null)}
               mutate={mutateDefinitions}
               source={editSource}
               detailRows={detailRows}
-              onStartEdit={editBlockedReason ? null : startEditing}
+              onEditDetails={editBlockedReason ? null : startEditingDetails}
             />
           </Box>
           {activeTab === "experiments" && (

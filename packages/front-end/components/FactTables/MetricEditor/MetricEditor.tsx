@@ -29,14 +29,8 @@ import MetricTypeSelect, {
   MetricTypeIcon,
   TYPE_LABELS,
 } from "@/components/FactTables/MetricEditor/MetricTypeSelect";
-import AdvancedSettings, {
-  ADVANCED_CARD_ID,
-  ADVANCED_FIRST_FIELD_ID,
-} from "@/components/FactTables/MetricEditor/AdvancedSettings";
-import MetricSlices, {
-  AUTO_SLICES_CARD_ID,
-  AUTO_SLICES_ID,
-} from "@/components/FactTables/MetricEditor/MetricSlices";
+import AdvancedSettings from "@/components/FactTables/MetricEditor/AdvancedSettings";
+import MetricSlices from "@/components/FactTables/MetricEditor/MetricSlices";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
 import FilterSummary from "@/components/FactTables/MetricEditor/FilterSummary";
 import FunnelStepsDisplay from "@/components/FactTables/MetricEditor/FunnelStepsDisplay";
@@ -54,11 +48,7 @@ import { tagLinkProps } from "@/services/search";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import {
-  CardEditButton,
-  QuickEditRow,
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { QuickEditRow } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import {
   getFunnelPreviewSQL,
   getPreviewSQL,
@@ -124,18 +114,21 @@ function AddLink({
 export default function MetricEditor({
   form,
   canEdit,
+  canEditDetails = canEdit,
   onRepresentableChange,
   existingMetric,
   detailRows = null,
-  onStartEdit = null,
+  onEditDetails = null,
 }: {
   existingMetric?: FactMetricInterface | null;
   // More rows for the Details card, after the form's own.
   detailRows?: ReactNode;
-  // Opens page edit mode from a view-mode link; null without edit access.
-  onStartEdit?: (() => void) | null;
+  // Opens details editing from a view-mode pencil; null without edit access.
+  onEditDetails?: (() => void) | null;
   form: UseFormReturn<CreateFactMetricFormProps>;
   canEdit: boolean;
+  // The Details card alone, as when only its fields are being edited.
+  canEditDetails?: boolean;
   // Lets MetricWorkspace gate its Save button on the same representable
   // check this component already computes for its own unrepresentable-
   // definition Callout, instead of deriving formTypeFromStored a second time
@@ -165,32 +158,25 @@ export default function MetricEditor({
   const [showTags, setShowTags] = useState(false);
   const description = form.watch("description");
   const tags = form.watch("tags") ?? [];
-  // A view-mode row, link or card opens edit mode with a field focused, and
-  // what was clicked kept where it was on screen. A field's row is `${id}-row`.
-  const jump = useRef<{
-    focusId: string;
-    anchorId: string;
-    top: number | null;
-  } | null>(null);
-  const startEditAt = (focusId: string, anchorId = `${focusId}-row`) => {
-    const anchor = document.getElementById(anchorId);
-    jump.current = {
-      focusId,
-      anchorId,
-      top: anchor ? anchor.getBoundingClientRect().top : null,
-    };
-    onStartEdit?.();
-  };
-  const quickEdit = onStartEdit
+  // A view-mode row or link opens details editing with its field focused, and
+  // its row kept where it was on screen.
+  const jump = useRef<{ focusId: string; top: number | null } | null>(null);
+  const quickEdit = onEditDetails
     ? (field: DetailField) => () => {
         if (field === "description") setShowDescription(true);
         if (field === "tags") setShowTags(true);
-        startEditAt(DETAIL_FIELD_IDS[field]);
+        const focusId = DETAIL_FIELD_IDS[field];
+        const row = document.getElementById(`${focusId}-row`);
+        jump.current = {
+          focusId,
+          top: row ? row.getBoundingClientRect().top : null,
+        };
+        onEditDetails();
       }
     : null;
   useEffect(() => {
     const target = jump.current;
-    if (!canEdit || !target) return;
+    if (!canEditDetails || !target) return;
     jump.current = null;
     // The field itself, or the first control in it. The description's editor
     // takes focus itself as it mounts.
@@ -199,7 +185,7 @@ export default function MetricEditor({
       ? el
       : el?.querySelector<HTMLElement>("input, textarea, button");
     control?.focus({ preventScroll: true });
-    const anchor = document.getElementById(target.anchorId);
+    const anchor = document.getElementById(`${target.focusId}-row`);
     const top = target.top;
     const pin = () => {
       if (anchor && top !== null) {
@@ -212,7 +198,7 @@ export default function MetricEditor({
     };
     pin();
     // One left off screen, or under the pinned tabs or save bar, comes to the
-    // middle, as when a collapsed card at the page's foot opens.
+    // middle.
     const box = control?.getBoundingClientRect();
     if (
       box &&
@@ -236,7 +222,7 @@ export default function MetricEditor({
       window.removeEventListener("wheel", stop);
       window.removeEventListener("touchmove", stop);
     };
-  }, [canEdit]);
+  }, [canEditDetails]);
   const [showCappingConversionNotice, setShowCappingConversionNotice] =
     useState(false);
   // Funnel steps and compound components only have row filters, so a
@@ -532,7 +518,7 @@ export default function MetricEditor({
     >
       <Flex direction="column" gap="4" minWidth="0">
         <SectionFrame title="Details" slim>
-          {canEdit ? (
+          {canEditDetails ? (
             <>
               <SetupFieldRow
                 id="metric-name-row"
@@ -781,22 +767,8 @@ export default function MetricEditor({
             </Callout>
           )}
 
-        <SectionFrame
-          id="metric-definition-card"
-          title="Definition"
-          slim
-          className={!canEdit && onStartEdit ? revealsQuickEdit : undefined}
-          actions={
-            !canEdit && onStartEdit ? (
-              <CardEditButton
-                onClick={() =>
-                  startEditAt("metric-definition", "metric-definition-card")
-                }
-              />
-            ) : null
-          }
-        >
-          <Flex id="metric-definition" direction="column" gap="3">
+        <SectionFrame title="Definition" slim>
+          <Flex direction="column" gap="3">
             {canEdit && !isRatioOrFunnel && primaryFactTableSelect}
             {!canEdit && !isRatioOrFunnel && (
               <DataList
@@ -967,27 +939,9 @@ export default function MetricEditor({
           !isCompound &&
           factTable &&
           hasCommercialFeature("metric-slices") && (
-            <MetricSlices
-              form={form}
-              factTable={factTable}
-              canEdit={canEdit}
-              onEdit={
-                onStartEdit
-                  ? () => startEditAt(AUTO_SLICES_ID, AUTO_SLICES_CARD_ID)
-                  : null
-              }
-            />
+            <MetricSlices form={form} factTable={factTable} canEdit={canEdit} />
           )}
-        <AdvancedSettings
-          form={form}
-          formType={formType}
-          canEdit={canEdit}
-          onEdit={
-            onStartEdit
-              ? () => startEditAt(ADVANCED_FIRST_FIELD_ID, ADVANCED_CARD_ID)
-              : null
-          }
-        />
+        <AdvancedSettings form={form} formType={formType} canEdit={canEdit} />
       </Flex>
 
       <Flex direction="column" gap="4" minWidth="0">

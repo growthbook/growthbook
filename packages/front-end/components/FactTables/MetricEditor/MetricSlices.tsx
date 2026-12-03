@@ -6,13 +6,8 @@ import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import {
-  CardEditButton,
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
 
-export const AUTO_SLICES_ID = "metric-auto-slices";
-export const AUTO_SLICES_CARD_ID = "metric-auto-slices-card";
+const AUTO_SLICES_ID = "metric-auto-slices";
 
 // Which fact table columns experiment results break this metric down by
 // (e.g. Revenue by device: desktop / mobile / other).
@@ -20,13 +15,10 @@ export default function MetricSlices({
   form,
   factTable,
   canEdit,
-  onEdit = null,
 }: {
   form: UseFormReturn<CreateFactMetricFormProps>;
   factTable: FactTableDefinition;
   canEdit: boolean;
-  // Opens page edit mode; null without edit access.
-  onEdit?: (() => void) | null;
 }) {
   const sliceColumns = factTable.columns.filter(
     (c) =>
@@ -35,8 +27,6 @@ export default function MetricSlices({
       !factTable.userIdTypes.includes(c.column),
   );
   const selected = form.watch("metricAutoSlices") || [];
-  // Nothing to pick from without slice columns.
-  const editable = !canEdit && sliceColumns.length ? onEdit : null;
   const noColumns = (
     <Text color="text-mid">
       No slice columns on this fact table.{" "}
@@ -46,11 +36,8 @@ export default function MetricSlices({
 
   return (
     <SectionFrame
-      id={AUTO_SLICES_CARD_ID}
       slim
       title="Auto Slices"
-      className={editable ? revealsQuickEdit : undefined}
-      actions={editable ? <CardEditButton onClick={editable} /> : null}
       description="Break experiment results down by a column, such as revenue by device"
     >
       {canEdit ? (

@@ -23,7 +23,6 @@ export default function SectionFrame({
   mb,
   slim = false,
   collapse,
-  id,
 }: {
   title: ReactNode;
   // Beside the title, before the actions on the right.
@@ -43,7 +42,6 @@ export default function SectionFrame({
   slim?: boolean;
   // The header opens and shuts the card's body.
   collapse?: { open: boolean; onOpenChange: (open: boolean) => void };
-  id?: string;
 } & Pick<BoxProps, "mt" | "mb">) {
   const sticky = stickyTop !== undefined;
   const shut = !!collapse && !collapse.open;
@@ -84,7 +82,7 @@ export default function SectionFrame({
   );
 
   return (
-    <Frame id={id} px="0" py="0" mt={mt} mb={mb} className={className}>
+    <Frame px="0" py="0" mt={mt} mb={mb} className={className}>
       {sticky ? <div ref={sentinel} aria-hidden /> : null}
       <Box
         style={{
