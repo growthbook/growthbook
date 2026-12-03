@@ -41,10 +41,7 @@ import {
   getMultipleExposureHealthData,
   getSRMHealthData,
 } from "../../health";
-import {
-  PRESET_DECISION_CRITERIA,
-  PRESET_DECISION_CRITERIAS,
-} from "./constants";
+import { PRESET_DECISION_CRITERIA } from "./constants";
 
 export type MatchResult = "matched" | "not-matched" | "indeterminate";
 
@@ -1104,16 +1101,6 @@ export function getSafeRolloutResultStatus({
       scheduledEndPassed: false,
     };
   }
-}
-
-export function getPresetDecisionCriteriaForOrg(
-  settings?: OrganizationSettings,
-) {
-  return !settings?.defaultDecisionCriteriaId
-    ? PRESET_DECISION_CRITERIA
-    : PRESET_DECISION_CRITERIAS.find(
-        (dc) => dc.id === settings.defaultDecisionCriteriaId,
-      );
 }
 
 // Pure mapping of a snapshot dimension's variations to their tiebreaker-metric

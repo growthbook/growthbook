@@ -193,7 +193,7 @@ import {
   isExperimentCoveredByIncrementalPipeline,
   getUnsupportedIncrementalExperimentTypeReason,
   PRESET_DECISION_CRITERIA,
-  getPresetDecisionCriteriaForOrg,
+  PRESET_DECISION_CRITERIAS,
   getHealthSettings,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
@@ -393,6 +393,9 @@ export async function getExperimentDecisionCriteria(
     experiment.decisionFrameworkSettings?.decisionCriteriaId ??
     context.org.settings?.defaultDecisionCriteriaId;
   if (id) {
+    // Presets are constants, not stored documents, so the model can't find them.
+    const preset = PRESET_DECISION_CRITERIAS.find((dc) => dc.id === id);
+    if (preset) return preset;
     try {
       const dc = await context.models.decisionCriteria.getById(id);
       if (dc) return dc;
@@ -405,10 +408,7 @@ export async function getExperimentDecisionCriteria(
       );
     }
   }
-  return (
-    getPresetDecisionCriteriaForOrg(context.org.settings) ??
-    PRESET_DECISION_CRITERIA
-  );
+  return PRESET_DECISION_CRITERIA;
 }
 
 export async function getExperimentMetricsByIds(

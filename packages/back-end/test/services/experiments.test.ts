@@ -14,6 +14,10 @@ import {
   ExperimentUpdateSchedule,
   OrganizationInterface,
 } from "shared/types/organization";
+import {
+  DO_NO_HARM_DECISION_CRITERIA,
+  PRESET_DECISION_CRITERIA,
+} from "shared/enterprise";
 import { addTags } from "back-end/src/models/TagModel";
 import { Context } from "back-end/src/models/BaseModel";
 import {
@@ -26,6 +30,7 @@ import {
   assertValidBucketVersions,
   assertValidReleasedVariationId,
   createMetric,
+  getExperimentDecisionCriteria,
   getExperimentMetricById,
   normalizeStatusUpdateScheduleChanges,
   postExperimentApiPayloadToInterface,
@@ -2016,6 +2021,65 @@ describe("getExperimentMetricById funnel steps", () => {
     expect(await getExperimentMetricById(context, "fact__other?step=0")).toBe(
       null,
     );
+  });
+});
+
+describe("getExperimentDecisionCriteria", () => {
+  const customCriteria = { id: "deccrit__custom", name: "Custom" };
+  const getContext = (defaultDecisionCriteriaId?: string) =>
+    ({
+      org: { settings: { defaultDecisionCriteriaId } },
+      models: {
+        decisionCriteria: {
+          getById: async (id: string) =>
+            id === customCriteria.id ? customCriteria : null,
+        },
+      },
+    }) as unknown as Context;
+  const getExperiment = (decisionCriteriaId?: string) => ({
+    decisionFrameworkSettings: { decisionCriteriaId },
+  });
+
+  it("uses an experiment-level preset over the org default", async () => {
+    expect(
+      await getExperimentDecisionCriteria(
+        getContext(),
+        getExperiment(DO_NO_HARM_DECISION_CRITERIA.id),
+      ),
+    ).toBe(DO_NO_HARM_DECISION_CRITERIA);
+    expect(
+      await getExperimentDecisionCriteria(
+        getContext(DO_NO_HARM_DECISION_CRITERIA.id),
+        getExperiment(PRESET_DECISION_CRITERIA.id),
+      ),
+    ).toBe(PRESET_DECISION_CRITERIA);
+  });
+
+  it("uses an experiment-level custom criteria over the org default", async () => {
+    expect(
+      await getExperimentDecisionCriteria(
+        getContext(DO_NO_HARM_DECISION_CRITERIA.id),
+        getExperiment(customCriteria.id),
+      ),
+    ).toBe(customCriteria);
+  });
+
+  it("falls back to the org default, then to the main preset", async () => {
+    expect(
+      await getExperimentDecisionCriteria(
+        getContext(DO_NO_HARM_DECISION_CRITERIA.id),
+        getExperiment(),
+      ),
+    ).toBe(DO_NO_HARM_DECISION_CRITERIA);
+    expect(
+      await getExperimentDecisionCriteria(getContext(), getExperiment()),
+    ).toBe(PRESET_DECISION_CRITERIA);
+    expect(
+      await getExperimentDecisionCriteria(
+        getContext(DO_NO_HARM_DECISION_CRITERIA.id),
+        getExperiment("deccrit__deleted"),
+      ),
+    ).toBe(PRESET_DECISION_CRITERIA);
   });
 });
 
