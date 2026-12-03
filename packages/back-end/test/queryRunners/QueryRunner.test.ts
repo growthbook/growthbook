@@ -781,6 +781,39 @@ describe("QueryRunner", () => {
       });
     };
 
+    it("writes nothing more when cancelQueries concludes the run during a refresh read", async () => {
+      jest.useFakeTimers();
+      try {
+        const runner = await startRunner({ a: "running", b: "running" });
+        const read = deferred();
+        const cancelledDocs = ["qry_a", "qry_b"].map((id) => ({
+          ...createMockQuery(id, "failed"),
+          error: "Query cancelled by user",
+        }));
+        // Only the refresh read is held; the cancel reads the docs as well.
+        jest
+          .mocked(getQueriesByIds)
+          .mockImplementationOnce(async () => {
+            await read.promise;
+            return cancelledDocs;
+          })
+          .mockResolvedValue(cancelledDocs);
+        jest.mocked(markPendingQueriesAsFailed).mockResolvedValue(2);
+
+        const refresh = runner.refreshQueryStatuses();
+        await runner.cancelQueries();
+        runner.updateModelSpy.mockClear();
+        read.resolve();
+        await refresh;
+
+        expect(runner.updateModelSpy).not.toHaveBeenCalled();
+        expect(runner.model.queries).toEqual([]);
+      } finally {
+        jest.clearAllTimers();
+        jest.useRealTimers();
+      }
+    });
+
     it("finalizes from persisted results when the persisted pointers are already terminal", async () => {
       // All-terminal pointers with hasChanges=false must still finalize.
       const runner = new StallTestQueryRunner(

@@ -649,13 +649,12 @@ export abstract class QueryRunner<
     logger.debug("Refreshing query statuses for " + this.model.id);
     if (!this.hasQueriesToRefresh()) return new Map();
 
-    // A cancel can swap this.model during the read; the synced pointers
-    // belong to the model they were read from.
     const model = this.model;
     const { pointers, hasChanges, queryMap } = await this.executor.syncPointers(
       model.queries,
     );
-    model.queries = pointers;
+    if (model !== this.model) return queryMap;
+    this.model.queries = pointers;
     const queryStatus = this.getOverallQueryStatus();
 
     // A mid-run runner whose queries have settled must conclude even when no
