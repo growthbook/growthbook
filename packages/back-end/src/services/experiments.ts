@@ -1914,15 +1914,16 @@ export type PlannedSnapshot = {
   fullRefreshReason: string | null;
 };
 
-// A breakdown that runs after an Overall Results update on the Incremental
-// Pipeline, with the settings it runs with
-type PlannedQueuedBreakdown = {
-  dimension: string;
+// The breakdowns that run after an Overall Results update on the Incremental
+// Pipeline
+type PlannedBreakdownQueue = {
+  dimensions: string[];
+  // Each breakdown runs with these settings and its one dimension
   settings: ExperimentSnapshotSettings;
 };
 
-export type PlannedMainSnapshot = PlannedSnapshot & {
-  queuedBreakdowns: PlannedQueuedBreakdown[];
+export type PlannedSnapshotWithQueue = PlannedSnapshot & {
+  breakdownQueue: PlannedBreakdownQueue | null;
 };
 
 // Everything one update launches
@@ -2266,7 +2267,7 @@ export async function planSnapshot({
   reweight?: boolean;
   throwIfRequiresFullRefresh?: boolean;
   cutoff?: Date | null;
-}): Promise<PlannedMainSnapshot> {
+}): Promise<PlannedSnapshotWithQueue> {
   const datasource = await getDataSourceById(context, experiment.datasource);
   if (!datasource) {
     throw new Error("Could not load data source");
@@ -2357,6 +2358,10 @@ export async function planSnapshot({
   }
 
   const snapshot = { ...data, runnerKind };
+  const queuedDimensions = [
+    ...queuedExposureDimensions,
+    ...queuedStandaloneDimensions,
+  ];
 
   return {
     snapshot,
@@ -2365,13 +2370,9 @@ export async function planSnapshot({
     fullRefresh: runnerPlan.fullRefresh,
     fullRefreshReason: runnerPlan.fullRefreshReason,
     settingsForSnapshotMetrics,
-    queuedBreakdowns: [
-      ...queuedExposureDimensions,
-      ...queuedStandaloneDimensions,
-    ].map((dimension) => ({
-      dimension,
-      settings: { ...definition, dimensions: [{ id: dimension }] },
-    })),
+    breakdownQueue: queuedDimensions.length
+      ? { dimensions: queuedDimensions, settings: definition }
+      : null,
   };
 }
 
@@ -2379,13 +2380,16 @@ export async function planSnapshot({
 // snapshot: the queued breakdowns as full snapshots and the DAG that starts
 // them.
 export function planUpdateSnapshots({
-  queuedBreakdowns,
+  breakdownQueue,
   ...main
-}: PlannedMainSnapshot): PlannedExperimentUpdate {
-  const queuedSnapshots = queuedBreakdowns.map((breakdown) =>
-    planQueuedSnapshot({ breakdown, mainSnapshot: main.snapshot }),
+}: PlannedSnapshotWithQueue): PlannedExperimentUpdate {
+  if (!breakdownQueue?.dimensions.length) {
+    return { main, queuedSnapshots: [], dag: null };
+  }
+  const { dimensions, settings } = breakdownQueue;
+  const queuedSnapshots = dimensions.map((dimension) =>
+    planQueuedSnapshot({ dimension, settings, mainSnapshot: main.snapshot }),
   );
-  if (!queuedSnapshots.length) return { main, queuedSnapshots, dag: null };
 
   const nodes: DagNode[] = [
     {
@@ -2396,8 +2400,8 @@ export function planUpdateSnapshots({
       previousTargetIds: [],
       maxAttempts: 1,
     },
-    ...queuedBreakdowns.map(
-      ({ dimension }, i): DagNode => ({
+    ...dimensions.map(
+      (dimension, i): DagNode => ({
         id: dimension,
         dependsOn: ["main"],
         type: "experiment-snapshot",
@@ -2413,10 +2417,12 @@ export function planUpdateSnapshots({
 // The runner and parent snapshot are set here rather than resolved
 // because the main update this breakdown waits for has not run yet.
 function planQueuedSnapshot({
-  breakdown: { dimension, settings },
+  dimension,
+  settings,
   mainSnapshot,
 }: {
-  breakdown: PlannedQueuedBreakdown;
+  dimension: string;
+  settings: ExperimentSnapshotSettings;
   mainSnapshot: RunnableSnapshot;
 }): RunnableSnapshot {
   const mainAnalysisSettings = mainSnapshot.analyses[0]?.settings;
@@ -2436,7 +2442,7 @@ function planQueuedSnapshot({
     phase: mainSnapshot.phase,
     type: "exploratory",
     dimension,
-    snapshotSettings: settings,
+    snapshotSettings: { ...settings, dimensions: [{ id: dimension }] },
     triggeredBy: "dag",
     defaultAnalysisSettings,
     additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(

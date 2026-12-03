@@ -46,7 +46,7 @@ import {
   planExperimentSnapshot,
   planSnapshot,
   planUpdateSnapshots,
-  type PlannedMainSnapshot,
+  type PlannedSnapshotWithQueue,
 } from "back-end/src/services/experiments";
 import { planMetricFanOut } from "back-end/src/services/experimentQueries/planMetricFanOut";
 import { getQueryableMetricsFromSnapshotSettings } from "back-end/src/services/experimentQueries/experimentQueries";
@@ -1654,7 +1654,7 @@ describe("snapshot planning", () => {
       }),
     );
 
-    let queuedBreakdowns: PlannedMainSnapshot["queuedBreakdowns"] = [];
+    let breakdownQueue: PlannedSnapshotWithQueue["breakdownQueue"] = null;
     const planWith = async (
       unitsTableFullName: string | null,
       type: "standard" | "exploratory" = "standard",
@@ -1688,7 +1688,7 @@ describe("snapshot planning", () => {
         factTableMap: new Map() as FactTableMap,
         cutoff,
       });
-      queuedBreakdowns = plan.queuedBreakdowns;
+      breakdownQueue = plan.breakdownQueue;
       const { settings } = plan.snapshot;
       return {
         runnerKind: plan.snapshot.runnerKind,
@@ -1696,7 +1696,7 @@ describe("snapshot planning", () => {
         health: settings.healthQueryDimensions?.map((d) => d.id),
         postStratification: settings.postStratificationDimensions,
         dimensions: settings.dimensions,
-        queued: plan.queuedBreakdowns.map((b) => b.dimension),
+        queued: plan.breakdownQueue?.dimensions ?? [],
       };
     };
     const country = { id: "country", slices: ["US"] };
@@ -1751,15 +1751,16 @@ describe("snapshot planning", () => {
       queued: ["exp:device", "dim_a"],
     });
     mockQueuedExposureDimensions = null;
-    // Each analyzes what the update does, as of its cutoff, by one dimension
-    expect(queuedBreakdowns.map((b) => b.settings)).toMatchObject(
-      ["exp:device", "dim_a"].map((dimension) => ({
-        dimensions: [{ id: dimension }],
+    // Each analyzes what the update does, as of its cutoff
+    expect(breakdownQueue).toMatchObject({
+      dimensions: ["exp:device", "dim_a"],
+      settings: {
+        dimensions: [],
         endDate: cutoff,
         endDateIsCutoff: true,
         exposureQueryId: "eq_1",
-      })),
-    );
+      },
+    });
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),
@@ -2514,7 +2515,7 @@ describe("planUpdateSnapshots", () => {
     endDateIsCutoff: true,
   } as ExperimentSnapshotSettings;
   const analysisSettings = makeAnalysisSettings({ regressionAdjusted: true });
-  const makeMainPlan = (dimensions: string[]): PlannedMainSnapshot => ({
+  const makeMainPlan = (dimensions: string[]): PlannedSnapshotWithQueue => ({
     snapshot: {
       id: "snp_main",
       organization: "org_123",
@@ -2547,10 +2548,7 @@ describe("planUpdateSnapshots", () => {
     settingsForSnapshotMetrics: [],
     incrementalFallbackReason: null,
     fullRefreshReason: null,
-    queuedBreakdowns: dimensions.map((dimension) => ({
-      dimension,
-      settings: { ...settings, dimensions: [{ id: dimension }] },
-    })),
+    breakdownQueue: dimensions.length ? { dimensions, settings } : null,
   });
 
   it("plans only the main snapshot when nothing is queued behind it", () => {
@@ -2568,9 +2566,9 @@ describe("planUpdateSnapshots", () => {
 
     const { main, queuedSnapshots, dag } = planUpdateSnapshots(planned);
 
-    expect(main).not.toHaveProperty("queuedBreakdowns");
+    expect(main).not.toHaveProperty("breakdownQueue");
     expect(queuedSnapshots).toMatchObject(
-      planned.queuedBreakdowns.map((breakdown) => ({
+      ["exp:device", "dim_a"].map((dimension) => ({
         organization: "org_123",
         experiment: "exp_123",
         phase: 1,
@@ -2579,8 +2577,8 @@ describe("planUpdateSnapshots", () => {
         runnerKind: "incremental-exploratory",
         status: "queued",
         runStarted: null,
-        dimension: breakdown.dimension,
-        settings: breakdown.settings,
+        dimension,
+        settings: { ...settings, dimensions: [{ id: dimension }] },
         sourceSnapshotId: "snp_main",
         sourceSnapshotDateCreated: dateCreated,
         sourceSnapshotEndDate: cutoff,

@@ -27,7 +27,7 @@ import type { StatsEngine } from "shared/types/stats";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
 import type {
-  PlannedMainSnapshot,
+  PlannedSnapshotWithQueue,
   PlannedSnapshot,
 } from "back-end/src/services/experiments";
 import {
@@ -87,9 +87,9 @@ export async function planNewMetricsUpdate({
   // Today's definitions, including the derived metrics planning expands.
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
-  planSnapshotAt: (cutoff: Date) => Promise<PlannedMainSnapshot>;
+  planSnapshotAt: (cutoff: Date) => Promise<PlannedSnapshotWithQueue>;
   generateResultQuerySql: GenerateResultQuerySql;
-}): Promise<PlannedMainSnapshot> {
+}): Promise<PlannedSnapshotWithQueue> {
   if (dimension) {
     throw new BadRequestError(
       "Updating newly added metrics can't be combined with a dimension.",
