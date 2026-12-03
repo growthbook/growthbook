@@ -122,7 +122,7 @@ function toAdjustmentImpactAdvisory(
     dimensionValue === undefined
       ? ""
       : ` in dimension value "${dimensionValue}"`;
-  const qualifiers = formatAdjustmentQualifiers(impact);
+  const qualifiers = formatAdjustmentQualifiers(impact, " and ");
   const [withLift, withoutLift] = formatLiftPair(
     [adjusted.expected, unadjusted.expected],
     differenceType,

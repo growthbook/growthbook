@@ -454,12 +454,16 @@ export function formatAdjustmentChange({
   return `${(relativeChange * 100).toFixed(1)}% change in estimate`;
 }
 
-export function formatAdjustmentQualifiers({
-  significanceChanged,
-  signFlipped,
-}: Pick<AdjustmentImpact, "significanceChanged" | "signFlipped">): string {
+// `separator` defaults to the one the app's badges use; prose passes its own.
+export function formatAdjustmentQualifiers(
+  {
+    significanceChanged,
+    signFlipped,
+  }: Pick<AdjustmentImpact, "significanceChanged" | "signFlipped">,
+  separator = " · ",
+): string {
   const parts: string[] = [];
   if (signFlipped) parts.push("sign flip");
   if (significanceChanged) parts.push("significance change");
-  return parts.join(" · ");
+  return parts.join(separator);
 }

@@ -1,4 +1,5 @@
 import {
+  formatAdjustmentQualifiers,
   AdjustmentImpactArgs,
   DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
   ExperimentMetricInterface,
@@ -639,5 +640,30 @@ describe("getAdjustmentImpactsByVariation", () => {
       ["m", 2, "uncapped", "large"],
       ["m", 3, "uncapped", "small"],
     ]);
+  });
+});
+
+describe("formatAdjustmentQualifiers", () => {
+  const both = { signFlipped: true, significanceChanged: true };
+
+  it("joins the qualifiers with the badge separator by default", () => {
+    expect(formatAdjustmentQualifiers(both)).toBe(
+      "sign flip · significance change",
+    );
+  });
+
+  it("joins them with the given separator for prose", () => {
+    expect(formatAdjustmentQualifiers(both, " and ")).toBe(
+      "sign flip and significance change",
+    );
+  });
+
+  it("is empty when neither applies", () => {
+    expect(
+      formatAdjustmentQualifiers({
+        signFlipped: false,
+        significanceChanged: false,
+      }),
+    ).toBe("");
   });
 });
