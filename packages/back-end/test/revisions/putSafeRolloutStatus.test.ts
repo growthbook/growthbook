@@ -2,13 +2,25 @@ import mongoose from "mongoose";
 import type { Response } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { FeatureInterface } from "shared/types/feature";
+import type { SafeRolloutSnapshotInterface } from "shared/validators";
 import { featureMetadataEnvelope } from "shared/util";
 import { putSafeRolloutStatus } from "back-end/src/controllers/features";
+import { checkAndRollbackSafeRollout } from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
+import { getFeature } from "back-end/src/models/FeatureModel";
+import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
+import type { ReqContext } from "back-end/types/request";
 import { setupApp } from "../api/api.setup";
 
 jest.mock("back-end/src/enterprise", () => ({
   ...jest.requireActual("back-end/src/enterprise"),
   orgHasPremiumFeature: () => true,
+}));
+
+// The guardrail verdict is not under test; only checkAndRollbackSafeRollout reads it here.
+jest.mock("shared/enterprise", () => ({
+  ...jest.requireActual("shared/enterprise"),
+  getSafeRolloutDaysLeft: () => 0,
+  getSafeRolloutResultStatus: () => ({ status: "rollback-now" }),
 }));
 
 /**
@@ -24,7 +36,10 @@ const ORG_ID = "org_safe_rollout_status";
 const FEATURE_ID = "safe-rollout-status-flag";
 const SAFE_ROLLOUT_ID = "sr_status_test";
 
-const orgWith = (settings: Record<string, unknown>) =>
+const orgWith = (
+  settings: Record<string, unknown>,
+  member: Record<string, unknown> = {},
+) =>
   ({
     id: ORG_ID,
     name: "Safe Rollout Status",
@@ -37,10 +52,14 @@ const orgWith = (settings: Record<string, unknown>) =>
         role: "admin",
         limitAccessByEnvironment: false,
         environments: [],
+        ...member,
       },
     ],
     settings: {
-      environments: [{ id: "production", description: "" }],
+      environments: [
+        { id: "production", description: "" },
+        { id: "staging", description: "" },
+      ],
       ...settings,
     },
   }) as unknown as OrganizationInterface;
@@ -172,6 +191,13 @@ describe("putSafeRolloutStatus", () => {
       .collection("featurerevisions")
       .findOne({ organization: ORG_ID, featureId: FEATURE_ID, version });
 
+  const liveRuleStatus = async () =>
+    (
+      await mongoose.connection
+        .collection("features")
+        .findOne({ organization: ORG_ID, id: FEATURE_ID })
+    )?.rules[0].status;
+
   const safeRolloutStatus = async () =>
     (
       await mongoose.connection
@@ -208,5 +234,65 @@ describe("putSafeRolloutStatus", () => {
     expect(revision?.status).toBe("draft");
     expect(revision?.rules[0].status).toBe("rolled-back");
     expect(await safeRolloutStatus()).toBe("running");
+  });
+
+  it("leaves no draft behind when the rule reaches an environment the user cannot publish to", async () => {
+    const bothEnvs = { "rules.0.environments": ["production", "staging"] };
+    await mongoose.connection.collection("features").updateOne(
+      { organization: ORG_ID, id: FEATURE_ID },
+      {
+        $set: {
+          ...bothEnvs,
+          "environmentSettings.staging": { enabled: true, rules: [] },
+        },
+      },
+    );
+    await mongoose.connection
+      .collection("featurerevisions")
+      .updateOne(
+        { organization: ORG_ID, featureId: FEATURE_ID, version: 1 },
+        { $set: { ...bothEnvs, "environmentsEnabled.staging": true } },
+      );
+
+    await expect(
+      endRollout(
+        orgWith(
+          {},
+          {
+            role: "engineer",
+            limitAccessByEnvironment: true,
+            environments: ["production"],
+          },
+        ),
+      ),
+    ).rejects.toThrow("You do not have permission");
+
+    expect(await stored(2)).toBeNull();
+    expect(await safeRolloutStatus()).toBe("running");
+  });
+
+  it("auto-rollback publishes the status change, as the snapshot job runs it", async () => {
+    const context = getContextForAgendaJobByOrgObject(
+      orgWith({}),
+    ) as ReqContext;
+    const feature = await getFeature(context, FEATURE_ID);
+    const safeRollout =
+      await context.models.safeRollout.getById(SAFE_ROLLOUT_ID);
+    if (!feature || !safeRollout) throw new Error("fixtures missing");
+
+    const status = await checkAndRollbackSafeRollout({
+      context,
+      updatedSafeRollout: { ...safeRollout, autoRollback: true },
+      safeRolloutSnapshot: {} as SafeRolloutSnapshotInterface,
+      ruleId: rule.id,
+      feature,
+    });
+
+    expect(status).toBe("rolled-back");
+    const revision = await stored(2);
+    expect(revision?.status).toBe("published");
+    expect(revision?.rules[0].status).toBe("rolled-back");
+    expect(await liveRuleStatus()).toBe("rolled-back");
+    expect(await safeRolloutStatus()).toBe("rolled-back");
   });
 });

@@ -1,25 +1,10 @@
 import { SafeRolloutInterface } from "shared/types/safe-rollout";
 import { OrganizationInterface } from "shared/types/organization";
-import {
-  SafeRolloutSnapshotInterface,
-  SafeRolloutInterface as SafeRollout,
-} from "shared/validators";
-import { FeatureInterface } from "shared/types/feature";
-import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { ReqContext } from "back-end/types/request";
 import {
-  checkAndRollbackSafeRollout,
   determineNextSafeRolloutSnapshotAttempt,
   updateRampUpSchedule,
 } from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
-import {
-  editFeatureRule,
-  publishRevision,
-} from "back-end/src/models/FeatureModel";
-import {
-  createRevision,
-  getRevision,
-} from "back-end/src/models/FeatureRevisionModel";
 
 const ORG_SCHEDULE_NEXT = new Date("2026-07-14T20:45:55.000Z");
 const NOW = new Date("2026-07-14T15:00:00.000Z");
@@ -36,17 +21,6 @@ jest.mock("back-end/src/models/FeatureModel", () => ({
 jest.mock("back-end/src/models/FeatureRevisionModel", () => ({
   createRevision: jest.fn(),
   getRevision: jest.fn(),
-}));
-
-jest.mock("shared/enterprise", () => ({
-  ...jest.requireActual("shared/enterprise"),
-  getSafeRolloutDaysLeft: jest.fn(() => 0),
-  getSafeRolloutResultStatus: jest.fn(() => ({ status: "rollback-now" })),
-}));
-
-jest.mock("shared/util", () => ({
-  ...jest.requireActual("shared/util"),
-  autoMerge: jest.fn(() => ({ success: true, result: {} })),
 }));
 
 jest.mock("back-end/src/enterprise/licenseUtil", () => ({
@@ -206,36 +180,5 @@ describe("updateRampUpSchedule", () => {
     expect(rampUpSchedule.step).toBe(2);
     expect(rampUpSchedule.lastUpdate.getTime()).toBe(NOW.getTime());
     expect(rampUpSchedule.nextUpdate.getTime()).toBe(NOW.getTime() + STEP_MS);
-  });
-});
-
-describe("checkAndRollbackSafeRollout", () => {
-  it("publishes the draft as edited, not the copy from before the edit", async () => {
-    const created = { version: 3, baseVersion: 2 } as FeatureRevisionInterface;
-    const edited = { ...created, dateUpdated: new Date() };
-    jest.mocked(createRevision).mockResolvedValue(created);
-    jest.mocked(editFeatureRule).mockResolvedValue(edited);
-    jest
-      .mocked(getRevision)
-      .mockResolvedValue({ version: 2 } as FeatureRevisionInterface);
-
-    const status = await checkAndRollbackSafeRollout({
-      context: { org } as unknown as ReqContext,
-      updatedSafeRollout: makeSafeRollout({
-        autoRollback: true,
-        environment: "production",
-      }) as SafeRollout,
-      safeRolloutSnapshot: {} as SafeRolloutSnapshotInterface,
-      ruleId: "fr_1",
-      feature: {
-        id: "feat_1",
-        version: 2,
-        rules: [],
-        environmentSettings: {},
-      } as unknown as FeatureInterface,
-    });
-
-    expect(status).toBe("rolled-back");
-    expect(jest.mocked(publishRevision).mock.calls[0][0].revision).toBe(edited);
   });
 });

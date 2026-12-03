@@ -41,6 +41,7 @@ import {
   resolveDraftEdit,
   getReviewSetting,
   getRulesForEnvironment,
+  ruleFootprint,
   isFeatureStale,
   liveRevisionFromFeature,
   mergeResultHasChanges,
@@ -4120,9 +4121,19 @@ export async function putSafeRolloutStatus(
     throw new NotFoundError("Could not find feature");
   }
 
-  // A status flip is a live write in one environment; the revision below is
-  // just the mechanism. safe-rollout rules are deprecated, so no bespoke policy.
-  if (!context.permissions.canPublishFeature(feature, [environment])) {
+  // A status flip is a live write; the revision below is just the mechanism.
+  // Check every environment the rule reaches before creating the draft, so a
+  // refusal leaves none behind. safe-rollout rules are deprecated, so no bespoke policy.
+  const allEnvironments = getEnvironments(org);
+  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
+  const environmentIds = environments.map((e) => e.id);
+  const rule = (feature.rules ?? []).find((r) => r.id === ruleId);
+  const ruleEnvs = rule ? ruleFootprint(rule, environmentIds) : [];
+  if (
+    !context.permissions.canPublishFeature(feature, [
+      ...new Set([environment, ...ruleEnvs]),
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
@@ -4151,9 +4162,6 @@ export async function putSafeRolloutStatus(
     feature,
     revision,
   });
-  const allEnvironments = getEnvironments(org);
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-  const environmentIds = environments.map((e) => e.id);
 
   const requiresReview = checkIfRevisionNeedsReview({
     feature,
