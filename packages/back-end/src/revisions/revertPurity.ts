@@ -105,7 +105,8 @@ export async function verifyRevertedFrom(
   },
 ): Promise<string | undefined> {
   if (!revertedFrom) return undefined;
-  const source = await context.models.revisions.getById(revertedFrom);
+  // Live-entity basis, like the revert endpoints: an old snapshot may name a project since left.
+  const source = await context.models.revisions.getByIdReadable(revertedFrom);
   return isMergedRevisionOf(source, entityType, entityId)
     ? source.id
     : undefined;

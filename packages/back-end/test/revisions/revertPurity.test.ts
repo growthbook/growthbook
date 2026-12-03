@@ -192,11 +192,11 @@ describe("isMergedRevisionOf", () => {
 
 describe("verifyRevertedFrom", () => {
   function ctx(found: unknown) {
-    const getById = jest.fn(async () => found);
+    const getByIdReadable = jest.fn(async () => found);
     return {
-      getById,
+      getByIdReadable,
       context: {
-        models: { revisions: { getById } },
+        models: { revisions: { getByIdReadable } },
       } as unknown as Parameters<typeof verifyRevertedFrom>[0],
     };
   }
@@ -252,13 +252,13 @@ describe("verifyRevertedFrom", () => {
   });
 
   it("does no lookup when no id is given", async () => {
-    const { context, getById } = ctx(merged);
+    const { context, getByIdReadable } = ctx(merged);
     expect(
       await verifyRevertedFrom(context, {
         entityType: "constant",
         entityId: "const_1",
       }),
     ).toBeUndefined();
-    expect(getById).not.toHaveBeenCalled();
+    expect(getByIdReadable).not.toHaveBeenCalled();
   });
 });
