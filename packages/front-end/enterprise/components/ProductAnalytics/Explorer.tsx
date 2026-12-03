@@ -296,6 +296,9 @@ export function ExplorerContent({
               px="2"
               mt="1"
               flexShrink="0"
+              // Same height as the SQL explorer's Data Source row; min, not
+              // fixed, so the actions can wrap onto a second line.
+              minHeight="32px"
             >
               {hideDataSourceSelector ? null : <DataSourceDropdown />}
               {pageActions ? (
