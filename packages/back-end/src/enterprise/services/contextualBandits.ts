@@ -2057,6 +2057,8 @@ export function buildContextualBanditSnapshotSettings(
     query: cbQuery.query,
     userIdType: cbQuery.userIdType,
     contextualAttributes: effectiveContextualAttributes,
+    exposureModel: cb.exposureModel,
+    exposureAttribution: cb.exposureAttribution,
 
     decisionMetric: cb.decisionMetric ?? "",
     metricSettings: {},
@@ -2108,6 +2110,8 @@ export function buildSnapshotSettingsForCb(
     segment: "",
     skipPartialData: false,
     attributionModel: "firstExposure",
+    perExposure: cbSnapshotSettings.exposureModel === "eachExposure",
+    exposureAttribution: cbSnapshotSettings.exposureAttribution,
     regressionAdjustmentEnabled: false,
     defaultMetricPriorSettings: {
       override: false,

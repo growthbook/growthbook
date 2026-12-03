@@ -36,11 +36,15 @@ function buildSql({
   query,
   periodWeighting = false,
   targetingAttributeColumns = ["country"],
+  perExposure = false,
+  exposureAttribution,
 }: {
   contextualBandit: boolean;
   query: string;
   periodWeighting?: boolean;
   targetingAttributeColumns?: string[];
+  perExposure?: boolean;
+  exposureAttribution?: "mostRecentPreceding" | "allPreceding";
 }): string {
   const settings = {
     manual: false,
@@ -70,6 +74,8 @@ function buildSql({
       { id: "0", weight: 0.5 },
       { id: "1", weight: 0.5 },
     ],
+    ...(perExposure ? { perExposure: true } : {}),
+    ...(exposureAttribution ? { exposureAttribution } : {}),
     ...(contextualBandit
       ? {
           banditSettings: {
@@ -184,5 +190,99 @@ describe("getExperimentFactMetricsQuery contextual bandit period weighting", () 
     expect(c).not.toContain("__cb_bandit_version");
     expect(c).not.toContain("__banditPeriodWeights");
     expect(c).toContain("attr_cb_country");
+  });
+});
+
+describe("getExperimentFactMetricsQuery contextual bandit per-exposure attribution", () => {
+  // The join-level lower bound: the exposure must precede the event. Anchored to
+  // the ON clause (`m.user_id = d.user_id`) so it can't accidentally match a
+  // downstream window clause.
+  const joinLowerBound = "m.user_id=d.user_idANDm.timestamp>=d.timestamp";
+  const upperBound =
+    "AND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start)";
+  const boundPredicate = joinLowerBound + upperBound;
+
+  it("most recent preceding: carries next_unit_start and bounds the metric join to one exposure", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+      }),
+    );
+
+    // The exposure's following start is carried into the per-unit set.
+    expect(c).toContain(",next_unit_start");
+    // Each metric event attaches only to the exposure that most recently
+    // precedes it, so it is counted exactly once.
+    expect(c).toContain(boundPredicate);
+  });
+
+  it("defaults to most recent preceding when attribution is unset", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+      }),
+    );
+
+    expect(c).toContain(boundPredicate);
+  });
+
+  it("all preceding: keeps the exposure-precedes-event lower bound but no upper bound", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "allPreceding",
+      }),
+    );
+
+    // The exposure must still precede the event (no crediting an event to a
+    // later exposure), so the lower bound is present...
+    expect(c).toContain(joinLowerBound);
+    // ...but there is no next_unit_start upper bound, so one event credits
+    // every preceding exposure within the conversion window.
+    expect(c).not.toContain(",next_unit_start");
+    expect(c).not.toContain(upperBound);
+  });
+
+  it("first exposure (not per-exposure) does not carry next_unit_start or bound the join", () => {
+    const c = compact(
+      buildSql({ contextualBandit: true, query: cbExposureQuery }),
+    );
+
+    expect(c).not.toContain(",next_unit_start");
+    expect(c).not.toContain(joinLowerBound);
+    expect(c).not.toContain(boundPredicate);
+  });
+
+  it("keeps the exposure timestamp as a grouping key through metric aggregation", () => {
+    const c = compact(
+      buildSql({
+        contextualBandit: true,
+        query: cbExposureQuery,
+        perExposure: true,
+        exposureAttribution: "mostRecentPreceding",
+      }),
+    );
+
+    // The per-user aggregate groups by the base id AND the exposure
+    // timestamp, so two exposures for the same user stay separate
+    // observations instead of merging before counts/squares are computed.
+    expect(c).toContain(",umj.user_id,umj.timestamp");
+  });
+
+  it("first exposure does not group metric aggregation by the exposure timestamp", () => {
+    const c = compact(
+      buildSql({ contextualBandit: true, query: cbExposureQuery }),
+    );
+
+    // Without perExposure each user is a single observation, so the exposure
+    // timestamp is not a grouping key in the per-user aggregate.
+    expect(c).not.toContain(",umj.user_id,umj.timestamp");
   });
 });

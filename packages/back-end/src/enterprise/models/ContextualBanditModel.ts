@@ -116,6 +116,8 @@ const BaseClass = MakeModelClass({
     currentLeafWeights: [],
     banditVersion: 0,
     periodWeightingEligible: true,
+    exposureModel: "firstExposure",
+    exposureAttribution: "mostRecentPreceding",
   },
   auditLog: {
     entity: "contextualBandit",
@@ -411,6 +413,8 @@ export function toApiContextualBandit(
     variationWeights: doc.variationWeights,
     currentLeafWeights: doc.currentLeafWeights ?? [],
     contextualAttributes: doc.contextualAttributes,
+    exposureModel: doc.exposureModel,
+    exposureAttribution: doc.exposureAttribution,
     decisionMetric: doc.decisionMetric,
     minUsersPerLeaf: doc.minUsersPerLeaf,
     maxLeaves: doc.maxLeaves,
@@ -439,6 +443,8 @@ export class ContextualBanditModel extends BaseClass<WriteOptions> {
     return {
       ...doc,
       priorSampleSize: doc.priorSampleSize ?? 0,
+      exposureModel: doc.exposureModel ?? "firstExposure",
+      exposureAttribution: doc.exposureAttribution ?? "mostRecentPreceding",
     };
   }
 
@@ -595,6 +601,8 @@ export class ContextualBanditModel extends BaseClass<WriteOptions> {
         screenshots: [],
       })),
       contextualAttributes: body.contextualAttributes,
+      exposureModel: body.exposureModel ?? "firstExposure",
+      exposureAttribution: body.exposureAttribution ?? "mostRecentPreceding",
       status: "draft" as const,
       currentLeafWeights: [],
       banditVersion: 0,

@@ -57388,6 +57388,16 @@ paths:
                   type: array
                   items:
                     type: string
+                exposureModel:
+                  type: string
+                  enum:
+                    - firstExposure
+                    - eachExposure
+                exposureAttribution:
+                  type: string
+                  enum:
+                    - mostRecentPreceding
+                    - allPreceding
                 decisionMetric:
                   type: string
                 minUsersPerLeaf:
@@ -57600,6 +57610,29 @@ paths:
                   type: array
                   items:
                     type: string
+                exposureModel:
+                  description: >-
+                    How exposures are analyzed. "firstExposure" (default)
+                    analyzes each user from their first exposure; "eachExposure"
+                    treats every assignment as a distinct exposure and
+                    attributes user-level metrics to the most recent preceding
+                    exposure.
+                  type: string
+                  enum:
+                    - firstExposure
+                    - eachExposure
+                exposureAttribution:
+                  description: >-
+                    How user-level metric events attach to exposures when
+                    exposureModel is "eachExposure" (ignored otherwise).
+                    "mostRecentPreceding" (default) credits only the exposure
+                    that most recently precedes each event; "allPreceding"
+                    credits every exposure that precedes the event within the
+                    conversion/lookback window.
+                  type: string
+                  enum:
+                    - mostRecentPreceding
+                    - allPreceding
                 minUsersPerLeaf:
                   type: integer
                   exclusiveMinimum: 0
@@ -89700,6 +89733,16 @@ components:
           type: array
           items:
             type: string
+        exposureModel:
+          type: string
+          enum:
+            - firstExposure
+            - eachExposure
+        exposureAttribution:
+          type: string
+          enum:
+            - mostRecentPreceding
+            - allPreceding
         decisionMetric:
           type: string
         minUsersPerLeaf:
@@ -89804,6 +89847,8 @@ components:
         - currentLeafWeights
         - banditVersion
         - contextualAttributes
+        - exposureModel
+        - exposureAttribution
         - minUsersPerLeaf
         - maxLeaves
         - priorSampleSize

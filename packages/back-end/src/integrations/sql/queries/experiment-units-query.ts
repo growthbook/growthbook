@@ -24,6 +24,7 @@ import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-met
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
 import { getFirstVariationValuePerUnit } from "back-end/src/integrations/sql/columns/first-variation-value-per-unit";
+import { getExposureUnitGrouping } from "back-end/src/integrations/sql/columns/exposure-unit";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
 import { getMetricCTE } from "back-end/src/integrations/sql/ctes/metric-cte";
 import { getMetricEnd } from "back-end/src/integrations/sql/dates/metric-end";
@@ -125,6 +126,13 @@ export function getExperimentUnitsQuery(
     unitsSettings.attributionModel === "experimentDuration" ||
     unitsSettings.attributionModel === "lookbackOverride";
 
+  const unitStartExpr = `MIN(${timestampColumn})`;
+  const exposureUnit = getExposureUnitGrouping(unitsSettings, {
+    baseIdType,
+    timestampColumn,
+    unitStartExpr,
+  });
+
   const contextualBanditCfg = getContextualBanditUnitsSqlConfig(unitsSettings);
 
   const isContextualBandit = !!unitsSettings.banditSettings?.contextualBandit;
@@ -173,8 +181,11 @@ export function getExperimentUnitsQuery(
     { alias: "variation", expr: variationValuePerUnit },
     {
       alias: "first_exposure_timestamp",
-      expr: `MIN(${timestampColumn})`,
+      expr: unitStartExpr,
     },
+    ...(exposureUnit.nextUnitStartColumn
+      ? [exposureUnit.nextUnitStartColumn]
+      : []),
     ...(clusterIdColumn
       ? [
           {
@@ -366,7 +377,7 @@ export function getExperimentUnitsQuery(
       )
       .join("\n")}
     , ${coreCteName} AS (
-      -- One row per user
+      -- One row per analysis unit (per user, or per user + exposure when perExposure)
       SELECT
         ${coreColumns.map((c) => `${c.expr} AS ${c.alias}`).join("\n        , ")}
       FROM
@@ -393,6 +404,8 @@ export function getExperimentUnitsQuery(
         }
       ${segment ? `WHERE s.date <= e.timestamp` : ""}
       GROUP BY
-        e.${baseIdType}
+        e.${baseIdType}${exposureUnit.extraGroupByColumns
+          .map((c) => `, ${c}`)
+          .join("")}
     )${timedUnitsCte}${contextualAfterUnitsCtes}`;
 }
