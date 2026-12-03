@@ -24856,10 +24856,9 @@ paths:
                   description: >-
                     Replaces the list. An entry with an existing `id` keeps
                     `description`, `identifierTypes`, `includesNameColumns`,
-                    `dimensionColumns`, `postStratificationDimensions`,
-                    `projects` and `columnMapping` if left out; clear the others
-                    with `""`, `false` or `[]`. Each query is validated against
-                    the warehouse.
+                    `dimensionColumns`, `projects` and `columnMapping` if left
+                    out; clear the others with `""`, `false` or `[]`. Each query
+                    is validated against the warehouse.
                   type: array
                   items:
                     type: object
@@ -24889,16 +24888,6 @@ paths:
                       includesNameColumns:
                         type: boolean
                       dimensionColumns:
-                        type: array
-                        items:
-                          type: string
-                      postStratificationDimensions:
-                        description: >-
-                          Ordered dimension keys (`exp:` followed by a dimension
-                          column) this query uses for post-stratification.
-                          Derived from the query's saved dimension values until
-                          the Data Source's dimension settings are saved in the
-                          app; changes sent before then are not applied.
                         type: array
                         items:
                           type: string
@@ -24938,26 +24927,6 @@ paths:
                     required:
                       - name
                       - sql
-                    additionalProperties: false
-                dimensionSettings:
-                  description: >-
-                    Replaces the list. Whether each dimension is pre-computed in
-                    experiments on this Data Source. `dimension` is a dimension
-                    key: `exp:` followed by an assignment query dimension
-                    column. Derived from the dimension values saved on each
-                    assignment query until the dimension settings are saved in
-                    the app; changes sent before then are not applied.
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      dimension:
-                        type: string
-                      precompute:
-                        type: boolean
-                    required:
-                      - dimension
-                      - precompute
                     additionalProperties: false
                 identifierJoinQueries:
                   description: Replaces the list
@@ -25161,10 +25130,9 @@ paths:
                   description: >-
                     Replaces the list. An entry with an existing `id` keeps
                     `description`, `identifierTypes`, `includesNameColumns`,
-                    `dimensionColumns`, `postStratificationDimensions`,
-                    `projects` and `columnMapping` if left out; clear the others
-                    with `""`, `false` or `[]`. Each query is validated against
-                    the warehouse.
+                    `dimensionColumns`, `projects` and `columnMapping` if left
+                    out; clear the others with `""`, `false` or `[]`. Each query
+                    is validated against the warehouse.
                   type: array
                   items:
                     type: object
@@ -25194,16 +25162,6 @@ paths:
                       includesNameColumns:
                         type: boolean
                       dimensionColumns:
-                        type: array
-                        items:
-                          type: string
-                      postStratificationDimensions:
-                        description: >-
-                          Ordered dimension keys (`exp:` followed by a dimension
-                          column) this query uses for post-stratification.
-                          Derived from the query's saved dimension values until
-                          the Data Source's dimension settings are saved in the
-                          app; changes sent before then are not applied.
                         type: array
                         items:
                           type: string
@@ -25243,26 +25201,6 @@ paths:
                     required:
                       - name
                       - sql
-                    additionalProperties: false
-                dimensionSettings:
-                  description: >-
-                    Replaces the list. Whether each dimension is pre-computed in
-                    experiments on this Data Source. `dimension` is a dimension
-                    key: `exp:` followed by an assignment query dimension
-                    column. Derived from the dimension values saved on each
-                    assignment query until the dimension settings are saved in
-                    the app; changes sent before then are not applied.
-                  type: array
-                  items:
-                    type: object
-                    properties:
-                      dimension:
-                        type: string
-                      precompute:
-                        type: boolean
-                    required:
-                      - dimension
-                      - precompute
                     additionalProperties: false
                 identifierJoinQueries:
                   description: Replaces the list
@@ -78554,8 +78492,7 @@ components:
                   Ordered dimension keys (`exp:` followed by a dimension column)
                   this query uses for post-stratification. Derived from the
                   query's saved dimension values until the Data Source's
-                  dimension settings are saved in the app; changes sent before
-                  then are not applied.
+                  dimension settings are saved in the app.
               projects:
                 type: array
                 items:
@@ -78619,7 +78556,7 @@ components:
             Source. `dimension` is a dimension key: `exp:` followed by an
             assignment query dimension column. Derived from the dimension values
             saved on each assignment query until the dimension settings are
-            saved in the app; changes sent before then are not applied.
+            saved in the app.
         identifierJoinQueries:
           type: array
           items:

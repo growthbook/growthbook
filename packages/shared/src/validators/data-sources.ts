@@ -59,10 +59,10 @@ const pipelineSettingsValidator = z
   .strict();
 
 const DIMENSION_SETTINGS_DESCRIPTION =
-  "Whether each dimension is pre-computed in experiments on this Data Source. `dimension` is a dimension key: `exp:` followed by an assignment query dimension column. Derived from the dimension values saved on each assignment query until the dimension settings are saved in the app; changes sent before then are not applied.";
+  "Whether each dimension is pre-computed in experiments on this Data Source. `dimension` is a dimension key: `exp:` followed by an assignment query dimension column. Derived from the dimension values saved on each assignment query until the dimension settings are saved in the app.";
 
 const POST_STRATIFICATION_DIMENSIONS_DESCRIPTION =
-  "Ordered dimension keys (`exp:` followed by a dimension column) this query uses for post-stratification. Derived from the query's saved dimension values until the Data Source's dimension settings are saved in the app; changes sent before then are not applied.";
+  "Ordered dimension keys (`exp:` followed by a dimension column) this query uses for post-stratification. Derived from the query's saved dimension values until the Data Source's dimension settings are saved in the app.";
 
 const dimensionSettingsValidator = z
   .array(z.object({ dimension: z.string(), precompute: z.boolean() }))
@@ -222,10 +222,6 @@ const dataSourceSettingsInput = {
         sql: z.string(),
         includesNameColumns: z.boolean().optional(),
         dimensionColumns: z.array(z.string()).optional(),
-        postStratificationDimensions: z
-          .array(z.string())
-          .optional()
-          .describe(POST_STRATIFICATION_DIMENSIONS_DESCRIPTION),
         projects: z.array(z.string()).optional().describe(PROJECTS_DESCRIPTION),
         columnMapping: exposureQueryColumnMappingValidator
           .strict()
@@ -237,11 +233,8 @@ const dataSourceSettingsInput = {
     )
     .optional()
     .describe(
-      'Replaces the list. An entry with an existing `id` keeps `description`, `identifierTypes`, `includesNameColumns`, `dimensionColumns`, `postStratificationDimensions`, `projects` and `columnMapping` if left out; clear the others with `""`, `false` or `[]`. Each query is validated against the warehouse.',
+      'Replaces the list. An entry with an existing `id` keeps `description`, `identifierTypes`, `includesNameColumns`, `dimensionColumns`, `projects` and `columnMapping` if left out; clear the others with `""`, `false` or `[]`. Each query is validated against the warehouse.',
     ),
-  dimensionSettings: dimensionSettingsValidator
-    .optional()
-    .describe(`Replaces the list. ${DIMENSION_SETTINGS_DESCRIPTION}`),
   identifierJoinQueries: z
     .array(z.object({ identifierTypes: z.array(z.string()), sql: z.string() }))
     .optional()
