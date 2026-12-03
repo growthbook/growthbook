@@ -33,23 +33,23 @@ export function useDashboardBuilderChat(
   onDraftChange: () => void,
 ) {
   const changed = useRef(onDraftChange);
-  changed.current = onDraftChange;
+  useEffect(() => {
+    changed.current = onDraftChange;
+  }, [onDraftChange]);
   const { defaultAIModel } = useAISettings();
   const { getDatasourceById } = useDefinitions();
-  const handoffRef = useRef(takeDashboardBuilderHandoff(dashboardId));
-  const [mode, setMode] = useState<BuilderMode>(
-    handoffRef.current?.mode ?? "build",
-  );
+  const [handoff] = useState(() => takeDashboardBuilderHandoff(dashboardId));
+  const handoffSent = useRef(false);
+  const [mode, setMode] = useState<BuilderMode>(handoff?.mode ?? "build");
   const explorerDatasourceId = useDefaultDataSourceId() ?? "";
   // Kept per dashboard so a reload keeps building from the same Data Source.
   const [datasourceId, setDatasourceId] = useLocalStorage<string>(
     `dashboard-builder-datasource:${dashboardId}`,
-    handoffRef.current?.datasourceId || explorerDatasourceId,
+    handoff?.datasourceId || explorerDatasourceId,
   );
   useEffect(() => {
-    const picked = handoffRef.current?.datasourceId;
-    if (picked) setDatasourceId(picked);
-  }, [setDatasourceId]);
+    if (handoff?.datasourceId) setDatasourceId(handoff.datasourceId);
+  }, [handoff, setDatasourceId]);
   const datasourceName = getDatasourceById(datasourceId)?.name ?? "";
   const { items: mentionItems, ready: mentionItemsReady } =
     useMetricMentionItems(datasourceId);
@@ -66,7 +66,9 @@ export function useDashboardBuilderChat(
 
   const pendingMentionsRef = useRef<AIChatMention[]>([]);
   const modeRef = useRef(mode);
-  modeRef.current = mode;
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
   const buildRequestBody = useCallback(
     (message: string, conversationId: string) => {
       const mentions = pendingMentionsRef.current;
@@ -145,11 +147,10 @@ export function useDashboardBuilderChat(
   );
 
   useEffect(() => {
-    const handoff = handoffRef.current;
-    if (!handoff) return;
-    handoffRef.current = null;
+    if (!handoff || handoffSent.current) return;
+    handoffSent.current = true;
     send(handoff.text, handoff.mentions);
-  }, [send]);
+  }, [handoff, send]);
 
   // A build that finished while this tab was polling still needs its last blocks.
   const wasLoading = useRef(false);
