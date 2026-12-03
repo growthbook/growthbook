@@ -263,7 +263,7 @@ export default function ExplorerSideBar({
           height="32px"
           py="2"
           gap="2"
-          style={{ minWidth: 0 }}
+          minWidth="0"
         >
           <ExplorerPageActions />
         </Flex>

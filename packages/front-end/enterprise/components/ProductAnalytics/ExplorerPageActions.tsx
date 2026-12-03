@@ -14,6 +14,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import track from "@/services/track";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
+import styles from "./ExplorerPageActions.module.scss";
 
 export default function ExplorerPageActions() {
   const [showSaveToDashboardModal, setShowSaveToDashboardModal] =
@@ -77,22 +78,26 @@ export default function ExplorerPageActions() {
       )}
       {/* minWidth 0 lets the label truncate in a narrow sidebar instead of
           wrapping onto two lines and overflowing the button. */}
-      <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+      <Flex align="center" gap="2" minWidth="0">
         {canSaveToDashboard(draftExploreState.type) ? (
           <Tooltip
             body={saveToDashboardDisabledReason || ""}
             shouldDisplay={!!saveToDashboardDisabledReason}
-            style={{ display: "inline-flex", minWidth: 0 }}
+            className={styles.saveButtonTrigger}
           >
             <Button
               size="md"
               truncate
+              // The badge renders nothing when the feature is available, but a
+              // non-null icon still takes a gap slot and pushes the label over.
               icon={
-                <PaidFeatureBadge
-                  commercialFeature="product-analytics-dashboards"
-                  useTip={false}
-                  inheritColor
-                />
+                hasDashboardsFeature ? undefined : (
+                  <PaidFeatureBadge
+                    commercialFeature="product-analytics-dashboards"
+                    useTip={false}
+                    inheritColor
+                  />
+                )
               }
               disabled={!!saveToDashboardDisabledReason}
               onClick={() => {
@@ -116,7 +121,8 @@ export default function ExplorerPageActions() {
               variant="solid"
               color="violet"
               aria-label="Share exploration link"
-              style={{ height: 32, width: 32, flexShrink: 0 }}
+              className={styles.shareButton}
+              style={{ height: 32, width: 32 }}
             >
               <PiLink size={20} />
             </IconButton>
