@@ -232,14 +232,27 @@ export async function runLockedRampScheduleAction<T>(
 
 // Publish reconciliation of the publishing flag's own targets: the landing gate
 // authorized it, so the anchor's project need not be readable or writable.
-export function runPublishRampScheduleAction<T>(
+export async function runPublishRampScheduleAction<T>(
   ctx: ReqContext | ApiReqContext,
   scheduleId: string,
   fn: (fresh: RampScheduleInterface) => Promise<T>,
 ): Promise<T> {
-  return runLockedRampScheduleAction(ctx, scheduleId, fn, {
-    dangerouslyBypassPermission: true,
-  });
+  try {
+    return await runLockedRampScheduleAction(ctx, scheduleId, fn, {
+      dangerouslyBypassPermission: true,
+    });
+  } catch (e) {
+    if (!(e instanceof ConflictError || e instanceof RampAdvanceLockBusyError))
+      throw e;
+    // Busy or stale errors name the schedule; keep a hidden one unnamed.
+    const reader = (ctx.warningReaderContext ?? ctx).models.rampSchedules;
+    const doc = await reader.dangerousGetByIdBypassPermission(scheduleId);
+    if (doc && (await reader.unreadableIds([doc])).size) {
+      e.message =
+        "A ramp schedule on this flag was busy or changed while publishing; retry the publish.";
+    }
+    throw e;
+  }
 }
 
 /**

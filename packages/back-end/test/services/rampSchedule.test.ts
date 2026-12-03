@@ -5970,6 +5970,7 @@ describe("applyRampBaseStateSync / restoreRampBaseStates", () => {
         rampSchedules: {
           // Publish-gated: the anchor's project need not be readable.
           dangerousGetByIdBypassPermission: jest.fn().mockResolvedValue(doc),
+          unreadableIds: jest.fn().mockResolvedValue(new Set()),
           dangerousUpdateBypassPermission: updateById,
           acquireAdvanceLock: jest.fn().mockResolvedValue(true),
           releaseAdvanceLock: jest.fn().mockResolvedValue(undefined),
