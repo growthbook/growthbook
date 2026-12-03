@@ -1657,7 +1657,10 @@ describe("snapshot planning", () => {
       type: "standard" | "exploratory" = "standard",
     ) => {
       const context = makeContext();
-      context.org.settings = { disablePrecomputedDimensions: false };
+      context.org.settings = {
+        disablePrecomputedDimensions: false,
+        runHealthTrafficQuery: true,
+      };
       wireIncrementalRefreshState(context, {
         phaseDoc: {
           unitsTableFullName,
@@ -1683,7 +1686,7 @@ describe("snapshot planning", () => {
       const { settings } = plan.snapshot;
       return {
         runnerKind: plan.snapshot.runnerKind,
-        units: settings.unitsQueryDimensions,
+        units: settings.unitsQueryDimensions?.map((d) => d.id),
         health: settings.healthQueryDimensions?.map((d) => d.id),
         postStratification: settings.postStratificationDimensions,
         dimensions: settings.dimensions,
@@ -1745,9 +1748,13 @@ describe("snapshot planning", () => {
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),
     );
+    // The results runner's units query writes the snapshot's own dimensions,
+    // which its health query is then split by
     expect(await planWith("db.schema.units_exp_123")).toEqual({
       ...unlimited,
       runnerKind: "results",
+      units: [],
+      health: ["country", "browser"],
       queued: [],
     });
   });

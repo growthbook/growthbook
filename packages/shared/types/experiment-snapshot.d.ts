@@ -217,12 +217,15 @@ export interface ExperimentSnapshotSettings {
   // that used to be computed within the runner but now are materialized here
   // in the snapshot settings.
 
-  // These are the dimensions that the snapshot should write to the units table
-  // for incremental pipeline mode.
-  unitsQueryDimensions?: string[];
+  // These are the dimensions that the snapshot's units query should write
+  // besides the ones in `dimensions`. The incremental pipeline stores them
+  // as raw columns, so its entries have no slices.
+  unitsQueryDimensions?: ExposureDimensionForSnapshot[];
   // These are the dimensions that the snapshot should union together for health analysis.
-  healthQueryDimensions?: ExposureDimensionForSnapshot[];
+  // No health query runs when this is null or missing.
+  healthQueryDimensions?: ExposureDimensionForSnapshot[] | null;
   // These are the dimensions that the snapshot should use for post-stratification.
+  // Empty for cluster experiments, which are not post-stratified.
   postStratificationDimensions?: ExposureDimensionForSnapshot[];
 
   metricSettings: MetricForSnapshot[];

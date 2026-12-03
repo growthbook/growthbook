@@ -1821,16 +1821,12 @@ describe("starting a new-metrics update's queries", () => {
     runExperimentFactMetricsQuery: jest.fn(),
     getExperimentAggregateUnitsQuery: () => "SELECT traffic",
   } as unknown as SourceIntegrationInterface;
-  const trafficContext = contextWith({
-    org: { id: "org_1", settings: { runHealthTrafficQuery: true } },
-  });
-
   async function start(
     snapshot: ExperimentSnapshotInterface,
     sourceIntegration = integration,
   ) {
     const runner = new ExperimentResultsQueryRunner(
-      trafficContext,
+      context,
       snapshot,
       sourceIntegration,
       true,
@@ -1857,6 +1853,7 @@ describe("starting a new-metrics update's queries", () => {
       id: "snp_refresh",
       settings: makeSettings(["met_a", "met_b", "met_c"], {
         exposureQueryId: "eq_1",
+        healthQueryDimensions: [],
       }),
       updateScope: getNewMetricsUpdateLineage(makeParent(), ["met_c"]),
     });

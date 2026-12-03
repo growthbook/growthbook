@@ -621,7 +621,10 @@ describe("snapshot lifecycle", () => {
           runnerKind: "incremental-update",
           snapshot: {
             settings: {
-              unitsQueryDimensions: ["country", "browser"],
+              unitsQueryDimensions: [
+                { id: "country", slices: [] },
+                { id: "browser", slices: [] },
+              ],
             } as ExperimentSnapshotSettings,
           },
         });

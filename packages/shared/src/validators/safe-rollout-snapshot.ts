@@ -119,6 +119,11 @@ const dimensionForSnapshotObject = z.object({
     .optional(),
 });
 
+const exposureDimensionForSnapshotObject = z.object({
+  id: z.string(),
+  slices: z.array(z.string()),
+});
+
 const metricForSnapshotObject = z.object({
   id: z.string(),
   settings: z
@@ -159,8 +164,10 @@ const snapshotSettingsVariationValidator = z.object({
 const safeRolloutSnapshotSettings = z.object({
   experimentId: z.string(),
   dimensions: z.array(dimensionForSnapshotObject),
+  unitsQueryDimensions: z.array(exposureDimensionForSnapshotObject).optional(),
   healthQueryDimensions: z
-    .array(z.object({ id: z.string(), slices: z.array(z.string()) }))
+    .array(exposureDimensionForSnapshotObject)
+    .nullable()
     .optional(),
   metricSettings: z.array(metricForSnapshotObject),
   guardrailMetrics: z.array(z.string()),

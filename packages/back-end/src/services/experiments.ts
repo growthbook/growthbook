@@ -2760,8 +2760,9 @@ export async function createSnapshotFromPlan({
   const sideEffects = getSnapshotSideEffects(plan.snapshot);
   try {
     // Planning read the units table's dimensions before the lock was held.
-    const unitsQueryDimensions =
-      plan.snapshot.settings.unitsQueryDimensions ?? [];
+    const unitsQueryDimensions = (
+      plan.snapshot.settings.unitsQueryDimensions ?? []
+    ).map((d) => d.id);
     if (
       plan.snapshot.runnerKind === "incremental-update" &&
       unitsQueryDimensions.length > 0

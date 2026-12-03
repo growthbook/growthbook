@@ -10,6 +10,7 @@ import {
 import {
   DEFAULT_DIMENSION_TIMING,
   getLatestPhaseVariations,
+  parseDimensionId,
 } from "shared/experiments";
 import {
   MAX_CLUSTER_SUBUNIT_DIMENSIONS,
@@ -412,6 +413,43 @@ export function getExperimentDimensionsWithSlices(
   }));
 }
 
+const withSlices = (
+  d: ExperimentDimensionWithSpecifiedSlices,
+): ExposureDimensionForSnapshot => ({ id: d.id, slices: d.specifiedSlices });
+
+// The units and health query dimensions of a run on the results runner, which
+// reads both lists as slices of assignment query columns.
+export function planResultsRunnerQueryDimensions({
+  exposureDimensions,
+  snapshotDimensions,
+  runsHealthQuery,
+}: {
+  exposureDimensions: ExperimentDimensionWithSpecifiedSlices[];
+  snapshotDimensions: DimensionForSnapshot[];
+  runsHealthQuery: boolean;
+}): Pick<
+  SnapshotDimensionSettings,
+  "unitsQueryDimensions" | "healthQueryDimensions"
+> {
+  const allDimensions = exposureDimensions.map(withSlices);
+  const snapshotExposureDimensions = snapshotDimensions.flatMap((d) => {
+    const parsed = parseDimensionId(d.id);
+    return parsed.kind === "experiment" && d.slices?.length
+      ? [{ id: parsed.column, slices: d.slices }]
+      : [];
+  });
+  return {
+    // A snapshot with dimensions of its own writes only those to its units
+    // query, so its health query is split by the ones that have slices.
+    unitsQueryDimensions: snapshotDimensions.length ? [] : allDimensions,
+    healthQueryDimensions: runsHealthQuery
+      ? snapshotExposureDimensions.length
+        ? snapshotExposureDimensions
+        : allDimensions
+      : null,
+  };
+}
+
 async function getQueuedUnitDimensionIds({
   context,
   experiment,
@@ -488,9 +526,6 @@ export async function planSnapshotDimensions({
       })
     : [];
 
-  // TODO(dimensions): the runners disagree. The Incremental Pipeline
-  // post-stratifies any Overall Results run, and reads an unset organization
-  // setting as enabled.
   const disabledByOrg = context.org.settings?.disablePrecomputedDimensions;
   const precomputesBreakdowns =
     snapshotType === "standard" &&
@@ -498,41 +533,24 @@ export async function planSnapshotDimensions({
     !dimension;
   const precomputesExposureBreakdowns =
     precomputesBreakdowns && disabledByOrg === false;
-  let postStratifies: boolean;
-  switch (runnerKind) {
-    case "results":
-      postStratifies = precomputesExposureBreakdowns;
-      break;
-    case "incremental-full":
-    case "incremental-update":
-      postStratifies = disabledByOrg !== true;
-      break;
-    case "incremental-exploratory":
-      postStratifies = false;
-      break;
-    default:
-      runnerKind satisfies never;
-      postStratifies = false;
-  }
+  const isClusterExperiment =
+    !!experiment.isClusterExperiment && !!experiment.clusterSubUnitIdentifier;
 
   // TODO(dimensions): replace with the explicitly post-stratified dimensions.
-  const postStratificationDimensions = postStratifies
-    ? trimPrecomputedDimensionsToMaxCells(
-        availableExposureDimensionsWithSlices,
-        getLatestPhaseVariations(experiment).length,
-      )
-    : [];
+  const trimmedExposureDimensions = trimPrecomputedDimensionsToMaxCells(
+    availableExposureDimensionsWithSlices,
+    getLatestPhaseVariations(experiment).length,
+  );
 
   let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
   if (precomputesExposureBreakdowns) {
-    dimensions = postStratificationDimensions.map((d) => ({
+    dimensions = trimmedExposureDimensions.map((d) => ({
       id: PRECOMPUTED_DIMENSION_PREFIX + d.id,
       slices: d.specifiedSlices,
     }));
   }
   if (
-    experiment.isClusterExperiment &&
-    experiment.clusterSubUnitIdentifier &&
+    isClusterExperiment &&
     dimensions.length > MAX_CLUSTER_SUBUNIT_DIMENSIONS
   ) {
     logger.warn(
@@ -544,6 +562,50 @@ export async function planSnapshotDimensions({
       "Trimming cluster sub-unit breakdown dimensions to the max allowed",
     );
     dimensions = dimensions.slice(0, MAX_CLUSTER_SUBUNIT_DIMENSIONS);
+  }
+
+  // A refresh of an old phase is an exploratory snapshot without a dimension,
+  // and still gets a health query.
+  const runsHealthQuery =
+    !!context.org.settings?.runHealthTrafficQuery &&
+    (snapshotType === "standard" ||
+      (snapshotType === "exploratory" && !dimension));
+
+  // TODO(dimensions): the runners disagree. The Incremental Pipeline
+  // post-stratifies any Overall Results run, and reads an unset organization
+  // setting as enabled.
+  let postStratifies: boolean;
+  let unitsQueryDimensions: ExposureDimensionForSnapshot[];
+  let healthQueryDimensions: ExposureDimensionForSnapshot[] | null;
+  switch (runnerKind) {
+    case "results":
+      postStratifies = precomputesExposureBreakdowns;
+      ({ unitsQueryDimensions, healthQueryDimensions } =
+        planResultsRunnerQueryDimensions({
+          exposureDimensions: availableExposureDimensionsWithSlices,
+          snapshotDimensions: dimensions,
+          runsHealthQuery,
+        }));
+      break;
+    case "incremental-full":
+    case "incremental-update":
+      postStratifies = disabledByOrg !== true;
+      unitsQueryDimensions = availableExposureDimensions.map((d) => ({
+        id: d.id,
+        slices: [],
+      }));
+      healthQueryDimensions = runsHealthQuery
+        ? availableExposureDimensionsWithSlices.map(withSlices)
+        : null;
+      break;
+    case "incremental-exploratory":
+      postStratifies = false;
+      unitsQueryDimensions = [];
+      healthQueryDimensions = null;
+      break;
+    default:
+      runnerKind satisfies never;
+      throw new Error(`Unknown snapshot runner: ${runnerKind}`);
   }
 
   // Kept apart from `dimensions`, which would cross every one of them into
@@ -579,17 +641,17 @@ export async function planSnapshotDimensions({
     });
   }
 
-  const withSlices = (d: ExperimentDimensionWithSpecifiedSlices) => ({
-    id: d.id,
-    slices: d.specifiedSlices,
-  });
   return {
     dimensions,
     precomputedUnitDimensionIds,
-    unitsQueryDimensions: availableExposureDimensions.map((d) => d.id),
-    healthQueryDimensions:
-      availableExposureDimensionsWithSlices.map(withSlices),
-    postStratificationDimensions: postStratificationDimensions.map(withSlices),
+    unitsQueryDimensions,
+    healthQueryDimensions,
+    // A cluster experiment is not post-stratified: each `precomputed:` entry
+    // in `dimensions` gets its own queries instead.
+    postStratificationDimensions:
+      postStratifies && !isClusterExperiment
+        ? trimmedExposureDimensions.map(withSlices)
+        : [],
     queuedExposureDimensions,
     queuedStandaloneDimensions,
   };

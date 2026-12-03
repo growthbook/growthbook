@@ -15,7 +15,6 @@ import {
 import { SegmentInterface } from "shared/types/segment";
 import {
   Dimension,
-  ExperimentDimensionWithSpecifiedSlices,
   ExperimentFactMetricsQueryParams,
   ExperimentMetricQueryParams,
   ExperimentMetricStats,
@@ -71,7 +70,6 @@ import {
   RowsType,
   StartQueryParams,
 } from "./QueryRunner";
-import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
 import {
   CLUSTER_HEALTH_QUERY_NAME,
@@ -214,16 +212,10 @@ export const startExperimentResultQueries = async (
       : "";
 
   // Settings for health query
-  const runTrafficQuery =
-    !scope &&
-    shouldRunHealthTrafficQuery({
-      snapshotType,
-      snapshotDimensions: snapshotSettings.dimensions,
-      runHealthTrafficQuery: org.settings?.runHealthTrafficQuery,
-    });
-
+  const healthQueryDimensions = snapshotSettings.healthQueryDimensions ?? null;
+  const runTrafficQuery = !scope && healthQueryDimensions !== null;
   const dimensionsForTraffic = getExperimentDimensionsWithSlices(
-    snapshotSettings.healthQueryDimensions,
+    healthQueryDimensions ?? [],
   );
 
   const unitsSettings = buildUnitsQuerySettingsFromSnapshot(
@@ -233,9 +225,12 @@ export const startExperimentResultQueries = async (
 
   const unitQueryParams: ExperimentUnitsQueryParams = {
     activationMetric: activationMetric,
-    dimensions: snapshotDimensions.length
-      ? snapshotDimensions
-      : dimensionsForTraffic,
+    dimensions: [
+      ...snapshotDimensions,
+      ...getExperimentDimensionsWithSlices(
+        snapshotSettings.unitsQueryDimensions,
+      ),
+    ],
     segment: segmentObj,
     unitsSettings,
     unitsTableFullName: unitsTableFullName,
@@ -485,28 +480,12 @@ export const startExperimentResultQueries = async (
 
   let trafficQuery: QueryPointer | null = null;
   if (runTrafficQuery) {
-    // the basic traffic query should only use experiment dimensions with specified slices
-    // and if there are snapshot dimensions, it should be a subset of those that
-    // have specified slices
-    const snapshotDimensionsForTraffic: ExperimentDimensionWithSpecifiedSlices[] =
-      [];
-    snapshotDimensions.forEach((d) => {
-      if (d.type === "experiment" && d.specifiedSlices?.length) {
-        snapshotDimensionsForTraffic.push({
-          ...d,
-          specifiedSlices: d.specifiedSlices,
-        });
-      }
-    });
-
     trafficQuery = await startQuery({
       name: TRAFFIC_QUERY_NAME,
       query: integration.getExperimentAggregateUnitsQuery({
         ...unitQueryParams,
         settings: snapshotSettings,
-        dimensions: snapshotDimensionsForTraffic.length
-          ? snapshotDimensionsForTraffic
-          : dimensionsForTraffic,
+        dimensions: dimensionsForTraffic,
         useUnitsTable: !!unitQuery,
       }),
       dependencies: unitQuery ? [unitQuery.query] : [],
@@ -528,9 +507,7 @@ export const startExperimentResultQueries = async (
         query: integration.getExperimentAggregateUnitsQuery({
           ...unitQueryParams,
           settings: snapshotSettings,
-          dimensions: snapshotDimensionsForTraffic.length
-            ? snapshotDimensionsForTraffic
-            : dimensionsForTraffic,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: !!unitQuery,
           clusterGrain: true,
         }),
@@ -550,9 +527,7 @@ export const startExperimentResultQueries = async (
         query: integration.getExperimentClusterHealthQuery({
           ...unitQueryParams,
           settings: snapshotSettings,
-          dimensions: snapshotDimensionsForTraffic.length
-            ? snapshotDimensionsForTraffic
-            : dimensionsForTraffic,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: !!unitQuery,
         }),
         dependencies: unitQuery ? [unitQuery.query] : [],

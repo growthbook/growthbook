@@ -154,7 +154,6 @@ type Variant = {
   segmentSql?: string;
   metrics?: FactMetricInterface[];
   settings?: Partial<ExperimentSnapshotSettings>;
-  runHealthTrafficQuery?: boolean;
 };
 
 function makeGenerator({
@@ -162,7 +161,6 @@ function makeGenerator({
   exposureSql = exposureQuery.query,
   segmentSql = segment.sql,
   metrics = [revenue, clicks],
-  runHealthTrafficQuery = false,
 }: Variant): GenerateResultQuerySql {
   const integration = integrations[dialect]({
     settings: {
@@ -177,7 +175,7 @@ function makeGenerator({
     },
   });
   const context = {
-    org: { id: "org_1", settings: { runHealthTrafficQuery } },
+    org: { id: "org_1", settings: {} },
     models: {
       segments: { getById: async () => ({ ...segment, sql: segmentSql }) },
     },
@@ -345,28 +343,43 @@ describe("comparing a pipeline-mode lineage's generated SQL", () => {
 
 describe("a run whose snapshot has no dimensions of its own", () => {
   const sqlWith = (
-    healthQueryDimensions: ExperimentSnapshotSettings["healthQueryDimensions"],
+    planned: Pick<
+      ExperimentSnapshotSettings,
+      "unitsQueryDimensions" | "healthQueryDimensions"
+    >,
   ) =>
-    makeGenerator({ runHealthTrafficQuery: true })({
+    makeGenerator({})({
       settings: {
         ...settings,
         metricSettings: levels[0].metricSettings,
-        healthQueryDimensions,
+        ...planned,
       },
       queryParentId: "snp_base",
     });
 
-  it("splits its units table and traffic query by the health query dimensions planned on its settings", async () => {
-    const sql = await sqlWith([{ id: "country", slices: ["US"] }]);
+  it("splits its units table and traffic query by the dimensions planned on its settings", async () => {
+    const sql = await sqlWith({
+      unitsQueryDimensions: [{ id: "country", slices: ["US"] }],
+      healthQueryDimensions: [{ id: "browser", slices: ["chrome"] }],
+    });
     expect(sql.get("snp_base")).toContain("dim_exp_country");
-    expect(sql.get("traffic")).toContain("dim_exp_country");
+    expect(sql.get("snp_base")).not.toContain("dim_exp_browser");
+    expect(sql.get("traffic")).toContain("dim_exp_browser");
   });
 
-  it("splits them by no dimension when none were planned, as for a report", async () => {
-    const sql = await sqlWith(undefined);
-    expect(sql.get("snp_base")).not.toContain("dim_exp_");
+  it("runs the traffic query the planner asked for, whatever its dimensions", async () => {
+    const sql = await sqlWith({ healthQueryDimensions: [] });
     expect(sql.get("traffic")).not.toContain("dim_exp_");
   });
+
+  it.each([{}, { healthQueryDimensions: null }])(
+    "writes no dimension to its units table and runs no traffic query when none was planned, as for a report: %o",
+    async (planned) => {
+      const sql = await sqlWith(planned);
+      expect(sql.get("snp_base")).not.toContain("dim_exp_");
+      expect(sql.has("traffic")).toBe(false);
+    },
+  );
 });
 
 describe("a lineage with a metric removed from the experiment since", () => {

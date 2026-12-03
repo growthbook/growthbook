@@ -70,6 +70,7 @@ import { getPValueThresholdForProject } from "back-end/src/services/organization
 import {
   getDimensionsWithSpecifiedSlices,
   getExposureQueryDimensions,
+  planResultsRunnerQueryDimensions,
 } from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "./datasource";
 import { computeResultsStatus, isJoinableMetric } from "./experiments";
@@ -186,6 +187,7 @@ export function getSnapshotSettingsFromSafeRolloutArgs(
     secondaryMetrics: [],
     guardrailMetrics: settings.guardrailMetrics,
     dimensions: [],
+    unitsQueryDimensions: settings.unitsQueryDimensions,
     healthQueryDimensions: settings.healthQueryDimensions,
     variations: settings.variations.map((v) => ({
       id: v.id,
@@ -306,11 +308,13 @@ export function getSafeRolloutSnapshotSettings({
   metricGroups,
   datasource,
   customFields,
+  runHealthTrafficQuery,
 }: {
   safeRollout: SafeRolloutInterface;
   trackingKey: string;
   settings: ExperimentSnapshotAnalysisSettings;
   orgPriorSettings: MetricPriorSettings | undefined;
+  runHealthTrafficQuery?: boolean;
   settingsForSnapshotMetrics: MetricSnapshotSettings[];
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
@@ -383,12 +387,17 @@ export function getSafeRolloutSnapshotSettings({
     customFields: customFields ?? {},
     datasourceId: safeRollout.datasourceId || "",
     dimensions: settings.dimensions.map((id) => ({ id })),
-    healthQueryDimensions: exposureQuery
-      ? getDimensionsWithSpecifiedSlices({
-          dimensions: getExposureQueryDimensions({ exposureQuery }),
-          exposureQuery,
-        }).map((d) => ({ id: d.id, slices: d.specifiedSlices }))
-      : [],
+    ...planResultsRunnerQueryDimensions({
+      exposureDimensions: exposureQuery
+        ? getDimensionsWithSpecifiedSlices({
+            dimensions: getExposureQueryDimensions({ exposureQuery }),
+            exposureQuery,
+          })
+        : [],
+      // The queries run without the dimensions stored above.
+      snapshotDimensions: [],
+      runsHealthQuery: !!runHealthTrafficQuery,
+    }),
     // Honor the rolling floor so post-restart snapshots skip prior-run exposures.
     startDate:
       safeRollout.analysisStartedAt || safeRollout.startedAt || new Date(),
@@ -484,6 +493,7 @@ export async function _createSafeRolloutSnapshot({
     safeRollout,
     trackingKey,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,
+    runHealthTrafficQuery: organization.settings?.runHealthTrafficQuery,
     settings: defaultAnalysisSettings,
     settingsForSnapshotMetrics,
     metricMap,

@@ -204,49 +204,62 @@ describe("getSafeRolloutSnapshotSettings — metric joinability", () => {
   });
 });
 
-describe("getSafeRolloutSnapshotSettings — health query dimensions", () => {
-  it("stores the assignment query's dimensions that have slices, for the queries to run on", () => {
-    const settings = getSafeRolloutSnapshotSettings({
-      safeRollout: makeSafeRollout(),
-      trackingKey: "feat_1",
-      settings: defaultAnalysisSettings,
-      orgPriorSettings: undefined,
-      settingsForSnapshotMetrics: [],
-      metricMap: new Map(),
-      factTableMap: new Map(),
-      metricGroups: [],
-      datasource: {
-        id: "ds_1",
-        settings: {
-          queries: {
-            exposure: [
-              {
-                id: "exposure_1",
-                name: "Exposure",
-                userIdType: "user_id",
-                query: "",
-                dimensions: ["country", "browser"],
-                dimensionMetadata: [
-                  { dimension: "country", specifiedSlices: ["US"] },
-                  { dimension: "browser", specifiedSlices: [] },
-                ],
-              },
-            ],
+describe("getSafeRolloutSnapshotSettings — units and health query dimensions", () => {
+  it.each([
+    {
+      runHealthTrafficQuery: true,
+      health: [{ id: "country", slices: ["US"] }],
+    },
+    { runHealthTrafficQuery: false, health: null },
+    { runHealthTrafficQuery: undefined, health: null },
+  ])(
+    "stores the assignment query's dimensions that have slices, for the queries to run on: %o",
+    ({ runHealthTrafficQuery, health }) => {
+      const settings = getSafeRolloutSnapshotSettings({
+        safeRollout: makeSafeRollout(),
+        trackingKey: "feat_1",
+        settings: defaultAnalysisSettings,
+        orgPriorSettings: undefined,
+        runHealthTrafficQuery,
+        settingsForSnapshotMetrics: [],
+        metricMap: new Map(),
+        factTableMap: new Map(),
+        metricGroups: [],
+        datasource: {
+          id: "ds_1",
+          settings: {
+            queries: {
+              exposure: [
+                {
+                  id: "exposure_1",
+                  name: "Exposure",
+                  userIdType: "user_id",
+                  query: "",
+                  dimensions: ["country", "browser"],
+                  dimensionMetadata: [
+                    { dimension: "country", specifiedSlices: ["US"] },
+                    { dimension: "browser", specifiedSlices: [] },
+                  ],
+                },
+              ],
+            },
           },
-        },
-      } as unknown as DataSourceInterface,
-    });
+        } as unknown as DataSourceInterface,
+      });
 
-    const healthQueryDimensions = [{ id: "country", slices: ["US"] }];
-    expect(settings.healthQueryDimensions).toEqual(healthQueryDimensions);
-    expect(
-      getSnapshotSettingsFromSafeRolloutArgs({
-        settings,
-        analyses: [{ settings: {} }],
-      } as unknown as SafeRolloutSnapshotInterface).snapshotSettings
-        .healthQueryDimensions,
-    ).toEqual(healthQueryDimensions);
-  });
+      const planned = {
+        unitsQueryDimensions: [{ id: "country", slices: ["US"] }],
+        healthQueryDimensions: health,
+      };
+      expect(settings).toMatchObject(planned);
+      expect(
+        getSnapshotSettingsFromSafeRolloutArgs({
+          settings,
+          analyses: [{ settings: {} }],
+        } as unknown as SafeRolloutSnapshotInterface).snapshotSettings,
+      ).toMatchObject(planned);
+    },
+  );
 });
 
 describe("getSnapshotSettingsFromSafeRolloutArgs", () => {

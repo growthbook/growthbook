@@ -7,6 +7,7 @@ import {
   getNewMetricsUpdate,
   isFactMetric,
   isRegressionAdjusted,
+  parseDimensionId,
   quantileMetricType,
 } from "shared/experiments";
 import { PRECOMPUTED_DIMENSION_PREFIX } from "shared/constants";
@@ -97,7 +98,6 @@ import {
   RowsType,
   StartQueryParams,
 } from "./QueryRunner";
-import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
 import {
   CLUSTER_HEALTH_QUERY_NAME,
@@ -391,8 +391,6 @@ export const startExperimentIncrementalRefreshQueries = async (
   // writes only the caches it builds or rebuilds.
   const appendsToStoredTables = !isNewMetricsUpdate;
 
-  const { org } = context;
-
   const activationMetric = snapshotSettings.activationMetric
     ? (metricMap.get(snapshotSettings.activationMetric) ?? null)
     : null;
@@ -555,29 +553,35 @@ export const startExperimentIncrementalRefreshQueries = async (
     resolvedExposureQuery,
   );
 
-  const unitsQueryDimensions = snapshotSettings.unitsQueryDimensions ?? [];
-  const healthQueryDimensions = getExperimentDimensionsWithSlices(
-    snapshotSettings.healthQueryDimensions,
-  );
-  const postStratificationDimensions = getExperimentDimensionsWithSlices(
+  const unitsQueryDimensions = (
+    snapshotSettings.unitsQueryDimensions ?? []
+  ).map((d) => d.id);
+  const healthQueryDimensions = snapshotSettings.healthQueryDimensions ?? null;
+
+  const parentPrecomputedDimensions = getExperimentDimensionsWithSlices(
     snapshotSettings.postStratificationDimensions,
   );
-
-  const isClusterExperiment = getClusterSubUnit(snapshotSettings) !== null;
   const isolatedDimensionIds = new Set(
     getIsolatedDimensionIds(snapshotSettings),
   );
-  const parentPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[] =
-    isClusterExperiment ? [] : postStratificationDimensions;
   // Only breakdowns that a corresponding analysis actually requests (those in
   // snapshotSettings.dimensions, surfaced via getIsolatedDimensionIds) get an
   // isolated query.
   const isolatedPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[] =
-    isClusterExperiment
-      ? postStratificationDimensions.filter((d) =>
-          isolatedDimensionIds.has(`${PRECOMPUTED_DIMENSION_PREFIX}${d.id}`),
-        )
-      : [];
+    snapshotSettings.dimensions.flatMap((d) => {
+      const parsed = parseDimensionId(d.id);
+      return isolatedDimensionIds.has(d.id) &&
+        parsed.kind === "experiment" &&
+        parsed.precomputed
+        ? [
+            {
+              type: "experiment",
+              id: parsed.column,
+              specifiedSlices: d.slices ?? [],
+            },
+          ]
+        : [];
+    });
 
   const unitQueryParams: UpdateExperimentIncrementalUnitsQueryParams = {
     unitsTableFullName: unitsTableFullName,
@@ -1406,19 +1410,16 @@ export const startExperimentIncrementalRefreshQueries = async (
     }
   }
 
-  const runTrafficQuery = shouldRunHealthTrafficQuery({
-    snapshotType: params.snapshotType,
-    snapshotDimensions: snapshotSettings.dimensions,
-    runHealthTrafficQuery: org.settings?.runHealthTrafficQuery,
-  });
-
-  if (runTrafficQuery) {
+  if (healthQueryDimensions !== null) {
+    const dimensionsForTraffic = getExperimentDimensionsWithSlices(
+      healthQueryDimensions,
+    );
     const trafficQuery = await startQuery({
       name: TRAFFIC_QUERY_NAME,
       query: integration.getExperimentAggregateUnitsQuery({
         ...unitQueryParams,
         unitsSettings,
-        dimensions: healthQueryDimensions,
+        dimensions: dimensionsForTraffic,
         useUnitsTable: true,
       }),
       dependencies: [...afterUnits.alter],
@@ -1438,7 +1439,7 @@ export const startExperimentIncrementalRefreshQueries = async (
         query: integration.getExperimentAggregateUnitsQuery({
           ...unitQueryParams,
           unitsSettings,
-          dimensions: healthQueryDimensions,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: true,
           clusterGrain: true,
         }),
@@ -1458,7 +1459,7 @@ export const startExperimentIncrementalRefreshQueries = async (
         query: integration.getExperimentClusterHealthQuery({
           ...unitQueryParams,
           unitsSettings,
-          dimensions: healthQueryDimensions,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: true,
         }),
         dependencies: [...afterUnits.alter],
