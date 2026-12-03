@@ -9,11 +9,13 @@ import {
   rest,
   restContext,
   restDriver,
+  schemaRefusal,
   setReqContext,
 } from "./configDraftDrivers";
 
 // Every Config draft scenario runs through the app's routes and the REST API,
-// which must accept, reject and publish the same things.
+// which must accept, reject and publish the same things. The one difference is
+// where a value its schema rejects is refused (`schemaRefusal`).
 
 const requiredLimit: JsonSchema = {
   type: "object",
@@ -158,7 +160,12 @@ describe.each([
     if (key === "strict") {
       expectOk(await api.schema(key, draft, requiredLimit));
     }
-    const outcome = await api.value(key, draft, value);
+    const outcome = await schemaRefusal(
+      api,
+      key,
+      draft,
+      await api.value(key, draft, value),
+    );
     expect(outcome.ok).toBe(false);
     expect(outcome.text).toContain(message);
   });

@@ -595,11 +595,11 @@ async function describeRouteWrite(
 
 // Whether a draft is armed to publish later unattended, and what landing it does.
 type DraftState = { armed: boolean; lands: ConfirmAction[] } | null;
-type ArmableRevision = {
+export type ArmableRevision = {
   autoPublishOnApproval?: boolean;
   scheduledPublishAt?: Date | null;
 };
-const isArmed = (revision: ArmableRevision) =>
+export const isArmed = (revision: ArmableRevision) =>
   !!revision.autoPublishOnApproval || !!revision.scheduledPublishAt;
 const patchDraftState = (
   model: PatchRevisionModelName,

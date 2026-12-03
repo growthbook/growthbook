@@ -267,3 +267,16 @@ export const expectOk = (outcome: Outcome) =>
     ok: true,
     text: "",
   });
+
+// A draft write its schema rejects: REST refuses the write, while the app
+// keeps it in the draft and refuses to publish it.
+export const schemaRefusal = async (
+  api: Driver,
+  key: string,
+  draft: string,
+  write: Outcome,
+): Promise<Outcome> => {
+  if (api === restDriver) return write;
+  expectOk(write);
+  return api.publish(key, draft);
+};

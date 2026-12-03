@@ -81,6 +81,7 @@ import {
   syncScopedConfigMarkers,
 } from "back-end/src/services/constants";
 import { assertConfigArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
+import { ArmableRevision, isArmed } from "back-end/src/services/confirmations";
 import {
   getClientResolvables,
   getResolvableValues,
@@ -1177,8 +1178,11 @@ const writeConfig = async (
   const willPublish =
     wantsMerge && (!approvalRequired || bypassApproval || autoPublish);
   // A draft may hold a value its schema rejects, such as one written for a
-  // schema an ancestor hasn't published yet. Publishing is where it's enforced.
-  if (valueAffectingChange && willPublish) {
+  // schema an ancestor hasn't published yet. Publishing is where it's enforced,
+  // so a draft armed to publish unattended is held to it on every write.
+  const enforcesSchema = (draft: ArmableRevision | null) =>
+    willPublish || (!!draft && isArmed(draft));
+  if (valueAffectingChange && enforcesSchema(targetRevision)) {
     await assertConfigValueValid(context, proposedLeaf, proposedValues);
   }
   if (willPublish) {
@@ -1253,7 +1257,7 @@ const writeConfig = async (
           // Validated here rather than against the value read before the write:
           // a CAS retry applies this property to newer content, and the schema
           // has to hold for the aggregate that actually lands.
-          if (willPublish) {
+          if (enforcesSchema(row)) {
             await assertConfigValueValid(
               context,
               configValidationLeaf(configDraftState(existing, row), {
