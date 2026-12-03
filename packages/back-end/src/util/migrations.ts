@@ -8,7 +8,6 @@ import {
 } from "shared/constants";
 import { RESERVED_ROLE_IDS, getDefaultRole } from "shared/permissions";
 import { stringifyFeatureValue } from "shared/util";
-import { v4 as uuidv4 } from "uuid";
 import { accountFeatures } from "shared/enterprise";
 import {
   LegacyExperimentReportArgs,
@@ -857,9 +856,6 @@ export function upgradeExperimentDoc(
 
   if (!("shareLevel" in experiment)) {
     experiment.shareLevel = "organization";
-  }
-  if (!("uid" in experiment)) {
-    experiment.uid = uuidv4().replace(/-/g, "");
   }
 
   return experiment as ExperimentInterface;
