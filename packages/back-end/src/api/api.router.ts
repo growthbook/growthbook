@@ -73,6 +73,7 @@ import { archetypesRoutes } from "./archetypes/archetypes.router";
 import { queriesRoutes } from "./queries/queries.router";
 import { settingsRoutes } from "./settings/settings.router";
 import { metaRoutes } from "./meta/meta.router";
+import { docsRoutes } from "./docs/docs.router";
 import { confirmationsRoutes } from "./confirmations/confirmations.router";
 import { informationSchemaTablesRoutes } from "./information-schema-tables/information-schema-tables.router";
 import { rampSchedulesRoutes } from "./ramp-schedules/ramp-schedules.router";
@@ -144,7 +145,8 @@ if (SENTRY_DSN) {
         name: req.user.name,
       });
     }
-    if (req.context.org) {
+    // Absent for a super admin token acting on the whole instance
+    if (req.context?.org) {
       Sentry.setTag("organization", req.context.org.id);
     }
     next();
@@ -234,6 +236,7 @@ export const allRoutes = [
   ...queriesRoutes,
   ...settingsRoutes,
   ...metaRoutes,
+  ...docsRoutes,
   ...confirmationsRoutes,
   ...informationSchemaTablesRoutes,
   ...rampSchedulesRoutes,
@@ -274,7 +277,8 @@ router.get(
 );
 
 allRoutes.forEach((route) => {
-  if (!route.method) {
+  // A disabled route is left unregistered, so it falls through to the 404 below.
+  if (!route.method || route.enabled === false) {
     return;
   }
 
@@ -285,7 +289,7 @@ allRoutes.forEach((route) => {
   const versionedPath = `/${version}${route.path}`;
 
   const middleware: RequestHandler[] = [
-    ...(route.middleware ?? []),
+    ...(route.rateLimit ? [route.rateLimit.middleware] : []),
     // Emit RFC 8594 Deprecation header when the route spec provides a date.
     ...(route.deprecationDate
       ? [

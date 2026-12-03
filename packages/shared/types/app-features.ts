@@ -35,6 +35,7 @@ export type AppFeatures = {
   "experiment-dashboards-enabled": boolean;
   "experiment-decision-framework-status": boolean;
   "experiment-ideas": boolean;
+  "experiment-impact-setting": Record<string, unknown>;
   "experiment-implementation": boolean;
   "experiment-results-timeseries": boolean;
   "experimentation-focused-onboarding": boolean;
@@ -42,7 +43,6 @@ export type AppFeatures = {
   "fact-table-table-mode": boolean;
   "fact-tables": boolean;
   "feature-list-realtime-graphs": boolean;
-  "feature-page-redesign-v1": boolean;
   "feature-usage": boolean;
   "feature-usage-auto-refresh-interval": Record<string, unknown>;
   "feature-usage-code": boolean;
@@ -85,6 +85,8 @@ export type AppFeatures = {
   "metric-dimensions": boolean;
   "metric-slices": boolean;
   "my-feature": boolean;
+  "new-app-shell": boolean;
+  "new-dashboard-builder": boolean;
   "new-exec-reports": boolean;
   "new-experiment": boolean;
   "new-experiment-modal": boolean;
@@ -187,7 +189,14 @@ export type AppAttributes = {
     | null;
   organizationId?: string | null;
   page_id?: string | null;
-  requestSource?: "backend" | "frontend" | null;
+  requestSource?:
+    | "app"
+    | "api"
+    | "mcp"
+    | "assistant"
+    | "system"
+    | "unknown"
+    | null;
   request_path?: string | null;
   role?: string | null;
   session_id?: string | null;

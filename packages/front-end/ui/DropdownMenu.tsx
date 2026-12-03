@@ -4,16 +4,18 @@ import {
   DropdownMenu as RadixDropdownMenu,
   IconButton,
   Text,
+  VisuallyHidden,
 } from "@radix-ui/themes";
 import type { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import { PiCaretDown, PiWarningFill } from "react-icons/pi";
 import { BsThreeDotsVertical } from "react-icons/bs";
-import { amber } from "@radix-ui/colors";
+import clsx from "clsx";
 import React, {
   forwardRef,
   ReactElement,
   useCallback,
   useEffect,
+  useRef,
   useState,
   createContext,
   useContext,
@@ -60,6 +62,9 @@ type DropdownProps = {
   onCloseAutoFocus?: React.ComponentProps<
     typeof RadixDropdownMenu.Content
   >["onCloseAutoFocus"];
+  menuSideOffset?: number;
+  menuAlignOffset?: number;
+  menuClassName?: string;
 } & MarginProps;
 
 const MORE_ICON_SIZES = { sm: 14, md: 16, lg: 18 };
@@ -91,6 +96,25 @@ export const MoreMenuTrigger = forwardRef<
   );
 });
 
+// A column holding a RowMenuTrigger: the button plus the cell's padding.
+export const ROW_MENU_COLUMN_WIDTH = 46;
+
+/** A table row's ⋮ menu: small, inside the cell's padding rather than the ghost
+ * button's outset. */
+export const RowMenuTrigger = forwardRef<
+  HTMLButtonElement,
+  Omit<React.ComponentPropsWithoutRef<typeof MoreMenuTrigger>, "size">
+>(function RowMenuTrigger({ style, ...props }, ref) {
+  return (
+    <MoreMenuTrigger
+      ref={ref}
+      size="sm"
+      style={{ margin: 0, ...style }}
+      {...props}
+    />
+  );
+});
+
 export function DropdownMenu({
   trigger,
   triggerClassName,
@@ -108,6 +132,9 @@ export function DropdownMenu({
   onOpenChange,
   modal = false,
   onCloseAutoFocus,
+  menuSideOffset,
+  menuAlignOffset,
+  menuClassName,
   ...props
 }: DropdownProps) {
   const triggerComponent =
@@ -197,13 +224,24 @@ export function DropdownMenu({
         </RadixDropdownMenu.Trigger>
         <RadixDropdownMenu.Content
           side={menuSide}
+          // Only when set: an explicit undefined would replace Radix Themes'
+          // default sideOffset of 4 with 0.
+          {...(menuSideOffset === undefined
+            ? {}
+            : { sideOffset: menuSideOffset })}
+          {...(menuAlignOffset === undefined
+            ? {}
+            : { alignOffset: menuAlignOffset })}
           ref={contentRef}
           align={menuPlacement}
           color={color}
           variant={variant}
           onCloseAutoFocus={onCloseAutoFocus}
           className={
-            menuWidth === "full" ? "dropdown-content-width-full" : undefined
+            clsx(
+              menuWidth === "full" && "dropdown-content-width-full",
+              menuClassName,
+            ) || undefined
           }
           style={{
             width: typeof menuWidth === "number" ? menuWidth : undefined,
@@ -223,6 +261,50 @@ type DropdownContentProps = {
   trigger: AllowedChildren;
   triggerClassName?: string;
 } & MarginProps;
+
+/**
+ * A control inside the menu, such as a Select. Radix's arrow keys only move
+ * between items (and Tab is blocked in a menu), so this adds the control to
+ * their path.
+ */
+export function DropdownMenuField({ children }: { children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const field = ref.current;
+    const menu = field?.closest<HTMLElement>('[role="menu"]');
+    if (!field || !menu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const control = field.querySelector<HTMLElement>(
+        "button:not(:disabled), input:not(:disabled)",
+      );
+      if (!control) return;
+      const stops = [
+        ...menu.querySelectorAll<HTMLElement>(
+          '[role="menuitem"]:not([data-disabled])',
+        ),
+        control,
+      ].sort((a, b) =>
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+          ? -1
+          : 1,
+      );
+      const from = stops.findIndex((el) => el === document.activeElement);
+      const to = stops[from + (e.key === "ArrowDown" ? 1 : -1)];
+      // Item to item is left to Radix.
+      if (from === -1 || !to || (stops[from] !== control && to !== control)) {
+        return;
+      }
+      // Capture phase: runs before Radix, and before a Select opens on the key.
+      e.preventDefault();
+      e.stopPropagation();
+      to.focus();
+    };
+    menu.addEventListener("keydown", onKeyDown, true);
+    return () => menu.removeEventListener("keydown", onKeyDown, true);
+  }, []);
+  return <div ref={ref}>{children}</div>;
+}
 
 export function DropdownSubMenu({
   children,
@@ -247,10 +329,17 @@ type DropdownItemProps = {
   className?: string;
   disabled?: boolean;
   onClick?: (event: Event) => Promise<void> | void;
+  // Keeps the menu open while an async onClick runs, so a failure shows on
+  // this item, and closes it on success.
+  keepOpenWhileLoading?: boolean;
   color?: "red" | "default";
   shortcut?: RadixDropdownMenu.ItemProps["shortcut"];
   tooltip?: string;
   tooltipSide?: "top" | "right" | "bottom" | "left";
+  /**
+   * Typeahead text (Radix's textValue); defaults to the item's text content.
+   */
+  textValue?: string;
   confirmation?: {
     submit: () => Promise<void> | void;
     getConfirmationContent?: (
@@ -275,6 +364,7 @@ export function DropdownMenuItem({
   confirmation,
   tooltip,
   tooltipSide = "bottom",
+  keepOpenWhileLoading = false,
   ...props
 }: DropdownItemProps) {
   if (color === "default") {
@@ -315,7 +405,8 @@ export function DropdownMenuItem({
 
   const menuItem = (
     <RadixDropdownMenu.Item
-      disabled={disabled || !!error || !!loading}
+      // Stays enabled after an error, so selecting it again retries.
+      disabled={disabled || !!loading}
       onSelect={async (event) => {
         if (confirmation) {
           // Prevent Radix from closing the menu so the confirmation modal can
@@ -332,10 +423,12 @@ export function DropdownMenuItem({
           return;
         }
         if (onClick) {
+          if (keepOpenWhileLoading) event.preventDefault();
           setError(null);
           setLoading(true);
           try {
             await onClick(event);
+            if (keepOpenWhileLoading) closeDropdown?.();
           } catch (e) {
             setError(e.message);
             console.error(e);
@@ -346,23 +439,38 @@ export function DropdownMenuItem({
       color={color}
       shortcut={shortcut}
       {...props}
+      // The error renders as a second line, past the item's fixed height.
+      style={
+        error
+          ? { height: "auto", paddingBlock: "var(--space-1)", ...props.style }
+          : props.style
+      }
     >
       {loading || error ? (
-        <Flex as="div" justify="between" align="center">
-          <Box as="span" className={loading ? "font-italic" : ""}>
-            {children}
-          </Box>
-          <Box width="14px" className="ml-3">
-            {loading ? <LoadingSpinner /> : null}
-            {error ? (
-              <Tooltip content={`Error: ${error}. Exit menu and try again.`}>
-                {/* An icon can't hold the tooltip's ref. */}
-                <span>
-                  <PiWarningFill color={amber.amber11} />
-                </span>
-              </Tooltip>
-            ) : null}
-          </Box>
+        <Flex as="div" direction="column">
+          <Flex as="div" justify="between" align="center">
+            <Box as="span" className={loading ? "font-italic" : ""}>
+              {children}
+            </Box>
+            <Box width="14px" className="ml-3">
+              {loading ? <LoadingSpinner /> : null}
+              {error ? (
+                <PiWarningFill color="var(--red-11)" aria-hidden />
+              ) : null}
+            </Box>
+          </Flex>
+          {error ? (
+            // Visible text, not a hover tooltip, so keyboard and touch users
+            // get the reason too.
+            <Text
+              as="div"
+              size="1"
+              color="red"
+              style={{ whiteSpace: "normal", maxWidth: 280 }}
+            >
+              {error}
+            </Text>
+          ) : null}
         </Flex>
       ) : (
         children
@@ -372,6 +480,14 @@ export function DropdownMenuItem({
 
   return (
     <>
+      {/* A menu item's children are presentational, so a live region inside
+          it may not be announced. This one sits outside the menu. */}
+      {error
+        ? createPortal(
+            <VisuallyHidden role="alert">{error}</VisuallyHidden>,
+            document.body,
+          )
+        : null}
       {confirmation && confirming && (
         <ModalStandard
           trackingEventModalType=""

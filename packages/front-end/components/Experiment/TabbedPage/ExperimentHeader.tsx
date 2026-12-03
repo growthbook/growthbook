@@ -81,7 +81,10 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import usePinnedHeader from "@/hooks/usePinnedHeader";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import { DetailsPanelToggle } from "@/components/CollapsiblePanelLayout";
+import { PageBleed } from "@/components/Layout/PageFrame";
 import { hasHealthData } from "@/components/HealthTab/constants";
+import QaActiveChip from "@/components/Experiment/QaOverrides/QaActiveChip";
+import { QA_OVERRIDES_SECTION_ID } from "@/services/qaOverrides";
 import ExperimentActionButtons from "./ExperimentActionButtons";
 import QuickEditButton, { revealsQuickEdit } from "./QuickEditButton";
 import EditExperimentInfoModal from "./EditExperimentInfoModal";
@@ -611,6 +614,8 @@ export default function ExperimentHeader({
   const startGate = useStartGate({
     experiment,
     linkedFeatures,
+    visualChangesets,
+    urlRedirects,
     start,
     bypassed: false,
   });
@@ -644,6 +649,8 @@ export default function ExperimentHeader({
     <StartExperimentPopover
       experiment={experiment}
       linkedFeatures={linkedFeatures}
+      visualChangesets={visualChangesets}
+      urlRedirects={urlRedirects}
       start={start}
       editSchedule={editSchedule ?? null}
       open={startOpen}
@@ -1000,10 +1007,9 @@ export default function ExperimentHeader({
         />
       ) : null}
 
-      <div className="container-fluid pagecontents position-relative px-4 pt-3 pb-2">
+      <PageBleed className="position-relative pb-2">
         <Flex direction="row" align="start" justify="between" gap="5">
-          {/* Raised so the name's x-height centres on the buttons' text. */}
-          <Box className={revealsQuickEdit} mt="-3px">
+          <Box className={revealsQuickEdit}>
             <Heading
               as="h1"
               size="2xl"
@@ -1047,6 +1053,16 @@ export default function ExperimentHeader({
                 >
                   <ExperimentStatusIndicator experimentData={experiment} />
                 </Box>
+                {!isHoldout ? (
+                  <Box as="span" ml="2" position="relative" top="2px">
+                    <QaActiveChip
+                      experiment={experiment}
+                      onClick={() =>
+                        setTab("overview", QA_OVERRIDES_SECTION_ID)
+                      }
+                    />
+                  </Box>
+                ) : null}
               </Flex>
             </Heading>
           </Box>
@@ -1149,6 +1165,7 @@ export default function ExperimentHeader({
                                 <StartBlockers
                                   items={startGate.blockers}
                                   upgrade={startGate.upgrade}
+                                  notEnabled={startGate.notEnabled}
                                 />
                               }
                               trigger={
@@ -1480,7 +1497,7 @@ export default function ExperimentHeader({
             </Flex>
           </Flex>
         </Flex>
-      </div>
+      </PageBleed>
 
       {showDashboardView ? null : (
         <>
@@ -1494,12 +1511,12 @@ export default function ExperimentHeader({
               pointerEvents: "none",
             }}
           />
-          <div
+          <PageBleed
             className={clsx("experiment-tabs d-print-none", {
               pinned: headerPinned,
             })}
           >
-            <div className="position-relative container-fluid pagecontents px-4">
+            <div className="position-relative">
               <div className="d-flex align-items-center header-tabs">
                 <Tabs
                   value={tab}
@@ -1591,7 +1608,7 @@ export default function ExperimentHeader({
                 />
               </div>
             </div>
-          </div>
+          </PageBleed>
         </>
       )}
     </>

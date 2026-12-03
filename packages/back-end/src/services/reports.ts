@@ -40,6 +40,7 @@ import {
   ExperimentSnapshotReportInterface,
   MetricSnapshotSettings,
   ExperimentReportSSRData,
+  ReportInterface,
 } from "shared/types/report";
 import {
   ExperimentDecisionFrameworkSettings,
@@ -78,6 +79,11 @@ import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/Experime
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import {
+  canReadReport,
+  dangerouslyGetReportByIdBypassPermission,
+  isReportSharedForEditing,
+} from "back-end/src/models/ReportModel";
+import {
   createExperimentSnapshotModel,
   getLatestSuccessfulSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -87,6 +93,8 @@ import {
   getSnapshotQueryMetadata,
   getDefaultExperimentAnalysisSettings,
   createMetricEligibilityResolver,
+  assertValidClusterExperimentConfig,
+  ClusterExperimentConfigFields,
 } from "back-end/src/services/experiments";
 import { ReqContextClass } from "back-end/src/services/context";
 import { findDimensionsByOrganization } from "back-end/src/models/DimensionModel";
@@ -377,6 +385,23 @@ export function getMetricForSnapshot({
   };
 }
 
+export async function assertValidReportClusterConfig(
+  context: ReqContext | ApiReqContext,
+  current: ClusterExperimentConfigFields,
+  previous: ClusterExperimentConfigFields,
+) {
+  if (!current.isClusterExperiment) return;
+  const datasource = current.datasource
+    ? await getDataSourceById(context, current.datasource)
+    : null;
+  await assertValidClusterExperimentConfig({
+    context,
+    datasource,
+    current,
+    previous,
+  });
+}
+
 export async function createReportSnapshot({
   report,
   previousSnapshot: snapshotData,
@@ -485,6 +510,7 @@ export async function createReportSnapshot({
     postStratificationEnabled,
     dimension: report.experimentAnalysisSettings.dimension,
     pValueThreshold: settings.pValueThreshold.value,
+    pValueCorrection: settings.pValueCorrection.value,
     metricGroups,
   });
 
@@ -525,6 +551,11 @@ export async function createReportSnapshot({
     queries: [],
     unknownVariations: [],
     multipleExposures: 0,
+    // Report snapshots don't run health queries, so drop the health carried
+    // over from the experiment; warnings then use the report's own results.
+    health: undefined,
+    // A report refresh queries every metric itself.
+    updateScope: undefined,
     hasChunkedAnalyses: false,
     chunkedAnalysesMeta: {},
     analyses: [
@@ -537,13 +568,6 @@ export async function createReportSnapshot({
       },
     ],
   };
-  if (
-    snapshotData?.health?.traffic &&
-    !snapshotData?.health?.traffic?.dimension
-  ) {
-    // fix a weird corruption in the model where formerly-empty Mongoose Map comes back missing:
-    snapshotData.health.traffic.dimension = {};
-  }
 
   const snapshot = await createExperimentSnapshotModel({
     context,
@@ -630,6 +654,7 @@ export function getReportSnapshotSettings({
   if (isClusterExperiment && exposureQuery) {
     const clusterValidation = validateClusterExperimentIdentifiers(
       exposureQuery,
+      datasource,
       exposureQueryIdentifierType,
       clusterSubUnitIdentifier,
     );
@@ -990,4 +1015,40 @@ export async function generateExperimentReportSSRData({
     dimensions,
     commercialFeatures,
   };
+}
+
+// Owners can edit their reports; others need edit sharing and update rights.
+export async function assertCanUpdateReport(
+  context: ReqContext | ApiReqContext,
+  report: ReportInterface,
+): Promise<ExperimentInterface | null> {
+  const experiment = report.experimentId
+    ? await getExperimentById(context, report.experimentId)
+    : null;
+  const canUpdate = (c: ReqContext | ApiReqContext) =>
+    c.permissions.canUpdateReport(experiment || {});
+  // A token or org key acting as the owner needs its own role to allow it too.
+  const allowed =
+    !!report.userId && report.userId === context.actingUserId
+      ? context.authorRightsAllow(canUpdate)
+      : isReportSharedForEditing(report) && canUpdate(context);
+  if ((report.experimentId && !experiment) || !allowed) {
+    context.permissions.throwPermissionError();
+  }
+  return experiment;
+}
+
+// A report's snapshot is only as readable as its report.
+export async function canReadSnapshot(
+  context: ReqContext | ApiReqContext,
+  snapshot: Pick<ExperimentSnapshotInterface, "experiment" | "report">,
+): Promise<boolean> {
+  if (!(await getExperimentById(context, snapshot.experiment))) return false;
+  const report = snapshot.report
+    ? await dangerouslyGetReportByIdBypassPermission(
+        context.org.id,
+        snapshot.report,
+      )
+    : null;
+  return !report || (await canReadReport(context, report));
 }

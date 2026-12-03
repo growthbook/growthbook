@@ -1,4 +1,5 @@
 import { listMetricExperimentsValidator } from "shared/validators";
+import { stringToBoolean } from "shared/util";
 import { getLatestPhaseVariations } from "shared/experiments";
 import {
   applyPagination,
@@ -13,7 +14,9 @@ import {
 import {
   _getSnapshots,
   getExperimentMetricById,
+  getPhaseVariationsInSnapshotOrder,
 } from "back-end/src/services/experiments";
+import { NotFoundError } from "back-end/src/util/errors";
 
 export const listMetricExperiments = createApiRequestHandler(
   listMetricExperimentsValidator,
@@ -23,7 +26,7 @@ export const listMetricExperiments = createApiRequestHandler(
   // Ensure the metric (fact or classic) exists and is readable
   const metric = await getExperimentMetricById(req.context, metricId);
   if (!metric) {
-    throw new Error("Could not find metric with that id");
+    throw new NotFoundError("Could not find metric with that id");
   }
 
   // Reject unsupported search syntax (negation/operators) with a 400 instead
@@ -44,11 +47,9 @@ export const listMetricExperiments = createApiRequestHandler(
   };
 
   const bandits =
-    req.query.bandits === "true"
-      ? true
-      : req.query.bandits === "false"
-        ? false
-        : undefined;
+    req.query.bandits === undefined
+      ? undefined
+      : stringToBoolean(req.query.bandits.toString());
 
   const experiments = await getFilteredExperimentsUsingMetric({
     context: req.context,
@@ -81,9 +82,15 @@ export const listMetricExperiments = createApiRequestHandler(
     const analysis = snapshot?.analyses?.[0];
     const snapshotVariations = analysis?.results?.[0]?.variations ?? [];
     const phaseVariations = getLatestPhaseVariations(experiment);
+    const variationsInSnapshotOrder = snapshot
+      ? getPhaseVariationsInSnapshotOrder(experiment, snapshot)
+      : [];
 
-    const variations = phaseVariations.map((variation, i) => {
-      const metricResult = snapshotVariations[i]?.metrics?.[metricId];
+    const variations = phaseVariations.map((variation) => {
+      const resultIndex = variationsInSnapshotOrder.findIndex(
+        (v) => v?.id === variation.id,
+      );
+      const metricResult = snapshotVariations[resultIndex]?.metrics?.[metricId];
       return {
         variationId: variation.id,
         variationName: variation.name,

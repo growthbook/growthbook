@@ -203,6 +203,8 @@ interface Props {
   setIsEditing?: (v: boolean) => void;
   enterEditModeForBlock?: (blockIndex: number) => void;
   editBlockProps?: EditBlockProps;
+  // The caller draws its own title row; only the controls and grid show.
+  hideHeader?: boolean;
 }
 
 function DashboardEditor({
@@ -233,6 +235,7 @@ function DashboardEditor({
   setIsEditing,
   enterEditModeForBlock,
   editBlockProps,
+  hideHeader,
 }: Props) {
   const {
     editSidebarDirty,
@@ -443,155 +446,171 @@ function DashboardEditor({
         dashboardId={id}
       />
       <Box mt={isEditing ? "1" : undefined} mb="3">
-        <Flex align="center" height={DASHBOARD_TOPBAR_HEIGHT} gap="1">
-          {switchToExperimentView ? (
-            <Button variant="ghost" size="sm" onClick={switchToExperimentView}>
-              View Regular Experiment View
-            </Button>
-          ) : (
-            <Flex align="center" gap="2" flexGrow="1" minWidth="0">
-              <Text truncate={true} size="xl">
-                {title}
-              </Text>
-              <ShareStatusBadge
-                shareLevel={
-                  initialShareLevel === "published" ? "organization" : "private"
-                }
-                editLevel={
-                  initialEditLevel === "private" ? "private" : "organization"
-                }
-                isOwner={dashboardOwnerId === userId}
-              />
-            </Flex>
-          )}
-          <DashboardUpdateDisplay
-            dashboardId={id}
-            enableAutoUpdates={enableAutoUpdates}
-            nextUpdate={nextUpdate}
-            dashboardLastUpdated={dashboardLastUpdated}
-            disabled={!!editSidebarDirty}
-            isEditing={isEditing}
-            needsUpdate={needsUpdate}
-            updateTemporaryDashboardResults={updateTemporaryDashboardResults}
-            onUpdated={() => setNeedsUpdate(false)}
-          />
-          {isGeneralDashboard && setIsEditing && !isEditing ? (
-            <Flex align="center" gap="4" ml="4" flexShrink="0">
-              {canManageSharingAndEditLevels && (
-                <Button
-                  variant="outline"
-                  size="md"
-                  onClick={() => setShareModalOpen(true)}
-                >
-                  Share...
-                </Button>
-              )}
+        {/* Viewing, as tall as what's in it, so it starts 24px under the
+          header like other pages' title rows; editing, the editor's 40px. */}
+        {!hideHeader && (
+          <Flex
+            align="center"
+            height={isEditing ? DASHBOARD_TOPBAR_HEIGHT : undefined}
+            gap="1"
+          >
+            {switchToExperimentView ? (
               <Button
-                variant="solid"
-                size="md"
-                disabled={!canEdit}
-                onClick={() => setIsEditing(true)}
+                variant="ghost"
+                size="sm"
+                onClick={switchToExperimentView}
               >
-                <PiPencilSimpleFill className="mr-2" />
-                Edit Blocks
+                View Regular Experiment View
               </Button>
-
-              <DropdownMenu
-                trigger={
-                  <IconButton
-                    variant="ghost"
-                    color="gray"
-                    radius="full"
-                    size="3"
-                    highContrast
+            ) : (
+              <Flex align="center" gap="2" flexGrow="1" minWidth="0">
+                <Text truncate={true} size="xl">
+                  {title}
+                </Text>
+                <ShareStatusBadge
+                  shareLevel={
+                    initialShareLevel === "published"
+                      ? "organization"
+                      : "private"
+                  }
+                  editLevel={
+                    initialEditLevel === "private" ? "private" : "organization"
+                  }
+                  isOwner={dashboardOwnerId === userId}
+                />
+              </Flex>
+            )}
+            <DashboardUpdateDisplay
+              dashboardId={id}
+              enableAutoUpdates={enableAutoUpdates}
+              nextUpdate={nextUpdate}
+              dashboardLastUpdated={dashboardLastUpdated}
+              disabled={!!editSidebarDirty}
+              isEditing={isEditing}
+              needsUpdate={needsUpdate}
+              updateTemporaryDashboardResults={updateTemporaryDashboardResults}
+              onUpdated={() => setNeedsUpdate(false)}
+            />
+            {isGeneralDashboard && setIsEditing && !isEditing ? (
+              <Flex align="center" gap="4" ml="4" flexShrink="0">
+                {canManageSharingAndEditLevels && (
+                  <Button
+                    variant="outline"
+                    size="md"
+                    onClick={() => setShareModalOpen(true)}
                   >
-                    <BsThreeDotsVertical size={18} />
-                  </IconButton>
-                }
-                open={dropdownOpen}
-                onOpenChange={(o) => {
-                  setDropdownOpen(!!o);
-                }}
-                menuPlacement="end"
-                variant="soft"
-              >
-                <DropdownMenuGroup>
-                  {canEdit && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setEditDashboard(true);
-                        setDropdownOpen(false);
-                      }}
+                    Share...
+                  </Button>
+                )}
+                <Button
+                  variant="solid"
+                  size="md"
+                  disabled={!canEdit}
+                  onClick={() => setIsEditing(true)}
+                >
+                  <PiPencilSimpleFill className="mr-2" />
+                  Edit Blocks
+                </Button>
+
+                <DropdownMenu
+                  trigger={
+                    <IconButton
+                      variant="ghost"
+                      color="gray"
+                      radius="full"
+                      size="3"
+                      highContrast
+                      // Its hover area stays within the title row.
+                      style={{ marginTop: 0, marginBottom: 0 }}
                     >
-                      Edit Dashboard Settings
-                    </DropdownMenuItem>
-                  )}
-                  {canDuplicate && (
-                    <DropdownMenuItem
-                      onClick={() => {
-                        setDuplicateDashboard(true);
-                        setDropdownOpen(false);
-                      }}
-                    >
-                      Duplicate
-                    </DropdownMenuItem>
-                  )}
-                  {queryStrings.length > 0 || savedQueryIds.length > 0 ? (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onClick={handleViewQueries}>
-                        View queries
-                        <Badge
-                          variant="soft"
-                          radius="full"
-                          label={String(count)}
-                          ml="2"
-                          color={error ? "red" : undefined}
-                        />
-                      </DropdownMenuItem>
-                    </>
-                  ) : null}
-                  {canDelete && (
-                    <>
-                      <DropdownMenuSeparator />
+                      <BsThreeDotsVertical size={18} />
+                    </IconButton>
+                  }
+                  open={dropdownOpen}
+                  onOpenChange={(o) => {
+                    setDropdownOpen(!!o);
+                  }}
+                  menuPlacement="end"
+                  variant="soft"
+                >
+                  <DropdownMenuGroup>
+                    {canEdit && (
                       <DropdownMenuItem
-                        color="red"
-                        confirmation={{
-                          confirmationTitle: "Delete Dashboard?",
-                          cta: "Delete",
-                          submit: async () => {
-                            await apiCall(`/dashboards/${id}`, {
-                              method: "DELETE",
-                            });
-                            if (typeof window !== "undefined") {
-                              window.location.href =
-                                "/product-analytics/dashboards";
-                            }
-                          },
-                          closeDropdown: () => {
-                            setDropdownOpen(false);
-                          },
+                        onClick={() => {
+                          setEditDashboard(true);
+                          setDropdownOpen(false);
                         }}
                       >
-                        Delete
+                        Edit Dashboard Settings
                       </DropdownMenuItem>
-                    </>
+                    )}
+                    {canDuplicate && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          setDuplicateDashboard(true);
+                          setDropdownOpen(false);
+                        }}
+                      >
+                        Duplicate
+                      </DropdownMenuItem>
+                    )}
+                    {queryStrings.length > 0 || savedQueryIds.length > 0 ? (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={handleViewQueries}>
+                          View queries
+                          <Badge
+                            variant="soft"
+                            radius="full"
+                            label={String(count)}
+                            ml="2"
+                            color={error ? "red" : undefined}
+                          />
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                    {canDelete && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          color="red"
+                          confirmation={{
+                            confirmationTitle: "Delete Dashboard?",
+                            cta: "Delete",
+                            submit: async () => {
+                              await apiCall(`/dashboards/${id}`, {
+                                method: "DELETE",
+                              });
+                              if (typeof window !== "undefined") {
+                                window.location.href =
+                                  "/product-analytics/dashboards";
+                              }
+                            },
+                            closeDropdown: () => {
+                              setDropdownOpen(false);
+                            },
+                          }}
+                        >
+                          Delete
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuGroup>
+                </DropdownMenu>
+                {queriesModalOpen &&
+                  (queryStrings.length > 0 || savedQueryIds.length > 0) && (
+                    <AsyncQueriesModal
+                      close={() => setQueriesModalOpen(false)}
+                      queries={queryStrings}
+                      savedQueries={savedQueryIds}
+                      error={error}
+                    />
                   )}
-                </DropdownMenuGroup>
-              </DropdownMenu>
-              {queriesModalOpen &&
-                (queryStrings.length > 0 || savedQueryIds.length > 0) && (
-                  <AsyncQueriesModal
-                    close={() => setQueriesModalOpen(false)}
-                    queries={queryStrings}
-                    savedQueries={savedQueryIds}
-                    error={error}
-                  />
-                )}
-            </Flex>
-          ) : null}
-        </Flex>
-        {!isEditing && (
+              </Flex>
+            ) : null}
+          </Flex>
+        )}
+        {!isEditing && !hideHeader && (
           <Flex align="center" gap="3">
             <Flex align="center" gap="1">
               <Text weight="medium">Projects:</Text>
@@ -908,6 +927,7 @@ function DashboardGrid({
             return (
               <div
                 key={key}
+                data-block-id={key}
                 className={clsx("dashboard-grid-item", {
                   "is-grid-interaction-disabled":
                     isDefined(stagedBlockIndex) && i !== stagedBlockIndex,

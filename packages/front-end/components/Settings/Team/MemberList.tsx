@@ -5,9 +5,8 @@ import {
 } from "shared/types/organization";
 import { date, datetime } from "shared/dates";
 import { RxIdCard } from "react-icons/rx";
-import { BsThreeDotsVertical } from "react-icons/bs";
 import router from "next/router";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import {
   EffectiveRoleSource,
   getEffectiveRolesForProject,
@@ -27,7 +26,10 @@ import RoleRuleLabel, {
 } from "@/components/Settings/Team/RoleRuleLabel";
 import Callout from "@/ui/Callout";
 import { usingSSO } from "@/services/env";
-import { MEMBER_COLUMN_WIDTHS } from "@/components/Settings/Team/memberTableWidths";
+import {
+  MEMBER_COLUMN_WIDTHS,
+  MEMBER_TABLE_MIN_WIDTH,
+} from "@/components/Settings/Team/memberTableWidths";
 import InviteModal from "@/components/Settings/Team/InviteModal";
 import AdminSetPasswordModal from "@/components/Settings/Team/AdminSetPasswordModal";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -52,6 +54,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
+  RowMenuTrigger,
 } from "@/ui/DropdownMenu";
 
 // Keyed by the rule, not just the role: the same role can apply with different
@@ -337,13 +340,20 @@ const MemberList: FC<{
       )}
 
       <div className="my-4">
-        <Flex align="center" justify="between" gap="3" mt="4" mb="2">
-          <Flex align="center" gap="3">
-            <Heading as="h5" size="md" mb="0">
-              {project ? "Members" : "Active Members"}
-              {` (${membersList.length})`}
-            </Heading>
-            <Box width="280px" flexShrink="0">
+        <Flex align="start" gap="3" mt="4" mb="2">
+          <Flex align="center" gap="3" wrap="wrap" flexGrow="1" minWidth="0">
+            <Flex
+              align="center"
+              // As tall as Invite member, so it's centered on it when the
+              // search and filters wrap below.
+              minHeight={canInviteMembers ? "var(--space-6)" : undefined}
+            >
+              <Heading as="h5" size="md" mb="0">
+                {project ? "Members" : "Active Members"}
+                {` (${membersList.length})`}
+              </Heading>
+            </Flex>
+            <Box width="280px" maxWidth="100%">
               <TextField
                 type="search"
                 aria-label="Search members"
@@ -390,7 +400,13 @@ const MemberList: FC<{
             <Button onClick={onInvite}>Invite member</Button>
           )}
         </Flex>
-        <Table variant="surface" layout="fixed">
+        <Table
+          variant="list"
+          stickyHeader={false}
+          stickyLastColumn
+          layout="fixed"
+          minTableWidth={MEMBER_TABLE_MIN_WIDTH}
+        >
           <TableHeader>
             <TableRow>
               <SortableTableColumnHeader
@@ -469,7 +485,7 @@ const MemberList: FC<{
                 ? shadowed
                 : shadowed.filter((r) => !r.project);
               return (
-                <TableRow key={member.id}>
+                <TableRow key={member.id} align="start">
                   <TableCell>{member.name}</TableCell>
                   <TableCell style={{ overflowWrap: "anywhere" }}>
                     <Flex align="center" gap="2">
@@ -573,19 +589,13 @@ const MemberList: FC<{
                     })}
                   </TableCell>
 
-                  <TableCell justify="end">
+                  <TableCell justify="end" pl="0">
                     {member.id !== userId && hasRowActions && (
                       <DropdownMenu
                         trigger={
-                          <IconButton
-                            variant="ghost"
-                            color="gray"
-                            radius="full"
-                            size="2"
-                            highContrast
-                          >
-                            <BsThreeDotsVertical size={18} />
-                          </IconButton>
+                          <RowMenuTrigger
+                            label={`Actions for ${member.name || member.email}`}
+                          />
                         }
                         menuPlacement="end"
                         variant="soft"

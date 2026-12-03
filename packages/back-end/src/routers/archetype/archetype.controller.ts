@@ -32,6 +32,7 @@ import { getResolvableValues } from "back-end/src/services/resolvableValues";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getAllPayloadExperiments } from "back-end/src/models/ExperimentModel";
 import { getRevision } from "back-end/src/models/FeatureRevisionModel";
+import { NotFoundError } from "back-end/src/util/errors";
 
 type GetArchetypeResponse = {
   status: 200;
@@ -42,9 +43,12 @@ export const getArchetype = async (
   req: AuthRequest,
   res: Response<GetArchetypeResponse>,
 ) => {
-  const { org, userId } = getContextFromReq(req);
+  const context = getContextFromReq(req);
+  const { org, userId } = context;
 
-  const archetype = await getAllArchetypes(org.id, userId);
+  const archetype = (await getAllArchetypes(org.id, userId)).filter((arch) =>
+    context.permissions.canReadMultiProjectResource(arch.projects),
+  );
 
   return res.status(200).json({
     status: 200,
@@ -99,7 +103,7 @@ export const getArchetypeAndEval = async (
   }
 
   if (!feature) {
-    throw new Error("Feature not found");
+    throw new NotFoundError("Feature not found");
   }
 
   const revision = await getRevision({
@@ -110,10 +114,12 @@ export const getArchetypeAndEval = async (
     version: parseInt(version),
   });
   if (!revision) {
-    throw new Error("Could not find feature revision");
+    throw new NotFoundError("Could not find feature revision");
   }
 
-  const archetype = await getAllArchetypes(org.id, userId, project);
+  const archetype = (await getAllArchetypes(org.id, userId, project)).filter(
+    (arch) => context.permissions.canReadMultiProjectResource(arch.projects),
+  );
   const featureResults: { [key: string]: FeatureTestResult[] } = {};
 
   if (archetype.length) {
@@ -315,7 +321,7 @@ export const putArchetype = async (
   const archetype = await getArchetypeById(id, org.id);
 
   if (!archetype) {
-    throw new Error("Could not find archetype");
+    throw new NotFoundError("Could not find archetype");
   }
   if (!context.permissions.canUpdateArchetype(archetype, updates)) {
     context.permissions.throwPermissionError();
