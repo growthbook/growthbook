@@ -1,9 +1,10 @@
 import { Flex, Text, RadioGroup as RadixRadioGroup } from "@radix-ui/themes";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
-import { forwardRef, Fragment, ReactElement, ReactNode } from "react";
+import { forwardRef, Fragment, ReactElement, ReactNode, useId } from "react";
 import clsx from "clsx";
 import HelperText, { getRadixColor } from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
+import UIText from "@/ui/Text";
 import { radixSize, Size } from "@/ui/sizes";
 
 export type RadioOptions = {
@@ -30,6 +31,8 @@ export type Props = {
   options: RadioOptions;
   value: string;
   setValue: (value: string) => void;
+  label?: ReactNode;
+  groupLabelSize?: Size<"sm" | "md" | "lg" | "xl">;
   gap?: string;
   descriptionSize?: Size<"sm" | "md" | "lg" | "xl">;
   labelSize?: Size<"sm" | "md" | "lg" | "xl">;
@@ -42,6 +45,8 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
     options,
     value,
     setValue,
+    label,
+    groupLabelSize = "md",
     gap,
     descriptionSize = "sm",
     labelSize = "md",
@@ -52,6 +57,9 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
 ) {
   // Options with a description read as blocks, so they sit further apart.
   const optionGap = gap ?? (options.some((o) => o.description) ? "2" : "1");
+
+  const generatedLabelId = useId();
+  const labelId = label != null ? generatedLabelId : undefined;
 
   // get color for selected option
   const selectedOption = options.find((o) => o.value === value);
@@ -67,12 +75,24 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
       ref={ref}
     >
       <Flex direction={"column"} style={width != null ? { width } : undefined}>
+        {label != null ? (
+          <UIText
+            id={labelId}
+            weight="semibold"
+            size={groupLabelSize}
+            color={disabled ? "text-disabled" : undefined}
+            mb="1"
+          >
+            {label}
+          </UIText>
+        ) : null}
         <Text size="2" color={disabled ? "gray" : undefined}>
           <RadixRadioGroup.Root
             value={value}
             onValueChange={(val) => setValue(val)}
             disabled={disabled}
             color={radioColor}
+            aria-labelledby={labelId}
           >
             <Flex direction="column" gap={optionGap}>
               {options.map(

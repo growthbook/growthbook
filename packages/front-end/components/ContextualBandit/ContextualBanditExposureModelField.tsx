@@ -6,7 +6,6 @@ import {
 } from "shared/validators";
 import RadioGroup from "@/ui/RadioGroup";
 import Switch from "@/ui/Switch";
-import Text from "@/ui/Text";
 
 export default function ContextualBanditExposureModelField() {
   const form = useFormContext();
@@ -34,12 +33,8 @@ export default function ContextualBanditExposureModelField() {
       />
       {perExposure ? (
         <Box mt="3">
-          <Box mb="1">
-            <Text weight="semibold" size="md">
-              Metric attribution
-            </Text>
-          </Box>
           <RadioGroup
+            label="Metric attribution"
             value={exposureAttribution}
             setValue={(v) =>
               form.setValue(

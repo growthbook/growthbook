@@ -346,13 +346,13 @@ export default function ContextualBanditAnalysisMetricsModal({
           )
         ) : null}
 
-        <hr className="my-4" />
+        <Separator size="4" my="4" />
 
         <Box mb="4">
           <ContextualBanditExposureModelField />
         </Box>
 
-        <hr className="my-4" />
+        <Separator size="4" my="4" />
 
         <Box mb="4">
           <BanditSettings
@@ -361,7 +361,7 @@ export default function ContextualBanditAnalysisMetricsModal({
           />
         </Box>
 
-        <hr className="my-4" />
+        <Separator size="4" my="4" />
 
         <ContextualBanditDecisionMetricSettings
           disableBanditConversionWindow={disableBanditConversionWindow}
