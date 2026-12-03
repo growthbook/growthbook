@@ -17,7 +17,10 @@ import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { hasFileConfig } from "@/services/env";
 import { useSearch } from "@/services/search";
-import { datasourceHasWritableEphemeralPipeline } from "@/services/experiments";
+import {
+  datasourceHasWritableEphemeralPipeline,
+  getIsExperimentIncludedInIncrementalRefresh,
+} from "@/services/experiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
@@ -36,6 +39,7 @@ import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
+import LinkButton from "@/ui/LinkButton";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
@@ -214,6 +218,22 @@ export default function DimensionsList() {
   );
   const sqlCounts = countPrecomputedSqlDimensions(draftSqlDimensions);
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
+  // Pre-computed dimensions outside post-stratification run their own queries
+  // on each update unless incremental refresh covers new experiments.
+  const costlyCount = getIsExperimentIncludedInIncrementalRefresh(
+    datasource,
+    undefined,
+    "standard",
+  )
+    ? 0
+    : rows.filter(
+        (r) =>
+          r.precompute &&
+          (r.source === "sql" ||
+            r.exposureQueryIds.some(
+              (id) => !r.postStratificationExposureQueryIds.includes(id),
+            )),
+      ).length;
 
   const precomputeDisabledReason = (row: ListRow): string | null => {
     if (hasFileConfig()) return "Dimensions are managed by config.yml.";
@@ -431,6 +451,30 @@ export default function DimensionsList() {
                 Pre-computed dimensions are turned off for your organization, so
                 none of these are pre-computed.{" "}
                 <Link href="/settings">Change it in General Settings</Link>
+              </Callout>
+            )}
+            {!precomputeOffForOrg && costlyCount > 0 && (
+              <Callout
+                status="warning"
+                action={
+                  datasource.properties?.supportsWritingTables &&
+                  hasCommercialFeature("pipeline-mode") ? (
+                    <LinkButton
+                      href={`/datasources/${datasource.id}#settings`}
+                      color="inherit"
+                    >
+                      Change pipeline
+                    </LinkButton>
+                  ) : undefined
+                }
+              >
+                <Text as="div" weight="semibold">
+                  {costlyCount === 1
+                    ? "1 pre-computed dimension is adding query costs"
+                    : `${costlyCount} pre-computed dimensions are adding query costs`}
+                </Text>
+                {datasource.name} isn&apos;t on incremental refresh, so each one
+                runs its own queries on every experiment update.
               </Callout>
             )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
