@@ -37,6 +37,7 @@ import {
   DATE_RANGE_PREDEFINED_LABELS,
   LOOKBACK_UNIT_LABELS,
 } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
+import styles from "./DateRangeComparePanel.module.scss";
 
 export type DateRangeCompareValue = {
   dateRange: ExplorationDateRange;
@@ -47,6 +48,87 @@ export type DateRangeCompareValue = {
    * populated for derived values, so read this rather than a null range. */
   cleared?: boolean;
 };
+
+/**
+ * Years a typed date may use. A native date field reports every year it passes
+ * through while being typed ("0002", "0020", "0202"), and a window that far out
+ * derives a previous period before year 1, which date-fns can't format.
+ */
+const MIN_TYPED_YEAR = 1900;
+const MAX_TYPED_YEAR = 2099;
+const TYPED_YEAR_ERROR = `Enter a year between ${MIN_TYPED_YEAR} and ${MAX_TYPED_YEAR}`;
+
+/** A complete `yyyy-MM-dd` from a native date field, with an allowed year. */
+function isTypedDateInRange(value: string): boolean {
+  const match = /^(\d{4})-\d{2}-\d{2}$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]);
+  return year >= MIN_TYPED_YEAR && year <= MAX_TYPED_YEAR;
+}
+
+/**
+ * One end of the primary range, typed. A plain native date field: the panel's
+ * own two-month calendar is right below, so a second calendar would only cover it.
+ *
+ * Only complete dates with an allowed year reach `onChange`, so the half-typed
+ * years a native field reports along the way never become a range. One still
+ * out of range when the field loses focus is reported through `onOutOfRange`,
+ * and its text is kept so the user can see what to correct.
+ */
+function TypedDateField({
+  id,
+  ariaLabel,
+  value,
+  invalid,
+  disabled,
+  onChange,
+  onOutOfRange,
+}: {
+  id: string;
+  ariaLabel: string;
+  value: string | null;
+  invalid: boolean;
+  disabled?: boolean;
+  onChange: (value: string | null) => void;
+  onOutOfRange: () => void;
+}) {
+  const [text, setText] = useState(value ?? "");
+  // Follows the calendar and the presets, but not while an out-of-range entry
+  // is waiting to be fixed: that would replace the text the error is about.
+  // Adjusted during render rather than in an effect, so there is no frame with
+  // stale text.
+  const syncKey = `${invalid}|${value ?? ""}`;
+  const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
+  if (syncKey !== prevSyncKey) {
+    setPrevSyncKey(syncKey);
+    if (!invalid) setText(value ?? "");
+  }
+
+  return (
+    <Field
+      id={id}
+      aria-label={ariaLabel}
+      type="date"
+      min={`${MIN_TYPED_YEAR}-01-01`}
+      max={`${MAX_TYPED_YEAR}-12-31`}
+      containerClassName="mb-0"
+      className={styles.typedDate}
+      style={{ width: 130, height: 32 }}
+      disabled={disabled}
+      outlineStyle={invalid ? "error" : undefined}
+      value={text}
+      onChange={(e) => {
+        const next = e.target.value;
+        setText(next);
+        if (!next) onChange(null);
+        else if (isTypedDateInRange(next)) onChange(next);
+      }}
+      onBlur={() => {
+        if (text && !isTypedDateInRange(text)) onOutOfRange();
+      }}
+    />
+  );
+}
 
 function toYyyyMmDd(d: Date): string {
   return format(d, "yyyy-MM-dd");
@@ -144,6 +226,13 @@ export default function DateRangeComparePanel({
   // every derived value until both ends exist.
   const isPartialRange =
     isCustomRange && (!dateRange.startDate || !dateRange.endDate);
+  // Only typing can produce this; the calendar orders the two ends itself.
+  // Both are yyyy-MM-dd, so they compare as text.
+  const isInvertedRange =
+    isCustomRange &&
+    !!dateRange.startDate &&
+    !!dateRange.endDate &&
+    dateRange.startDate > dateRange.endDate;
 
   // Presets carry no explicit bounds, so read the window they resolve to — that
   // way the calendar always highlights whatever the rail has selected.
@@ -193,9 +282,68 @@ export default function DateRangeComparePanel({
   const setDateRange = (next: ExplorationDateRange) =>
     setDraft((prev) => ({ ...prev, dateRange: next, cleared: false }));
 
+  // A typed end whose year is out of range. Any other edit to the window
+  // replaces what was typed, so it resets this.
+  const [outOfRangeEnds, setOutOfRangeEnds] = useState({
+    startDate: false,
+    endDate: false,
+  });
+  const hasOutOfRangeEnd = outOfRangeEnds.startDate || outOfRangeEnds.endDate;
+  // Shown under the From/To fields, where the dates are being typed, rather
+  // than under the calendar. Only typing can produce either.
+  const typedRangeError = hasOutOfRangeEnd
+    ? TYPED_YEAR_ERROR
+    : isInvertedRange
+      ? "The start date must be on or before the end date"
+      : null;
+  const resetOutOfRangeEnds = () =>
+    setOutOfRangeEnds({ startDate: false, endDate: false });
+
+  // The From/To fields show for every preset, filled with the window it
+  // resolves to, so picking one doesn't move the calendar and either field can
+  // start a custom range. Empty while cleared, which has no window to show.
+  // A lookback shows its amount and unit in place of the From/To fields.
+  const isLookback = !cleared && dateRange.predefined === "customLookback";
+  const typedStart = cleared
+    ? null
+    : isCustomRange
+      ? (dateRange.startDate ?? null)
+      : primaryBounds.startDate;
+  const typedEnd = cleared
+    ? null
+    : isCustomRange
+      ? (dateRange.endDate ?? null)
+      : primaryBounds.endDate;
+
+  /**
+   * Sets one end from its typed field, switching to a custom range that keeps
+   * the other end as shown, and turns the calendar to it: a date years away is
+   * otherwise many arrow clicks off.
+   */
+  const setCustomRangeEnd = (
+    end: "startDate" | "endDate",
+    value: string | null,
+  ) => {
+    setOutOfRangeEnds((prev) => ({ ...prev, [end]: false }));
+    setDateRange({
+      ...dateRange,
+      predefined: "customDateRange",
+      startDate: typedStart,
+      endDate: typedEnd,
+      [end]: value,
+    });
+    if (!value) return;
+    const month = startOfMonth(getValidDateOffsetByUTC(value));
+    // The start shows in the left-hand month, the end in the right-hand one.
+    setCalendarMonth(end === "startDate" ? month : subMonths(month, 1));
+  };
+
   // `dateRange` is left as-is: it seeds the calendar and the resolved-range text
   // again the moment the user picks a preset, and callers read `cleared` instead.
-  const stageCleared = () => setDraft((prev) => ({ ...prev, cleared: true }));
+  const stageCleared = () => {
+    setDraft((prev) => ({ ...prev, cleared: true }));
+    resetOutOfRangeEnds();
+  };
 
   /**
    * Patches one end of the custom comparison window. The range picker sets both
@@ -259,6 +407,7 @@ export default function DateRangeComparePanel({
       next = { ...dateRange, predefined, startDate: null, endDate: null };
     }
     setDateRange(next);
+    resetOutOfRangeEnds();
     setCalendarMonth(monthForBounds(getPrimaryUtcDayBounds(next).endDate));
   };
 
@@ -347,45 +496,97 @@ export default function DateRangeComparePanel({
           </Box>
 
           <Box style={{ flex: 1, minWidth: 0, padding: "var(--space-3)" }}>
-            {dateRange.predefined === "customLookback" ? (
-              <Flex align="start" gap="2" mb="3">
-                <Field
-                  type="number"
-                  min="1"
-                  step="1"
-                  containerClassName="mb-0"
-                  style={{ width: 80, height: 32 }}
-                  disabled={disabled}
-                  error={isInvalidLookback ? "Must be 1 or more" : undefined}
-                  value={dateRange.lookbackValue ?? ""}
-                  onChange={(e) => {
-                    const parsed = parseInt(e.target.value, 10);
-                    setDateRange({
-                      ...dateRange,
-                      lookbackValue: Number.isNaN(parsed) ? null : parsed,
-                    });
-                  }}
-                />
-                <Select
-                  size="md"
-                  style={{ width: 120 }}
-                  disabled={disabled}
-                  value={dateRange.lookbackUnit ?? "day"}
-                  setValue={(unit) =>
-                    setDateRange({
-                      ...dateRange,
-                      lookbackUnit: unit as (typeof lookbackUnit)[number],
-                    })
-                  }
-                >
-                  {lookbackUnit.map((unit) => (
-                    <SelectItem key={unit} value={unit}>
-                      {LOOKBACK_UNIT_LABELS[unit]}
-                    </SelectItem>
-                  ))}
-                </Select>
-              </Flex>
-            ) : null}
+            {isLookback ? (
+              // A lookback is relative to now, so it takes an amount and unit
+              // in place of From/To. The calendar still shows its window.
+              <>
+                <Flex align="start" gap="2" mb="3">
+                  <Field
+                    type="number"
+                    min="1"
+                    step="1"
+                    containerClassName="mb-0"
+                    style={{ width: 80, height: 32 }}
+                    disabled={disabled}
+                    error={isInvalidLookback ? "Must be 1 or more" : undefined}
+                    value={dateRange.lookbackValue ?? ""}
+                    onChange={(e) => {
+                      const parsed = parseInt(e.target.value, 10);
+                      setDateRange({
+                        ...dateRange,
+                        lookbackValue: Number.isNaN(parsed) ? null : parsed,
+                      });
+                    }}
+                  />
+                  <Select
+                    size="md"
+                    style={{ width: 120 }}
+                    disabled={disabled}
+                    value={dateRange.lookbackUnit ?? "day"}
+                    setValue={(unit) =>
+                      setDateRange({
+                        ...dateRange,
+                        lookbackUnit: unit as (typeof lookbackUnit)[number],
+                      })
+                    }
+                  >
+                    {lookbackUnit.map((unit) => (
+                      <SelectItem key={unit} value={unit}>
+                        {LOOKBACK_UNIT_LABELS[unit]}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                </Flex>
+              </>
+            ) : (
+              <>
+                <Box mb="3">
+                  {/* Side by side with a dash, the two fields read as a range
+                      without visible labels; screen readers get aria-labels. */}
+                  <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+                    <TypedDateField
+                      id={`${customComparisonId}-range-start`}
+                      ariaLabel="Start date"
+                      value={typedStart}
+                      invalid={outOfRangeEnds.startDate}
+                      disabled={disabled}
+                      onChange={(v) => setCustomRangeEnd("startDate", v)}
+                      onOutOfRange={() =>
+                        setOutOfRangeEnds((prev) => ({
+                          ...prev,
+                          startDate: true,
+                        }))
+                      }
+                    />
+                    <Text color="text-low" aria-hidden>
+                      –
+                    </Text>
+                    <TypedDateField
+                      id={`${customComparisonId}-range-end`}
+                      ariaLabel="End date"
+                      value={typedEnd}
+                      invalid={outOfRangeEnds.endDate}
+                      disabled={disabled}
+                      onChange={(v) => setCustomRangeEnd("endDate", v)}
+                      onOutOfRange={() =>
+                        setOutOfRangeEnds((prev) => ({
+                          ...prev,
+                          endDate: true,
+                        }))
+                      }
+                    />
+                  </Flex>
+                  {/* Errors sit by the fields rather than below the calendar.
+                      A missing end needs no message: Apply is disabled and
+                      the empty field shows what's left. */}
+                  {typedRangeError ? (
+                    <HelperText status="error" mt="1">
+                      {typedRangeError}
+                    </HelperText>
+                  ) : null}
+                </Box>
+              </>
+            )}
 
             <DayPicker
               mode="range"
@@ -395,14 +596,20 @@ export default function DateRangeComparePanel({
               showOutsideDays={false}
               // Nothing shaded while cleared: there is no window in effect, and
               // shading one would contradict the rail.
+              // Nor while the typed ends are out of order, which isn't a window.
               selected={
-                cleared ? undefined : { from: calendarFrom, to: calendarTo }
+                cleared || isInvertedRange
+                  ? undefined
+                  : { from: calendarFrom, to: calendarTo }
               }
               month={calendarMonth}
               onMonthChange={setCalendarMonth}
+              startMonth={new Date(MIN_TYPED_YEAR, 0)}
+              endMonth={new Date(MAX_TYPED_YEAR, 11)}
               disabled={disabled}
               onSelect={(range: DateRange | undefined) => {
                 if (!range) return;
+                resetOutOfRangeEnds();
                 // Any manual pick is a custom range, so the rail follows the calendar.
                 setDateRange({
                   ...dateRange,
@@ -413,15 +620,17 @@ export default function DateRangeComparePanel({
               }}
             />
 
-            <Text size="sm" color="text-low">
-              {cleared
-                ? "Each chart keeps its own date range"
-                : isPartialRange
-                  ? "Pick an end date to finish the range"
-                  : isInvalidLookback
-                    ? "Enter a lookback of 1 or more to see a date range"
-                    : describeRange(dateRange)}
-            </Text>
+            {/* The From/To fields already show a fixed window. A lookback has
+                none, so it names the window it resolves to here. */}
+            {cleared ? (
+              <Text size="sm" color="text-low">
+                Each chart keeps its own date range
+              </Text>
+            ) : isLookback && !isInvalidLookback ? (
+              <Text size="sm" color="text-low">
+                {describeRange(dateRange)}
+              </Text>
+            ) : null}
           </Box>
         </Flex>
 
@@ -599,7 +808,9 @@ export default function DateRangeComparePanel({
         <Button
           disabled={
             disabled ||
+            hasOutOfRangeEnd ||
             isPartialRange ||
+            isInvertedRange ||
             isInvalidLookback ||
             selectedModeOverlaps ||
             isPartialCustomComparison

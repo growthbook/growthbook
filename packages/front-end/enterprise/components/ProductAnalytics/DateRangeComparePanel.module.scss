@@ -1,0 +1,5 @@
+// The From/To fields are typed only: the panel's two-month calendar sits right
+// below them, and the browser's own picker would open a second calendar over it.
+.typedDate::-webkit-calendar-picker-indicator {
+  display: none;
+}

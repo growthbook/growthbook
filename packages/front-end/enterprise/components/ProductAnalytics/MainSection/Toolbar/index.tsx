@@ -1,11 +1,15 @@
 import { Flex } from "@radix-ui/themes";
 import { useEffect, useState } from "react";
+import { isEqual } from "lodash";
 import {
   resolveComparisonMode,
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
-import { isTimelessSqlExploration } from "@/enterprise/components/ProductAnalytics/util";
+import {
+  ExplorerDraftConfig,
+  isTimelessSqlExploration,
+} from "@/enterprise/components/ProductAnalytics/util";
 import DateRangeCompareDropdown from "@/enterprise/components/ProductAnalytics/DateRangeCompareDropdown";
 import type { DateRangeCompareValue } from "@/enterprise/components/ProductAnalytics/DateRangeComparePanel";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
@@ -18,7 +22,8 @@ import JourneyGraphTypeSelector from "./JourneyGraphTypeSelector";
 export default function Toolbar() {
   const {
     draftExploreState,
-    setDraftExploreState,
+    handleSubmit,
+    isStale,
     compareEnabled,
     comparisonMode,
     managedWarehouseUnavailable,
@@ -73,43 +78,56 @@ export default function Toolbar() {
         ?.dateGranularity ?? "auto",
   };
 
+  /**
+   * Applies the panel and runs the query. Left to the auto-submit, a new date
+   * range on a customer warehouse only checks the cache, so the chart would sit
+   * stale until Update; Apply is an explicit request for that window.
+   */
   const applyDateRange = ({
     dateRange,
     comparison,
     granularity,
   }: DateRangeCompareValue) => {
-    setDraftExploreState((prev) => {
-      const next = {
-        ...prev,
-        dateRange,
-        ...(granularity
-          ? {
-              dimensions: prev.dimensions.map((d) =>
-                d.dimensionType === "date"
-                  ? { ...d, dateGranularity: granularity }
-                  : d,
-              ),
-            }
-          : {}),
-      };
-      if (!comparison?.enabled) {
-        const {
-          previousTimeFrame: _,
-          comparisonMode: __,
-          ...withoutCompare
-        } = next;
-        return withoutCompare;
-      }
-      const mode = resolveComparisonMode(comparison);
-      return {
-        ...next,
-        comparisonMode: mode,
+    const withRange: ExplorerDraftConfig = {
+      ...draftExploreState,
+      dateRange,
+      ...(granularity
+        ? {
+            dimensions: draftExploreState.dimensions.map((d) =>
+              d.dimensionType === "date"
+                ? { ...d, dateGranularity: granularity }
+                : d,
+            ),
+          }
+        : {}),
+    };
+    let next: ExplorerDraftConfig;
+    if (!comparison?.enabled) {
+      const {
+        previousTimeFrame: _,
+        comparisonMode: __,
+        ...withoutCompare
+      } = withRange;
+      next = withoutCompare;
+    } else {
+      next = {
+        ...withRange,
+        comparisonMode: resolveComparisonMode(comparison),
         previousTimeFrame: resolveComparisonPreviousTimeFrame(
           dateRange,
           comparison,
         ),
       };
-    });
+    }
+
+    if (isEqual(next, draftExploreState)) {
+      // `setDraft` skips the next auto-submit, which an unchanged draft never
+      // triggers, so it would swallow a later one. Nothing changed: only rerun
+      // a chart that is already waiting on an Update.
+      if (isStale) void handleSubmit();
+      return;
+    }
+    void handleSubmit({ setDraft: true, config: next });
   };
 
   const dateRangeDropdown = (
