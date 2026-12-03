@@ -681,6 +681,61 @@ export function getSavedGroupUploadVersionBadges(
     : [{ label: "Edit upload version", action: "edit upload version" }];
 }
 
+/** How an environment's upload reads in a diff. */
+function environmentUploadLabel(
+  override: { uploadVersion: number | null } | undefined,
+): string {
+  if (!override) return "Default upload";
+  return override.uploadVersion === null
+    ? "No IDs"
+    : `Version ${override.uploadVersion}`;
+}
+
+/** The environments whose own upload differs between two states. */
+function changedOverrideEnvironments(pre: Pre, post: Post): string[] {
+  const preOverrides = pre?.environmentOverrides ?? {};
+  const postOverrides = post.environmentOverrides ?? {};
+  return [
+    ...new Set([...Object.keys(preOverrides), ...Object.keys(postOverrides)]),
+  ].filter((env) => !isEqual(preOverrides[env], postOverrides[env]));
+}
+
+/** A remote group changing which upload some environments use. */
+export function renderSavedGroupEnvironmentUploads(
+  pre: Pre,
+  post: Post,
+): ReactNode | null {
+  const environments = changedOverrideEnvironments(pre, post);
+  if (!environments.length) return null;
+  return (
+    <>
+      {environments.map((env) => (
+        <ValueChangedField
+          key={env}
+          label={`Upload in ${env}`}
+          pre={environmentUploadLabel(pre?.environmentOverrides?.[env])}
+          post={environmentUploadLabel(post.environmentOverrides?.[env])}
+        />
+      ))}
+    </>
+  );
+}
+
+export function getSavedGroupEnvironmentUploadBadges(
+  pre: Pre,
+  post: Post,
+): DiffBadge[] {
+  const count = changedOverrideEnvironments(pre, post).length;
+  return count
+    ? [
+        {
+          label: `Edit ${count} environment upload${count !== 1 ? "s" : ""}`,
+          action: "edit environment uploads",
+        },
+      ]
+    : [];
+}
+
 export function getSavedGroupProjectsBadges(pre: Pre, post: Post): DiffBadge[] {
   const preProjects = pre?.projects ?? [];
   const postProjects = post.projects ?? [];

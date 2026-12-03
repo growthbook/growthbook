@@ -3,6 +3,8 @@ import { ago, datetime } from "shared/dates";
 import { checkRemoteGroupCsvSample } from "@growthbook/remote-saved-groups-csv-parser";
 import {
   formatByteSizeString,
+  getEnvironmentsUsingUpload,
+  getUsedUploadVersions,
   REMOTE_SAVED_GROUP_SAMPLE_BYTES,
 } from "shared/util";
 import { SavedGroupInterface } from "shared/types/saved-group";
@@ -448,9 +450,9 @@ function VersionMark({
 
 /**
  * A remote group's uploaded versions, newest first, with an upload button.
- * The version the viewed revision uses is checked, and the live group's
- * version is marked Live; switching versions goes through `onUseVersion` (the
- * normal edit flow).
+ * The version the viewed revision uses is checked, the live group's default
+ * is marked Live, and versions environments use are marked with them;
+ * switching versions goes through `onUseVersion` (the normal edit flow).
  */
 export default function RemoteSavedGroupUploads({
   savedGroup,
@@ -458,6 +460,7 @@ export default function RemoteSavedGroupUploads({
   planLockedReason,
   viewing,
   viewedVersion,
+  draftEnvironmentUploads,
   useVersionDisabledReason,
   onUseVersion,
 }: {
@@ -469,6 +472,8 @@ export default function RemoteSavedGroupUploads({
   viewing: "live" | "draft" | "other";
   /** The upload version of the revision being viewed. */
   viewedVersion: number | undefined;
+  /** Environments whose upload an open draft changes, and to which version. */
+  draftEnvironmentUploads: { environment: string; version: number }[];
   useVersionDisabledReason: string | null;
   onUseVersion: (version: number) => void;
 }) {
@@ -481,14 +486,16 @@ export default function RemoteSavedGroupUploads({
   );
   const [page, setPage] = useState(1);
   const liveVersion = savedGroup.currentUploadVersion;
+  // The live default and each environment's own upload
+  const usedVersions = getUsedUploadVersions(savedGroup);
   // Uploads are checked in the background, and data stores report on the
-  // live version after that, so poll until both are done. Only the live
-  // version waits for loads; loaders skip the others.
+  // versions in use after that, so poll until both are done. Only versions in
+  // use wait for loads; loaders skip the others.
   const pollInterval = (latest: UploadsPage | undefined) =>
     latest?.uploads.some((u) => u.status.type === "pending")
       ? 5000
       : latest?.uploads.some(
-            (u) => u.version === liveVersion && isAwaitingLoads(u),
+            (u) => usedVersions.includes(u.version) && isAwaitingLoads(u),
           )
         ? LOAD_REPORT_POLL_MS
         : 0;
@@ -505,12 +512,12 @@ export default function RemoteSavedGroupUploads({
     if (data && page > lastPage) setPage(lastPage);
   }, [data, page, lastPage]);
 
-  // The live and viewed versions are fetched on every page, to tell whether
-  // the viewed one was deleted. On the first page they're also listed when
-  // they're on another page, so they stay easy to find; later pages read
+  // The versions in use and the viewed one are fetched on every page, to tell
+  // whether the viewed one was deleted. On the first page they're also listed
+  // when they're on another page, so they stay easy to find; later pages read
   // newest first.
   const pageUploads = data?.uploads ?? [];
-  const keyVersions = [liveVersion, viewedVersion].filter(
+  const keyVersions = [...usedVersions, viewedVersion].filter(
     (v, i, all): v is number => v !== undefined && all.indexOf(v) === i,
   );
   const { data: keyData, mutate: mutateKey } = useApi<UploadsPage>(
@@ -548,9 +555,11 @@ export default function RemoteSavedGroupUploads({
       ? "You don't have permission to publish this Saved Group."
       : version === liveVersion
         ? "This is the group's current version."
-        : viewing === "draft" && version === viewedVersion
-          ? "The draft you're viewing uses this version."
-          : null;
+        : usedVersions.includes(version)
+          ? "An environment uses this version."
+          : viewing === "draft" && version === viewedVersion
+            ? "The draft you're viewing uses this version."
+            : null;
 
   return (
     <Box mb="4">
@@ -704,6 +713,28 @@ export default function RemoteSavedGroupUploads({
                         radius="full"
                       />
                     )}
+                    {getEnvironmentsUsingUpload(savedGroup, upload.version).map(
+                      (environment) => (
+                        <Badge
+                          key={environment}
+                          label={environment}
+                          color="blue"
+                          variant="soft"
+                          radius="full"
+                        />
+                      ),
+                    )}
+                    {draftEnvironmentUploads
+                      .filter((d) => d.version === upload.version)
+                      .map(({ environment }) => (
+                        <Badge
+                          key={`draft-${environment}`}
+                          label={`${environment} (draft)`}
+                          color="amber"
+                          variant="soft"
+                          radius="full"
+                        />
+                      ))}
                   </Flex>
                 </TableCell>
                 <TableCell>

@@ -7,6 +7,7 @@ import { FC, useEffect, useMemo, useRef, useState } from "react";
 import {
   CreateSavedGroupProps,
   UpdateSavedGroupProps,
+  SavedGroupEnvironmentOverrides,
   SavedGroupInterface,
   SavedGroupType,
   SavedGroupWithoutValues,
@@ -21,6 +22,8 @@ import { useForm } from "react-hook-form";
 import { useRouter } from "next/router";
 import {
   draftValuesEqual,
+  withEnvironmentOverride,
+  withUploadVersion,
   isIdListSupportedAttribute,
   isRemoteGroupSupportedAttribute,
   validateAndFixCondition,
@@ -51,6 +54,14 @@ import Callout from "@/ui/Callout";
 import LargeSavedGroupPerformanceWarning, {
   useLargeSavedGroupSupport,
 } from "@/components/SavedGroups/LargeSavedGroupSupportWarning";
+import {
+  EnvironmentUploadChoice,
+  EnvironmentUploadFields,
+  environmentUploadChoice,
+  environmentUploadOverride,
+  UploadTarget,
+  UseUploadTargetFields,
+} from "@/components/SavedGroups/RemoteGroupUploadTargets";
 import ConflictCallout, {
   ConflictProvider,
 } from "@/components/DraftConflicts/ConflictContext";
@@ -63,9 +74,9 @@ import SavedGroupDraftSelectorForChanges, {
 import useProjectOptions from "@/hooks/useProjectOptions";
 import { draftModeCta } from "@/components/DraftSelector";
 
-// The upload version is a form value so resolving a conflict can change it.
+// The uploads are form values so resolving a conflict can change them.
 type SavedGroupFormValues = CreateSavedGroupProps &
-  Pick<UpdateSavedGroupProps, "currentUploadVersion">;
+  Pick<UpdateSavedGroupProps, "currentUploadVersion" | "environmentOverrides">;
 
 export const SAVED_GROUP_TYPE_LABELS: Record<SavedGroupType, string> = {
   condition: "Condition Group",
@@ -88,8 +99,10 @@ const SavedGroupForm: FC<{
   editInfoOnly?: boolean;
   editConditionOnly?: boolean;
   focusDescription?: boolean;
-  /** Remote groups: switch to this upload version, and nothing else. */
+  /** Remote groups: use this upload version, by default or in some environments. */
   useUploadVersion?: number;
+  /** Remote groups: change which upload this environment uses, and nothing else. */
+  editEnvironment?: string;
   autoBypassApproval?: boolean;
   mutate?: () => void | Promise<void>;
 }> = ({
@@ -108,6 +121,7 @@ const SavedGroupForm: FC<{
   editConditionOnly = false,
   focusDescription = false,
   useUploadVersion,
+  editEnvironment,
   autoBypassApproval = false,
   mutate,
 }) => {
@@ -236,6 +250,7 @@ const SavedGroupForm: FC<{
   const form = useForm<SavedGroupFormValues>({
     defaultValues: {
       currentUploadVersion: useUploadVersion ?? current.currentUploadVersion,
+      environmentOverrides: current.environmentOverrides ?? {},
       groupName: current.groupName || "",
       owner: current.owner || "",
       attributeKey: current.attributeKey || "",
@@ -264,7 +279,10 @@ const SavedGroupForm: FC<{
       ...(current.type === "condition"
         ? { condition: current.condition ?? "" }
         : current.type === "remote"
-          ? { currentUploadVersion: current.currentUploadVersion ?? null }
+          ? {
+              currentUploadVersion: current.currentUploadVersion ?? null,
+              environmentOverrides: current.environmentOverrides ?? {},
+            }
           : { values: current.values ?? [] }),
     },
     labels: {
@@ -275,6 +293,7 @@ const SavedGroupForm: FC<{
       condition: "Condition",
       values: "IDs",
       currentUploadVersion: "Upload version",
+      environmentOverrides: "Environment uploads",
     },
     formatters: {
       projects: namedProjectsFormatter(getProjectById),
@@ -293,6 +312,49 @@ const SavedGroupForm: FC<{
   const [livePin] = useState<SavedGroupInterface | undefined>(
     () => liveVersion,
   );
+
+  // The uploads the change starts from, set when the form is seeded
+  const uploadBase = useRef<{
+    currentUploadVersion: number | undefined;
+    environmentOverrides: SavedGroupEnvironmentOverrides;
+  }>({
+    currentUploadVersion: current.currentUploadVersion,
+    environmentOverrides: current.environmentOverrides ?? {},
+  });
+  const [uploadTarget, setUploadTarget] = useState<UploadTarget>({
+    environments: null,
+  });
+  const [environmentChoice, setEnvironmentChoice] =
+    useState<EnvironmentUploadChoice>(() =>
+      environmentUploadChoice(
+        editEnvironment
+          ? current.environmentOverrides?.[editEnvironment]
+          : undefined,
+      ),
+    );
+  const applyUploadTarget = (target: UploadTarget) => {
+    setUploadTarget(target);
+    if (useUploadVersion === undefined) return;
+    const next = withUploadVersion(
+      uploadBase.current,
+      useUploadVersion,
+      target.environments,
+    );
+    form.setValue("currentUploadVersion", next.currentUploadVersion);
+    form.setValue("environmentOverrides", next.environmentOverrides);
+  };
+  const applyEnvironmentChoice = (choice: EnvironmentUploadChoice) => {
+    setEnvironmentChoice(choice);
+    if (!editEnvironment) return;
+    form.setValue(
+      "environmentOverrides",
+      withEnvironmentOverride(
+        uploadBase.current.environmentOverrides,
+        editEnvironment,
+        environmentUploadOverride(choice),
+      ),
+    );
+  };
 
   // Reseed only when the backing revision changes: a same-revision SWR refresh
   // must not clobber unsaved edits — the stale baseline 409s instead.
@@ -317,9 +379,14 @@ const SavedGroupForm: FC<{
       baseData = current;
     }
 
+    uploadBase.current = {
+      currentUploadVersion: baseData.currentUploadVersion,
+      environmentOverrides: baseData.environmentOverrides ?? {},
+    };
     const currentFormValues = form.getValues();
     const newValues = {
       currentUploadVersion: useUploadVersion ?? baseData.currentUploadVersion,
+      environmentOverrides: baseData.environmentOverrides ?? {},
       groupName: baseData.groupName || "",
       owner: baseData.owner || "",
       attributeKey: baseData.attributeKey || "",
@@ -404,11 +471,17 @@ const SavedGroupForm: FC<{
   const listAboveSizeLimit = savedGroupSizeLimit
     ? (form.watch("values") ?? []).length > savedGroupSizeLimit
     : false;
-  const editUploadOnly = useUploadVersion !== undefined;
+  const editUploadOnly =
+    useUploadVersion !== undefined || editEnvironment !== undefined;
   // Content-only edits don't touch the fields the project check is about.
   const editContentOnly = editConditionOnly || editUploadOnly;
   const isValid = editUploadOnly
-    ? true
+    ? editEnvironment
+      ? !(
+          environmentChoice.type === "own" && environmentChoice.version === null
+        )
+      : uploadTarget.environments === null ||
+        uploadTarget.environments.length > 0
     : editInfoOnly
       ? !!form.watch("groupName")
       : editConditionOnly
@@ -432,6 +505,8 @@ const SavedGroupForm: FC<{
       return `You don't have permission to ${current.id ? "update" : "create"} Saved Groups.`;
     }
     if (isValid) return undefined;
+    if (editEnvironment) return "Choose a version to continue.";
+    if (editUploadOnly) return "Choose an environment to continue.";
     if (editConditionOnly) {
       return form.watch("condition")
         ? undefined
@@ -470,13 +545,15 @@ const SavedGroupForm: FC<{
       open={true}
       size="lg"
       header={
-        editUploadOnly
-          ? `Use Version ${useUploadVersion}`
-          : editInfoOnly
-            ? "Edit Information"
-            : editConditionOnly
-              ? "Edit Condition"
-              : `${current.id ? "Edit" : "Add"} ${SAVED_GROUP_TYPE_LABELS[type]}`
+        editEnvironment
+          ? `Upload for ${editEnvironment}`
+          : editUploadOnly
+            ? `Use Version ${useUploadVersion}`
+            : editInfoOnly
+              ? "Edit Information"
+              : editConditionOnly
+                ? "Edit Condition"
+                : `${current.id ? "Edit" : "Add"} ${SAVED_GROUP_TYPE_LABELS[type]}`
       }
       cta={current.id ? cta.label : "Submit"}
       submitColor={current.id && cta.bypass ? "danger" : "primary"}
@@ -533,9 +610,17 @@ const SavedGroupForm: FC<{
               ...(fieldChanged("projects") ? { projects: value.projects } : {}),
             };
           } else if (editUploadOnly) {
-            payload = fieldChanged("currentUploadVersion")
-              ? { currentUploadVersion: value.currentUploadVersion }
-              : {};
+            payload = {
+              ...(fieldChanged("currentUploadVersion")
+                ? { currentUploadVersion: value.currentUploadVersion }
+                : {}),
+              ...(!draftValuesEqual(
+                value.environmentOverrides ?? {},
+                current.environmentOverrides ?? {},
+              )
+                ? { environmentOverrides: value.environmentOverrides }
+                : {}),
+            };
           } else if (editConditionOnly) {
             payload = fieldChanged("condition")
               ? { condition: value.condition }
@@ -593,7 +678,9 @@ const SavedGroupForm: FC<{
                     // skip the conflict check for a group's first upload
                     k === "currentUploadVersion"
                       ? (livePin.currentUploadVersion ?? null)
-                      : (livePin as unknown as Record<string, unknown>)[k],
+                      : k === "environmentOverrides"
+                        ? (livePin.environmentOverrides ?? {})
+                        : (livePin as unknown as Record<string, unknown>)[k],
                   ]),
                 )
               : guard.baseline;
@@ -702,10 +789,25 @@ const SavedGroupForm: FC<{
           </div>
         </>
       )}
-      {editUploadOnly && (
-        <Text as="p" mb="3">
-          The group will use the IDs from version {useUploadVersion}.
-        </Text>
+      {current.id && editEnvironment ? (
+        <EnvironmentUploadFields
+          savedGroupId={current.id}
+          environment={editEnvironment}
+          defaultVersion={uploadBase.current.currentUploadVersion}
+          choice={environmentChoice}
+          setChoice={applyEnvironmentChoice}
+        />
+      ) : (
+        current.id &&
+        useUploadVersion !== undefined && (
+          <UseUploadTargetFields
+            savedGroupId={current.id}
+            version={useUploadVersion}
+            environmentOverrides={uploadBase.current.environmentOverrides}
+            target={uploadTarget}
+            setTarget={applyUploadTarget}
+          />
+        )
       )}
       {!editContentOnly && (
         <>

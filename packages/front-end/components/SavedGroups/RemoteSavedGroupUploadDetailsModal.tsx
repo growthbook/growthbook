@@ -374,6 +374,7 @@ export default function RemoteSavedGroupUploadDetailsModal({
                 <TableHeader>
                   <TableRow>
                     <TableColumnHeader>Store</TableColumnHeader>
+                    <TableColumnHeader>Environment</TableColumnHeader>
                     <TableColumnHeader>Status</TableColumnHeader>
                     <TableColumnHeader>Updated</TableColumnHeader>
                   </TableRow>
@@ -383,6 +384,11 @@ export default function RemoteSavedGroupUploadDetailsModal({
                     <TableRow key={load.storeId}>
                       <TableCell>
                         <CopyableValue value={load.storeId} />
+                      </TableCell>
+                      <TableCell>
+                        {load.environment ?? (
+                          <Text color="text-low">Not set</Text>
+                        )}
                       </TableCell>
                       <TableCell>
                         <LoadStatusCell

@@ -46,6 +46,7 @@ import { getContextFromReq } from "back-end/src/services/organizations";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   assertUsableUploadVersion,
+  assertValidEnvironmentOverride,
   createRemoteSavedGroupUpload,
   deleteRemoteSavedGroupUpload,
   getRemoteSavedGroupUploadDetails,
@@ -565,6 +566,7 @@ export const putSavedGroup = async (
     values,
     condition,
     currentUploadVersion,
+    environmentOverrides,
     description,
     projects,
     archived,
@@ -674,6 +676,7 @@ export const putSavedGroup = async (
       values,
       condition,
       currentUploadVersion,
+      environmentOverrides,
       description,
       projects,
     };
@@ -799,6 +802,27 @@ export const putSavedGroup = async (
       currentUploadVersion,
     );
     fieldsToUpdate.currentUploadVersion = currentUploadVersion;
+  }
+  if (
+    savedGroup.type === "remote" &&
+    environmentOverrides !== undefined &&
+    !isEqual(environmentOverrides, comparisonBase.environmentOverrides ?? {})
+  ) {
+    for (const [environment, override] of Object.entries(
+      environmentOverrides,
+    )) {
+      if (
+        !isEqual(override, comparisonBase.environmentOverrides?.[environment])
+      ) {
+        await assertValidEnvironmentOverride(
+          context,
+          savedGroup.id,
+          environment,
+          override,
+        );
+      }
+    }
+    fieldsToUpdate.environmentOverrides = environmentOverrides;
   }
   if (hasChanged(description, comparisonBase.description)) {
     if (

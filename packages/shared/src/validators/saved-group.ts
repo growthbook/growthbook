@@ -25,6 +25,21 @@ import { PUBLISH_OVERRIDE_ACTIONS } from "./confirmations";
 
 export const savedGroupTypeValidator = z.enum(["condition", "list", "remote"]);
 
+/** What one environment uses instead of the group's defaults. */
+export const savedGroupEnvironmentOverrideValidator = z
+  .object({
+    // Remote groups: the upload this environment loads; null loads no IDs, so
+    // the group matches nobody there.
+    uploadVersion: z.number().int().positive().nullable(),
+  })
+  .strict();
+
+/** Environment ID → override. Environments without one use the defaults. */
+export const savedGroupEnvironmentOverridesValidator = z.record(
+  z.string(),
+  savedGroupEnvironmentOverrideValidator,
+);
+
 // Empty values or condition count as unset.
 function refineRemoteSavedGroupBody(
   body: {
@@ -77,6 +92,7 @@ export const savedGroupValidator = z
     archived: z.boolean().optional(),
     // Remote groups: the upload whose IDs the group uses
     currentUploadVersion: z.number().int().positive().optional(),
+    environmentOverrides: savedGroupEnvironmentOverridesValidator.optional(),
   })
   .strict();
 
@@ -94,6 +110,7 @@ export const savedGroupUpdatableFieldsSchema = savedGroupValidator.pick({
   useEmptyListGroup: true,
   archived: true,
   currentUploadVersion: true,
+  environmentOverrides: true,
 });
 
 export const postSavedGroupBodyValidator = z
@@ -115,6 +132,7 @@ export const putSavedGroupBodyValidator = z.object({
   values: z.string().array().optional(),
   condition: z.string().optional(),
   currentUploadVersion: z.number().int().positive().optional(),
+  environmentOverrides: savedGroupEnvironmentOverridesValidator.optional(),
   description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
   projects: z.string().array().optional(),
   archived: z.boolean().optional(),
@@ -129,6 +147,7 @@ export const putSavedGroupBodyValidator = z.object({
       condition: z.string(),
       // null when the group didn't use an upload yet
       currentUploadVersion: z.number().int().positive().nullable(),
+      environmentOverrides: savedGroupEnvironmentOverridesValidator,
       description: z.string(),
       projects: z.string().array(),
     })
@@ -137,6 +156,16 @@ export const putSavedGroupBodyValidator = z.object({
 });
 
 // --- External API validators (correspond to YAML specs) ---
+
+const apiSavedGroupUploadRef = z.object({
+  version: z.number().int(),
+  dateCreated: z.string().meta({ format: "date-time" }),
+  numeric: z
+    .boolean()
+    .describe(
+      "Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)).",
+    ),
+});
 
 // Corresponds to schemas/SavedGroup.yaml
 export const apiSavedGroupValidator = namedSchema(
@@ -179,19 +208,35 @@ export const apiSavedGroupValidator = namedSchema(
           "When type = 'remote', the version of the upload the group uses. Absent when it uses none.",
         )
         .optional(),
-      currentUpload: z
-        .object({
-          version: z.number().int(),
-          dateCreated: z.string().meta({ format: "date-time" }),
-          numeric: z
-            .boolean()
-            .describe(
-              "Whether the group's attribute is a number. Loaders store number IDs in their shortest form, String(Number(id)).",
-            ),
-        })
+      currentUpload: apiSavedGroupUploadRef
         .nullable()
         .describe(
-          "When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version.",
+          "When type = 'remote', the upload whose IDs the group uses, or null if it has none. Loaders load this version unless their environment has an override.",
+        )
+        .optional(),
+      environmentOverrides: z
+        .record(
+          z.string(),
+          z
+            .object({
+              uploadVersion: z
+                .number()
+                .int()
+                .nullable()
+                .describe(
+                  "The upload this environment uses, or null for no IDs (the group matches nobody there).",
+                ),
+              upload: apiSavedGroupUploadRef
+                .nullable()
+                .describe(
+                  "The upload this environment uses, or null for no IDs. Loaders serving this environment load this version. Included by the saved group endpoints, not in webhook events.",
+                )
+                .optional(),
+            })
+            .strict(),
+        )
+        .describe(
+          "When type = 'remote', what each environment uses instead of `currentUpload`, keyed by environment ID. Environments not listed use `currentUpload`.",
         )
         .optional(),
     })
@@ -271,6 +316,12 @@ const updateSavedGroupBody = z
       .positive()
       .describe(
         "When type = 'remote', the upload whose IDs the group uses. Must be a valid upload of this group.",
+      )
+      .optional(),
+    environmentOverrides: z
+      .record(z.string(), savedGroupEnvironmentOverrideValidator.nullable())
+      .describe(
+        "When type = 'remote', changes the upload some environments use. Each key is an environment ID: `{ uploadVersion: 13 }` uses that upload there, `{ uploadVersion: null }` loads no IDs there, and `null` goes back to the default upload. Environments not listed keep their current upload.",
       )
       .optional(),
     bypassApproval: z

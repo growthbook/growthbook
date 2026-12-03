@@ -1,6 +1,9 @@
 import { createHash } from "crypto";
 import type { OrganizationInterface } from "shared/types/organization";
-import type { SavedGroupInterface } from "shared/types/saved-group";
+import type {
+  SavedGroupEnvironmentOverrides,
+  SavedGroupInterface,
+} from "shared/types/saved-group";
 import type {
   JsonPatchOperation,
   Revision,
@@ -19,6 +22,7 @@ import { queueValidateRemoteSavedGroupUpload } from "back-end/src/jobs/validateR
 import { BadRequestError } from "back-end/src/util/errors";
 import {
   assertUsableUploadVersion,
+  assertValidRemoteSavedGroupWrite,
   collectRemoteSavedGroupGate,
   createRemoteSavedGroupUpload,
   deleteRemoteSavedGroupUpload,
@@ -96,13 +100,25 @@ const duplicateKeyError = () =>
   Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
 
 // A context with an upload store that enforces the model's unique indexes.
-// `currentUploadVersion` is the live group's; `draftVersions` are the versions
-// its open drafts point to.
+// `currentUploadVersion` and `environmentOverrides` are the live group's;
+// `draftVersions` and `draftOverrides` are what its open drafts propose. The
+// org has the default environments, dev and production.
 function makeContext({
   currentUploadVersion,
+  environmentOverrides,
   draftVersions = [],
-}: { currentUploadVersion?: number; draftVersions?: number[] } = {}) {
-  const liveGroup: SavedGroupInterface = { ...group, currentUploadVersion };
+  draftOverrides = [],
+}: {
+  currentUploadVersion?: number;
+  environmentOverrides?: SavedGroupEnvironmentOverrides;
+  draftVersions?: number[];
+  draftOverrides?: SavedGroupEnvironmentOverrides[];
+} = {}) {
+  const liveGroup: SavedGroupInterface = {
+    ...group,
+    currentUploadVersion,
+    environmentOverrides,
+  };
   const uploads: SavedGroupUploadInterface[] = [];
   // Audit events by id, unique like the audit collection
   const audits = new Map<string, unknown>();
@@ -139,8 +155,8 @@ function makeContext({
         getById: async (id) => (id === liveGroup.id ? liveGroup : null),
       },
       revisions: {
-        getOpenByTarget: async () =>
-          draftVersions.map((version) =>
+        getOpenByTarget: async () => [
+          ...draftVersions.map((version) =>
             makeDraft(liveGroup, [
               {
                 op: "replace",
@@ -149,6 +165,16 @@ function makeContext({
               },
             ]),
           ),
+          ...draftOverrides.map((overrides) =>
+            makeDraft(liveGroup, [
+              {
+                op: "replace",
+                path: "/environmentOverrides",
+                value: overrides,
+              },
+            ]),
+          ),
+        ],
       },
       savedGroupUploads: {
         create: async (props) => {
@@ -903,6 +929,36 @@ describe("deleteRemoteSavedGroupUpload", () => {
     expect(uploads).toHaveLength(2);
   });
 
+  it("refuses a version an environment uses", async () => {
+    const { context, uploads } = await uploadsWith([valid, valid], {
+      currentUploadVersion: 1,
+      environmentOverrides: { dev: { uploadVersion: 2 } },
+    });
+    await expect(
+      deleteRemoteSavedGroupUpload(context, "grp_1", 2),
+    ).rejects.toThrow("An environment uses this version");
+    expect(uploads).toHaveLength(2);
+  });
+
+  it("refuses a version an open draft uses for an environment", async () => {
+    const { context } = await uploadsWith([valid, valid], {
+      currentUploadVersion: 1,
+      draftOverrides: [{ dev: { uploadVersion: 2 } }],
+    });
+    await expect(
+      deleteRemoteSavedGroupUpload(context, "grp_1", 2),
+    ).rejects.toThrow("open draft");
+  });
+
+  it("allows deleting a version when an environment uses no IDs", async () => {
+    const { context, uploads } = await uploadsWith([valid, valid], {
+      currentUploadVersion: 1,
+      environmentOverrides: { dev: { uploadVersion: null } },
+    });
+    await deleteRemoteSavedGroupUpload(context, "grp_1", 2);
+    expect(uploads[1].dateDeleted).toBeInstanceOf(Date);
+  });
+
   it("needs publish access", async () => {
     const { context } = await uploadsWith([valid, valid]);
     context.permissions.canRevisionAction = () => false;
@@ -941,6 +997,70 @@ describe("assertUsableUploadVersion", () => {
     await expect(
       assertUsableUploadVersion(context, "grp_1", 1),
     ).rejects.toThrow("require an Enterprise plan");
+  });
+});
+
+describe("environment overrides on write", () => {
+  async function withValidUpload() {
+    const { context, uploads } = makeContext();
+    files.set(stagingKey("a"), Buffer.from("u1\n"));
+    await createRemoteSavedGroupUpload(context, "grp_1", stagingKey("a"));
+    uploads[0].status = { type: "valid", idCount: 1 };
+    return context;
+  }
+
+  it("accepts a valid upload or no IDs for an existing environment", async () => {
+    const context = await withValidUpload();
+    await expect(
+      assertValidRemoteSavedGroupWrite(
+        context,
+        {
+          ...group,
+          environmentOverrides: {
+            dev: { uploadVersion: 1 },
+            production: { uploadVersion: null },
+          },
+        },
+        group,
+      ),
+    ).resolves.toBeUndefined();
+  });
+
+  it("rejects an unknown environment", async () => {
+    const context = await withValidUpload();
+    await expect(
+      assertValidRemoteSavedGroupWrite(
+        context,
+        { ...group, environmentOverrides: { staging: { uploadVersion: 1 } } },
+        group,
+      ),
+    ).rejects.toThrow('Unknown environment "staging"');
+  });
+
+  it("rejects an upload that isn't valid", async () => {
+    const context = await withValidUpload();
+    await expect(
+      assertValidRemoteSavedGroupWrite(
+        context,
+        { ...group, environmentOverrides: { dev: { uploadVersion: 2 } } },
+        group,
+      ),
+    ).rejects.toThrow("Version 2 is not a valid upload");
+  });
+
+  it("doesn't recheck an unchanged override, so a deleted environment doesn't block edits", async () => {
+    const context = await withValidUpload();
+    const live = {
+      ...group,
+      environmentOverrides: { staging: { uploadVersion: 1 } },
+    };
+    await expect(
+      assertValidRemoteSavedGroupWrite(
+        context,
+        { ...live, groupName: "Renamed" },
+        live,
+      ),
+    ).resolves.toBeUndefined();
   });
 });
 
@@ -1067,6 +1187,56 @@ describe("toApiSavedGroupsWithUploads", () => {
       { ...group, currentUploadVersion: 1 },
     ]);
     expect(after.currentUpload).toMatchObject({ numeric: false });
+  });
+
+  it("adds each environment override's upload", async () => {
+    const { context } = makeContext();
+    for (const name of ["a", "b"]) {
+      files.set(stagingKey(name), Buffer.from("u1\n"));
+      await createRemoteSavedGroupUpload(context, "grp_1", stagingKey(name));
+    }
+    const withApi = {
+      ...context,
+      models: {
+        ...context.models,
+        savedGroups: {
+          ...context.models.savedGroups,
+          toApiInterface: (g: SavedGroupInterface) => ({
+            id: g.id,
+            type: g.type,
+            name: g.groupName,
+            dateCreated: g.dateCreated.toISOString(),
+            dateUpdated: g.dateUpdated.toISOString(),
+          }),
+        },
+      },
+    };
+
+    const [withOverrides, without] = await toApiSavedGroupsWithUploads(
+      withApi,
+      [
+        {
+          ...group,
+          currentUploadVersion: 1,
+          environmentOverrides: {
+            dev: { uploadVersion: 2 },
+            production: { uploadVersion: null },
+          },
+        },
+        { ...group, currentUploadVersion: 1 },
+      ],
+    );
+
+    expect(withOverrides.currentUpload).toMatchObject({ version: 1 });
+    expect(withOverrides.environmentOverrides).toEqual({
+      dev: {
+        uploadVersion: 2,
+        upload: { version: 2, dateCreated: expect.any(String), numeric: false },
+      },
+      production: { uploadVersion: null, upload: null },
+    });
+    // Always present on remote groups, so loaders can tell GrowthBook supports it
+    expect(without.environmentOverrides).toEqual({});
   });
 });
 

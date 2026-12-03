@@ -24,7 +24,11 @@ import {
 } from "shared/enterprise";
 import { isActiveDraftStatus } from "shared/validators";
 import { PiPlus } from "react-icons/pi";
-import { isIdListSupportedAttribute, restoredProjectScope } from "shared/util";
+import {
+  changedEnvironmentUploads,
+  isIdListSupportedAttribute,
+  restoredProjectScope,
+} from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
 import Link from "@/ui/Link";
 import Field from "@/components/Forms/Field";
@@ -49,6 +53,7 @@ import LargeSavedGroupPerformanceWarning, {
   useLargeSavedGroupSupport,
 } from "@/components/SavedGroups/LargeSavedGroupSupportWarning";
 import RemoteSavedGroupUploads from "@/components/SavedGroups/RemoteSavedGroupUploads";
+import RemoteGroupEnvironments from "@/components/SavedGroups/RemoteGroupEnvironments";
 import RemoteSavedGroupSetupCallout from "@/components/SavedGroups/RemoteSavedGroupSetupCallout";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import AuditHistoryExplorerModal from "@/components/AuditHistoryExplorer/AuditHistoryExplorerModal";
@@ -414,6 +419,10 @@ export default function EditSavedGroupPage() {
     useState<null | Partial<SavedGroupInterface>>(null);
   const [useUploadModal, setUseUploadModal] = useState<null | {
     version: number;
+    current: Partial<SavedGroupInterface>;
+  }>(null);
+  const [environmentUploadModal, setEnvironmentUploadModal] = useState<null | {
+    environment: string;
     current: Partial<SavedGroupInterface>;
   }>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
@@ -1033,6 +1042,28 @@ export default function EditSavedGroupPage() {
           }}
         />
       )}
+      {environmentUploadModal && (
+        <SavedGroupForm
+          close={() => {
+            setEnvironmentUploadModal(null);
+            mutate();
+          }}
+          current={environmentUploadModal.current}
+          type={savedGroup.type}
+          approvalFlowRequired={approvalRequired}
+          metadataReviewRequired={metadataReviewRequired}
+          onRevisionCreated={onRevisionCreated}
+          openRevisions={openRevisions}
+          allRevisions={allRevisions}
+          selectedRevision={selectedRevision}
+          onSelectRevision={selectFlow}
+          liveVersion={savedGroup}
+          editEnvironment={environmentUploadModal.environment}
+          mutate={async () => {
+            await Promise.all([mutateRevisions(), mutate()]);
+          }}
+        />
+      )}
       {showArchiveModal && displayedSavedGroup && (
         <SavedGroupArchiveModal
           // LIVE state, like the feature page does: the endpoint flips against
@@ -1378,6 +1409,20 @@ export default function EditSavedGroupPage() {
                     }
                   />
                 )}
+                {savedGroup.type === "remote" && displayedSavedGroup && (
+                  <RemoteGroupEnvironments
+                    savedGroup={displayedSavedGroup}
+                    changeDisabledReason={
+                      remoteLocked ? REMOTE_LOCKED_REASON : editBlockedReason
+                    }
+                    onChange={(environment) =>
+                      setEnvironmentUploadModal({
+                        environment,
+                        current: stateOf(editTarget),
+                      })
+                    }
+                  />
+                )}
                 {savedGroup.type === "remote" ? (
                   <RemoteSavedGroupUploads
                     savedGroup={savedGroup}
@@ -1392,6 +1437,9 @@ export default function EditSavedGroupPage() {
                     }
                     viewing={isLive ? "live" : isDraft ? "draft" : "other"}
                     viewedVersion={displayedSavedGroup?.currentUploadVersion}
+                    draftEnvironmentUploads={openRevisions.flatMap((r) =>
+                      changedEnvironmentUploads(savedGroup, stateOf(r)),
+                    )}
                     useVersionDisabledReason={
                       remoteLocked ? REMOTE_LOCKED_REASON : editBlockedReason
                     }
