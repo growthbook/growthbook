@@ -87,7 +87,7 @@ export default function ExplorerPageActions() {
             <Box
               tabIndex={saveToDashboardDisabledReason ? 0 : undefined}
               aria-label={
-                saveToDashboardDisabledReason ? "Save to Dashboard" : undefined
+                saveToDashboardDisabledReason ? "Save to dashboard" : undefined
               }
             >
               <Button
@@ -112,7 +112,7 @@ export default function ExplorerPageActions() {
                   }
                 }}
               >
-                Save to Dashboard
+                Save to dashboard
               </Button>
             </Box>
           </Tooltip>
