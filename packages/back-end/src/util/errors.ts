@@ -175,6 +175,10 @@ export class BadRequestError extends Error {
   }
 }
 
+// Refused for values that don't match a schema. A caller with bypass authority
+// may re-submit with `skipSchemaValidation`.
+export class SchemaValidationError extends BadRequestError {}
+
 export class UnauthorizedError extends Error {
   status = 401;
   constructor(message: string) {
@@ -189,6 +193,14 @@ export class PaymentRequiredError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "PaymentRequiredError";
+  }
+}
+
+export class ForbiddenError extends Error {
+  status = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = "ForbiddenError";
   }
 }
 

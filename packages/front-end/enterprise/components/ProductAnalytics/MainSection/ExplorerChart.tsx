@@ -20,8 +20,10 @@ import { isManagedWarehousePendingQueryError } from "shared/util";
 import { parseWarehouseDate } from "shared/dates";
 import {
   calculateProductAnalyticsDateRange,
-  densifyPopulationTimeseriesRows,
+  configHasPopulation,
+  densifyTimeseriesRows,
   extendDateBucketsForward,
+  getCurrentBucketXValues,
   getComparisonAlignmentStrategy,
   getDateGranularity,
   getSecondaryValueAxisName,
@@ -54,6 +56,7 @@ import {
   buildAlignedComparisonOverlayForExplorer,
   buildComparisonOverlaySeriesMaps,
   getPopulationSeriesKeys,
+  getJoinGapsSeriesKeys,
   fillPopulationSeriesGaps,
   sortDateXValues,
   assignSecondaryValueAxis,
@@ -295,10 +298,26 @@ function ExplorerChartPanel({
       submittedExploreState.dataset?.type === "journey"
     )
       return null;
-    const rows = densifyPopulationTimeseriesRows(
+    const chartType = submittedExploreState.chartType;
+    const isLineOrArea = chartType === "line" || chartType === "area";
+    // Line/area charts get a row for every bucket in the range the result ran
+    // over, up to when it ran, so the axis covers the whole range: counts and
+    // sums drop to 0 and averages join across (see getJoinGapsSeriesKeys).
+    // Bars sort by value, so filled bars would only pile up at the end;
+    // they're filled only for a Population, as before.
+    const rows =
+      isLineOrArea || configHasPopulation(submittedExploreState)
+        ? densifyTimeseriesRows(exploration, submittedExploreState, renderOpts)
+        : (exploration.result.rows ?? []);
+    // Every chart type ranks comparison dates against every bucket, as the
+    // table does, whether or not it draws them.
+    const currentXValues = getCurrentBucketXValues(
       exploration,
       submittedExploreState,
+      renderOpts,
     );
+    // Already filled the same way by computeExplorationComparisonPayload.
+    const comparisonRows = comparisonExploration?.result?.rows ?? [];
 
     // Resolve date granularity for tooltip formatting
     const dateDimension = submittedExploreState.dimensions?.find(
@@ -310,7 +329,6 @@ function ExplorerChartPanel({
           calculateProductAnalyticsDateRange(submittedExploreState.dateRange),
         )
       : null;
-    const chartType = submittedExploreState.chartType;
     const firstDimensionIsDate =
       submittedExploreState.dimensions?.[0]?.dimensionType === "date";
     const isHorizontalBar =
@@ -365,9 +383,7 @@ function ExplorerChartPanel({
     // comparison's rank-aligned values fill in.
     if (firstDimensionIsDate && !isBarType && resolvedGranularity) {
       const comparisonBucketCount = new Set(
-        (comparisonExploration?.result?.rows ?? []).map((r) =>
-          String(r.dimensions[0] ?? ""),
-        ),
+        comparisonRows.map((r) => String(r.dimensions[0] ?? "")),
       ).size;
       const shortfall = comparisonBucketCount - sortedXValues.length;
       const lastBucket = sortedXValues[sortedXValues.length - 1];
@@ -387,6 +403,7 @@ function ExplorerChartPanel({
       renderOpts,
     );
     fillPopulationSeriesGaps(dataMap, populationSeriesKeys, sortedXValues);
+    const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
 
     // 3. Build Series (ordered by cumulative total, highest first)
     const seriesColor = (i: number) => CHART_COLORS[i % CHART_COLORS.length];
@@ -418,10 +435,11 @@ function ExplorerChartPanel({
       : null;
 
     const alignedComparisonOverlay =
-      compareOverlayActive && comparisonExploration?.result?.rows?.length
+      compareOverlayActive && comparisonRows.length
         ? buildAlignedComparisonOverlayForExplorer({
             sortedXValues,
-            comparisonRows: comparisonExploration.result.rows,
+            currentXValues,
+            comparisonRows,
             submittedExploreState,
             renderOpts,
             sortedSeriesKeys,
@@ -440,7 +458,7 @@ function ExplorerChartPanel({
       Boolean(comparisonPeriodLabels);
 
     const showLineAreaCompareTooltipDates =
-      (chartType === "line" || chartType === "area") &&
+      isLineOrArea &&
       compareOverlayActive &&
       Boolean(comparisonPeriodLabels) &&
       Boolean(alignedComparisonOverlay) &&
@@ -553,6 +571,7 @@ function ExplorerChartPanel({
           : undefined,
         currentBarWidth: compareBarWidths.current,
         previousBarWidth: compareBarWidths.previous,
+        joinGapsSeriesKeys,
       });
 
       if (compareOverlayActive && alignedComparisonDataForCurrent) {
@@ -578,6 +597,7 @@ function ExplorerChartPanel({
               : undefined,
             currentBarWidth: compareBarWidths.current,
             previousBarWidth: compareBarWidths.previous,
+            joinGapsSeriesKeys,
           }),
         ];
       }
@@ -629,7 +649,6 @@ function ExplorerChartPanel({
         : plotSize.height
       : undefined;
 
-    const isLineOrArea = chartType === "line" || chartType === "area";
     // Pin a date axis's ticks to bucket starts; ECharts' own choice ignores
     // bucket size (e.g. hour labels around a single yearly bucket).
     const dateTimeAxis =
@@ -825,7 +844,7 @@ function ExplorerChartPanel({
     };
   }, [
     exploration,
-    comparisonExploration?.result?.rows,
+    comparisonExploration,
     compareEnabled,
     submittedExploreState,
     submittedPreviousTimeFrame,
@@ -1023,8 +1042,11 @@ function ExplorerChartPanel({
     <Flex
       direction="column"
       position="relative"
+      // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
+      // otherwise.
       style={{
-        border: "1px solid var(--gray-a3)",
+        border: "var(--ai-artifact-inner-border, 1px solid var(--gray-a3))",
+        background: "var(--ai-artifact-inner-bg, transparent)",
         borderRadius: "var(--radius-4)",
         flex: 1,
         minHeight: 0,

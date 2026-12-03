@@ -10,6 +10,7 @@ import {
   buildExplorerChartTooltipFormatter,
   buildAlignedComparisonOverlayForExplorer,
   getPopulationSeriesKeys,
+  getJoinGapsSeriesKeys,
   fillPopulationSeriesGaps,
   buildExplorerChartComparisonSeriesList,
   sortDateXValues,
@@ -95,9 +96,38 @@ describe("formatCollapsedDateRange", () => {
 describe("alignComparisonOverlayToCategories", () => {
   const seriesKeys = ["__single__"];
 
+  it("ranks bar dates against every bucket, not only the ones drawn", () => {
+    // Jan 1-3 vs Dec 29-31: the bars draw only Jan 2, which has data, but it's
+    // the second bucket, so it pairs with Dec 30, as the table does.
+    const previous = {
+      __single__: {
+        "2025-12-29": { value: 10 },
+        "2025-12-30": { value: 40 },
+        "2025-12-31": { value: 80 },
+      },
+    };
+    const previousDates = ["2025-12-29", "2025-12-30", "2025-12-31"];
+    const align = (bucketXValues: string[]) =>
+      alignComparisonOverlayToCategories(
+        ["2026-01-02"],
+        bucketXValues,
+        previous,
+        seriesKeys,
+        previousDates,
+        true,
+        "chronological",
+      ).__single__["2026-01-02"];
+    expect(align(["2026-01-01", "2026-01-02", "2026-01-03"])).toEqual({
+      value: 40,
+    });
+    // Ranked against the drawn dates alone, it would be the first bucket.
+    expect(align(["2026-01-02"])).toEqual({ value: 10 });
+  });
+
   it("leaves % of Population gaps past a shorter comparison window", () => {
     const aligned = alignComparisonOverlayToCategories(
       ["2026-09-01", "2026-09-02", "2026-09-03"],
+      [],
       {
         __metric_0__: { "2026-08-31": { value: 50 } },
         __metric_1__: { "2026-08-31": { value: 7 } },
@@ -135,6 +165,7 @@ describe("alignComparisonOverlayToCategories", () => {
 
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       comparisonXValues,
@@ -156,6 +187,7 @@ describe("alignComparisonOverlayToCategories", () => {
     const sortedXValues = ["2025-01-08", "2025-01-03"];
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       ["2024-01-05", "2024-01-10"],
@@ -176,6 +208,7 @@ describe("alignComparisonOverlayToCategories", () => {
     const sortedXValues = ["UK", "US"];
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       ["US", "UK"],
@@ -194,6 +227,7 @@ describe("alignComparisonOverlayToCategories", () => {
     };
     const sortedXValues = ["2025-01-01", "2025-01-02", "2025-01-03"];
     const aligned = alignComparisonOverlayToCategories(
+      sortedXValues,
       sortedXValues,
       comparisonDataMap,
       seriesKeys,
@@ -223,6 +257,7 @@ describe("alignComparisonOverlayToCategories", () => {
       "2025-05-14",
     ];
     const aligned = alignComparisonOverlayToCategories(
+      sortedXValues,
       sortedXValues,
       comparisonDataMap,
       seriesKeys,
@@ -780,12 +815,14 @@ describe("% of Population fractions", () => {
       {
         showAs: "percent_of_population" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Signups",
         valueAxis: "secondary" as const,
       },
       {
         showAs: "total" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Logins",
         valueAxis: "primary" as const,
       },
@@ -865,6 +902,7 @@ describe("% of Population fractions", () => {
     ];
     const overlay = buildAlignedComparisonOverlayForExplorer({
       sortedXValues: ["2026-09-01"],
+      currentXValues: ["2026-09-01"],
       comparisonRows: previousRows,
       submittedExploreState: submittedExploreStateFixture,
       renderOpts,
@@ -978,12 +1016,14 @@ describe("second % of Population value axis", () => {
       {
         showAs: "total" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Signups",
         valueAxis: "primary" as const,
       },
       {
         showAs: "percent_of_population" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Purchases",
         valueAxis: "secondary" as const,
       },
@@ -1119,6 +1159,74 @@ describe("sortDateXValues", () => {
   });
 });
 
+describe("getJoinGapsSeriesKeys", () => {
+  it("joins ratio, per-unit and percentile lines across empty buckets, nothing else", () => {
+    const value = (
+      showAs: "total" | "per_unit" | "percent_of_population",
+      isRatio: boolean,
+      isQuantile = false,
+    ) => ({
+      showAs,
+      isRatio,
+      isQuantile,
+      seriesName: "",
+      valueAxis: "primary" as const,
+    });
+    const renderOpts = {
+      values: [
+        value("total", false),
+        value("per_unit", false),
+        value("total", true),
+        value("percent_of_population", false),
+        value("total", false, true),
+      ],
+      sharedShowAs: null,
+      modesAreMixed: true,
+      primaryAxisShowAs: "total" as const,
+      sharedUnit: "user_id",
+    };
+    const seriesMeta = Object.fromEntries(
+      ["count", "perUser", "ratio", "population", "p90"].map(
+        (key, valueIndex) => [
+          key,
+          {
+            metricId: key,
+            name: key,
+            valueIndex,
+            valueAxis: "primary" as const,
+          },
+        ],
+      ),
+    );
+    const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
+    expect(joinGapsSeriesKeys).toEqual(new Set(["perUser", "ratio", "p90"]));
+
+    const series = buildExplorerChartComparisonSeriesList({
+      chartType: "line",
+      sourceDataMap: {},
+      sourceSeriesMeta: seriesMeta,
+      sourceSeriesKeys: Object.keys(seriesMeta),
+      sourceSortedXValues: ["2026-09-01"],
+      numMetrics: 5,
+      numDimensions: 1,
+      isStacked: false,
+      compareOverlayActive: false,
+      comparisonPeriodLabels: null,
+      seriesColor: () => "#000",
+      comparisonSeriesColor: () => "#000",
+      animate: false,
+      joinGapsSeriesKeys,
+    }) as { name: string; connectNulls?: boolean }[];
+    expect(series.map((s) => [s.name, s.connectNulls ?? false])).toEqual([
+      ["count", false],
+      ["perUser", true],
+      ["ratio", true],
+      ["population", false],
+      ["p90", true],
+    ]);
+  });
+});
+
 describe("fillPopulationSeriesGaps", () => {
   it("leaves current % of Population points past its window as gaps", () => {
     const renderOpts = {
@@ -1126,12 +1234,14 @@ describe("fillPopulationSeriesGaps", () => {
         {
           showAs: "percent_of_population" as const,
           isRatio: false,
+          isQuantile: false,
           seriesName: "Signups",
           valueAxis: "secondary" as const,
         },
         {
           showAs: "total" as const,
           isRatio: false,
+          isQuantile: false,
           seriesName: "Logins",
           valueAxis: "primary" as const,
         },

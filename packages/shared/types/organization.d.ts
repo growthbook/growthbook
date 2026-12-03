@@ -609,6 +609,9 @@ export type GetOrganizationResponse = {
   // Providers with a usable key, stored or inherited from the environment.
   // Non-secret, and rides along here so AI gating needs no separate request.
   aiKeyProviders: AIProvider[];
+  // The new-app-shell flag for this org, evaluated here so the app knows
+  // which shell to render as soon as the org loads.
+  newAppShell: boolean;
   // Resolved dictation model, null when unavailable. Hides the mic button.
   sttModel: STTModel | null;
 };

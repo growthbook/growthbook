@@ -859,6 +859,58 @@ describe("confirmations", () => {
     });
   });
 
+  it("refuses a Config draft value off its schema first, then shows why when the retry acknowledges it", async () => {
+    await seed("production");
+    await mongoose.connection.collection("configs").insertOne({
+      id: "cfg_hitl_strict",
+      organization: ORG_ID,
+      key: "hitl_strict",
+      name: "hitl_strict",
+      owner: "",
+      project: "",
+      value: "{}",
+      extensible: false,
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    setReqContext(
+      asKey({ ...pat, confirmRules: [{ actions: ["override.*"] }] }),
+    );
+    const putValue = (body: Record<string, unknown>) =>
+      auth(
+        request(app).put("/api/v1/configs-revisions/hitl_strict/new/value"),
+      ).send(body);
+
+    const refused = await putValue({ value: { x: 1 } });
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toContain('"ignoreWarnings": true');
+    const held = await putValue({ value: { x: 1 }, ignoreWarnings: true });
+    expect(held.status).toBe(202);
+    expect(held.body.confirmation.actions).toEqual([
+      { action: "override.ignoreWarnings", environments: [] },
+    ]);
+    expect(
+      await mongoose.connection
+        .collection("confirmations")
+        .findOne({ id: held.body.confirmation.id }),
+    ).toMatchObject({
+      notices: [
+        {
+          severity: "warning",
+          messages: [
+            expect.stringContaining("can't be published as it is"),
+            ...refused.body.warnings,
+          ],
+          via: null,
+        },
+      ],
+    });
+    expect(refused.body.warnings).toEqual([
+      expect.stringContaining("can't be published until"),
+      expect.stringContaining("x isn't in the schema"),
+    ]);
+  });
+
   it("holds a rule for all environments and projects once the org requires scoped rules", async () => {
     await seed("production");
     const scoped = { requireScopedFeatureRules: true };
