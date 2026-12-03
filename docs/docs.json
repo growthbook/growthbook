@@ -1075,6 +1075,8 @@
                 "group": "Meta",
                 "pages": [
                   "api/meta/operation/getVersion",
+                  "api/meta/operation/searchDocs",
+                  "api/meta/operation/getDocsPage",
                   "api/meta/operation/listConfirmations",
                   "api/meta/operation/getConfirmation"
                 ]
@@ -1300,6 +1302,7 @@
             "group": "Models",
             "pages": [
               "api/AdobeExperiencePlatformQueryServiceConnection_model",
+              "api/Advisory_model",
               "api/AggregatedFactTable_model",
               "api/AnalyticsExploration_model",
               "api/Archetype_model",

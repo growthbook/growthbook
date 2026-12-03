@@ -61,6 +61,7 @@ import {
   METRIC_DEFAULTS,
 } from "@/hooks/useOrganizationMetricDefaults";
 import { isSettingsRoute } from "@/components/Layout/sidebarNav";
+import { useSettingsNav } from "@/components/Layout/SettingsNavContext";
 import {
   interceptRouteChanges,
   runConfirmedNavigation,
@@ -135,7 +136,7 @@ export function useSettingsForm() {
   return ctx;
 }
 
-// Mounted on Settings routes only, so the draft survives moving between Settings pages and ends on leaving.
+// Wraps the page on Settings routes only, so the draft survives moving between Settings pages and ends on leaving.
 export function SettingsFormProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const {
@@ -353,6 +354,11 @@ export function SettingsFormProvider({ children }: { children: ReactNode }) {
       ...(dirtyPromptFields.length ? ["ai"] : []),
     ]),
   ].filter((id): id is string => !!id);
+  const { setDirtySectionIds } = useSettingsNav();
+  useEffect(() => {
+    setDirtySectionIds(dirtySectionIds);
+  }, [dirtySectionIds, setDirtySectionIds]);
+  useEffect(() => () => setDirtySectionIds([]), [setDirtySectionIds]);
   const isFieldDirty = (path: string) => {
     if (path.startsWith("org.")) {
       const k = path.slice(4) as keyof OrgDetailsForm;

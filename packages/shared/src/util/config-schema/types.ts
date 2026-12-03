@@ -53,6 +53,8 @@ export type SchemaProjection = {
 export type SchemaConversionResult = {
   fields: SchemaField[];
   error: string | null;
+  // Field key the error relates to, when known.
+  errorPath?: string;
   warnings: SchemaWarning[];
   // Naming captured from the source (currently TypeScript), when present.
   projection?: SchemaProjection;
