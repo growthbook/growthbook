@@ -442,12 +442,11 @@ export function parseFieldValueInput(
 }
 
 // `path` is where in the field's value, empty for the value itself.
-export type FieldValueIssue = ConfigValuePathIssue;
 
 export function fieldValueIssues(
   field: SchemaField | null,
   value: unknown,
-): FieldValueIssue[] {
+): ConfigValuePathIssue[] {
   if (!field) return [];
   const issues = collectConfigValueIssues({
     value: { [field.key]: value },
@@ -462,7 +461,7 @@ export function fieldValueIssues(
 export function describeFieldValueIssue({
   path,
   message,
-}: FieldValueIssue): string {
+}: ConfigValuePathIssue): string {
   if (!path.length) return capitalizeFirstCharacter(message);
   return `${formatConfigValuePath(path)} ${message}`;
 }

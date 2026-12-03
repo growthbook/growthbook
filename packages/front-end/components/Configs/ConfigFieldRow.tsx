@@ -222,9 +222,7 @@ export default function ConfigFieldRow({
       ? repairedText === null
         ? parsedEdit.error
         : null
-      : schemaIssues.blocking && schemaIssues.issues.length
-        ? "The value doesn't match this field's schema"
-        : null;
+      : null;
 
   const tint = isEditing
     ? "var(--violet-a2)"
@@ -318,7 +316,7 @@ export default function ConfigFieldRow({
             {(deepMerges || nullToggle) && (
               <Flex align="center" gap="3" mt="1">
                 {deepMerges && (
-                  <Tooltip content="Nested objects merge onto the inherited value. Set only the keys to change.">
+                  <Tooltip content="Only the keys you change are saved. Nested objects merge onto the inherited value.">
                     <span
                       style={{
                         display: "inline-flex",

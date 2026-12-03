@@ -40,7 +40,7 @@ import { formatJsonValue, getJsonPathsLines } from "./jsonFieldLines";
 
 // For sparse JSON rules, the stored `value` is only the patch. We display the
 // fully expanded value (default merged with the patch) and mark what the rule
-// sets in it: what it changes, and what it restates. Returns null when the value isn't a plain object
+// sets in it. Returns null when the value isn't a plain object
 // (sparse is then a no-op and the value renders normally).
 function getSparseMerge(
   value: string,

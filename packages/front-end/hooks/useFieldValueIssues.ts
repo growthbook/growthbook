@@ -22,7 +22,7 @@ export default function useFieldValueIssues(
   const blocking = blocksIssues && !draft;
   return useMemo(() => {
     if (!field || isNull) return { issues: [], lineMarks: [], blocking };
-    const parsed = parseFieldValueInput(text, field, isNull);
+    const parsed = parseFieldValueInput(text, field);
     if (parsed.kind === "error") {
       return { issues: [], lineMarks: [], blocking };
     }

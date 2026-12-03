@@ -837,8 +837,7 @@ export type ResolvedConfigField = {
 //   somehow does, the first (closest-to-base) definition wins.
 // - Values = each node's own keys merged base → leaf (deepest wins), so a child
 //   override beats its ancestors. `source` is the deepest node that set it.
-// - `layerOf` gives a node's `$extends` Constant layers, assigned whole beneath
-//   its own keys as the payload does. Without it, layers are left out.
+// - `layerOf` gives a node's `$extends` Constant layers, set beneath its own keys.
 export function resolveConfigChain(
   chain: ConfigChainNode[],
   layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,

@@ -12,6 +12,7 @@ import {
   getConfigBackingKey,
   getConfigBackingPatch,
   selectScopedOverride,
+  isSparseRule,
 } from "shared/util";
 import {
   FeatureInterface,
@@ -613,18 +614,17 @@ export function collectFeatureConfigBackedValues(
   return backed;
 }
 
-// The value strings the config net reads from a rule, by type — the fields
-// whose change makes a rule worth re-validating.
-export function configCheckedRuleValues(
-  rule: FeatureRule,
-): (string | undefined)[] {
+// What makes a rule worth re-validating once it changes: its value strings, by
+// type, and whether they're sparse patches.
+export function configCheckedRuleValues(rule: FeatureRule): unknown[] {
+  const sparse = isSparseRule(rule);
   switch (rule.type) {
     case "force":
     case "rollout":
-      return [rule.value];
+      return [sparse, rule.value];
     case "experiment-ref":
     case "contextual-bandit-ref":
-      return (rule.variations ?? []).map((v) => v.value);
+      return [sparse, ...(rule.variations ?? []).map((v) => v.value)];
     case "experiment":
       return (rule.values ?? []).map((v) => v.value);
     case "safe-rollout":

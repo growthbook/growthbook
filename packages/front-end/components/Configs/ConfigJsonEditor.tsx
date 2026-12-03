@@ -929,9 +929,8 @@ export default function ConfigJsonEditor({
     </Flex>
   );
 
-  // Read-only views use the editable view's editors, sized the same, so
-  // switching views keeps the layout.
-  // `ownKeys` puts the Sparse | Full bar on the editor.
+  // Read-only views reuse the editable view's editors, so switching keeps the
+  // layout. `ownKeys` puts the Sparse | Full bar on the editor.
   const readonlySchemaEditor = (
     lang: string,
     code: string,
@@ -1306,9 +1305,8 @@ export default function ConfigJsonEditor({
             <>
               {schemaCodeMode ? (
                 <Box ref={schemaBox}>
-                  {/* Remount per language: swapping Ace's mode in place can
-                  leave the session unable to register keystrokes (TS most
-                  often). Sparse and Full share the editor. */}
+                  {/* Remount per language: swapping Ace's mode in place can stop
+                  it registering keystrokes. Sparse and Full share the editor. */}
                   <CodeTextArea
                     key={schemaLang}
                     language={aceMode(schemaLang)}

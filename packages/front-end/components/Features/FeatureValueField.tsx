@@ -117,7 +117,7 @@ export interface Props {
   size?: ComponentProps<typeof Field>["size"];
   // JSON features only. Whether this rule value is a sparse patch (merged onto
   // the feature default). When `setSparse` is provided and the feature default
-  // is a plain object, a "Sparse patch" toggle renders in the editor's bar.
+  // is a plain object, the sparse switch renders in the editor's bar.
   sparse?: boolean;
   setSparse?: (sparse: boolean) => void;
   // Tighter sparse editor layout for embedded contexts (e.g. ramp step editors).

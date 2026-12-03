@@ -308,10 +308,18 @@ export const getConfigResolved = async (
 
   const chain = linearizeConfigDag(config.key, byKey);
   const { effectiveSchema, fields } = resolveConfigChain(chain);
-  // The payload skips an archived base, and the bases reached only through it.
+  // The payload skips a base that's archived or in another project, and the
+  // bases reached only through it.
   const servedKeys = linearizeConfigDag(
     config.key,
-    new Map([...byKey].filter(([key, c]) => key === config.key || !c.archived)),
+    new Map(
+      [...byKey].filter(
+        ([key, c]) =>
+          key === config.key ||
+          (!c.archived &&
+            (!c.project || !leaf.project || c.project === leaf.project)),
+      ),
+    ),
   ).map((node) => node.key);
 
   // Whether the family allows extra keys — governed by the `parent`-spine root's
