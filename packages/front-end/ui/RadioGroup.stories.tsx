@@ -6,7 +6,6 @@ import RadioGroup from "./RadioGroup";
 export default function RadioGroupStories() {
   const [radioSelected, setRadioSelected] = useState("k1");
   const [labeledSelected, setLabeledSelected] = useState("mostRecent");
-  const [sizedSelected, setSizedSelected] = useState("mostRecent");
 
   const attributionOptions = [
     {
@@ -85,16 +84,6 @@ export default function RadioGroupStories() {
         value={labeledSelected}
         setValue={(v) => {
           setLabeledSelected(v);
-        }}
-        options={attributionOptions}
-      />
-      &rarr; Group label with larger groupLabelSize
-      <RadioGroup
-        label="Metric attribution"
-        groupLabelSize="lg"
-        value={sizedSelected}
-        setValue={(v) => {
-          setSizedSelected(v);
         }}
         options={attributionOptions}
       />

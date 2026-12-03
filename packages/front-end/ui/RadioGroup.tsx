@@ -32,7 +32,6 @@ export type Props = {
   value: string;
   setValue: (value: string) => void;
   label?: ReactNode;
-  groupLabelSize?: Size<"sm" | "md" | "lg" | "xl">;
   gap?: string;
   descriptionSize?: Size<"sm" | "md" | "lg" | "xl">;
   labelSize?: Size<"sm" | "md" | "lg" | "xl">;
@@ -46,7 +45,6 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
     value,
     setValue,
     label,
-    groupLabelSize = "md",
     gap,
     descriptionSize = "sm",
     labelSize = "md",
@@ -79,7 +77,7 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
           <UIText
             id={labelId}
             weight="semibold"
-            size={groupLabelSize}
+            size="md"
             color={disabled ? "text-disabled" : undefined}
             mb="1"
           >
