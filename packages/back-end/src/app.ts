@@ -1013,6 +1013,10 @@ app.post(
   featuresController.postFeatureUndoReview,
 );
 app.get("/feature/:id/:version/log", featuresController.getRevisionLog);
+app.get(
+  "/feature/:id/:version/approver-roles",
+  featuresController.getFeatureRevisionApproverRoles,
+);
 app.put(
   "/feature/:id/:version/log/:logId",
   featuresController.putFeatureRevisionLogComment,

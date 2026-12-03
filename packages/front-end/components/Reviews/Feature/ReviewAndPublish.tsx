@@ -818,6 +818,7 @@ export default function ReviewAndPublish({
     reviewRules,
     approverProjects,
     governingRules,
+    approverRolesPath: `/feature/${feature.id}/${revision?.version ?? 0}/approver-roles`,
   });
 
   // An open revert draft also removes the ramps its target predates; they show

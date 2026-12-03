@@ -553,6 +553,7 @@ function ReviewAndPublishRevision<T>({
       revision.target.proposedChanges,
     ),
     reviewRules,
+    approverRolesPath: `/revision/${revision.id}/approver-roles`,
   });
 
   // For the stale-approval banner: when the surviving approval was given (the

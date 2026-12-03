@@ -70,8 +70,11 @@ export function useApprovalCoverage({
   reviewRules = NO_RULES,
   approverProjects = NO_PROJECTS,
   governingRules,
+  approverRolesPath,
 }: {
   reviewers: Reviewer[];
+  // The revision's approver-roles endpoint, without a query string.
+  approverRolesPath: string;
   footprint: ReviewAuthorityFootprint;
   envIds: string[];
   // The rules that demanded review — where required teams are declared.
@@ -86,10 +89,10 @@ export function useApprovalCoverage({
   // as the primary project's.
   governingRules?: GoverningRule[];
 }): ApprovalCoverage {
-  const { users, teams, organization } = useUser();
+  const { users, teams: orgTeams, organization: org } = useUser();
   const { getProjectById } = useDefinitions();
 
-  // Keys' roles come from the server, so the panel judges key approvals the
+  // Approvers' roles come from the server, so the panel judges approvals the
   // way publishing does.
   const approvals = useMemo(
     () =>
@@ -98,17 +101,34 @@ export function useApprovalCoverage({
         .map((r) => ({ userId: r.id, user: r.user })),
     [reviewers],
   );
-  const keyIds = approvalRoleIds(approvals).filter((id) => !users.has(id));
-  const { data: keyRoleData } = useApi<{
+  const roleIds = approvalRoleIds(approvals);
+  const { data: approverRoleData } = useApi<{
     roles: Record<string, MemberRoleWithProjects | null>;
-  }>(`/keys/approver-roles?ids=${keyIds.map(encodeURIComponent).join(",")}`, {
-    shouldRun: () => keyIds.length > 0,
+    teams: Omit<TeamInterface, "members">[];
+  }>(`${approverRolesPath}?ids=${roleIds.map(encodeURIComponent).join(",")}`, {
+    shouldRun: () => roleIds.length > 0,
   });
   const roleFor = useCallback(
     (id: string): MemberRoleWithProjects | null =>
-      users.get(id) ?? keyRoleData?.roles[id] ?? null,
-    [users, keyRoleData],
+      approverRoleData?.roles[id] ?? null,
+    [approverRoleData],
   );
+  // The org and teams as coverage reads them: approvers' team memberships and
+  // their teams' roles filled in from the server.
+  const organization = useMemo(
+    () => ({
+      ...org,
+      members: (org.members ?? []).map((m) => {
+        const role = approverRoleData?.roles[m.id];
+        return role ? { ...m, ...role } : m;
+      }),
+    }),
+    [org, approverRoleData],
+  );
+  const teams = useMemo(() => {
+    const full = new Map((approverRoleData?.teams ?? []).map((t) => [t.id, t]));
+    return (orgTeams ?? []).map((t) => full.get(t.id) ?? t);
+  }, [orgTeams, approverRoleData]);
   const approvers = useMemo(
     () => approvalApprovers(approvals, roleFor),
     [approvals, roleFor],
