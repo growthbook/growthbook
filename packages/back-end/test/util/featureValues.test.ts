@@ -494,17 +494,30 @@ describe("schema validation overrides", () => {
   });
 
   it.each([assertFeatureValuesValid, assertFeatureValuesValidForPublish])(
-    "%p leaves a sparse rule's required keys to the default",
+    "%p checks a sparse rule's value merged onto the default",
     (validate) => {
+      const feature = { ...jsonFeature, defaultValue: '{"requiredKey":1}' };
       const rule: FeatureRule = { ...baseRule, type: "force", value: "{}" };
+      const sparseRule = { ...rule, sparse: true };
       expect(() =>
-        validate(context(false), jsonFeature, { rules: [rule] }),
+        validate(context(false), feature, { rules: [rule] }),
       ).toThrow("Rule #1");
       expect(() =>
-        validate(context(false), jsonFeature, {
-          rules: [{ ...rule, sparse: true }],
-        }),
+        validate(context(false), feature, { rules: [sparseRule] }),
       ).not.toThrow();
+      // Without a default to merge onto, the patch is the whole value.
+      expect(() =>
+        validate(context(false), jsonFeature, { rules: [sparseRule] }),
+      ).toThrow("Rule #1");
+      // The same value, no longer sparse.
+      expect(() =>
+        validate(
+          context(false),
+          feature,
+          { rules: [rule] },
+          { rules: [sparseRule] },
+        ),
+      ).toThrow("Rule #1");
     },
   );
 

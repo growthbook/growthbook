@@ -37,9 +37,13 @@ export function mapChangedFeatureValues<T extends FeatureValues>(
   const mapRule = (rule: FeatureRule, index: number): FeatureRule => {
     const stored = rule.id ? previousRules.get(rule.id) : undefined;
     previousRules.delete(rule.id);
-    const prior = stored?.type === rule.type ? stored : undefined;
-    const label = `Rule #${index + 1}`;
     const sparse = isSparseRule(rule);
+    // A value means something else once its rule's sparse flag changes.
+    const prior =
+      stored?.type === rule.type && isSparseRule(stored) === sparse
+        ? stored
+        : undefined;
+    const label = `Rule #${index + 1}`;
     switch (rule.type) {
       case "force":
       case "rollout":

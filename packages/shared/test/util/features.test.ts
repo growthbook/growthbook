@@ -2277,14 +2277,16 @@ describe("validateFeatureValue", () => {
       },
     };
 
-    it("doesn't require the keys a patch leaves to the default", () => {
-      expect(() => validateFeatureValue(f, '{"a":"x"}', "testVal")).toThrow(
+    const base = '{"a":"x","b":{"c":1}}';
+
+    it("checks what a patch serves, merged onto the default", () => {
+      expect(() => validateFeatureValue(f, '{"a":"y"}', "testVal")).toThrow(
         "Missing required field",
       );
-      expect(validateFeatureValue(f, '{"a":"x"}', "testVal", true)).toEqual(
-        '{"a":"x"}',
+      expect(validateFeatureValue(f, '{"a":"y"}', "testVal", base)).toEqual(
+        '{"a":"y"}',
       );
-      expect(validateFeatureValue(f, "{}", "testVal", true)).toEqual("{}");
+      expect(validateFeatureValue(f, "{}", "testVal", base)).toEqual("{}");
     });
 
     it.each([
@@ -2294,13 +2296,22 @@ describe("validateFeatureValue", () => {
       { name: "a value that isn't an object", value: "[]" },
     ])("still rejects $name", ({ value }) => {
       expect(() =>
-        validateFeatureValue(f, value, "testVal", true),
+        validateFeatureValue(f, value, "testVal", base),
       ).toThrowError();
     });
 
-    it("repairs a loose patch", () => {
-      expect(validateFeatureValue(f, "{a:'x',}", "testVal", true)).toEqual(
-        '{"a": "x"}',
+    it.each([
+      { name: "isn't an object", base: "[]" },
+      { name: "lacks a required key itself", base: '{"a":"x"}' },
+    ])("rejects a patch whose default $name", ({ base }) => {
+      expect(() =>
+        validateFeatureValue(f, '{"a":"y"}', "testVal", base),
+      ).toThrow("Missing required field");
+    });
+
+    it("returns a loose patch repaired, not merged", () => {
+      expect(validateFeatureValue(f, "{a:'y',}", "testVal", base)).toEqual(
+        '{"a": "y"}',
       );
     });
   });

@@ -30,7 +30,12 @@ export default function ValidateValue({
       !hasJsonValidator
     )
       return { valid: true, enabled: false, errors: [] };
-    return validateJSONFeatureValue(value, feature, undefined, sparse);
+    return validateJSONFeatureValue(
+      value,
+      feature,
+      undefined,
+      sparse ? feature.defaultValue : null,
+    );
   }, [value, feature, hasJsonValidator, sparse]);
   if (!enabled) return null;
   if (valid) {

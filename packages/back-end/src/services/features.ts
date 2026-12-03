@@ -44,7 +44,6 @@ import {
   stemRuleId,
   stripConfigExtends,
   toApiNamespace,
-  isSparseRule,
   validateFeatureValue,
   contextualBanditTargetingServes,
   monitoringConfigToApi,
@@ -4238,11 +4237,10 @@ export function validateFeatureRuleValues(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
   rule: FeatureRule,
 ): void {
-  const sparse = isSparseRule(rule);
   switch (rule.type) {
     case "force":
     case "rollout":
-      assertStorableFeatureValue(feature, rule.value, "Value", sparse);
+      assertStorableFeatureValue(feature, rule.value, "Value");
       break;
     case "experiment":
       (rule.values ?? []).forEach((v, i) =>
@@ -4252,12 +4250,7 @@ export function validateFeatureRuleValues(
     case "experiment-ref":
     case "contextual-bandit-ref":
       (rule.variations ?? []).forEach((v, i) =>
-        assertStorableFeatureValue(
-          feature,
-          v.value,
-          `Variation ${i + 1}`,
-          sparse,
-        ),
+        assertStorableFeatureValue(feature, v.value, `Variation ${i + 1}`),
       );
       break;
     case "safe-rollout":
@@ -4271,22 +4264,33 @@ export function validateFeatureRuleValues(
   }
 }
 
+// A sparse rule's value is checked as what it serves, merged onto the default
+// value. Without one it's checked as the whole value.
+type SchemaCheckedFeature = Pick<FeatureInterface, "valueType" | "jsonSchema"> &
+  Partial<Pick<FeatureInterface, "defaultValue">>;
+
 // Enforce value types even when schema validation is skipped. Pass the EFFECTIVE feature —
 // i.e. one already carrying the inbound/draft `jsonSchema`, `valueType`, so a
 // request that changes the schema validates against the new schema.
 export function assertFeatureValuesValid(
   context: ReqContext | ApiReqContext,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): void {
   const valueFeature = context.canSkipSchemaValidationFor("feature")
     ? { valueType: feature.valueType }
     : feature;
+  const sparseBase = values.defaultValue ?? feature.defaultValue;
   mapChangedFeatureValues(
     values,
     (value, label, sparse) =>
-      assertStorableFeatureValue(valueFeature, value, label, sparse),
+      assertStorableFeatureValue(
+        valueFeature,
+        value,
+        label,
+        sparse ? sparseBase : null,
+      ),
     previous,
   );
 }
@@ -4318,16 +4322,17 @@ export function assertHoldoutValueValid(
 // weigh them (throw, or emit a publish gate). Shared by the throwing assert and
 // the REST publish handler's gate collector.
 export function collectFeatureValueErrorsForPublish(
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): string[] {
   const errors: string[] = [];
+  const sparseBase = values.defaultValue ?? feature.defaultValue;
   mapChangedFeatureValues(
     values,
     (value, label, sparse) => {
       try {
-        validateFeatureValue(feature, value, label, sparse);
+        validateFeatureValue(feature, value, label, sparse ? sparseBase : null);
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
       }
@@ -4340,7 +4345,7 @@ export function collectFeatureValueErrorsForPublish(
 
 export function assertFeatureValuesValidForPublish(
   context: ReqContext | ApiReqContext,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): void {
@@ -4449,7 +4454,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
               valFeature,
               v.value,
               `${ruleLabel} variation ${i + 1}`,
-              r.sparse,
+              r.sparse ? feature.defaultValue : null,
             ),
           })),
           ...(r.sparse !== undefined && { sparse: r.sparse }),
@@ -4505,7 +4510,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
-            r.sparse,
+            r.sparse ? feature.defaultValue : null,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],
@@ -4530,7 +4535,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
-            r.sparse,
+            r.sparse ? feature.defaultValue : null,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],

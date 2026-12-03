@@ -692,7 +692,8 @@ export function validateUnregisteredAttributes(
 
 export function validateFeatureRule(
   rule: FeatureRule,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "project">,
+  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "project"> &
+    Partial<Pick<FeatureInterface, "defaultValue">>,
   options: {
     attributeSchema?: SDKAttributeSchema;
     requireRegisteredAttributes?: RawRequireRegistered;
@@ -702,6 +703,8 @@ export function validateFeatureRule(
 ): null | FeatureRule {
   let hasChanges = false;
   const ruleCopy = cloneDeep(rule);
+  // What a sparse rule's values are merged onto.
+  const sparseBase = isSparseRule(rule) ? feature.defaultValue : null;
 
   validateSavedGroupTargeting(rule.savedGroups);
 
@@ -755,7 +758,7 @@ export function validateFeatureRule(
       feature,
       rule.value,
       "Value to Force",
-      rule.sparse,
+      sparseBase,
     );
     if (newValue !== rule.value) {
       hasChanges = true;
@@ -795,7 +798,7 @@ export function validateFeatureRule(
         feature,
         v.value,
         "Variation #" + i,
-        rule.sparse,
+        sparseBase,
       );
       if (newValue !== v.value) {
         hasChanges = true;
@@ -840,7 +843,7 @@ export function validateFeatureRule(
       feature,
       rule.value,
       "Value to Rollout",
-      isSparseRule(rule),
+      sparseBase,
     );
     if (newValue !== rule.value) {
       hasChanges = true;

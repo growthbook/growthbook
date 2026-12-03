@@ -86,7 +86,7 @@ export default function FlagValuesModal({
       variations,
       (id) => values[id],
       undefined,
-      sparse,
+      sparse ? feature.defaultValue : null,
     );
     if (Object.keys(repaired).length) {
       setValues((prev) => ({ ...prev, ...repaired }));

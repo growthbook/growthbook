@@ -296,7 +296,7 @@ async function planFlagValues(
           judgedFeature,
           v.value,
           `Variation ${i}`,
-          sparse,
+          sparse ? judgedFeature.defaultValue : null,
         );
       });
 

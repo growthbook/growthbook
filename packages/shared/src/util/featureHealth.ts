@@ -104,7 +104,12 @@ function isInvalidValue(
     return value !== "true" && value !== "false";
   }
   try {
-    validateFeatureValue(feature, value, undefined, sparse);
+    validateFeatureValue(
+      feature,
+      value,
+      undefined,
+      sparse ? feature.defaultValue : null,
+    );
     return false;
   } catch {
     return true;

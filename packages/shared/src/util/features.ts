@@ -5,7 +5,6 @@ import stringify from "json-stringify-pretty-compact";
 import cloneDeep from "lodash/cloneDeep";
 import isEqual from "lodash/isEqual";
 import isPlainObject from "lodash/isPlainObject";
-import omit from "lodash/omit";
 import { evalCondition } from "@growthbook/growthbook";
 import {
   ContextualBanditRefRule,
@@ -249,27 +248,22 @@ export function getCompiledValidator(schemaString: string): ValidateFunction {
   return validate;
 }
 
-// A sparse patch sets some of the value's keys and the default supplies the
-// rest, so none is required of it. Each key it does set is checked in full,
-// which holds whatever the default becomes.
-function getSparsePatchSchema(jsonSchema: object): string {
-  return JSON.stringify(omit(jsonSchema, "required"));
-}
-
 export function validateJSONFeatureValue(
   // eslint-disable-next-line
   value: any,
   feature: Pick<FeatureInterface, "jsonSchema">,
   // Non-json flags hold a raw scalar; coerce instead of JSON-parsing (default keeps json behavior).
   valueType?: FeatureValueType,
-  sparse = false,
+  // For a sparse patch, the default value it's merged onto: what's checked is
+  // what the patch serves.
+  sparseBase?: string | null,
 ) {
-  const { schemaString, jsonSchema, validationEnabled } =
-    getValidation(feature);
+  const { schemaString, validationEnabled } = getValidation(feature);
   if (!validationEnabled || !schemaString) {
     return { valid: true, enabled: validationEnabled, errors: [] };
   }
   try {
+    const validate = getCompiledValidator(schemaString);
     let parsedValue;
     if (valueType === "string") {
       parsedValue = value;
@@ -294,12 +288,12 @@ export function validateJSONFeatureValue(
       parsedValue = value;
     }
 
-    // Only an object merges onto the default; anything else is served as is.
-    const validate = getCompiledValidator(
-      sparse && isPlainObject(parsedValue)
-        ? getSparsePatchSchema(jsonSchema)
-        : schemaString,
-    );
+    // As resolveSparseJSONValue serves it: merged where both are objects.
+    const baseObject = sparseBase ? parsePlainJSONObject(sparseBase) : null;
+    if (baseObject && isPlainObject(parsedValue)) {
+      parsedValue = { ...baseObject, ...parsedValue };
+    }
+
     return {
       valid: validate(parsedValue),
       enabled: validationEnabled,
@@ -341,8 +335,9 @@ export function validateFeatureValue(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
   value: string,
   label?: string,
-  // The value is a sparse patch on the default, not the whole value.
-  sparse = false,
+  // For a sparse patch, the default value it's merged onto. The patch is
+  // returned; what it serves is what's checked against the schema.
+  sparseBase?: string | null,
 ): string {
   const type = feature.valueType;
   const prefix = label ? label + ": " : "";
@@ -393,7 +388,7 @@ export function validateFeatureValue(
       parsedValue,
       feature,
       undefined,
-      sparse,
+      sparseBase,
     );
     if (!valid) {
       throw new Error(prefix + errors.join(", "));
@@ -680,7 +675,7 @@ export function getDefaultHashAttribute(
 // that will be live afterward. Returns one warning per value that no longer
 // parses/validates; callers surface these as a bypassable soft warning.
 export function getRevertValueValidationWarnings(
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "defaultValue">,
   changes: Pick<MergeResultChanges, "defaultValue" | "rules" | "metadata">,
 ): string[] {
   // When the revert also restores a different valueType, take the schema from
@@ -694,9 +689,10 @@ export function getRevertValueValidationWarnings(
   };
 
   const warnings: string[] = [];
+  const sparseBase = changes.defaultValue ?? feature.defaultValue;
   const check = (value: string, label: string, sparse = false) => {
     try {
-      validateFeatureValue(target, value, label, sparse);
+      validateFeatureValue(target, value, label, sparse ? sparseBase : null);
     } catch (e) {
       warnings.push(e instanceof Error ? e.message : String(e));
     }
