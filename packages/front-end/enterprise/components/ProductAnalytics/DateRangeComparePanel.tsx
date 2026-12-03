@@ -21,7 +21,7 @@ import {
   resolveComparisonMode,
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
-import { getValidDateOffsetByUTC } from "shared/dates";
+import { getValidDate, getValidDateOffsetByUTC } from "shared/dates";
 import Button from "@/ui/Button";
 import DatePicker from "@/components/DatePicker";
 import Field from "@/components/Forms/Field";
@@ -49,16 +49,24 @@ export type DateRangeCompareValue = {
   cleared?: boolean;
 };
 
-/**
- * Years a typed date may use. A native date field reports every year it passes
- * through while being typed ("0002", "0020", "0202"), and a window that far out
- * derives a previous period before year 1, which date-fns can't format.
- */
+// A native date field reports every year it passes through while being typed
+// ("0002", "0020"), and a window that far out derives a previous period before
+// year 1, which date-fns can't format.
 const MIN_TYPED_YEAR = 1900;
 const MAX_TYPED_YEAR = 2099;
-const TYPED_YEAR_ERROR = `Enter a year between ${MIN_TYPED_YEAR} and ${MAX_TYPED_YEAR}`;
 
-/** A complete `yyyy-MM-dd` from a native date field, with an allowed year. */
+function typedYearError(start: boolean, end: boolean): string {
+  const years = `between ${MIN_TYPED_YEAR} and ${MAX_TYPED_YEAR}`;
+  if (start && end) return `Enter start and end years ${years}`;
+  return start ? `Enter a start year ${years}` : `Enter an end year ${years}`;
+}
+
+// Saved and linked ranges may carry full timestamps; a native date field only
+// takes yyyy-MM-dd, and the inverted-range check compares the strings as text.
+function toUtcDay(value: string): string {
+  return getValidDate(value).toISOString().slice(0, 10);
+}
+
 function isTypedDateInRange(value: string): boolean {
   const match = /^(\d{4})-\d{2}-\d{2}$/.exec(value);
   if (!match) return false;
@@ -66,20 +74,15 @@ function isTypedDateInRange(value: string): boolean {
   return year >= MIN_TYPED_YEAR && year <= MAX_TYPED_YEAR;
 }
 
-/**
- * One end of the primary range, typed. A plain native date field: the panel's
- * own two-month calendar is right below, so a second calendar would only cover it.
- *
- * Only complete dates with an allowed year reach `onChange`, so the half-typed
- * years a native field reports along the way never become a range. One still
- * out of range when the field loses focus is reported through `onOutOfRange`,
- * and its text is kept so the user can see what to correct.
- */
+// Half-typed years never reach `onChange`; one still out of range on blur is
+// reported and its text kept, so the user can see what to correct.
 function TypedDateField({
   id,
   ariaLabel,
   value,
-  invalid,
+  outOfRange,
+  hasError,
+  errorId,
   disabled,
   onChange,
   onOutOfRange,
@@ -87,21 +90,21 @@ function TypedDateField({
   id: string;
   ariaLabel: string;
   value: string | null;
-  invalid: boolean;
+  outOfRange: boolean;
+  hasError: boolean;
+  errorId: string;
   disabled?: boolean;
   onChange: (value: string | null) => void;
   onOutOfRange: () => void;
 }) {
   const [text, setText] = useState(value ?? "");
-  // Follows the calendar and the presets, but not while an out-of-range entry
-  // is waiting to be fixed: that would replace the text the error is about.
-  // Adjusted during render rather than in an effect, so there is no frame with
-  // stale text.
-  const syncKey = `${invalid}|${value ?? ""}`;
+  // Follows the calendar and the presets, except while an out-of-range entry
+  // waits to be fixed. Adjusted during render, so no frame shows stale text.
+  const syncKey = `${outOfRange}|${value ?? ""}`;
   const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
   if (syncKey !== prevSyncKey) {
     setPrevSyncKey(syncKey);
-    if (!invalid) setText(value ?? "");
+    if (!outOfRange) setText(value ?? "");
   }
 
   return (
@@ -115,7 +118,9 @@ function TypedDateField({
       size="md"
       className={styles.typedDate}
       disabled={disabled}
-      outlineStyle={invalid ? "error" : undefined}
+      outlineStyle={hasError ? "error" : undefined}
+      aria-invalid={hasError || undefined}
+      aria-describedby={hasError ? errorId : undefined}
       value={text}
       onChange={(e) => {
         const next = e.target.value;
@@ -204,6 +209,7 @@ export default function DateRangeComparePanel({
   // Unique per instance so the two comparison inputs keep their label
   // association even if a second panel is mounted.
   const customComparisonId = useId();
+  const typedRangeErrorId = `${customComparisonId}-range-error`;
 
   const { dateRange, comparison } = draft;
   // Guarded so a stale `cleared` on a surface without `clearOption` can't blank
@@ -224,15 +230,18 @@ export default function DateRangeComparePanel({
   // Range mode reports `{ from, to: undefined }` after the first click. Resolving
   // that would silently fall back to "now" for the missing end, so hold off on
   // every derived value until both ends exist.
+  // Neither applies while cleared: the typed range is kept but not in effect.
   const isPartialRange =
-    isCustomRange && (!dateRange.startDate || !dateRange.endDate);
+    !cleared && isCustomRange && (!dateRange.startDate || !dateRange.endDate);
+  const startDay = dateRange.startDate ? toUtcDay(dateRange.startDate) : null;
+  const endDay = dateRange.endDate ? toUtcDay(dateRange.endDate) : null;
   // Only typing can produce this; the calendar orders the two ends itself.
-  // Both are yyyy-MM-dd, so they compare as text.
   const isInvertedRange =
+    !cleared &&
     isCustomRange &&
-    !!dateRange.startDate &&
-    !!dateRange.endDate &&
-    dateRange.startDate > dateRange.endDate;
+    startDay !== null &&
+    endDay !== null &&
+    startDay > endDay;
 
   // Presets carry no explicit bounds, so read the window they resolve to — that
   // way the calendar always highlights whatever the rail has selected.
@@ -292,7 +301,7 @@ export default function DateRangeComparePanel({
   // Shown under the From/To fields, where the dates are being typed, rather
   // than under the calendar. Only typing can produce either.
   const typedRangeError = hasOutOfRangeEnd
-    ? TYPED_YEAR_ERROR
+    ? typedYearError(outOfRangeEnds.startDate, outOfRangeEnds.endDate)
     : isInvertedRange
       ? "The start date must be on or before the end date"
       : null;
@@ -307,19 +316,15 @@ export default function DateRangeComparePanel({
   const typedStart = cleared
     ? null
     : isCustomRange
-      ? (dateRange.startDate ?? null)
+      ? startDay
       : primaryBounds.startDate;
   const typedEnd = cleared
     ? null
     : isCustomRange
-      ? (dateRange.endDate ?? null)
+      ? endDay
       : primaryBounds.endDate;
 
-  /**
-   * Sets one end from its typed field, switching to a custom range that keeps
-   * the other end as shown, and turns the calendar to it: a date years away is
-   * otherwise many arrow clicks off.
-   */
+  // Turns the calendar to the typed date: years away is many arrow clicks off.
   const setCustomRangeEnd = (
     end: "startDate" | "endDate",
     value: string | null,
@@ -548,7 +553,9 @@ export default function DateRangeComparePanel({
                       id={`${customComparisonId}-range-start`}
                       ariaLabel="Start date"
                       value={typedStart}
-                      invalid={outOfRangeEnds.startDate}
+                      outOfRange={outOfRangeEnds.startDate}
+                      hasError={outOfRangeEnds.startDate || isInvertedRange}
+                      errorId={typedRangeErrorId}
                       disabled={disabled}
                       onChange={(v) => setCustomRangeEnd("startDate", v)}
                       onOutOfRange={() =>
@@ -565,7 +572,9 @@ export default function DateRangeComparePanel({
                       id={`${customComparisonId}-range-end`}
                       ariaLabel="End date"
                       value={typedEnd}
-                      invalid={outOfRangeEnds.endDate}
+                      outOfRange={outOfRangeEnds.endDate}
+                      hasError={outOfRangeEnds.endDate || isInvertedRange}
+                      errorId={typedRangeErrorId}
                       disabled={disabled}
                       onChange={(v) => setCustomRangeEnd("endDate", v)}
                       onOutOfRange={() =>
@@ -576,13 +585,10 @@ export default function DateRangeComparePanel({
                       }
                     />
                   </Flex>
-                  {/* Errors sit by the fields rather than below the calendar.
-                      A missing end needs no message: Apply is disabled and
-                      the empty field shows what's left. */}
                   {typedRangeError ? (
-                    <HelperText status="error" mt="1">
-                      {typedRangeError}
-                    </HelperText>
+                    <Box id={typedRangeErrorId} mt="1">
+                      <HelperText status="error">{typedRangeError}</HelperText>
+                    </Box>
                   ) : null}
                 </Box>
               </>

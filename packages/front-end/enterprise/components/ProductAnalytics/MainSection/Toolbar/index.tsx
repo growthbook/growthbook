@@ -103,23 +103,16 @@ export default function Toolbar() {
           }
         : {}),
     };
-    let next: ExplorerDraftConfig;
-    if (!comparison?.enabled) {
-      const {
-        previousTimeFrame: _,
-        comparisonMode: __,
-        ...withoutCompare
-      } = withRange;
-      next = withoutCompare;
+    const next: ExplorerDraftConfig = { ...withRange };
+    if (comparison?.enabled) {
+      next.comparisonMode = resolveComparisonMode(comparison);
+      next.previousTimeFrame = resolveComparisonPreviousTimeFrame(
+        dateRange,
+        comparison,
+      );
     } else {
-      next = {
-        ...withRange,
-        comparisonMode: resolveComparisonMode(comparison),
-        previousTimeFrame: resolveComparisonPreviousTimeFrame(
-          dateRange,
-          comparison,
-        ),
-      };
+      delete next.previousTimeFrame;
+      delete next.comparisonMode;
     }
 
     // Same gate as Update: a required inline filter left empty would be
