@@ -643,7 +643,7 @@ async function resolveConfigFamily(
 
 // The family is built from the unfiltered set; only list the members the caller
 // can read.
-function readableFamilyKeys(
+export function readableFamilyKeys(
   context: ReqContext | ApiReqContext,
   familyKeys: string[],
   byKey: Map<string, ConfigInterface>,

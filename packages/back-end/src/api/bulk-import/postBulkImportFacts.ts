@@ -22,6 +22,10 @@ import {
   getFactTableMap,
 } from "back-end/src/models/FactTableModel";
 import { createApiRequestHandler } from "back-end/src/util/handler";
+import {
+  DUPLICATE_KEY_ERROR_MESSAGE,
+  isDuplicateKeyError,
+} from "back-end/src/util/mongo.util";
 import { getCreateMetricPropsFromBody } from "back-end/src/api/fact-metrics/postFactMetric";
 import { getUpdateFactMetricPropsFromBody } from "back-end/src/api/fact-metrics/updateFactMetric";
 import { needsColumnRefresh } from "back-end/src/api/fact-tables/updateFactTable";
@@ -97,7 +101,11 @@ export const postBulkImportFacts = createApiRequestHandler(
   ) => {
     // Live mode falls through so the 403 still reports what was written
     if (dryRun && err instanceof PermissionError) throw err;
-    const message = err instanceof Error ? err.message : String(err);
+    const message = isDuplicateKeyError(err)
+      ? DUPLICATE_KEY_ERROR_MESSAGE
+      : err instanceof Error
+        ? err.message
+        : String(err);
     errors.push({
       resourceType,
       id,

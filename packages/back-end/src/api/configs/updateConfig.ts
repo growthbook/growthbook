@@ -15,6 +15,7 @@ import {
   undeclaredRuleFieldWarnings,
   configChangeReachesDescendants,
   configChangeReshapesFamily,
+  getConfigBaseKeys,
 } from "shared/util";
 import { ApiReqContext } from "back-end/types/api";
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
@@ -416,6 +417,17 @@ export const updateConfig = createApiRequestHandler(updateConfigValidator)(
     const effectiveExtends = extendsChanged
       ? (fieldsToUpdate.extends as string[] | undefined)
       : config.extends;
+    if (parentChanged || extendsChanged) {
+      // Before anything reads the bases' schemas.
+      await req.context.models.configs.assertBasesKnown(
+        {
+          key: config.key,
+          parent: effectiveParent || undefined,
+          extends: effectiveExtends,
+        },
+        getConfigBaseKeys(config),
+      );
+    }
     const schemaToNormalize = fieldsToUpdate.schema ?? config.schema;
     if (
       (fieldsToUpdate.schema || parentChanged || extendsChanged) &&

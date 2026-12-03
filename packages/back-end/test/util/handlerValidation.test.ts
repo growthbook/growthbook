@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { runApiHandler } from "back-end/src/util/handler";
 import { DUPLICATE_KEY_ERROR_MESSAGE } from "back-end/src/util/mongo.util";
+import { BulkImportPartialFailureError } from "back-end/src/util/errors";
 
 const withId = z.strictObject({ type: z.literal("a"), id: z.string() });
 const withoutId = z.strictObject({ type: z.literal("a"), title: z.string() });
@@ -98,6 +99,27 @@ describe("runApiHandler duplicate-key errors", () => {
     expect((res.body as { message: string }).message).toBe(
       DUPLICATE_KEY_ERROR_MESSAGE,
     );
+  });
+
+  it("keeps a typed error's structured fields when it wraps one", async () => {
+    const res = await runApiHandler(
+      { params: {}, query: {}, body: {} },
+      {},
+      async () => {
+        throw new BulkImportPartialFailureError(
+          "E11000 duplicate key error collection: db.items index: id_1",
+          { factTablesAdded: 1 },
+          [{ id: "x", message: "failed" }],
+        );
+      },
+    );
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      message: DUPLICATE_KEY_ERROR_MESSAGE,
+      factTablesAdded: 1,
+      errors: [{ id: "x", message: "failed" }],
+    });
   });
 
   it("passes other errors through unchanged", async () => {

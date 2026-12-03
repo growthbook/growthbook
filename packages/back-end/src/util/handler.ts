@@ -286,19 +286,6 @@ export async function runApiHandler(
     if (e instanceof ConfirmationRequiredError) {
       return { status: 202, body: e.body, headers: e.headers };
     }
-    if (isDuplicateKeyError(e)) {
-      return {
-        status: 400,
-        body: { message: DUPLICATE_KEY_ERROR_MESSAGE },
-        refusal: [
-          {
-            severity: "error",
-            messages: [DUPLICATE_KEY_ERROR_MESSAGE],
-            via: null,
-          },
-        ],
-      };
-    }
     const body: ApiErrorResponse = { message: e.message };
     const { isJwtAuth } = req as unknown as ApiRequestLocals;
     if (e instanceof ApiError) {
@@ -356,11 +343,25 @@ export async function runApiHandler(
       }
     }
     const status = e.status || 400;
+    // Keep the typed response; only the driver's text, which names internal details, goes.
+    const duplicateKey = isDuplicateKeyError(e);
+    if (duplicateKey) body.message = DUPLICATE_KEY_ERROR_MESSAGE;
     return {
       status,
       body,
       // Something missing isn't a check a later try could skip.
-      ...(status < 500 && status !== 404 && { refusal: refusalNotices(e) }),
+      ...(status < 500 &&
+        status !== 404 && {
+          refusal: duplicateKey
+            ? [
+                {
+                  severity: "error" as const,
+                  messages: [DUPLICATE_KEY_ERROR_MESSAGE],
+                  via: null,
+                },
+              ]
+            : refusalNotices(e),
+        }),
     };
   }
 }
