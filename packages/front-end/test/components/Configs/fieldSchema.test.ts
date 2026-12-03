@@ -1,9 +1,13 @@
 import { SchemaField } from "shared/types/feature";
 import {
   configRelation,
+  describeFieldValueIssue,
+  fieldTypeLabel,
+  fieldValueIssues,
   fieldValueType,
   parseFieldValueInput,
   pinnedCellBackground,
+  repairJsonText,
   typeDefault,
 } from "@/components/Configs/fieldSchema";
 
@@ -40,6 +44,84 @@ describe("fieldValueType", () => {
   ])("reads %s as %s, starting at %j", (jsonSchema, expected, start) => {
     expect(fieldValueType(field({ jsonSchema }))).toBe(expected);
     expect(typeDefault(field({ jsonSchema }))).toEqual(start);
+  });
+});
+
+describe("fieldTypeLabel", () => {
+  it.each([
+    ['{"type":"object","properties":{"a":{"type":"string"}}}', "object"],
+    ['{"type":["object","null"],"required":["a"]}', "object | null"],
+    ['{"type":"array","items":{"type":"number"}}', "array"],
+    ['{"type":"object"}', "JSON"],
+    ['{"type":"string","pattern":"^a"}', "string"],
+    ['{"type":["string","number"]}', "advanced"],
+    ['{"oneOf":[{"type":"string"},{"type":"number"}]}', "advanced"],
+  ])("labels %s as %s", (jsonSchema, expected) => {
+    expect(fieldTypeLabel(field({ jsonSchema }))).toBe(expected);
+  });
+});
+
+describe("fieldValueIssues", () => {
+  const thresholds = field({
+    key: "flatPrior",
+    jsonSchema: JSON.stringify({
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        moderate: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { standardErrors: { type: "number" } },
+          },
+        },
+      },
+    }),
+  });
+
+  it("places each issue inside the field's value", () => {
+    expect(
+      fieldValueIssues(thresholds, { moderate: [{ standardErrors: "foo" }] }),
+    ).toEqual([
+      { path: ["moderate", "0", "standardErrors"], message: "must be number" },
+    ]);
+  });
+
+  it("puts an issue with the whole value at its root", () => {
+    expect(fieldValueIssues(thresholds, 5)).toEqual([
+      { path: [], message: "must be object" },
+    ]);
+  });
+
+  it("has nothing to check a custom key against", () => {
+    expect(fieldValueIssues(null, { anything: true })).toEqual([]);
+  });
+});
+
+describe("describeFieldValueIssue", () => {
+  it.each([
+    [
+      ["moderate", "0", "standardErrors"],
+      "moderate[0].standardErrors must be number",
+    ],
+    [[], "Must be number"],
+  ])("writes %j as %s", (path, expected) => {
+    expect(describeFieldValueIssue({ path, message: "must be number" })).toBe(
+      expected,
+    );
+  });
+});
+
+describe("repairJsonText", () => {
+  it("fixes the slips of hand-written JSON", () => {
+    expect(repairJsonText("{ a: 'b', \"c\": [1, 2,], }")).toBe(
+      JSON.stringify({ a: "b", c: [1, 2] }, null, 2),
+    );
+  });
+
+  it("leaves alone what already parses, or has nothing to fix", () => {
+    expect(repairJsonText('{"a":1}')).toBeNull();
+    expect(repairJsonText("  ")).toBeNull();
   });
 });
 

@@ -362,6 +362,9 @@ describe("rule write composites", () => {
     await expect(assertValidRuleWrite(ctx, feature, maybe)).rejects.toThrow(
       /Must be "true" or "false"/,
     );
+    await expect(
+      assertValidRuleWrite(ctx, feature, { ...maybe, sparse: true }, maybe),
+    ).rejects.toThrow(/Must be "true" or "false"/);
   });
 });
 

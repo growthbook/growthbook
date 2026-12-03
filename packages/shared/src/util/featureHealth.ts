@@ -21,6 +21,7 @@ import {
   isUnconditionalCatcher,
   IsFeatureStaleResult,
   TempRolloutStaleReason,
+  isSparseRule,
   validateFeatureValue,
 } from "./features";
 import {
@@ -94,12 +95,21 @@ const isLiveRule = (r: unknown): r is FeatureRule =>
   typeof r === "object" && r !== null && (r as FeatureRule).enabled !== false;
 
 // validateFeatureValue coerces booleans instead of rejecting them.
-function isInvalidValue(feature: FeatureInterface, value: string): boolean {
+function isInvalidValue(
+  feature: FeatureInterface,
+  value: string,
+  sparse = false,
+): boolean {
   if (feature.valueType === "boolean") {
     return value !== "true" && value !== "false";
   }
   try {
-    validateFeatureValue(feature, value);
+    validateFeatureValue(
+      feature,
+      value,
+      undefined,
+      sparse ? feature.defaultValue : null,
+    );
     return false;
   } catch {
     return true;
@@ -300,7 +310,8 @@ export function computeFeatureHealth({
   // Counted per rule (plus the default value), not per variation.
   if (isInvalidValue(feature, feature.defaultValue)) add("invalid-value");
   for (const rule of rules) {
-    if (RULE_VALUES(rule).some((v) => isInvalidValue(feature, v))) {
+    const sparse = isSparseRule(rule);
+    if (RULE_VALUES(rule).some((v) => isInvalidValue(feature, v, sparse))) {
       add("invalid-value");
     }
   }

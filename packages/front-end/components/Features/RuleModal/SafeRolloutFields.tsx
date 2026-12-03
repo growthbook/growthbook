@@ -410,7 +410,6 @@ export default function SafeRolloutFields({
               feature={feature}
               renderJSONInline={true}
               disabled={disableFields || controlValueDisabled}
-              useDropdown={true}
               codeInputDefaultHeight={FIVE_LINES_HEIGHT}
             />
           </Box>
@@ -433,7 +432,6 @@ export default function SafeRolloutFields({
               feature={feature}
               renderJSONInline={true}
               disabled={disableFields}
-              useDropdown={true}
               codeInputDefaultHeight={FIVE_LINES_HEIGHT}
             />
           </Box>

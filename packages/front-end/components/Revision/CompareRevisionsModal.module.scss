@@ -35,7 +35,7 @@
   }
 
   &:hover {
-    background-color: var(--violet-2);
+    background-color: var(--violet-a2);
     .previewButtonWrapper {
       opacity: 1;
     }
@@ -58,10 +58,10 @@
 }
 
 .rowSelected {
-  background-color: var(--violet-3);
+  background-color: var(--violet-a3);
 
   &:hover {
-    background-color: var(--violet-4);
+    background-color: var(--violet-a4);
   }
 }
 

@@ -2,6 +2,7 @@ import type { SDKConnectionInterface } from "shared/types/sdk-connection";
 import {
   Permissions,
   getRolePermissions,
+  holdsFlagFamilyBypass,
   normalizeSuperAdmin,
   userHasPermission,
 } from "shared/permissions";
@@ -735,10 +736,7 @@ export class ReqContextClass {
         projects: [],
       });
     }
-    return this.permissions.canBypassFlagApprovalChecks(
-      { project: undefined },
-      model,
-    );
+    return holdsFlagFamilyBypass(this.permissions, model);
   }
 
   private skipRequested(flag: "skipSchemaValidation" | "skipHooks"): boolean {

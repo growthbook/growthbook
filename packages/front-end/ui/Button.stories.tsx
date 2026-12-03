@@ -96,6 +96,15 @@ export default function ButtonStories() {
         </Button>
       </Flex>
 
+      <b>Truncated label</b>
+      <Flex direction="row" gap="3" className="my-3" style={{ maxWidth: 320 }}>
+        <Button size={size} variant="outline" truncate>
+          A long label that shrinks and is cut off to leave room for the next
+          button
+        </Button>
+        <Button size={size}>Update</Button>
+      </Flex>
+
       <b>LinkButton</b>
       <Flex direction="row" gap="3" className="my-3">
         <LinkButton size={size} variant="ghost" href="https://growthbook.io">

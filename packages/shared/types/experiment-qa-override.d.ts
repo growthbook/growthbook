@@ -52,7 +52,8 @@ export type QaOverrideStaleSdkConnection = {
 };
 
 export type QaOverrideStatus = {
-  status: "active" | "waiting" | "invalid";
+  // `partial`: served by some of the experiment's changes, waiting on others.
+  status: "active" | "partial" | "waiting" | "invalid";
   waitingOn: QaOverrideWaitingFeature[];
   invalidReasons: QaOverrideInvalidReason[];
   staleSdkConnections: QaOverrideStaleSdkConnection[];

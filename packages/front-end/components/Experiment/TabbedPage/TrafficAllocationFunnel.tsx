@@ -91,6 +91,7 @@ export interface Props {
   canEditFlagValues: boolean;
   implementationColumns: ImplementationColumn[];
   addImplementation: ReactNode;
+  qaOverrides?: ReactNode;
   canEditExperiment: boolean;
   safeToEdit: boolean;
   /** Targeting confirmed in a modal but not yet written. */
@@ -240,6 +241,7 @@ export default function TrafficAllocationFunnel({
   canEditFlagValues,
   implementationColumns,
   addImplementation,
+  qaOverrides,
   canEditExperiment,
   safeToEdit,
   targetingDraft,
@@ -622,34 +624,39 @@ export default function TrafficAllocationFunnel({
           />
         ) : null}
 
-        <VariationValuesTable
-          experiment={experiment}
-          linkedFeatures={linkedFeatures}
-          canEditFlagValues={canEditFlagValues}
-          flagEnvironments={flagEnvironments}
-          draftPicks={draftPicks}
-          split={variationWeights}
-          onChangeSplit={
-            editDeliveryInline && !isBandit
-              ? (weights) => stagePatch({ variationWeights: weights })
-              : null
-          }
-          splitNote={isBandit ? "Managed by Bandit" : null}
-          onEditKeys={
-            canEditExperiment && !variationsLocked
-              ? editVariationKeys
-              : undefined
-          }
-          onRemoveVariation={
-            canRestructure && numVariations > 2 ? removeVariation : undefined
-          }
-          onReorder={canRestructure ? () => setReordering(true) : undefined}
-          onAddVariation={
-            canStageVariations && canAddVariation ? addVariation : undefined
-          }
-          implementationColumns={implementationColumns}
-          addImplementation={addImplementation}
-        />
+        {/* As wide as the variations table, which already centers itself at
+            its own width, so the QA overrides below line up with it. */}
+        <Box width="fit-content" maxWidth="100%" mx="auto">
+          <VariationValuesTable
+            experiment={experiment}
+            linkedFeatures={linkedFeatures}
+            canEditFlagValues={canEditFlagValues}
+            flagEnvironments={flagEnvironments}
+            draftPicks={draftPicks}
+            split={variationWeights}
+            onChangeSplit={
+              editDeliveryInline && !isBandit
+                ? (weights) => stagePatch({ variationWeights: weights })
+                : null
+            }
+            splitNote={isBandit ? "Managed by Bandit" : null}
+            onEditKeys={
+              canEditExperiment && !variationsLocked
+                ? editVariationKeys
+                : undefined
+            }
+            onRemoveVariation={
+              canRestructure && numVariations > 2 ? removeVariation : undefined
+            }
+            onReorder={canRestructure ? () => setReordering(true) : undefined}
+            onAddVariation={
+              canStageVariations && canAddVariation ? addVariation : undefined
+            }
+            implementationColumns={implementationColumns}
+            addImplementation={addImplementation}
+          />
+          {qaOverrides}
+        </Box>
       </Flex>
     </Frame>
   );
