@@ -37,6 +37,8 @@ function getKey(account: string) {
 // Counts a password check for the account before it runs. Returns 0 when the
 // check can go ahead, otherwise the seconds to wait before trying again.
 export async function startPasswordAttempt(account: string): Promise<number> {
+  // Duplicates written before the unique index exists would block its build
+  await PasswordAttemptModel.init();
   const key = getKey(account);
   const now = new Date();
   const existing = await PasswordAttemptModel.findOne({ key }).lean();
