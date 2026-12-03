@@ -110,13 +110,13 @@ export function ExplorerContent({
   // Less the page's own padding above and below it (--explorer-frame-y).
   height = "calc(100vh - var(--page-top-offset) - var(--explorer-frame-y, 16px))",
   hideDataSourceSelector = false,
-  hideSidebarHeaderActions = false,
-  sidebarHeaderActions,
+  hideHeaderActions = false,
+  headerActions,
 }: {
   height?: string;
   hideDataSourceSelector?: boolean;
-  hideSidebarHeaderActions?: boolean;
-  sidebarHeaderActions?: React.ReactNode;
+  hideHeaderActions?: boolean;
+  headerActions?: React.ReactNode;
 }) {
   const {
     managedWarehouseUnavailable,
@@ -128,9 +128,9 @@ export function ExplorerContent({
   const isFunnel = draftExploreState.type === "funnel";
   // Page-level actions sit in a header above the resizable panels, not in the
   // sidebar, so they keep their size however narrow the sidebar is dragged.
-  const headerActions = hideSidebarHeaderActions
+  const pageActions = hideHeaderActions
     ? null
-    : (sidebarHeaderActions ?? <ExplorerPageActions />);
+    : (headerActions ?? <ExplorerPageActions />);
 
   const explorerBody = (
     <PanelGroup direction="horizontal">
@@ -277,7 +277,7 @@ export function ExplorerContent({
                 </Tooltip>
               </TabsList>
               <Flex align="center" gap="2">
-                {headerActions}
+                {pageActions}
               </Flex>
             </Flex>
             <Box style={{ flex: 1, minHeight: 0 }}>{explorerBody}</Box>
@@ -285,7 +285,9 @@ export function ExplorerContent({
         </>
       ) : (
         <>
-          {!hideDataSourceSelector || headerActions ? (
+          {/* SQL explorations get these from the tabbed header above, so
+              keep them off here if a SQL one renders without that context. */}
+          {!isSql && (!hideDataSourceSelector || pageActions) ? (
             <Flex
               align="center"
               justify="between"
@@ -296,9 +298,9 @@ export function ExplorerContent({
               flexShrink="0"
             >
               {hideDataSourceSelector ? null : <DataSourceDropdown />}
-              {headerActions ? (
+              {pageActions ? (
                 <Flex align="center" gap="2" ml="auto">
-                  {headerActions}
+                  {pageActions}
                 </Flex>
               ) : null}
             </Flex>
@@ -387,13 +389,13 @@ export default function Explorer({
   datasourceId,
   lockDatasource = false,
   height,
-  sidebarHeaderActions,
+  headerActions,
 }: {
   type: DatasetType;
   datasourceId?: string;
   lockDatasource?: boolean;
   height?: string;
-  sidebarHeaderActions?: React.ReactNode;
+  headerActions?: React.ReactNode;
 }) {
   return (
     <NuqsAdapter>
@@ -402,7 +404,7 @@ export default function Explorer({
         datasourceId={datasourceId}
         lockDatasource={lockDatasource}
         height={height}
-        sidebarHeaderActions={sidebarHeaderActions}
+        headerActions={headerActions}
       />
     </NuqsAdapter>
   );
@@ -413,13 +415,13 @@ function ExplorerInner({
   datasourceId: lockedDatasourceId,
   lockDatasource = false,
   height,
-  sidebarHeaderActions,
+  headerActions,
 }: {
   type: DatasetType;
   datasourceId?: string;
   lockDatasource?: boolean;
   height?: string;
-  sidebarHeaderActions?: React.ReactNode;
+  headerActions?: React.ReactNode;
 }) {
   const router = useRouter();
   const defaultDataSourceId = useDefaultDataSourceId();
@@ -680,7 +682,7 @@ function ExplorerInner({
               <ExplorerContent
                 hideDataSourceSelector={lockDatasource}
                 height={height}
-                sidebarHeaderActions={sidebarHeaderActions}
+                headerActions={headerActions}
               />
             </div>
           </>
