@@ -91,6 +91,7 @@ import {
   getAllVariations,
   getLatestPhaseVariations,
   getPhaseVariations,
+  getVariationsInSnapshotOrder,
   areVariationWeightsValid,
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
@@ -4448,6 +4449,23 @@ export function getHealthSettingsForOrg(
   );
 }
 
+// The phase variation each of a snapshot's results belongs to; null where the
+// variation is no longer in the phase.
+export function getPhaseVariationsInSnapshotOrder(
+  experiment: ExperimentInterface,
+  snapshot: ExperimentSnapshotInterface,
+) {
+  // A snapshot saved before its settings were gets placeholder variations from
+  // migrateSnapshot: positions for ids, and no weights. Those are not keys.
+  const savedVariations = snapshot.settings.variations.some((v) => v.weight > 0)
+    ? snapshot.settings.variations
+    : [];
+  return getVariationsInSnapshotOrder(
+    getPhaseVariations(experiment, snapshot.phase),
+    savedVariations,
+  );
+}
+
 export function toSnapshotApiInterface(
   experiment: ExperimentInterface,
   snapshot: ExperimentSnapshotInterface,
@@ -4463,9 +4481,14 @@ export function toSnapshotApiInterface(
 
   // Get all variations from the experiment, even if looking at old
   // phase since we don't allow variation names to vary between phases
-  const phaseVariations = getPhaseVariations(experiment, snapshot.phase);
-  const variationIds = phaseVariations.map((v) => v.id);
-  const variationNames = phaseVariations.map((v) => v.name);
+  // A result whose variation is no longer in the phase gets no id or name.
+  const variationIds: string[] = [];
+  const variationNames: string[] = [];
+  getPhaseVariationsInSnapshotOrder(experiment, snapshot).forEach((v, i) => {
+    if (!v) return;
+    variationIds[i] = v.id;
+    variationNames[i] = v.name;
+  });
 
   // Get the default analysis
   const analysis = getSnapshotAnalysis(snapshot);

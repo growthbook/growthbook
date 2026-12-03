@@ -6,7 +6,7 @@ import {
   isMetricGroupId,
   isPValueCorrected,
   resolveSnapshotMetricIds,
-  resolveSnapshotVariation,
+  getVariationsInSnapshotOrder,
 } from "shared/experiments";
 import { getExperimentTotalUnitsFromHealth } from "shared/health";
 import type { ExperimentInterface } from "shared/types/experiment";
@@ -123,15 +123,13 @@ export async function getStoppedGoalMetricResults(
       analysis.settings.pValueThreshold ?? significance.pValueThreshold;
     const dim = analysis.results[0];
 
-    // Result columns follow the snapshot's variation keys, not the
+    // Results follow the snapshot's variation keys, not the
     // experiment's current order.
-    const variationAt = (column: number) =>
-      resolveSnapshotVariation(
-        experiment.variations,
-        snapshot.settings.variations,
-        column,
-      );
-    const control = variationAt(0)?.variation;
+    const variationsInSnapshotOrder = getVariationsInSnapshotOrder(
+      experiment.variations,
+      snapshot.settings.variations,
+    );
+    const control = variationsInSnapshotOrder[0];
     const controlStats = dim?.variations[0]?.metrics?.[resultId];
     if (!dim || !control || !controlStats) return undefined;
 
@@ -157,9 +155,9 @@ export async function getStoppedGoalMetricResults(
       n !== undefined && Number.isFinite(n) ? n : undefined;
     const captured: ExperimentStoppedGoalMetric["variations"] = [];
     for (let j = 1; j < dim.variations.length; j++) {
-      const resolved = variationAt(j);
+      const variation = variationsInSnapshotOrder[j];
       const stats = dim.variations[j]?.metrics?.[resultId];
-      if (!resolved || !stats) continue;
+      if (!variation || !stats) continue;
       const ci = stats.ciAdjusted ?? stats.ci;
       const uplift = finite(stats.expected);
       const upliftStddev = finite(stats.uplift?.stddev);
@@ -167,10 +165,10 @@ export async function getStoppedGoalMetricResults(
       const pValue = finite(stats.pValueAdjusted ?? stats.pValue);
       const significant = isSignificant(stats);
       captured.push({
-        variationId: resolved.variation.id,
-        variationName: resolved.variation.name,
+        variationId: variation.id,
+        variationName: variation.name,
         // Position in experiment.variations, matching experiment.winner.
-        variationIndex: resolved.index,
+        variationIndex: experiment.variations.indexOf(variation),
         users: stats.users,
         value: metricMean(stats),
         ...(uplift !== undefined ? { uplift } : {}),
