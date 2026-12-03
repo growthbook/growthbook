@@ -170,7 +170,7 @@ describe("getExperimentUnitsQuery contextual bandit first-exposure attribution",
 });
 
 describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) units", () => {
-  it("groups one unit per (user, exposure timestamp) and carries next_unit_start", () => {
+  it("gives every assignment row its own unit via a query-generated row key", () => {
     const sql = getExperimentUnitsQuery(
       postgresDialect,
       datasource,
@@ -185,16 +185,42 @@ describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) 
     );
     const c = compact(sql);
 
-    // One unit per (user, exposure): the GROUP BY appends the exposure
-    // timestamp instead of collapsing to the user's first exposure.
-    expect(c).toContain(",e.timestamp)");
-    // The following exposure's start is carried so the metric join can bound a
-    // per-exposure attribution window.
-    expect(c).toContain("ASnext_unit_start");
-    expect(c).toContain("LEAD(MIN(e.timestamp))OVER(PARTITIONBY");
+    // Each raw assignment row gets a unique per-user key, so two assignments
+    // sharing a timestamp stay separate units instead of merging.
+    expect(c).toContain(
+      "ROW_NUMBER()OVER(PARTITIONBYe.ORDERBYe.timestamp,e.variation)ASexposure_row",
+    );
+    // The units GROUP BY keys on that row key, not the raw timestamp.
+    expect(c).toContain(",e.exposure_row)");
+    expect(c).not.toContain(",e.timestamp)");
   });
 
-  it("does not group per-exposure or emit next_unit_start under first exposure (default)", () => {
+  it("shares the next distinct exposure start across same-timestamp rows", () => {
+    const sql = getExperimentUnitsQuery(
+      postgresDialect,
+      datasource,
+      makeParams(
+        makeUnitsSettings({
+          perExposure: true,
+          banditSettings: {
+            contextualBandit: true,
+          },
+        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+      ),
+    );
+    const c = compact(sql);
+
+    // next_unit_start comes from LEAD over the DISTINCT (user, timestamp) set,
+    // so tied rows read the same next-distinct start and share one window.
+    expect(c).toContain("SELECTDISTINCT,timestampFROM__experimentExposures");
+    expect(c).toContain(
+      "LEAD(timestamp)OVER(PARTITIONBYORDERBYtimestamp)ASnext_unit_start",
+    );
+    // Each per-row unit reads that shared value and carries it as next_unit_start.
+    expect(c).toContain("MIN(e.next_distinct_start)ASnext_unit_start");
+  });
+
+  it("does not generate a row key or emit next_unit_start under first exposure (default)", () => {
     const sql = getExperimentUnitsQuery(
       postgresDialect,
       datasource,
@@ -208,7 +234,8 @@ describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) 
     );
     const c = compact(sql);
 
-    expect(c).not.toContain(",e.timestamp)");
+    expect(c).not.toContain("exposure_row");
     expect(c).not.toContain("next_unit_start");
+    expect(c).not.toContain("__experimentExposuresKeyed");
   });
 });

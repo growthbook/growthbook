@@ -24,7 +24,13 @@ import { getDimensionValuePerUnit } from "back-end/src/integrations/sql/fact-met
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
 import { getFirstVariationValuePerUnit } from "back-end/src/integrations/sql/columns/first-variation-value-per-unit";
-import { getExposureUnitGrouping } from "back-end/src/integrations/sql/columns/exposure-unit";
+import {
+  EXPOSURE_ROW_COLUMN,
+  NEXT_UNIT_START_COLUMN,
+  getDistinctExposureStartsCte,
+  getExposureRowKeyColumn,
+  getExposureUnitGrouping,
+} from "back-end/src/integrations/sql/columns/exposure-unit";
 import { getIdentitiesCTE } from "back-end/src/integrations/sql/ctes/identities-cte";
 import { getMetricCTE } from "back-end/src/integrations/sql/ctes/metric-cte";
 import { getMetricEnd } from "back-end/src/integrations/sql/dates/metric-end";
@@ -127,10 +133,13 @@ export function getExperimentUnitsQuery(
     unitsSettings.attributionModel === "lookbackOverride";
 
   const unitStartExpr = `MIN(${timestampColumn})`;
+  const perExposure = !!unitsSettings.perExposure;
+  const exposuresSourceCte = perExposure
+    ? "__experimentExposuresKeyed"
+    : "__experimentExposures";
+  const nextDistinctStartColumn = "next_distinct_start";
   const exposureUnit = getExposureUnitGrouping(unitsSettings, {
-    baseIdType,
-    timestampColumn,
-    unitStartExpr,
+    nextDistinctStartColumn,
   });
 
   const contextualBanditCfg = getContextualBanditUnitsSqlConfig(unitsSettings);
@@ -185,6 +194,9 @@ export function getExperimentUnitsQuery(
     },
     ...(exposureUnit.nextUnitStartColumn
       ? [exposureUnit.nextUnitStartColumn]
+      : []),
+    ...(perExposure
+      ? [{ alias: EXPOSURE_ROW_COLUMN, expr: `e.${EXPOSURE_ROW_COLUMN}` }]
       : []),
     ...(clusterIdColumn
       ? [
@@ -323,6 +335,35 @@ export function getExperimentUnitsQuery(
           }
     )
     ${
+      perExposure
+        ? `, ${getDistinctExposureStartsCte(
+            "__distinctExposureStarts",
+            "__experimentExposures",
+            baseIdType,
+          )}
+    , __experimentExposuresKeyed AS (
+      -- Give every assignment row its own key so same-timestamp rows stay
+      -- separate units, and attach the next *distinct* start so tied rows
+      -- share one attribution window.
+      SELECT
+        e.*
+        , ${
+          getExposureRowKeyColumn(`e.${baseIdType}`, "e.timestamp", [
+            "e.variation",
+            ...(clusterIdColumn ? [`e.${clusterIdColumn}`] : []),
+          ]).expr
+        } AS ${EXPOSURE_ROW_COLUMN}
+        , s.${NEXT_UNIT_START_COLUMN} AS ${nextDistinctStartColumn}
+      FROM
+        __experimentExposures e
+        JOIN __distinctExposureStarts s ON (
+          s.${baseIdType} = e.${baseIdType}
+          AND s.timestamp = e.timestamp
+        )
+    )`
+        : ""
+    }
+    ${
       activationMetric
         ? `, __activationMetric as (${getMetricCTE(dialect, {
             metric: activationMetric,
@@ -381,7 +422,7 @@ export function getExperimentUnitsQuery(
       SELECT
         ${coreColumns.map((c) => `${c.expr} AS ${c.alias}`).join("\n        , ")}
       FROM
-        __experimentExposures e
+        ${exposuresSourceCte} e
         ${
           segment
             ? `JOIN __segment s ON (s.${segmentJoinIdType} = e.${segmentJoinIdType})`

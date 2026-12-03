@@ -27,6 +27,7 @@ import {
 } from "back-end/src/integrations/sql/clauses/cluster-assignment-filter";
 import { resolveClusterMetricGrain } from "back-end/src/integrations/sql/fact-metrics/cluster-metric-grain";
 import { getDimensionCol } from "back-end/src/integrations/sql/columns/dimension-col";
+import { EXPOSURE_ROW_COLUMN } from "back-end/src/integrations/sql/columns/exposure-unit";
 import { getDimensionCTE } from "back-end/src/integrations/sql/ctes/dimension-cte";
 import { getUnitDimensionChain } from "back-end/src/integrations/sql/fact-metrics/timed-unit-dimension-value";
 import { getExperimentEndDate } from "back-end/src/integrations/sql/dates/experiment-end-date";
@@ -642,6 +643,7 @@ export function getExperimentFactMetricsQuery(
         , ${timestampColumn} AS timestamp
         ${clusterDimensions.length ? ", first_exposure_timestamp" : ""}
         ${boundToMostRecentExposure ? ", next_unit_start" : ""}
+        ${perExposure ? `, ${EXPOSURE_ROW_COLUMN}` : ""}
         , ${dialect.dateTrunc("first_exposure_timestamp", "day")} AS first_exposure_date
         ${
           banditDates?.length
@@ -799,13 +801,19 @@ export function getExperimentFactMetricsQuery(
                 : ""
             }
             ${
-              // perExposure keeps each exposure as its own observation, so the
-              // exposure timestamp is a grouping key.
+              // perExposure keeps each exposure as its own observation (keyed
+              // on the per-row exposure key in the GROUP BY below).
+              // Funnels anchor their exposure-relative windows on it.
+              perExposure || (hasFunnelMetrics && f.index === 0)
+                ? `, MIN(umj.timestamp) AS timestamp`
+                : ""
+            }
+            ${
+              // Output the per-row key so cross-source joins match the same
+              // exposure (not just the same user/timestamp).
               perExposure
-                ? `, umj.timestamp AS timestamp`
-                : hasFunnelMetrics && f.index === 0
-                  ? `, MIN(umj.timestamp) AS timestamp`
-                  : ""
+                ? `, umj.${EXPOSURE_ROW_COLUMN} AS ${EXPOSURE_ROW_COLUMN}`
+                : ""
             }
             ${renderAggColumns(columnsForSource(f.index).agg)}
           FROM
@@ -832,7 +840,9 @@ export function getExperimentFactMetricsQuery(
             ${
               // Keep the exposure key through aggregation so two exposures for
               // the same user stay separate observations instead of merging.
-              perExposure ? `, umj.timestamp` : ""
+              // Keyed on the per-row key, not the timestamp: same-second
+              // exposures share a timestamp but are distinct rows.
+              perExposure ? `, umj.${EXPOSURE_ROW_COLUMN}` : ""
             }
             ${
               clusterIdColumn && f.index === 0 ? `, umj.${clusterIdColumn}` : ""
@@ -943,6 +953,13 @@ export function getExperimentFactMetricsQuery(
         SELECT
           d.variation AS variation
           , d.timestamp AS timestamp
+          ${
+            // Per-row exposure key: same-timestamp exposures share a timestamp,
+            // so the aggregation keys on this to keep them distinct.
+            perExposure
+              ? `, d.${EXPOSURE_ROW_COLUMN} AS ${EXPOSURE_ROW_COLUMN}`
+              : ""
+          }
           ${
             // Pass through event_timestamp to enable certain dialects (Redshift)
             // to order by it for array sorting

@@ -1,4 +1,5 @@
 import type { DataSourceInterface } from "shared/types/datasource";
+import type { ContextualBanditExposureAttribution } from "shared/validators";
 import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
 import { postgresDialect } from "shared/dialects";
 import { getExperimentFactMetricsQuery } from "back-end/src/integrations/sql/queries/experiment-fact-metrics-query";
@@ -44,7 +45,7 @@ function buildSql({
   periodWeighting?: boolean;
   targetingAttributeColumns?: string[];
   perExposure?: boolean;
-  exposureAttribution?: "mostRecentPreceding" | "allPreceding";
+  exposureAttribution?: ContextualBanditExposureAttribution;
 }): string {
   const settings = {
     manual: false,
@@ -270,19 +271,19 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
       }),
     );
 
-    // The per-user aggregate groups by the base id AND the exposure
-    // timestamp, so two exposures for the same user stay separate
-    // observations instead of merging before counts/squares are computed.
-    expect(c).toContain(",umj.user_id,umj.timestamp");
+    // The per-user aggregate groups by the base id AND the per-row exposure
+    // key, so two exposures for the same user (even at the same timestamp)
+    // stay separate observations instead of merging before counts/squares.
+    expect(c).toContain(",umj.user_id,umj.exposure_row");
   });
 
-  it("first exposure does not group metric aggregation by the exposure timestamp", () => {
+  it("first exposure does not group metric aggregation by the exposure key", () => {
     const c = compact(
       buildSql({ contextualBandit: true, query: cbExposureQuery }),
     );
 
-    // Without perExposure each user is a single observation, so the exposure
-    // timestamp is not a grouping key in the per-user aggregate.
-    expect(c).not.toContain(",umj.user_id,umj.timestamp");
+    // Without perExposure each user is a single observation, so the per-row
+    // exposure key is not a grouping key in the per-user aggregate.
+    expect(c).not.toContain("umj.exposure_row");
   });
 });

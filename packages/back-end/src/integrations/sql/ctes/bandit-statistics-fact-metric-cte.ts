@@ -5,6 +5,7 @@ import type {
 } from "shared/types/integrations";
 import type { FactTableInterface } from "shared/types/fact-table";
 import { banditDimensionJoinCondition } from "back-end/src/integrations/sql/ctes/bandit-statistics-cte";
+import { EXPOSURE_ROW_COLUMN } from "back-end/src/integrations/sql/columns/exposure-unit";
 
 export function getBanditStatisticsFactMetricCTE(
   dialect: SqlDialect,
@@ -114,7 +115,11 @@ export function getBanditStatisticsFactMetricCTE(
             ? ""
             : `LEFT JOIN __userMetricAgg${suffix} m${suffix} ON (
           m${suffix}.${baseIdType} = m.${baseIdType}
-          ${perExposure ? `AND m${suffix}.timestamp = m.timestamp` : ""}
+          ${
+            perExposure
+              ? `AND m${suffix}.${EXPOSURE_ROW_COLUMN} = m.${EXPOSURE_ROW_COLUMN}`
+              : ""
+          }
         )`
         }
         ${

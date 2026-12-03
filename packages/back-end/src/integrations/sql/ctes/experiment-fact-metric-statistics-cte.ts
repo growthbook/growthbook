@@ -12,6 +12,7 @@ import type { FactTableInterface } from "shared/types/fact-table";
 import type { SqlDialect } from "shared/types/sql";
 import { N_STAR_VALUES } from "back-end/src/services/experimentQueries/constants";
 
+import { EXPOSURE_ROW_COLUMN } from "back-end/src/integrations/sql/columns/exposure-unit";
 import { getQuantileGridColumns } from "back-end/src/integrations/sql/columns/quantile-grid-columns";
 import {
   funnelStepSumColumn,
@@ -364,7 +365,11 @@ export function getExperimentFactMetricStatisticsCTE(
             ? ""
             : `LEFT JOIN ${joinedMetricTableName}${suffix} m${suffix} ON (
           m${suffix}.${baseIdType} = m.${baseIdType}
-          ${perExposure ? `AND m${suffix}.timestamp = m.timestamp` : ""}
+          ${
+            perExposure
+              ? `AND m${suffix}.${EXPOSURE_ROW_COLUMN} = m.${EXPOSURE_ROW_COLUMN}`
+              : ""
+          }
         )`
         }
         ${
