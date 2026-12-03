@@ -109,6 +109,7 @@ export function useApprovalCoverage({
     data: approverRoleData,
     error: approverRoleError,
     mutate: retryRoles,
+    isValidating: rolesValidating,
   } = useApi<{
     roles: Record<string, MemberRoleWithProjects | null>;
     teams: Omit<TeamInterface, "members">[];
@@ -119,7 +120,7 @@ export function useApprovalCoverage({
   const rolesStatus: ApprovalCoverage["rolesStatus"] =
     roleIds.length === 0 || approverRoleData
       ? "ready"
-      : approverRoleError
+      : approverRoleError && !rolesValidating
         ? "error"
         : "loading";
   const roleFor = useCallback(

@@ -12,9 +12,11 @@ export default function ApproverRolesStatus({
 }) {
   if (status === "loading") {
     return (
-      <Text size="sm" color="text-mid">
-        Checking reviewers&apos; access…
-      </Text>
+      <div role="status">
+        <Text size="sm" color="text-mid">
+          Checking reviewers&apos; access…
+        </Text>
+      </div>
     );
   }
   return (
