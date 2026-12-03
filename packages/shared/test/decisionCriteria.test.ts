@@ -18,8 +18,12 @@ import {
   clearLeader,
   getExperimentResultStatus,
   getSafeRolloutResultStatus,
+  resolveDecisionCriteria,
 } from "../src/enterprise/decision-criteria/decisionCriteria";
-import { PRESET_DECISION_CRITERIA } from "../src/enterprise/decision-criteria/constants";
+import {
+  PRESET_DECISION_CRITERIA,
+  DO_NO_HARM_DECISION_CRITERIA,
+} from "../src/enterprise/decision-criteria/constants";
 import { getStatusIndicatorData } from "../src/enterprise/decision-criteria/statusIndicatorData";
 import { MetricGroupInterface } from "../types/metric-groups";
 import { SafeRolloutInterface } from "../types/safe-rollout";
@@ -2719,5 +2723,40 @@ describe("clearLeader", () => {
         metricId: "m",
       }),
     ).toBeNull();
+  });
+});
+
+describe("resolveDecisionCriteria", () => {
+  const custom: DecisionCriteriaData = {
+    id: "deccrit__custom",
+    name: "Custom",
+    description: "",
+    rules: [],
+    defaultAction: "review",
+  };
+  const getCustom = (id: string) => (id === custom.id ? custom : undefined);
+
+  it("falls back to the main preset when no id is provided", () => {
+    expect(resolveDecisionCriteria(undefined, getCustom)).toEqual(
+      PRESET_DECISION_CRITERIA,
+    );
+  });
+
+  it("resolves a preset id without consulting custom criteria", () => {
+    const getCustomSpy = jest.fn(getCustom);
+    expect(
+      resolveDecisionCriteria(DO_NO_HARM_DECISION_CRITERIA.id, getCustomSpy),
+    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
+    expect(getCustomSpy).not.toHaveBeenCalled();
+  });
+
+  it("resolves a custom id via the lookup", () => {
+    expect(resolveDecisionCriteria(custom.id, getCustom)).toEqual(custom);
+  });
+
+  it("falls back to the main preset when a custom id is unknown", () => {
+    expect(resolveDecisionCriteria("deccrit__missing", getCustom)).toEqual(
+      PRESET_DECISION_CRITERIA,
+    );
   });
 });

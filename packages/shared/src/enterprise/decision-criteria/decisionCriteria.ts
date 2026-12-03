@@ -1116,6 +1116,16 @@ export function getPresetDecisionCriteriaForOrg(
       );
 }
 
+export function resolveDecisionCriteria(
+  id: string | undefined,
+  getCustom: (id: string) => DecisionCriteriaData | undefined,
+): DecisionCriteriaData {
+  if (!id) return PRESET_DECISION_CRITERIA;
+  const preset = PRESET_DECISION_CRITERIAS.find((dc) => dc.id === id);
+  if (preset) return preset;
+  return getCustom(id) ?? PRESET_DECISION_CRITERIA;
+}
+
 // Pure mapping of a snapshot dimension's variations to their tiebreaker-metric
 // relative lift, keyed by the snapshot's own variation ids (index-aligned with
 // the analysis results). Callers own loading the snapshot/metric.

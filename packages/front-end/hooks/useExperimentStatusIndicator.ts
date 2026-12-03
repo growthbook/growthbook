@@ -1,8 +1,7 @@
 import {
   getHealthSettings,
   getExperimentResultStatus,
-  PRESET_DECISION_CRITERIA,
-  PRESET_DECISION_CRITERIAS,
+  resolveDecisionCriteria,
   getStatusIndicatorData,
 } from "shared/enterprise";
 import {
@@ -25,33 +24,10 @@ function getExperimentDecisionCriteria({
   experimentDecisionCriteriaId?: string;
   defaultDecisionCriteriaId?: string;
 }): DecisionCriteriaData {
-  // If the experiment has a decision criteria id, use that. Otherwise, use the org's default
-  const decisionCriteriaToGet =
-    experimentDecisionCriteriaId ?? defaultDecisionCriteriaId;
-
-  // return default if no decision criteria id is provided
-  if (!decisionCriteriaToGet) {
-    return PRESET_DECISION_CRITERIA;
-  }
-
-  const presetDecisionCriteria = PRESET_DECISION_CRITERIAS.find(
-    (dc) => dc.id === decisionCriteriaToGet,
+  return resolveDecisionCriteria(
+    experimentDecisionCriteriaId ?? defaultDecisionCriteriaId,
+    (id) => orgCustomDecisionCriterias.find((dc) => dc.id === id),
   );
-  // if decision criteria is one of the presets, use that
-  if (presetDecisionCriteria) {
-    return presetDecisionCriteria;
-  }
-
-  // if the decision criteria is a custom one, use that
-  const customDecisionCriteria = orgCustomDecisionCriterias.find(
-    (dc) => dc.id === decisionCriteriaToGet,
-  );
-  if (customDecisionCriteria) {
-    return customDecisionCriteria;
-  }
-
-  // Always fall back to main preset
-  return PRESET_DECISION_CRITERIA;
 }
 
 export function useRunningExperimentStatus() {

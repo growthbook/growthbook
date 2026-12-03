@@ -192,8 +192,9 @@ import { ExperimentQueryMetadata } from "shared/types/query";
 import {
   isExperimentCoveredByIncrementalPipeline,
   getUnsupportedIncrementalExperimentTypeReason,
-  PRESET_DECISION_CRITERIA,
-  getPresetDecisionCriteriaForOrg,
+  PRESET_DECISION_CRITERIAS,
+  resolveDecisionCriteria,
+  DecisionCriteriaInterface,
   getHealthSettings,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
@@ -392,10 +393,11 @@ export async function getExperimentDecisionCriteria(
   const id =
     experiment.decisionFrameworkSettings?.decisionCriteriaId ??
     context.org.settings?.defaultDecisionCriteriaId;
-  if (id) {
+
+  let custom: DecisionCriteriaInterface | null = null;
+  if (id && !PRESET_DECISION_CRITERIAS.some((dc) => dc.id === id)) {
     try {
-      const dc = await context.models.decisionCriteria.getById(id);
-      if (dc) return dc;
+      custom = await context.models.decisionCriteria.getById(id);
     } catch (e) {
       // Degrade to the preset rather than failing the caller (e.g. the enhanced
       // experiment API response) on a transient lookup error.
@@ -405,10 +407,8 @@ export async function getExperimentDecisionCriteria(
       );
     }
   }
-  return (
-    getPresetDecisionCriteriaForOrg(context.org.settings) ??
-    PRESET_DECISION_CRITERIA
-  );
+
+  return resolveDecisionCriteria(id, () => custom ?? undefined);
 }
 
 export async function getExperimentMetricsByIds(
