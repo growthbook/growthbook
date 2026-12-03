@@ -37,6 +37,7 @@ import AssignmentQueryFields, {
   AssignmentQueryDriftWarning,
   ClusterExperimentFields,
   CLUSTER_OFF_FOR_DATASOURCE_MESSAGE,
+  CLUSTER_UNAVAILABLE_QUERY_MESSAGE,
   getClusterChangeAfterLaunch,
   POST_STRATIFICATION_CLUSTER_MESSAGE,
   useAssignmentQuerySelection,
@@ -840,7 +841,7 @@ const AnalysisForm: FC<{
                 })}
                 // Its subunits can't be listed, so keep the saved one as is.
                 disabled={assignmentQuerySelection.unavailable}
-                disabledReason="Cluster settings can't change while the assignment query is unavailable. Choose another assignment query to edit them."
+                disabledReason={CLUSTER_UNAVAILABLE_QUERY_MESSAGE}
               />
             )}
             {datasource && !isHoldout && (
