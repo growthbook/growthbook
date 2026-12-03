@@ -165,6 +165,8 @@ function resultFailed(result: string, isError?: boolean): boolean {
     // callApi reports the HTTP status of the call it made.
     return (
       parsed?.status === "error" ||
+      // A change the user declined on its confirmation card was never made.
+      parsed?.status === "rejected" ||
       (typeof parsed?.status === "number" && parsed.status >= 400)
     );
   } catch {

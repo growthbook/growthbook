@@ -264,19 +264,23 @@ export default function DashboardBuilderView({
             }
             await post("/draft/publish", "POST", { dateUpdated: seen });
             // After publishing: a draft is only readable by its owner, so a new owner would lock this out.
-            await post(
-              "",
-              "PUT",
-              pick(data, [
-                "editLevel",
-                "shareLevel",
-                "enableAutoUpdates",
-                "updateSchedule",
-                "projects",
-                "userId",
-              ]),
-            );
-            await mutate();
+            try {
+              await post(
+                "",
+                "PUT",
+                pick(data, [
+                  "editLevel",
+                  "shareLevel",
+                  "enableAutoUpdates",
+                  "updateSchedule",
+                  "projects",
+                  "userId",
+                ]),
+              );
+            } finally {
+              // Published either way: leave the builder so a retry cannot publish again.
+              await mutate();
+            }
           }}
         />
       ) : null}

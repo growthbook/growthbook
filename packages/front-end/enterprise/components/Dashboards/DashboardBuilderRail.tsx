@@ -158,10 +158,10 @@ function AiMessage({
           <Text size="sm" weight="semibold" color="text-low">
             Changes to dashboard
           </Text>
-          {changes.map((change) => {
+          {changes.map((change, i) => {
             const Icon = CHANGE_ICONS[change.kind];
             return (
-              <Flex key={change.text} align="center" gap="2">
+              <Flex key={i} align="center" gap="2">
                 <Icon color="var(--slate-10)" />
                 <Text size="sm">{change.text}</Text>
               </Flex>
