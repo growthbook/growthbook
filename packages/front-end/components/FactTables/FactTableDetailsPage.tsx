@@ -399,14 +399,19 @@ export default function FactTableDetailsPage({
               />
             )}
             {recommendedMetrics.length > 0 && (
-              <Callout status="info" mb="3">
+              <Callout
+                status="info"
+                mb="3"
+                action={
+                  <Link onClick={() => setShowRecommended(true)}>
+                    View recommendations
+                  </Link>
+                }
+              >
                 We recommend creating{" "}
                 <strong>{recommendedMetrics.length}</strong>{" "}
                 {recommendedMetrics.length === 1 ? "metric" : "metrics"} for
-                this Fact Table.{" "}
-                <Link onClick={() => setShowRecommended(true)}>
-                  View recommendations
-                </Link>
+                this Fact Table.
               </Callout>
             )}
             {metricsEvent ? (
