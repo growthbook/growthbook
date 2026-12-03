@@ -1,3 +1,4 @@
+import { diffMergePatch } from "../src/util/deep-merge";
 import {
   setOwnValueProperty,
   removeOwnValueProperty,
@@ -28,6 +29,7 @@ import {
   findSiblingSchemaConflicts,
   findIncompatibleConfigValueKeys,
   resolveConfigChain,
+  resolveConfigMergeBase,
   selectScopedOverride,
   findScopedOverrideStructuralErrors,
   configPublishEnvironments,
@@ -1039,6 +1041,41 @@ describe("resolveConfigChain — value merge precedence", () => {
     expect(byKey.get("b")!.source).toBe("theme");
     expect(byKey.get("c")!.value).toBe(3);
     expect(byKey.get("c")!.source).toBe("leaf");
+  });
+});
+
+describe("resolveConfigMergeBase", () => {
+  const chain = [
+    { key: "root", value: JSON.stringify({ retry: { attempts: 3 } }) },
+    { key: "parent", value: JSON.stringify({ $extends: ["@const:p"] }) },
+    {
+      key: "child",
+      value: JSON.stringify({
+        $extends: ["@const:c"],
+        retry: { delay: 1 },
+        own: true,
+      }),
+    },
+  ];
+  const layers: Record<string, Record<string, unknown>> = {
+    parent: { retry: { attempts: 5 } },
+    child: { region: "eu" },
+  };
+
+  it("resolves beneath the Config's own keys, with every Constant layer", () => {
+    const base = resolveConfigMergeBase(
+      chain,
+      "child",
+      (node) => layers[node.key] ?? null,
+    );
+    expect(Object.fromEntries(base)).toEqual({
+      retry: { attempts: 5 },
+      region: "eu",
+    });
+    // An entered value the layer overrides is kept, not read as inherited.
+    expect(
+      diffMergePatch(base.get("retry"), { attempts: 3, delay: 2 }).patch,
+    ).toEqual({ attempts: 3, delay: 2 });
   });
 });
 

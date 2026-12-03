@@ -17,6 +17,7 @@ import {
   configDraftState,
   configValidationLeaf,
 } from "back-end/src/services/configValidation";
+import { isArmed } from "back-end/src/services/confirmations";
 import { dispatchConfigRevisionEvent } from "back-end/src/services/configRevisionEvents";
 import {
   assertValidConfigValueEdit,
@@ -126,6 +127,7 @@ export const putConfigRevisionSchema = createApiRequestHandler(
       req.context,
       configValidationLeaf(draft, { schema: normalizedSchema, value }),
       { value },
+      { unarmedDraft: !isArmed(revision) },
     );
 
     const updated = await createOrUpdateRevision(

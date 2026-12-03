@@ -209,7 +209,9 @@ export const postConfigRevisionRevert = createApiRequestHandler(
           revertValues,
         );
       } else {
-        await assertConfigValueValid(req.context, revertLeaf, revertValues);
+        await assertConfigValueValid(req.context, revertLeaf, revertValues, {
+          unarmedDraft: true,
+        });
       }
     },
     // Experiment guard and schema-break checks, which only bite on landing. A

@@ -54,6 +54,7 @@ import {
   isScopedConfig,
   parsePlainJSONObject,
   resolveConfigChain,
+  resolveConfigMergeBase,
   restoredProjectScope,
   simpleToJSONSchema,
 } from "shared/util";
@@ -82,7 +83,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { useAuth } from "@/services/auth";
+import { appendIgnoreWarnings, useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -190,6 +191,7 @@ import ConfigCustomHooksSection from "@/components/Configs/ConfigCustomHooksSect
 import ConfigUsageSection from "@/components/Configs/ConfigUsageSection";
 import {
   ResolvedField,
+  fieldValueIssues,
   parseFieldValueInput,
   LineageNode,
   blankField,
@@ -1346,11 +1348,23 @@ export default function ConfigDetailPage(): React.ReactElement {
       ? `?revisionId=${selectedRevision.id}`
       : `?forceCreateRevision=1`;
 
+  // A draft write that leaves the value off its schema asks to be
+  // acknowledged. The rows show those issues, so a save made while they do
+  // carries the acknowledgment.
+  const propertyUrl = (showsIssues: boolean): string => {
+    const url = `/configs/${config.id}/property${writeQuery()}`;
+    return showsIssues ? appendIgnoreWarnings(url) : url;
+  };
+
   // One property per request, so a stale read can't drop properties another
   // writer added.
-  const savePropertyValue = async (property: string, value: unknown) => {
+  const savePropertyValue = async (
+    property: string,
+    value: unknown,
+    showsIssues: boolean,
+  ) => {
     const res = await apiCall<{ revision?: Revision }>(
-      `/configs/${config.id}/property${writeQuery()}`,
+      propertyUrl(showsIssues),
       { method: "PUT", body: JSON.stringify({ property, value }) },
     );
     await mutate();
@@ -1359,7 +1373,7 @@ export default function ConfigDetailPage(): React.ReactElement {
 
   const removePropertyValue = async (property: string) => {
     const res = await apiCall<{ revision?: Revision }>(
-      `/configs/${config.id}/property${writeQuery()}`,
+      propertyUrl(schemaIssuesByKey.size > 0),
       { method: "DELETE", body: JSON.stringify({ property }) },
     );
     await mutate();
@@ -1406,23 +1420,32 @@ export default function ConfigDetailPage(): React.ReactElement {
       closeEdits();
       return;
     }
-    const result = parseFieldValueInput(
-      editText,
-      resolved.fields.find((f) => f.key === editKey)?.field ?? null,
-      editKind === "null",
-    );
+    const field = resolved.fields.find((f) => f.key === editKey)?.field ?? null;
+    const result = parseFieldValueInput(editText, field, editKind === "null");
     // Save is disabled while the value can't be parsed.
     if (result.kind === "error") return;
-    // An object merges onto the one it inherits, so only what differs from it
-    // is kept, with what this Config had already set.
-    const { patch } = diffMergePatch(
-      parentFieldValues.get(editKey),
-      result.value,
-      ownValue()[editKey],
-    );
+    // Saved untouched, an override pins the whole value. An edited object
+    // merges onto the one beneath it, so only what differs from that is kept,
+    // with what this Config had already set.
+    const value = valueDirty
+      ? diffMergePatch(
+          resolveConfigMergeBase(
+            displayChain,
+            displayedConfig.key,
+            layerOf,
+          ).get(editKey),
+          result.value,
+          ownValue()[editKey],
+        ).patch
+      : result.value;
     setSavingValue(true);
     try {
-      await savePropertyValue(editKey, patch);
+      await savePropertyValue(
+        editKey,
+        value,
+        schemaIssuesByKey.size > 0 ||
+          fieldValueIssues(field, result.value).length > 0,
+      );
       closeEdits();
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Failed to save value");

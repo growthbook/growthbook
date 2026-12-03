@@ -897,6 +897,32 @@ export function resolveConfigChain(
   return { effectiveSchema: [...schemaByKey.values()], fields };
 }
 
+// What a Config's own keys merge onto when served, by key: its chain resolved
+// without those keys, its own Constant layers kept.
+export function resolveConfigMergeBase(
+  chain: ConfigChainNode[],
+  configKey: string,
+  layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,
+): Map<string, unknown> {
+  const { fields } = resolveConfigChain(
+    chain.map((node) => {
+      if (node.key !== configKey) return node;
+      const layers = parsePlainJSONObject(node.value ?? "")?.[
+        CONSTANT_EXTENDS_KEY
+      ];
+      return {
+        ...node,
+        variantPatch: undefined,
+        value: JSON.stringify(
+          layers === undefined ? {} : { [CONSTANT_EXTENDS_KEY]: layers },
+        ),
+      };
+    }),
+    layerOf,
+  );
+  return new Map(fields.map((f) => [f.key, f.value]));
+}
+
 // Whether any node in a chain declares a `@const:`/`@config:` `$extends`
 // layer — in its own value or its scope-selected flavor patch (variantPatch).
 // Such a layer can supply arbitrary fields but is unresolvable at gate time, so

@@ -9,13 +9,11 @@ import {
   rest,
   restContext,
   restDriver,
-  schemaRefusal,
   setReqContext,
 } from "./configDraftDrivers";
 
 // Every Config draft scenario runs through the app's routes and the REST API,
-// which must accept, reject and publish the same things. The one difference is
-// where a value its schema rejects is refused (`schemaRefusal`).
+// which must accept, reject and publish the same things.
 
 const requiredLimit: JsonSchema = {
   type: "object",
@@ -155,20 +153,24 @@ describe.each([
       value: { x: 1 },
       message: `x isn't in the schema`,
     },
-  ])("rejects $name", async ({ key, value, message }) => {
-    const draft = await api.open(key);
-    if (key === "strict") {
-      expectOk(await api.schema(key, draft, requiredLimit));
-    }
-    const outcome = await schemaRefusal(
-      api,
-      key,
-      draft,
-      await api.value(key, draft, value),
-    );
-    expect(outcome.ok).toBe(false);
-    expect(outcome.text).toContain(message);
-  });
+  ])(
+    "keeps $name in a draft only once acknowledged, and never publishes it",
+    async ({ key, value, message }) => {
+      const draft = await api.open(key);
+      if (key === "strict") {
+        expectOk(await api.schema(key, draft, requiredLimit));
+      }
+      const refused = await api.value(key, draft, value);
+      expect(refused.ok).toBe(false);
+      expect(refused.text).toContain(message);
+      expectOk(await api.value(key, draft, value, { ignoreWarnings: true }));
+      const unpublished = await api.publish(key, draft, {
+        ignoreWarnings: true,
+      });
+      expect(unpublished.ok).toBe(false);
+      expect(unpublished.text).toContain(message);
+    },
+  );
 
   it("warns before disallowing extra fields a child still sets", async () => {
     const draft = await api.open("open");

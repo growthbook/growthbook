@@ -9,13 +9,11 @@ import {
   rest,
   restContext,
   restDriver,
-  schemaRefusal,
   setReqContext,
 } from "./configDraftDrivers";
 
 // Odd edits across a Config family. Each row runs through the app and REST on
 // fresh fixtures, and every step must give the expected answer on both.
-// `schemaRefusal` covers where each surface refuses a value its schema rejects.
 
 const field = (key: string, type: string, extra: object = {}) => ({
   key,
@@ -152,14 +150,7 @@ const ROWS: Row[] = [
     name: "grandchild sets a wrong type two levels down",
     run: async (api) => {
       const d = await api.open("grand");
-      return [
-        await schemaRefusal(
-          api,
-          "grand",
-          d,
-          await api.value("grand", d, { note: "g", limit: "x" }),
-        ),
-      ];
+      return [await api.value("grand", d, { note: "g", limit: "x" })];
     },
     expect: [`limit must be number`],
   },
@@ -167,14 +158,7 @@ const ROWS: Row[] = [
     name: "grandchild sets its parent's field to the wrong type",
     run: async (api) => {
       const d = await api.open("grand");
-      return [
-        await schemaRefusal(
-          api,
-          "grand",
-          d,
-          await api.value("grand", d, { note: 1 }),
-        ),
-      ];
+      return [await api.value("grand", d, { note: 1 })];
     },
     expect: [`note must be string`],
   },
@@ -182,19 +166,12 @@ const ROWS: Row[] = [
     name: "grandchild sets a key nobody declares",
     run: async (api) => {
       const d = await api.open("grand");
-      return [
-        await schemaRefusal(
-          api,
-          "grand",
-          d,
-          await api.value("grand", d, { note: "g", zzz: 1 }),
-        ),
-      ];
+      return [await api.value("grand", d, { note: "g", zzz: 1 })];
     },
     expect: [`zzz isn't in the schema`],
   },
   {
-    name: "grandchild's scheduled draft takes a wrong type",
+    name: "grandchild's scheduled draft takes no wrong type, acknowledged or not",
     run: async (api) => {
       const d = await api.open("grand");
       await mongoose.connection
@@ -203,7 +180,9 @@ const ROWS: Row[] = [
           { organization: ORG_ID },
           { $set: { scheduledPublishAt: new Date(Date.now() + 86400000) } },
         );
-      return [await api.value("grand", d, { note: 1 })];
+      return [
+        await api.value("grand", d, { note: 1 }, { ignoreWarnings: true }),
+      ];
     },
     expect: [`note must be string`],
   },
@@ -222,14 +201,7 @@ const ROWS: Row[] = [
     name: "child adds a key inside a closed nested object",
     run: async (api) => {
       const d = await api.open("child");
-      return [
-        await schemaRefusal(
-          api,
-          "child",
-          d,
-          await api.value("child", d, { conn: { host: "x", extra: 1 } }),
-        ),
-      ];
+      return [await api.value("child", d, { conn: { host: "x", extra: 1 } })];
     },
     expect: [`conn.extra isn't in the schema`],
   },
@@ -237,14 +209,7 @@ const ROWS: Row[] = [
     name: "composer sets a mixin field to the wrong type",
     run: async (api) => {
       const d = await api.open("composer");
-      return [
-        await schemaRefusal(
-          api,
-          "composer",
-          d,
-          await api.value("composer", d, { color: 5 }),
-        ),
-      ];
+      return [await api.value("composer", d, { color: 5 })];
     },
     expect: [`color must be string`],
   },
@@ -271,14 +236,7 @@ const ROWS: Row[] = [
     name: "grandchild skips the parent that declares its field",
     run: async (api) => {
       const d = await api.open("grand");
-      return [
-        await schemaRefusal(
-          api,
-          "grand",
-          d,
-          await api.meta("grand", d, { parent: "root" }),
-        ),
-      ];
+      return [await api.meta("grand", d, { parent: "root" })];
     },
     expect: [`note isn't in the schema`],
   },
@@ -304,12 +262,7 @@ const ROWS: Row[] = [
       const d = await api.open("child");
       return [
         await api.meta("child", d, { extensible: true }),
-        await schemaRefusal(
-          api,
-          "child",
-          d,
-          await api.value("child", d, { note: "n", zzz: 1 }),
-        ),
+        await api.value("child", d, { note: "n", zzz: 1 }),
       ];
     },
     expect: ["ok", `zzz isn't in the schema`],
@@ -327,14 +280,7 @@ const ROWS: Row[] = [
         await api.publish("root", d, { ignoreWarnings: true }),
       ];
       const c = await api.open("child");
-      steps.push(
-        await schemaRefusal(
-          api,
-          "child",
-          c,
-          await api.value("child", c, { note: "changed", limit: 6 }),
-        ),
-      );
+      steps.push(await api.value("child", c, { note: "changed", limit: 6 }));
       return steps;
     },
     expect: [
@@ -364,14 +310,7 @@ const ROWS: Row[] = [
         await api.publish("root", d, { ignoreWarnings: true }),
       ];
       const c = await api.open("leaf");
-      steps.push(
-        await schemaRefusal(
-          api,
-          "leaf",
-          c,
-          await api.value("leaf", c, { region: "us" }),
-        ),
-      );
+      steps.push(await api.value("leaf", c, { region: "us" }));
       steps.push(await api.value("leaf", c, { region: 2 }));
       return steps;
     },
@@ -397,14 +336,7 @@ const ROWS: Row[] = [
         await api.publish("root", d, { ignoreWarnings: true }),
       ];
       const c = await api.open("child");
-      steps.push(
-        await schemaRefusal(
-          api,
-          "child",
-          c,
-          await api.value("child", c, { note: "changed", limit: 6 }),
-        ),
-      );
+      steps.push(await api.value("child", c, { note: "changed", limit: 6 }));
       steps.push(await api.value("child", c, { note: 7, limit: 6 }));
       return steps;
     },
@@ -450,14 +382,7 @@ const ROWS: Row[] = [
     name: "override sets a nested field to the wrong type",
     run: async (api) => {
       const d = await api.open("root_prod");
-      return [
-        await schemaRefusal(
-          api,
-          "root_prod",
-          d,
-          await api.value("root_prod", d, { conn: { port: "x" } }),
-        ),
-      ];
+      return [await api.value("root_prod", d, { conn: { port: "x" } })];
     },
     expect: [`conn.port must be integer`],
   },
@@ -465,14 +390,7 @@ const ROWS: Row[] = [
     name: "override sets a key nobody declares",
     run: async (api) => {
       const d = await api.open("root_prod");
-      return [
-        await schemaRefusal(
-          api,
-          "root_prod",
-          d,
-          await api.value("root_prod", d, { zzz: 1 }),
-        ),
-      ];
+      return [await api.value("root_prod", d, { zzz: 1 })];
     },
     expect: [`zzz isn't in the schema`],
   },
@@ -480,14 +398,7 @@ const ROWS: Row[] = [
     name: "override sets a fractional integer",
     run: async (api) => {
       const d = await api.open("root_prod");
-      return [
-        await schemaRefusal(
-          api,
-          "root_prod",
-          d,
-          await api.value("root_prod", d, { limit: 1.5 }),
-        ),
-      ];
+      return [await api.value("root_prod", d, { limit: 1.5 })];
     },
     expect: [`limit must be an integer`],
   },
@@ -541,14 +452,7 @@ const ROWS: Row[] = [
     name: "child drops its schema but keeps a value for it",
     run: async (api) => {
       const d = await api.open("child");
-      return [
-        await schemaRefusal(
-          api,
-          "child",
-          d,
-          await api.schema("child", d, { type: "object", properties: {} }),
-        ),
-      ];
+      return [await api.schema("child", d, { type: "object", properties: {} })];
     },
     expect: [`note isn't in the schema`],
   },

@@ -1177,13 +1177,13 @@ const writeConfig = async (
   // publish leaves nothing behind. Unlock (FlagsBypassApprovals) to publish.
   const willPublish =
     wantsMerge && (!approvalRequired || bypassApproval || autoPublish);
-  // A draft may hold a value its schema rejects, such as one written for a
-  // schema an ancestor hasn't published yet. Publishing is where it's enforced,
-  // so a draft armed to publish unattended is held to it on every write.
-  const enforcesSchema = (draft: ArmableRevision | null) =>
-    willPublish || (!!draft && isArmed(draft));
-  if (valueAffectingChange && enforcesSchema(targetRevision)) {
-    await assertConfigValueValid(context, proposedLeaf, proposedValues);
+  // A draft armed to publish unattended is held to its schema like a publish.
+  const staysInDraft = (draft: ArmableRevision | null) =>
+    !willPublish && !(draft && isArmed(draft));
+  if (valueAffectingChange) {
+    await assertConfigValueValid(context, proposedLeaf, proposedValues, {
+      unarmedDraft: staysInDraft(targetRevision),
+    });
   }
   if (willPublish) {
     // Landing a move takes publish in the destination too.
@@ -1257,15 +1257,14 @@ const writeConfig = async (
           // Validated here rather than against the value read before the write:
           // a CAS retry applies this property to newer content, and the schema
           // has to hold for the aggregate that actually lands.
-          if (enforcesSchema(row)) {
-            await assertConfigValueValid(
-              context,
-              configValidationLeaf(configDraftState(existing, row), {
-                value: strippedValue,
-              }),
-              { value: strippedValue },
-            );
-          }
+          await assertConfigValueValid(
+            context,
+            configValidationLeaf(configDraftState(existing, row), {
+              value: strippedValue,
+            }),
+            { value: strippedValue },
+            { unarmedDraft: staysInDraft(row) },
+          );
           return configPatchOps({
             ...(fieldsToUpdate as Record<string, unknown>),
             value: strippedValue,

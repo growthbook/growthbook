@@ -13,6 +13,7 @@ import {
   configDraftState,
   configValidationLeaf,
 } from "back-end/src/services/configValidation";
+import { isArmed } from "back-end/src/services/confirmations";
 import { dispatchConfigRevisionEvent } from "back-end/src/services/configRevisionEvents";
 import {
   discardIfJustCreated,
@@ -83,6 +84,7 @@ export const deleteConfigRevisionProperty = createApiRequestHandler(
             value: strippedValue,
           }),
           { value: strippedValue },
+          { unarmedDraft: !isArmed(target) },
         );
 
         return buildPatchOps({ value: strippedValue });

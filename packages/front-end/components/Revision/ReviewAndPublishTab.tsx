@@ -354,9 +354,10 @@ function ReviewAndPublishRevision<T>({
   const failSubmit = (e: unknown, fallback: string) => {
     setSubmitError((e as Error).message || fallback);
     setSubmitErrorDetails(getErrorDetails(e));
-    setSchemaBlocked(
-      e instanceof ApiCallError && e.override === "skipSchemaValidation",
-    );
+    const refusedBySchema =
+      e instanceof ApiCallError && e.override === "skipSchemaValidation";
+    setSchemaBlocked(refusedBySchema);
+    if (!refusedBySchema) setSkipSchemaValidation(false);
   };
   const [adminPublish, setAdminPublish] = useState(false);
   const [showFixConflicts, setShowFixConflicts] = useState(false);

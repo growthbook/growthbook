@@ -182,12 +182,24 @@ export async function assertConfigValueValid(
   context: Context,
   leaf: ConfigLeaf,
   values: ConfigValues,
+  // A write that stays in a draft not armed to publish. Such a draft may hold
+  // a value its schema rejects, such as one written for a schema an ancestor
+  // hasn't published yet, once the writer acknowledges it (ignoreWarnings).
+  // Publishing is where the schema is enforced.
+  opts?: { unarmedDraft?: boolean },
 ): Promise<void> {
   if (context.canSkipSchemaValidationFor("config")) return;
   // Warn-only mode: never block a write; the editor + REST surface the issue.
   if (context.org.settings?.blockPublishOnSchemaError === false) return;
   const errors = await collectConfigValueErrors(context, leaf, values);
-  if (errors.length) throw new BadRequestError(errors.join("; "));
+  if (!errors.length) return;
+  if (!opts?.unarmedDraft) throw new BadRequestError(errors.join("; "));
+  if (context.ignoreWarnings) return;
+  throw new SoftWarningError(
+    "This draft's value doesn't match its schema, so it can't be published as it is:\n" +
+      errors.join("\n"),
+    errors,
+  );
 }
 
 // The config's own value keys that no longer conform to its effective

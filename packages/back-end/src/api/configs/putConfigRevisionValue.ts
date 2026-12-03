@@ -22,6 +22,7 @@ import {
   configValidationLeaf,
   getEffectiveConfigSchema,
 } from "back-end/src/services/configValidation";
+import { isArmed } from "back-end/src/services/confirmations";
 import { dispatchConfigRevisionEvent } from "back-end/src/services/configRevisionEvents";
 import {
   assertValidConfigValueEdit,
@@ -165,6 +166,7 @@ export const putConfigRevisionValue = createApiRequestHandler(
       req.context,
       configValidationLeaf(draft, fieldsToUpdate),
       { value: strippedValue },
+      { unarmedDraft: !isArmed(revision) },
     );
 
     const updated = await createOrUpdateRevision(
