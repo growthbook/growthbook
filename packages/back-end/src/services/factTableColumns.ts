@@ -10,7 +10,11 @@ import {
   DEFAULT_TOP_VALUES_LOOKBACK_UNIT,
 } from "shared/constants";
 import { OrganizationSettings } from "shared/types/organization";
-import { ColumnInterface, FactTableInterface } from "shared/types/fact-table";
+import {
+  ColumnInterface,
+  FactTableInterface,
+  TopValuesSnapshot,
+} from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ReqContext } from "back-end/types/request";
 import {
@@ -23,10 +27,17 @@ import {
   buildColumnTypeMaps,
   normalizePersistedColumn,
 } from "back-end/src/util/factTable";
+import {
+  canHaveTopValues,
+  type TopValuesUpdate,
+} from "back-end/src/util/topValues";
 import { logger } from "back-end/src/util/logger";
 
 export const MAX_COLUMNS_WITH_TOP_VALUES = 50;
 export const MAX_TOP_VALUE_LENGTH = 100;
+export const MAX_PRIMARY_TOP_VALUES = 500;
+const SAFE_JSON_FIELD_PATH =
+  /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
 export const TOP_VALUES_CHUNK_SIZE = 25;
 
 type TopValuesLookbackUnit = NonNullable<
@@ -71,29 +82,58 @@ export function selectColumnsForTopValues({
   maxColumns?: number;
 }): ColumnInterface[] {
   const factTableLike = { columns, userIdTypes, userIdColumns };
-
-  const eligible = columns.filter(
-    (col) =>
-      col.datatype === "string" &&
-      !col.deleted &&
-      // Virtual columns get top values on demand (column modal, auto-slice job), not from a schema refresh.
-      !col.isVirtual &&
-      canInlineFilterColumn(factTableLike, col.column),
+  const eligible = columns.filter((col) =>
+    canHaveTopValues(factTableLike, col),
   );
 
   const alwaysCaptured = eligible.filter(
     (c) => c.alwaysInlineFilter || c.isAutoSliceColumn,
   );
 
+  // String JSON fields go after plain columns; unescaped keys or virtual bases would break the chunk's SQL
+  const jsonFieldColumns: ColumnInterface[] = columns.flatMap((col) =>
+    col.datatype === "json" && !col.deleted && !col.isVirtual
+      ? Object.entries(col.jsonFields ?? {})
+          .filter(
+            ([field, info]) =>
+              info.datatype === "string" && SAFE_JSON_FIELD_PATH.test(field),
+          )
+          .map(([field]) => ({
+            ...col,
+            column: `${col.column}.${field}`,
+            datatype: "string" as const,
+            jsonFields: undefined,
+            alwaysInlineFilter: false,
+            isAutoSliceColumn: false,
+          }))
+          .filter((c) => canInlineFilterColumn(factTableLike, c.column))
+      : [],
+  );
+
   const remainingSlots = Math.max(0, maxColumns - alwaysCaptured.length);
-  const newlyCaptured = eligible
-    .filter((c) => !c.alwaysInlineFilter && !c.isAutoSliceColumn)
-    .slice(0, remainingSlots);
+  const newlyCaptured = [
+    ...eligible.filter((c) => !c.alwaysInlineFilter && !c.isAutoSliceColumn),
+    ...jsonFieldColumns,
+  ].slice(0, remainingSlots);
 
   return [...alwaysCaptured, ...newlyCaptured];
 }
 
+type RankedValue = TopValuesSnapshot["values"][number];
+
 export async function runColumnsTopValuesQuery(
+  ...args: Parameters<typeof runColumnsTopValueCountsQuery>
+): Promise<Record<string, string[]>> {
+  const counts = await runColumnsTopValueCountsQuery(...args);
+  return Object.fromEntries(
+    Object.entries(counts).map(([column, rows]) => [
+      column,
+      rows.map((r) => r.value),
+    ]),
+  );
+}
+
+export async function runColumnsTopValueCountsQuery(
   context: ReqContext,
   datasource: DataSourceInterface,
   factTable: Pick<
@@ -108,7 +148,7 @@ export async function runColumnsTopValuesQuery(
     limit?: number;
     searchTerm?: string;
   },
-): Promise<Record<string, string[]>> {
+): Promise<Record<string, RankedValue[]>> {
   if (!context.permissions.canRunFactQueries(datasource)) {
     context.permissions.throwPermissionError();
   }
@@ -126,16 +166,21 @@ export async function runColumnsTopValuesQuery(
     return {};
   }
 
+  const defaultLimit = Math.max(
+    100,
+    context.org.settings?.maxMetricSliceLevels ??
+      DEFAULT_MAX_METRIC_SLICE_LEVELS,
+  );
+  // Always-filter columns (e.g. event_name) are the main filter pickers, so
+  // they keep more values; the rest are trimmed back to the default below
+  const primaryLimit = columns.some((c) => c.alwaysInlineFilter)
+    ? Math.max(MAX_PRIMARY_TOP_VALUES, defaultLimit)
+    : defaultLimit;
+
   const sql = integration.getColumnsTopValuesQuery({
     factTable,
     columns,
-    limit:
-      options?.limit ??
-      Math.max(
-        100,
-        context.org.settings?.maxMetricSliceLevels ??
-          DEFAULT_MAX_METRIC_SLICE_LEVELS,
-      ),
+    limit: options?.limit ?? primaryLimit,
     lookbackDays: getTopValuesLookbackDays(
       context.org.settings?.topValuesLookbackValue ??
         DEFAULT_TOP_VALUES_LOOKBACK_VALUE,
@@ -148,89 +193,25 @@ export async function runColumnsTopValuesQuery(
   const result = await integration.runColumnsTopValuesQuery(sql, factTable.id);
 
   // Group results by column name
-  const columnValues: Record<string, string[]> = {};
+  const columnValues: Record<string, RankedValue[]> = {};
+  const primaryColumns = new Set(
+    columns.filter((c) => c.alwaysInlineFilter).map((c) => c.column),
+  );
   for (const row of result.rows) {
     if (!columnValues[row.column]) {
       columnValues[row.column] = [];
     }
-    columnValues[row.column].push(row.value);
+    if (
+      !options?.limit &&
+      !primaryColumns.has(row.column) &&
+      columnValues[row.column].length >= defaultLimit
+    ) {
+      continue;
+    }
+    columnValues[row.column].push({ value: row.value, count: row.count });
   }
 
   return columnValues;
-}
-
-export function populateAutoSlices(
-  col: ColumnInterface,
-  topValues: string[],
-  maxValues?: number,
-): string[] {
-  if (col.datatype === "boolean") {
-    return ["true", "false"];
-  }
-
-  // Use existing autoSlices if they exist, otherwise use topValues up to the max
-  if (col.autoSlices && col.autoSlices.length > 0) {
-    return col.autoSlices;
-  }
-  const maxSliceLevels = maxValues ?? DEFAULT_MAX_METRIC_SLICE_LEVELS;
-  const autoSlices: string[] = [];
-  for (const value of topValues) {
-    if (autoSlices.length >= maxSliceLevels) break;
-    if (!autoSlices.includes(value)) {
-      autoSlices.push(value);
-    }
-  }
-
-  return autoSlices;
-}
-
-export function mergeRefreshedTopValues({
-  currentColumns,
-  currentUserIdTypes,
-  currentUserIdColumns,
-  refreshedColumns,
-}: {
-  currentColumns: ColumnInterface[];
-  currentUserIdTypes: string[];
-  currentUserIdColumns?: Record<string, string>;
-  refreshedColumns: ColumnInterface[];
-}): ColumnInterface[] {
-  const refreshedColumnsById = new Map(
-    refreshedColumns.map((column) => [column.column, column]),
-  );
-  const eligibleCurrentColumnIds = new Set(
-    selectColumnsForTopValues({
-      columns: currentColumns,
-      userIdTypes: currentUserIdTypes,
-      userIdColumns: currentUserIdColumns,
-    }).map((column) => column.column),
-  );
-
-  return currentColumns.map((currentColumn) => {
-    if (!eligibleCurrentColumnIds.has(currentColumn.column)) {
-      return currentColumn;
-    }
-
-    const refreshedColumn = refreshedColumnsById.get(currentColumn.column);
-    if (!refreshedColumn) {
-      return currentColumn;
-    }
-
-    const updatedColumn = {
-      ...currentColumn,
-      topValues: refreshedColumn.topValues,
-      topValuesDate: refreshedColumn.topValuesDate,
-    };
-
-    if (currentColumn.isAutoSliceColumn) {
-      updatedColumn.autoSlices =
-        currentColumn.autoSlices && currentColumn.autoSlices.length > 0
-          ? currentColumn.autoSlices
-          : refreshedColumn.autoSlices;
-    }
-
-    return updatedColumn;
-  });
 }
 
 export async function runColumnDetectionQuery(
@@ -242,6 +223,9 @@ export async function runColumnDetectionQuery(
   > & {
     id: string | null;
   },
+  // The columns to merge the detected types onto, read once the query is
+  // done; defaults to factTable.columns
+  loadColumns?: () => Promise<ColumnInterface[]>,
 ): Promise<ColumnInterface[]> {
   if (!context.permissions.canRunFactQueries(datasource)) {
     context.permissions.throwPermissionError();
@@ -276,7 +260,9 @@ export async function runColumnDetectionQuery(
 
   const { jsonMap, warehouseTypeMap, datatypes } = buildColumnTypeMaps(result);
 
-  const columns = cloneDeep(factTable.columns || []);
+  const columns = cloneDeep(
+    (await loadColumns?.()) ?? (factTable.columns || []),
+  );
 
   // Update existing column
   columns.forEach((col) => {
@@ -371,8 +357,9 @@ export async function runColumnDetectionQuery(
 }
 
 /**
- * Runs the top-values query for a fact table's eligible columns and mutates
- * the supplied columns with the results, returning those enriched successfully.
+ * Runs the top-values query for a fact table's eligible columns and returns
+ * an update for each column queried successfully. It doesn't change
+ * `detectedColumns`; callers save the updates with `updateColumnsTopValues`.
  */
 export async function refreshColumnTopValues(
   context: ReqContext,
@@ -384,8 +371,8 @@ export async function refreshColumnTopValues(
     id: string | null;
   },
   detectedColumns: ColumnInterface[],
-): Promise<ColumnInterface[]> {
-  const refreshedColumns: ColumnInterface[] = [];
+): Promise<TopValuesUpdate[]> {
+  const updates: TopValuesUpdate[] = [];
   const columnsNeedingTopValues = selectColumnsForTopValues({
     columns: detectedColumns,
     userIdTypes: factTable.userIdTypes,
@@ -400,30 +387,23 @@ export async function refreshColumnTopValues(
 
     for (const columnChunk of columnChunks) {
       try {
-        const topValuesByColumn = await runColumnsTopValuesQuery(
+        const countsByColumn = await runColumnsTopValueCountsQuery(
           context,
           datasource,
-          // The query needs a column list to resolve JSON paths and virtual
-          // columns; the columns selected here are always plain, so the
-          // freshly detected list works.
+          // The query resolves JSON field paths against the freshly
+          // detected columns.
           { ...factTable, columns: detectedColumns },
           columnChunk,
         );
 
         // Process results for each column
         for (const col of columnChunk) {
-          const topValues = topValuesByColumn[col.column] || [];
-          col.topValues = topValues;
-          col.topValuesDate = new Date();
-
-          if (col.isAutoSliceColumn) {
-            col.autoSlices = populateAutoSlices(
-              col,
-              topValues,
-              context.org.settings?.maxMetricSliceLevels,
-            );
-          }
-          refreshedColumns.push(col);
+          const values = countsByColumn[col.column] || [];
+          updates.push({
+            column: col.column,
+            snapshot: { values, refreshedAt: new Date() },
+            slices: "fill",
+          });
         }
       } catch (e) {
         logger.error(
@@ -437,5 +417,5 @@ export async function refreshColumnTopValues(
     }
   }
 
-  return refreshedColumns;
+  return updates;
 }

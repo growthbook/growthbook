@@ -1,3 +1,5 @@
+import type { VisualChangesetInterface } from "shared/types/visual-changeset";
+import type { URLRedirectInterface } from "shared/types/url-redirect";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { Flex, Separator } from "@radix-ui/themes";
 import {
@@ -18,6 +20,8 @@ import {
   PreLaunchChecklistPanel,
 } from "@/components/PreLaunchChecklist/PreLaunchChecklist";
 import { usePreLaunchChecklist } from "@/components/PreLaunchChecklist/PreLaunchChecklistProvider";
+import { useQaOverrideCount } from "@/hooks/useExperimentQaOverrides";
+import { qaOverridesCountLabel } from "@/services/qaOverrides";
 import { StartExperiment } from "./useStartExperiment";
 import useStartGate from "./useStartGate";
 import { getStartTitle } from "./startActions";
@@ -25,6 +29,7 @@ import {
   StartChecklistFailures,
   StartFailures,
   StartUpgradeCallout,
+  StartNotEnabledCallout,
   SummaryGrid,
   SummaryRow,
 } from "./StartSections";
@@ -38,6 +43,8 @@ import { useEditsBlockedReason } from "./ExperimentEdits";
 type ContentProps = {
   experiment: ExperimentInterfaceStringDates;
   linkedFeatures: LinkedFeatureInfo[];
+  visualChangesets: VisualChangesetInterface[];
+  urlRedirects: URLRedirectInterface[];
   start: StartExperiment;
   editSchedule: (() => void) | null;
 };
@@ -97,9 +104,8 @@ export default function StartExperimentPopover({
         padding: 20,
         width: 380,
         maxWidth: "calc(100vw - 32px)",
-        maxHeight: "calc(100vh - 140px)",
-        overflowY: "auto",
       }}
+      maxHeight="calc(100vh - 140px)"
     />
   );
 }
@@ -107,6 +113,8 @@ export default function StartExperimentPopover({
 function StartContent({
   experiment,
   linkedFeatures,
+  visualChangesets,
+  urlRedirects,
   start,
   editSchedule,
   close,
@@ -117,7 +125,14 @@ function StartContent({
   useEffect(() => {
     if (start.checklistFailures.length) setBypassed(false);
   }, [start.checklistFailures]);
-  const gate = useStartGate({ experiment, linkedFeatures, start, bypassed });
+  const gate = useStartGate({
+    experiment,
+    linkedFeatures,
+    visualChangesets,
+    urlRedirects,
+    start,
+    bypassed,
+  });
   const { bypassLabel, waivesApproval } = gate.actions;
   // A tick agrees to the bypass its label named; a new label needs a new tick.
   const [tickedLabel, setTickedLabel] = useState(bypassLabel);
@@ -126,6 +141,7 @@ function StartContent({
     setBypassed(false);
   }
   const editsBlocked = useEditsBlockedReason();
+  const qaOverrideCount = useQaOverrideCount(experiment);
   const end = scheduledEnd(experiment.statusUpdateSchedule);
   const [error, setError] = useState<string | null>(null);
 
@@ -158,7 +174,7 @@ function StartContent({
             {dateLabel}
           </Text>{" "}
           has passed.{" "}
-          {gate.checklistLoading || gate.upgrade ? (
+          {gate.checklistLoading || gate.upgrade || gate.notEnabled ? (
             <>{scheduleLink("Update the schedule")}.</>
           ) : gate.actions.hardBlocked ? (
             <>
@@ -177,6 +193,10 @@ function StartContent({
         </Callout>
       ) : null}
       <StartUpgradeCallout upgrade={gate.upgrade} />
+      <StartNotEnabledCallout
+        notEnabled={gate.notEnabled}
+        project={experiment.project}
+      />
 
       <SummaryGrid>
         <SummaryRow
@@ -265,7 +285,16 @@ function StartContent({
             {error}
           </Callout>
         ) : null}
-        <Flex justify="end" align="center" gap="3">
+        <Flex
+          justify={qaOverrideCount > 0 ? "between" : "end"}
+          align="center"
+          gap="3"
+        >
+          {qaOverrideCount > 0 ? (
+            <Text size="sm" color="text-mid">
+              Deletes {qaOverridesCountLabel(qaOverrideCount)}
+            </Text>
+          ) : null}
           <Tooltip content={blockedReason} enabled={!!blockedReason}>
             <Button
               onClick={async () => {
@@ -273,7 +302,9 @@ function StartContent({
                 close();
               }}
               setError={setError}
-              disabled={gate.actions.disabled || !!blockedReason}
+              disabled={
+                gate.actions.disabled || !!blockedReason || !!gate.notEnabled
+              }
             >
               {gate.actions.label}
             </Button>

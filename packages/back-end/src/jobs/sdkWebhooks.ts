@@ -20,6 +20,8 @@ import {
   getContextForAgendaJobByOrgId,
   getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
+import { findVercelInstallationByOrganization } from "back-end/src/models/VercelNativeIntegrationModel";
+import { getVercelAccessToken } from "back-end/src/services/vercel-native-integration.service";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 
@@ -234,9 +236,8 @@ async function runWebhookFetch({
   let res: CancellableFetchReturn | undefined = undefined;
 
   try {
-    const origin = new URL(url).origin;
     const applySecrets =
-      await context.models.webhookSecrets.getBackEndSecretsReplacer(origin);
+      await context.models.webhookSecrets.getBackEndSecretsReplacer(url);
 
     let customHeaders: Record<string, string> | undefined;
     if (headers) {
@@ -245,6 +246,15 @@ async function runWebhookFetch({
       } catch (error) {
         throw new Error("Failed to parse custom headers: " + error.message);
       }
+    }
+
+    if (payloadFormat === "vercelNativeIntegration") {
+      const { installationId } =
+        await findVercelInstallationByOrganization(organizationId);
+      customHeaders = {
+        ...customHeaders,
+        Authorization: `Bearer ${await getVercelAccessToken(installationId)}`,
+      };
     }
 
     res = await cancellableFetch(

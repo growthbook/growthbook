@@ -4,7 +4,6 @@ import {
   canInlineFilterColumn,
   getFactTableTimestampColumn,
 } from "shared/experiments";
-import { DEFAULT_MAX_METRIC_SLICE_LEVELS } from "shared/settings";
 import { cloneDeep, omit } from "lodash";
 import {
   CreateVirtualColumnProps,
@@ -14,7 +13,7 @@ import {
   FactTableInterface,
   UpdateFactFilterProps,
   UpdateColumnProps,
-  UpdateFactTableProps,
+  PutFactTableBody,
   RowFilterTestResults,
   TestFactFilterProps,
   TestRowFiltersProps,
@@ -23,6 +22,7 @@ import {
   ColumnInterface,
   FactTableColumnType,
   FullFactTableColumns,
+  ColumnCachedExplorations,
 } from "shared/types/fact-table";
 import { DataSourceInterface } from "shared/types/datasource";
 import { QueryStatus } from "shared/types/query";
@@ -33,13 +33,13 @@ import { getContextFromReq } from "back-end/src/services/organizations";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   createFactTable,
-  buildColumnInterface,
   mergeUpsertColumns,
   getAllFactTablesForOrganization,
   getFactTable,
   getFactTablesByIds,
   createColumn,
   updateColumn,
+  updateColumnsTopValues,
   deleteColumn as deleteColumnInDb,
   updateFactTable,
   updateFactTableColumns,
@@ -51,16 +51,20 @@ import {
 import { addTags, addTagsDiff } from "back-end/src/models/TagModel";
 import {
   getSourceIntegrationObject,
-  getIntegrationIdentifierQuote,
+  getDatasourceIdentifierQuote,
 } from "back-end/src/services/datasource";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import { getColumnCachedExplorations } from "back-end/src/enterprise/services/product-analytics";
 import { queueFactTableColumnsRefresh } from "back-end/src/jobs/refreshFactTableColumns";
 import {
   runColumnDetectionQuery,
   refreshColumnTopValues,
-  runColumnsTopValuesQuery,
-  populateAutoSlices,
+  runColumnsTopValueCountsQuery,
 } from "back-end/src/services/factTableColumns";
+import {
+  getTopValueFields,
+  type TopValuesUpdate,
+} from "back-end/src/util/topValues";
 import {
   applyColumnUpdates,
   buildColumnTypeMaps,
@@ -194,6 +198,8 @@ function mergeColumnsWithTypeMap(
 
 export type RefreshColumnsResult = {
   columns: ColumnInterface[];
+  // Persisted with updateColumnsTopValues after the columns are saved
+  topValuesUpdates: TopValuesUpdate[];
   needsBackgroundRefresh: boolean;
 };
 
@@ -253,12 +259,20 @@ export async function refreshColumns(
       integration.columnNamesAreCaseSensitive,
     );
 
-    return { columns, needsBackgroundRefresh: true };
+    return { columns, topValuesUpdates: [], needsBackgroundRefresh: true };
   }
 
   const columns = await runColumnDetectionQuery(context, datasource, factTable);
-  await refreshColumnTopValues(context, datasource, factTable, columns);
-  return { columns, needsBackgroundRefresh: false };
+  return {
+    columns,
+    topValuesUpdates: await refreshColumnTopValues(
+      context,
+      datasource,
+      factTable,
+      columns,
+    ),
+    needsBackgroundRefresh: false,
+  };
 }
 
 export const postFactTable = async (
@@ -276,28 +290,26 @@ export const postFactTable = async (
     throw new Error("Could not find datasource");
   }
 
+  let topValuesUpdates: TopValuesUpdate[] = [];
   if (!data.columns?.length) {
-    const { columns, needsBackgroundRefresh } = await refreshColumns(
-      context,
-      datasource,
-      {
-        // createFactTable generates the id when the request doesn't supply one
-        id: data.id || null,
-        sql: data.sql,
-        eventName: data.eventName,
-        userIdTypes: data.userIdTypes,
-        userIdColumns: data.userIdColumns,
-        timestampColumn: data.timestampColumn,
-        columns: [],
-      },
-    );
+    const refreshed = await refreshColumns(context, datasource, {
+      // createFactTable generates the id when the request doesn't supply one
+      id: data.id || null,
+      sql: data.sql,
+      eventName: data.eventName,
+      userIdTypes: data.userIdTypes,
+      userIdColumns: data.userIdColumns,
+      timestampColumn: data.timestampColumn,
+      columns: [],
+    });
 
-    if (!columns.length) {
+    if (!refreshed.columns.length) {
       throw new Error("SQL did not return any columns");
     }
 
-    data.columns = columns;
-    data.columnRefreshPending = needsBackgroundRefresh;
+    data.columns = refreshed.columns;
+    data.columnRefreshPending = refreshed.needsBackgroundRefresh;
+    topValuesUpdates = refreshed.topValuesUpdates;
   }
 
   // Columns are resolved synchronously above, so a mapping is always checked
@@ -330,6 +342,11 @@ export const postFactTable = async (
   }
 
   const factTable = await createFactTable(context, data);
+  await updateColumnsTopValues({
+    context,
+    factTable,
+    updates: topValuesUpdates,
+  });
 
   if (data.columnRefreshPending) {
     await queueFactTableColumnsRefresh(factTable);
@@ -346,7 +363,7 @@ export const postFactTable = async (
 
 export const putFactTable = async (
   req: AuthRequest<
-    UpdateFactTableProps,
+    PutFactTableBody,
     { id: string },
     { forceColumnRefresh?: string }
   >,
@@ -378,24 +395,21 @@ export const putFactTable = async (
       "columns" | "columnsError" | "columnRefreshPending" | "userIdTypes"
     >
   > | null = null;
+  let refreshedTopValues: TopValuesUpdate[] = [];
 
   if (
     forceColumnRefresh ||
     needsColumnRefresh(factTable, data) ||
     updatesUnstoredColumn
   ) {
-    const updatedFactTable = {
-      ...factTable,
-      ...data,
-      // Request columns are input-shaped; normalize them like createFactTable does
-      columns: data.columns?.map(buildColumnInterface) ?? factTable.columns,
-    };
-    const { columns, needsBackgroundRefresh } = await refreshColumns(
-      context,
-      datasource,
-      updatedFactTable,
-      forceColumnRefresh,
-    );
+    const updatedFactTable = { ...factTable, ...data };
+    const { columns, needsBackgroundRefresh, topValuesUpdates } =
+      await refreshColumns(
+        context,
+        datasource,
+        updatedFactTable,
+        forceColumnRefresh,
+      );
 
     if (!columns.some((col) => !col.deleted)) {
       throw new Error("SQL did not return any columns");
@@ -406,6 +420,7 @@ export const putFactTable = async (
       columnsError: null,
       columnRefreshPending: needsBackgroundRefresh,
     };
+    refreshedTopValues = topValuesUpdates;
 
     columnRefreshResults.userIdTypes = deriveUserIdTypesFromColumns(
       datasource,
@@ -502,6 +517,11 @@ export const putFactTable = async (
   if (columnRefreshResults) {
     await updateFactTableColumns(factTable, columnRefreshResults, context);
   }
+  await updateColumnsTopValues({
+    context,
+    factTable,
+    updates: refreshedTopValues,
+  });
 
   // The refresh job loads a newly prompted column's values. The job runs as an
   // admin, so like the column endpoint it's skipped for a user who can't run
@@ -872,7 +892,12 @@ export const postColumnTopValues = async (
     { id: string; column: string },
     { forceAutoSlice?: string }
   >,
-  res: Response<{ status: 200 }>,
+  // values is missing when the warehouse can't count them
+  res: Response<{
+    status: 200;
+    values?: ColumnInterface["topValueCounts"];
+    refreshedAt?: Date;
+  }>,
 ) => {
   const context = getContextFromReq(req);
 
@@ -909,42 +934,33 @@ export const postColumnTopValues = async (
       }
     : databaseColumn;
 
+  let values: ColumnInterface["topValueCounts"] = [];
+  let refreshedAt: Date | undefined;
+
   if (
     forceAutoSlice ||
     (canInlineFilterColumn(factTable, column.column) &&
       column.datatype === "string")
   ) {
     try {
-      const topValuesByColumn = await runColumnsTopValuesQuery(
+      const countsByColumn = await runColumnsTopValueCountsQuery(
         context,
         datasource,
         factTable,
         [column],
       );
 
-      const topValues = topValuesByColumn[column.column] || [];
-      const maxSliceLevels =
-        context.org.settings?.maxMetricSliceLevels ??
-        DEFAULT_MAX_METRIC_SLICE_LEVELS;
-
-      const changes: UpdateColumnProps = {
-        topValues,
+      const snapshot = {
+        values: countsByColumn[column.column] || [],
+        refreshedAt: new Date(),
       };
+      values = getTopValueFields(snapshot).topValueCounts;
+      refreshedAt = snapshot.refreshedAt;
 
-      if (column.isAutoSliceColumn) {
-        changes.autoSlices = populateAutoSlices(
-          column,
-          topValues,
-          maxSliceLevels,
-        );
-      }
-
-      // Update the column with new top values
-      await updateColumn({
+      await updateColumnsTopValues({
         context,
         factTable,
-        column: column.column,
-        changes,
+        updates: [{ column: column.column, snapshot, slices: "fill" }],
       });
     } catch (e) {
       logger.error(
@@ -964,6 +980,8 @@ export const postColumnTopValues = async (
 
   res.status(200).json({
     status: 200,
+    values,
+    refreshedAt,
   });
 };
 
@@ -1042,16 +1060,20 @@ export const putColumn = async (
     }
 
     if (context.permissions.canRunFactQueries(datasource)) {
-      runColumnsTopValuesQuery(context, datasource, factTable, [col])
-        .then(async (topValuesByColumn) => {
-          const values = topValuesByColumn[col.column] || [];
-          if (!values.length) return;
-          await updateColumn({
+      runColumnsTopValueCountsQuery(context, datasource, factTable, [col])
+        .then(async (countsByColumn) => {
+          await updateColumnsTopValues({
+            context,
             factTable,
-            column: col.column,
-            changes: {
-              topValues: values,
-            },
+            updates: [
+              {
+                column: col.column,
+                snapshot: {
+                  values: countsByColumn[col.column] || [],
+                  refreshedAt: new Date(),
+                },
+              },
+            ],
           });
         })
         .catch((e) => {
@@ -1287,20 +1309,41 @@ export const deleteColumn = async (
     context.permissions.throwPermissionError();
   }
 
-  const datasource = await getDataSourceById(context, factTable.datasource);
   await deleteColumnInDb(
     context,
     factTable,
     req.params.column,
-    datasource
-      ? getIntegrationIdentifierQuote(
-          getSourceIntegrationObject(context, datasource),
-        )
-      : '"',
+    await getDatasourceIdentifierQuote(context, factTable.datasource),
   );
 
   res.status(200).json({
     status: 200,
+  });
+};
+
+// Shown in the delete modal so the user can check the cached explorations that
+// use a virtual column before deleting it.
+export const getColumnCachedExplorationsForDelete = async (
+  req: AuthRequest<null, { id: string; column: string }>,
+  res: Response<{ status: 200 } & ColumnCachedExplorations>,
+) => {
+  const context = getContextFromReq(req);
+
+  const factTable = await getFactTable(context, req.params.id);
+  if (!factTable) {
+    throw new NotFoundError("Could not find fact table with that id");
+  }
+  if (!factTable.columns.some((c) => c.column === req.params.column)) {
+    throw new NotFoundError("Could not find that column");
+  }
+
+  res.status(200).json({
+    status: 200,
+    ...(await getColumnCachedExplorations(
+      context,
+      factTable,
+      req.params.column,
+    )),
   });
 };
 

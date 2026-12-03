@@ -1,6 +1,8 @@
 import { BigQueryTimestamp } from "@google-cloud/bigquery";
 import { ExperimentMetricInterface } from "shared/experiments";
+import type { z } from "zod";
 import type {
+  autoMetricToCreateValidator,
   InterleavingAnalysis,
   InterleavingVariationRole,
   ResolvedExplorationPopulation,
@@ -356,6 +358,8 @@ export type ColumnTopValuesParams = {
 export type ColumnTopValuesResponseRow = {
   column: string;
   value: string;
+  // Missing when the warehouse can only rank values
+  count?: number;
 };
 
 export interface ExperimentUnitsQuerySettings {
@@ -755,14 +759,7 @@ export interface TrackedEventData {
   lastTrackedAt: Date;
 }
 
-export type AutoMetricToCreate = {
-  name: string;
-  sql: string;
-  type: MetricType;
-  shouldCreate: boolean;
-  alreadyExists: boolean;
-  userIdTypes: string[];
-};
+export type AutoMetricToCreate = z.infer<typeof autoMetricToCreateValidator>;
 
 export interface AutoMetricTrackedEvent extends TrackedEventData {
   metricsToCreate: AutoMetricToCreate[];
@@ -1005,6 +1002,11 @@ export type ExperimentExposuresQueryParams = {
   customFields?: Record<string, unknown>;
   /** Same filter model Product Analytics uses; compiled by getRowFilterSQL. */
   rowFilters?: RowFilter[];
+  /**
+   * Where the multiple exposures filter counts a unit's variations, so it stays
+   * within one phase. Defaults to the requested window.
+   */
+  multipleExposuresWindow?: { startDate: Date; endDate: Date };
   limit: number;
 };
 

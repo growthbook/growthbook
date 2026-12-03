@@ -74,6 +74,8 @@ export const jsonColumnFieldsValidator = z.record(
   z.string(),
   z.object({
     datatype: factTableColumnTypeValidator,
+    // Written only by updateColumnsTopValues
+    topValues: z.array(z.string()).optional(),
   }),
 );
 
@@ -110,7 +112,6 @@ export const createColumnPropsValidator = z
     deleted: z.boolean().optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
-    topValues: z.array(z.string()).optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
     lockedAutoSlices: z.array(z.string()).optional(),
@@ -147,7 +148,6 @@ export const updateColumnPropsValidator = z
     jsonFields: jsonColumnFieldsInputValidator.optional(),
     alwaysInlineFilter: z.boolean().optional(),
     conditionalInlineFilters: conditionalInlineFiltersValidator.optional(),
-    topValues: z.array(z.string()).optional(),
     deleted: z.boolean().optional(),
     isAutoSliceColumn: z.boolean().optional(),
     autoSlices: z.array(z.string()).optional(),
@@ -265,6 +265,13 @@ export const updateFactTablePropsValidator = z
     columnRefreshPending: z.boolean().optional(),
   })
   .strict();
+
+// The internal PUT /fact-tables/:id. A whole column list would replace stored
+// columns without the official and virtual column checks; column edits go
+// through columnUpdates or the column endpoints.
+export const putFactTableBodyValidator = updateFactTablePropsValidator.omit({
+  columns: true,
+});
 
 export const columnAggregationValidator = z.enum([
   "sum",

@@ -12,6 +12,7 @@ import {
   FactTableDefinition,
   CompoundSettings,
   FunnelSettings,
+  RowFilter,
   UpdateFactMetricProps,
 } from "shared/types/fact-table";
 import Text from "@/ui/Text";
@@ -34,6 +35,7 @@ import ConfirmDialog from "@/ui/ConfirmDialog";
 import MetricEditor from "@/components/FactTables/MetricEditor/MetricEditor";
 import TemplateFieldMapping from "@/components/FactTables/MetricEditor/TemplateFieldMapping";
 import { FactMetricSeed } from "@/components/FactTables/MetricEditor/templateMetric";
+import { readHeaderHeight } from "@/components/Layout/headerHeight";
 
 import styles from "./MetricWorkspace.module.scss";
 import { createNavigationCancellation } from "./navigationCancellation";
@@ -45,6 +47,7 @@ type DefaultsContext = Pick<
   | "metricDefaults"
   | "settings"
   | "initialFactTable"
+  | "initialRowFilters"
   | "initialDatasource"
 >;
 
@@ -111,6 +114,7 @@ export default function MetricWorkspace({
   existing,
   duplicateFrom,
   initialFactTable,
+  initialRowFilters,
   initialDatasource,
   isEditing,
   setIsEditing = () => {},
@@ -133,6 +137,9 @@ export default function MetricWorkspace({
   // fact table's own page) - existing/duplicateFrom's own fact table always
   // wins when either is set.
   initialFactTable?: FactTableDefinition | null;
+  // Seeds initialFactTable's row filters (e.g. the event a metric was
+  // started from).
+  initialRowFilters?: RowFilter[];
   // Pre-selects a data source for a brand-new metric (e.g. "Add" from a data
   // source's own page). initialFactTable's data source wins when both are set.
   initialDatasource?: string;
@@ -158,6 +165,7 @@ export default function MetricWorkspace({
     metricDefaults,
     settings,
     initialFactTable: initialFactTable ?? undefined,
+    initialRowFilters,
     initialDatasource,
   };
   const seedSource = existing ?? duplicateFrom ?? null;
@@ -188,19 +196,28 @@ export default function MetricWorkspace({
     const updateFloating = () => {
       // Keep the actions inline until the full header button area has passed
       // behind the top navigation, rather than switching at its first edge.
-      // Below 1024px the form is one column, so a floating card would cover it.
+      // The floating card only fits while the preview is pinned beside the
+      // form (PreviewPanel.module.scss); one column, it would cover the form.
+      const preview = workspaceRef.current?.querySelector(
+        "[data-metric-preview]",
+      );
       setFloating(
-        window.matchMedia("(min-width: 1024px)").matches &&
+        !!preview &&
+          getComputedStyle(preview).position === "sticky" &&
           window.scrollY > 0 &&
-          actionsContainer.getBoundingClientRect().bottom < 56,
+          actionsContainer.getBoundingClientRect().bottom < readHeaderHeight(),
       );
     };
     updateFloating();
     window.addEventListener("scroll", updateFloating, { passive: true });
     window.addEventListener("resize", updateFloating);
+    // Docking or undocking the AI panel resizes the workspace, not the window.
+    const resizeObserver = new ResizeObserver(updateFloating);
+    if (workspaceRef.current) resizeObserver.observe(workspaceRef.current);
     return () => {
       window.removeEventListener("scroll", updateFloating);
       window.removeEventListener("resize", updateFloating);
+      resizeObserver.disconnect();
     };
   }, [actionsContainer, isEditing]);
   const [error, setError] = useState<string | null>(null);

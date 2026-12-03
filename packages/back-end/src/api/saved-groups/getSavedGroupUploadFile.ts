@@ -35,7 +35,11 @@ export async function getSavedGroupUploadFile(req: Request, res: Response) {
     res.setHeader("Cache-Control", "no-store");
     return res.redirect(
       302,
-      await getSignedImageUrl(upload.fileKey, SIGNED_URL_MINUTES),
+      await getSignedImageUrl(
+        upload.fileKey,
+        context.org.id,
+        SIGNED_URL_MINUTES,
+      ),
     );
   } catch (e) {
     const status = (e as { status?: number }).status;
