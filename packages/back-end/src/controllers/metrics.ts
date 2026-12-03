@@ -449,12 +449,6 @@ export async function postMetrics(
     managedBy,
   } = req.body;
 
-  if (managedBy === "admin") {
-    throw new Error(
-      "We have deprecated support for marking Legacy Metrics as Official via the UI. We suggest using Fact Metrics instead.",
-    );
-  }
-
   if (datasource) {
     const datasourceObj = await getDataSourceById(context, datasource);
     if (!datasourceObj) {
