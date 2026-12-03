@@ -16,21 +16,8 @@ jest.mock("back-end/src/enterprise", () => ({
   orgHasPremiumFeature: () => true,
 }));
 
-// The guardrail verdict is not under test; only checkAndRollbackSafeRollout reads it here.
-jest.mock("shared/enterprise", () => ({
-  ...jest.requireActual("shared/enterprise"),
-  getSafeRolloutDaysLeft: () => 0,
-  getSafeRolloutResultStatus: () => ({ status: "rollback-now" }),
-}));
-
-/**
- * Ending a safe rollout, driven through the controller against real Mongo.
- *
- * The controller judged review and published the draft as createRevision
- * returned it, before editFeatureRule wrote the status change. That copy matches
- * live, so review was never required, and its stale dateUpdated always lost the
- * publish claim ("was published concurrently").
- */
+// Ending a safe rollout judges review on, and publishes, the draft as
+// editFeatureRule returns it: the publish claim is guarded on its dateUpdated.
 
 const ORG_ID = "org_safe_rollout_status";
 const FEATURE_ID = "safe-rollout-status-flag";
@@ -152,7 +139,7 @@ describe("putSafeRolloutStatus", () => {
     });
   });
 
-  const endRollout = async (org: OrganizationInterface) => {
+  const endRollout = async (org: OrganizationInterface, ruleId = rule.id) => {
     const captured: { status?: number; body?: { version: number } } = {};
     const res = {
       locals: { eventAudit: createdBy },
@@ -171,7 +158,7 @@ describe("putSafeRolloutStatus", () => {
         body: {
           status: "rolled-back",
           environment: "production",
-          ruleId: rule.id,
+          ruleId,
         },
         organization: org,
         userId: "u_admin",
@@ -271,6 +258,14 @@ describe("putSafeRolloutStatus", () => {
     expect(await safeRolloutStatus()).toBe("running");
   });
 
+  it("refuses an unknown rule without creating a draft", async () => {
+    await expect(endRollout(orgWith({}), "fr_missing")).rejects.toThrow(
+      "Could not find rule",
+    );
+
+    expect(await stored(2)).toBeNull();
+  });
+
   it("auto-rollback publishes the status change, as the snapshot job runs it", async () => {
     const context = getContextForAgendaJobByOrgObject(
       orgWith({}),
@@ -282,7 +277,23 @@ describe("putSafeRolloutStatus", () => {
 
     const status = await checkAndRollbackSafeRollout({
       context,
-      updatedSafeRollout: { ...safeRollout, autoRollback: true },
+      updatedSafeRollout: {
+        ...safeRollout,
+        autoRollback: true,
+        // A guardrail that lost under sequential testing is the rollback verdict.
+        analysisSummary: {
+          snapshotId: "snp_1",
+          resultsStatus: {
+            variations: [
+              {
+                variationId: "1",
+                guardrailMetrics: { met_1: { status: "lost" } },
+              },
+            ],
+            settings: { sequentialTesting: true },
+          },
+        },
+      },
       safeRolloutSnapshot: {} as SafeRolloutSnapshotInterface,
       ruleId: rule.id,
       feature,

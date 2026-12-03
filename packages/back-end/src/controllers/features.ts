@@ -4112,8 +4112,6 @@ export async function putSafeRolloutStatus(
 ) {
   const context = getContextFromReq(req);
   const { id } = req.params;
-  // `environment` names the one environment this status flip reaches — it scopes
-  // the publish gate below as well as the audit context.
   const { status, environment, ruleId } = req.body;
   const { org } = context;
   const feature = await getFeature(context, id);
@@ -4128,10 +4126,12 @@ export async function putSafeRolloutStatus(
   const environments = filterEnvironmentsByFeature(allEnvironments, feature);
   const environmentIds = environments.map((e) => e.id);
   const rule = (feature.rules ?? []).find((r) => r.id === ruleId);
-  const ruleEnvs = rule ? ruleFootprint(rule, environmentIds) : [];
+  if (!rule) {
+    throw new NotFoundError("Could not find rule");
+  }
   if (
     !context.permissions.canPublishFeature(feature, [
-      ...new Set([environment, ...ruleEnvs]),
+      ...new Set([environment, ...ruleFootprint(rule, environmentIds)]),
     ])
   ) {
     context.permissions.throwPermissionError();
