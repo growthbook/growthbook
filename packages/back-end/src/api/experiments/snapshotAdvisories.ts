@@ -21,7 +21,10 @@ import { ExperimentReportResultDimension } from "shared/types/report";
 import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
 import { getMetricResultStatusSettings } from "back-end/src/services/organizations";
-import { getPhaseVariationsInSnapshotOrder } from "back-end/src/services/experiments";
+import {
+  getPhaseVariationsInSnapshotOrder,
+  safeFloatOrNull,
+} from "back-end/src/services/experiments";
 
 interface SnapshotAdvisoryArgs
   extends Omit<AdjustmentImpactArgs, "baselineIndex" | "settings"> {
@@ -34,10 +37,14 @@ interface SnapshotAdvisoryArgs
   variations: (Pick<Variation, "id" | "name"> | null)[];
 }
 
-// Absent or non-finite numbers are left out rather than reported as zero.
+// Absent or non-finite numbers are left out rather than reported as zero. The
+// rest are rounded the way the results they describe are.
 function finiteOnly(numbers: Record<string, number | null | undefined>) {
   return Object.fromEntries(
-    Object.entries(numbers).filter((entry) => Number.isFinite(entry[1])),
+    Object.entries(numbers).flatMap(([key, value]) => {
+      const safe = safeFloatOrNull(value ?? undefined);
+      return safe === null ? [] : [[key, safe]];
+    }),
   );
 }
 

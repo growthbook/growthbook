@@ -292,6 +292,25 @@ describe("computeSnapshotAdvisories", () => {
     });
   });
 
+  it("rounds away subnormal numbers that break JSON parsers", () => {
+    const [advisory] =
+      computeSnapshotAdvisories({
+        ...args,
+        results: [
+          result("All", [
+            { met_revenue: baseline },
+            {
+              met_revenue: variationWithCuped(
+                stats(0.05, 0.018, 2.7e-313),
+                stats(-0.04, 0.02, SIGNIFICANT),
+              ),
+            },
+          ]),
+        ],
+      }) ?? [];
+    expect(advisory.evidence?.displayed).toMatchObject({ pValue: 0 });
+  });
+
   it("is undefined when there are no results", () => {
     expect(computeSnapshotAdvisories({ ...args, results: [] })).toBeUndefined();
   });
