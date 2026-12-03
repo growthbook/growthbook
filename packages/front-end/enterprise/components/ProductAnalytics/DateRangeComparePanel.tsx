@@ -49,9 +49,8 @@ export type DateRangeCompareValue = {
   cleared?: boolean;
 };
 
-// A native date field reports every year it passes through while being typed
-// ("0002", "0020"), and a window that far out derives a previous period before
-// year 1, which date-fns can't format.
+// Native date fields report each year passed through while typing ("0002");
+// one that early gives a previous period before year 1, which date-fns can't format.
 const MIN_TYPED_YEAR = 1900;
 const MAX_TYPED_YEAR = 2099;
 
@@ -61,8 +60,7 @@ function typedYearError(start: boolean, end: boolean): string {
   return start ? `Enter a start year ${years}` : `Enter an end year ${years}`;
 }
 
-// Saved and linked ranges may carry full timestamps; a native date field only
-// takes yyyy-MM-dd, and the inverted-range check compares the strings as text.
+// Saved ranges may carry full timestamps; native date fields take only yyyy-MM-dd.
 function toUtcDay(value: string): string {
   return getValidDate(value).toISOString().slice(0, 10);
 }
@@ -74,8 +72,6 @@ function isTypedDateInRange(value: string): boolean {
   return year >= MIN_TYPED_YEAR && year <= MAX_TYPED_YEAR;
 }
 
-// Half-typed years never reach `onChange`; one still out of range on blur is
-// reported and its text kept, so the user can see what to correct.
 function TypedDateField({
   id,
   ariaLabel,
@@ -98,8 +94,6 @@ function TypedDateField({
   onOutOfRange: () => void;
 }) {
   const [text, setText] = useState(value ?? "");
-  // Follows the calendar and the presets, except while an out-of-range entry
-  // waits to be fixed. Adjusted during render, so no frame shows stale text.
   const syncKey = `${outOfRange}|${value ?? ""}`;
   const [prevSyncKey, setPrevSyncKey] = useState(syncKey);
   if (syncKey !== prevSyncKey) {
@@ -230,12 +224,10 @@ export default function DateRangeComparePanel({
   // Range mode reports `{ from, to: undefined }` after the first click. Resolving
   // that would silently fall back to "now" for the missing end, so hold off on
   // every derived value until both ends exist.
-  // Neither applies while cleared: the typed range is kept but not in effect.
   const isPartialRange =
     !cleared && isCustomRange && (!dateRange.startDate || !dateRange.endDate);
   const startDay = dateRange.startDate ? toUtcDay(dateRange.startDate) : null;
   const endDay = dateRange.endDate ? toUtcDay(dateRange.endDate) : null;
-  // Only typing can produce this; the calendar orders the two ends itself.
   const isInvertedRange =
     !cleared &&
     isCustomRange &&
@@ -291,15 +283,11 @@ export default function DateRangeComparePanel({
   const setDateRange = (next: ExplorationDateRange) =>
     setDraft((prev) => ({ ...prev, dateRange: next, cleared: false }));
 
-  // A typed end whose year is out of range. Any other edit to the window
-  // replaces what was typed, so it resets this.
   const [outOfRangeEnds, setOutOfRangeEnds] = useState({
     startDate: false,
     endDate: false,
   });
   const hasOutOfRangeEnd = outOfRangeEnds.startDate || outOfRangeEnds.endDate;
-  // Shown under the From/To fields, where the dates are being typed, rather
-  // than under the calendar. Only typing can produce either.
   const typedRangeError = hasOutOfRangeEnd
     ? typedYearError(outOfRangeEnds.startDate, outOfRangeEnds.endDate)
     : isInvertedRange
@@ -308,10 +296,6 @@ export default function DateRangeComparePanel({
   const resetOutOfRangeEnds = () =>
     setOutOfRangeEnds({ startDate: false, endDate: false });
 
-  // The From/To fields show for every preset, filled with the window it
-  // resolves to, so picking one doesn't move the calendar and either field can
-  // start a custom range. Empty while cleared, which has no window to show.
-  // A lookback shows its amount and unit in place of the From/To fields.
   const isLookback = !cleared && dateRange.predefined === "customLookback";
   const typedStart = cleared
     ? null
@@ -324,7 +308,6 @@ export default function DateRangeComparePanel({
       ? endDay
       : primaryBounds.endDate;
 
-  // Turns the calendar to the typed date: years away is many arrow clicks off.
   const setCustomRangeEnd = (
     end: "startDate" | "endDate",
     value: string | null,
@@ -339,7 +322,6 @@ export default function DateRangeComparePanel({
     });
     if (!value) return;
     const month = startOfMonth(getValidDateOffsetByUTC(value));
-    // The start shows in the left-hand month, the end in the right-hand one.
     setCalendarMonth(end === "startDate" ? month : subMonths(month, 1));
   };
 
@@ -502,8 +484,6 @@ export default function DateRangeComparePanel({
 
           <Box style={{ flex: 1, minWidth: 0, padding: "var(--space-3)" }}>
             {isLookback ? (
-              // A lookback is relative to now, so it takes an amount and unit
-              // in place of From/To. The calendar still shows its window.
               <>
                 <Flex align="start" gap="2" mb="3">
                   <Field
@@ -546,8 +526,6 @@ export default function DateRangeComparePanel({
             ) : (
               <>
                 <Box mb="3">
-                  {/* Side by side with a dash, the two fields read as a range
-                      without visible labels; screen readers get aria-labels. */}
                   <Flex align="center" gap="2" style={{ minWidth: 0 }}>
                     <TypedDateField
                       id={`${customComparisonId}-range-start`}
@@ -602,7 +580,6 @@ export default function DateRangeComparePanel({
               showOutsideDays={false}
               // Nothing shaded while cleared: there is no window in effect, and
               // shading one would contradict the rail.
-              // Nor while the typed ends are out of order, which isn't a window.
               selected={
                 cleared || isInvertedRange
                   ? undefined
@@ -626,8 +603,6 @@ export default function DateRangeComparePanel({
               }}
             />
 
-            {/* The From/To fields already show a fixed window. A lookback has
-                none, so it names the window it resolves to here. */}
             {cleared ? (
               <Text size="sm" color="text-low">
                 Each chart keeps its own date range

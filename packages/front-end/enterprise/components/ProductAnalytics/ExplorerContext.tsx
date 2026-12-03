@@ -821,9 +821,8 @@ export function ExplorerProvider({
     }) => {
       let config = submitOptions?.config;
       if (submitOptions?.setDraft && config) {
-        // Submit what the draft will hold. Normalizing can change the config
-        // (e.g. a granularity that no longer fits the range resets to auto),
-        // and a mismatch would make the auto-submit run the query again.
+        // Submit what the draft will hold: normalizing can change the config, and
+        // a mismatch makes the auto-submit run the query again.
         config = normalizeExplorerDraft(config, {
           getFactTableById,
           getFactMetricById,

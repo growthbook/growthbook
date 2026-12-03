@@ -80,11 +80,6 @@ export default function Toolbar() {
         ?.dateGranularity ?? "auto",
   };
 
-  /**
-   * Applies the panel and runs the query. Left to the auto-submit, a new date
-   * range on a customer warehouse only checks the cache, so the chart would sit
-   * stale until Update; Apply is an explicit request for that window.
-   */
   const applyDateRange = ({
     dateRange,
     comparison,
@@ -115,17 +110,14 @@ export default function Toolbar() {
       delete next.comparisonMode;
     }
 
-    // Same gate as Update: a required inline filter left empty would be
-    // stripped on submit, running the query unfiltered. Stage the range and
-    // let the auto-submit pick it up once the config is complete.
+    // Same gate as Update: an empty required inline filter is stripped on submit.
     if (!isSubmittable) {
       setDraftExploreState(next);
       return;
     }
     if (isEqual(next, draftExploreState)) {
       // `setDraft` skips the next auto-submit, which an unchanged draft never
-      // triggers, so it would swallow a later one. Nothing changed: only rerun
-      // a chart that is already waiting on an Update.
+      // fires, so it would swallow a later one.
       if (isStale) void handleSubmit();
       return;
     }
