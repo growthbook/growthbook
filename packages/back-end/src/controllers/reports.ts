@@ -355,13 +355,7 @@ export async function getReportPublic(
   const _experiment = report.experimentId
     ? (await getExperimentById(context, report.experimentId || "")) || undefined
     : undefined;
-  const experiment = pick(_experiment, [
-    "id",
-    "name",
-    "type",
-    "uid",
-    "project",
-  ]);
+  const experiment = pick(_experiment, ["id", "name", "type", "project"]);
 
   const ssrData = await generateExperimentReportSSRData({
     context,
