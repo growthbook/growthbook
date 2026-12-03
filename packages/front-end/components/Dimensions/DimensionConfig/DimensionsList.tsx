@@ -27,6 +27,7 @@ import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import DimensionSearchFilters from "@/components/Search/DimensionSearchFilters";
 import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
+import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
@@ -483,7 +484,17 @@ export default function DimensionsList() {
                   </TableCell>
                   <TableCell>{row.sourceLabel}</TableCell>
                   <TableCell>
-                    <Text mono>{row.identifierTypes.join(", ")}</Text>
+                    <Flex gap="1" wrap="wrap">
+                      {row.identifierTypes.map((t) => (
+                        <Badge
+                          key={t}
+                          label={t}
+                          color="gray"
+                          variant="soft"
+                          radius="small"
+                        />
+                      ))}
+                    </Flex>
                   </TableCell>
                   <TableCell justify="center">
                     {removedFromPostStratification ? (
