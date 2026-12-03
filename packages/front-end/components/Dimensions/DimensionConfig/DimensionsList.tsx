@@ -22,6 +22,8 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import DataSourcePicker from "@/components/DataSourcePicker";
+import { DocLink } from "@/components/DocLink";
+import EmptyState from "@/components/EmptyState";
 import DimensionForm from "@/components/Dimensions/DimensionForm";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import SearchFilterRow from "@/components/Search/SearchFilterRow";
@@ -196,6 +198,19 @@ export default function DimensionsList() {
   const hasPipeline = datasourceHasWritableEphemeralPipeline(
     datasource,
     hasCommercialFeature("pipeline-mode"),
+  );
+  const addButton = hasFileConfig() ? null : (
+    <Tooltip
+      content="You don't have permission to add dimensions."
+      enabled={!permissionsUtil.canCreateDimension({})}
+    >
+      <Button
+        disabled={!permissionsUtil.canCreateDimension({})}
+        onClick={() => setDimensionForm({ datasource: datasource.id })}
+      >
+        Add dimension
+      </Button>
+    </Tooltip>
   );
   const sqlCounts = countPrecomputedSqlDimensions(draftSqlDimensions);
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
@@ -382,22 +397,13 @@ export default function DimensionsList() {
             <Heading as="h1" size="xl">
               Dimensions
             </Heading>
-            {!hasFileConfig() && (
-              <Tooltip
-                content="You don't have permission to add dimensions."
-                enabled={!permissionsUtil.canCreateDimension({})}
-              >
-                <Button
-                  disabled={!permissionsUtil.canCreateDimension({})}
-                  onClick={() =>
-                    setDimensionForm({ datasource: datasource.id })
-                  }
-                >
-                  Add dimension
-                </Button>
-              </Tooltip>
-            )}
+            {rows.length > 0 && addButton}
           </Flex>
+          <Text as="div" color="text-low">
+            User properties, like country or browser, that experiment results
+            can be broken down by. Pre-computed dimensions are ready on every
+            results update. <DocLink docSection="dimensions">View docs</DocLink>
+          </Text>
           {options.length > 1 && (
             // Lines the ghost button's icon up with the title.
             <Box ml="-3">
@@ -411,168 +417,173 @@ export default function DimensionsList() {
           )}
         </Flex>
 
-        {precomputeOffForOrg && (
-          <Callout status="info">
-            Pre-computed dimensions are turned off for your organization, so
-            none of these are pre-computed.{" "}
-            <Link href="/settings">Change it in General Settings</Link>
-          </Callout>
-        )}
-        {!precomputeOffForOrg && overBudget.length > 0 && (
-          <Callout status="warning">
-            {overBudget.length === 1
-              ? `${overBudget[0].name} doesn't`
-              : `${overBudget.length} pre-computed dimensions don't`}{" "}
-            {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
-          </Callout>
-        )}
+        {rows.length === 0 ? (
+          <EmptyState
+            title="Add your first dimension"
+            description="Add a column to an assignment query, or write a SQL dimension that looks up a property by identifier."
+            leftButton={null}
+            rightButton={addButton}
+          />
+        ) : (
+          <>
+            {precomputeOffForOrg && (
+              <Callout status="info">
+                Pre-computed dimensions are turned off for your organization, so
+                none of these are pre-computed.{" "}
+                <Link href="/settings">Change it in General Settings</Link>
+              </Callout>
+            )}
+            {!precomputeOffForOrg && overBudget.length > 0 && (
+              <Callout status="warning">
+                {overBudget.length === 1
+                  ? `${overBudget[0].name} doesn't`
+                  : `${overBudget.length} pre-computed dimensions don't`}{" "}
+                {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
+              </Callout>
+            )}
 
-        <SearchFilterRow
-          search={
-            <TextField
-              placeholder="Search dimensions"
-              aria-label="Search dimensions"
-              {...searchInputProps}
+            <SearchFilterRow
+              search={
+                <TextField
+                  placeholder="Search dimensions"
+                  aria-label="Search dimensions"
+                  {...searchInputProps}
+                />
+              }
+              filters={
+                <DimensionSearchFilters
+                  searchInputProps={searchInputProps}
+                  syntaxFilters={syntaxFilters}
+                  setSearchValue={setSearchValue}
+                  identifierTypes={identifierTypes}
+                />
+              }
             />
-          }
-          filters={
-            <DimensionSearchFilters
-              searchInputProps={searchInputProps}
-              syntaxFilters={syntaxFilters}
-              setSearchValue={setSearchValue}
-              identifierTypes={identifierTypes}
-            />
-          }
-        />
 
-        <Table variant="list" stickyHeader roundedCorners>
-          <TableHeader>
-            <TableRow>
-              <SortableTableColumnHeader field="name">
-                Dimension
-              </SortableTableColumnHeader>
-              <SortableTableColumnHeader
-                field="sourceLabel"
-                endAdornment={
-                  <Tooltip content="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit.">
-                    <Flex
-                      tabIndex={0}
-                      aria-label="More information about Source"
-                      display="inline-flex"
-                      ml="1"
-                      style={{ verticalAlign: "middle" }}
-                    >
-                      <PiInfo color="var(--color-text-low)" />
-                    </Flex>
-                  </Tooltip>
-                }
-              >
-                Source
-              </SortableTableColumnHeader>
-              <TableColumnHeader>Identifier types</TableColumnHeader>
-              <TableColumnHeader justify="center">
-                Post-stratification ({postStratificationCount})
-              </TableColumnHeader>
-              <TableColumnHeader justify="center">
-                Pre-compute ({precomputeCount})
-              </TableColumnHeader>
-              <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {items.map((row) => {
-              const disabledReason = precomputeDisabledReason(row);
-              const removedFromPostStratification =
-                !row.precompute &&
-                columnChanges.some(
-                  (c) =>
-                    c.dimension === row.dimension &&
-                    c.postStratificationExposureQueryIds.length,
-                );
-              return (
-                <TableRow key={row.id}>
-                  <TableCell>
-                    <Text weight="medium">{row.name}</Text>
-                  </TableCell>
-                  <TableCell>{row.sourceLabel}</TableCell>
-                  <TableCell>
-                    <Flex gap="1" wrap="wrap">
-                      {row.identifierTypes.map((t) => (
-                        <Badge
-                          key={t}
-                          label={t}
-                          color="gray"
-                          variant="soft"
-                          radius="small"
-                        />
-                      ))}
-                    </Flex>
-                  </TableCell>
-                  <TableCell justify="center">
-                    {removedFromPostStratification ? (
-                      <Text color="text-low">Removed on save</Text>
-                    ) : row.postStratificationExposureQueryIds.length ? (
-                      <Tooltip
-                        content={`Used in ${queryList(row.postStratificationExposureQueryIds)}`}
-                      >
+            <Table variant="list" stickyHeader roundedCorners>
+              <TableHeader>
+                <TableRow>
+                  <SortableTableColumnHeader field="name">
+                    Dimension
+                  </SortableTableColumnHeader>
+                  <SortableTableColumnHeader
+                    field="sourceLabel"
+                    endAdornment={
+                      <Tooltip content="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit.">
                         <Flex
                           tabIndex={0}
-                          aria-label={`Used for post-stratification in ${queryList(row.postStratificationExposureQueryIds)}`}
+                          aria-label="More information about Source"
                           display="inline-flex"
+                          ml="1"
+                          style={{ verticalAlign: "middle" }}
                         >
-                          <PiCheck />
+                          <PiInfo color="var(--color-text-low)" />
                         </Flex>
                       </Tooltip>
-                    ) : null}
-                  </TableCell>
-                  <TableCell justify="center">
-                    {/* A block wrapper, so the inline label doesn't sit on the text baseline. */}
-                    <Flex justify="center">
-                      <Checkbox
-                        value={precomputeOffForOrg ? false : row.precompute}
-                        setValue={(v) => togglePrecompute(row, v)}
-                        disabled={!!disabledReason}
-                        disabledMessage={disabledReason ?? undefined}
-                        label={
-                          <VisuallyHidden>
-                            Pre-compute {row.name}
-                          </VisuallyHidden>
-                        }
-                      />
-                    </Flex>
-                  </TableCell>
-                  <TableCell>
-                    <RowActions
-                      row={row}
-                      datasource={datasource}
-                      isManagedWarehouse={isManagedWarehouse}
-                      onEdit={setDimensionForm}
-                      onDelete={async (dimension) => {
-                        await apiCall(`/dimensions/${dimension.id}`, {
-                          method: "DELETE",
-                        });
-                        await mutateDefinitions();
-                      }}
-                    />
-                  </TableCell>
+                    }
+                  >
+                    Source
+                  </SortableTableColumnHeader>
+                  <TableColumnHeader>Identifier types</TableColumnHeader>
+                  <TableColumnHeader justify="center">
+                    Post-stratification ({postStratificationCount})
+                  </TableColumnHeader>
+                  <TableColumnHeader justify="center">
+                    Pre-compute ({precomputeCount})
+                  </TableColumnHeader>
+                  <TableColumnHeader style={{ width: ROW_MENU_COLUMN_WIDTH }} />
                 </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
-        {isFiltered && items.length === 0 && (
-          <Flex align="center" gap="2">
-            <Text>No dimensions match your search and filters.</Text>
-            <Button variant="ghost" onClick={clear}>
-              Clear filters
-            </Button>
-          </Flex>
-        )}
-        {rows.length === 0 && (
-          <Callout status="info">
-            This Data Source has no dimensions yet. Add a column to an
-            assignment query, or add a SQL dimension.
-          </Callout>
+              </TableHeader>
+              <TableBody>
+                {items.map((row) => {
+                  const disabledReason = precomputeDisabledReason(row);
+                  const removedFromPostStratification =
+                    !row.precompute &&
+                    columnChanges.some(
+                      (c) =>
+                        c.dimension === row.dimension &&
+                        c.postStratificationExposureQueryIds.length,
+                    );
+                  return (
+                    <TableRow key={row.id}>
+                      <TableCell>
+                        <Text weight="medium">{row.name}</Text>
+                      </TableCell>
+                      <TableCell>{row.sourceLabel}</TableCell>
+                      <TableCell>
+                        <Flex gap="1" wrap="wrap">
+                          {row.identifierTypes.map((t) => (
+                            <Badge
+                              key={t}
+                              label={t}
+                              color="gray"
+                              variant="soft"
+                              radius="small"
+                            />
+                          ))}
+                        </Flex>
+                      </TableCell>
+                      <TableCell justify="center">
+                        {removedFromPostStratification ? (
+                          <Text color="text-low">Removed on save</Text>
+                        ) : row.postStratificationExposureQueryIds.length ? (
+                          <Tooltip
+                            content={`Used in ${queryList(row.postStratificationExposureQueryIds)}`}
+                          >
+                            <Flex
+                              tabIndex={0}
+                              aria-label={`Used for post-stratification in ${queryList(row.postStratificationExposureQueryIds)}`}
+                              display="inline-flex"
+                            >
+                              <PiCheck />
+                            </Flex>
+                          </Tooltip>
+                        ) : null}
+                      </TableCell>
+                      <TableCell justify="center">
+                        {/* A block wrapper, so the inline label doesn't sit on the text baseline. */}
+                        <Flex justify="center">
+                          <Checkbox
+                            value={precomputeOffForOrg ? false : row.precompute}
+                            setValue={(v) => togglePrecompute(row, v)}
+                            disabled={!!disabledReason}
+                            disabledMessage={disabledReason ?? undefined}
+                            label={
+                              <VisuallyHidden>
+                                Pre-compute {row.name}
+                              </VisuallyHidden>
+                            }
+                          />
+                        </Flex>
+                      </TableCell>
+                      <TableCell>
+                        <RowActions
+                          row={row}
+                          datasource={datasource}
+                          isManagedWarehouse={isManagedWarehouse}
+                          onEdit={setDimensionForm}
+                          onDelete={async (dimension) => {
+                            await apiCall(`/dimensions/${dimension.id}`, {
+                              method: "DELETE",
+                            });
+                            await mutateDefinitions();
+                          }}
+                        />
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+            {isFiltered && items.length === 0 && (
+              <Flex align="center" gap="2">
+                <Text>No dimensions match your search and filters.</Text>
+                <Button variant="ghost" onClick={clear}>
+                  Clear filters
+                </Button>
+              </Flex>
+            )}
+          </>
         )}
       </Flex>
 
