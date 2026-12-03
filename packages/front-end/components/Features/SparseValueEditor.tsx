@@ -2,8 +2,10 @@ import { ReactNode, useEffect, useMemo, useState } from "react";
 import type { Ace } from "ace-builds";
 import { Box, Flex } from "@radix-ui/themes";
 import { CONSTANT_EXTENDS_KEY } from "shared/constants";
+import isEqual from "lodash/isEqual";
 import {
   expandSparseToFull,
+  parseLooseJSON,
   parsePlainJSONObject,
   stripDefaultsForSparse,
 } from "shared/util";
@@ -29,6 +31,16 @@ import {
 import useEasedHeight from "@/hooks/useEasedHeight";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
+
+// Whether `value` is what repairing the loose JSON in `text` gives.
+function isRepairOf(text: string, value: string): boolean {
+  if (parsePlainJSONObject(text)) return false;
+  try {
+    return isEqual(parseLooseJSON(text), JSON.parse(value));
+  } catch {
+    return false;
+  }
+}
 
 // One editor serves a value whether or not it's a sparse patch, so turning
 // sparse on or off keeps the bar and the cursor in place. Whichever view is
@@ -114,12 +126,7 @@ export default function SparseValueEditor({
   ) {
     const nextView = sparse && !wasSparse ? initialView : view;
     const repaired =
-      wasSparse &&
-      sparse &&
-      view === "full" &&
-      knownValue.trim() !== "" &&
-      !parsePlainJSONObject(knownValue) &&
-      !!parsePlainJSONObject(value);
+      wasSparse && sparse && view === "full" && isRepairOf(knownValue, value);
     const patch = repaired ? stripDefaultsForSparse(value, def, pinned) : null;
     setWasSparse(sparse);
     setKnownValue(value);
