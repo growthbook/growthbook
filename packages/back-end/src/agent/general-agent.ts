@@ -44,20 +44,21 @@ How to use the \`callApi\` tool:
   \`body.exploration.status\`, not the HTTP status, to determine whether the
   query succeeded. If an exploration is still running, follow the loaded
   workflow's bounded \`wait\` and GET polling instructions.
-- On reads, pass \`jq\` whenever you need only part of a response: a few fields
-  per item, a count, a sum, a grouping. The filter runs on the response
+- On GET requests, pass \`jq\` whenever you need only part of a response: a few
+  fields per item, a count, a sum, a grouping. The filter runs on the response
   \`body\`, and only its output comes back as \`body\` (an array when the
   filter emits several values), so large lists stay out of the conversation.
   Build several views in one call with an object, e.g.
   \`{total: (.experiments | length), byStatus: (.experiments | group_by(.status) | map({status: .[0].status, n: length}))}\`.
   If the filter fails, \`body\` is { jqError, shape }: fix the filter and call
-  again. \`jq\` is ignored on writes and on Product Analytics explorations.
+  again. \`jq\` is ignored on every other method and on Product Analytics
+  exploration results.
 - Use \`jq\` for selecting, counting, summing, and averaging only. Never
   compute significance, confidence intervals, or lift yourself; report the
   values the experiment results endpoints return.
-- If a response is too large, its \`body\` carries the response \`shape\`: retry
-  with a \`jq\` filter, or with narrower filters, pagination, fewer dimensions,
-  or a shorter date range.
+- If a response is too large, retry with narrower filters, pagination, fewer
+  dimensions, or a shorter date range. Where \`jq\` applies, the \`body\` also
+  carries the response \`shape\`, so you can retry with a \`jq\` filter instead.
 - Never invent endpoints — only call paths documented in a skill you've loaded.
 - When a write is the right next step, just issue the call. You do NOT need to
   ask the user to confirm writes before making them — issuing the call is how
@@ -430,7 +431,10 @@ function coerceBody(body: unknown): unknown {
 /** Bound every callApi result before it reaches the model, SSE, or storage. */
 const MAX_BODY_CHARS = 64_000;
 
-function summarizeResult(result: DispatchResult): {
+function summarizeResult(
+  result: DispatchResult,
+  suggestJq: boolean,
+): {
   status: number;
   body: unknown;
 } {
@@ -438,24 +442,40 @@ function summarizeResult(result: DispatchResult): {
   if (serialized.length > MAX_BODY_CHARS) {
     return {
       status: result.status,
-      body: {
-        truncated: true,
-        message:
-          "Response was too large to return. Retry with a `jq` filter that keeps only what you need (see `shape`), or try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
-        shape: describeShape(result.body),
-      },
+      body: suggestJq
+        ? {
+            truncated: true,
+            message:
+              "Response was too large to return. Retry with a `jq` filter that keeps only what you need (see `shape`), or try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+            shape: describeShape(result.body),
+          }
+        : {
+            truncated: true,
+            message:
+              "Response was too large to return. Try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+          },
     };
   }
 
   return result;
 }
 
-// The chat UI draws charts from these bodies, so they are returned whole.
-const EXPLORATION_PATH_RE =
-  /^\/api\/v1\/product-analytics\/(?:(?:metric|fact-table|data-source|funnel)-exploration|explorations\/[^/]+)\/?$/;
+type CallApiRequest = Pick<DispatchInput, "method" | "path">;
+
+// The chat UI draws charts from this body, so it is returned whole.
+const EXPLORATION_RESULT_PATH_RE =
+  /^\/api\/v1\/product-analytics\/explorations\/[^/]+\/?$/;
+
+// GET only: a failed filter would hide what a POST did, and a SQL read parked
+// for cost approval is replayed without its filter.
+function jqApplies({ method, path }: CallApiRequest): boolean {
+  return (
+    method === "GET" && !EXPLORATION_RESULT_PATH_RE.test(normalizePath(path))
+  );
+}
 
 async function applyJq(
-  path: string,
+  request: CallApiRequest,
   result: DispatchResult,
   filter: string | undefined,
 ): Promise<DispatchResult> {
@@ -463,7 +483,7 @@ async function applyJq(
     !filter ||
     result.status < 200 ||
     result.status >= 300 ||
-    EXPLORATION_PATH_RE.test(normalizePath(path))
+    !jqApplies(request)
   ) {
     return result;
   }
@@ -480,8 +500,11 @@ async function applyJq(
   };
 }
 
-function shapeCallApiResult(result: DispatchResult): DispatchResult {
-  return summarizeResult(result);
+function shapeCallApiResult(
+  request: CallApiRequest,
+  result: DispatchResult,
+): DispatchResult {
+  return summarizeResult(result, jqApplies(request));
 }
 
 function safeStringify(v: unknown): string {
@@ -525,9 +548,10 @@ const callApiInputSchema = z.object({
     .max(4000)
     .optional()
     .describe(
-      "A jq filter applied to a successful response body; only its output is " +
-        "returned as `body`. Use it to keep large responses out of the " +
-        "conversation, e.g. `.features | map({id, archived})`. Ignored for writes.",
+      "A jq filter applied to a successful GET response body; only its output " +
+        "is returned as `body`. Use it to keep large responses out of the " +
+        "conversation, e.g. `.features | map({id, archived})`. Ignored on " +
+        "every other method.",
     ),
   title: z
     .string()
@@ -826,7 +850,8 @@ export function buildCoreAgentTools(
         }
 
         return shapeCallApiResult(
-          await applyJq(dispatchInput.path, result, input.jq),
+          dispatchInput,
+          await applyJq(dispatchInput, result, input.jq),
         );
       },
     }),

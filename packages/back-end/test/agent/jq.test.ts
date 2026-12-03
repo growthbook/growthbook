@@ -94,6 +94,25 @@ describe("runJq", () => {
       Array.from({ length: 6 }, (_, i) => ({ ok: true, values: [i + 1] })),
     );
   });
+
+  it("serializes a response only once it has a slot, and turns away a full queue", async () => {
+    let serialized = 0;
+    const response = {
+      toJSON: () => {
+        serialized++;
+        return 1;
+      },
+    };
+    // 2 run, 10 wait, 1 is turned away.
+    const runs = Array.from({ length: 13 }, () => runJq(response, ".", 1000));
+    expect(serialized).toBe(2);
+
+    const results = await Promise.all(runs);
+    expect(serialized).toBe(12);
+    expect(results.filter((r) => !r.ok)).toEqual([
+      { ok: false, error: "jq is busy. Retry in a moment." },
+    ]);
+  });
 });
 
 describe("describeShape", () => {

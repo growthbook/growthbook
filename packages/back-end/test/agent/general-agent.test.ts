@@ -305,6 +305,11 @@ describe("stripConfirmFromSqlBody (cost confirmation bypass prevention)", () => 
 });
 
 describe("callApi Product Analytics result shaping", () => {
+  const runExploration = {
+    method: "POST" as const,
+    path: "/api/v1/product-analytics/metric-exploration",
+  };
+
   it("retains complete exploration rows", () => {
     const result = {
       status: 200,
@@ -326,7 +331,7 @@ describe("callApi Product Analytics result shaping", () => {
       },
     };
 
-    expect(_shapeCallApiResult(result)).toBe(result);
+    expect(_shapeCallApiResult(runExploration, result)).toBe(result);
   });
 
   it("replaces an oversized result with a retryable message", () => {
@@ -346,11 +351,31 @@ describe("callApi Product Analytics result shaping", () => {
       },
     };
 
-    expect(_shapeCallApiResult(result)).toEqual({
+    // jq is not applied to these calls, so the message must not suggest it.
+    for (const request of [
+      runExploration,
+      {
+        method: "GET" as const,
+        path: "/api/v1/product-analytics/explorations/ae_1",
+      },
+    ]) {
+      expect(_shapeCallApiResult(request, result)).toEqual({
+        status: 200,
+        body: {
+          truncated: true,
+          message:
+            "Response was too large to return. Try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+        },
+      });
+    }
+
+    expect(
+      _shapeCallApiResult({ method: "GET", path: "/api/v1/features" }, result),
+    ).toEqual({
       status: 200,
       body: {
         truncated: true,
-        message: expect.stringContaining("reducing the request scope"),
+        message: expect.stringContaining("Retry with a `jq` filter"),
         shape: expect.stringContaining("rows: Array(100)<{payload: string}>"),
       },
     });
@@ -358,6 +383,7 @@ describe("callApi Product Analytics result shaping", () => {
 });
 
 describe("applyJq (callApi jq filter)", () => {
+  const get = (path: string) => ({ method: "GET" as const, path });
   const result = {
     status: 200,
     body: {
@@ -370,19 +396,19 @@ describe("applyJq (callApi jq filter)", () => {
 
   it("returns the filter output as the body", async () => {
     expect(
-      await _applyJq("/api/v1/features", result, ".features | length"),
+      await _applyJq(get("/api/v1/features"), result, ".features | length"),
     ).toEqual({ status: 200, body: 2 });
   });
 
   it("returns several outputs as an array", async () => {
     expect(
-      await _applyJq("/api/v1/features", result, ".features[].id"),
+      await _applyJq(get("/api/v1/features"), result, ".features[].id"),
     ).toEqual({ status: 200, body: ["a", "b"] });
   });
 
   it("returns the error and the response shape when the filter fails", async () => {
     expect(
-      await _applyJq("/api/v1/features", result, ".features | nope"),
+      await _applyJq(get("/api/v1/features"), result, ".features | nope"),
     ).toEqual({
       status: 200,
       body: {
@@ -393,19 +419,36 @@ describe("applyJq (callApi jq filter)", () => {
   });
 
   it("leaves unfiltered calls and error responses alone", async () => {
-    expect(await _applyJq("/api/v1/features", result, undefined)).toBe(result);
-    const notFound = { status: 404, body: { message: "Not found" } };
-    expect(await _applyJq("/api/v1/features/x", notFound, ".message")).toBe(
-      notFound,
+    expect(await _applyJq(get("/api/v1/features"), result, undefined)).toBe(
+      result,
     );
+    const notFound = { status: 404, body: { message: "Not found" } };
+    expect(
+      await _applyJq(get("/api/v1/features/x"), notFound, ".message"),
+    ).toBe(notFound);
   });
 
-  it("returns Product Analytics explorations whole, for the chat's charts", async () => {
+  it("returns Product Analytics exploration results whole, for the chat's charts", async () => {
     for (const path of [
       "/api/v1/product-analytics/explorations/ae_1",
+      "/v1/product-analytics/explorations/ae_1",
+    ]) {
+      expect(await _applyJq(get(path), result, ".features | length")).toBe(
+        result,
+      );
+    }
+  });
+
+  it("leaves the response of every other method alone", async () => {
+    // A failed filter would hide what the call did, such as the new snapshot's id.
+    for (const path of [
+      "/api/v1/experiments/exp_1/snapshot",
+      "/api/v1/data-sources/ds_1/sql/run-query",
       "/v1/product-analytics/metric-exploration",
     ]) {
-      expect(await _applyJq(path, result, ".features | length")).toBe(result);
+      expect(
+        await _applyJq({ method: "POST", path }, result, ".features | nope"),
+      ).toBe(result);
     }
   });
 });

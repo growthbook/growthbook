@@ -9,7 +9,8 @@ const TIMEOUT_MS = 2000;
 const MAX_INPUT_CHARS = 16_000_000;
 // Each run can hold up to 256 MB of WASM memory (the jq-wasm build cap).
 const MAX_CONCURRENT = 2;
-const MAX_QUEUED = 50;
+// A waiting run keeps its response alive, and every pair ahead of it can take 2s.
+const MAX_QUEUED = 10;
 const MAX_ERROR_CHARS = 2000;
 const MAX_SHAPE_KEYS = 40;
 const MAX_SHAPE_CHARS = 4000;
@@ -133,13 +134,6 @@ export async function runJq(
   filter: string,
   maxOutputChars: number,
 ): Promise<JqResult> {
-  const json = JSON.stringify(input) ?? "null";
-  if (json.length > MAX_INPUT_CHARS) {
-    return {
-      ok: false,
-      error: `Response is ${json.length} characters, too large to filter (limit ${MAX_INPUT_CHARS}). Reduce the request scope first.`,
-    };
-  }
   if (running >= MAX_CONCURRENT) {
     if (queue.length >= MAX_QUEUED) {
       return { ok: false, error: "jq is busy. Retry in a moment." };
@@ -150,6 +144,14 @@ export async function runJq(
     running++;
   }
   try {
+    // Serialized only once a slot is held, so waiting runs hold no second copy.
+    const json = JSON.stringify(input) ?? "null";
+    if (json.length > MAX_INPUT_CHARS) {
+      return {
+        ok: false,
+        error: `Response is ${json.length} characters, too large to filter (limit ${MAX_INPUT_CHARS}). Reduce the request scope first.`,
+      };
+    }
     return await runInWorker(json, filter, maxOutputChars);
   } finally {
     const next = queue.shift();
