@@ -3,7 +3,8 @@ import Drawer from "@/ui/Drawer";
 import PowerAnalysisFlow from "./PowerAnalysisFlow";
 
 // The flow's container on the experiment page: a wide drawer from the right,
-// so the experiment stays in view behind it.
+// so the experiment stays in view behind it. Escape or a click on the page
+// closes it; nothing is lost, because edits save as they are made.
 export default function PowerAnalysisDrawer({
   experiment,
   editable,
@@ -23,8 +24,6 @@ export default function PowerAnalysisDrawer({
       }}
       side="right"
       size="xl"
-      // A stray click on the page must not close a calculation in progress.
-      dismissible={false}
       trackingEventModalType="power-analysis"
       trackingEventModalSource="experiment-analysis-plan"
     >

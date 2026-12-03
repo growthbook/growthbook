@@ -1,5 +1,6 @@
 import { ReactNode, useState } from "react";
 import { Flex } from "@radix-ui/themes";
+import { PiArrowLeft } from "react-icons/pi";
 import { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import { PopulationDataInterface } from "shared/types/population-data";
 import LoadingSpinner from "@/components/LoadingSpinner";
@@ -9,6 +10,8 @@ import usePowerCalculation from "@/hooks/usePowerCalculation";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Drawer from "@/ui/Drawer";
+import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -19,7 +22,7 @@ import PowerPopulationSetup from "./PowerPopulationSetup";
 import PowerResult from "./PowerResult";
 import PowerRunning from "./PowerRunning";
 
-type View = "result" | "setup" | "inputs";
+type View = "result" | "setup" | "inputs" | "queries";
 
 /**
  * The steps of a Power Calculation for one experiment: set up the population,
@@ -52,7 +55,6 @@ export default function PowerAnalysisFlow({
   } = usePowerCalculation(experiment.id);
   const [view, setView] = useState<View>("result");
   const [actionError, setActionError] = useState<string | null>(null);
-  const [queriesOpen, setQueriesOpen] = useState(false);
 
   // The queries behind the current result, for "View queries".
   const { data: populationData } = useApi<{
@@ -87,7 +89,7 @@ export default function PowerAnalysisFlow({
       ) : null}
       <DropdownMenuItem
         disabled={!queryIds.length}
-        onClick={() => setQueriesOpen(true)}
+        onClick={() => setView("queries")}
       >
         View queries
       </DropdownMenuItem>
@@ -212,6 +214,39 @@ export default function PowerAnalysisFlow({
     );
   }
 
+  // Shown inside the drawer. A separate modal would open behind it: legacy
+  // modals render under anything portaled to the page body.
+  if (view === "queries") {
+    return (
+      <>
+        {header()}
+        <Drawer.Body>
+          <Flex direction="column" gap="3">
+            <Heading as="h3" size="md" mb="0">
+              Queries
+            </Heading>
+            <AsyncQueriesModal
+              inline
+              queries={queryIds}
+              savedQueries={[]}
+              error={populationData?.populationData?.error}
+              close={() => setView("result")}
+            />
+          </Flex>
+        </Drawer.Body>
+        <Drawer.Footer justify="between">
+          <Link onClick={() => setView("result")}>
+            <Flex align="center" gap="1">
+              <PiArrowLeft />
+              Back
+            </Flex>
+          </Link>
+          <Button onClick={() => setView("result")}>Done</Button>
+        </Drawer.Footer>
+      </>
+    );
+  }
+
   if (editable && view === "inputs") {
     return (
       <>
@@ -231,14 +266,6 @@ export default function PowerAnalysisFlow({
   return (
     <>
       {header(menu)}
-      {queriesOpen ? (
-        <AsyncQueriesModal
-          queries={queryIds}
-          savedQueries={[]}
-          error={populationData?.populationData?.error}
-          close={() => setQueriesOpen(false)}
-        />
-      ) : null}
       <PowerResult
         experiment={experiment}
         calc={calc}
