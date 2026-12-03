@@ -110,7 +110,6 @@ export default function EditInterleavingInfoModal({
       />
       <TagsInput
         label="Tags"
-        autoFocus={false}
         value={form.watch("tags")}
         onChange={(tags) => form.setValue("tags", tags)}
       />
