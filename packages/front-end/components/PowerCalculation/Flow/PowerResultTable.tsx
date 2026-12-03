@@ -14,6 +14,7 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import Text from "@/ui/Text";
+import PowerOverTimeChart, { getMetricColor } from "./PowerOverTimeChart";
 import { formatCompact, formatPercent } from "./powerFlowUtils";
 
 type Mode = "power" | "mde";
@@ -21,8 +22,9 @@ type Mode = "power" | "mde";
 const HIGHLIGHT = "var(--violet-a3)";
 
 // Metric by day: the power each metric has reached, or the smallest effect it
-// can detect, as the experiment runs. The column where every metric is powered
-// is shaded; each metric's own first powered day is bold.
+// can detect, as the experiment runs, as a table and as lines. The column
+// where every metric is powered is shaded; each metric's own first powered day
+// is bold.
 export default function PowerResultTable({
   metrics,
   results,
@@ -98,14 +100,25 @@ export default function PowerResultTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {Object.entries(metrics).map(([id, metric]) => {
+            {Object.entries(metrics).map(([id, metric], index) => {
               const firstPowered = results.sampleSizeAndRuntime[id]?.weeks;
               return (
                 <TableRow key={id}>
                   <TableCell>
-                    <Text color="text-high" whiteSpace="nowrap">
-                      {metric.name}
-                    </Text>
+                    <Flex align="center" gap="1">
+                      {/* The metric's line colour in the chart below. */}
+                      <span
+                        style={{
+                          width: 6,
+                          height: 2,
+                          flexShrink: 0,
+                          background: getMetricColor(index),
+                        }}
+                      />
+                      <Text color="text-high" whiteSpace="nowrap">
+                        {metric.name}
+                      </Text>
+                    </Flex>
                   </TableCell>
                   {results.weeks.map((week, i) => {
                     const cell = week.metrics[id];
@@ -137,6 +150,7 @@ export default function PowerResultTable({
             })}
           </TableBody>
         </Table>
+        <PowerOverTimeChart metrics={metrics} results={results} mode={mode} />
       </Flex>
     </Box>
   );
