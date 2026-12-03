@@ -155,6 +155,7 @@ export default function AnalysisPlanAdvanced({
   manageOverrides,
   manageOverridesBlockedReason = null,
   canEdit,
+  savedUnitDimensionIds,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -174,6 +175,8 @@ export default function AnalysisPlanAdvanced({
   /** Why the override editor couldn't change anything here. */
   manageOverridesBlockedReason?: string | null;
   canEdit: boolean;
+  /** The saved experiment's ids, kept offered so an unsaved removal can be undone. */
+  savedUnitDimensionIds: string[];
 }) {
   const {
     getDatasourceById,
@@ -279,6 +282,7 @@ export default function AnalysisPlanAdvanced({
                 d.datasource === datasourceId &&
                 (!identifierType || d.userIdType === identifierType) &&
                 (isProjectListValidForProject(d.projects, experiment.project) ||
+                  savedUnitDimensionIds.includes(d.id) ||
                   experiment.precomputedUnitDimensionIds?.includes(d.id)),
             )
             .map((d) => ({ label: d.name, value: d.id }))
@@ -291,6 +295,7 @@ export default function AnalysisPlanAdvanced({
       hasCommercialFeature,
       experiment.project,
       experiment.precomputedUnitDimensionIds,
+      savedUnitDimensionIds,
     ],
   );
   const unitDimensionIds = experiment.precomputedUnitDimensionIds || [];

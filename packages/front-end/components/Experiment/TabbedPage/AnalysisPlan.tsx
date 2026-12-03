@@ -863,6 +863,7 @@ export default function AnalysisPlan({
             goalMetrics.length > 0,
           )}
           canEdit={canEdit}
+          savedUnitDimensionIds={experiment.precomputedUnitDimensionIds ?? []}
         />
       </Box>
     </>
