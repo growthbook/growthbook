@@ -12,12 +12,10 @@ import type {
 import { datasetHasValues } from "shared/validators";
 import type { ExplorationConfig } from "shared/validators";
 import {
-  formatBytes,
   formatCurrency,
-  formatDurationMilliseconds,
-  formatDurationSeconds,
-  formatKilobytes,
-  formatPercent,
+  getColumnRefNumberFormat,
+  getFactMetricValueNumberFormat,
+  getNumberFormatFormatter,
 } from "@/services/metrics";
 
 /**
@@ -47,19 +45,13 @@ type FormatMetric = Pick<
   "metricType" | "numerator" | "denominator" | "displayAsPercentage"
 >;
 
-const COUNT_COLUMNS = ["$$count", "$$distinctUsers", "$$distinctDates"];
-
-function getColumnRefFormat(
-  columnRef: ColumnRef | null | undefined,
+// Unlike experiment results, a count of distinct amounts stays a count.
+function getColumnRefNumberFormatForExplorer(
+  columnRef: ColumnRef | null,
   getFactTableById: (id: string) => FormatFactTable | null,
-): ExplorerValueFormat {
-  if (!columnRef || COUNT_COLUMNS.includes(columnRef.column)) return null;
-  // A count of distinct amounts is a count, not an amount.
-  if (columnRef.aggregation === "count distinct") return null;
-  const column = getFactTableById(columnRef.factTableId)?.columns?.find(
-    (c) => c.column === columnRef.column,
-  );
-  return column?.numberFormat || null;
+): NumberFormat {
+  if (columnRef?.aggregation === "count distinct") return "";
+  return getColumnRefNumberFormat(columnRef, getFactTableById);
 }
 
 function getMetricValueFormats(
@@ -68,25 +60,22 @@ function getMetricValueFormats(
 ): ExplorerValueFormats {
   switch (metric.metricType) {
     case "mean":
-    case "quantile": {
-      const format = getColumnRefFormat(metric.numerator, getFactTableById);
-      return { value: format, numerator: format, denominator: null };
-    }
-    // Matches experiment results (`getExperimentMetricFormatter`).
+    case "quantile":
     case "ratio": {
-      const numerator = getColumnRefFormat(metric.numerator, getFactTableById);
-      const denominator = getColumnRefFormat(
-        metric.denominator,
-        getFactTableById,
-      );
-      let value = numerator;
-      if (metric.displayAsPercentage) {
-        value = "percent";
-      } else if (numerator === denominator) {
-        // The same unit cancels out: revenue / cost is a plain number.
-        value = null;
-      }
-      return { value, numerator, denominator };
+      const refFormat = (columnRef: ColumnRef | null) =>
+        getColumnRefNumberFormatForExplorer(columnRef, getFactTableById) ||
+        null;
+      return {
+        value:
+          getFactMetricValueNumberFormat(
+            metric,
+            getFactTableById,
+            getColumnRefNumberFormatForExplorer,
+          ) || null,
+        numerator: refFormat(metric.numerator),
+        denominator:
+          metric.metricType === "ratio" ? refFormat(metric.denominator) : null,
+      };
     }
     // Counts of units or days.
     case "proportion":
@@ -186,15 +175,11 @@ export function formatExplorerValue(
       }
       return formatCurrency(value, { currency });
     case "percent":
-      return formatPercent(value);
     case "time:seconds":
-      return formatDurationSeconds(value);
     case "time:milliseconds":
-      return formatDurationMilliseconds(value);
     case "memory:bytes":
-      return formatBytes(value);
     case "memory:kilobytes":
-      return formatKilobytes(value);
+      return getNumberFormatFormatter(format)(value);
     default: {
       const exhaustiveCheck: never = format;
       return exhaustiveCheck;
