@@ -409,7 +409,7 @@ export async function deleteDatasource(
 
 /**
  * Deletes data sources where the provided project is the only project of that data source.
- * Runs event-forwarder teardown per datasource before removal so Confluent resources are not orphaned.
+ * Runs event-forwarder teardown per datasource before removal so license-server state is not orphaned.
  */
 export async function projectHasDataSources(
   organizationId: string,

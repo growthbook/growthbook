@@ -30,7 +30,6 @@ import type { EventForwarderStatusResponse } from "shared/validators";
 import {
   OrganizationInterface,
   OrgMemberInfo,
-  type SDKAttributeSchema,
 } from "shared/types/organization";
 import { fetch } from "back-end/src/util/http.util";
 import { LicenseServerError } from "back-end/src/util/errors";
@@ -1171,35 +1170,15 @@ type EventForwarderLicenseProvisionBaseParams = {
   organizationId: string;
   datasourceId: string;
   topic: string;
-  attributeSchema: SDKAttributeSchema;
   connectorName?: string;
   connectorId?: string;
 };
 
 export type EventForwarderLicenseProvisionParams =
   | (EventForwarderLicenseProvisionBaseParams & {
-      sinkType: "bigquery";
-      bigqueryProjectId: string;
-      tablePrefix: string;
-      bigqueryDataset: string;
-      serviceAccountKeyJson: string;
+      sinkType: "bigquery" | "snowflake";
     })
-  | (EventForwarderLicenseProvisionBaseParams & {
-      sinkType: "snowflake";
-      snowflake: {
-        tablePrefix: string;
-        account: string;
-        accessUrl?: string;
-        username: string;
-        database: string;
-        schema: string;
-        privateKey: string;
-        privateKeyPassword?: string;
-        role?: string;
-        warehouse?: string;
-      };
-    })
-  // Zerobus sink: no Confluent resources, creds stay in the encrypted config doc.
+  // Zerobus sink: creds stay in the encrypted config doc.
   | {
       sinkType: "databricks";
       organizationId: string;
@@ -1260,11 +1239,8 @@ export type EventForwarderLicenseConnectorPhase =
   | "paused";
 
 export type EventForwarderLicenseConnectorStatus = {
-  /** Absent for databricks, which has no Confluent connector. */
-  confluentState?: string;
   phase: EventForwarderLicenseConnectorPhase;
   message?: string;
-  taskErrors?: { id: number; state: string; trace?: string }[];
 } & Pick<
   EventForwarderStatusResponse,
   | "backlogCount"
@@ -1305,41 +1281,12 @@ export async function postEventForwarderStatusToLicenseServer(params: {
 }
 
 /** Payload for central-license-server `POST .../event-forwarder/update-credentials`. */
-export type EventForwarderLicenseUpdateCredentialsParams =
-  | {
-      organizationId: string;
-      datasourceId: string;
-      connectorName: string;
-      sinkType: "bigquery";
-      bigqueryProjectId: string;
-      bigqueryDataset: string;
-      tablePrefix: string;
-      serviceAccountKeyJson: string;
-    }
-  | {
-      organizationId: string;
-      datasourceId: string;
-      connectorName: string;
-      sinkType: "snowflake";
-      snowflake: {
-        tablePrefix: string;
-        account: string;
-        accessUrl?: string;
-        username: string;
-        database: string;
-        schema: string;
-        privateKey: string;
-        privateKeyPassword?: string;
-        role?: string;
-        warehouse?: string;
-      };
-    }
-  | {
-      organizationId: string;
-      datasourceId: string;
-      connectorName: string;
-      sinkType: "databricks";
-    };
+export type EventForwarderLicenseUpdateCredentialsParams = {
+  organizationId: string;
+  datasourceId: string;
+  connectorName: string;
+  sinkType: EventForwarderSinkType;
+};
 
 export async function postUpdateEventForwarderCredentialsToLicenseServer(
   params: EventForwarderLicenseUpdateCredentialsParams,

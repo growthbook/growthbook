@@ -46,8 +46,12 @@ export function maxPanelWidth(windowWidth: number, navWidth: number): number {
   );
 }
 
-export function clampPanelWidth(width: number, max: number): number {
-  return Math.round(Math.min(max, Math.max(PANEL_MIN_WIDTH, width)));
+export function clampPanelWidth(
+  width: number,
+  max: number,
+  min = PANEL_MIN_WIDTH,
+): number {
+  return Math.round(Math.min(max, Math.max(min, width)));
 }
 
 /**
@@ -98,15 +102,16 @@ export function keyPanelWidth(
   key: string,
   shiftKey: boolean,
   max: number,
+  min = PANEL_MIN_WIDTH,
 ): number | null {
   const step = shiftKey ? KEY_STEP_LARGE_PX : KEY_STEP_PX;
   switch (key) {
     case "ArrowLeft":
-      return clampPanelWidth(width + step, max);
+      return clampPanelWidth(width + step, max, min);
     case "ArrowRight":
-      return clampPanelWidth(width - step, max);
+      return clampPanelWidth(width - step, max, min);
     case "Home":
-      return PANEL_MIN_WIDTH;
+      return min;
     case "End":
       return max;
     default:
