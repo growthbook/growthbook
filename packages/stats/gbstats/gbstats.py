@@ -201,6 +201,7 @@ def get_metric_dfs(
     var_names: List[str],
     dimension: Optional[str] = None,
     post_stratify: bool = False,
+    post_stratification_dimensions: Optional[List[str]] = None,
 ) -> List[DimensionMetricData]:
     dfc = rows.copy()
     dimensions: Dict[str, InitialMetricDataStrata] = {}
@@ -212,6 +213,16 @@ def get_metric_dfs(
         # if post-stratifying, then we need to create a strata column
         # to ensure data is not collapsed across strata
         precomputed_dimension_df = dfc.filter(like="dim_exp_")
+        if post_stratification_dimensions is not None:
+            # Unlisted columns stay out of the key, so their rows sum into the
+            # same strata below
+            precomputed_dimension_df = dfc[
+                [
+                    f"dim_exp_{d}"
+                    for d in post_stratification_dimensions
+                    if f"dim_exp_{d}" in dfc.columns
+                ]
+            ]
         dfc["strata"] = precomputed_dimension_df.astype(str).agg("_".join, axis=1)
     else:
         # if not post-stratifying, then all rows are in the same strata
@@ -491,10 +502,17 @@ def get_cuped_unadjusted_stat(stat: TestStatistic) -> TestStatistic:
     return stat
 
 
+def post_stratification_active(analysis: AnalysisSettingsForStatsEngine) -> bool:
+    return analysis.post_stratification_enabled and (
+        analysis.post_stratification_dimensions is None
+        or len(analysis.post_stratification_dimensions) > 0
+    )
+
+
 def test_post_strat_eligible(
     metric: MetricSettingsForStatsEngine, analysis: AnalysisSettingsForStatsEngine
 ) -> bool:
-    return analysis.post_stratification_enabled and metric.statistic_type not in [
+    return post_stratification_active(analysis) and metric.statistic_type not in [
         "quantile_event",
         "quantile_unit",
     ]
@@ -867,7 +885,8 @@ def process_analysis(
         var_id_map=var_id_map,
         var_names=var_names,
         dimension=analysis.dimension,
-        post_stratify=analysis.post_stratification_enabled,
+        post_stratify=post_stratification_active(analysis),
+        post_stratification_dimensions=analysis.post_stratification_dimensions,
     )
     # inputs for reduce_dimensionality method
     # Limit to the top X dimensions with the most users
@@ -885,7 +904,7 @@ def process_analysis(
         num_variations=num_variations,
         max=max_dimensions,
         keep_other=keep_other,
-        combine_strata=not analysis.post_stratification_enabled,
+        combine_strata=not post_stratification_active(analysis),
     )
 
     result = create_core_and_supplemental_results(

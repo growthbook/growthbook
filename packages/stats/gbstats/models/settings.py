@@ -34,6 +34,9 @@ class AnalysisSettingsForStatsEngine:
     one_sided_intervals: bool = False
     use_covariate_as_response: bool = False
     post_stratification_enabled: bool = False
+    # Column names (the <col> in dim_exp_<col>) to post-stratify on. None means
+    # every dim_exp_ column; an empty list turns post-stratification off.
+    post_stratification_dimensions: Optional[List[str]] = None
     is_cluster_experiment: bool = False
 
 

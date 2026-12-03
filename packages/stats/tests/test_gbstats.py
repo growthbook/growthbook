@@ -1602,6 +1602,108 @@ class TestProcessAnalysis(TestCase):
                 self.assertEqual(v.denominator, 510 if i == 0 else 500)
 
 
+def _post_strat_rows() -> pd.DataFrame:
+    users = {
+        "zero": {"chrome": {"eu": 300, "us": 150}, "firefox": {"eu": 200, "us": 350}},
+        "one": {"chrome": {"eu": 310, "us": 140}, "firefox": {"eu": 190, "us": 360}},
+    }
+    rows = []
+    for variation, by_browser in users.items():
+        for browser, by_region in by_browser.items():
+            for region, n in by_region.items():
+                mean = (
+                    (5 if browser == "chrome" else 8)
+                    + (4 if region == "us" else 0)
+                    + (1 if variation == "one" else 0)
+                )
+                rows.append(
+                    {
+                        "variation": variation,
+                        "dim_exp_browser": browser,
+                        "dim_exp_region": region,
+                        "main_sum": n * mean,
+                        "main_sum_squares": n * (mean**2 + 4),
+                        "users": n,
+                        "count": n,
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+class TestPostStratificationDimensions(TestCase):
+    VAR_ID_MAP = {"zero": 0, "one": 1}
+    ANALYSIS = dataclasses.replace(
+        DEFAULT_ANALYSIS,
+        dimension="",
+        stats_engine="frequentist",
+        difference_type="absolute",
+        post_stratification_enabled=True,
+    )
+
+    def _run(self, rows, **analysis_overrides):
+        return process_analysis(
+            rows,
+            var_id_map=self.VAR_ID_MAP,
+            metric=COUNT_METRIC,
+            analysis=dataclasses.replace(self.ANALYSIS, **analysis_overrides),
+        )
+
+    def test_absent_uses_every_precomputed_column(self):
+        rows = _post_strat_rows()
+        self.assertEqual(
+            self._run(rows),
+            self._run(rows, post_stratification_dimensions=["browser", "region"]),
+        )
+
+    def test_subset_sums_unlisted_columns_away(self):
+        rows = _post_strat_rows()
+        strata = get_metric_dfs(
+            rows,
+            self.VAR_ID_MAP,
+            ["zero", "one"],
+            post_stratify=True,
+            post_stratification_dimensions=["browser"],
+        )[0].data
+        self.assertEqual(list(strata["strata"]), ["chrome", "firefox"])
+        self.assertEqual(list(strata["baseline_users"]), [450, 550])
+
+        browser_only_rows = (
+            rows.drop(columns=["dim_exp_region"])
+            .groupby(["variation", "dim_exp_browser"], as_index=False, sort=False)
+            .sum()
+        )
+        subset_result = self._run(rows, post_stratification_dimensions=["browser"])
+        self.assertEqual(subset_result, self._run(browser_only_rows))
+        self.assertNotEqual(subset_result, self._run(rows))
+
+    def test_empty_list_is_unstratified(self):
+        rows = _post_strat_rows()
+        self.assertEqual(
+            self._run(rows, post_stratification_dimensions=[]),
+            self._run(rows, post_stratification_enabled=False),
+        )
+
+    def test_breakdown_by_unlisted_column_stratifies_on_listed(self):
+        rows = _post_strat_rows()
+        breakdown = self._run(
+            rows,
+            dimension="precomputed:region",
+            post_stratification_dimensions=["browser"],
+        )
+        self.assertEqual(sorted(d.dimension for d in breakdown), ["eu", "us"])
+        # Within a region slice the region column is constant, so today's
+        # all-columns strata reduce to browser alone
+        self.assertEqual(breakdown, self._run(rows, dimension="precomputed:region"))
+        self.assertNotEqual(
+            breakdown,
+            self._run(
+                rows,
+                dimension="precomputed:region",
+                post_stratification_enabled=False,
+            ),
+        )
+
+
 # Test data for 3-armed test with CUPED
 THREE_ARMED_CUPED_DF = pd.DataFrame(
     [

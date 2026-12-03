@@ -316,6 +316,7 @@ export interface AnalysisSettingsForStatsEngine {
   one_sided_intervals?: boolean;
   use_covariate_as_response?: boolean;
   post_stratification_enabled?: boolean;
+  post_stratification_dimensions?: string[] | null;
   is_cluster_experiment?: boolean;
 }
 
