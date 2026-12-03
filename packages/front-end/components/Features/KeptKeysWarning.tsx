@@ -1,7 +1,7 @@
 import HelperText from "@/ui/HelperText";
 
 // A patch merges onto what it inherits, so a key deleted from the full view is
-// still served. Said outright, since the editor no longer shows it.
+// still served.
 export default function KeptKeysWarning({
   patch,
   source,

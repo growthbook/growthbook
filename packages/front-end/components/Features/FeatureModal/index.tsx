@@ -446,7 +446,7 @@ export default function FeatureModal({
               helpText={
                 needsProject ? (
                   <Text as="span" size="sm" color="text-mid">
-                    Select a project to continue.
+                    Select a Project to continue.
                   </Text>
                 ) : undefined
               }

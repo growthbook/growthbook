@@ -2,7 +2,6 @@ import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Environment } from "shared/types/organization";
 import { FeatureEnvironment } from "shared/types/feature";
 import { filterProjectsByEnvironment } from "shared/util";
-import { Text } from "@radix-ui/themes";
 import RuleEnvironmentScopeField from "@/components/Features/RuleModal/EnvironmentScopeField";
 import UIText from "@/ui/Text";
 
@@ -58,18 +57,17 @@ const EnvironmentSelect: FC<{
 
   const isEnabled = (env: Environment) =>
     !!environmentSettings[env.id]?.enabled;
-  const everyAllowedOn =
-    environmentsUserCanAccess.length > 0 &&
-    environmentsUserCanAccess.every(isEnabled);
+  const everyOn =
+    relevantEnvironments.length > 0 && relevantEnvironments.every(isEnabled);
   // Keeps a list in view once it's picked or edited, even with every one on.
   const [specific, setSpecific] = useState(false);
-  const allEnvironments = everyAllowedOn && !specific;
+  const allEnvironments = everyOn && !specific;
 
   return (
     <div className="form-group">
-      <Text as="label" weight="bold" mb="1">
+      <UIText as="label" weight="semibold" mb="1">
         Include in SDK payloads
-      </Text>
+      </UIText>
 
       {!isEditing && (
         <UIText as="div" size="sm" color="text-mid" mb="3">

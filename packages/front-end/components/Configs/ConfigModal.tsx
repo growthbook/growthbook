@@ -205,7 +205,8 @@ export default function ConfigModal({
               body: JSON.stringify({
                 name: values.name,
                 owner: values.owner,
-                description: values.description || undefined,
+                description:
+                  values.description || (existing.description ? "" : undefined),
                 // A setting never stored and still at its default would
                 // otherwise be staged as a change on every edit.
                 ...(existing.project !== undefined || values.project !== ""

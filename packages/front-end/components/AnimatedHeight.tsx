@@ -17,7 +17,19 @@ export default function AnimatedHeight({ children }: { children: ReactNode }) {
       const reduceMotion = window.matchMedia(
         "(prefers-reduced-motion: reduce)",
       ).matches;
-      if (!reduceMotion) {
+      // A scrolling parent doesn't resize, and easing would undo its scroll to
+      // a newly focused field.
+      let scroller = box.parentElement;
+      while (
+        scroller &&
+        !(
+          scroller.scrollHeight > scroller.clientHeight &&
+          /auto|scroll/.test(getComputedStyle(scroller).overflowY)
+        )
+      ) {
+        scroller = scroller.parentElement;
+      }
+      if (!reduceMotion && !scroller) {
         // Clipped only while it moves, so focus rings show at rest.
         box.animate(
           { height: [`${height}px`, `${next}px`], overflow: ["clip", "clip"] },

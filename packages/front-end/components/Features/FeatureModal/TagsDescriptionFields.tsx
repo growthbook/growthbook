@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import { PiPlus } from "react-icons/pi";
@@ -35,6 +35,14 @@ export default function TagsDescriptionFields({
   );
   const descriptionLabelId = useId();
 
+  const descriptionBox = useRef<HTMLDivElement>(null);
+  const focusesDescription = !hadDescription || focusDescription;
+  useEffect(() => {
+    if (showDescription && focusesDescription) {
+      descriptionBox.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [showDescription, focusesDescription]);
+
   // An upload can't report its end once the editor is gone.
   useEffect(() => () => onUploadingChange(false), [onUploadingChange]);
 
@@ -44,7 +52,7 @@ export default function TagsDescriptionFields({
         <TagsField value={tags} onChange={setTags} autoFocus={!hadTags} />
       )}
       {showDescription && (
-        <Box mb="3">
+        <Box mb="3" ref={descriptionBox}>
           <Box id={descriptionLabelId} mb="1">
             <Text as="label" weight="semibold">
               Description
@@ -56,7 +64,7 @@ export default function TagsDescriptionFields({
             placeholder={`Add context about this ${entityLabel} for your team`}
             height="sm"
             collapsibleToolbar
-            autoFocus={!hadDescription || focusDescription}
+            autoFocus={focusesDescription}
             onUploadingChange={onUploadingChange}
             ariaLabelledBy={descriptionLabelId}
           />
