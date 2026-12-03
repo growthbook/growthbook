@@ -2,10 +2,17 @@ import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
-import { ExposureQuery } from "shared/types/datasource";
+import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
+import { ExperimentInterface } from "shared/validators";
+import {
+  SnapshotQueryRunnerKind,
+  SnapshotType,
+} from "shared/types/experiment-snapshot";
+import { ReqContext } from "back-end/types/request";
 import {
   countDimensionLevels,
   getDimensionsWithSpecifiedSlices,
+  planSnapshotDimensions,
   trimPrecomputedDimensionsToMaxCells,
 } from "back-end/src/services/dimensions";
 
@@ -121,4 +128,122 @@ describe("getDimensionsWithSpecifiedSlices", () => {
       { type: "experiment", id: "country", specifiedSlices: ["US"] },
     ]);
   });
+});
+
+describe("planSnapshotDimensions", () => {
+  const datasource = {
+    id: "ds_1",
+    settings: {
+      queries: {
+        exposure: [
+          {
+            id: "eq_1",
+            name: "Exposure",
+            userIdType: "user_id",
+            query: "SELECT 1",
+            dimensions: ["country"],
+            dimensionMetadata: [
+              { dimension: "country", specifiedSlices: ["US"] },
+            ],
+          },
+        ],
+      },
+    },
+  } as unknown as DataSourceInterface;
+
+  type Case = {
+    runnerKind: SnapshotQueryRunnerKind;
+    snapshotType?: SnapshotType;
+    dimension?: string;
+    disabledByOrg?: boolean;
+    experimentType?: ExperimentInterface["type"];
+    postStratifies: boolean;
+  };
+  const enabled = { disabledByOrg: false };
+
+  it.each<Case>([
+    { runnerKind: "results", ...enabled, postStratifies: true },
+    {
+      runnerKind: "results",
+      ...enabled,
+      snapshotType: "exploratory",
+      postStratifies: false,
+    },
+    {
+      runnerKind: "results",
+      ...enabled,
+      snapshotType: "exploratory",
+      dimension: "exp:country",
+      postStratifies: false,
+    },
+    {
+      runnerKind: "results",
+      ...enabled,
+      experimentType: "multi-armed-bandit",
+      postStratifies: false,
+    },
+    { runnerKind: "results", postStratifies: false },
+    { runnerKind: "results", disabledByOrg: true, postStratifies: false },
+    // The Incremental Pipeline differs: any Overall Results run, and an unset
+    // organization setting counts as enabled
+    {
+      runnerKind: "incremental-update",
+      ...enabled,
+      snapshotType: "exploratory",
+      postStratifies: true,
+    },
+    { runnerKind: "incremental-update", postStratifies: true },
+    { runnerKind: "incremental-full", ...enabled, postStratifies: true },
+    {
+      runnerKind: "incremental-full",
+      disabledByOrg: true,
+      postStratifies: false,
+    },
+    {
+      runnerKind: "incremental-exploratory",
+      ...enabled,
+      snapshotType: "exploratory",
+      dimension: "exp:country",
+      postStratifies: false,
+    },
+  ])(
+    "fills the post-stratification dimensions only for a run that uses them: %o",
+    async ({
+      runnerKind,
+      snapshotType = "standard",
+      dimension = null,
+      disabledByOrg,
+      experimentType = "standard",
+      postStratifies,
+    }) => {
+      const planned = await planSnapshotDimensions({
+        context: {
+          org: {
+            id: "org_1",
+            settings: { disablePrecomputedDimensions: disabledByOrg },
+          },
+        } as unknown as ReqContext,
+        experiment: {
+          id: "exp_1",
+          type: experimentType,
+          exposureQueryId: "eq_1",
+          variations: [{ name: "Control" }, { name: "Treatment" }],
+          phases: [{}],
+        } as unknown as ExperimentInterface,
+        datasource,
+        runnerKind,
+        snapshotType,
+        dimension,
+        unitsTableDimensions: null,
+      });
+
+      expect(planned.postStratificationDimensions).toEqual(
+        postStratifies ? [{ id: "country", slices: ["US"] }] : [],
+      );
+      // The health query is not limited by any of this
+      expect(planned.healthQueryDimensions).toEqual([
+        { id: "country", slices: ["US"] },
+      ]);
+    },
+  );
 });

@@ -15,7 +15,6 @@ describe("getStatisticsQueryVariants", () => {
     const variants = getStatisticsQueryVariants({
       baseName,
       breakdownsDisabled: false,
-      parentFanOutDisabled: false,
       parentPrecomputedDimensions: parent,
       isolatedPrecomputedDimensions: [],
     });
@@ -29,7 +28,6 @@ describe("getStatisticsQueryVariants", () => {
     const variants = getStatisticsQueryVariants({
       baseName,
       breakdownsDisabled: true,
-      parentFanOutDisabled: false,
       // Quantiles support overall stats only, so even isolated breakdowns are
       // suppressed here.
       parentPrecomputedDimensions: [dim("country")],
@@ -41,36 +39,12 @@ describe("getStatisticsQueryVariants", () => {
     ]);
   });
 
-  it("drops the parent fan-out but keeps isolated breakdowns when the fan-out is disabled", () => {
-    const browser = dim("browser");
-    const variants = getStatisticsQueryVariants({
-      baseName,
-      breakdownsDisabled: false,
-      parentFanOutDisabled: true,
-      // The eager parent fan-out is suppressed to save aggregation cost...
-      parentPrecomputedDimensions: [dim("country")],
-      // ...but an explicitly-requested breakdown (a cluster experiment's only
-      // breakdown path, or a standalone unit dimension) still runs isolated,
-      // so it no longer disappears silently.
-      isolatedPrecomputedDimensions: [browser],
-    });
-
-    expect(variants).toEqual([
-      { name: baseName, dimensionsForPrecomputation: [] },
-      {
-        name: "unitdim:precomputed:browser:statistics_grp0",
-        dimensionsForPrecomputation: [browser],
-      },
-    ]);
-  });
-
   it("emits a dimensionless overall query plus one isolated query per cluster breakdown", () => {
     const browser = dim("browser");
     const country = dim("country");
     const variants = getStatisticsQueryVariants({
       baseName,
       breakdownsDisabled: false,
-      parentFanOutDisabled: false,
       // Cluster experiments keep the overall query dimensionless.
       parentPrecomputedDimensions: [],
       isolatedPrecomputedDimensions: [browser, country],
@@ -93,7 +67,6 @@ describe("getStatisticsQueryVariants", () => {
     const variants = getStatisticsQueryVariants({
       baseName,
       breakdownsDisabled: false,
-      parentFanOutDisabled: false,
       parentPrecomputedDimensions: [],
       isolatedPrecomputedDimensions: [dim("browser")],
     });

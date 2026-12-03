@@ -18,6 +18,7 @@ import { DimensionInterface } from "shared/types/dimension";
 import {
   ExposureDimensionForSnapshot,
   SnapshotQueryRunnerKind,
+  SnapshotType,
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
 import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
@@ -444,12 +445,17 @@ export async function planSnapshotDimensions({
   experiment,
   datasource,
   runnerKind,
+  snapshotType,
+  dimension,
   unitsTableDimensions,
 }: {
   context: ReqContext;
   experiment: ExperimentInterface;
   datasource: DataSourceInterface;
   runnerKind: SnapshotQueryRunnerKind;
+  snapshotType: SnapshotType;
+  // The dimension the snapshot is a breakdown by, if any
+  dimension: string | null;
   unitsTableDimensions: string[] | null;
 }): Promise<
   SnapshotQueryDimensions & {
@@ -478,11 +484,38 @@ export async function planSnapshotDimensions({
       })
     : [];
 
+  // TODO(dimensions): the runners disagree. The Incremental Pipeline
+  // post-stratifies any Overall Results run, and reads an unset organization
+  // setting as enabled.
+  const disabledByOrg = context.org.settings?.disablePrecomputedDimensions;
+  let postStratifies: boolean;
+  switch (runnerKind) {
+    case "results":
+      postStratifies =
+        snapshotType === "standard" &&
+        experiment.type !== "multi-armed-bandit" &&
+        !dimension &&
+        disabledByOrg === false;
+      break;
+    case "incremental-full":
+    case "incremental-update":
+      postStratifies = disabledByOrg !== true;
+      break;
+    case "incremental-exploratory":
+      postStratifies = false;
+      break;
+    default:
+      runnerKind satisfies never;
+      postStratifies = false;
+  }
+
   // TODO(dimensions): replace with the explicitly post-stratified dimensions.
-  const postStratificationDimensions = trimPrecomputedDimensionsToMaxCells(
-    availableExposureDimensionsWithSlices,
-    getLatestPhaseVariations(experiment).length,
-  );
+  const postStratificationDimensions = postStratifies
+    ? trimPrecomputedDimensionsToMaxCells(
+        availableExposureDimensionsWithSlices,
+        getLatestPhaseVariations(experiment).length,
+      )
+    : [];
 
   // TODO(dimensions): not implemented yet. At some point we will need to accept
   // desiredPrecomputedDimensions and make sure to remove any dimensions not in

@@ -120,13 +120,11 @@ function tableNameFromFullName(fullName: string) {
 export function getStatisticsQueryVariants({
   baseName,
   breakdownsDisabled,
-  parentFanOutDisabled,
   parentPrecomputedDimensions,
   isolatedPrecomputedDimensions,
 }: {
   baseName: string;
   breakdownsDisabled: boolean;
-  parentFanOutDisabled: boolean;
   parentPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
   isolatedPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
 }): {
@@ -136,13 +134,10 @@ export function getStatisticsQueryVariants({
   if (breakdownsDisabled) {
     return [{ name: baseName, dimensionsForPrecomputation: [] }];
   }
-  const parentDimensions = parentFanOutDisabled
-    ? []
-    : parentPrecomputedDimensions;
   return [
     {
       name: baseName,
-      dimensionsForPrecomputation: parentDimensions,
+      dimensionsForPrecomputation: parentPrecomputedDimensions,
     },
     ...isolatedPrecomputedDimensions.map((d) => ({
       name: getUnitDimQueryName(
@@ -1285,7 +1280,6 @@ export const startExperimentIncrementalRefreshQueries = async (
         for (const variant of getStatisticsQueryVariants({
           baseName: baseStatisticsName,
           breakdownsDisabled: runOverallQuantileAnalysis,
-          parentFanOutDisabled: !!org.settings?.disablePrecomputedDimensions,
           parentPrecomputedDimensions,
           isolatedPrecomputedDimensions,
         })) {
@@ -1377,7 +1371,6 @@ export const startExperimentIncrementalRefreshQueries = async (
       baseName: baseStatisticsName,
       // Multi-source stats never run the quantile overall-only path.
       breakdownsDisabled: false,
-      parentFanOutDisabled: !!org.settings?.disablePrecomputedDimensions,
       parentPrecomputedDimensions,
       isolatedPrecomputedDimensions,
     })) {

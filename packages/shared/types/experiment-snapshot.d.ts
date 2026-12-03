@@ -202,15 +202,29 @@ export interface SnapshotBanditSettings {
 }
 
 export interface ExperimentSnapshotSettings {
+  // Contains the dimensions to compute results for. For an "overall result"
+  // this should just contain the post-stratification dimensions from the
+  // exposure query; for exploratory snapshots, it will contain the desired
+  // dimension.
   dimensions: DimensionForSnapshot[];
-  /** Always-computed unit dimensions gathered in 1 pass and split into per-dimension analyses. */
+
+  // Only used for ephemeral pipeline mode where we inline do additional
+  // queries for "unit" aka "standalone" dimensions and each of these
+  // gets their own query
   precomputedUnitDimensionIds?: string[];
-  // The assignment-query dimensions planned for this run's queries. Absent on
-  // snapshots planned before they were stored.
-  /** Columns the Incremental Pipeline writes to its units table. */
+
+  // Snapshots created after #7917 landed also have these three dimension lists
+  // that used to be computed within the runner but now are materialized here
+  // in the snapshot settings.
+
+  // These are the dimensions that the snapshot should write to the units table
+  // for incremental pipeline mode.
   unitsQueryDimensions?: string[];
+  // These are the dimensions that the snapshot should union together for health analysis.
   healthQueryDimensions?: ExposureDimensionForSnapshot[];
+  // These are the dimensions that the snapshot should use for post-stratification.
   postStratificationDimensions?: ExposureDimensionForSnapshot[];
+
   metricSettings: MetricForSnapshot[];
   goalMetrics: string[];
   secondaryMetrics: string[];

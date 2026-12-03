@@ -2390,6 +2390,8 @@ export async function planSnapshot({
     experiment,
     datasource,
     runnerKind,
+    snapshotType: type,
+    dimension: snapshotSettingsArgs.dimension,
     unitsTableDimensions: incrementalRefreshModel?.unitsDimensions ?? null,
   });
   const data = buildSnapshotContent({
