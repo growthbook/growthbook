@@ -24,6 +24,8 @@ import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import DataSourcePicker from "@/components/DataSourcePicker";
 import DimensionForm from "@/components/Dimensions/DimensionForm";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
+import SearchFilterRow from "@/components/Search/SearchFilterRow";
+import DimensionSearchFilters from "@/components/Search/DimensionSearchFilters";
 import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
@@ -35,7 +37,6 @@ import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
-import { Select, SelectItem } from "@/ui/Select";
 import {
   DropdownMenu,
   DropdownMenuItem,
@@ -82,8 +83,6 @@ export default function DimensionsList() {
   const [confirming, setConfirming] = useState(false);
   const [dimensionForm, setDimensionForm] =
     useState<Partial<DimensionInterface> | null>(null);
-  const [sourceFilter, setSourceFilter] = useState("all");
-  const [identifierTypeFilter, setIdentifierTypeFilter] = useState("all");
 
   const draftCount = Object.keys(draft).length;
   const guard = useUnsavedChangesGuard(
@@ -132,12 +131,16 @@ export default function DimensionsList() {
     }));
   }, [draftSettings, draftSqlDimensions, sqlDimensions]);
 
-  const identifierTypes = [...new Set(rows.flatMap((r) => r.identifierTypes))];
+  const identifierTypes = [
+    ...new Set(rows.flatMap((r) => r.identifierTypes)),
+  ].sort();
   const {
     items,
     searchInputProps,
     isFiltered,
     clear,
+    syntaxFilters,
+    setSearchValue,
     SortableTableColumnHeader,
   } = useSearch({
     items: rows,
@@ -147,14 +150,11 @@ export default function DimensionsList() {
     subtleSortIcons: true,
     searchFields: ["name", "identifierTypes"],
     disableUrlSearchTerm: true,
-    filterResults: (items) =>
-      items.filter(
-        (r) =>
-          (sourceFilter === "all" || r.source === sourceFilter) &&
-          (identifierTypeFilter === "all" ||
-            r.identifierTypes.includes(identifierTypeFilter)),
-      ),
-    searchTermFilterDeps: [sourceFilter, identifierTypeFilter],
+    searchTermFilters: {
+      name: (r) => r.name,
+      source: (r) => [r.source === "sql" ? "sql" : "assignment", r.sourceLabel],
+      identifier: (r) => r.identifierTypes,
+    },
   });
 
   if (!ready && !error) return <LoadingOverlay />;
@@ -386,36 +386,23 @@ export default function DimensionsList() {
           </Callout>
         )}
 
-        <Flex gap="3" align="end" wrap="wrap">
-          <Box flexGrow="1" style={{ maxWidth: 320 }}>
+        <SearchFilterRow
+          search={
             <TextField
               placeholder="Search dimensions"
               aria-label="Search dimensions"
               {...searchInputProps}
             />
-          </Box>
-          <Select
-            label="Source"
-            value={sourceFilter}
-            setValue={setSourceFilter}
-          >
-            <SelectItem value="all">All sources</SelectItem>
-            <SelectItem value="exposureQuery">Assignment Query</SelectItem>
-            <SelectItem value="sql">SQL</SelectItem>
-          </Select>
-          <Select
-            label="Identifier type"
-            value={identifierTypeFilter}
-            setValue={setIdentifierTypeFilter}
-          >
-            <SelectItem value="all">All identifier types</SelectItem>
-            {identifierTypes.map((t) => (
-              <SelectItem key={t} value={t}>
-                {t}
-              </SelectItem>
-            ))}
-          </Select>
-        </Flex>
+          }
+          filters={
+            <DimensionSearchFilters
+              searchInputProps={searchInputProps}
+              syntaxFilters={syntaxFilters}
+              setSearchValue={setSearchValue}
+              identifierTypes={identifierTypes}
+            />
+          }
+        />
 
         <Table variant="list" stickyHeader roundedCorners>
           <TableHeader>
@@ -548,14 +535,7 @@ export default function DimensionsList() {
         {isFiltered && items.length === 0 && (
           <Flex align="center" gap="2">
             <Text>No dimensions match your search and filters.</Text>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                clear();
-                setSourceFilter("all");
-                setIdentifierTypeFilter("all");
-              }}
-            >
+            <Button variant="ghost" onClick={clear}>
               Clear filters
             </Button>
           </Flex>
