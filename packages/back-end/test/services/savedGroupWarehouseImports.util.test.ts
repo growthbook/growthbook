@@ -18,8 +18,14 @@ async function parseIds(csv: string, attributeKey: string, numeric = false) {
 }
 
 describe("toMembersCsv", () => {
-  it("writes a header line, then one quoted id per line", () => {
-    expect(toMembersCsv(["a", "b"], "user_id")).toBe('user_id\n"a"\n"b"\n');
+  it("writes a quoted header line, then one quoted id per line", () => {
+    expect(toMembersCsv(["a", "b"], "user_id")).toBe('"user_id"\n"a"\n"b"\n');
+  });
+
+  it("round-trips an attribute name containing a comma through the upload parser", async () => {
+    const { result, ids } = await parseIds(toMembersCsv(["x"], "a,b"), "a,b");
+    expect(result).toEqual({ type: "valid", idCount: 1 });
+    expect(ids).toEqual(["x"]);
   });
 
   it("round-trips ids with commas, quotes and the attribute's own name through the upload parser", async () => {

@@ -46,11 +46,12 @@ export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000;
 /**
  * A remote Saved Group CSV of the given ids. The first line is the attribute
  * name, which the parser reads as a header, so an id equal to it isn't
- * dropped. Every id is quoted, so ids containing commas stay one field.
+ * dropped. Every line is quoted, so commas in an id or the attribute name
+ * stay one field.
  */
 export function toMembersCsv(ids: unknown[], attributeKey: string): string {
-  const lines = ids.map((id) => `"${String(id).replace(/"/g, '""')}"`);
-  return [attributeKey, ...lines].join("\n") + "\n";
+  const quote = (value: unknown) => `"${String(value).replace(/"/g, '""')}"`;
+  return [attributeKey, ...ids].map(quote).join("\n") + "\n";
 }
 
 export function importStatusForQuery(

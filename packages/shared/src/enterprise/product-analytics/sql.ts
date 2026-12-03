@@ -2364,7 +2364,9 @@ export function generatePopulationMembersSQL(
 
   const membersCTE = {
     name: "_members",
-    sql: `SELECT ${unitCTE.unitColumn} AS unit_id
+    // As text, so drivers that return integers as JS numbers can't round ids
+    // above 2^53.
+    sql: `SELECT ${dialect.castToString(unitCTE.unitColumn)} AS unit_id
   FROM ${unitCTE.name}
   WHERE ${seriesData.alias} IS NOT NULL AND ${unitCTE.unitColumn} IS NOT NULL`,
   };

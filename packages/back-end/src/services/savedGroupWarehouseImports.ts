@@ -6,6 +6,7 @@ import type {
   SavedGroupWarehouseImportInterface,
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
+import { getPopulationRuleViolations } from "shared/populations";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTable } from "back-end/src/models/FactTableModel";
@@ -66,9 +67,27 @@ export async function startWarehouseImport(
   if (!(integration instanceof SqlIntegration)) {
     throw new BadRequestError("Populations only support SQL Data Sources.");
   }
+  // Athena's runQuery returns only the first page (999 rows), which would
+  // import a partial group. Lift this once services/athena.ts pages results.
+  if (datasource.type === "athena") {
+    throw new BadRequestError(
+      "Warehouse imports don't support Athena Data Sources yet.",
+    );
+  }
 
   const factTable = await getFactTable(context, population.source.factTableId);
   if (!factTable) throw new NotFoundError("Fact table not found.");
+  // A Population can break after it's saved, e.g. when a saved filter it uses
+  // is deleted, and the SQL would then drop that filter and widen the group.
+  const ruleViolations = getPopulationRuleViolations({
+    datasource: datasource.id,
+    userIdTypes: [population.unit],
+    steps: [population],
+    factTables: [factTable],
+  });
+  if (ruleViolations.length) {
+    throw new BadRequestError(ruleViolations.join(" "));
+  }
 
   // Fails fast here; the runner checks again when the query actually starts.
   assertWarehouseImportSlotFree();

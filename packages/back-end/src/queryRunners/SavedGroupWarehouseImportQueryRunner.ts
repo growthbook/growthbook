@@ -14,8 +14,9 @@ import type {
   ExternalIdCallback,
   QueryResponse,
 } from "shared/types/integrations";
+import { MAX_ID_LENGTH } from "@growthbook/remote-saved-groups-csv-parser";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { uploadFile } from "back-end/src/services/files";
+import { deleteFile, uploadFile } from "back-end/src/services/files";
 import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
   importStatusForQuery,
@@ -128,6 +129,13 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         "This Population has no members in the selected date range.",
       );
     }
+    // The upload check rejects these anyway, but only after the whole CSV is
+    // built, which unbounded ids could make huge.
+    if (rows.some((row) => String(row.unit_id).length > MAX_ID_LENGTH)) {
+      throw new Error(
+        `This Population has member ids longer than ${MAX_ID_LENGTH.toLocaleString("en-US")} characters, which Saved Groups don't support.`,
+      );
+    }
     const csv = toMembersCsv(
       rows.map((row) => row.unit_id),
       params.attributeKey,
@@ -155,13 +163,24 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       throw new Error("The warehouse import stopped before it finished.");
     }
     // Safe to repeat: the same staged file always returns the same upload.
+    const { stagingKey } = this.params;
     const upload = await createRemoteSavedGroupUpload(
       this.context,
       this.model.savedGroupId,
-      this.params.stagingKey,
+      stagingKey,
       this.params.fileName,
       { type: "warehouseImport", warehouseImportId: this.model.id },
-    );
+    ).catch(async (e) => {
+      // Nothing retries a failed import, so its staged member ids would stay
+      // in storage. A recorded upload has its own copy, so this is safe.
+      await deleteFile(stagingKey).catch((err) =>
+        this.context.logger.warn(
+          err,
+          "Could not delete a failed warehouse import's staged file",
+        ),
+      );
+      throw e;
+    });
     return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
   }
 
