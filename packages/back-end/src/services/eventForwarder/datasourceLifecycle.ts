@@ -316,6 +316,5 @@ export async function syncEventForwarderAfterDatasourceUpdate({
   await updateEventForwarderCredentialsThroughLicenseServer(
     context,
     refreshedConfig,
-    datasourceParams,
   );
 }
