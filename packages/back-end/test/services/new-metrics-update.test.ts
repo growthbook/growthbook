@@ -1436,7 +1436,7 @@ describe("getChangedCopiedResultsSettings", () => {
         metricMap: new Map(),
         factTableMap: new Map(),
         metricGroups: [],
-        incrementalRefreshModel: null,
+        unitsTableDimensions: null,
         cutoff: PARENT_END,
       }),
     );
@@ -2648,7 +2648,7 @@ describe("getComputableNewMetricIds matches the snapshot planner", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsTableDimensions: null,
       datasource,
     });
     const computable = getComputableNewMetricIds({

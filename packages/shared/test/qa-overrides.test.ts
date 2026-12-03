@@ -410,6 +410,40 @@ describe("getQaOverrideStatus", () => {
     ).toEqual(["variation-removed", "no-matching-connection"]);
   });
 
+  it("is partial while one linked Feature Flag serves it and another waits", () => {
+    const linkedFeatures = [
+      linked("live-flag", "live", { dev: "active" }),
+      linked("draft-flag", "draft"),
+    ];
+    const status = getQaOverrideStatus(base, { ...none, linkedFeatures });
+    expect(status.status).toBe("partial");
+    expect(status.waitingOn).toEqual([
+      { featureId: "draft-flag", reason: "draft" },
+    ]);
+  });
+
+  it("is partial when a waiting flag sits beside visual changes", () => {
+    expect(
+      getQaOverrideStatus(base, {
+        ...none,
+        experiment: { ...experiment, hasVisualChangesets: true },
+        linkedFeatures: [linked("draft-flag", "draft")],
+      }).status,
+    ).toBe("partial");
+  });
+
+  it("is waiting when every linked flag waits and nothing else serves it", () => {
+    expect(
+      getQaOverrideStatus(base, {
+        ...none,
+        linkedFeatures: [
+          linked("a", "draft"),
+          linked("b", "live", { dev: "disabled-rule" }),
+        ],
+      }).status,
+    ).toBe("waiting");
+  });
+
   it("is waiting on a Feature Flag only when nothing is invalid", () => {
     const linkedFeatures = [linked("flag", "live", { dev: "disabled-env" })];
     const waiting = getQaOverrideStatus(base, { ...none, linkedFeatures });
