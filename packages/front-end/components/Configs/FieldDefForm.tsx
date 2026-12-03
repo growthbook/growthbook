@@ -340,7 +340,7 @@ export default function FieldDefForm({
   const modeSwitch = (
     <SegmentedControl
       aria-label="Editor"
-      size="sm"
+      borderless
       value={rawMode ? "schema" : "simple"}
       setValue={setMode}
       options={[
