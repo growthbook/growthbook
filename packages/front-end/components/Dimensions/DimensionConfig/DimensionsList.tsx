@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
-import { PiCheck } from "react-icons/pi";
+import { PiCheck, PiInfo } from "react-icons/pi";
 import {
   applyDimensionConfigChanges,
   countPrecomputedSqlDimensions,
@@ -31,7 +31,6 @@ import Checkbox from "@/ui/Checkbox";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
 import HelperText from "@/ui/HelperText";
-import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
@@ -134,11 +133,18 @@ export default function DimensionsList() {
   }, [draftSettings, draftSqlDimensions, sqlDimensions]);
 
   const identifierTypes = [...new Set(rows.flatMap((r) => r.identifierTypes))];
-  const { items, searchInputProps, isFiltered, clear, SortableTH } = useSearch({
+  const {
+    items,
+    searchInputProps,
+    isFiltered,
+    clear,
+    SortableTableColumnHeader,
+  } = useSearch({
     items: rows,
     localStorageKey: "dimension-config",
     defaultSortField: "name",
     defaultSortDir: 1,
+    subtleSortIcons: true,
     searchFields: ["name", "identifierTypes"],
     disableUrlSearchTerm: true,
     filterResults: (items) =>
@@ -409,13 +415,27 @@ export default function DimensionsList() {
         <Table variant="list" stickyHeader roundedCorners>
           <TableHeader>
             <TableRow>
-              <SortableTH field="name">Dimension</SortableTH>
-              <SortableTH field="sourceLabel">
-                <LabelWithHelp
-                  label="Source"
-                  help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit."
-                />
-              </SortableTH>
+              <SortableTableColumnHeader field="name">
+                Dimension
+              </SortableTableColumnHeader>
+              <SortableTableColumnHeader
+                field="sourceLabel"
+                endAdornment={
+                  <Tooltip content="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit.">
+                    <Flex
+                      tabIndex={0}
+                      aria-label="More information about Source"
+                      display="inline-flex"
+                      ml="1"
+                      style={{ verticalAlign: "middle" }}
+                    >
+                      <PiInfo color="var(--color-text-low)" />
+                    </Flex>
+                  </Tooltip>
+                }
+              >
+                Source
+              </SortableTableColumnHeader>
               <TableColumnHeader>Identifier types</TableColumnHeader>
               <TableColumnHeader>
                 Post-stratification ({postStratificationCount})
