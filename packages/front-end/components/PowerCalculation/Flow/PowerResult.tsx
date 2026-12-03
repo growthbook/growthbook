@@ -133,7 +133,6 @@ export default function PowerResult({
 
   const [draft, setDraft] = useState<RailDraft>(() => toDraft(calc));
   const [error, setError] = useState<string | null>(null);
-  const [justAttached, setJustAttached] = useState<number | null>(null);
 
   // Follow the stored calculation whenever a save comes back.
   const version = String(calc.dateUpdated);
@@ -161,7 +160,6 @@ export default function PowerResult({
     const { body } = next ? parseDraft(calc, next) : parsed;
     if (!Object.keys(body).length) return;
     setError(null);
-    setJustAttached(null);
     update(body).catch((e) => setError(e.message));
   };
 
@@ -198,9 +196,10 @@ export default function PowerResult({
         }),
       ),
     });
-    setJustAttached(changes.length);
     mutateExperiment();
     await mutate();
+    // Done: back to the experiment, where the schedule now shows the result.
+    close();
   };
 
   // Traffic and variations go back to the experiment's own.
@@ -209,7 +208,6 @@ export default function PowerResult({
     phase && (syncStatus?.weightsDiffer || syncStatus?.coverageDiffers)
       ? () => {
           setError(null);
-          setJustAttached(null);
           update({
             variationWeights: phase.variationWeights,
             coverage: phase.coverage,
@@ -340,14 +338,6 @@ export default function PowerResult({
             </Text>
           ) : null}
 
-          {justAttached !== null ? (
-            <Callout status="success">
-              Power analysis attached.{" "}
-              {justAttached > 0
-                ? `Target MDE updated for ${justAttached} ${justAttached === 1 ? "metric" : "metrics"}.`
-                : "Target MDEs were already up to date."}
-            </Callout>
-          ) : null}
           {error ? <Callout status="error">{error}</Callout> : null}
         </Flex>
       </Flex>
