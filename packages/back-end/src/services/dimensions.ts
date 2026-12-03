@@ -11,11 +11,17 @@ import {
   DEFAULT_DIMENSION_TIMING,
   getLatestPhaseVariations,
 } from "shared/experiments";
-import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
+import {
+  MAX_CLUSTER_SUBUNIT_DIMENSIONS,
+  MAX_PRECOMPUTED_UNIT_DIMENSIONS,
+  PRECOMPUTED_DIMENSION_PREFIX,
+} from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
 import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import {
+  DimensionForSnapshot,
+  ExperimentSnapshotSettings,
   ExposureDimensionForSnapshot,
   SnapshotQueryRunnerKind,
   SnapshotType,
@@ -385,17 +391,16 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   }
 }
 
-export type SnapshotQueryDimensions = {
-  unitsQueryDimensions: string[];
-  healthQueryDimensions: ExposureDimensionForSnapshot[];
-  postStratificationDimensions: ExposureDimensionForSnapshot[];
-};
-
-export const NO_SNAPSHOT_QUERY_DIMENSIONS: SnapshotQueryDimensions = {
-  unitsQueryDimensions: [],
-  healthQueryDimensions: [],
-  postStratificationDimensions: [],
-};
+type SnapshotDimensionSettings = Required<
+  Pick<
+    ExperimentSnapshotSettings,
+    | "dimensions"
+    | "precomputedUnitDimensionIds"
+    | "unitsQueryDimensions"
+    | "healthQueryDimensions"
+    | "postStratificationDimensions"
+  >
+>;
 
 export function getExperimentDimensionsWithSlices(
   dimensions: ExposureDimensionForSnapshot[] | undefined,
@@ -437,9 +442,8 @@ async function getQueuedUnitDimensionIds({
 }
 
 // Decides every dimension list of a snapshot once its runner is chosen. The
-// query lists are stored on its settings for the runner to read; the queued
-// lists run as breakdowns after an Overall Results update on the Incremental
-// Pipeline.
+// settings fields are stored for the runner to read; the queued lists run as
+// breakdowns after an Overall Results update on the Incremental Pipeline.
 export async function planSnapshotDimensions({
   context,
   experiment,
@@ -458,7 +462,7 @@ export async function planSnapshotDimensions({
   dimension: string | null;
   unitsTableDimensions: string[] | null;
 }): Promise<
-  SnapshotQueryDimensions & {
+  SnapshotDimensionSettings & {
     queuedExposureDimensions: string[];
     queuedStandaloneDimensions: string[];
   }
@@ -488,14 +492,16 @@ export async function planSnapshotDimensions({
   // post-stratifies any Overall Results run, and reads an unset organization
   // setting as enabled.
   const disabledByOrg = context.org.settings?.disablePrecomputedDimensions;
+  const precomputesBreakdowns =
+    snapshotType === "standard" &&
+    experiment.type !== "multi-armed-bandit" &&
+    !dimension;
+  const precomputesExposureBreakdowns =
+    precomputesBreakdowns && disabledByOrg === false;
   let postStratifies: boolean;
   switch (runnerKind) {
     case "results":
-      postStratifies =
-        snapshotType === "standard" &&
-        experiment.type !== "multi-armed-bandit" &&
-        !dimension &&
-        disabledByOrg === false;
+      postStratifies = precomputesExposureBreakdowns;
       break;
     case "incremental-full":
     case "incremental-update":
@@ -515,6 +521,41 @@ export async function planSnapshotDimensions({
         availableExposureDimensionsWithSlices,
         getLatestPhaseVariations(experiment).length,
       )
+    : [];
+
+  let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
+  if (precomputesExposureBreakdowns) {
+    dimensions = postStratificationDimensions.map((d) => ({
+      id: PRECOMPUTED_DIMENSION_PREFIX + d.id,
+      slices: d.specifiedSlices,
+    }));
+  }
+  if (
+    experiment.isClusterExperiment &&
+    experiment.clusterSubUnitIdentifier &&
+    dimensions.length > MAX_CLUSTER_SUBUNIT_DIMENSIONS
+  ) {
+    logger.warn(
+      {
+        experimentId: experiment.id,
+        requested: dimensions.length,
+        max: MAX_CLUSTER_SUBUNIT_DIMENSIONS,
+      },
+      "Trimming cluster sub-unit breakdown dimensions to the max allowed",
+    );
+    dimensions = dimensions.slice(0, MAX_CLUSTER_SUBUNIT_DIMENSIONS);
+  }
+
+  // Kept apart from `dimensions`, which would cross every one of them into
+  // every main metric query: each gets a units table column and its own
+  // metric queries instead.
+  const precomputedUnitDimensionIds = precomputesBreakdowns
+    ? await getEligiblePrecomputedUnitDimensionIds({
+        context,
+        experiment,
+        datasource,
+        dimensionIds: experiment.precomputedUnitDimensionIds ?? [],
+      })
     : [];
 
   // TODO(dimensions): not implemented yet. At some point we will need to accept
@@ -543,6 +584,8 @@ export async function planSnapshotDimensions({
     slices: d.specifiedSlices,
   });
   return {
+    dimensions,
+    precomputedUnitDimensionIds,
     unitsQueryDimensions: availableExposureDimensions.map((d) => d.id),
     healthQueryDimensions:
       availableExposureDimensionsWithSlices.map(withSlices),

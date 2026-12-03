@@ -63,7 +63,6 @@ import {
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
-import { NO_SNAPSHOT_QUERY_DIMENSIONS } from "back-end/src/services/dimensions";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
 import { generateExperimentResultQuerySql } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
@@ -354,12 +353,10 @@ function settingsHashForPhase({
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,
-      orgDisabledPrecomputedDimensions: true,
       settingsForSnapshotMetrics: [],
       metricMap: new Map<string, ExperimentMetricInterface>(),
       factTableMap: new Map() as FactTableMap,
       metricGroups: [],
-      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
     }),
     datasource.settings.queries?.exposure ?? [],
@@ -619,12 +616,10 @@ describe("snapshot planning", () => {
         dimension: null,
         regressionAdjustmentEnabled: false,
         orgPriorSettings: undefined,
-        orgDisabledPrecomputedDimensions: true,
         settingsForSnapshotMetrics,
         metricMap,
         factTableMap,
         metricGroups: [],
-        ...NO_SNAPSHOT_QUERY_DIMENSIONS,
         datasource,
       });
 
@@ -656,12 +651,10 @@ describe("snapshot planning", () => {
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,
-      orgDisabledPrecomputedDimensions: true,
       settingsForSnapshotMetrics,
       metricMap,
       factTableMap,
       metricGroups: [],
-      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
       cutoff: new Date("2025-01-10T06:00:00.000Z"),
     });
@@ -710,12 +703,10 @@ describe("snapshot planning", () => {
         dimension: null,
         regressionAdjustmentEnabled: false,
         orgPriorSettings: undefined,
-        orgDisabledPrecomputedDimensions: true,
         settingsForSnapshotMetrics,
         metricMap,
         factTableMap,
         metricGroups: [],
-        ...NO_SNAPSHOT_QUERY_DIMENSIONS,
         datasource,
       });
 
@@ -757,12 +748,10 @@ describe("snapshot planning", () => {
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,
-      orgDisabledPrecomputedDimensions: true,
       settingsForSnapshotMetrics,
       metricMap,
       factTableMap,
       metricGroups: [],
-      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
       cutoff: new Date("2025-01-09T06:00:00.000Z"),
     });
@@ -1430,12 +1419,10 @@ describe("snapshot planning", () => {
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,
-      orgDisabledPrecomputedDimensions: true,
       settingsForSnapshotMetrics,
       metricMap,
       factTableMap,
       metricGroups: [],
-      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
       datasource,
     });
 

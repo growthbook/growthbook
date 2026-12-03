@@ -19,7 +19,6 @@ import {
   DEFAULT_SEQUENTIAL_TESTING_TUNING_PARAMETER,
   DEFAULT_STATS_ENGINE,
   DEFAULT_WIN_RISK_THRESHOLD,
-  MAX_CLUSTER_SUBUNIT_DIMENSIONS,
 } from "shared/constants";
 import { getScopedSettings, ScopedSettings } from "shared/settings";
 import {
@@ -147,7 +146,6 @@ import {
   SnapshotTriggeredBy,
   SnapshotType,
   SnapshotBanditSettings,
-  DimensionForSnapshot,
   SnapshotMetric,
 } from "shared/types/experiment-snapshot";
 import { Condition, MetricInterface, Operator } from "shared/types/metric";
@@ -278,12 +276,7 @@ import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import {
-  getEligiblePrecomputedUnitDimensionIds,
-  NO_SNAPSHOT_QUERY_DIMENSIONS,
-  planSnapshotDimensions,
-  SnapshotQueryDimensions,
-} from "back-end/src/services/dimensions";
+import { planSnapshotDimensions } from "back-end/src/services/dimensions";
 import {
   getErrorMessage,
   BadRequestError,
@@ -765,7 +758,6 @@ type SnapshotSettingsArgs = {
   dimension: string | null;
   regressionAdjustmentEnabled: boolean;
   orgPriorSettings: MetricPriorSettings | undefined;
-  orgDisabledPrecomputedDimensions: boolean;
   settingsForSnapshotMetrics: MetricSnapshotSettings[];
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
@@ -773,31 +765,27 @@ type SnapshotSettingsArgs = {
   reweight?: boolean;
   datasource?: DataSourceInterface;
   useStickyBucketing?: boolean;
-  eligiblePrecomputedUnitDimensionIds?: string[];
   cutoff?: Date | null;
 };
 
+// What is analyzed, whichever runner runs it. Its only dimension is the one
+// the snapshot is a breakdown by; planSnapshotDimensions plans the rest once
+// the runner is chosen.
 export function getSnapshotSettings({
   experiment,
   phaseIndex,
-  snapshotType,
   dimension,
   regressionAdjustmentEnabled,
   orgPriorSettings,
-  orgDisabledPrecomputedDimensions,
   settingsForSnapshotMetrics,
   metricMap,
   factTableMap,
   metricGroups,
-  unitsQueryDimensions,
-  healthQueryDimensions,
-  postStratificationDimensions,
   reweight,
   datasource,
   useStickyBucketing,
-  eligiblePrecomputedUnitDimensionIds = [],
   cutoff,
-}: SnapshotSettingsArgs & SnapshotQueryDimensions): ExperimentSnapshotSettings {
+}: SnapshotSettingsArgs): ExperimentSnapshotSettings {
   const phase = experiment.phases[phaseIndex];
   if (!phase) {
     throw new Error("Invalid snapshot phase");
@@ -837,55 +825,6 @@ export function getSnapshotSettings({
     exposureQueryIdentifierType,
     clusterSubUnitIdentifier,
   });
-
-  // get dimensions for standard analysis
-  // TODO(dimensions): customize which dimensions to use at experiment level
-
-  // if standard snapshot with no dimension set, we should pre-compute dimensions
-  const precomputeDimensions =
-    snapshotType === "standard" &&
-    experiment.type !== "multi-armed-bandit" &&
-    !dimension &&
-    !!datasource &&
-    !!exposureQuery &&
-    !!exposureQuery.dimensionMetadata &&
-    !orgDisabledPrecomputedDimensions;
-
-  let dimensions: DimensionForSnapshot[] = dimension ? [{ id: dimension }] : [];
-  if (precomputeDimensions) {
-    dimensions = postStratificationDimensions.map((d) => ({
-      id: "precomputed:" + d.id,
-      slices: d.slices,
-    }));
-  }
-
-  if (
-    clusterSubUnitIdentifier &&
-    dimensions.length > MAX_CLUSTER_SUBUNIT_DIMENSIONS
-  ) {
-    logger.warn(
-      {
-        experimentId: experiment.id,
-        requested: dimensions.length,
-        max: MAX_CLUSTER_SUBUNIT_DIMENSIONS,
-      },
-      "Trimming cluster sub-unit breakdown dimensions to the max allowed",
-    );
-    dimensions = dimensions.slice(0, MAX_CLUSTER_SUBUNIT_DIMENSIONS);
-  }
-
-  // Configured unit dimensions are carried on a dedicated settings field, NOT
-  // folded into `dimensions`. The runner materializes one `dim_unit_<id>`
-  // column per id in the shared units table and runs isolated per-dim metric
-  // queries; folding them into `dimensions` would instead cross-product every
-  // unit dim into every parent metric query.
-  const precomputedUnitDimensionIds =
-    snapshotType === "standard" &&
-    experiment.type !== "multi-armed-bandit" &&
-    !dimension &&
-    eligiblePrecomputedUnitDimensionIds.length > 0
-      ? eligiblePrecomputedUnitDimensionIds
-      : [];
 
   // expand metric groups and scrub metrics that can't be analyzed
   let goalMetrics = expandMetricGroups(
@@ -1072,11 +1011,7 @@ export function getSnapshotSettings({
     segment: experiment.segment || "",
     queryFilter: experiment.queryFilter || "",
     datasourceId: experiment.datasource || "",
-    dimensions: dimensions,
-    precomputedUnitDimensionIds,
-    unitsQueryDimensions,
-    healthQueryDimensions,
-    postStratificationDimensions,
+    dimensions: dimension ? [{ id: dimension }] : [],
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
@@ -2040,18 +1975,6 @@ async function getSnapshotSettingsArgs({
   const dimension = defaultAnalysisSettings.dimensions[0] || null;
   const metricGroups = await context.models.metricGroups.getAll();
 
-  const requestedPrecomputedUnitDimensionIds =
-    experiment.precomputedUnitDimensionIds ?? [];
-  const eligiblePrecomputedUnitDimensionIds =
-    !dimension && requestedPrecomputedUnitDimensionIds.length > 0
-      ? await getEligiblePrecomputedUnitDimensionIds({
-          context,
-          experiment,
-          datasource,
-          dimensionIds: requestedPrecomputedUnitDimensionIds,
-        })
-      : [];
-
   const phase = experiment.phases[phaseIndex];
   const scheduledCutoff =
     triggeredBy === "schedule" &&
@@ -2065,8 +1988,6 @@ async function getSnapshotSettingsArgs({
     experiment,
     phaseIndex,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,
-    orgDisabledPrecomputedDimensions:
-      organization.settings?.disablePrecomputedDimensions ?? true,
     snapshotType: type,
     dimension,
     regressionAdjustmentEnabled: !!defaultAnalysisSettings.regressionAdjusted,
@@ -2079,7 +2000,6 @@ async function getSnapshotSettingsArgs({
     useStickyBucketing:
       organization.settings?.useStickyBucketing &&
       !experiment.disableStickyBucketing,
-    eligiblePrecomputedUnitDimensionIds,
     // `null` is a decided "no cutoff"; only an omitted one is derived here, so
     // the scheduled job's own cutoff and clock are kept. The job skips a cutoff
     // before the phase started; a REST call analyzes through now instead.
@@ -2096,14 +2016,17 @@ async function getSnapshotSettingsArgs({
 
 async function getIncrementalRefreshModelForPlan({
   context,
+  experiment,
+  phaseIndex,
   datasource,
-  snapshotSettingsArgs,
+  snapshotSettings,
 }: {
   context: ReqContext | ApiReqContext;
+  experiment: ExperimentInterface;
+  phaseIndex: number;
   datasource: DataSourceInterface;
-  snapshotSettingsArgs: SnapshotSettingsArgs;
+  snapshotSettings: ExperimentSnapshotSettings;
 }): Promise<IncrementalRefreshInterface | null> {
-  const { experiment, phaseIndex } = snapshotSettingsArgs;
   const incrementalRefresh =
     await context.models.incrementalRefresh.getByExperimentIdAndPhase(
       experiment.id,
@@ -2112,9 +2035,8 @@ async function getIncrementalRefreshModelForPlan({
   if (incrementalRefresh) return incrementalRefresh;
 
   // A pre-phase document belongs to the phase whose settings hash it matches,
-  // not to whatever phase is latest now. The hashed fields do not depend on the
-  // state document, so probing without it yields the same hash the real
-  // settings will carry.
+  // not to whatever phase is latest now. The hash reads none of the dimensions
+  // that are planned from this document, so it is taken before they are.
   const legacyDoc =
     await context.models.incrementalRefresh.getLegacyByExperimentIdWithoutPhase(
       experiment.id,
@@ -2122,10 +2044,7 @@ async function getIncrementalRefreshModelForPlan({
   return legacyDoc &&
     legacyDocDescribesPhase({
       legacyDoc,
-      snapshotSettings: getSnapshotSettings({
-        ...snapshotSettingsArgs,
-        ...NO_SNAPSHOT_QUERY_DIMENSIONS,
-      }),
+      snapshotSettings,
       exposureQueries: datasource.settings.queries?.exposure ?? [],
     })
     ? legacyDoc
@@ -2134,13 +2053,13 @@ async function getIncrementalRefreshModelForPlan({
 
 function buildSnapshotContent({
   snapshotSettingsArgs,
-  queryDimensions,
+  snapshotSettings,
   triggeredBy,
   defaultAnalysisSettings,
   additionalAnalysisSettings,
 }: {
   snapshotSettingsArgs: SnapshotSettingsArgs;
-  queryDimensions: SnapshotQueryDimensions;
+  snapshotSettings: ExperimentSnapshotSettings;
   triggeredBy: SnapshotTriggeredBy;
   defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
   additionalAnalysisSettings: ExperimentSnapshotAnalysisSettings[];
@@ -2151,10 +2070,6 @@ function buildSnapshotContent({
     snapshotType: type,
     dimension,
   } = snapshotSettingsArgs;
-  const snapshotSettings = getSnapshotSettings({
-    ...snapshotSettingsArgs,
-    ...queryDimensions,
-  });
 
   return {
     id: generateId("snp_"),
@@ -2351,11 +2266,14 @@ export async function planSnapshot({
     reweight,
     cutoff,
   });
+  const definition = getSnapshotSettings(snapshotSettingsArgs);
   const incrementalRefreshModel = useCache
     ? await getIncrementalRefreshModelForPlan({
         context,
+        experiment,
+        phaseIndex,
         datasource,
-        snapshotSettingsArgs,
+        snapshotSettings: definition,
       })
     : null;
 
@@ -2363,12 +2281,9 @@ export async function planSnapshot({
     context,
     experiment,
     datasource,
-    // Choosing the runner reads none of the planned dimensions, which in turn
-    // depend on the runner.
-    snapshotSettings: getSnapshotSettings({
-      ...snapshotSettingsArgs,
-      ...NO_SNAPSHOT_QUERY_DIMENSIONS,
-    }),
+    // The runner is chosen from the definition alone: the planned dimensions
+    // depend on it.
+    snapshotSettings: definition,
     metricMap,
     incrementalRefreshModel,
     type,
@@ -2384,7 +2299,7 @@ export async function planSnapshot({
   const {
     queuedExposureDimensions,
     queuedStandaloneDimensions,
-    ...queryDimensions
+    ...dimensionSettings
   } = await planSnapshotDimensions({
     context,
     experiment,
@@ -2396,7 +2311,7 @@ export async function planSnapshot({
   });
   const data = buildSnapshotContent({
     snapshotSettingsArgs,
-    queryDimensions,
+    snapshotSettings: { ...definition, ...dimensionSettings },
     triggeredBy,
     defaultAnalysisSettings,
     additionalAnalysisSettings,
@@ -2407,11 +2322,13 @@ export async function planSnapshot({
     // lookback windows must be sized from it too, not from now.
     const sourceCutoff = getSnapshotCutoffDate(sourceSnapshot.settings);
     if (sourceCutoff && !snapshotSettingsArgs.cutoff) {
-      data.settings = getSnapshotSettings({
-        ...snapshotSettingsArgs,
-        ...queryDimensions,
-        cutoff: sourceCutoff,
-      });
+      data.settings = {
+        ...getSnapshotSettings({
+          ...snapshotSettingsArgs,
+          cutoff: sourceCutoff,
+        }),
+        ...dimensionSettings,
+      };
     }
   }
 
@@ -2466,7 +2383,7 @@ async function planQueuedBreakdown({
   });
   const data = buildSnapshotContent({
     snapshotSettingsArgs,
-    queryDimensions: NO_SNAPSHOT_QUERY_DIMENSIONS,
+    snapshotSettings: getSnapshotSettings(snapshotSettingsArgs),
     triggeredBy,
     defaultAnalysisSettings,
     additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(

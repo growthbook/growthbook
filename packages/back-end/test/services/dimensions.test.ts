@@ -141,28 +141,45 @@ describe("planSnapshotDimensions", () => {
             name: "Exposure",
             userIdType: "user_id",
             query: "SELECT 1",
-            dimensions: ["country"],
+            dimensions: ["country", "browser", "device", "os"],
             dimensionMetadata: [
               { dimension: "country", specifiedSlices: ["US"] },
+              { dimension: "browser", specifiedSlices: ["chrome"] },
+              { dimension: "device", specifiedSlices: ["phone"] },
+              { dimension: "os", specifiedSlices: ["ios"] },
             ],
           },
         ],
       },
     },
   } as unknown as DataSourceInterface;
+  const sliced = [
+    { id: "country", slices: ["US"] },
+    { id: "browser", slices: ["chrome"] },
+    { id: "device", slices: ["phone"] },
+    { id: "os", slices: ["ios"] },
+  ];
+  const precomputed = sliced.map((d) => ({ ...d, id: "precomputed:" + d.id }));
 
   type Case = {
     runnerKind: SnapshotQueryRunnerKind;
     snapshotType?: SnapshotType;
     dimension?: string;
     disabledByOrg?: boolean;
-    experimentType?: ExperimentInterface["type"];
+    experiment?: Partial<ExperimentInterface>;
     postStratifies: boolean;
+    // `dimensions` when it is not just the requested dimension
+    dimensions?: typeof precomputed;
   };
   const enabled = { disabledByOrg: false };
 
   it.each<Case>([
-    { runnerKind: "results", ...enabled, postStratifies: true },
+    {
+      runnerKind: "results",
+      ...enabled,
+      postStratifies: true,
+      dimensions: precomputed,
+    },
     {
       runnerKind: "results",
       ...enabled,
@@ -179,13 +196,23 @@ describe("planSnapshotDimensions", () => {
     {
       runnerKind: "results",
       ...enabled,
-      experimentType: "multi-armed-bandit",
+      experiment: { type: "multi-armed-bandit" },
       postStratifies: false,
     },
     { runnerKind: "results", postStratifies: false },
     { runnerKind: "results", disabledByOrg: true, postStratifies: false },
+    {
+      runnerKind: "results",
+      ...enabled,
+      experiment: {
+        isClusterExperiment: true,
+        clusterSubUnitIdentifier: "user_id",
+      },
+      postStratifies: true,
+      dimensions: precomputed.slice(0, 3),
+    },
     // The Incremental Pipeline differs: any Overall Results run, and an unset
-    // organization setting counts as enabled
+    // organization setting counts as enabled. Neither adds to `dimensions`.
     {
       runnerKind: "incremental-update",
       ...enabled,
@@ -193,7 +220,12 @@ describe("planSnapshotDimensions", () => {
       postStratifies: true,
     },
     { runnerKind: "incremental-update", postStratifies: true },
-    { runnerKind: "incremental-full", ...enabled, postStratifies: true },
+    {
+      runnerKind: "incremental-full",
+      ...enabled,
+      postStratifies: true,
+      dimensions: precomputed,
+    },
     {
       runnerKind: "incremental-full",
       disabledByOrg: true,
@@ -207,14 +239,15 @@ describe("planSnapshotDimensions", () => {
       postStratifies: false,
     },
   ])(
-    "fills the post-stratification dimensions only for a run that uses them: %o",
+    "plans the dimension settings of a run: %o",
     async ({
       runnerKind,
       snapshotType = "standard",
       dimension = null,
       disabledByOrg,
-      experimentType = "standard",
+      experiment,
       postStratifies,
+      dimensions = dimension ? [{ id: dimension }] : [],
     }) => {
       const planned = await planSnapshotDimensions({
         context: {
@@ -225,10 +258,11 @@ describe("planSnapshotDimensions", () => {
         } as unknown as ReqContext,
         experiment: {
           id: "exp_1",
-          type: experimentType,
+          type: "standard",
           exposureQueryId: "eq_1",
           variations: [{ name: "Control" }, { name: "Treatment" }],
           phases: [{}],
+          ...experiment,
         } as unknown as ExperimentInterface,
         datasource,
         runnerKind,
@@ -237,13 +271,12 @@ describe("planSnapshotDimensions", () => {
         unitsTableDimensions: null,
       });
 
+      expect(planned.dimensions).toEqual(dimensions);
       expect(planned.postStratificationDimensions).toEqual(
-        postStratifies ? [{ id: "country", slices: ["US"] }] : [],
+        postStratifies ? sliced : [],
       );
       // The health query is not limited by any of this
-      expect(planned.healthQueryDimensions).toEqual([
-        { id: "country", slices: ["US"] },
-      ]);
+      expect(planned.healthQueryDimensions).toEqual(sliced);
     },
   );
 });

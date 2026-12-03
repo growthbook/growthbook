@@ -12,7 +12,6 @@ import {
   getDefaultExperimentAnalysisSettings,
   getSnapshotSettings,
 } from "back-end/src/services/experiments";
-import { NO_SNAPSHOT_QUERY_DIMENSIONS } from "back-end/src/services/dimensions";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";
 import { mergeNewMetricsUpdateAnalyses } from "back-end/src/services/experimentResults/compute/analyzeSnapshot";
 import { factMetricFactory } from "../factories/FactMetric.factory";
@@ -87,12 +86,10 @@ const planFullUpdate = (e: ExperimentInterface) => ({
     dimension: null,
     regressionAdjustmentEnabled: false,
     orgPriorSettings: undefined,
-    orgDisabledPrecomputedDimensions: true,
     settingsForSnapshotMetrics: [],
     metricMap: new Map(metrics.map((m) => [m.id, m])),
     factTableMap,
     metricGroups: [],
-    ...NO_SNAPSHOT_QUERY_DIMENSIONS,
     datasource,
   }),
 });
