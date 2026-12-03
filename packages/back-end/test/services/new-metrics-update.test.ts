@@ -258,7 +258,7 @@ function makePlan(
     settingsForSnapshotMetrics: [],
     incrementalFallbackReason: null,
     fullRefreshReason: null,
-    queuedDimensions: [],
+    queuedBreakdowns: [],
   };
 }
 

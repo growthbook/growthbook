@@ -275,10 +275,19 @@ function makePlan({
     settingsForSnapshotMetrics: [] as MetricSnapshotSettings[],
     incrementalFallbackReason: null,
     fullRefreshReason: null,
-    queuedDimensions: [],
+    queuedBreakdowns: [],
     ...overrides,
   };
 }
+
+// As planSnapshot plans it: not yet stamped with its source
+const makeQueuedBreakdown = (dimension: string) => ({
+  ...makePlan({
+    runnerKind: "incremental-exploratory",
+    snapshot: { id: `snp_${dimension}`, type: "exploratory" },
+  }).snapshot,
+  dimension,
+});
 
 describe("snapshot lifecycle", () => {
   beforeEach(() => {
@@ -686,7 +695,7 @@ describe("snapshot lifecycle", () => {
       const updatePlan = () =>
         makePlan({
           runnerKind: "incremental-update",
-          queuedDimensions: ["dim_a", "dim_b"],
+          queuedBreakdowns: ["dim_a", "dim_b"].map(makeQueuedBreakdown),
         });
       const queuedPlan = (sourceSnapshotId: string) =>
         makePlan({
@@ -714,8 +723,7 @@ describe("snapshot lifecycle", () => {
           ["dim_b", "queued"],
         ]);
         expect(created[1]).toMatchObject({
-          type: "exploratory",
-          triggeredBy: "dag",
+          id: "snp_dim_a",
           runnerKind: "incremental-exploratory",
           sourceSnapshotId: plan.snapshot.id,
           runStarted: null,
@@ -975,7 +983,7 @@ describe("snapshot lifecycle", () => {
           }),
         });
         const plan = refreshPlan();
-        plan.queuedDimensions = ["dim_a", "dim_b"];
+        plan.queuedBreakdowns = ["dim_a", "dim_b"].map(makeQueuedBreakdown);
         plan.snapshot.dateCreated = new Date("2025-02-01T03:00:00.000Z");
         const baseDateCreated = new Date("2025-01-31T20:00:00.000Z");
         if (plan.snapshot.updateScope) {
@@ -1004,9 +1012,7 @@ describe("snapshot lifecycle", () => {
             sourceSnapshotId: plan.snapshot.id,
             sourceSnapshotDateCreated: baseDateCreated,
             sourceSnapshotEndDate: cutoff,
-            settings: { endDate: cutoff, endDateIsCutoff: true },
           });
-          expect(breakdown.updateScope).toBeUndefined();
         }
       });
     });

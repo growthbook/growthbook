@@ -45,6 +45,7 @@ import {
   getSnapshotSettings,
   planExperimentSnapshot,
   planSnapshot,
+  type PlannedExperimentSnapshot,
 } from "back-end/src/services/experiments";
 import { planMetricFanOut } from "back-end/src/services/experimentQueries/planMetricFanOut";
 import { getQueryableMetricsFromSnapshotSettings } from "back-end/src/services/experimentQueries/experimentQueries";
@@ -1652,9 +1653,11 @@ describe("snapshot planning", () => {
       }),
     );
 
+    let queuedBreakdowns: PlannedExperimentSnapshot["queuedBreakdowns"] = [];
     const planWith = async (
       unitsTableFullName: string | null,
       type: "standard" | "exploratory" = "standard",
+      cutoff?: Date,
     ) => {
       const context = makeContext();
       context.org.settings = {
@@ -1682,7 +1685,9 @@ describe("snapshot planning", () => {
         settingsForSnapshotMetrics: [],
         metricMap: new Map<string, ExperimentMetricInterface>(),
         factTableMap: new Map() as FactTableMap,
+        cutoff,
       });
+      queuedBreakdowns = plan.queuedBreakdowns;
       const { settings } = plan.snapshot;
       return {
         runnerKind: plan.snapshot.runnerKind,
@@ -1690,7 +1695,7 @@ describe("snapshot planning", () => {
         health: settings.healthQueryDimensions?.map((d) => d.id),
         postStratification: settings.postStratificationDimensions,
         dimensions: settings.dimensions,
-        queued: plan.queuedDimensions,
+        queued: plan.queuedBreakdowns.map((b) => b.dimension),
       };
     };
     const country = { id: "country", slices: ["US"] };
@@ -1738,12 +1743,34 @@ describe("snapshot planning", () => {
     // No dimension is pre-computed only yet, so one is stood in to check that
     // the plan queues them ahead of the standalone dimensions
     mockQueuedExposureDimensions = ["exp:device"];
-    expect(await planWith(null)).toEqual({
+    const cutoff = new Date("2025-02-03T00:00:00.000Z");
+    expect(await planWith(null, "standard", cutoff)).toEqual({
       ...unlimited,
       runnerKind: "incremental-full",
       queued: ["exp:device", "dim_a"],
     });
     mockQueuedExposureDimensions = null;
+    // Each is planned in full as of the update's cutoff. Launch stamps it
+    // with its source.
+    expect(queuedBreakdowns).toMatchObject(
+      ["exp:device", "dim_a"].map((dimension) => ({
+        type: "exploratory",
+        triggeredBy: "dag",
+        runnerKind: "incremental-exploratory",
+        phase: 0,
+        settings: {
+          dimensions: [{ id: dimension }],
+          endDate: cutoff,
+          endDateIsCutoff: true,
+        },
+      })),
+    );
+    for (const breakdown of queuedBreakdowns) {
+      expect(breakdown.analyses[0].settings.dimensions).toEqual([
+        breakdown.dimension,
+      ]);
+      expect(breakdown.sourceSnapshotId).toBeUndefined();
+    }
 
     assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
       new Error("unsupported"),

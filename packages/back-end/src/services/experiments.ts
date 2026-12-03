@@ -1900,6 +1900,11 @@ async function planSnapshotQueryRunner({
   }
 }
 
+type QueuedBreakdown = ExperimentSnapshotInterface & {
+  runnerKind: SnapshotQueryRunnerKind;
+  dimension: string;
+};
+
 export type PlannedExperimentSnapshot = {
   snapshot: ExperimentSnapshotInterface & {
     runnerKind: SnapshotQueryRunnerKind;
@@ -1909,9 +1914,9 @@ export type PlannedExperimentSnapshot = {
   settingsForSnapshotMetrics: MetricSnapshotSettings[];
   incrementalFallbackReason: string | null;
   fullRefreshReason: string | null;
-  // Run as queued breakdowns after an Overall Results update on the
+  // The breakdowns that run after an Overall Results update on the
   // Incremental Pipeline
-  queuedDimensions: string[];
+  queuedBreakdowns: QueuedBreakdown[];
 };
 
 function shouldIncrementalThrowErrorInsteadOfFallback(
@@ -2341,57 +2346,56 @@ export async function planSnapshot({
     fullRefresh: runnerPlan.fullRefresh,
     fullRefreshReason: runnerPlan.fullRefreshReason,
     settingsForSnapshotMetrics,
-    queuedDimensions: [
+    queuedBreakdowns: [
       ...queuedExposureDimensions,
       ...queuedStandaloneDimensions,
-    ],
+    ].map((dimension) =>
+      planQueuedBreakdown({
+        dimension,
+        rootSettingsArgs: snapshotSettingsArgs,
+        rootAnalysisSettings: defaultAnalysisSettings,
+        rootCutoff: getSnapshotCutoffDate(snapshot.settings),
+      }),
+    ),
   };
 }
 
-// The runner and parent snapshot are set here rather than resolved
-// because the main update this breakdown waits for has not run yet.
-async function planQueuedBreakdown({
-  sourcePlan,
-  defaultAnalysisSettings,
-  context,
-  experiment,
-  datasource,
-  metricMap,
-  factTableMap,
+// The runner is set here rather than resolved because the Overall Results
+// update this breakdown waits for has not run yet.
+function planQueuedBreakdown({
+  dimension,
+  rootSettingsArgs,
+  rootAnalysisSettings,
+  rootCutoff,
 }: {
-  sourcePlan: PlannedExperimentSnapshot;
-  defaultAnalysisSettings: ExperimentSnapshotAnalysisSettings;
-  context: ReqContext | ApiReqContext;
-  experiment: ExperimentInterface;
-  datasource: DataSourceInterface;
-  metricMap: Map<string, ExperimentMetricInterface>;
-  factTableMap: FactTableMap;
-}): Promise<PlannedExperimentSnapshot["snapshot"]> {
-  const triggeredBy = "dag";
-  const snapshotSettingsArgs = await getSnapshotSettingsArgs({
-    experiment,
-    context,
-    datasource,
-    type: "exploratory",
-    triggeredBy,
-    phaseIndex: sourcePlan.snapshot.phase,
-    defaultAnalysisSettings,
-    settingsForSnapshotMetrics: sourcePlan.settingsForSnapshotMetrics,
-    metricMap,
-    factTableMap,
-    cutoff: getSnapshotCutoffDate(sourcePlan.snapshot.settings),
-  });
+  dimension: string;
+  rootSettingsArgs: SnapshotSettingsArgs;
+  rootAnalysisSettings: ExperimentSnapshotAnalysisSettings;
+  rootCutoff: Date | null;
+}): QueuedBreakdown {
+  const snapshotSettingsArgs: SnapshotSettingsArgs = {
+    ...rootSettingsArgs,
+    snapshotType: "exploratory",
+    dimension,
+    cutoff: rootCutoff,
+  };
+  // Copied rather than derived again: a breakdown may only read the tables
+  // if it hashes to the same settings as the run that built them, and
+  // regression adjustment is part of that hash.
+  const defaultAnalysisSettings = {
+    ...rootAnalysisSettings,
+    dimensions: [dimension],
+  };
   const data = buildSnapshotContent({
     snapshotSettingsArgs,
     snapshotSettings: getSnapshotSettings(snapshotSettingsArgs),
-    triggeredBy,
+    triggeredBy: "dag",
     defaultAnalysisSettings,
     additionalAnalysisSettings: getAdditionalExperimentAnalysisSettings(
       defaultAnalysisSettings,
     ),
   });
-  setSourceSnapshot(data, sourcePlan.snapshot);
-  return { ...data, runnerKind: "incremental-exploratory" };
+  return { ...data, dimension, runnerKind: "incremental-exploratory" };
 }
 
 // An Overall Results update on the Incremental Pipeline: the run that builds
@@ -2633,32 +2637,20 @@ async function cleanUpFailedSnapshotStart({
   }
 }
 
-// Plans and creates, as queued, the breakdowns that run once this Overall
-// Results update succeeds, plus the DAG that starts them.
+// Creates, as queued, the breakdowns that run once this Overall Results
+// update succeeds, plus the DAG that starts them.
 async function createQueuedBreakdowns({
   plan,
   context,
-  experiment,
-  datasource,
-  metricMap,
-  factTableMap,
 }: {
   plan: PlannedExperimentSnapshot;
   context: ReqContext | ApiReqContext;
-  experiment: ExperimentInterface;
-  datasource: DataSourceInterface;
-  metricMap: Map<string, ExperimentMetricInterface>;
-  factTableMap: FactTableMap;
 }): Promise<void> {
-  const { phase } = plan.snapshot;
+  const { experiment, phase } = plan.snapshot;
   // Whatever is still queued belongs to the cycle this update supersedes
-  await deleteQueuedSnapshots(context, { experiment: experiment.id, phase });
+  await deleteQueuedSnapshots(context, { experiment, phase });
 
-  const mainAnalysisSettings = plan.snapshot.analyses[0]?.settings;
-  if (!mainAnalysisSettings) return;
-
-  const dimensionIds = plan.queuedDimensions;
-  if (!dimensionIds.length) return;
+  if (!plan.queuedBreakdowns.length) return;
 
   const nodes: DagNode[] = [
     {
@@ -2669,43 +2661,30 @@ async function createQueuedBreakdowns({
       previousTargetIds: [],
       maxAttempts: 1,
     },
+    ...plan.queuedBreakdowns.map(
+      (breakdown): DagNode => ({
+        id: breakdown.dimension,
+        dependsOn: ["main"],
+        type: "experiment-snapshot",
+        targetId: breakdown.id,
+        previousTargetIds: [],
+        maxAttempts: 3,
+      }),
+    ),
   ];
-  const breakdowns: PlannedExperimentSnapshot["snapshot"][] = [];
-  for (const dimensionId of dimensionIds) {
-    // Copied rather than derived again: a breakdown may only read the tables
-    // if it hashes to the same settings as the run that built them, and
-    // regression adjustment is part of that hash.
-    const defaultAnalysisSettings = {
-      ...mainAnalysisSettings,
-      dimensions: [dimensionId],
-    };
-    const snapshot = await planQueuedBreakdown({
-      sourcePlan: plan,
-      defaultAnalysisSettings,
-      context,
-      experiment,
-      datasource,
-      metricMap,
-      factTableMap,
-    });
-    breakdowns.push(snapshot);
-    nodes.push({
-      id: dimensionId,
-      dependsOn: ["main"],
-      type: "experiment-snapshot",
-      targetId: snapshot.id,
-      previousTargetIds: [],
-      maxAttempts: 3,
-    });
-  }
 
   // Create the DAG before any snapshots that it contains start
   await context.models.dags.create({ status: "active", nodes });
-  for (const snapshot of breakdowns) {
-    await createExperimentSnapshotModel({
-      context,
-      data: { ...snapshot, status: "queued", runStarted: null },
-    });
+  for (const breakdown of plan.queuedBreakdowns) {
+    const data: ExperimentSnapshotInterface = {
+      ...breakdown,
+      status: "queued",
+      runStarted: null,
+    };
+    // Stamped now rather than when planned: a new-metrics update's source
+    // dates are only set once its plan is complete.
+    setSourceSnapshot(data, plan.snapshot);
+    await createExperimentSnapshotModel({ context, data });
   }
 }
 
@@ -2831,14 +2810,7 @@ export async function createSnapshotFromPlan({
     isRunning = true;
 
     if (isIncrementalOverallUpdate(plan.snapshot.runnerKind)) {
-      await createQueuedBreakdowns({
-        plan,
-        context,
-        experiment,
-        datasource,
-        metricMap,
-        factTableMap,
-      }).catch((e) => {
+      await createQueuedBreakdowns({ plan, context }).catch((e) => {
         logger.error(
           { err: e, experimentId: experiment.id, snapshotId: snapshot.id },
           "Failed to queue the breakdowns of an Overall Results update",
