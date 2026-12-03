@@ -505,7 +505,7 @@ export default function DashboardWorkspace({
           px="7"
           style={{
             height: DASHBOARD_WORKSPACE_NAV_HEIGHT,
-            borderBottom: `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--violet-2)`,
+            borderBottom: `${DASHBOARD_WORKSPACE_NAV_BOTTOM_PADDING} solid var(--color-background)`,
           }}
         >
           <Flex align="center" gap="1">
@@ -599,7 +599,7 @@ export default function DashboardWorkspace({
           overflowY="scroll"
           px="7"
           gap="4"
-          style={{ backgroundColor: "var(--violet-2)" }}
+          style={{ backgroundColor: "var(--color-background)" }}
           ref={scrollAreaRef}
         >
           <div style={{ flexGrow: 1, minWidth: 0 }}>
