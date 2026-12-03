@@ -47,7 +47,7 @@ import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
 import Callout from "@/ui/Callout";
 import ErrorDisplay from "@/ui/ErrorDisplay";
-import { getErrorDetails } from "@/services/apiCallError";
+import { ApiCallError, getErrorDetails } from "@/services/apiCallError";
 import Checkbox from "@/ui/Checkbox";
 import HelperText from "@/ui/HelperText";
 import PermissionBlocker from "@/ui/PermissionBlocker";
@@ -217,6 +217,8 @@ export interface ReviewAndPublishTabProps<T> {
   holdsLandingDestination?: boolean;
   // The viewer can bypass the approval requirement (admin).
   canBypassApproval: boolean;
+  // The viewer can publish values their schema rejects (admin).
+  canSkipSchemaValidation?: boolean;
   // When set, publishing is blocked and this reason is shown (e.g. the entity is
   // locked/frozen at a published revision). Drafts, edits, review requests, and
   // discarding stay available — only paths that advance the live state are hidden.
@@ -228,7 +230,10 @@ export interface ReviewAndPublishTabProps<T> {
   // the entity can't be changed on the org's plan).
   revertBlockedReason?: string;
   selectRevision: (revision: Revision | null) => void;
-  onPublish: (revisionId: string) => Promise<void>;
+  onPublish: (
+    revisionId: string,
+    options?: { skipSchemaValidation?: boolean },
+  ) => Promise<void>;
   onDiscard: (revisionId: string) => Promise<void>;
   onReopen: (revisionId: string) => Promise<void>;
   // Opens the page-owned revert flow for a merged revision.
@@ -295,6 +300,7 @@ function ReviewAndPublishRevision<T>({
   canPublishEntity,
   canPublishEntityCoarse,
   canBypassApproval,
+  canSkipSchemaValidation = false,
   holdsLandingDestination,
   publishBlockedReason,
   reviewBlockedReason,
@@ -360,9 +366,16 @@ function ReviewAndPublishRevision<T>({
   const [submitErrorDetails, setSubmitErrorDetails] = useState<string | null>(
     null,
   );
+  // A publish the schema refused, which an admin may push through.
+  const [schemaBlocked, setSchemaBlocked] = useState(false);
+  const [skipSchemaValidation, setSkipSchemaValidation] = useState(false);
   const failSubmit = (e: unknown, fallback: string) => {
     setSubmitError((e as Error).message || fallback);
     setSubmitErrorDetails(getErrorDetails(e));
+    const refusedBySchema =
+      e instanceof ApiCallError && e.override === "skipSchemaValidation";
+    setSchemaBlocked(refusedBySchema);
+    if (!refusedBySchema) setSkipSchemaValidation(false);
   };
   const [adminPublish, setAdminPublish] = useState(false);
   const [showFixConflicts, setShowFixConflicts] = useState(false);
@@ -376,6 +389,8 @@ function ReviewAndPublishRevision<T>({
   // is intentionally left alone — it's owned by the in-flight async handlers.
   useEffect(() => {
     setSubmitError(null);
+    setSchemaBlocked(false);
+    setSkipSchemaValidation(false);
     setAdminPublish(false);
     setShowFixConflicts(false);
     setConfirmDiscard(false);
@@ -788,7 +803,10 @@ function ReviewAndPublishRevision<T>({
     setSubmitError(null);
     setSubmitting(true);
     try {
-      await onPublish(revision.id);
+      await onPublish(
+        revision.id,
+        skipSchemaValidation ? { skipSchemaValidation: true } : undefined,
+      );
       void refreshNotifications();
     } catch (e) {
       failSubmit(e, "Failed to publish");
@@ -1707,6 +1725,23 @@ function ReviewAndPublishRevision<T>({
                     />
                   </Box>
                 )}
+
+                {canSkipSchemaValidation &&
+                  schemaBlocked &&
+                  !publishBlockedReason && (
+                    <Box mb="3">
+                      <Checkbox
+                        label={
+                          <span style={{ color: "var(--red-11)" }}>
+                            Admin: bypass schema validation and publish now
+                          </span>
+                        }
+                        weight="regular"
+                        value={skipSchemaValidation}
+                        setValue={(val) => setSkipSchemaValidation(!!val)}
+                      />
+                    </Box>
+                  )}
 
                 {/* As a to-do list, the list ends in Publish even before
                   anything allows it. */}

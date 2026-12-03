@@ -39,6 +39,7 @@ export type ApiRequestLocals = PermissionFunctions & {
   audit: (data: AuditInterfaceInput) => Promise<void>;
   context: ApiReqContext;
   isJwtAuth?: boolean;
+  isSuperAdminToken?: boolean;
 };
 
 type ApiErrorResponseBase = {
