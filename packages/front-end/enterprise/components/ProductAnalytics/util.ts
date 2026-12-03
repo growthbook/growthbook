@@ -196,8 +196,10 @@ export function explorationPollDelayMs(elapsedSec: number): number {
   return 0;
 }
 
-export function getQueryTimeoutErrorMessage(isFunnel: boolean): string {
-  const fewerSteps = isFunnel ? " or fewer steps" : "";
+export function getQueryTimeoutErrorMessage(
+  datasetType: ExplorationConfig["dataset"]["type"],
+): string {
+  const fewerSteps = datasetType === "funnel" ? " or fewer steps" : "";
   return `This query is taking longer than expected. Try a shorter date range${fewerSteps}, then run again.`;
 }
 

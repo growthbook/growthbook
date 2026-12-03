@@ -741,9 +741,7 @@ export function ExplorerProvider({
                 finalize(
                   null,
                   latestPrimaryQuery,
-                  getQueryTimeoutErrorMessage(
-                    configToSubmit.dataset.type === "funnel",
-                  ),
+                  getQueryTimeoutErrorMessage(configToSubmit.dataset.type),
                   null,
                   latestComparisonQuery,
                   null,

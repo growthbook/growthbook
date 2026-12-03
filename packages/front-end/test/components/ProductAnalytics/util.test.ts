@@ -717,13 +717,13 @@ describe("resolveSqlPreviewTimestamp", () => {
 
 describe("getQueryTimeoutErrorMessage", () => {
   it("suggests fewer steps for funnels", () => {
-    expect(getQueryTimeoutErrorMessage(true)).toBe(
+    expect(getQueryTimeoutErrorMessage("funnel")).toBe(
       "This query is taking longer than expected. Try a shorter date range or fewer steps, then run again.",
     );
   });
 
   it("suggests only a shorter date range otherwise", () => {
-    expect(getQueryTimeoutErrorMessage(false)).toBe(
+    expect(getQueryTimeoutErrorMessage("metric")).toBe(
       "This query is taking longer than expected. Try a shorter date range, then run again.",
     );
   });
