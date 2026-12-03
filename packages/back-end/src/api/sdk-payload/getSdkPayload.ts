@@ -23,6 +23,18 @@ export const getSdkPayload = createApiRequestHandler({
 
   const params = await getPayloadParamsFromApiKey(key, req, req.context.org.id);
 
+  // Remote evaluation keeps rules server-side, so only serve them to callers
+  // who can read every project the connection serves.
+  if (params.remoteEvalEnabled) {
+    const { permissions } = req.context;
+    const canReadAll = params.projects.length
+      ? params.projects.every((p) =>
+          permissions.canReadSingleProjectResource(p),
+        )
+      : permissions.canReadSingleProjectResource("");
+    if (!canReadAll) permissions.throwPermissionError();
+  }
+
   const defs = await getFeatureDefinitionsWithCache({
     context: req.context,
     params,
