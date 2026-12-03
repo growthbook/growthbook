@@ -29,14 +29,15 @@ const PasswordAttemptModel = mongoose.model<PasswordAttemptInterface>(
   passwordAttemptSchema,
 );
 
-function getKey(email: string) {
-  return crypto.createHash("sha256").update(email.toLowerCase()).digest("hex");
+// `account` is the user id, or the address given when it has no account
+function getKey(account: string) {
+  return crypto.createHash("sha256").update(account).digest("hex");
 }
 
 // Counts a password check for the account before it runs. Returns 0 when the
 // check can go ahead, otherwise the seconds to wait before trying again.
-export async function startPasswordAttempt(email: string): Promise<number> {
-  const key = getKey(email);
+export async function startPasswordAttempt(account: string): Promise<number> {
+  const key = getKey(account);
   const now = new Date();
   const existing = await PasswordAttemptModel.findOne({ key }).lean();
   const waitMs = existing?.retryAt
@@ -71,6 +72,6 @@ export async function startPasswordAttempt(email: string): Promise<number> {
   }
 }
 
-export async function clearPasswordAttempts(email: string) {
-  await PasswordAttemptModel.deleteOne({ key: getKey(email) });
+export async function clearPasswordAttempts(account: string) {
+  await PasswordAttemptModel.deleteOne({ key: getKey(account) });
 }

@@ -297,11 +297,15 @@ export default function Welcome({
           {state === "forgotSuccess" && (
             <div>
               <h3 className="h2">Forgot Password</h3>
-              <Callout status="success" mb="3">
+              <Callout status="info" mb="3">
                 If an account exists for <strong>{email}</strong>, a password
                 reset link has been sent to it.
               </Callout>
-              <p>Click the link in the email to reset your password.</p>
+              <p>
+                Click the link in the email to reset your password. If it
+                doesn&apos;t arrive within a few minutes, check your spam
+                folder.
+              </p>
               <p>
                 Sent to the wrong email or need to resend?{" "}
                 <a

@@ -218,10 +218,10 @@ export async function postLogin(
 
   validatePasswordFormat(password);
 
-  const waitSeconds = await startPasswordAttempt(email);
+  const user = await getUserByEmail(email);
+  const waitSeconds = await startPasswordAttempt(user?.id ?? email);
   if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
-  const user = await getUserByEmail(email);
   const valid = await verifyPassword(user, password);
   if (!user || !valid) {
     req.log.info((user ? "Invalid password for: " : "Unknown email: ") + email);
@@ -231,7 +231,7 @@ export async function postLogin(
     });
   }
 
-  await clearPasswordAttempts(email);
+  await clearPasswordAttempts(user.id);
   sendLocalSuccessResponse(req, res, user);
 }
 
@@ -265,7 +265,7 @@ export async function postRegister(
   const existingUser = await getUserByEmail(email);
   if (existingUser) {
     // Try to login to existing account
-    const waitSeconds = await startPasswordAttempt(email);
+    const waitSeconds = await startPasswordAttempt(existingUser.id);
     if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
     const valid = await verifyPassword(existingUser, password);
@@ -276,7 +276,7 @@ export async function postRegister(
       });
     }
 
-    await clearPasswordAttempts(email);
+    await clearPasswordAttempts(existingUser.id);
     return sendLocalSuccessResponse(req, res, existingUser);
   }
 
@@ -476,7 +476,7 @@ export async function postResetPassword(
 
   await updatePassword(userId, password);
   await deleteForgotPasswordToken(token);
-  await clearPasswordAttempts(email);
+  await clearPasswordAttempts(userId);
 
   // Revoke all refresh tokens for the user
   // Revoke all active JWT sessions for the user
@@ -506,7 +506,7 @@ export async function postChangePassword(
     throw new Error("Invalid user");
   }
 
-  const waitSeconds = await startPasswordAttempt(user.email);
+  const waitSeconds = await startPasswordAttempt(user.id);
   if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
   const valid = await verifyPassword(user, currentPassword);
@@ -514,7 +514,7 @@ export async function postChangePassword(
     throw new Error("Current password is incorrect");
   }
 
-  await clearPasswordAttempts(user.email);
+  await clearPasswordAttempts(user.id);
   await updatePassword(user.id, newPassword);
 
   // Revoke all refresh tokens for the user
