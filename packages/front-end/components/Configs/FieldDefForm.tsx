@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { SchemaField } from "shared/types/feature";
 import { simpleSchemaFieldToJSONSchema } from "shared/util";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
@@ -340,7 +340,7 @@ export default function FieldDefForm({
   const modeSwitch = (
     <SegmentedControl
       aria-label="Editor"
-      size="normal"
+      size="sm"
       value={rawMode ? "schema" : "simple"}
       setValue={setMode}
       options={[
@@ -351,23 +351,15 @@ export default function FieldDefForm({
   );
 
   // Description lives outside the schema, so it's edited in both modes.
-  const descriptionId = useId();
   const descriptionField = (
-    <>
-      <Flex justify="between" align="center" mb="2">
-        <Text as="label" htmlFor={descriptionId} weight="medium" mb="0">
-          Description
-        </Text>
-        {modeSwitch}
-      </Flex>
-      <Field
-        id={descriptionId}
-        value={field.description}
-        onChange={(e) => setField({ ...field, description: e.target.value })}
-        maxLength={256}
-        containerStyle={{ marginBottom: "var(--space-3)" }}
-      />
-    </>
+    <Field
+      label="Description"
+      labelWeight="medium"
+      value={field.description}
+      onChange={(e) => setField({ ...field, description: e.target.value })}
+      maxLength={256}
+      containerStyle={{ marginBottom: "var(--space-3)" }}
+    />
   );
 
   const canNullable = preset !== "any";
@@ -651,7 +643,12 @@ export default function FieldDefForm({
                   )}
                 </Flex>
               </Link>
-              {configureOpen && <Separator size="4" style={{ flex: 1 }} />}
+              {configureOpen && (
+                <>
+                  <Separator size="4" style={{ flex: 1 }} />
+                  {modeSwitch}
+                </>
+              )}
             </Flex>
             <Collapse open={configureOpen}>
               <Box className={styles.drawer}>{body}</Box>
