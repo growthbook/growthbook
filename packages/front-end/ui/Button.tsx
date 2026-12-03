@@ -95,7 +95,8 @@ const Button = forwardRef<HTMLButtonElement, Props>(
                 ...style,
               }
             : truncate
-              ? { maxWidth: "100%", ...style }
+              ? // Ghost is content-box, so its padding would sit outside the cap.
+                { maxWidth: "100%", boxSizing: "border-box", ...style }
               : style
         }
         onClick={
