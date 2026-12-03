@@ -1,8 +1,46 @@
 diff --git a/lib/presto-client/index.js b/lib/presto-client/index.js
-index f84c6cfc92c5ad826b3f096d3505cff31e30017d..ab0d5cf9bef1db1d50c72f9ae1038cb12a5b1f5e 100644
+index f84c6cfc92c5ad826b3f096d3505cff31e30017d..3f6bd128d21ca3b0ca3dae59e2c350b0c9b83ae8 100644
 --- a/lib/presto-client/index.js
 +++ b/lib/presto-client/index.js
-@@ -102,12 +102,31 @@ Client.prototype.request = function(opts, callback) {
+@@ -62,8 +62,18 @@ var Client = exports.Client = function(args){
+         this.protocol = 'https:';
+         this.ssl = args.ssl;
+     }
++
++    this.origin = coordinatorOrigin(this.protocol, this.host, this.port);
+ };
+ 
++// URL normalizes case, IPv6 brackets and default ports; the trailing dot of a
++// fully qualified name it keeps, so drop it here.
++function coordinatorOrigin(protocol, host, port) {
++    host = String(host).replace(/\.$/, '');
++    if (host.indexOf(':') !== -1 && host[0] !== '[') host = '[' + host + ']';
++    return new URL(protocol + '//' + host + (port ? ':' + port : '')).origin;
++}
++
+ Client.prototype.request = function(opts, callback) {
+     var client = this;
+     var contentBody = null;
+@@ -80,13 +90,15 @@ Client.prototype.request = function(opts, callback) {
+         try {
+             // "opts" argument should be an URL, probably nextUri
+             var href = new URL(opts);
++            // The server picks nextUri/infoUri, so take only its path: following its
++            // host would be SSRF, and proxies often return an internal or http:// one.
+             opts = {
+                 method: 'GET',
+-                host: href.hostname,
+-                port: href.port || (href.protocol === 'https:' ? '443' : '80'),
++                host: client.host,
++                port: client.port,
+                 path: href.pathname + href.search,
+                 headers: {},
+-                protocol: href.protocol,
++                protocol: client.protocol,
+             };
+         } catch (error) {
+             return callback(error);
+@@ -102,22 +114,46 @@ Client.prototype.request = function(opts, callback) {
  
      opts.headers[client.headers.USER_AGENT] = this.userAgent;
  
@@ -12,6 +50,11 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..ab0d5cf9bef1db1d50c72f9ae1038cb1
      if (opts.body)
          contentBody = opts.body;
  
+-    // `agents` is a custom property that follow-redirects supports, where
+-    // it's similar to setting `agent`, but allows for setting it per protocol,
+-    // so that if we redirect from http -> https (or vice versa) we use the right
+-    // agent, instead of trying to reuse http.Agent for https (or vice versa) which
+-    // will error.
 +    if (typeof client.authorization === 'function') {
 +        var authResponse = client.authorization();
 +        if (authResponse && typeof authResponse.then === 'function') {
@@ -34,6 +77,21 @@ index f84c6cfc92c5ad826b3f096d3505cff31e30017d..ab0d5cf9bef1db1d50c72f9ae1038cb1
 +Client.prototype._executeRequest = function(opts, contentBody, callback, adapter) {
 +    var client = this;
 +
-     // `agents` is a custom property that follow-redirects supports, where
-     // it's similar to setting `agent`, but allows for setting it per protocol,
-     // so that if we redirect from http -> https (or vice versa) we use the right
++    // `agents` is follow-redirects' per-protocol form of `agent`. beforeRedirect
++    // below refuses any redirect off the configured coordinator, protocol changes
++    // included, so a coordinator that forces https needs SSL on in the data source.
+     opts.agents = {
+         http: new http.Agent({ keepAlive: false }),
+         https: new https.Agent({ ...client.ssl, keepAlive: false }),
+     };
+ 
++    // A throw here is emitted as a request error.
++    opts.beforeRedirect = function(target) {
++        var origin = coordinatorOrigin(target.protocol, target.hostname, target.port);
++        if (origin !== client.origin)
++            throw new Error('refusing to follow redirect to ' + origin + ': not the configured coordinator');
++    };
++
+     var parser = this.jsonParser;
+ 
+     var req = adapter.request(opts, function(res){

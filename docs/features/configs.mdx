@@ -229,3 +229,5 @@ Draft edits go through `/configs-revisions/{key}/{version}/...`. Pass `new` as t
 ## Permissions
 
 Configs share their policies with Feature Flags and Constants. **Full access** (`FlagsFullAccess`) covers creating configs, editing drafts, reviewing, publishing, reverting, archiving, and deleting, and a [custom role](/account/user-permissions#custom-roles) can grant any of those actions on its own. Full access is included in the Engineer, Experimenter, Project Admin, and Admin roles by default. Configs can be scoped to specific projects.
+
+A config's resolved view includes everything it inherits or composes, so anyone who can read a config can also see the names and values of the configs it builds on, even ones in projects they can't otherwise access.

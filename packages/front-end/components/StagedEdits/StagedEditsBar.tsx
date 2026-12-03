@@ -2,6 +2,7 @@ import { ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import useBottomBarClearance from "@/hooks/useBottomBarClearance";
+import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import Button from "@/ui/Button";
 import styles from "./StagedEditsBar.module.scss";
 
@@ -33,13 +34,18 @@ export default function StagedEditsBar({
   onSave: () => void;
 }) {
   const barRef = useBottomBarClearance<HTMLDivElement>();
+  const newShell = useNewAppShell() === true;
   return (
     <>
       {/* Room for the pinned bar under the page's last item. */}
       {pinned && <div className={styles.pinnedSpacer} />}
       <div
         ref={barRef}
-        className={clsx(styles.bar, pinned && styles.pinned)}
+        className={clsx(
+          styles.bar,
+          pinned && styles.pinned,
+          newShell && styles.followsSidebar,
+        )}
         role="region"
         aria-label="Unsaved changes"
       >

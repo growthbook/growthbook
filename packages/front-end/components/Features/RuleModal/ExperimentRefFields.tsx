@@ -4,7 +4,7 @@ import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import { date } from "shared/dates";
 import React from "react";
 import { PiArrowSquareOut, PiClock } from "react-icons/pi";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { getLatestPhaseVariations } from "shared/experiments";
 import {
   parsePlainJSONObject,
@@ -17,7 +17,7 @@ import {
 } from "@/hooks/useConfigBacking";
 import Link from "@/ui/Link";
 import Field from "@/components/Forms/Field";
-import FeatureValueField from "@/components/Features/FeatureValueField";
+import FlagValuesFields from "@/components/Experiment/TabbedPage/FlagValuesFields";
 import SelectField from "@/components/Forms/SelectField";
 import {
   getDefaultVariationValue,
@@ -35,7 +35,6 @@ import RuleEnvironmentScopeField, {
 import RuleProjectScopeField, {
   type ProjectScopeProps,
 } from "@/components/Features/RuleModal/ProjectScopeField";
-import SparsePatchToggle from "@/components/Features/SparsePatchToggle";
 
 export default function ExperimentRefFields({
   kind,
@@ -77,6 +76,31 @@ export default function ExperimentRefFields({
   const { defaultConfigKey, isConfigBacked, configBackingOptionKeys } =
     useConfigBacking(feature);
   useSeedConfigBackedVariations(form, { isConfigBacked, defaultConfigKey });
+
+  const sparseEligible =
+    !isConfigBacked &&
+    feature.valueType === "json" &&
+    parsePlainJSONObject(feature.defaultValue) !== null;
+  // One setting covers every variation, so each value is rewritten to match:
+  // a patch when on, the full value when off.
+  const setSparse = (checked: boolean) => {
+    const def = feature.defaultValue;
+    (form.getValues("variations") || []).forEach(
+      (variation: { value: string }, i: number) => {
+        form.setValue(
+          `variations.${i}.value`,
+          checked
+            ? stripDefaultsForSparse(variation.value, def)
+            : expandSparseToFull(variation.value, def),
+        );
+      },
+    );
+    form.setValue("sparse", checked);
+  };
+
+  const experimentVariations = selectedExperiment
+    ? getLatestPhaseVariations(selectedExperiment)
+    : [];
 
   const experimentOptions = experiments
     .filter(
@@ -212,51 +236,33 @@ export default function ExperimentRefFields({
             isBandit && !isConfigBacked ? "bg-highlight rounded" : undefined
           }
         >
-          <Flex align="center" gap="3" mb="3">
-            <label className="mb-0">Variation Values</label>
-            {!isConfigBacked &&
-              feature.valueType === "json" &&
-              parsePlainJSONObject(feature.defaultValue) !== null && (
-                <SparsePatchToggle
-                  checked={!!form.watch("sparse")}
-                  onChange={(checked) => {
-                    // Rewrite every variation value so the editor isn't left
-                    // with a default-laden patch (on) or a bare patch shown as
-                    // the full value (off).
-                    const def = feature.defaultValue;
-                    (form.getValues("variations") || []).forEach(
-                      (variation, i) => {
-                        form.setValue(
-                          `variations.${i}.value`,
-                          checked
-                            ? stripDefaultsForSparse(variation.value, def)
-                            : expandSparseToFull(variation.value, def),
-                        );
-                      },
-                    );
-                    form.setValue("sparse", checked);
-                  }}
-                />
-              )}
-          </Flex>
-          {getLatestPhaseVariations(selectedExperiment).map((v, i) => (
-            <FeatureValueField
-              key={v.id}
-              label={v.name}
-              id={v.id}
-              value={form.watch(`variations.${i}.value`) || ""}
-              setValue={(v) => form.setValue(`variations.${i}.value`, v)}
-              valueType={feature.valueType}
-              feature={feature}
-              renderJSONInline={false}
-              codeInputDefaultHeight={80}
-              sparse={!!form.watch("sparse")}
-              allowConfigBacking={isConfigBacked}
-              configBackingOptionKeys={configBackingOptionKeys}
-              configBackingShowPatch={isConfigBacked}
-              lockConfigBacking={isConfigBacked}
-            />
-          ))}
+          <FlagValuesFields
+            feature={feature}
+            valueType={feature.valueType}
+            variations={experimentVariations.map((v, i) => ({
+              id: v.id,
+              name: v.name,
+              index: i,
+            }))}
+            values={Object.fromEntries(
+              experimentVariations.map((v, i) => [
+                v.id,
+                form.watch(`variations.${i}.value`) || "",
+              ]),
+            )}
+            setValue={(id, value) =>
+              form.setValue(
+                `variations.${experimentVariations.findIndex((v) => v.id === id)}.value`,
+                value,
+              )
+            }
+            sparse={!!form.watch("sparse")}
+            sparseStartsFull={!existingRule}
+            setSparse={sparseEligible ? setSparse : undefined}
+            configBackingOptionKeys={
+              isConfigBacked ? configBackingOptionKeys : undefined
+            }
+          />
         </Box>
       )}
 
