@@ -1917,18 +1917,6 @@ export type PlannedSnapshot = {
   fullRefreshReason: string | null;
 };
 
-// The breakdowns that run after an Overall Results update on the Incremental
-// Pipeline
-type PlannedBreakdownQueue = {
-  dimensions: string[];
-  // Each breakdown runs with these settings and its one dimension
-  settings: ExperimentSnapshotSettings;
-};
-
-export type PlannedSnapshotWithQueue = PlannedSnapshot & {
-  breakdownQueue: PlannedBreakdownQueue | null;
-};
-
 // Everything one update launches
 export type PlannedExperimentUpdate = {
   main: PlannedSnapshot;
@@ -2270,7 +2258,7 @@ export async function planSnapshot({
   reweight?: boolean;
   throwIfRequiresFullRefresh?: boolean;
   cutoff?: Date | null;
-}): Promise<PlannedSnapshotWithQueue> {
+}): Promise<PlannedExperimentUpdate> {
   const datasource = await getDataSourceById(context, experiment.datasource);
   if (!datasource) {
     throw new Error("Could not load data source");
@@ -2361,37 +2349,45 @@ export async function planSnapshot({
   }
 
   const snapshot = { ...data, runnerKind };
-  const queuedDimensions = [
-    ...queuedExposureDimensions,
-    ...queuedStandaloneDimensions,
-  ];
 
-  return {
-    snapshot,
-    incrementalFallbackReason: runnerPlan.incrementalFallbackReason,
-    useCache,
-    fullRefresh: runnerPlan.fullRefresh,
-    fullRefreshReason: runnerPlan.fullRefreshReason,
-    settingsForSnapshotMetrics,
-    breakdownQueue: queuedDimensions.length
-      ? { dimensions: queuedDimensions, settings: definition }
-      : null,
-  };
+  return planUpdateSnapshots({
+    main: {
+      snapshot,
+      incrementalFallbackReason: runnerPlan.incrementalFallbackReason,
+      useCache,
+      fullRefresh: runnerPlan.fullRefresh,
+      fullRefreshReason: runnerPlan.fullRefreshReason,
+      settingsForSnapshotMetrics,
+    },
+    queuedDimensions: [
+      ...queuedExposureDimensions,
+      ...queuedStandaloneDimensions,
+    ],
+    queuedSettings: definition,
+  });
 }
 
-// Plans everything an update launches from the finished plan of its main
-// snapshot: the queued breakdowns as full snapshots and the DAG that starts
-// them.
+// Plans everything an update launches from the plan of its main snapshot: the
+// queued breakdowns as full snapshots and the DAG that starts them. Each
+// breakdown runs with `queuedSettings` and its one dimension.
 export function planUpdateSnapshots({
-  breakdownQueue,
-  ...main
-}: PlannedSnapshotWithQueue): PlannedExperimentUpdate {
-  if (!breakdownQueue?.dimensions.length) {
+  main,
+  queuedDimensions,
+  queuedSettings,
+}: {
+  main: PlannedSnapshot;
+  queuedDimensions: string[];
+  queuedSettings: ExperimentSnapshotSettings;
+}): PlannedExperimentUpdate {
+  if (!queuedDimensions.length) {
     return { main, queuedSnapshots: [], dag: null };
   }
-  const { dimensions, settings } = breakdownQueue;
-  const queuedSnapshots = dimensions.map((dimension) =>
-    planQueuedSnapshot({ dimension, settings, mainSnapshot: main.snapshot }),
+  const queuedSnapshots = queuedDimensions.map((dimension) =>
+    planQueuedSnapshot({
+      dimension,
+      settings: queuedSettings,
+      mainSnapshot: main.snapshot,
+    }),
   );
 
   const nodes: DagNode[] = [
@@ -2403,7 +2399,7 @@ export function planUpdateSnapshots({
       previousTargetIds: [],
       maxAttempts: 1,
     },
-    ...dimensions.map(
+    ...queuedDimensions.map(
       (dimension, i): DagNode => ({
         id: dimension,
         dependsOn: ["main"],
@@ -2458,6 +2454,23 @@ function planQueuedSnapshot({
     status: "queued",
     runStarted: null,
     runnerKind: "incremental-exploratory",
+  };
+}
+
+// Swaps in a rewritten main snapshot. The queued snapshots take their source
+// dates from the main one, so they are stamped again.
+export function replaceMainSnapshot(
+  { main, queuedSnapshots, dag }: PlannedExperimentUpdate,
+  snapshot: RunnableSnapshot,
+): PlannedExperimentUpdate {
+  return {
+    main: { ...main, snapshot },
+    queuedSnapshots: queuedSnapshots.map((queued) => {
+      const stamped = { ...queued };
+      setSourceSnapshot(stamped, snapshot);
+      return stamped;
+    }),
+    dag,
   };
 }
 
@@ -3053,7 +3066,7 @@ export async function createSnapshot({
   });
 
   return createSnapshotFromPlan({
-    plan: planUpdateSnapshots(plan),
+    plan,
     context,
     experiment,
     metricMap,
@@ -3715,7 +3728,7 @@ export async function planExperimentSnapshot({
   };
   if (updateScope.kind === "new_metrics") {
     const integration = getSourceIntegrationObject(context, datasource, true);
-    const planned = await planNewMetricsUpdate({
+    const { update, snapshot } = await planNewMetricsUpdate({
       context,
       experiment,
       datasource,
@@ -3746,9 +3759,9 @@ export async function planExperimentSnapshot({
           scope,
         ),
     });
-    return planUpdateSnapshots(planned);
+    return replaceMainSnapshot(update, snapshot);
   }
-  return planUpdateSnapshots(await planSnapshot(planSnapshotArgs));
+  return planSnapshot(planSnapshotArgs);
 }
 
 export type SnapshotAnalysisParams = {

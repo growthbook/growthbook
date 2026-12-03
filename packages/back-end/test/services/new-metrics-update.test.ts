@@ -25,7 +25,7 @@ import { calculatePowerScalingFactor } from "shared/enterprise";
 import type { ReqContext } from "back-end/types/request";
 import {
   getSnapshotSettings,
-  type PlannedSnapshotWithQueue,
+  type PlannedExperimentUpdate,
 } from "back-end/src/services/experiments";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
@@ -225,10 +225,10 @@ function makePlan(
   overrides: {
     settings?: Partial<ExperimentSnapshotSettings>;
     analysisSettings?: Partial<ExperimentSnapshotAnalysisSettings>;
-    runnerKind?: PlannedSnapshotWithQueue["snapshot"]["runnerKind"];
+    runnerKind?: PlannedExperimentUpdate["main"]["snapshot"]["runnerKind"];
     metricIds?: string[];
   } = {},
-): PlannedSnapshotWithQueue {
+): PlannedExperimentUpdate {
   const metricIds = overrides.metricIds ?? ["met_a", "met_b", "met_c"];
   const snapshot = makeParent({
     id: "snp_new",
@@ -252,13 +252,16 @@ function makePlan(
     queries: [],
   });
   return {
-    snapshot: { ...snapshot, runnerKind: overrides.runnerKind ?? "results" },
-    useCache: true,
-    fullRefresh: false,
-    settingsForSnapshotMetrics: [],
-    incrementalFallbackReason: null,
-    fullRefreshReason: null,
-    breakdownQueue: null,
+    main: {
+      snapshot: { ...snapshot, runnerKind: overrides.runnerKind ?? "results" },
+      useCache: true,
+      fullRefresh: false,
+      settingsForSnapshotMetrics: [],
+      incrementalFallbackReason: null,
+      fullRefreshReason: null,
+    },
+    queuedSnapshots: [],
+    dag: null,
   };
 }
 
@@ -830,8 +833,8 @@ describe("planNewMetricsUpdate", () => {
     const storedHashes = getMetricSettingsHashesForIncrementalRefresh({
       factMetrics: asBuilt,
       factTableMap,
-      snapshotSettings: makePlan({ runnerKind: "incremental-update" }).snapshot
-        .settings,
+      snapshotSettings: makePlan({ runnerKind: "incremental-update" }).main
+        .snapshot.settings,
     });
 
     const planWith = (
@@ -918,8 +921,8 @@ describe("planNewMetricsUpdate", () => {
     ) => {
       findParentMock.mockResolvedValue(makeParent({ runnerKind }));
       const planned = makePlan({ runnerKind, settings: edit.settings });
-      planned.snapshot.settings.metricSettings =
-        planned.snapshot.settings.metricSettings.map((entry) =>
+      planned.main.snapshot.settings.metricSettings =
+        planned.main.snapshot.settings.metricSettings.map((entry) =>
           entry.id === "met_a"
             ? {
                 ...entry,

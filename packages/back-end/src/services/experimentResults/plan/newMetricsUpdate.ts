@@ -27,7 +27,7 @@ import type { StatsEngine } from "shared/types/stats";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
 import type {
-  PlannedSnapshotWithQueue,
+  PlannedExperimentUpdate,
   PlannedSnapshot,
 } from "back-end/src/services/experiments";
 import {
@@ -87,9 +87,13 @@ export async function planNewMetricsUpdate({
   // Today's definitions, including the derived metrics planning expands.
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
-  planSnapshotAt: (cutoff: Date) => Promise<PlannedSnapshotWithQueue>;
+  planSnapshotAt: (cutoff: Date) => Promise<PlannedExperimentUpdate>;
   generateResultQuerySql: GenerateResultQuerySql;
-}): Promise<PlannedSnapshotWithQueue> {
+}): Promise<{
+  update: PlannedExperimentUpdate;
+  // Replaces the update's main snapshot
+  snapshot: PlannedSnapshot["snapshot"];
+}> {
   if (dimension) {
     throw new BadRequestError(
       "Updating newly added metrics can't be combined with a dimension.",
@@ -201,7 +205,7 @@ export async function planNewMetricsUpdate({
   }
   // Planned as of the parent's end. The pipeline's own validation refuses a
   // plan whose tables hold rows past it, such as rows a failed run appended.
-  const plan = await planSnapshotAt(parent.settings.endDate).catch(
+  const update = await planSnapshotAt(parent.settings.endDate).catch(
     (error: unknown) => {
       if (
         error instanceof ExperimentIncrementalPipelineRequiresFullRefreshError
@@ -211,6 +215,7 @@ export async function planNewMetricsUpdate({
       throw error;
     },
   );
+  const plan = update.main;
   const planRefusal = getNewMetricsUpdatePlanRefusal({
     parent,
     outdatedReasons,
@@ -291,7 +296,7 @@ export async function planNewMetricsUpdate({
     });
   }
 
-  return { ...plan, snapshot };
+  return { update, snapshot };
 }
 
 // What the back end says beyond the shared rules' reasons: why the planned run
