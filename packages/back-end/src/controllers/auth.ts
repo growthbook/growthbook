@@ -239,7 +239,7 @@ function sendTooManyAttempts(res: Response, waitSeconds: number) {
   res.set("Retry-After", String(waitSeconds));
   return res.status(429).json({
     status: 429,
-    message: `Too many failed attempts. Try again in ${formatRetryWait(waitSeconds)}.`,
+    message: `Too many failed attempts. Try again in ${formatRetryWait(waitSeconds)}, or reset your password.`,
   });
 }
 

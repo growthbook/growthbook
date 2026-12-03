@@ -533,13 +533,11 @@ if (!useSSO) {
   const localAuthRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: LOCAL_AUTH_RATE_LIMIT_MAX,
-    // Without trust proxy, req.ip may be a load balancer shared by every caller.
-    skip: () => !EXPRESS_TRUST_PROXY_OPTS,
     standardHeaders: true,
     legacyHeaders: false,
     message: {
       status: 429,
-      message: "Too many requests. Try again in a few minutes.",
+      message: "Too many requests. Try again in up to 15 minutes.",
     },
   });
   app.post("/auth/login", localAuthRateLimit, authController.postLogin);
