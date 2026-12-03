@@ -11,8 +11,8 @@ import { buildAnalysisKey } from "shared/snapshot-analysis-chunks";
 import { MetricSnapshotSettings } from "shared/types/report";
 import { ApiReqContext } from "back-end/types/api";
 import {
-  createSnapshotFromPlan,
-  PlannedExperimentUpdate,
+  startPlannedResultsUpdate,
+  PlannedResultsUpdate,
   PlannedSnapshot,
   startQueuedBreakdown,
 } from "back-end/src/services/experiments";
@@ -229,7 +229,7 @@ function makeAnalysisSettings(
 }
 
 type MakePlanOverrides = Omit<Partial<PlannedSnapshot>, "snapshot"> &
-  Partial<Pick<PlannedExperimentUpdate, "queuedSnapshots" | "dag">> & {
+  Partial<Pick<PlannedResultsUpdate, "queuedSnapshots" | "dag">> & {
     runnerKind?: SnapshotQueryRunnerKind;
     snapshot?: Partial<PlannedSnapshot["snapshot"]>;
   };
@@ -240,7 +240,7 @@ function makePlan({
   queuedSnapshots = [],
   dag = null,
   ...overrides
-}: MakePlanOverrides = {}): PlannedExperimentUpdate {
+}: MakePlanOverrides = {}): PlannedResultsUpdate {
   const defaultAnalysisSettings = makeAnalysisSettings();
   const main: PlannedSnapshot = {
     snapshot: {
@@ -283,7 +283,7 @@ function makePlan({
 
 // What planUpdateSnapshots queues behind the snapshot makePlan plans
 const makeQueued = (): Pick<
-  PlannedExperimentUpdate,
+  PlannedResultsUpdate,
   "queuedSnapshots" | "dag"
 > => ({
   queuedSnapshots: ["dim_a", "dim_b"].map(
@@ -332,7 +332,7 @@ describe("snapshot lifecycle", () => {
     const metricMap = new Map<string, ExperimentMetricInterface>();
     const factTableMap = new Map() as FactTableMap;
 
-    await createSnapshotFromPlan({
+    await startPlannedResultsUpdate({
       plan,
       context,
       experiment,
@@ -396,7 +396,7 @@ describe("snapshot lifecycle", () => {
       },
     });
 
-    await createSnapshotFromPlan({
+    await startPlannedResultsUpdate({
       plan,
       context,
       experiment,
@@ -420,7 +420,7 @@ describe("snapshot lifecycle", () => {
         fullRefresh: plannedFullRefresh,
       });
 
-      await createSnapshotFromPlan({
+      await startPlannedResultsUpdate({
         plan,
         context,
         experiment,
@@ -457,7 +457,7 @@ describe("snapshot lifecycle", () => {
       },
     });
 
-    await createSnapshotFromPlan({
+    await startPlannedResultsUpdate({
       plan,
       context,
       experiment,
@@ -498,7 +498,7 @@ describe("snapshot lifecycle", () => {
       },
     });
 
-    await createSnapshotFromPlan({
+    await startPlannedResultsUpdate({
       plan,
       context,
       experiment,
@@ -518,7 +518,7 @@ describe("snapshot lifecycle", () => {
         const experiment = makeExperiment();
         const plan = makePlan({ runnerKind });
 
-        await createSnapshotFromPlan({
+        await startPlannedResultsUpdate({
           plan,
           context,
           experiment,
@@ -553,7 +553,7 @@ describe("snapshot lifecycle", () => {
         snapshot: { type: "exploratory", dimension: "country" },
       });
 
-      await createSnapshotFromPlan({
+      await startPlannedResultsUpdate({
         plan,
         context,
         experiment,
@@ -585,7 +585,7 @@ describe("snapshot lifecycle", () => {
       );
 
       await expect(
-        createSnapshotFromPlan({
+        startPlannedResultsUpdate({
           plan,
           context,
           experiment,
@@ -617,7 +617,7 @@ describe("snapshot lifecycle", () => {
         });
         const plan = makePlan({ runnerKind: "incremental-update" });
 
-        const promise = createSnapshotFromPlan({
+        const promise = startPlannedResultsUpdate({
           plan,
           context,
           experiment: makeExperiment(),
@@ -662,7 +662,7 @@ describe("snapshot lifecycle", () => {
             } as ExperimentSnapshotSettings,
           },
         });
-        const promise = createSnapshotFromPlan({
+        const promise = startPlannedResultsUpdate({
           plan,
           context,
           experiment,
@@ -696,7 +696,7 @@ describe("snapshot lifecycle", () => {
       );
 
       await expect(
-        createSnapshotFromPlan({
+        startPlannedResultsUpdate({
           plan,
           context,
           experiment,
@@ -734,7 +734,7 @@ describe("snapshot lifecycle", () => {
         const context = makeContext();
         const plan = updatePlan();
 
-        await createSnapshotFromPlan({ plan, ...args(context) });
+        await startPlannedResultsUpdate({ plan, ...args(context) });
 
         expect(
           createExperimentSnapshotModelMock.mock.calls.map(
@@ -757,7 +757,7 @@ describe("snapshot lifecycle", () => {
         );
         const plan = updatePlan();
 
-        await createSnapshotFromPlan({ plan, ...args(context) });
+        await startPlannedResultsUpdate({ plan, ...args(context) });
 
         expect(
           createExperimentSnapshotModelMock.mock.calls.map(
@@ -775,7 +775,7 @@ describe("snapshot lifecycle", () => {
           )
           .mockRejectedValueOnce(new Error("Mongo unavailable"));
 
-        await createSnapshotFromPlan({
+        await startPlannedResultsUpdate({
           plan: updatePlan(),
           ...args(context),
         });
@@ -793,7 +793,7 @@ describe("snapshot lifecycle", () => {
         findQueuedSnapshotIdMock.mockResolvedValue("snp_queued");
 
         await expect(
-          createSnapshotFromPlan({
+          startPlannedResultsUpdate({
             plan: makePlan({
               snapshot: { type: "exploratory", dimension: "dim_a" },
             }),
@@ -815,7 +815,7 @@ describe("snapshot lifecycle", () => {
           "update-dashboards",
           "manual-dashboard",
         ] as const) {
-          await createSnapshotFromPlan({
+          await startPlannedResultsUpdate({
             plan: makePlan({
               snapshot: {
                 type: "exploratory",
@@ -894,7 +894,7 @@ describe("snapshot lifecycle", () => {
       const experiment = makeExperiment();
       const plan = makePlan({ runnerKind: "results" });
 
-      await createSnapshotFromPlan({
+      await startPlannedResultsUpdate({
         plan,
         context,
         experiment,
@@ -934,7 +934,7 @@ describe("snapshot lifecycle", () => {
         context: ApiReqContext,
         experiment: ExperimentInterface = makeExperiment(),
       ) =>
-        createSnapshotFromPlan({
+        startPlannedResultsUpdate({
           plan: refreshPlan(),
           context,
           experiment,
@@ -983,7 +983,7 @@ describe("snapshot lifecycle", () => {
         });
         const plan = { ...refreshPlan(), ...makeQueued() };
 
-        await createSnapshotFromPlan({
+        await startPlannedResultsUpdate({
           plan,
           context,
           experiment: makeExperiment(),
@@ -1010,7 +1010,7 @@ describe("snapshot lifecycle", () => {
       );
 
       await expect(
-        createSnapshotFromPlan({
+        startPlannedResultsUpdate({
           plan,
           context,
           experiment,

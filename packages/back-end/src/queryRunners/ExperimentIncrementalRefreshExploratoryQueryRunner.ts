@@ -626,7 +626,7 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
     }
 
     // Release the incremental refresh lock on any terminal status. This runner
-    // acquires the lock (see createSnapshotFromPlan) so that it does not read
+    // acquires the lock (see startPlannedResultsUpdate) so that it does not read
     // the shared pipeline tables while an incremental refresh is mutating them.
     if (updates.status !== "running") {
       await this.context.models.incrementalRefresh

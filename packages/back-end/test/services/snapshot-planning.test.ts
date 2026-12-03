@@ -38,16 +38,16 @@ import {
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import {
-  createExperimentSnapshot,
+  startExperimentResultsUpdate,
   getAdditionalExperimentAnalysisSettings,
   getDefaultExperimentAnalysisSettings,
   getSettingsForSnapshotMetrics,
   getSnapshotSettings,
-  planExperimentSnapshot,
-  planSnapshot,
+  planExperimentResultsUpdate,
+  planResultsUpdate,
   planUpdateSnapshots,
   replaceMainSnapshot,
-  type PlannedExperimentUpdate,
+  type PlannedResultsUpdate,
   type PlannedSnapshot,
 } from "back-end/src/services/experiments";
 import { planMetricFanOut } from "back-end/src/services/experimentQueries/planMetricFanOut";
@@ -391,7 +391,7 @@ describe("snapshot planning", () => {
   });
 
   it("plans a draft snapshot without persisting or mutating experiment state", async () => {
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context: makeContext(),
       type: "standard",
@@ -446,7 +446,7 @@ describe("snapshot planning", () => {
       };
       const before = Date.now();
 
-      const { main: plan } = await planSnapshot({
+      const { main: plan } = await planResultsUpdate({
         experiment: makeExperiment({
           type: type as ExperimentInterface["type"],
           phases: [
@@ -586,7 +586,7 @@ describe("snapshot planning", () => {
 
   // Callers reach getSnapshotSettings both with a fresh metricMap and with one
   // that was already expanded from the full experiment (e.g. the map built in
-  // createExperimentSnapshotFromPlan is reused for dashboard snapshots), so
+  // startPlannedExperimentResultsUpdate is reused for dashboard snapshots), so
   // scrubbing must hold either way.
   describe.each([
     ["a fresh metricMap", false],
@@ -1084,7 +1084,7 @@ describe("snapshot planning", () => {
 
   it("rejects a snapshot for an experiment with no metrics without persisting a record", async () => {
     await expect(
-      createExperimentSnapshot({
+      startExperimentResultsUpdate({
         context: makeContext(),
         experiment: makeExperiment({
           goalMetrics: [],
@@ -1103,7 +1103,7 @@ describe("snapshot planning", () => {
 
   it("rejects a snapshot when none of the selected metrics can be resolved", async () => {
     await expect(
-      createExperimentSnapshot({
+      startExperimentResultsUpdate({
         context: makeContext(),
         experiment: makeExperiment({
           goalMetrics: ["fact__deleted"],
@@ -1197,7 +1197,7 @@ describe("snapshot planning", () => {
       phaseDoc: { unitsTableFullName: "db.schema.units_exp_123" },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "standard",
@@ -1237,7 +1237,7 @@ describe("snapshot planning", () => {
     // does not exist yet and a full refresh is required.
     wireIncrementalRefreshState(context, { phaseDoc: null });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "standard",
@@ -1290,7 +1290,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment,
       context,
       type: "standard",
@@ -1337,7 +1337,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment,
       context,
       type: "standard",
@@ -1474,7 +1474,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment,
       context,
       type: "standard",
@@ -1547,7 +1547,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "standard",
@@ -1598,7 +1598,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "standard",
@@ -1656,7 +1656,7 @@ describe("snapshot planning", () => {
       }),
     );
 
-    let queuedSnapshots: PlannedExperimentUpdate["queuedSnapshots"] = [];
+    let queuedSnapshots: PlannedResultsUpdate["queuedSnapshots"] = [];
     const planWith = async (
       unitsTableFullName: string | null,
       type: "standard" | "exploratory" = "standard",
@@ -1673,7 +1673,7 @@ describe("snapshot planning", () => {
           unitsDimensions: ["country", "device", "unsliced"],
         },
       });
-      const update = await planSnapshot({
+      const update = await planResultsUpdate({
         experiment: makeExperiment({
           exposureQueryId: "eq_1",
           precomputedUnitDimensionIds: ["dim_deleted", "dim_a", "dim_a"],
@@ -1810,7 +1810,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "standard",
@@ -1868,7 +1868,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "standard",
@@ -1924,7 +1924,7 @@ describe("snapshot planning", () => {
         },
       });
 
-      const { main: plan } = await planSnapshot({
+      const { main: plan } = await planResultsUpdate({
         experiment: makeExperiment(),
         context,
         type: "exploratory",
@@ -1980,7 +1980,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "exploratory",
@@ -2047,7 +2047,7 @@ describe("snapshot planning", () => {
     });
 
     await expect(
-      planSnapshot({
+      planResultsUpdate({
         experiment: makeExperiment(),
         context,
         type: "standard",
@@ -2087,7 +2087,7 @@ describe("snapshot planning", () => {
       },
     });
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context,
       type: "standard",
@@ -2124,7 +2124,7 @@ describe("snapshot planning", () => {
     );
     exploratoryOverallRequiresFullRefreshMock.mockReturnValue(false);
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context: makeExploratoryContext(),
       type: "exploratory",
@@ -2155,7 +2155,7 @@ describe("snapshot planning", () => {
       );
       exploratoryOverallRequiresFullRefreshMock.mockReturnValue(false);
 
-      const { main: plan } = await planSnapshot({
+      const { main: plan } = await planResultsUpdate({
         experiment: makeExperiment(),
         context: makeExploratoryContext(),
         type: "exploratory",
@@ -2183,7 +2183,7 @@ describe("snapshot planning", () => {
     );
     exploratoryOverallRequiresFullRefreshMock.mockReturnValue(true);
 
-    const planning = planSnapshot({
+    const planning = planResultsUpdate({
       experiment: makeExperiment(),
       context: makeExploratoryContext(),
       type: "exploratory",
@@ -2214,7 +2214,7 @@ describe("snapshot planning", () => {
     );
     exploratoryOverallRequiresFullRefreshMock.mockReturnValue(true);
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context: makeExploratoryContext(),
       type: "exploratory",
@@ -2265,7 +2265,7 @@ describe("snapshot planning", () => {
   it("throws ExperimentIncrementalPipelineRequiresFullRefreshError for a manual dimension request when Overall Results were never materialized", async () => {
     wireIncrementalIntegration(makeIncrementalDatasource());
 
-    const planning = planSnapshot({
+    const planning = planResultsUpdate({
       experiment: makeExperiment(),
       context: makeNeverMaterializedContext(),
       type: "exploratory",
@@ -2295,7 +2295,7 @@ describe("snapshot planning", () => {
       undefined as never,
     );
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context: makeNeverMaterializedContext(),
       type: "exploratory",
@@ -2320,7 +2320,7 @@ describe("snapshot planning", () => {
     wireIncrementalIntegration(makeIncrementalDatasource());
     useRealIncrementalPrerequisites();
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment({ activationMetric: "fact_m1" }),
       context: makeNeverMaterializedContext(),
       type: "exploratory",
@@ -2351,7 +2351,7 @@ describe("snapshot planning", () => {
       undefined as never,
     );
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeNonLatestPhaseExperiment(),
       context: makeNeverMaterializedContext(),
       type: "exploratory",
@@ -2380,7 +2380,7 @@ describe("snapshot planning", () => {
     );
     exploratoryOverallRequiresFullRefreshMock.mockReturnValue(false);
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeNonLatestPhaseExperiment(),
       context: makeExploratoryContext(),
       type: "exploratory",
@@ -2407,7 +2407,7 @@ describe("snapshot planning", () => {
     );
     exploratoryOverallRequiresFullRefreshMock.mockReturnValue(true);
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeNonLatestPhaseExperiment(),
       context: makeExploratoryContext(),
       type: "exploratory",
@@ -2433,7 +2433,7 @@ describe("snapshot planning", () => {
   it("falls back to results for a scheduled dimension request when Overall Results were never materialized", async () => {
     wireIncrementalIntegration(makeIncrementalDatasource());
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context: makeNeverMaterializedContext(),
       type: "exploratory",
@@ -2458,7 +2458,7 @@ describe("snapshot planning", () => {
   it("throws for a scheduled dimension request from a request path when Overall Results were never materialized", async () => {
     wireIncrementalIntegration(makeIncrementalDatasource());
 
-    const planning = planSnapshot({
+    const planning = planResultsUpdate({
       experiment: makeExperiment(),
       context: makeNeverMaterializedContext(),
       type: "exploratory",
@@ -2487,7 +2487,7 @@ describe("snapshot planning", () => {
     getDataSourceByIdMock.mockResolvedValue(makeDatasource());
     getSourceIntegrationObjectMock.mockReturnValue({} as never);
 
-    const { main: plan } = await planSnapshot({
+    const { main: plan } = await planResultsUpdate({
       experiment: makeExperiment(),
       context: makeNeverMaterializedContext(),
       type: "exploratory",
@@ -2648,7 +2648,7 @@ describe("planUpdateSnapshots", () => {
   });
 });
 
-describe("planExperimentSnapshot", () => {
+describe("planExperimentResultsUpdate", () => {
   const now = new Date("2025-02-15T12:00:00.000Z");
 
   beforeEach(() => {
@@ -2859,7 +2859,7 @@ describe("planExperimentSnapshot", () => {
         getSourceProperties: () => ({ separateExperimentResultQueries: true }),
       } as never);
       jest.setSystemTime(refreshTime);
-      return planExperimentSnapshot({
+      return planExperimentResultsUpdate({
         context: context as never,
         experiment,
         datasource,
@@ -2959,7 +2959,7 @@ describe("planExperimentSnapshot", () => {
         pValueThreshold: scopedSettings.pValueThreshold.value,
         metricGroups: await context.models.metricGroups.getAll(),
       });
-      const { main: scheduled } = await planSnapshot({
+      const { main: scheduled } = await planResultsUpdate({
         experiment: base,
         context,
         phaseIndex: 0,
@@ -3080,7 +3080,7 @@ describe("planExperimentSnapshot", () => {
           guardrailMetrics: [],
           ...baseChanges,
         };
-        const parentPlan = await planExperimentSnapshot({
+        const parentPlan = await planExperimentResultsUpdate({
           context: context as never,
           experiment: base,
           datasource,
@@ -3190,7 +3190,7 @@ describe("planExperimentSnapshot", () => {
             pipeline === "incremental" ? "incremental-update" : "results",
         });
         const offered = refusal === null;
-        const plan = planExperimentSnapshot({
+        const plan = planExperimentResultsUpdate({
           context: context as never,
           experiment,
           datasource,

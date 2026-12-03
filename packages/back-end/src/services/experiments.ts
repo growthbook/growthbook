@@ -1918,7 +1918,7 @@ export type PlannedSnapshot = {
 };
 
 // Everything one update launches
-export type PlannedExperimentUpdate = {
+export type PlannedResultsUpdate = {
   main: PlannedSnapshot;
   // Stored as queued. The DAG starts each once the main snapshot succeeds.
   queuedSnapshots: RunnableSnapshot[];
@@ -2228,7 +2228,7 @@ function setSourceSnapshot(
     getSnapshotCutoffDate(sourceSnapshot.settings) ?? sourceDataAsOf;
 }
 
-export async function planSnapshot({
+export async function planResultsUpdate({
   experiment,
   context,
   type,
@@ -2258,7 +2258,7 @@ export async function planSnapshot({
   reweight?: boolean;
   throwIfRequiresFullRefresh?: boolean;
   cutoff?: Date | null;
-}): Promise<PlannedExperimentUpdate> {
+}): Promise<PlannedResultsUpdate> {
   const datasource = await getDataSourceById(context, experiment.datasource);
   if (!datasource) {
     throw new Error("Could not load data source");
@@ -2378,7 +2378,7 @@ export function planUpdateSnapshots({
   main: PlannedSnapshot;
   queuedDimensions: string[];
   queuedSettings: ExperimentSnapshotSettings;
-}): PlannedExperimentUpdate {
+}): PlannedResultsUpdate {
   if (!queuedDimensions.length) {
     return { main, queuedSnapshots: [], dag: null };
   }
@@ -2460,9 +2460,9 @@ function planQueuedSnapshot({
 // Swaps in a rewritten main snapshot. The queued snapshots take their source
 // dates from the main one, so they are stamped again.
 export function replaceMainSnapshot(
-  { main, queuedSnapshots, dag }: PlannedExperimentUpdate,
+  { main, queuedSnapshots, dag }: PlannedResultsUpdate,
   snapshot: RunnableSnapshot,
-): PlannedExperimentUpdate {
+): PlannedResultsUpdate {
   return {
     main: { ...main, snapshot },
     queuedSnapshots: queuedSnapshots.map((queued) => {
@@ -2709,7 +2709,7 @@ async function storeQueuedSnapshots({
   plan,
   context,
 }: {
-  plan: PlannedExperimentUpdate;
+  plan: PlannedResultsUpdate;
   context: ReqContext | ApiReqContext;
 }): Promise<void> {
   const { experiment, phase } = plan.main.snapshot;
@@ -2725,14 +2725,14 @@ async function storeQueuedSnapshots({
   }
 }
 
-export async function createSnapshotFromPlan({
+export async function startPlannedResultsUpdate({
   plan,
   context,
   experiment,
   metricMap,
   factTableMap,
 }: {
-  plan: PlannedExperimentUpdate;
+  plan: PlannedResultsUpdate;
   context: ReqContext | ApiReqContext;
   experiment: ExperimentInterface;
   metricMap: Map<string, ExperimentMetricInterface>;
@@ -3020,7 +3020,7 @@ export async function startQueuedBreakdown({
   }
 }
 
-export async function createSnapshot({
+export async function startResultsUpdate({
   experiment,
   context,
   type,
@@ -3049,7 +3049,7 @@ export async function createSnapshot({
   reweight?: boolean;
   cutoff?: Date | null;
 }): Promise<ExperimentSnapshotQueryRunner> {
-  const plan = await planSnapshot({
+  const plan = await planResultsUpdate({
     experiment,
     context,
     type,
@@ -3065,7 +3065,7 @@ export async function createSnapshot({
     cutoff,
   });
 
-  return createSnapshotFromPlan({
+  return startPlannedResultsUpdate({
     plan,
     context,
     experiment,
@@ -3500,7 +3500,7 @@ function getSnapshotType({
   return "standard";
 }
 
-export async function createExperimentSnapshot({
+export async function startExperimentResultsUpdate({
   context,
   experiment,
   datasource,
@@ -3528,7 +3528,7 @@ export async function createExperimentSnapshot({
   snapshot: ExperimentSnapshotInterface;
   queryRunner: ExperimentSnapshotQueryRunner;
 }> {
-  const plan = await planExperimentSnapshot({
+  const plan = await planExperimentResultsUpdate({
     context,
     experiment,
     datasource,
@@ -3542,19 +3542,19 @@ export async function createExperimentSnapshot({
     updateScope,
   });
 
-  return createExperimentSnapshotFromPlan({
+  return startPlannedExperimentResultsUpdate({
     plan,
     context,
     experiment,
   });
 }
 
-export async function createExperimentSnapshotFromPlan({
+export async function startPlannedExperimentResultsUpdate({
   plan,
   context,
   experiment,
 }: {
-  plan: PlannedExperimentUpdate;
+  plan: PlannedResultsUpdate;
   context: ReqContext;
   experiment: ExperimentInterface;
 }): Promise<{
@@ -3572,7 +3572,7 @@ export async function createExperimentSnapshotFromPlan({
     metricGroups,
   });
 
-  const queryRunner = await createSnapshotFromPlan({
+  const queryRunner = await startPlannedResultsUpdate({
     plan,
     context,
     experiment,
@@ -3582,7 +3582,7 @@ export async function createExperimentSnapshotFromPlan({
   return { snapshot: queryRunner.model, queryRunner };
 }
 
-export async function planExperimentSnapshot({
+export async function planExperimentResultsUpdate({
   context,
   experiment,
   datasource,
@@ -3609,7 +3609,7 @@ export async function planExperimentSnapshot({
   // Skip the org "disable updating results for stopped experiments" setting.
   bypassResultsUpdateDisabled?: boolean;
   updateScope?: ResolvedUpdateScope;
-}): Promise<PlannedExperimentUpdate> {
+}): Promise<PlannedResultsUpdate> {
   if (
     !bypassResultsUpdateDisabled &&
     !context.ignoreWarnings &&
@@ -3710,7 +3710,7 @@ export async function planExperimentSnapshot({
     metricGroups,
   });
 
-  const planSnapshotArgs = {
+  const planResultsUpdateArgs = {
     experiment,
     context,
     phaseIndex: phase,
@@ -3740,7 +3740,8 @@ export async function planExperimentSnapshot({
       pValueThreshold: settings.pValueThreshold.value,
       metricMap,
       factTableMap,
-      planSnapshotAt: (cutoff) => planSnapshot({ ...planSnapshotArgs, cutoff }),
+      planResultsUpdateAt: (cutoff) =>
+        planResultsUpdate({ ...planResultsUpdateArgs, cutoff }),
       generateResultQuerySql: ({ settings, queryParentId, scope }) =>
         generateExperimentResultQuerySql(
           context,
@@ -3761,7 +3762,7 @@ export async function planExperimentSnapshot({
     });
     return replaceMainSnapshot(update, snapshot);
   }
-  return planSnapshot(planSnapshotArgs);
+  return planResultsUpdate(planResultsUpdateArgs);
 }
 
 export type SnapshotAnalysisParams = {

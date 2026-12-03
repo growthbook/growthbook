@@ -7,7 +7,7 @@ import type { DataSourceInterface } from "shared/types/datasource";
 import type { SnapshotUpdateScope } from "shared/validators";
 import type { ReqContext } from "back-end/types/request";
 import { findLatestSuccessfulSnapshotEndDate } from "back-end/src/models/ExperimentSnapshotModel";
-import { createExperimentSnapshot } from "back-end/src/services/experiments";
+import { startExperimentResultsUpdate } from "back-end/src/services/experiments";
 import {
   BadRequestError,
   NewMetricsUpdateUnavailableError,
@@ -27,7 +27,7 @@ export type ResolvedUpdateScope =
 
 export type RanUpdateScope = ResolvedUpdateScope["kind"];
 
-type SnapshotResult = Awaited<ReturnType<typeof createExperimentSnapshot>>;
+type SnapshotResult = Awaited<ReturnType<typeof startExperimentResultsUpdate>>;
 
 /**
  * Maps the REST "updateScope" field. "auto" computes only new metrics inside
@@ -134,7 +134,7 @@ export async function createScopedExperimentSnapshot({
       })))
   ) {
     try {
-      const result = await createExperimentSnapshot({
+      const result = await startExperimentResultsUpdate({
         context,
         experiment,
         datasource,

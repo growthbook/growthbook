@@ -12,10 +12,10 @@ import {
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { auditDetailsCreate } from "back-end/src/services/audit";
 import {
-  createExperimentSnapshot,
-  createExperimentSnapshotFromPlan,
-  planExperimentSnapshot,
-  PlannedExperimentUpdate,
+  startExperimentResultsUpdate,
+  startPlannedExperimentResultsUpdate,
+  planExperimentResultsUpdate,
+  PlannedResultsUpdate,
 } from "back-end/src/services/experiments";
 import { validateSnapshotDimension } from "back-end/src/services/snapshotDimension";
 import {
@@ -37,7 +37,7 @@ const REQUIRES_FULL_REFRESH_RESUBMIT_INSTRUCTIONS =
 const DIMENSION_ALREADY_UP_TO_DATE_RESUBMIT_INSTRUCTIONS =
   'Send "dimension": "" to update Overall Results, wait for that snapshot to finish, then resubmit this request.';
 
-type SnapshotResult = Awaited<ReturnType<typeof createExperimentSnapshot>>;
+type SnapshotResult = Awaited<ReturnType<typeof startExperimentResultsUpdate>>;
 
 export const postExperimentSnapshot = createApiRequestHandler(
   postExperimentSnapshotValidator,
@@ -120,7 +120,7 @@ export const postExperimentSnapshot = createApiRequestHandler(
           });
         }
         try {
-          return await createExperimentSnapshot({
+          return await startExperimentResultsUpdate({
             context,
             experiment,
             datasource,
@@ -143,7 +143,7 @@ export const postExperimentSnapshot = createApiRequestHandler(
             `Experiment ${experiment.id}: ${error.details.reason} Running a Full Refresh automatically.`,
           );
           useCache = false;
-          return createExperimentSnapshot({
+          return startExperimentResultsUpdate({
             context,
             experiment,
             datasource,
@@ -199,9 +199,9 @@ async function createDimensionSnapshot({
   });
   if (queuedId) throw new SnapshotInProgressError(queuedId);
 
-  let plan: PlannedExperimentUpdate;
+  let plan: PlannedResultsUpdate;
   try {
-    plan = await planExperimentSnapshot({
+    plan = await planExperimentResultsUpdate({
       context,
       experiment,
       datasource,
@@ -255,7 +255,7 @@ async function createDimensionSnapshot({
     );
   }
 
-  return createExperimentSnapshotFromPlan({
+  return startPlannedExperimentResultsUpdate({
     plan,
     context,
     experiment,

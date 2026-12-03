@@ -25,7 +25,7 @@ import { calculatePowerScalingFactor } from "shared/enterprise";
 import type { ReqContext } from "back-end/types/request";
 import {
   getSnapshotSettings,
-  type PlannedExperimentUpdate,
+  type PlannedResultsUpdate,
 } from "back-end/src/services/experiments";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
@@ -225,10 +225,10 @@ function makePlan(
   overrides: {
     settings?: Partial<ExperimentSnapshotSettings>;
     analysisSettings?: Partial<ExperimentSnapshotAnalysisSettings>;
-    runnerKind?: PlannedExperimentUpdate["main"]["snapshot"]["runnerKind"];
+    runnerKind?: PlannedResultsUpdate["main"]["snapshot"]["runnerKind"];
     metricIds?: string[];
   } = {},
-): PlannedExperimentUpdate {
+): PlannedResultsUpdate {
   const metricIds = overrides.metricIds ?? ["met_a", "met_b", "met_c"];
   const snapshot = makeParent({
     id: "snp_new",
@@ -280,7 +280,7 @@ function refreshArgs(
     pValueThreshold: 0.05,
     metricMap: new Map(),
     factTableMap: new Map(),
-    planSnapshotAt: jest.fn(async () => makePlan()),
+    planResultsUpdateAt: jest.fn(async () => makePlan()),
     generateResultQuerySql: jest.fn(storedSqlGenerator),
     ...overrides,
   };
@@ -357,7 +357,7 @@ describe("planNewMetricsUpdate", () => {
     const args = refreshArgs();
     const plan = await planNewMetricsUpdate(args);
 
-    expect(args.planSnapshotAt).toHaveBeenCalledWith(PARENT_END);
+    expect(args.planResultsUpdateAt).toHaveBeenCalledWith(PARENT_END);
     expect(plan.snapshot.updateScope).toEqual({
       kind: "new_metrics",
       parentSnapshotId: "snp_parent",
@@ -493,7 +493,7 @@ describe("planNewMetricsUpdate", () => {
             { dateStarted: PARENT_START, dateEnded: PARENT_END },
           ] as ExperimentInterface["phases"],
         }),
-        planSnapshotAt: async () =>
+        planResultsUpdateAt: async () =>
           makePlan({ settings: { endDateIsCutoff: false } }),
       }),
       expected: unavailable("phase_ended"),
@@ -566,7 +566,7 @@ describe("planNewMetricsUpdate", () => {
           makeParent({ runnerKind: "incremental-update" }),
         );
         return {
-          planSnapshotAt: async () =>
+          planResultsUpdateAt: async () =>
             makePlan({ runnerKind: "incremental-full" }),
         };
       },
@@ -579,7 +579,7 @@ describe("planNewMetricsUpdate", () => {
           makeParent({ runnerKind: "incremental-update" }),
         );
         return {
-          planSnapshotAt: async () => {
+          planResultsUpdateAt: async () => {
             throw new ExperimentIncrementalPipelineRequiresFullRefreshError(
               "Experiment settings changed",
             );
@@ -614,7 +614,7 @@ describe("planNewMetricsUpdate", () => {
     {
       name: "a changed setting with a rule that refuses",
       setup: () => ({
-        planSnapshotAt: async () =>
+        planResultsUpdateAt: async () =>
           makePlan({ settings: { datasourceId: "ds_2" } }),
       }),
       expected: unavailable("settings_changed"),
@@ -626,7 +626,7 @@ describe("planNewMetricsUpdate", () => {
           makeParent({ runnerKind: "incremental-update" }),
         );
         return {
-          planSnapshotAt: async () =>
+          planResultsUpdateAt: async () =>
             makePlan({
               runnerKind: "incremental-update",
               settings: { customFields: { team: "growth" } },
@@ -638,7 +638,8 @@ describe("planNewMetricsUpdate", () => {
     {
       name: "a missing metric the plan cannot compute",
       setup: () => ({
-        planSnapshotAt: async () => makePlan({ metricIds: ["met_a", "met_b"] }),
+        planResultsUpdateAt: async () =>
+          makePlan({ metricIds: ["met_a", "met_b"] }),
       }),
       expected: {
         type: MetricsAlreadyUpToDateError,
@@ -670,7 +671,7 @@ describe("planNewMetricsUpdate", () => {
       await expect(planNewMetricsUpdate(args)).rejects.toMatchObject({
         details: { reason: "base_incomplete" },
       });
-      expect(args.planSnapshotAt).not.toHaveBeenCalled();
+      expect(args.planResultsUpdateAt).not.toHaveBeenCalled();
     },
   );
 
@@ -741,7 +742,7 @@ describe("planNewMetricsUpdate", () => {
     );
     const plan = await planNewMetricsUpdate(
       refreshArgs({
-        planSnapshotAt: async () =>
+        planResultsUpdateAt: async () =>
           makePlan({ runnerKind: "incremental-update" }),
       }),
     );
@@ -773,7 +774,7 @@ describe("planNewMetricsUpdate", () => {
       );
       return planNewMetricsUpdate(
         refreshArgs({
-          planSnapshotAt: async () =>
+          planResultsUpdateAt: async () =>
             makePlan({ runnerKind: "incremental-update" }),
         }),
       );
@@ -863,7 +864,7 @@ describe("planNewMetricsUpdate", () => {
       const args = refreshArgs({
         metricMap: new Map(todaysMetrics.map((m) => [m.id, m])),
         factTableMap,
-        planSnapshotAt: async () => makePlan({ runnerKind }),
+        planResultsUpdateAt: async () => makePlan({ runnerKind }),
         // Today's SQL for the copied group reflects the edit.
         generateResultQuerySql: jest.fn(async () =>
           edited
@@ -933,7 +934,7 @@ describe("planNewMetricsUpdate", () => {
               }
             : entry,
         );
-      const args = refreshArgs({ planSnapshotAt: async () => planned });
+      const args = refreshArgs({ planResultsUpdateAt: async () => planned });
       return { args, promise: planNewMetricsUpdate(args) };
     };
 
@@ -999,7 +1000,7 @@ describe("planNewMetricsUpdate", () => {
 
         await expect(
           planNewMetricsUpdate(
-            refreshArgs({ planSnapshotAt: async () => planned }),
+            refreshArgs({ planResultsUpdateAt: async () => planned }),
           ),
         ).resolves.toMatchObject({
           snapshot: { updateScope: { queriedMetricIds: ["met_c"] } },
@@ -1084,7 +1085,7 @@ describe("planNewMetricsUpdate", () => {
             experiment: makeExperiment({
               goalMetrics: ["met_a", "met_b", "met_c", "met_d"],
             }),
-            planSnapshotAt: async () =>
+            planResultsUpdateAt: async () =>
               makePlan({ metricIds: ["met_a", "met_b", "met_c", "met_d"] }),
           }),
         );
@@ -1138,7 +1139,7 @@ describe("planNewMetricsUpdate", () => {
       return planNewMetricsUpdate(
         refreshArgs({
           experiment: makeExperiment({ goalMetrics }),
-          planSnapshotAt: async () => makePlan({ metricIds: goalMetrics }),
+          planResultsUpdateAt: async () => makePlan({ metricIds: goalMetrics }),
         }),
       );
     };
@@ -1180,7 +1181,7 @@ describe("planNewMetricsUpdate", () => {
         // Walking would find a short chain.
         findAncestorMock.mockResolvedValue(makeParent({ id: "snp_before" }));
         const args = refreshArgs({
-          planSnapshotAt: async () => makePlan({ runnerKind }),
+          planResultsUpdateAt: async () => makePlan({ runnerKind }),
         });
         return { args, promise: planNewMetricsUpdate(args) };
       };
@@ -1250,7 +1251,7 @@ describe("planNewMetricsUpdate", () => {
         );
         const args = refreshArgs({
           experiment: makeExperiment({ skipPartialData }),
-          planSnapshotAt: async () =>
+          planResultsUpdateAt: async () =>
             makePlan({
               settings: { skipPartialData, plannedAt: new Date() },
             }),

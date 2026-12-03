@@ -27,7 +27,7 @@ import type { StatsEngine } from "shared/types/stats";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
 import type {
-  PlannedExperimentUpdate,
+  PlannedResultsUpdate,
   PlannedSnapshot,
 } from "back-end/src/services/experiments";
 import {
@@ -72,7 +72,7 @@ export async function planNewMetricsUpdate({
   pValueThreshold,
   metricMap,
   factTableMap,
-  planSnapshotAt,
+  planResultsUpdateAt,
   generateResultQuerySql,
 }: {
   context: ReqContext | ApiReqContext;
@@ -87,10 +87,10 @@ export async function planNewMetricsUpdate({
   // Today's definitions, including the derived metrics planning expands.
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
-  planSnapshotAt: (cutoff: Date) => Promise<PlannedExperimentUpdate>;
+  planResultsUpdateAt: (cutoff: Date) => Promise<PlannedResultsUpdate>;
   generateResultQuerySql: GenerateResultQuerySql;
 }): Promise<{
-  update: PlannedExperimentUpdate;
+  update: PlannedResultsUpdate;
   // Replaces the update's main snapshot
   snapshot: PlannedSnapshot["snapshot"];
 }> {
@@ -205,7 +205,7 @@ export async function planNewMetricsUpdate({
   }
   // Planned as of the parent's end. The pipeline's own validation refuses a
   // plan whose tables hold rows past it, such as rows a failed run appended.
-  const update = await planSnapshotAt(parent.settings.endDate).catch(
+  const update = await planResultsUpdateAt(parent.settings.endDate).catch(
     (error: unknown) => {
       if (
         error instanceof ExperimentIncrementalPipelineRequiresFullRefreshError
