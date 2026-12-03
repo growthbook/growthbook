@@ -93,6 +93,15 @@ export default function ProductAnalyticsExplorerBlock({
       datasource,
       config.type,
     );
+  // Why this viewer can't run the block, shown in the empty state and on the
+  // disabled Update
+  const blockedReason = canRun
+    ? null
+    : !config
+      ? "This block has no settings yet. Ask someone who can edit this dashboard to set it up."
+      : !datasource
+        ? "The Data Source for this block can't be found."
+        : "Ask someone who can run queries on this Data Source to update this block.";
   const { state, run } = useTileResult({
     config,
     previousTimeFrame:
@@ -110,23 +119,13 @@ export default function ProductAnalyticsExplorerBlock({
   const needsRun = (message: string) => (
     <TilePrompt status={datasource ? "info" : "warning"}>
       {message}{" "}
-      {!datasource ? (
-        "The Data Source for this block can't be found."
-      ) : canRun ? (
+      {blockedReason ?? (
         <>
           Click <strong>Update</strong> to run this block.
         </>
-      ) : (
-        "Ask someone who can run queries on this Data Source to update it."
       )}
     </TilePrompt>
   );
-
-  const blockedReason = canRun
-    ? null
-    : !datasource
-      ? "The Data Source for this block can't be found."
-      : "You don't have permission to run queries on this Data Source. Ask someone who can to update this block.";
 
   return (
     <>
