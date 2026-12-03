@@ -229,7 +229,10 @@ export default function DimensionsList() {
     : rows.filter(
         (r) =>
           r.precompute &&
-          (r.source === "sql" || r.exploratoryExposureQueryIds.length > 0),
+          (r.source === "sql" ||
+            r.exposureQueryIds.some(
+              (id) => !r.postStratificationExposureQueryIds.includes(id),
+            )),
       ).length;
 
   const precomputeDisabledReason = (row: ListRow): string | null => {
