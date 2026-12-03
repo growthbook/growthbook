@@ -24,7 +24,7 @@ export default function ContextualBanditExposureModelField({
   return (
     <Box>
       <Checkbox
-        label="Treat every exposure as a distinct session"
+        label="Treat every exposure as distinct"
         value={perExposure}
         setValue={(v) =>
           form.setValue(
