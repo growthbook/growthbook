@@ -257,7 +257,14 @@ export default function ExplorerSideBar({
           </Flex>
         </Flex>
       ) : (
-        <Flex justify="end" align="center" height="32px" py="2" gap="2">
+        <Flex
+          justify="end"
+          align="center"
+          height="32px"
+          py="2"
+          gap="2"
+          style={{ minWidth: 0 }}
+        >
           <ExplorerPageActions />
         </Flex>
       )}

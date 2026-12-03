@@ -75,14 +75,25 @@ export default function ExplorerPageActions() {
           commercialFeature="product-analytics-dashboards"
         />
       )}
-      <Flex align="center" gap="2">
+      {/* minWidth 0 lets the label truncate in a narrow sidebar instead of
+          wrapping onto two lines and overflowing the button. */}
+      <Flex align="center" gap="2" style={{ minWidth: 0 }}>
         {canSaveToDashboard(draftExploreState.type) ? (
           <Tooltip
             body={saveToDashboardDisabledReason || ""}
             shouldDisplay={!!saveToDashboardDisabledReason}
+            style={{ display: "inline-flex", minWidth: 0 }}
           >
             <Button
               size="md"
+              truncate
+              icon={
+                <PaidFeatureBadge
+                  commercialFeature="product-analytics-dashboards"
+                  useTip={false}
+                  inheritColor
+                />
+              }
               disabled={!!saveToDashboardDisabledReason}
               onClick={() => {
                 if (!hasDashboardsFeature) {
@@ -92,14 +103,7 @@ export default function ExplorerPageActions() {
                 }
               }}
             >
-              <Flex align="center" justify="center" gap="2">
-                <PaidFeatureBadge
-                  commercialFeature="product-analytics-dashboards"
-                  useTip={false}
-                  inheritColor
-                />
-                Save to Dashboard
-              </Flex>
+              Save to Dashboard
             </Button>
           </Tooltip>
         ) : null}
@@ -112,7 +116,7 @@ export default function ExplorerPageActions() {
               variant="solid"
               color="violet"
               aria-label="Share exploration link"
-              style={{ height: 32, width: 32 }}
+              style={{ height: 32, width: 32, flexShrink: 0 }}
             >
               <PiLink size={20} />
             </IconButton>
