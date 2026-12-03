@@ -37,7 +37,6 @@ import { useConfigBacking } from "@/hooks/useConfigBacking";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import useApi from "@/hooks/useApi";
 import { useWatching } from "@/services/WatchProvider";
-import MarkdownInput from "@/components/Markdown/MarkdownInput";
 import CustomFieldInput from "@/components/CustomFields/CustomFieldInput";
 import SelectField from "@/components/Forms/SelectField";
 import FeatureValueField from "@/components/Features/FeatureValueField";
@@ -49,8 +48,9 @@ import RuleEnvironmentScopeField from "@/components/Features/RuleModal/Environme
 import { useReconciledCustomFields } from "@/hooks/useReconciledCustomFields";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import HelperText from "@/ui/HelperText";
+import AnimatedHeight from "@/components/AnimatedHeight";
 import FeatureKeyField from "./FeatureKeyField";
-import TagsField from "./TagsField";
+import TagsDescriptionFields from "./TagsDescriptionFields";
 import ValueTypeField from "./ValueTypeField";
 
 export type Props = {
@@ -177,10 +177,8 @@ export default function LinkFeatureToContextualBanditModal({
       setValue: (value) => form.setValue("customFields", value),
     });
 
-  const [showTags, setShowTags] = useState(cb.tags && cb.tags.length > 0);
-  const [showDescription, setShowDescription] = useState(
-    !!cb.description && cb.description.length > 0,
-  );
+  // An image still uploading would be dropped from the saved description.
+  const [uploading, setUploading] = useState(false);
 
   const [emptyStringConfirmed, setEmptyStringConfirmed] = useState<
     Record<string, boolean>
@@ -282,7 +280,7 @@ export default function LinkFeatureToContextualBanditModal({
       header="Add Feature Flag to Contextual Bandit"
       cta={cta}
       close={close}
-      ctaEnabled={ctaEnabled}
+      ctaEnabled={ctaEnabled && !uploading}
       aboveFooterContent={unscopedRuleBanner}
       submit={validatedSubmit(form, async (values) => {
         const { variations, existing, ...feature } = values;
@@ -395,190 +393,174 @@ export default function LinkFeatureToContextualBanditModal({
         await mutate();
       })}
     >
-      <SelectField
-        label="Create New or Use Existing?"
-        options={validFeatures.map((f) => ({
-          label: f.id + " (" + f.valueType + ")",
-          value: f.id,
-        }))}
-        initialOption="Create New Feature"
-        value={form.watch("existing")}
-        onChange={(value) => {
-          if (value) {
-            const newFeature = validFeatures.find((f) => f.id === value);
-            if (newFeature) {
-              updateValuesOnTypeChange(newFeature.valueType);
-              // A config-backed flag serves its config, so seed each variation
-              // as a clean backing ref (empty override patch) rather than a
-              // copy of the type-transformed default. Selecting a non-config
-              // JSON flag strips any backing ref left from a prior selection.
-              if (newFeature.valueType === "json") {
-                const configKey = newFeature.configBackingKey ?? null;
-                (form.getValues("variations") || []).forEach((v, i) => {
-                  if (configKey) {
-                    form.setValue(
-                      `variations.${i}.value`,
-                      setConfigBacking(configKey, "{}"),
-                    );
-                  } else if (valueHasConfigExtends(v.value)) {
-                    form.setValue(
-                      `variations.${i}.value`,
-                      setConfigBacking(null, v.value),
-                    );
-                  }
-                });
+      <AnimatedHeight>
+        <SelectField
+          label="Create New or Use Existing?"
+          options={validFeatures.map((f) => ({
+            label: f.id + " (" + f.valueType + ")",
+            value: f.id,
+          }))}
+          initialOption="Create New Feature"
+          value={form.watch("existing")}
+          onChange={(value) => {
+            if (value) {
+              const newFeature = validFeatures.find((f) => f.id === value);
+              if (newFeature) {
+                updateValuesOnTypeChange(newFeature.valueType);
+                // A config-backed flag serves its config, so seed each variation
+                // as a clean backing ref (empty override patch) rather than a
+                // copy of the type-transformed default. Selecting a non-config
+                // JSON flag strips any backing ref left from a prior selection.
+                if (newFeature.valueType === "json") {
+                  const configKey = newFeature.configBackingKey ?? null;
+                  (form.getValues("variations") || []).forEach((v, i) => {
+                    if (configKey) {
+                      form.setValue(
+                        `variations.${i}.value`,
+                        setConfigBacking(configKey, "{}"),
+                      );
+                    } else if (valueHasConfigExtends(v.value)) {
+                      form.setValue(
+                        `variations.${i}.value`,
+                        setConfigBacking(null, v.value),
+                      );
+                    }
+                  });
+                }
               }
             }
-          }
-          form.setValue("existing", value);
-        }}
-      />
+            form.setValue("existing", value);
+          }}
+        />
 
-      {disabledMessage && (
-        <Callout status="warning" mb="3">
-          {disabledMessage}
-        </Callout>
-      )}
+        {disabledMessage && (
+          <Callout status="warning" mb="3">
+            {disabledMessage}
+          </Callout>
+        )}
 
-      {!existing && (
-        <>
-          <FeatureKeyField keyField={form.register("id")} />
+        {!existing && (
+          <>
+            <FeatureKeyField keyField={form.register("id")} />
 
-          <Flex direction="column" mt="3">
-            {showTags && (
-              <TagsField
-                value={form.watch("tags") || []}
-                onChange={(tags) => form.setValue("tags", tags)}
-                autoFocus={!cb.tags?.length}
-              />
-            )}
-            {showDescription && (
-              <div className="form-group" style={{ width: "100%" }}>
-                <label>Description</label>
-                <Box mt="1">
-                  <MarkdownInput
-                    value={form.watch("description") || ""}
-                    setValue={(value) => form.setValue("description", value)}
-                    autofocus={!cb.description}
-                  />
-                </Box>
+            <ValueTypeField
+              value={valueType}
+              onChange={(val) => {
+                // config authoring type isn't offered here yet (allowConfig off).
+                if (val !== "config") updateValuesOnTypeChange(val);
+              }}
+            />
+
+            <RuleEnvironmentScopeField
+              environments={environments}
+              allEnvironments={ruleAllEnvironments}
+              setAllEnvironments={setRuleAllEnvironments}
+              selectedEnvironments={ruleSelectedEnvironments}
+              setSelectedEnvironments={setRuleSelectedEnvironments}
+              label="Environments"
+              collapsible
+              my="5"
+            />
+
+            {availableCustomFields.length > 0 && (
+              <div>
+                <CustomFieldInput
+                  fields={availableCustomFields}
+                  value={customFieldValues}
+                  onChange={(value) => form.setValue("customFields", value)}
+                />
               </div>
             )}
+          </>
+        )}
 
-            <Flex gap="4" mb="4">
-              {!showTags && (
-                <Link onClick={() => setShowTags(true)}>+ tags</Link>
-              )}
-              {!showDescription && (
-                <Link onClick={() => setShowDescription(true)}>
-                  + description
-                </Link>
-              )}
-            </Flex>
-          </Flex>
-
-          <ValueTypeField
-            value={valueType}
-            onChange={(val) => {
-              // config authoring type isn't offered here yet (allowConfig off).
-              if (val !== "config") updateValuesOnTypeChange(val);
-            }}
-          />
-
-          <RuleEnvironmentScopeField
-            environments={environments}
-            allEnvironments={ruleAllEnvironments}
-            setAllEnvironments={setRuleAllEnvironments}
-            selectedEnvironments={ruleSelectedEnvironments}
-            setSelectedEnvironments={setRuleSelectedEnvironments}
-            label="Environments"
-            my="5"
-          />
-
-          {availableCustomFields.length > 0 && (
-            <div>
-              <CustomFieldInput
-                fields={availableCustomFields}
-                value={customFieldValues}
-                onChange={(value) => form.setValue("customFields", value)}
-              />
-            </div>
-          )}
-        </>
-      )}
-
-      {existing && (
-        <>
-          <HelperText status="info">
-            <Box>
-              A rule will be added to the bottom of the rule list as a draft.
-              For more control over placement, add the rule directly from the{" "}
-              <Link href={`/features/${existing}`} target="_blank">
-                Feature page
-                <PiArrowSquareOut className="ml-1" />
-              </Link>{" "}
-              instead.
-            </Box>
-          </HelperText>
-
-          <RuleEnvironmentScopeField
-            environments={environments}
-            allEnvironments={ruleAllEnvironments}
-            setAllEnvironments={setRuleAllEnvironments}
-            selectedEnvironments={ruleSelectedEnvironments}
-            setSelectedEnvironments={setRuleSelectedEnvironments}
-            label="Environments"
-            my="5"
-          />
-        </>
-      )}
-
-      <Flex direction="column" gap="3" pt="2">
-        <Text as="label" weight="semibold" mb="0">
-          Variation Values
-        </Text>
-        {variations.map((v, i) => {
-          const currentValue = form.watch(`variations.${i}.value`) || "";
-          const isMissing = isUnsetFeatureValue({
-            valueType,
-            value: currentValue,
-            emptyStringConfirmed: !!emptyStringConfirmed[v.id],
-          });
-          return (
-            <Box key={v.id}>
-              <Box mb="3">
-                <VariationLabel number={i} name={v.name} />
+        {existing && (
+          <>
+            <HelperText status="info">
+              <Box>
+                A rule will be added to the bottom of the rule list as a draft.
+                For more control over placement, add the rule directly from the{" "}
+                <Link href={`/features/${existing}`} target="_blank">
+                  Feature page
+                  <PiArrowSquareOut className="ml-1" />
+                </Link>{" "}
+                instead.
               </Box>
-              {showValueErrors && isMissing && (
-                <HelperText status="error">
-                  {unsetFeatureValueMessage(valueType)}
-                </HelperText>
-              )}
-              <FeatureValueField
-                id={v.id}
-                value={currentValue}
-                setValue={(val) => form.setValue(`variations.${i}.value`, val)}
-                valueType={valueType}
-                feature={existing ? existingFeature : undefined}
-                sparse={isConfigBacked}
-                allowConfigBacking={isConfigBacked}
-                configBackingOptionKeys={configBackingOptionKeys}
-                configBackingShowPatch={isConfigBacked}
-                lockConfigBacking={isConfigBacked}
-                confirmEmptyString
-                emptyStringConfirmed={!!emptyStringConfirmed[v.id]}
-                setEmptyStringConfirmed={(checked) =>
-                  setEmptyStringConfirmed((prev) => ({
-                    ...prev,
-                    [v.id]: checked,
-                  }))
-                }
-              />
-              {i < variations.length - 1 && <Separator size="4" my="4" />}
-            </Box>
-          );
-        })}
-      </Flex>
+            </HelperText>
+
+            <RuleEnvironmentScopeField
+              environments={environments}
+              allEnvironments={ruleAllEnvironments}
+              setAllEnvironments={setRuleAllEnvironments}
+              selectedEnvironments={ruleSelectedEnvironments}
+              setSelectedEnvironments={setRuleSelectedEnvironments}
+              label="Environments"
+              my="5"
+            />
+          </>
+        )}
+
+        <Flex direction="column" gap="3" pt="2">
+          <Text as="label" weight="semibold" mb="0">
+            Variation Values
+          </Text>
+          {variations.map((v, i) => {
+            const currentValue = form.watch(`variations.${i}.value`) || "";
+            const isMissing = isUnsetFeatureValue({
+              valueType,
+              value: currentValue,
+              emptyStringConfirmed: !!emptyStringConfirmed[v.id],
+            });
+            return (
+              <Box key={v.id}>
+                <Box mb="3">
+                  <VariationLabel number={i} name={v.name} />
+                </Box>
+                {showValueErrors && isMissing && (
+                  <HelperText status="error">
+                    {unsetFeatureValueMessage(valueType)}
+                  </HelperText>
+                )}
+                <FeatureValueField
+                  id={v.id}
+                  value={currentValue}
+                  setValue={(val) =>
+                    form.setValue(`variations.${i}.value`, val)
+                  }
+                  valueType={valueType}
+                  feature={existing ? existingFeature : undefined}
+                  sparse={isConfigBacked}
+                  allowConfigBacking={isConfigBacked}
+                  configBackingOptionKeys={configBackingOptionKeys}
+                  configBackingShowPatch={isConfigBacked}
+                  lockConfigBacking={isConfigBacked}
+                  collapseEmptyOverrides
+                  confirmEmptyString
+                  emptyStringConfirmed={!!emptyStringConfirmed[v.id]}
+                  setEmptyStringConfirmed={(checked) =>
+                    setEmptyStringConfirmed((prev) => ({
+                      ...prev,
+                      [v.id]: checked,
+                    }))
+                  }
+                />
+                {i < variations.length - 1 && <Separator size="4" my="4" />}
+              </Box>
+            );
+          })}
+        </Flex>
+
+        {!existing && (
+          <TagsDescriptionFields
+            mt="4"
+            tags={form.watch("tags") || []}
+            setTags={(tags) => form.setValue("tags", tags)}
+            description={form.watch("description") || ""}
+            setDescription={(value) => form.setValue("description", value)}
+            onUploadingChange={setUploading}
+          />
+        )}
+      </AnimatedHeight>
     </ModalStandard>
   );
 }

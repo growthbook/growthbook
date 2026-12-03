@@ -65,7 +65,7 @@ import {
   AdjustmentImpactArgs,
   DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
   getAdjustmentImpactSummaries,
-  MetricResults,
+  toMetricResultsList,
   parseAdjustmentImpactSettings,
   SupplementalField,
   getAllMetricIdsFromExperiment,
@@ -328,8 +328,7 @@ import {
   getContextForApiKeyIdInOrg,
   getContextForUserIdInOrg,
   getEnvironmentIdsFromOrg,
-  getMetricDefaultsForOrg,
-  getSignificanceSettingsForProject,
+  getMetricResultStatusSettings,
 } from "./organizations";
 
 export const DEFAULT_METRIC_ANALYSIS_DAYS = 90;
@@ -6543,6 +6542,8 @@ export async function getRefLinkedFeatureInfo({
         hasMergeConflict: boolean;
         hasUnrelatedDraftChanges: boolean;
         rebaseRequired: boolean;
+        // The schema the draft would publish, where it changes the live one.
+        jsonSchema?: FeatureInterface["jsonSchema"];
         // Not `revision.status`: an approved draft can still be short of a
         // required team or an environment.
         approval?: RevisionApprovalState;
@@ -6575,6 +6576,7 @@ export async function getRefLinkedFeatureInfo({
           if (!mergeResult.success) {
             result.hasMergeConflict = true;
           } else {
+            result.jsonSchema = mergeResult.result.metadata?.jsonSchema;
             result.hasUnrelatedDraftChanges = draftHasChangesOutsideTargetRef(
               revision,
               liveRevisionFromFeature(live, feature),
@@ -6689,6 +6691,9 @@ export async function getRefLinkedFeatureInfo({
           title: revision.title,
           pendingApproval: !!draftFactsOf.approval?.requiresReview,
           defaultValue: revision.defaultValue,
+          ...(draftFactsOf.jsonSchema && {
+            jsonSchema: draftFactsOf.jsonSchema,
+          }),
           ...(draftFactsOf.approval && {
             approval: { satisfied: draftFactsOf.approval.satisfied },
           }),
@@ -7244,20 +7249,9 @@ function trackAdjustmentImpact({
       ),
     );
 
-    // Slice and funnel-step ids are not in the metric map, so they are skipped.
-    const toMetricResults = (metricId: string): MetricResults | null => {
-      const metric = metricMap.get(metricId);
-      if (!metric) return null;
-      const stats = variations.map((variation) => variation.metrics[metricId]);
-      if (!stats.every(isDefined)) return null;
-      return { metric, variations: stats };
-    };
-
     const summaries = getAdjustmentImpactSummaries({
       ...analysisSettings,
-      metrics: Object.keys(variations[0]?.metrics ?? {})
-        .map(toMetricResults)
-        .filter(isDefined),
+      metrics: toMetricResultsList(variations, metricMap),
       baselineIndex: 0,
       settings,
     });
@@ -7296,21 +7290,22 @@ export async function computeResultsStatus({
   experiment: ExperimentInterface | SafeRolloutInterface;
   onComputed?: (inputs: ResultsStatusInputs) => void;
 }): Promise<ExperimentAnalysisSummaryResultsStatus | undefined> {
-  const statsEngine = analysis.settings.statsEngine;
   const projectId =
     "project" in experiment && typeof experiment.project === "string"
       ? experiment.project
       : undefined;
-  const significance = await getSignificanceSettingsForProject(
+  const {
+    statsEngine,
+    differenceType,
+    pValueThreshold,
+    ciUpper,
+    ciLower,
+    metricDefaults,
+  } = await getMetricResultStatusSettings(
     context,
     projectId,
+    analysis.settings,
   );
-  const { ciUpper, ciLower } = significance;
-  // The threshold the analysis ran at, so that the status only changes when
-  // the results do.
-  const pValueThreshold =
-    analysis.settings.pValueThreshold ?? significance.pValueThreshold;
-  const metricDefaults = getMetricDefaultsForOrg(context);
   const metricMap = await getMetricMap(context);
   const metricGroups = await context.models.metricGroups.getAll();
 
@@ -7327,11 +7322,6 @@ export async function computeResultsStatus({
   if (!variations || !variations.length) {
     return;
   }
-
-  const differenceType =
-    "differenceType" in analysis.settings
-      ? analysis.settings.differenceType
-      : "relative";
 
   onComputed?.({
     variations,

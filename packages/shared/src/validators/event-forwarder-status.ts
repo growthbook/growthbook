@@ -11,12 +11,6 @@ export type EventForwarderConnectorPhase = z.infer<
   typeof eventForwarderConnectorPhaseSchema
 >;
 
-export const eventForwarderConnectorTaskErrorSchema = z.object({
-  id: z.number(),
-  state: z.string(),
-  trace: z.string().optional(),
-});
-
 export const eventForwarderStatusResponseSchema = z.object({
   status: z.enum([
     "pending",
@@ -27,8 +21,6 @@ export const eventForwarderStatusResponseSchema = z.object({
   ]),
   phase: eventForwarderConnectorPhaseSchema,
   message: z.string().optional(),
-  confluentState: z.string().optional(),
-  taskErrors: z.array(eventForwarderConnectorTaskErrorSchema).optional(),
   // Events the consumer could not write, parked until the next restart.
   backlogCount: z.number().optional(),
   // A restart is writing the parked events; live events wait until it is done.
