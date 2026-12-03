@@ -100,7 +100,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     !hasSubmittablePayload(submittedExploreState);
   const suppressStaleFloatingCallout =
     sqlEmptyCanvas || (!loading && needsFetch && !isSubmittable);
-  const retryDisabled =
+  const submitDisabled =
     !hasSubmittablePayload(draftExploreState) || !isSubmittable;
   const bannerMode: "loading" | "timeout" | "stale" | null =
     suppressStaleFloatingCallout
@@ -278,7 +278,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                     color="inherit"
                     size="sm"
                     variant="solid"
-                    disabled={retryDisabled}
+                    disabled={submitDisabled}
                     onClick={() => handleSubmit({ force: banner.action.force })}
                     icon={<PiArrowsClockwise />}
                   >
