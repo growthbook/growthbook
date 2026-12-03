@@ -278,6 +278,8 @@ const ImportExperimentList: FC<{
   const viewableQueryIds = data.experiments.queries.flatMap((q) =>
     q.query ? [q.query] : [],
   );
+  const someQueriesHidden =
+    viewableQueryIds.length < data.experiments.queries.length;
   // Unlike getQueryStatus, an import refresh only fails when every query does.
   const importFailed =
     hasStarted &&
@@ -447,16 +449,25 @@ const ImportExperimentList: FC<{
                 </>
               )}
 
-              <span>
-                <ViewAsyncQueriesButton
-                  queries={viewableQueryIds}
-                  error={data.experiments.error}
-                  ctaComponent={(onClick) => (
-                    <Link onClick={onClick}>View queries</Link>
-                  )}
-                />{" "}
-                for more information.
-              </span>
+              {viewableQueryIds.length > 0 ? (
+                <span>
+                  <ViewAsyncQueriesButton
+                    queries={viewableQueryIds}
+                    error={data.experiments.error}
+                    ctaComponent={(onClick) => (
+                      <Link onClick={onClick}>View queries</Link>
+                    )}
+                  />{" "}
+                  for more information.
+                  {someQueriesHidden &&
+                    " The list leaves out queries you can't access."}
+                </span>
+              ) : (
+                <span>
+                  You can&apos;t access these queries, so their details are
+                  hidden. Ask an admin to check them.
+                </span>
+              )}
             </>
           )}
         </Callout>
@@ -884,7 +895,8 @@ const ImportExperimentList: FC<{
           </div>
         )}
 
-      {showQueries && hasStarted && (
+      {/* With no query the user can access, there's nothing to view. */}
+      {showQueries && viewableQueryIds.length > 0 && (
         <div>
           <ViewAsyncQueriesButton
             queries={viewableQueryIds}

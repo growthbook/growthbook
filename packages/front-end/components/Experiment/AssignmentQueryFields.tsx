@@ -686,7 +686,8 @@ export function ClusterExperimentFields({
       value={subUnitIdentifier}
       onChange={setSubUnitIdentifier}
       placeholder="Choose..."
-      required
+      // A disabled select can't be changed; its saved value is kept as is.
+      required={!disabled}
       disabled={disabled}
       sort={false}
       options={subUnitOptions.map((type) => ({

@@ -211,7 +211,10 @@ const LEGACY_PAST_EXPERIMENTS_QUERY_NAME = "experiments";
 export const HIDDEN_PAST_EXPERIMENTS_QUERY_NAME = "hidden";
 
 // The record's error is the first failed query's, which may be a hidden one's.
-export const HIDDEN_PAST_EXPERIMENTS_ERROR = "Some import queries failed.";
+// Only used when a pointer was hidden: from Projects the user can't access, or
+// removed from the data source.
+export const HIDDEN_PAST_EXPERIMENTS_ERROR =
+  "Some import queries failed. Details are hidden for queries you can't access. Ask an admin to review them.";
 
 /**
  * A record holds every assignment query's rows, runs and query pointers, so
