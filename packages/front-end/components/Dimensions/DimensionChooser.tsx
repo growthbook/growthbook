@@ -5,7 +5,7 @@ import {
   ExperimentSnapshotInterface,
 } from "shared/types/experiment-snapshot";
 import { Flex } from "@radix-ui/themes";
-import { getSnapshotAnalysis, isProjectListValidForProject } from "shared/util";
+import { getSnapshotAnalysis } from "shared/util";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { IncrementalRefreshInterface } from "shared/validators";
@@ -16,6 +16,7 @@ import {
   buildDateCutoffDimensionId,
   formatDateCutoffLabel,
   isCustomDimensionId,
+  isDimensionOfferedForProject,
   parseDimensionId,
 } from "shared/experiments";
 import { getValidDate } from "shared/dates";
@@ -376,11 +377,11 @@ export default function DimensionChooser({
   // keeping any the experiment or this analysis already uses.
   const projectDimensions = useMemo(
     () =>
-      dimensions.filter(
-        (d) =>
-          isProjectListValidForProject(d.projects, experiment?.project) ||
-          d.id === value ||
-          experiment?.precomputedUnitDimensionIds?.includes(d.id),
+      dimensions.filter((d) =>
+        isDimensionOfferedForProject(d, experiment?.project, [
+          value,
+          ...(experiment?.precomputedUnitDimensionIds ?? []),
+        ]),
       ),
     [
       dimensions,

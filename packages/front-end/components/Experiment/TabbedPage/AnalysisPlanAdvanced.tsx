@@ -1,10 +1,10 @@
 import { ReactNode, useEffect, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
+import { getExposureQueryIdentifierTypes } from "shared/util";
 import {
-  getExposureQueryIdentifierTypes,
-  isProjectListValidForProject,
-} from "shared/util";
-import { expandMetricGroups } from "shared/experiments";
+  expandMetricGroups,
+  isDimensionOfferedForProject,
+} from "shared/experiments";
 import { getValidDate } from "shared/dates";
 import {
   getUnsetAnalysisSettings,
@@ -281,9 +281,10 @@ export default function AnalysisPlanAdvanced({
               (d) =>
                 d.datasource === datasourceId &&
                 (!identifierType || d.userIdType === identifierType) &&
-                (isProjectListValidForProject(d.projects, experiment.project) ||
-                  savedUnitDimensionIds.includes(d.id) ||
-                  experiment.precomputedUnitDimensionIds?.includes(d.id)),
+                isDimensionOfferedForProject(d, experiment.project, [
+                  ...savedUnitDimensionIds,
+                  ...(experiment.precomputedUnitDimensionIds ?? []),
+                ]),
             )
             .map((d) => ({ label: d.name, value: d.id }))
         : [],

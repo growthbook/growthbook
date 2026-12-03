@@ -9,6 +9,7 @@ import {
 } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { getExposureQueryIdentifierTypes } from "../util/exposure-queries";
+import { isProjectListValidForProject } from "../util";
 
 export const MAX_PRECOMPUTED_DIMENSION_CELLS = 1000;
 // Data source defaults can't know an experiment's variation count, so the
@@ -19,6 +20,19 @@ const EXPERIMENT_DIMENSION_KEY_PREFIX = "exp:";
 
 export function getExperimentDimensionKey(column: string): string {
   return `${EXPERIMENT_DIMENSION_KEY_PREFIX}${column}`;
+}
+
+// SQL dimension pickers offer the experiment's project's dimensions, plus any
+// already in use so a selection never disappears.
+export function isDimensionOfferedForProject(
+  dimension: Pick<DimensionInterface, "id" | "projects">,
+  project: string | undefined,
+  keepIds: string[],
+): boolean {
+  return (
+    isProjectListValidForProject(dimension.projects, project) ||
+    keepIds.includes(dimension.id)
+  );
 }
 
 export function getExposureQueryDimensions({
