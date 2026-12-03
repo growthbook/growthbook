@@ -46,6 +46,7 @@ import Tooltip from "@/ui/Tooltip";
 import {
   DropdownMenu,
   DropdownMenuItem,
+  MoreMenuTrigger,
   ROW_MENU_COLUMN_WIDTH,
   RowMenuTrigger,
 } from "@/ui/DropdownMenu";
@@ -77,6 +78,7 @@ function plural(n: number, word: string) {
 }
 
 export default function DimensionsList() {
+  const router = useRouter();
   const { datasource, options, setDatasource } = useSelectedDatasource();
   const { dimensions, mutateDefinitions, ready, error } = useDefinitions();
   const { apiCall } = useAuth();
@@ -203,6 +205,9 @@ export default function DimensionsList() {
     datasource,
     hasCommercialFeature("pipeline-mode"),
   );
+  const canEditPipeline =
+    !!datasource.properties?.supportsWritingTables &&
+    hasCommercialFeature("pipeline-mode");
   const addButton = hasFileConfig() ? null : (
     <Tooltip
       content="You don't have permission to add dimensions."
@@ -417,7 +422,23 @@ export default function DimensionsList() {
             <Heading as="h1" size="xl">
               Dimensions
             </Heading>
-            {rows.length > 0 && addButton}
+            <Flex align="center" gap="3">
+              {rows.length > 0 && addButton}
+              {canEditPipeline && (
+                <DropdownMenu
+                  trigger={<MoreMenuTrigger label="More options" size="lg" />}
+                  menuPlacement="end"
+                >
+                  <DropdownMenuItem
+                    onClick={() => {
+                      router.push(`/datasources/${datasource.id}#settings`);
+                    }}
+                  >
+                    Edit Data Pipeline Settings
+                  </DropdownMenuItem>
+                </DropdownMenu>
+              )}
+            </Flex>
           </Flex>
           <Text as="div" color="text-low">
             User properties, like country or browser, that experiment results
@@ -457,8 +478,7 @@ export default function DimensionsList() {
               <Callout
                 status="warning"
                 action={
-                  datasource.properties?.supportsWritingTables &&
-                  hasCommercialFeature("pipeline-mode") ? (
+                  canEditPipeline ? (
                     <LinkButton
                       href={`/datasources/${datasource.id}#settings`}
                       color="inherit"
