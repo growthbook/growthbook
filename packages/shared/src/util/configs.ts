@@ -897,14 +897,14 @@ export function resolveConfigChain(
   return { effectiveSchema: [...schemaByKey.values()], fields };
 }
 
-// What a Config's own keys merge onto when served, by key: its chain resolved
-// without those keys, its own Constant layers kept.
+// What a Config's own keys merge onto when served: its chain resolved without
+// those keys, its own Constant layers kept. Pass the chain as it's served.
 export function resolveConfigMergeBase(
   chain: ConfigChainNode[],
   configKey: string,
   layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,
-): Map<string, unknown> {
-  const { fields } = resolveConfigChain(
+): ResolvedConfigField[] {
+  return resolveConfigChain(
     chain.map((node) => {
       if (node.key !== configKey) return node;
       const layers = parsePlainJSONObject(node.value ?? "")?.[
@@ -919,8 +919,7 @@ export function resolveConfigMergeBase(
       };
     }),
     layerOf,
-  );
-  return new Map(fields.map((f) => [f.key, f.value]));
+  ).fields.filter((f) => f.value !== undefined);
 }
 
 // Whether any node in a chain declares a `@const:`/`@config:` `$extends`

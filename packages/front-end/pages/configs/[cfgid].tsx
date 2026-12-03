@@ -8,6 +8,7 @@ import {
   canLandRevertToTarget,
   canPublishRevisionEntity,
   canReviewRevisionEntity,
+  holdsFlagFamilyBypass,
   holdsRevisionDestination,
   revisionPublishFootprint,
   serveFootprint,
@@ -30,6 +31,7 @@ import {
   getConstantRevisionChange,
   getLiveRevision,
   getRevisionNumberById,
+  isArmedToPublish,
   isRevisionEditLockedBySchedule,
 } from "shared/enterprise";
 import { isActiveDraftStatus } from "shared/validators";
@@ -47,6 +49,7 @@ import {
   fieldsToPython,
   fieldsToRust,
   fieldsToTsType,
+  formatConfigValuePath,
   collectConfigValueIssuesByKey,
   getConfigSubtree,
   getReviewSetting,
@@ -83,7 +86,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
-import { appendIgnoreWarnings, useAuth } from "@/services/auth";
+import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -191,7 +194,6 @@ import ConfigCustomHooksSection from "@/components/Configs/ConfigCustomHooksSect
 import ConfigUsageSection from "@/components/Configs/ConfigUsageSection";
 import {
   ResolvedField,
-  fieldValueIssues,
   parseFieldValueInput,
   LineageNode,
   blankField,
@@ -216,6 +218,8 @@ type ResolvedResponse = {
   fieldCounts?: Record<string, number>;
   configNames?: Record<string, string>;
   archivedByKey?: Record<string, boolean>;
+  // The chain's Configs that reach the payload.
+  servedKeys: string[];
   draftByKey?: Record<string, boolean>;
   // The editor and JSON view keep references raw; this drives `@const:` squashing in the table.
   constants: (Pick<
@@ -815,17 +819,24 @@ export default function ConfigDetailPage(): React.ReactElement {
     return out;
   }, [displayChain, layerOf]);
 
-  // What this Config resolves to before its own value, which the JSON view's
-  // Full merges onto, and the Configs that supply it. References stay raw, as
-  // they're edited there. An ancestor's layer shows as the values it supplies.
+  // What this Config's own keys merge onto when served.
+  const mergeBase = useMemo(
+    () =>
+      !data || !displayedConfig
+        ? []
+        : resolveConfigMergeBase(
+            displayChain.filter((n) => data.servedKeys.includes(n.key)),
+            displayedConfig.key,
+            layerOf,
+          ),
+    [data, displayedConfig, displayChain, layerOf],
+  );
+
+  // What this Config inherits, which the JSON view's Full merges onto, and the
+  // Configs that supply it. Its own layers stay raw, as they're edited there.
   const inherited = useMemo(() => {
     const others = displayChain.filter((n) => n.key !== displayedConfig?.key);
-    const { fields } = resolveConfigChain(
-      displayChain.map((n) =>
-        n.key === displayedConfig?.key ? { ...n, value: "{}" } : n,
-      ),
-      layerOf,
-    );
+    const fields = mergeBase.filter((f) => f.source !== displayedConfig?.key);
     const valueSources = new Set(fields.map((f) => f.source));
     const name = (n: ConfigChainNode) =>
       n.name ?? data?.configNames?.[n.key] ?? n.key;
@@ -836,7 +847,7 @@ export default function ConfigDetailPage(): React.ReactElement {
       valueFrom: others.filter((n) => valueSources.has(n.key)).map(name),
       schemaFrom: others.filter((n) => n.schema?.fields.length).map(name),
     };
-  }, [displayChain, displayedConfig?.key, data?.configNames, layerOf]);
+  }, [displayChain, displayedConfig?.key, data?.configNames, mergeBase]);
 
   // The resolved (inherited+own) value cross-field rules run against, with
   // Constant references resolved to what's served. Present keys only.
@@ -1348,23 +1359,11 @@ export default function ConfigDetailPage(): React.ReactElement {
       ? `?revisionId=${selectedRevision.id}`
       : `?forceCreateRevision=1`;
 
-  // A draft write that leaves the value off its schema asks to be
-  // acknowledged. The rows show those issues, so a save made while they do
-  // carries the acknowledgment.
-  const propertyUrl = (showsIssues: boolean): string => {
-    const url = `/configs/${config.id}/property${writeQuery()}`;
-    return showsIssues ? appendIgnoreWarnings(url) : url;
-  };
-
   // One property per request, so a stale read can't drop properties another
   // writer added.
-  const savePropertyValue = async (
-    property: string,
-    value: unknown,
-    showsIssues: boolean,
-  ) => {
+  const savePropertyValue = async (property: string, value: unknown) => {
     const res = await apiCall<{ revision?: Revision }>(
-      propertyUrl(showsIssues),
+      `/configs/${config.id}/property${writeQuery()}`,
       { method: "PUT", body: JSON.stringify({ property, value }) },
     );
     await mutate();
@@ -1373,7 +1372,7 @@ export default function ConfigDetailPage(): React.ReactElement {
 
   const removePropertyValue = async (property: string) => {
     const res = await apiCall<{ revision?: Revision }>(
-      propertyUrl(schemaIssuesByKey.size > 0),
+      `/configs/${config.id}/property${writeQuery()}`,
       { method: "DELETE", body: JSON.stringify({ property }) },
     );
     await mutate();
@@ -1414,38 +1413,48 @@ export default function ConfigDetailPage(): React.ReactElement {
       setEditKey(f.key);
     });
 
+  // What saving the open row keeps as this Config's own value for its key.
+  // Left as shown, the value is pinned whole. An edited object merges onto the
+  // one beneath it: only what differs is kept, with what this Config had
+  // already set, and the keys it leaves out are still served.
+  const overrideEdit = (() => {
+    const shown = resolved.fields.find((f) => f.key === editKey);
+    if (!editKey || !shown) return null;
+    const result = parseFieldValueInput(
+      editText,
+      shown.field,
+      editKind === "null",
+    );
+    if (result.kind === "error") return null;
+    if (!valueDirty || isEqual(result.value, shown.value)) {
+      return {
+        value: result.value,
+        removed: [],
+        saves: editSeed.savesUntouched,
+      };
+    }
+    const { patch, removed } = diffMergePatch(
+      mergeBase.find((f) => f.key === editKey)?.value,
+      result.value,
+      ownValue()[editKey],
+    );
+    return {
+      value: patch,
+      removed,
+      saves: !removed.length || !isEqual(patch, {}) || editKey in ownValue(),
+    };
+  })();
+
+  // Save is disabled while the value can't be parsed.
   const submitOverride = async () => {
-    if (!editKey || savingValue) return;
-    if (!valueDirty && !editSeed.savesUntouched) {
+    if (!editKey || savingValue || !overrideEdit) return;
+    if (!overrideEdit.saves) {
       closeEdits();
       return;
     }
-    const field = resolved.fields.find((f) => f.key === editKey)?.field ?? null;
-    const result = parseFieldValueInput(editText, field, editKind === "null");
-    // Save is disabled while the value can't be parsed.
-    if (result.kind === "error") return;
-    // Saved untouched, an override pins the whole value. An edited object
-    // merges onto the one beneath it, so only what differs from that is kept,
-    // with what this Config had already set.
-    const value = valueDirty
-      ? diffMergePatch(
-          resolveConfigMergeBase(
-            displayChain,
-            displayedConfig.key,
-            layerOf,
-          ).get(editKey),
-          result.value,
-          ownValue()[editKey],
-        ).patch
-      : result.value;
     setSavingValue(true);
     try {
-      await savePropertyValue(
-        editKey,
-        value,
-        schemaIssuesByKey.size > 0 ||
-          fieldValueIssues(field, result.value).length > 0,
-      );
+      await savePropertyValue(editKey, overrideEdit.value);
       closeEdits();
     } catch (e) {
       setEditError(e instanceof Error ? e.message : "Failed to save value");
@@ -2423,6 +2432,13 @@ export default function ConfigDetailPage(): React.ReactElement {
                                     startEdit({ kind: "value", key: f.key })
                                   }
                                   onSubmit={submitOverride}
+                                  keptKeys={(overrideEdit?.removed ?? []).map(
+                                    formatConfigValuePath,
+                                  )}
+                                  keepsSchemaIssues={
+                                    !selectedRevision ||
+                                    !isArmedToPublish(selectedRevision)
+                                  }
                                   onCancelEdit={closeEdits}
                                   onEditDefinition={() =>
                                     startEdit({ kind: "field", key: f.key })
@@ -2680,8 +2696,8 @@ export default function ConfigDetailPage(): React.ReactElement {
                   configPublishEnvironments(config),
                 )}
                 canBypassApproval={canBypassApproval}
-                canSkipSchemaValidation={permissionsUtil.canBypassFlagApprovalChecks(
-                  { project: undefined },
+                canSkipSchemaValidation={holdsFlagFamilyBypass(
+                  permissionsUtil,
                   "config",
                 )}
                 publishBlockedReason={

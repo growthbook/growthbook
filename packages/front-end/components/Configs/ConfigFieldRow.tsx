@@ -11,6 +11,7 @@ import Tooltip from "@/ui/Tooltip";
 import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import HelperText from "@/ui/HelperText";
+import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
 import MarkdownLinks from "@/components/Markdown/MarkdownLinks";
 import Checkbox from "@/ui/Checkbox";
 import {
@@ -109,6 +110,8 @@ export default function ConfigFieldRow({
   setEditKind,
   onStartEdit,
   onSubmit,
+  keptKeys = [],
+  keepsSchemaIssues = true,
   onCancelEdit,
   onEditDefinition,
   onRemoveField,
@@ -136,6 +139,10 @@ export default function ConfigFieldRow({
   setEditKind: (k: "value" | "null") => void;
   onStartEdit: () => void;
   onSubmit: () => void;
+  // Inherited keys the open edit leaves out, which stay served.
+  keptKeys?: string[];
+  // Whether a save may keep a value its schema rejects, as an unarmed draft may.
+  keepsSchemaIssues?: boolean;
   onCancelEdit: () => void;
   onEditDefinition: () => void;
   onRemoveField: () => void;
@@ -204,7 +211,7 @@ export default function ConfigFieldRow({
     isEditing ? f.field : null,
     isEditing ? editText : "",
     isEditing && editKind === "null",
-    true,
+    keepsSchemaIssues,
   );
   // JSON with slips in it is fixed on Save and shown back, to save again.
   const repairedText =
@@ -295,6 +302,11 @@ export default function ConfigFieldRow({
               )}
             </Box>
             <FieldValueIssues {...schemaIssues} />
+            <KeptKeysWarning
+              patch="An override"
+              source="inherited value"
+              keys={keptKeys}
+            />
             {repaired && (
               <HelperText status="info" size="sm" mt="1">
                 We fixed some errors in the value. If it looks correct, save

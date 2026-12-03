@@ -14,7 +14,8 @@ export default function useFieldValueIssues(
   field: SchemaField | null,
   text: string,
   isNull = false,
-  // A draft may hold a value with issues: publishing is where they're rejected.
+  // A draft not armed to publish may hold a value with issues: publishing is
+  // where they're rejected.
   draft = false,
 ): { issues: string[]; lineMarks: LineMark[]; blocking: boolean } {
   // Whether the org rejects a value with issues, or only warns.

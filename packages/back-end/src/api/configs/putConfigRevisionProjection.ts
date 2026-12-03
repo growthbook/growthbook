@@ -16,7 +16,6 @@ import {
   configDraftState,
   configValidationLeaf,
 } from "back-end/src/services/configValidation";
-import { isArmed } from "back-end/src/services/confirmations";
 import { dispatchConfigRevisionEvent } from "back-end/src/services/configRevisionEvents";
 import {
   discardIfJustCreated,
@@ -106,7 +105,7 @@ export const putConfigRevisionProjection = createApiRequestHandler(
       req.context,
       configValidationLeaf(draft, { schema: normalizedSchema }),
       { value: draft.value },
-      { unarmedDraft: !isArmed(revision) },
+      { draft: revision },
     );
 
     // Capture this source's projection (TS/Protobuf carry named types; a

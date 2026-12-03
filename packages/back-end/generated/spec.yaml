@@ -2835,12 +2835,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -4495,12 +4497,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -4729,12 +4733,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -5013,12 +5019,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -5329,12 +5337,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -5411,12 +5421,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -5529,12 +5541,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - prerequisites
@@ -5623,12 +5637,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - holdout
@@ -5705,12 +5721,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - archived
@@ -5789,12 +5807,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - environment
@@ -6746,12 +6766,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -7471,12 +7493,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -7578,12 +7602,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - environment
@@ -7666,12 +7692,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - environment
@@ -8226,12 +8254,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -8315,12 +8345,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -8603,12 +8635,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -8681,12 +8715,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -8833,12 +8869,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -9854,12 +9892,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -10836,12 +10876,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -11083,12 +11125,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -11436,12 +11480,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -11902,12 +11948,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -11996,12 +12044,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -12116,12 +12166,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - prerequisites
@@ -12206,12 +12258,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - holdout
@@ -12285,12 +12339,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - archived
@@ -12366,12 +12422,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - environment
@@ -12978,12 +13036,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -13754,12 +13814,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -13887,12 +13949,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -13970,12 +14034,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - ruleIds
@@ -14652,12 +14718,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -14739,12 +14807,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -14908,12 +14978,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -15460,12 +15532,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -15629,12 +15703,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -15711,12 +15787,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -15886,12 +15964,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -16909,12 +16989,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - trackingKey
@@ -17748,12 +17830,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipChecklist:
                   type: boolean
@@ -18122,12 +18206,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -18393,12 +18479,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - results
@@ -18589,12 +18677,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - enableTemporaryRollout
@@ -18716,12 +18806,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -26548,12 +26640,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -27614,12 +27708,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - archived
@@ -27829,12 +27925,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -28062,12 +28160,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               required:
                 - scheduledPublishAt
@@ -28310,12 +28410,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -28444,12 +28546,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
               additionalProperties: false
       responses:
@@ -28812,12 +28916,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -28935,12 +29041,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -29023,12 +29131,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -29518,12 +29628,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -29611,12 +29723,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -29867,12 +29981,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -30125,12 +30241,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -30282,12 +30400,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -30548,12 +30668,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -31099,12 +31221,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -31244,12 +31368,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -31331,12 +31457,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -31794,12 +31922,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -31947,12 +32077,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -32074,12 +32206,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -32142,6 +32276,14 @@ paths:
         draft; the config then inherits that property from its parent (if any).
         Every other property is untouched. Pass `version: "new"` to auto-create
         a draft.
+
+
+        If the draft's value would no longer match the Config's effective
+        schema, the request returns a 422 listing each mismatch. Send the
+        `ignoreWarnings=true` query parameter to keep it in the draft anyway,
+        for example while an ancestor's schema change is still unpublished.
+        Publishing checks the schema again. A draft scheduled to publish, or set
+        to publish on approval, refuses the write instead.
       tags:
         - config-revisions
       parameters:
@@ -32286,12 +32428,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -32424,12 +32568,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -32589,12 +32735,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -32682,12 +32830,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -32982,12 +33132,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -33213,12 +33365,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-
@@ -33332,6 +33486,12 @@ paths:
         specified historical revision. Defaults to creating a draft; when the
         org enables 'reverts bypass approval' it defaults to publishing
         immediately. Pass `strategy` to override.
+
+
+        If the reverted value no longer matches the Config's effective schema, a
+        revert staged as a draft returns a 422 listing each mismatch. Send
+        `ignoreWarnings: true` to stage it anyway. Publishing checks the schema
+        again.
       tags:
         - config-revisions
       parameters:
@@ -33372,12 +33532,14 @@ paths:
                     response and continue. This covers experiment guards, locked
                     dependents, and references affected by an archive. When the
                     organization treats schema failures as warnings, it also
-                    covers schema and invariant warnings. It never bypasses a
-                    rejected Custom Hook. On revision publish endpoints, it can
-                    also force-publish an out-of-date draft when the caller has
-                    Bypass draft approvals access. Only set this when a person
-                    has explicitly asked you to. If a check blocks you, stop and
-                    ask a person instead of working around it.
+                    covers schema and invariant warnings. On a Config draft that
+                    isn't set to publish, it keeps a value the schema rejects.
+                    It never bypasses a rejected Custom Hook. On revision
+                    publish endpoints, it can also force-publish an out-of-date
+                    draft when the caller has Bypass draft approvals access.
+                    Only set this when a person has explicitly asked you to. If
+                    a check blocks you, stop and ask a person instead of working
+                    around it.
                   type: boolean
                 skipSchemaValidation:
                   description: >-

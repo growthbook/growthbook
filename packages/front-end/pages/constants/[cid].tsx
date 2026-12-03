@@ -7,6 +7,7 @@ import {
   canLandRevertToTarget,
   canPublishRevisionEntity,
   canReviewRevisionEntity,
+  holdsFlagFamilyBypass,
   holdsRevisionDestination,
   serveFootprint,
 } from "shared/permissions";
@@ -796,8 +797,8 @@ export default function ConstantDetailPage(): React.ReactElement {
                   constantPublishEnvironments(),
                 )}
                 canBypassApproval={canBypassApproval}
-                canSkipSchemaValidation={permissionsUtil.canBypassFlagApprovalChecks(
-                  { project: undefined },
+                canSkipSchemaValidation={holdsFlagFamilyBypass(
+                  permissionsUtil,
                   "constant",
                 )}
                 selectRevision={selectRevision}

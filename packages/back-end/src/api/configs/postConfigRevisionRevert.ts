@@ -210,7 +210,7 @@ export const postConfigRevisionRevert = createApiRequestHandler(
         );
       } else {
         await assertConfigValueValid(req.context, revertLeaf, revertValues, {
-          unarmedDraft: true,
+          draft: null,
         });
       }
     },

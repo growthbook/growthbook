@@ -907,6 +907,7 @@ describe("confirmations", () => {
     });
     expect(refused.body.warnings).toEqual([
       expect.stringContaining("x isn't in the schema"),
+      expect.stringContaining("can't be published until"),
     ]);
   });
 

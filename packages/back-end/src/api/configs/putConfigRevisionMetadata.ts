@@ -19,7 +19,6 @@ import {
   configDraftState,
   configValidationLeaf,
 } from "back-end/src/services/configValidation";
-import { isArmed } from "back-end/src/services/confirmations";
 import { dispatchConfigRevisionEvent } from "back-end/src/services/configRevisionEvents";
 import {
   discardIfJustCreated,
@@ -133,7 +132,7 @@ export const putConfigRevisionMetadata = createApiRequestHandler(
         req.context,
         configValidationLeaf(draft, fieldsToUpdate),
         { value: draft.value },
-        { unarmedDraft: !isArmed(revision) },
+        { draft: revision },
       );
 
       // "Base wins": re-normalize now on a lineage change so reviewers don't see

@@ -11,6 +11,7 @@ import {
 } from "shared/validators";
 import { ConfigInterface, ConfigWithoutValue } from "shared/types/config";
 import {
+  ArmableRevision,
   JsonPatchOperation,
   Revision,
   normalizeProposedChanges,
@@ -81,7 +82,6 @@ import {
   syncScopedConfigMarkers,
 } from "back-end/src/services/constants";
 import { assertConfigArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
-import { ArmableRevision, isArmed } from "back-end/src/services/confirmations";
 import {
   getClientResolvables,
   getResolvableValues,
@@ -308,6 +308,11 @@ export const getConfigResolved = async (
 
   const chain = linearizeConfigDag(config.key, byKey);
   const { effectiveSchema, fields } = resolveConfigChain(chain);
+  // The payload skips an archived base, and the bases reached only through it.
+  const servedKeys = linearizeConfigDag(
+    config.key,
+    new Map([...byKey].filter(([key, c]) => key === config.key || !c.archived)),
+  ).map((node) => node.key);
 
   // Whether the family allows extra keys — governed by the `parent`-spine root's
   // checkbox (mixin bases' extensibility is ignored) / org default.
@@ -488,6 +493,7 @@ export const getConfigResolved = async (
     fieldCounts,
     configNames,
     archivedByKey,
+    servedKeys,
     draftByKey,
     constants,
   });
@@ -1177,13 +1183,15 @@ const writeConfig = async (
   // publish leaves nothing behind. Unlock (FlagsBypassApprovals) to publish.
   const willPublish =
     wantsMerge && (!approvalRequired || bypassApproval || autoPublish);
-  // A draft armed to publish unattended is held to its schema like a publish.
-  const staysInDraft = (draft: ArmableRevision | null) =>
-    !willPublish && !(draft && isArmed(draft));
+  const draftWrite = (draft: ArmableRevision | null) =>
+    willPublish ? undefined : { draft };
   if (valueAffectingChange) {
-    await assertConfigValueValid(context, proposedLeaf, proposedValues, {
-      unarmedDraft: staysInDraft(targetRevision),
-    });
+    await assertConfigValueValid(
+      context,
+      proposedLeaf,
+      proposedValues,
+      draftWrite(targetRevision),
+    );
   }
   if (willPublish) {
     // Landing a move takes publish in the destination too.
@@ -1263,7 +1271,7 @@ const writeConfig = async (
               value: strippedValue,
             }),
             { value: strippedValue },
-            { unarmedDraft: staysInDraft(row) },
+            draftWrite(row),
           );
           return configPatchOps({
             ...(fieldsToUpdate as Record<string, unknown>),

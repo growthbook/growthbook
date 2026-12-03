@@ -1068,13 +1068,13 @@ describe("resolveConfigMergeBase", () => {
       "child",
       (node) => layers[node.key] ?? null,
     );
-    expect(Object.fromEntries(base)).toEqual({
-      retry: { attempts: 5 },
-      region: "eu",
-    });
+    expect(base.map((f) => [f.key, f.value, f.source])).toEqual([
+      ["retry", { attempts: 5 }, "parent"],
+      ["region", "eu", "child"],
+    ]);
     // An entered value the layer overrides is kept, not read as inherited.
     expect(
-      diffMergePatch(base.get("retry"), { attempts: 3, delay: 2 }).patch,
+      diffMergePatch(base[0].value, { attempts: 3, delay: 2 }).patch,
     ).toEqual({ attempts: 3, delay: 2 });
   });
 });
