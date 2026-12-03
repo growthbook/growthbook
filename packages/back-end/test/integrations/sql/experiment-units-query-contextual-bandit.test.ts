@@ -3,7 +3,7 @@ import type {
   ExperimentUnitsQueryParams,
   ExperimentUnitsQuerySettings,
 } from "shared/types/integrations";
-import { postgresDialect } from "shared/dialects";
+import { clickHouseDialect, postgresDialect } from "shared/dialects";
 import { getExperimentUnitsQuery } from "back-end/src/integrations/sql/queries/experiment-units-query";
 
 const datasource = {
@@ -218,6 +218,31 @@ describe("getExperimentUnitsQuery contextual bandit per-exposure (eachExposure) 
     );
     // Each per-row unit reads that shared value and carries it as next_unit_start.
     expect(c).toContain("MIN(e.next_distinct_start)ASnext_unit_start");
+  });
+
+  it("makes next_unit_start NULL on the last exposure for ClickHouse (not epoch)", () => {
+    const sql = getExperimentUnitsQuery(
+      clickHouseDialect,
+      datasource,
+      makeParams(
+        makeUnitsSettings({
+          perExposure: true,
+          banditSettings: {
+            contextualBandit: true,
+          },
+        } as unknown as Partial<ExperimentUnitsQuerySettings>),
+      ),
+    );
+    const c = compact(sql);
+
+    // Plain LEAD over a non-Nullable DateTime returns epoch past the end of the
+    // partition on ClickHouse, which would strip all metric events from each
+    // user's last exposure. leadInFrame(toNullable(...)) over a full-partition
+    // frame keeps the last row genuinely NULL so it reads as "no upper bound".
+    expect(c).toContain(
+      "leadInFrame(toNullable(timestamp))OVER(PARTITIONBYORDERBYtimestampROWSBETWEENUNBOUNDEDPRECEDINGANDUNBOUNDEDFOLLOWING)ASnext_unit_start",
+    );
+    expect(c).not.toContain("LEAD(timestamp)OVER");
   });
 
   it("does not generate a row key or emit next_unit_start under first exposure (default)", () => {

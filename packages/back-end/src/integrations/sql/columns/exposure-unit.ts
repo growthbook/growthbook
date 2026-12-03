@@ -1,4 +1,5 @@
 import type { ExperimentUnitsQuerySettings } from "shared/types/integrations";
+import type { SqlDialect } from "shared/types/sql";
 
 /** Carried on __experimentUnits so the metric join can bound a per-exposure attribution window. */
 export const NEXT_UNIT_START_COLUMN = "next_unit_start";
@@ -69,6 +70,7 @@ export function getExposureRowKeyColumn(
  *                   and `${NEXT_UNIT_START_COLUMN}`.
  */
 export function getDistinctExposureStartsCte(
+  dialect: SqlDialect,
   startsCte: string,
   sourceCte: string,
   baseIdType: string,
@@ -77,9 +79,13 @@ export function getDistinctExposureStartsCte(
     SELECT
       ${baseIdType}
       , timestamp
-      , LEAD(timestamp) OVER (
-          PARTITION BY ${baseIdType} ORDER BY timestamp
-        ) AS ${NEXT_UNIT_START_COLUMN}
+      -- Must be NULL on each user's last exposure so it reads as "no upper
+      -- bound". 
+      , ${dialect.leadNullable(
+        "timestamp",
+        [baseIdType],
+        ["timestamp"],
+      )} AS ${NEXT_UNIT_START_COLUMN}
     FROM (
       SELECT DISTINCT ${baseIdType}, timestamp FROM ${sourceCte}
     ) distinct_starts

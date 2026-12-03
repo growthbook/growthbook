@@ -337,6 +337,7 @@ export function getExperimentUnitsQuery(
     ${
       perExposure
         ? `, ${getDistinctExposureStartsCte(
+            dialect,
             "__distinctExposureStarts",
             "__experimentExposures",
             baseIdType,

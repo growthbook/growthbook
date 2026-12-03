@@ -166,6 +166,21 @@ if(
   // than JS .length but fine for the document-size guard.
   stringLength: (column: string) => `length(${column})`,
 
+  // Plain LEAD over a non-Nullable column (e.g. DateTime) returns the type
+  // default (epoch) past the end of the partition, not NULL. Wrap the value in
+  // toNullable and use leadInFrame with an explicit full-partition frame so the
+  // last row is genuinely NULL — matching standard LEAD on other engines.
+  leadNullable: (
+    valueCol: string,
+    partitionCols: string[],
+    orderCols: string[],
+  ) =>
+    `leadInFrame(toNullable(${valueCol})) OVER (PARTITION BY ${partitionCols.join(
+      ", ",
+    )} ORDER BY ${orderCols.join(
+      ", ",
+    )} ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)`,
+
   // topK(k, 3, 'counts')(expr) returns the k most frequent values as
   // (value, approximate count, error) tuples, in descending-count order.
   // The 'counts' argument needs ClickHouse 24.3+; 3 is topK's default
