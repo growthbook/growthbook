@@ -25,7 +25,7 @@ function getExperimentDecisionCriteria({
   defaultDecisionCriteriaId?: string;
 }): DecisionCriteriaData {
   return resolveDecisionCriteria(
-    experimentDecisionCriteriaId ?? defaultDecisionCriteriaId,
+    experimentDecisionCriteriaId,
     (id) => orgCustomDecisionCriterias.find((dc) => dc.id === id),
     defaultDecisionCriteriaId,
   );

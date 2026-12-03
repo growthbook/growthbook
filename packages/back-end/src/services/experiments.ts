@@ -412,7 +412,7 @@ export async function getExperimentDecisionCriteria(
   }
 
   return resolveDecisionCriteria(
-    experimentId ?? orgDefaultId,
+    experimentId,
     (id) => customById.get(id),
     orgDefaultId,
   );
