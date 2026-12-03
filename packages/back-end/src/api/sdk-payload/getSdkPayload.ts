@@ -26,13 +26,14 @@ export const getSdkPayload = createApiRequestHandler({
   // Remote evaluation keeps rules server-side, so only serve them to callers
   // who can read every project the connection serves.
   if (params.remoteEvalEnabled) {
-    const { permissions } = req.context;
-    const canReadAll = params.projects.length
-      ? params.projects.every((p) =>
-          permissions.canReadSingleProjectResource(p),
-        )
-      : permissions.canReadSingleProjectResource("");
-    if (!canReadAll) permissions.throwPermissionError();
+    const { permissions, models } = req.context;
+    // An all-projects connection also serves projects a global reader is denied
+    const projects = params.projects.length
+      ? params.projects
+      : ["", ...(await models.projects.getAllIdsForOrg())];
+    if (!projects.every((p) => permissions.canReadSingleProjectResource(p))) {
+      permissions.throwPermissionError();
+    }
   }
 
   const defs = await getFeatureDefinitionsWithCache({
