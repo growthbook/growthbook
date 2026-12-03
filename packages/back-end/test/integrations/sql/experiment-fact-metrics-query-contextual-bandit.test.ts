@@ -194,8 +194,13 @@ describe("getExperimentFactMetricsQuery contextual bandit period weighting", () 
 });
 
 describe("getExperimentFactMetricsQuery contextual bandit per-exposure attribution", () => {
-  const boundPredicate =
-    "ANDm.timestamp>=d.timestampAND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start)";
+  // The join-level lower bound: the exposure must precede the event. Anchored to
+  // the ON clause (`m.user_id = d.user_id`) so it can't accidentally match a
+  // downstream window clause.
+  const joinLowerBound = "m.user_id=d.user_idANDm.timestamp>=d.timestamp";
+  const upperBound =
+    "AND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start)";
+  const boundPredicate = joinLowerBound + upperBound;
 
   it("most recent preceding: carries next_unit_start and bounds the metric join to one exposure", () => {
     const c = compact(
@@ -226,7 +231,7 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
     expect(c).toContain(boundPredicate);
   });
 
-  it("all preceding: no next_unit_start carry and no upper bound (window-only attribution)", () => {
+  it("all preceding: keeps the exposure-precedes-event lower bound but no upper bound", () => {
     const c = compact(
       buildSql({
         contextualBandit: true,
@@ -236,11 +241,13 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
       }),
     );
 
-    // The per-unit set does not carry next_unit_start and the join is not
-    // bounded, so a metric event credits every preceding exposure in the
-    // conversion window.
+    // The exposure must still precede the event (no crediting an event to a
+    // later exposure), so the lower bound is present...
+    expect(c).toContain(joinLowerBound);
+    // ...but there is no next_unit_start upper bound, so one event credits
+    // every preceding exposure within the conversion window.
     expect(c).not.toContain(",next_unit_start");
-    expect(c).not.toContain(boundPredicate);
+    expect(c).not.toContain(upperBound);
   });
 
   it("first exposure (not per-exposure) does not carry next_unit_start or bound the join", () => {
@@ -249,6 +256,7 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
     );
 
     expect(c).not.toContain(",next_unit_start");
+    expect(c).not.toContain(joinLowerBound);
     expect(c).not.toContain(boundPredicate);
   });
 

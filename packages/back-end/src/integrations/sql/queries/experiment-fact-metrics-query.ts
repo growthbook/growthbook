@@ -1100,8 +1100,12 @@ export function getExperimentFactMetricsQuery(
         LEFT JOIN __factTable${suffix} m ON (
           m.${baseIdType} = d.${baseIdType}
           ${
-            boundToMostRecentExposure
-              ? `AND m.timestamp >= d.timestamp AND (d.next_unit_start IS NULL OR m.timestamp < d.next_unit_start)`
+            perExposure
+              ? `AND m.timestamp >= d.timestamp${
+                  boundToMostRecentExposure
+                    ? ` AND (d.next_unit_start IS NULL OR m.timestamp < d.next_unit_start)`
+                    : ""
+                }`
               : ""
           }
         )
