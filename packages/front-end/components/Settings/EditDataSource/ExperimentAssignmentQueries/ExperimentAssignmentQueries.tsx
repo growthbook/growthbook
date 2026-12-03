@@ -4,6 +4,7 @@ import {
   ExposureQuery,
 } from "shared/types/datasource";
 import cloneDeep from "lodash/cloneDeep";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { PiCaretRight, PiDotsThreeVertical, PiPlus } from "react-icons/pi";
 import { Box, Card, Flex, Heading, IconButton } from "@radix-ui/themes";
 import { DimensionSlicesInterface } from "shared/types/dimension";
@@ -27,12 +28,16 @@ import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import { CustomDimensionMetadata } from "@/components/Settings/EditDataSource/DimensionMetadata/DimensionSlicesRunner";
 import ProjectBadges from "@/components/ProjectBadges";
 import UITooltip from "@/ui/Tooltip";
+import { DIMENSION_CONFIG_FLAG } from "@/services/datasources";
 
 type ExperimentAssignmentQueriesProps = DataSourceQueryEditingModalBaseProps;
 type UIMode = "view" | "edit" | "add" | "dimension";
 export const ExperimentAssignmentQueries: FC<
   ExperimentAssignmentQueriesProps
 > = ({ dataSource, onSave, onCancel, canEdit = true }) => {
+  // Not used yet; evaluated to log the rollout experiment's exposure, since
+  // this section is the other entry point that differs between its arms.
+  useFeatureIsOn(DIMENSION_CONFIG_FLAG);
   const initialOpenIndexes: boolean[] = Array.from(
     Array(dataSource.settings?.queries?.exposure?.length || 0),
   ).fill(true);

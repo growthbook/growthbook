@@ -1,4 +1,4 @@
-import { omit } from "lodash";
+import { cloneDeep, omit } from "lodash";
 import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
@@ -397,4 +397,88 @@ export function getDimensionConfigRows({
   );
 
   return [...columnRows, ...sqlRows];
+}
+
+export type DimensionConfigChange = {
+  dimension: string;
+  precompute: boolean;
+  // Assignment queries whose post-stratification list gains (precompute on)
+  // or loses (precompute off) the dimension
+  postStratificationExposureQueryIds: string[];
+};
+
+// Applies pre-compute flags from the Dimensions list and returns confirmed
+// settings, plus what each flag change does to post-stratification. Flags that
+// match the current settings are dropped.
+export function applyDimensionConfigChanges(
+  current: DataSourceSettings,
+  dimensionSettings: DimensionSetting[],
+): { settings: DataSourceSettings; changes: DimensionConfigChange[] } {
+  const settings = cloneDeep(current);
+  const exposureQueries = settings.queries?.exposure ?? [];
+  const keys = new Set(
+    exposureQueries.flatMap((q) =>
+      (q.dimensions ?? []).map(getExperimentDimensionKey),
+    ),
+  );
+  const flags = getPrecomputeFlags(settings.dimensionSettings);
+  const stored = [...(settings.dimensionSettings ?? [])];
+  const changes: DimensionConfigChange[] = [];
+
+  new Map(dimensionSettings.map((s) => [s.dimension, s.precompute])).forEach(
+    (precompute, dimension) => {
+      if (!keys.has(dimension)) {
+        throw new Error(`Unknown dimension: ${dimension}`);
+      }
+      if (flags.has(dimension) === precompute) return;
+
+      const index = stored.findIndex((s) => s.dimension === dimension);
+      if (index === -1) stored.push({ dimension, precompute });
+      else stored[index] = { dimension, precompute };
+
+      const column = dimension.slice(EXPERIMENT_DIMENSION_KEY_PREFIX.length);
+      const postStratificationExposureQueryIds = exposureQueries.flatMap(
+        (q) => {
+          const list = q.postStratificationDimensions ?? [];
+          if (!precompute) {
+            if (!list.includes(dimension)) return [];
+            q.postStratificationDimensions = list.filter(
+              (d) => d !== dimension,
+            );
+            return [q.id];
+          }
+          // Until #7917 splits pre-computed dimensions out of the group-by,
+          // every one there is post-stratified, so the list follows suit.
+          // Revisit once post-stratification can be chosen on its own.
+          if (list.includes(dimension) || !getColumnsWithValues(q).has(column))
+            return [];
+          q.postStratificationDimensions = [...list, dimension];
+          return [q.id];
+        },
+      );
+      changes.push({
+        dimension,
+        precompute,
+        postStratificationExposureQueryIds,
+      });
+    },
+  );
+
+  settings.dimensionSettings = stored;
+  settings.dimensionSettingsConfirmed = true;
+  return { settings, changes };
+}
+
+// Capped at MAX_PRECOMPUTED_UNIT_DIMENSIONS per identifier type, like the
+// experiment-level list.
+export function countPrecomputedSqlDimensions(
+  dimensions: Pick<DimensionInterface, "userIdType" | "precompute">[],
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  dimensions
+    .filter((d) => d.precompute)
+    .forEach((d) =>
+      counts.set(d.userIdType, (counts.get(d.userIdType) ?? 0) + 1),
+    );
+  return counts;
 }
