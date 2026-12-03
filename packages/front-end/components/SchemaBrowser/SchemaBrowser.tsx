@@ -24,6 +24,7 @@ import {
 } from "@/components/ResizablePanels";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import SchemaBrowserWrapper from "./SchemaBrowserWrapper";
 import RetryInformationSchemaCard from "./RetryInformationSchemaCard";
 import PendingInformationSchemaCard from "./PendingInformationSchemaCard";
@@ -335,9 +336,11 @@ export default function SchemaBrowser({
                                         className={actionStyles.icon}
                                       />
                                     </Text>
-                                    <span className={actionStyles.label}>
-                                      {schemaLabel}
-                                    </span>
+                                    <TruncatedText
+                                      text={schemaLabel}
+                                      weight="semibold"
+                                      focusable={false}
+                                    />
                                   </>
                                 }
                                 triggerWhenOpen={
@@ -347,9 +350,11 @@ export default function SchemaBrowser({
                                         className={actionStyles.icon}
                                       />
                                     </Text>
-                                    <span className={actionStyles.label}>
-                                      {schemaLabel}
-                                    </span>
+                                    <TruncatedText
+                                      text={schemaLabel}
+                                      weight="semibold"
+                                      focusable={false}
+                                    />
                                   </>
                                 }
                                 transitionTime={100}
@@ -386,9 +391,10 @@ export default function SchemaBrowser({
                                           className={actionStyles.icon}
                                         />
                                       </Text>
-                                      <span className={actionStyles.label}>
-                                        {table.tableName}
-                                      </span>
+                                      <TruncatedText
+                                        text={table.tableName}
+                                        focusable={false}
+                                      />
                                       <span
                                         className={clsx(
                                           actionStyles.actions,
@@ -398,10 +404,12 @@ export default function SchemaBrowser({
                                         <SchemaCopyButton
                                           value={tablePath}
                                           tooltip="Copy full table path"
+                                          ariaLabel={`Copy full path of ${table.tableName}`}
                                         />
                                         {updateSqlInput ? (
                                           <SchemaSqlInsertButton
                                             tooltip={`Insert SELECT * FROM ${tablePath} query into editor`}
+                                            ariaLabel={`Insert SELECT * FROM ${tablePath} query into editor`}
                                             onClick={() => {
                                               selectTable(table.id, tablePath);
                                               updateSqlInput(

@@ -1,7 +1,8 @@
 import { ReactNode } from "react";
 import { IconButton } from "@radix-ui/themes";
-import { PiCodeBlock, PiCopy } from "react-icons/pi";
+import { PiCodeBlock } from "react-icons/pi";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { CopyIcon } from "@/ui/ActionIcons";
 import Tooltip from "@/ui/Tooltip";
 
 // Radix ghost buttons bleed 4px past their box; rows size them as drawn.
@@ -29,9 +30,12 @@ function ActionTooltip({
 export function SchemaCopyButton({
   value,
   tooltip,
+  ariaLabel,
 }: {
   value: string;
   tooltip: string;
+  /** Names the row, so one row's button reads apart from the next. */
+  ariaLabel: string;
 }) {
   const { copySuccess, performCopy, copySupported } = useCopyToClipboard({
     timeout: 2000,
@@ -43,11 +47,11 @@ export function SchemaCopyButton({
         type="button"
         variant="ghost"
         size="1"
-        aria-label={tooltip}
+        aria-label={ariaLabel}
         style={GHOST_NO_BLEED}
         onClick={() => performCopy(value)}
       >
-        <PiCopy size={14} />
+        <CopyIcon copied={copySuccess} size="sm" />
       </IconButton>
     </ActionTooltip>
   );
@@ -55,11 +59,14 @@ export function SchemaCopyButton({
 
 export function SchemaSqlInsertButton({
   tooltip,
+  ariaLabel,
   disabledTooltip,
   disabled = false,
   onClick,
 }: {
   tooltip: string;
+  /** Names the row, so one row's button reads apart from the next. */
+  ariaLabel: string;
   disabledTooltip?: string;
   disabled?: boolean;
   onClick: () => void;
@@ -72,7 +79,11 @@ export function SchemaSqlInsertButton({
         variant="ghost"
         size="1"
         disabled={disabled}
-        aria-label={label}
+        aria-label={
+          disabled && disabledTooltip
+            ? `${ariaLabel}: ${disabledTooltip}`
+            : ariaLabel
+        }
         style={
           disabled
             ? { ...GHOST_NO_BLEED, pointerEvents: "none" }

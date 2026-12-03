@@ -1,23 +1,46 @@
+// The leaf indent below is built from these, so they are set once.
+$icon-size: 16px;
+$icon-gap: 6px;
+$row-height: 28px;
+
 .row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
+  gap: $icon-gap;
+  min-height: $row-height;
 }
 
 .icon {
   display: block;
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
+  width: $icon-size;
+  height: $icon-size;
+}
+
+.panelHeader {
+  gap: $icon-gap;
+  min-height: var(--space-5);
+}
+
+// Ghost buttons bleed 4px by default; keep the box on the search field's edge.
+.refresh {
+  display: inline-flex;
+}
+
+.refresh :global(button) {
+  margin: 0;
+}
+
+.jsonField {
+  padding-left: $icon-size;
 }
 
 .schemaTrigger {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 28px;
+  gap: $icon-gap;
+  min-height: $row-height;
   padding: 0 var(--space-2);
   border-radius: var(--radius-2);
   font-weight: 600;
@@ -27,7 +50,7 @@
 // The right inset matches the 2px a 24px action button leaves above and below.
 .hoverRow {
   border-radius: var(--radius-2);
-  padding: 0 2px 0 calc(var(--space-2) + 16px + 6px);
+  padding: 0 2px 0 calc(var(--space-2) + #{$icon-size} + #{$icon-gap});
 }
 
 .hoverRow:hover {
@@ -93,11 +116,4 @@
 .actions :global(button:hover),
 .actions :global(button:active) {
   background-color: var(--accent-a4);
-}
-
-.label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
