@@ -5,7 +5,7 @@ import {
   ExperimentSnapshotInterface,
 } from "shared/types/experiment-snapshot";
 import { Flex } from "@radix-ui/themes";
-import { getSnapshotAnalysis } from "shared/util";
+import { getSnapshotAnalysis, isProjectListValidForProject } from "shared/util";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { IncrementalRefreshInterface } from "shared/validators";
@@ -372,6 +372,23 @@ export default function DimensionChooser({
     precomputedUnitDimensionIds,
   } = useSnapshot();
   const datasource = datasourceId ? getDatasourceById(datasourceId) : null;
+  // Like metric pickers, offer SQL dimensions from the experiment's project,
+  // keeping any the experiment or this analysis already uses.
+  const projectDimensions = useMemo(
+    () =>
+      dimensions.filter(
+        (d) =>
+          isProjectListValidForProject(d.projects, experiment?.project) ||
+          d.id === value ||
+          experiment?.precomputedUnitDimensionIds?.includes(d.id),
+      ),
+    [
+      dimensions,
+      experiment?.project,
+      experiment?.precomputedUnitDimensionIds,
+      value,
+    ],
+  );
 
   const { incrementalRefresh } = useIncrementalRefresh(experiment?.id ?? "");
   // If activation metric is not selected, don't allow using that dimension
@@ -418,7 +435,7 @@ export default function DimensionChooser({
     exposureQueryId,
     userIdType,
     datasource,
-    dimensions,
+    dimensions: projectDimensions,
     activationMetric,
     includeCustomDimensions: enableCustomDimensions && !disabled,
   });
@@ -428,11 +445,17 @@ export default function DimensionChooser({
       getCombinationConstituentOptions({
         incrementalRefresh,
         datasource,
-        dimensions,
+        dimensions: projectDimensions,
         exposureQueryId,
         userIdType,
       }),
-    [incrementalRefresh, datasource, dimensions, exposureQueryId, userIdType],
+    [
+      incrementalRefresh,
+      datasource,
+      projectDimensions,
+      exposureQueryId,
+      userIdType,
+    ],
   );
 
   const { cutoffMin, cutoffMax } = useMemo(() => {
