@@ -1,6 +1,6 @@
 // The leaf indent below is built from these, so they are set once.
 $icon-size: 16px;
-$icon-gap: 6px;
+$icon-gap: var(--space-2);
 $row-height: 28px;
 
 .row {
@@ -23,15 +23,6 @@ $row-height: 28px;
   min-height: var(--space-5);
 }
 
-// Ghost buttons bleed 4px by default; keep the box on the search field's edge.
-.refresh {
-  display: inline-flex;
-}
-
-.refresh :global(button) {
-  margin: 0;
-}
-
 .jsonField {
   padding-left: $icon-size;
 }
@@ -43,7 +34,6 @@ $row-height: 28px;
   min-height: $row-height;
   padding: 0 var(--space-2);
   border-radius: var(--radius-2);
-  font-weight: 600;
 }
 
 // Leaf icons line up under the schema name: trigger padding + chevron + gap.
@@ -106,18 +96,4 @@ $row-height: 28px;
   position: static;
   opacity: 1;
   pointer-events: auto;
-}
-
-// A ghost icon button sizes to its icon and bleeds 4px past its box; rows
-// want the full 24px target, laid out as drawn.
-.actions :global(button) {
-  width: var(--space-5);
-  height: var(--space-5);
-  margin: 0;
-  padding: 0;
-}
-
-.actions :global(button:hover),
-.actions :global(button:active) {
-  background-color: var(--accent-a4);
 }

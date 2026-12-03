@@ -201,13 +201,12 @@ export default function DatasourceSchema({
               <SchemaRefreshButton
                 label="Refresh columns"
                 dateUpdated={table.dateUpdated}
-                warning={
+                blockedReason={
                   canRunQueries
                     ? undefined
                     : "You do not have permission to refresh this information schema."
                 }
                 fetching={fetching}
-                disabled={fetching}
                 onClick={async () => {
                   setDateLastUpdated(table.dateUpdated);
                   setError(null);

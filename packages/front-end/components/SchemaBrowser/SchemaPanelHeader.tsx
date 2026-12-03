@@ -1,11 +1,11 @@
 import { ReactNode } from "react";
-import { Flex, IconButton } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { PiArrowClockwise } from "react-icons/pi";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
+import SchemaIconButton from "./SchemaIconButton";
 import styles from "./SchemaBrowserSqlActions.module.scss";
 
 export default function SchemaPanelHeader({
@@ -33,47 +33,35 @@ export default function SchemaPanelHeader({
 export function SchemaRefreshButton({
   label,
   dateUpdated,
-  warning,
+  blockedReason,
   fetching,
-  disabled,
   onClick,
 }: {
   label: string;
   dateUpdated: Date | string;
-  /** Shown under the date, e.g. why the button is disabled. */
-  warning?: string;
+  /** Why this user can't refresh. Disables the button and shows under the date. */
+  blockedReason?: string;
   fetching: boolean;
-  disabled: boolean;
   onClick: () => void;
 }) {
   return (
-    <Tooltip
-      side="top"
-      content={
+    <SchemaIconButton
+      label={label}
+      color="gray"
+      disabled={fetching || !!blockedReason}
+      onClick={onClick}
+      tooltip={
         <>
           {`Last Updated: ${new Date(dateUpdated).toLocaleString()}`}
-          {warning ? (
+          {blockedReason ? (
             <Callout status="warning" size="sm" mt="2">
-              {warning}
+              {blockedReason}
             </Callout>
           ) : null}
         </>
       }
     >
-      {/* A disabled button fires no hover, so the tooltip sits on a wrapper. */}
-      <span className={styles.refresh}>
-        <IconButton
-          type="button"
-          variant="ghost"
-          color="gray"
-          size="1"
-          aria-label={label}
-          disabled={disabled}
-          onClick={onClick}
-        >
-          {fetching ? <LoadingSpinner /> : <PiArrowClockwise />}
-        </IconButton>
-      </span>
-    </Tooltip>
+      {fetching ? <LoadingSpinner /> : <PiArrowClockwise />}
+    </SchemaIconButton>
   );
 }

@@ -1,28 +1,7 @@
-import { ReactNode } from "react";
-import { IconButton } from "@radix-ui/themes";
 import { PiCodeBlock } from "react-icons/pi";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { CopyIcon } from "@/ui/ActionIcons";
-import Tooltip from "@/ui/Tooltip";
-
-function ActionTooltip({
-  content,
-  children,
-}: {
-  content: string;
-  children: ReactNode;
-}) {
-  return (
-    <Tooltip content={content} disableHoverableContent>
-      <span
-        onClick={(e) => e.stopPropagation()}
-        style={{ display: "inline-flex" }}
-      >
-        {children}
-      </span>
-    </Tooltip>
-  );
-}
+import SchemaIconButton from "./SchemaIconButton";
 
 export function SchemaCopyButton({
   value,
@@ -39,17 +18,14 @@ export function SchemaCopyButton({
   });
   if (!copySupported) return null;
   return (
-    <ActionTooltip content={copySuccess ? "Copied" : tooltip}>
-      <IconButton
-        type="button"
-        variant="ghost"
-        size="1"
-        aria-label={ariaLabel}
-        onClick={() => performCopy(value)}
-      >
-        <CopyIcon copied={copySuccess} size="sm" />
-      </IconButton>
-    </ActionTooltip>
+    <SchemaIconButton
+      label={ariaLabel}
+      tooltip={copySuccess ? "Copied" : tooltip}
+      square
+      onClick={() => performCopy(value)}
+    >
+      <CopyIcon copied={copySuccess} size="sm" />
+    </SchemaIconButton>
   );
 }
 
@@ -67,24 +43,16 @@ export function SchemaSqlInsertButton({
   disabled?: boolean;
   onClick: () => void;
 }) {
-  const label = disabled && disabledTooltip ? disabledTooltip : tooltip;
+  const blocked = disabled && disabledTooltip;
   return (
-    <ActionTooltip content={label}>
-      <IconButton
-        type="button"
-        variant="ghost"
-        size="1"
-        disabled={disabled}
-        aria-label={
-          disabled && disabledTooltip
-            ? `${ariaLabel}: ${disabledTooltip}`
-            : ariaLabel
-        }
-        style={disabled ? { pointerEvents: "none" } : undefined}
-        onClick={onClick}
-      >
-        <PiCodeBlock size={14} />
-      </IconButton>
-    </ActionTooltip>
+    <SchemaIconButton
+      label={blocked ? `${ariaLabel}: ${disabledTooltip}` : ariaLabel}
+      tooltip={blocked ? disabledTooltip : tooltip}
+      square
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <PiCodeBlock size={14} />
+    </SchemaIconButton>
   );
 }

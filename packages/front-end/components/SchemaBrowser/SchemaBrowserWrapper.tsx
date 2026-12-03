@@ -45,13 +45,12 @@ export default function SchemaBrowserWrapper({
                 <SchemaRefreshButton
                   label="Refresh tables"
                   dateUpdated={informationSchema.dateUpdated}
-                  warning={
+                  blockedReason={
                     canRunQueries
                       ? undefined
                       : "You don't have permission to load tables for this Data Source."
                   }
                   fetching={fetching}
-                  disabled={fetching || !canRunQueries}
                   onClick={async () => {
                     setError(null);
                     try {

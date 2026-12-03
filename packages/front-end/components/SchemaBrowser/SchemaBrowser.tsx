@@ -310,6 +310,9 @@ export default function SchemaBrowser({
                               <Collapsible
                                 className="pb-1"
                                 lazyRender={true}
+                                // The trigger is a span, so it takes this to
+                                // be reachable and opened from a keyboard.
+                                tabIndex={0}
                                 open={
                                   isFiltering
                                     ? true
