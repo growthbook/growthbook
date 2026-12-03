@@ -21,6 +21,7 @@ import {
   type DispatchResult,
 } from "back-end/src/agent/dispatcher";
 import { listDomainSkills, readSkill } from "back-end/src/agent/skills";
+import { describeShape, runJq } from "back-end/src/agent/jq";
 
 // =============================================================================
 // System prompt
@@ -43,8 +44,21 @@ How to use the \`callApi\` tool:
   \`body.exploration.status\`, not the HTTP status, to determine whether the
   query succeeded. If an exploration is still running, follow the loaded
   workflow's bounded \`wait\` and GET polling instructions.
+- On GET requests, pass \`jq\` whenever you need only part of a response: a few
+  fields per item, a count, a sum, a grouping. The filter runs on the response
+  \`body\`, and only its output comes back as \`body\` (an array when the
+  filter emits several values), so large lists stay out of the conversation.
+  Build several views in one call with an object, e.g.
+  \`{total: (.experiments | length), byStatus: (.experiments | group_by(.status) | map({status: .[0].status, n: length}))}\`.
+  If the filter fails, \`body\` is { jqError, shape }: fix the filter and call
+  again. \`jq\` is ignored on every other method and on Product Analytics
+  exploration results.
+- Use \`jq\` for selecting, counting, summing, and averaging only. Never
+  compute significance, confidence intervals, or lift yourself; report the
+  values the experiment results endpoints return.
 - If a response is too large, retry with narrower filters, pagination, fewer
-  dimensions, or a shorter date range.
+  dimensions, or a shorter date range. Where \`jq\` applies, the \`body\` also
+  carries the response \`shape\`, so you can retry with a \`jq\` filter instead.
 - Never invent endpoints — only call paths documented in a skill you've loaded.
 - When a write is the right next step, just issue the call. You do NOT need to
   ask the user to confirm writes before making them — issuing the call is how
@@ -417,7 +431,10 @@ function coerceBody(body: unknown): unknown {
 /** Bound every callApi result before it reaches the model, SSE, or storage. */
 const MAX_BODY_CHARS = 64_000;
 
-function summarizeResult(result: DispatchResult): {
+function summarizeResult(
+  result: DispatchResult,
+  suggestJq: boolean,
+): {
   status: number;
   body: unknown;
 } {
@@ -425,19 +442,69 @@ function summarizeResult(result: DispatchResult): {
   if (serialized.length > MAX_BODY_CHARS) {
     return {
       status: result.status,
-      body: {
-        truncated: true,
-        message:
-          "Response was too large to return. Try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
-      },
+      body: suggestJq
+        ? {
+            truncated: true,
+            message:
+              "Response was too large to return. Retry with a `jq` filter that keeps only what you need (see `shape`), or try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+            shape: describeShape(result.body),
+          }
+        : {
+            truncated: true,
+            message:
+              "Response was too large to return. Try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+          },
     };
   }
 
   return result;
 }
 
-function shapeCallApiResult(result: DispatchResult): DispatchResult {
-  return summarizeResult(result);
+type CallApiRequest = Pick<DispatchInput, "method" | "path">;
+
+// The chat UI draws charts from this body, so it is returned whole.
+const EXPLORATION_RESULT_PATH_RE =
+  /^\/api\/v1\/product-analytics\/explorations\/[^/]+\/?$/;
+
+// GET only: a failed filter would hide what a POST did, and a SQL read parked
+// for cost approval is replayed without its filter.
+function jqApplies({ method, path }: CallApiRequest): boolean {
+  return (
+    method === "GET" && !EXPLORATION_RESULT_PATH_RE.test(normalizePath(path))
+  );
+}
+
+async function applyJq(
+  request: CallApiRequest,
+  result: DispatchResult,
+  filter: string | undefined,
+): Promise<DispatchResult> {
+  if (
+    !filter ||
+    result.status < 200 ||
+    result.status >= 300 ||
+    !jqApplies(request)
+  ) {
+    return result;
+  }
+  const output = await runJq(result.body, filter, MAX_BODY_CHARS);
+  if (!output.ok) {
+    return {
+      status: result.status,
+      body: { jqError: output.error, shape: describeShape(result.body) },
+    };
+  }
+  return {
+    status: result.status,
+    body: output.values.length === 1 ? output.values[0] : output.values,
+  };
+}
+
+function shapeCallApiResult(
+  request: CallApiRequest,
+  result: DispatchResult,
+): DispatchResult {
+  return summarizeResult(result, jqApplies(request));
 }
 
 function safeStringify(v: unknown): string {
@@ -474,6 +541,17 @@ const callApiInputSchema = z.object({
       "Request body for POST/PUT/PATCH. Pass it as a JSON object/array " +
         "directly — do NOT wrap it in a JSON-encoded string. Example: " +
         '`{"foo": "bar"}`, not `"{\\"foo\\":\\"bar\\"}"`.',
+    ),
+  jq: z
+    .string()
+    .min(1)
+    .max(4000)
+    .optional()
+    .describe(
+      "A jq filter applied to a successful GET response body; only its output " +
+        "is returned as `body`. Use it to keep large responses out of the " +
+        "conversation, e.g. `.features | map({id, archived})`. Ignored on " +
+        "every other method.",
     ),
   title: z
     .string()
@@ -771,7 +849,10 @@ export function buildCoreAgentTools(
           return AWAITING_CONFIRMATION_RESULT;
         }
 
-        return shapeCallApiResult(result);
+        return shapeCallApiResult(
+          dispatchInput,
+          await applyJq(dispatchInput, result, input.jq),
+        );
       },
     }),
 
@@ -836,3 +917,4 @@ export const _offScreenDashboardWrite = offScreenDashboardWrite;
 export const _requiresMutationConfirmation = requiresMutationConfirmation;
 export const _stripConfirmFromSqlBody = stripConfirmFromSqlBody;
 export const _shapeCallApiResult = shapeCallApiResult;
+export const _applyJq = applyJq;
