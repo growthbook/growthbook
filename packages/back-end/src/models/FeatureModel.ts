@@ -3887,7 +3887,12 @@ async function applyDetachRampActions(
           const remainingTargets = existing.targets.filter(
             (t) => !detached.includes(t),
           );
-          if (action.deleteScheduleWhenEmpty && remainingTargets.length === 0) {
+          // Only the flag's own schedule may be deleted; another anchor's keeps its plan.
+          if (
+            action.deleteScheduleWhenEmpty &&
+            remainingTargets.length === 0 &&
+            existing.entityId === featureId
+          ) {
             // Stop the linked SafeRollout before deletion so it doesn't continue
             // taking snapshots against a ramp that no longer exists.
             if (existing.safeRolloutId) {

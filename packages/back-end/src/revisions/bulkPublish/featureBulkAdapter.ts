@@ -352,8 +352,9 @@ export const featureBulkAdapter: BulkPublishableAdapter = {
         makeBlockingGate({
           type: refusal.kind,
           messages: [refusal.message],
-          resolution:
-            refusal.kind === "ramp-running"
+          resolution: !refusal.scheduleId
+            ? null
+            : refusal.kind === "ramp-running"
               ? {
                   action: "pause",
                   method: "POST",

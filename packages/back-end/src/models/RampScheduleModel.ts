@@ -496,6 +496,12 @@ export class RampScheduleModel extends BaseClass {
     projects.forEach((project, id) => this.anchorProjects.set(id, project));
   }
 
+  // Ids of `docs` the caller can't read, so messages can leave them out.
+  public async unreadableIds(docs: RampScheduleInterface[]) {
+    await this.populateForeignRefs(docs);
+    return new Set(docs.filter((d) => !this.canRead(d)).map((d) => d.id));
+  }
+
   private getProject(doc: RampScheduleInterface): string | undefined {
     return this.anchorProjects.get(doc.entityId);
   }

@@ -5757,6 +5757,25 @@ describe("planRampBaseStateSync", () => {
     );
   });
 
+  it("still refuses under a schedule the caller can't read, without naming it", () => {
+    const { refusals } = planRampBaseStateSync({
+      featureId: "f1",
+      schedules: [schedule()],
+      liveRules: [rule()],
+      nextRules: [rule({ coverage: 0.9 })],
+      apiRequest: true,
+      hiddenScheduleIds: new Set(["rs_1"]),
+    });
+    expect(refusals).toEqual([
+      {
+        kind: "ramp-controlled-field",
+        scheduleId: null,
+        message:
+          'Rule "r1" is part of a ramp schedule you don\'t have access to. Ask someone who does to pause it or change its plan.',
+      },
+    ]);
+  });
+
   describe("a legacy all-environment target over migrated siblings", () => {
     const sibling = (env: string, over: Record<string, unknown> = {}) =>
       rule({
@@ -5895,6 +5914,7 @@ describe("planRampBaseStateSync", () => {
           models: {
             rampSchedules: {
               findAnchoredByTargetFeature: jest.fn().mockResolvedValue([s]),
+              unreadableIds: jest.fn().mockResolvedValue(new Set()),
             },
           },
         } as never,

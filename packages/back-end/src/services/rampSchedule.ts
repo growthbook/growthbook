@@ -980,7 +980,8 @@ export type RampBaseStateUpdate = {
 };
 export type RampBaseStateRefusal = {
   kind: "ramp-running" | "ramp-controlled-field" | "ramp-shared-base-state";
-  scheduleId: string;
+  // Null for a schedule the caller can't read.
+  scheduleId: string | null;
   message: string;
 };
 export type RampBaseStateSyncPlan = {
@@ -1010,6 +1011,7 @@ export function planRampBaseStateSync({
   liveRules,
   nextRules,
   apiRequest = false,
+  hiddenScheduleIds = new Set(),
 }: {
   featureId: string;
   schedules: RampScheduleInterface[];
@@ -1017,8 +1019,25 @@ export function planRampBaseStateSync({
   nextRules: FeatureRule[];
   // API callers get field names and routes; the dashboard gets plain wording.
   apiRequest?: boolean;
+  // Still refused, but named by rule only.
+  hiddenScheduleIds?: Set<string>;
 }): RampBaseStateSyncPlan {
   const refusals: RampBaseStateRefusal[] = [];
+  const refuse = (
+    kind: RampBaseStateRefusal["kind"],
+    schedule: RampScheduleInterface,
+    ruleId: string,
+    message: string,
+  ) =>
+    refusals.push(
+      hiddenScheduleIds.has(schedule.id)
+        ? {
+            kind,
+            scheduleId: null,
+            message: `Rule "${ruleId}" is part of a ramp schedule you don't have access to. Ask someone who does to pause it or change its plan.`,
+          }
+        : { kind, scheduleId: schedule.id, message },
+    );
   const updates: RampBaseStateUpdate[] = [];
   const label = (f: string) => (apiRequest ? f : (RAMP_FIELD_LABELS[f] ?? f));
   for (const schedule of schedules) {
@@ -1058,29 +1077,31 @@ export function planRampBaseStateSync({
         // A schedule with no steps only replays its anchor at the cutoff, so
         // there is nothing to pause for.
         if (schedule.status === "running" && schedule.steps.length > 0) {
-          refusals.push({
-            kind: "ramp-running",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-running",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}" is part of the running ramp schedule "${schedule.name}" (${schedule.id}). ` +
-                `Pause it before publishing changes to this rule: POST /api/v1/ramp-schedules/${schedule.id}/actions/pause.`
+                  `Pause it before publishing changes to this rule: POST /api/v1/ramp-schedules/${schedule.id}/actions/pause.`
               : `Rule "${liveRule.id}" has a running ramp-up. Pause it before publishing changes to the rule.`,
-          });
+          );
           continue;
         }
         const owned = changed
           .filter((f) => setBy(f))
           .map((f) => `${label(f)} is set by ${setBy(f)}`);
         if (owned.length) {
-          refusals.push({
-            kind: "ramp-controlled-field",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-controlled-field",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}": ${owned.join(", ")} of ramp schedule "${schedule.name}" (${schedule.id}). ` +
-                `Change it in the plan: PUT /api/v1/ramp-schedules/${schedule.id}, or on a draft with ` +
-                `PUT /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule.`
+                  `Change it in the plan: PUT /api/v1/ramp-schedules/${schedule.id}, or on a draft with ` +
+                  `PUT /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule.`
               : `Rule "${liveRule.id}": the ${owned.join(", ")} of its ramp-up. Change it in the ramp-up plan.`,
-          });
+          );
           continue;
         }
         const anchor = anchorFor(liveRule.id);
@@ -1104,14 +1125,15 @@ export function planRampBaseStateSync({
           refusedAnchors.add(anchor);
           const others = diverging.map((r) => `"${r.id}"`).join(", ");
           const rules = `${diverging.length === 1 ? "Rule" : "Rules"} ${others}`;
-          refusals.push({
-            kind: "ramp-shared-base-state",
-            scheduleId: schedule.id,
-            message: apiRequest
+          refuse(
+            "ramp-shared-base-state",
+            schedule,
+            liveRule.id,
+            apiRequest
               ? `Rule "${liveRule.id}" shares one base state with ${rules} in the legacy ramp schedule "${schedule.name}" (${schedule.id}), so this change would also apply there. ` +
-                `Remove the ramp from the rule (DELETE /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule), publish the change, then attach a new ramp schedule.`
+                  `Remove the ramp from the rule (DELETE /api/v2/features/${featureId}/revisions/{version}/rules/${liveRule.id}/ramp-schedule), publish the change, then attach a new ramp schedule.`
               : `Rule "${liveRule.id}" shares its ramp-up with ${rules}, so this change would also apply there. Remove the ramp-up, publish the change, then add a new ramp-up.`,
-          });
+          );
           continue;
         }
         const key = `${anchor.targetId}:${anchor.patch.ruleId}`;
@@ -1188,6 +1210,7 @@ export async function planRampBaseStateSyncForPublish(
   );
   return planRampBaseStateSync({
     featureId: feature.id,
+    hiddenScheduleIds: await ctx.models.rampSchedules.unreadableIds(schedules),
     schedules: schedules.map((schedule) => {
       if (schedule.status === "running" && schedule.steps.length > 0) {
         return schedule;
