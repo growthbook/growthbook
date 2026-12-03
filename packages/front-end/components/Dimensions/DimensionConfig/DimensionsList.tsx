@@ -198,9 +198,7 @@ export default function DimensionsList() {
     hasCommercialFeature("pipeline-mode"),
   );
   const sqlCounts = countPrecomputedSqlDimensions(draftSqlDimensions);
-  const overBudget = rows.filter((r) =>
-    r.problems.some((p) => p.type === "over-budget"),
-  );
+  const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
 
   const precomputeDisabledReason = (row: ListRow): string | null => {
     if (hasFileConfig()) return "Dimensions are managed by config.yml.";

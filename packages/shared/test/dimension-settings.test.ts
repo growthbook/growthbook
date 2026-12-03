@@ -448,7 +448,7 @@ describe("queries without a dimensions list", () => {
 });
 
 describe("getDimensionConfigRows", () => {
-  it("reports flagged columns with no values or past the budget", () => {
+  it("reports flagged columns past the budget, skipping queries without values", () => {
     const settings: DataSourceSettings = {
       dimensionSettingsConfirmed: true,
       dimensionSettings: [
@@ -484,17 +484,16 @@ describe("getDimensionConfigRows", () => {
       source: "exposureQuery",
       precompute: true,
       postStratificationExposureQueryIds: ["q1"],
-      problems: [],
+      overBudgetExposureQueryIds: [],
     });
     expect(rows.find((r) => r.dimension === "exp:c")).toMatchObject({
       exposureQueryIds: ["q1", "q2"],
       identifierTypes: ["user_id", "anonymous_id"],
-      problems: [
-        { type: "over-budget", exposureQueryId: "q1" },
-        { type: "no-values", exposureQueryId: "q2" },
-      ],
+      overBudgetExposureQueryIds: ["q1"],
     });
-    expect(rows.find((r) => r.dimension === "exp:off")?.problems).toEqual([]);
+    expect(
+      rows.find((r) => r.dimension === "exp:off")?.overBudgetExposureQueryIds,
+    ).toEqual([]);
     expect(rows.find((r) => r.dimension === "dim_1")).toMatchObject({
       source: "sql",
       identifierTypes: ["user_id"],

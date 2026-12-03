@@ -304,11 +304,6 @@ export function syncDimensionSettingsWithSavedValues({
   return { dimensionSettings, postStratificationDimensions };
 }
 
-export type DimensionConfigProblem = {
-  type: "no-values" | "over-budget";
-  exposureQueryId: string;
-};
-
 export type DimensionConfigRow = {
   // Dimension key for assignment query columns, dimension id for SQL dimensions
   dimension: string;
@@ -320,7 +315,9 @@ export type DimensionConfigRow = {
   precompute: boolean;
   // Assignment queries whose post-stratification list includes the dimension
   postStratificationExposureQueryIds: string[];
-  problems: DimensionConfigProblem[];
+  // Assignment queries where the flagged column has values but doesn't fit
+  // the cell budget
+  overBudgetExposureQueryIds: string[];
 };
 
 // Expects settings as returned by the API, where unconfirmed settings are
@@ -347,25 +344,23 @@ export function getDimensionConfigRows({
       (q.dimensions ?? []).includes(column),
     );
     const precompute = flags.has(dimension);
-    const problems = precompute
-      ? queries.flatMap((q): DimensionConfigProblem[] => {
-          if (!getColumnsWithValues(q).has(column)) {
-            return [{ type: "no-values", exposureQueryId: q.id }];
-          }
-          const { eligibleDimensionsWithSlicesUnderMaxCells: underBudget } =
-            getExposureQueryEligibleDimensions({
-              exposureQuery: q,
-              datasourceSettings: {
-                ...settings,
-                dimensionSettingsConfirmed: true,
-              },
-              unitsTableDimensions: null,
-              nVariations: DIMENSION_SETTINGS_BUDGET_VARIATIONS,
-            });
-          return underBudget.some((d) => d.id === column)
-            ? []
-            : [{ type: "over-budget", exposureQueryId: q.id }];
-        })
+    const overBudgetExposureQueryIds = precompute
+      ? queries
+          .filter((q) => {
+            if (!getColumnsWithValues(q).has(column)) return false;
+            const { eligibleDimensionsWithSlicesUnderMaxCells: underBudget } =
+              getExposureQueryEligibleDimensions({
+                exposureQuery: q,
+                datasourceSettings: {
+                  ...settings,
+                  dimensionSettingsConfirmed: true,
+                },
+                unitsTableDimensions: null,
+                nVariations: DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+              });
+            return !underBudget.some((d) => d.id === column);
+          })
+          .map((q) => q.id)
       : [];
     return {
       dimension,
@@ -379,7 +374,7 @@ export function getDimensionConfigRows({
       postStratificationExposureQueryIds: queries
         .filter((q) => q.postStratificationDimensions?.includes(dimension))
         .map((q) => q.id),
-      problems,
+      overBudgetExposureQueryIds,
     };
   });
 
@@ -392,7 +387,7 @@ export function getDimensionConfigRows({
       identifierTypes: [d.userIdType],
       precompute: !!d.precompute,
       postStratificationExposureQueryIds: [],
-      problems: [],
+      overBudgetExposureQueryIds: [],
     }),
   );
 
