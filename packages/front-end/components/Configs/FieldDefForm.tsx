@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { SchemaField } from "shared/types/feature";
 import { simpleSchemaFieldToJSONSchema } from "shared/util";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
@@ -351,15 +351,23 @@ export default function FieldDefForm({
   );
 
   // Description lives outside the schema, so it's edited in both modes.
+  const descriptionId = useId();
   const descriptionField = (
-    <Field
-      label="Description"
-      labelWeight="medium"
-      value={field.description}
-      onChange={(e) => setField({ ...field, description: e.target.value })}
-      maxLength={256}
-      containerStyle={{ marginBottom: "var(--space-3)" }}
-    />
+    <>
+      <Flex justify="between" align="center" mb="2">
+        <Text as="label" htmlFor={descriptionId} weight="medium" mb="0">
+          Description
+        </Text>
+        {modeSwitch}
+      </Flex>
+      <Field
+        id={descriptionId}
+        value={field.description}
+        onChange={(e) => setField({ ...field, description: e.target.value })}
+        maxLength={256}
+        containerStyle={{ marginBottom: "var(--space-3)" }}
+      />
+    </>
   );
 
   const canNullable = preset !== "any";
@@ -369,7 +377,7 @@ export default function FieldDefForm({
   const canValidate = canEnum && !hasEnum;
 
   const body = rawMode ? (
-    <Box mt="2">
+    <Box>
       {descriptionField}
       <CodeTextArea
         language="json"
@@ -400,7 +408,7 @@ export default function FieldDefForm({
       </Text>
     </Box>
   ) : (
-    <Box mt="2">
+    <Box>
       {descriptionField}
       <Flex gap="4" align="center" wrap="wrap">
         <Checkbox
@@ -646,10 +654,7 @@ export default function FieldDefForm({
               {configureOpen && <Separator size="4" style={{ flex: 1 }} />}
             </Flex>
             <Collapse open={configureOpen}>
-              <Box className={styles.drawer}>
-                <Box className={styles.drawerMode}>{modeSwitch}</Box>
-                {body}
-              </Box>
+              <Box className={styles.drawer}>{body}</Box>
             </Collapse>
             {err && (
               <Box className={styles.drawerNote} mt={configureOpen ? "0" : "2"}>

@@ -32,16 +32,7 @@ $toggle-gap-below: 8px;
 
 // Inset from both edges by the key input's.
 .drawer {
-  position: relative;
-  padding: var(--space-2) $key-inset;
-}
-
-// The editor switch, at the drawer's top right beside its first label.
-.drawerMode {
-  position: absolute;
-  top: var(--space-2);
-  right: $key-inset;
-  z-index: 1;
+  padding: var(--space-1) $key-inset var(--space-2);
 }
 
 .drawerNote {
