@@ -71,6 +71,20 @@ it("attributes result columns by the snapshot's variation keys", async () => {
   ]);
 });
 
+it("leaves out the result of a variation removed since the snapshot", async () => {
+  const captured = await getStoppedGoalMetricResults(context, {
+    ...experiment,
+    variations: experiment.variations.filter((v) => v.key !== "b"),
+  });
+  expect(
+    captured?.goalMetric.variations.map((v) => [
+      v.variationName,
+      v.variationIndex,
+      v.uplift,
+    ]),
+  ).toEqual([["A", 1, -0.1]]);
+});
+
 it("leaves out bounds the payload schema cannot carry", async () => {
   const captured = await getStoppedGoalMetricResults(context, experiment);
   const [b, a] = captured?.goalMetric.variations ?? [];
