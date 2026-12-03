@@ -336,32 +336,37 @@ export default function DimensionsList() {
       )}
 
       <Flex direction="column" gap="4">
-        <Flex align="center" justify="between" gap="3" wrap="wrap">
-          <Flex align="center" gap="3">
+        <Flex direction="column" gap="2">
+          <Flex align="center" justify="between" gap="3" wrap="wrap">
             <Heading as="h1" size="xl">
               Dimensions
             </Heading>
-            {options.length > 1 && (
+            {!hasFileConfig() && (
+              <Tooltip
+                content="You don't have permission to add dimensions."
+                enabled={!permissionsUtil.canCreateDimension({})}
+              >
+                <Button
+                  disabled={!permissionsUtil.canCreateDimension({})}
+                  onClick={() =>
+                    setDimensionForm({ datasource: datasource.id })
+                  }
+                >
+                  Add dimension
+                </Button>
+              </Tooltip>
+            )}
+          </Flex>
+          {options.length > 1 && (
+            // Lines the ghost button's icon up with the title.
+            <Box ml="-3">
               <DataSourcePicker
                 value={datasource.id}
                 options={options}
                 onChange={(id) => guard.confirmThen(() => setDatasource(id))}
                 confirmMessage={null}
               />
-            )}
-          </Flex>
-          {!hasFileConfig() && (
-            <Tooltip
-              content="You don't have permission to add dimensions."
-              enabled={!permissionsUtil.canCreateDimension({})}
-            >
-              <Button
-                disabled={!permissionsUtil.canCreateDimension({})}
-                onClick={() => setDimensionForm({ datasource: datasource.id })}
-              >
-                Add dimension
-              </Button>
-            </Tooltip>
+            </Box>
           )}
         </Flex>
 
