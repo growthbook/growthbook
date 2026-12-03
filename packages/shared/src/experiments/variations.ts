@@ -121,9 +121,9 @@ export function getAllVariations(
 }
 
 // The variation each of a snapshot's results belongs to, by the key saved with
-// the snapshot; null where no variation has that key now. When no saved key
-// matches a variation, as when the snapshot has none, the results pair with
-// `variations` by position.
+// the snapshot; null where no variation has that key now. A variation with no
+// key is saved as its position. When no saved key matches a variation, as when
+// the snapshot has none, the results pair with `variations` by position.
 export function getVariationsInSnapshotOrder<
   V extends { id: string; key: string },
 >(variations: V[], snapshotVariations: { id: string }[]): (V | null)[] {
@@ -131,6 +131,7 @@ export function getVariationsInSnapshotOrder<
     ({ id }) =>
       variations.find((v) => v.key === id) ??
       variations.find((v) => v.id === id) ??
+      variations.find((v, i) => !v.key && i + "" === id) ??
       null,
   );
   return byKey.some((v) => v !== null) ? byKey : variations;

@@ -207,4 +207,18 @@ describe("getVariationsInSnapshotOrder", () => {
     expect(inSnapshotOrder()).toEqual(variations);
     expect(inSnapshotOrder("x", "y", "z")).toEqual(variations);
   });
+
+  it("matches a variation with no key by the position saved in its place", () => {
+    const keyless = { id: "v1", key: "" };
+    const keyed = { id: "v0", key: "0" };
+    const snapshotVariations = [{ id: "0" }, { id: "1" }];
+
+    expect(
+      getVariationsInSnapshotOrder([keyed, keyless], snapshotVariations),
+    ).toEqual([keyed, keyless]);
+    // A real key wins over a position.
+    expect(
+      getVariationsInSnapshotOrder([keyless, keyed], snapshotVariations),
+    ).toEqual([keyed, null]);
+  });
 });
