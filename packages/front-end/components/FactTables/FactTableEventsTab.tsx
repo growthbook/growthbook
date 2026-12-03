@@ -184,6 +184,7 @@ export default function FactTableEventsTab({
                   >
                     <TableCell className={columnStyles.iconCell}>
                       <IconButton
+                        type="button"
                         variant="ghost"
                         size="1"
                         aria-expanded={isOpen}

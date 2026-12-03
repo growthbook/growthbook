@@ -1349,6 +1349,7 @@ export default function ExperimentHeader({
                       >
                         <Flex as="div" align="center">
                           <IconButton
+                            type="button"
                             style={{
                               marginRight: "5px",
                               backgroundColor:

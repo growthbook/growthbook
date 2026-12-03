@@ -65,7 +65,12 @@ const Link = forwardRef<HTMLAnchorElement, Props>(
 
     if (href === undefined) {
       childrenWrapper = (
-        <button type={type} disabled={disabled}>
+        <button
+          type={
+            type === "submit" ? "submit" : type === "reset" ? "reset" : "button"
+          }
+          disabled={disabled}
+        >
           {children}
         </button>
       );

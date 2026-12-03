@@ -190,6 +190,7 @@ function FunnelCard({
               confineToTrigger={false}
             >
               <IconButton
+                type="button"
                 className={styles.edit}
                 variant="ghost"
                 color="violet"

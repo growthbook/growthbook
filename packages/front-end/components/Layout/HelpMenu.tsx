@@ -153,6 +153,7 @@ export default function HelpMenu({
 
   const trigger = sidebarItem ? (
     <button
+      type="button"
       {...sidebarMenuTriggerProps({
         look: sidebarItem,
         menu: "help",
@@ -174,6 +175,7 @@ export default function HelpMenu({
     </button>
   ) : (
     <IconButton
+      type="button"
       variant="ghost"
       color="gray"
       size="2"

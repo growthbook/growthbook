@@ -619,6 +619,7 @@ export default function AgentPanel({
               style={{ zIndex: AGENT_PANEL_PORTAL_Z_INDEX }}
             >
               <IconButton
+                type="button"
                 variant="ghost"
                 color="gray"
                 size="2"
@@ -643,6 +644,7 @@ export default function AgentPanel({
             style={{ zIndex: AGENT_PANEL_PORTAL_Z_INDEX }}
           >
             <IconButton
+              type="button"
               variant="ghost"
               color="gray"
               size="2"

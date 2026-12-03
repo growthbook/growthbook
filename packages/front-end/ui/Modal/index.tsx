@@ -278,6 +278,7 @@ function Root({
           <Box position="absolute" top="2" right="2" style={{ zIndex: 1 }}>
             <Dialog.Close>
               <IconButton
+                type="button"
                 variant="ghost"
                 color="gray"
                 radius="full"

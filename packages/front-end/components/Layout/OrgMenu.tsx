@@ -86,6 +86,7 @@ export default function OrgMenu({
 
   const trigger = (
     <button
+      type="button"
       {...sidebarMenuTriggerProps({
         look: sidebarItem,
         menu: "organization",

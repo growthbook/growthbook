@@ -1442,6 +1442,7 @@ export default function RampScheduleSection({
       const removeEffectButton = (onClick: () => void) => (
         <Tooltip body="Remove effect" tipMinWidth="50px">
           <IconButton
+            type="button"
             variant="ghost"
             color="red"
             size="2"

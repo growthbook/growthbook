@@ -1741,6 +1741,9 @@
     }
   },
   "packages/front-end/components/MetricDrilldown/MetricDrilldownModal.tsx": {
+    "local/radix-button-has-type": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 2
     },

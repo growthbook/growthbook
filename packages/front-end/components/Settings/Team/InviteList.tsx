@@ -61,6 +61,7 @@ const InviteList: FC<{
 
     const dismissButton = (
       <IconButton
+        type="button"
         variant="ghost"
         color="gray"
         highContrast

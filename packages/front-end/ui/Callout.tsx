@@ -139,6 +139,7 @@ export default forwardRef<
         <Box className={slotClass}>
           <Tooltip content="Dismiss">
             <IconButton
+              type="button"
               variant="ghost"
               color="gray"
               size="1"

@@ -104,6 +104,7 @@ export default function useFactTableActions(page: FactTablePageData) {
     <DropdownMenu
       trigger={
         <IconButton
+          type="button"
           variant="ghost"
           color="gray"
           radius="full"

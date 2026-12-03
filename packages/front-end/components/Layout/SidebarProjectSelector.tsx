@@ -87,6 +87,7 @@ export default function SidebarProjectSelector({
 
   const trigger = (
     <button
+      type="button"
       ref={triggerRef}
       {...sidebarMenuTriggerProps({
         look: sidebarItem,
