@@ -319,7 +319,7 @@ export default function DimensionsList() {
         <ConfirmDialog
           title={`Save changes to ${datasource.name}?`}
           content={
-            <Flex direction="column" gap="3" mt="2">
+            <Flex direction="column" gap="3" mt="5" mb="2">
               <Box asChild pl="4" m="0">
                 <ul>
                   {started.map((key) => (
