@@ -81,9 +81,8 @@ export default function ExperimentRefFields({
     !isConfigBacked &&
     feature.valueType === "json" &&
     parsePlainJSONObject(feature.defaultValue) !== null;
-  // One setting covers every variation, so each value is rewritten: none is
-  // left a default-laden patch (on) or a bare patch shown as the full value
-  // (off).
+  // One setting covers every variation, so each value is rewritten to match:
+  // a patch when on, the full value when off.
   const setSparse = (checked: boolean) => {
     const def = feature.defaultValue;
     (form.getValues("variations") || []).forEach(

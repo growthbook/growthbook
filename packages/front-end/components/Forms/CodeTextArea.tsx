@@ -506,9 +506,8 @@ export default function CodeTextArea({
     return () => markers.forEach((id) => session.removeMarker(id));
   }, [editor, highlightLines]);
 
-  // The gutter's marks: the caller's, kept beside the editor's own, which it
-  // replaces wholesale each time it re-checks the text; and for JSON, its
-  // syntax error said plainly.
+  // The gutter's marks: the caller's, kept beside the editor's own (which it
+  // replaces on each re-check), and a plainly worded JSON syntax error.
   useEffect(() => {
     if (!editor || (language !== "json" && !lineMarks?.length)) return;
     const session = editor.session;
@@ -553,9 +552,8 @@ export default function CodeTextArea({
     };
   }, [editor, lineMarks, language]);
 
-  // JSON replaced from outside, as when switching between a patch and the full
-  // value or reformatting, keeps the cursor on the value it was in. Read here,
-  // while the editor still holds the text it's leaving.
+  // JSON replaced from outside keeps the cursor on the value it was in. Read
+  // here, while the editor still holds the text it's leaving.
   const leaving =
     editor && language === "json" && value.length < MAX_PLACE_KEPT
       ? editor.getValue()

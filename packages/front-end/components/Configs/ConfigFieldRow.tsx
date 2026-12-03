@@ -226,7 +226,7 @@ export default function ConfigFieldRow({
         ? parsedEdit.error
         : null
       : schemaIssues.blocking && schemaIssues.issues.length
-        ? "The value doesn't match this field's schema"
+        ? "This draft is set to publish, so the value must match this field's schema"
         : null;
 
   const tint = isEditing
@@ -303,7 +303,7 @@ export default function ConfigFieldRow({
             </Box>
             <FieldValueIssues {...schemaIssues} />
             <KeptKeysWarning
-              patch="An override"
+              patch="This Config"
               source="inherited value"
               keys={keptKeys}
             />

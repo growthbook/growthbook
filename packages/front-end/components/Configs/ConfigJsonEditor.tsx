@@ -113,9 +113,8 @@ type Props = {
   // Schema field keys owned by an ancestor; declaring these is a "base wins"
   // collision (blocked), and values for them are overrides (not own fields).
   ancestorOwnedKeys: string[];
-  // What the Config resolves to before its own value, as a JSON object, which
-  // Full shows the value merged onto. With the names of the Configs that supply
-  // it and the inherited fields: its parents and mixins.
+  // What the Config inherits, which Full merges the value onto, with the names
+  // of the Configs that supply its value and its fields.
   inherited: { valueJson: string; valueFrom: string[]; schemaFrom: string[] };
   effectiveSchema: SchemaField[];
   schemaType: SimpleSchema["type"];
@@ -626,9 +625,8 @@ export default function ConfigJsonEditor({
     [showFullSchema, canEdit, fullSchemaText, schemaLang],
   );
   const fullSchemaUnparsed = !!fullParsedSchema?.error;
-  // Live assist (draft only): a key the author types that the saved value lacks
-  // gets an optional best-guess property in the schema, once. Saved keys stay
-  // undeclared where extra fields are allowed. JSON Schema only.
+  // A newly typed key gets an optional best-guess property in the schema, once.
+  // Draft and JSON Schema only; saved keys stay undeclared.
   const savedKeys = useMemo(
     () => new Set(Object.keys(parsePlainObject(valueJson) ?? {})),
     [valueJson],
@@ -1284,7 +1282,7 @@ export default function ConfigJsonEditor({
           {valueError && <HelperText status="error">{valueError}</HelperText>}
           {showFullValue && (
             <KeptKeysWarning
-              patch="A sparse patch"
+              patch="This Config"
               source="inherited value"
               keys={removedKeys.map(formatConfigValuePath)}
             />

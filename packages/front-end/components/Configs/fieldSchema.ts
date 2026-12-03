@@ -177,10 +177,8 @@ export function fieldIsNullable(f: SchemaField | null): boolean {
   }
 }
 
-// Base-type label for a raw schema, ignoring validation and structural keywords
-// (min/max, pattern, properties, items, …) and a `| null` union. Returns null
-// only when there's no single known type, which warrants the "advanced" badge.
-// (Bare object/array presets are handled before this.)
+// A raw schema's base type, ignoring validation keywords and a `| null` union.
+// Null when there's no single known type, which gets the "advanced" badge.
 function rawSchemaBaseLabel(jsonSchema: string): string | null {
   let parsed: unknown;
   try {
@@ -469,9 +467,8 @@ export function describeFieldValueIssue({
   return `${formatConfigValuePath(path)} ${message}`;
 }
 
-// A hand-written JSON value's text with its slips fixed (a trailing comma,
-// single quotes, an unquoted key). Null when it parses as written, or is too
-// broken to fix.
+// A hand-written JSON value's text with its slips fixed, such as a trailing
+// comma. Null when it parses as written, or is too broken to fix.
 export function repairJsonText(text: string): string | null {
   if (!text.trim()) return null;
   try {

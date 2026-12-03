@@ -42,9 +42,8 @@ function isRepairOf(text: string, value: string): boolean {
   }
 }
 
-// One editor serves a value whether or not it's a sparse patch, so turning
-// sparse on or off keeps the bar and the cursor in place. Whichever view is
-// edited, only the difference from the default is stored.
+// One editor whether or not the value is a sparse patch, so toggling keeps the
+// bar and cursor in place. Only the difference from the default is stored.
 export default function SparseValueEditor({
   value,
   setValue,
@@ -111,9 +110,8 @@ export default function SparseValueEditor({
   };
   // Turning sparse on opens the view a new editor would.
   const [wasSparse, setWasSparse] = useState(sparse);
-  // The value and default as this editor last knew them. One that arrives
-  // from outside (a repair on save, say) replaces the full text too, so it's
-  // seen before it's saved.
+  // The value and default as last known here. One from outside, such as a repair
+  // on save, replaces the full text too, so it's seen before it's saved.
   const [knownValue, setKnownValue] = useState(value);
   const [knownDefault, setKnownDefault] = useState(defaultValue);
   // Full text that isn't an object is stored whole, so its repair arrives
@@ -169,9 +167,8 @@ export default function SparseValueEditor({
   );
   // The whole value is reported by its caller, which marks its lines.
   const siblingPaths = useReportedJsonValue(sparse ? value : null, def);
-  // In the full value, the lines of what the patch sets (what differs from the
-  // default, and the keys it restates) and of where the values beside it
-  // differ. The patch alone is already just the changes.
+  // In the full value, the lines the patch sets and the lines where the values
+  // beside it differ. The patch alone is already just the changes.
   const patchLines = useMemo(() => {
     const patch = parsePlainJSONObject(value) ?? {};
     return typed && base
@@ -190,9 +187,8 @@ export default function SparseValueEditor({
       : undefined;
   const [fullscreen, setFullscreen] = useState(false);
 
-  // Sparse patches are small, so default to ~half the normal editor height
-  // (or shorter still when condensed); the full value gets twice that. A
-  // caller-provided height is an explicit override — respect it as-is.
+  // Sparse patches are small: about half the normal height, and twice that for
+  // the full value. A caller's height is used as given.
   const sparseHeight = condensed ? 64 : Math.round(TEN_LINES_HEIGHT / 2);
   const height =
     defaultHeight ??

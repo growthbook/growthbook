@@ -32,10 +32,8 @@ function differingPaths(values: unknown[]): string[][] {
   return [[]];
 }
 
-// The paths where JSON values differ, followed as deep as the values share a
-// shape: into objects, and into arrays of one length. Where they don't, or one
-// lacks the value, the path stops there. Empty when they're all equal, or
-// nested too deep to walk.
+// The paths where JSON values differ, as deep as they share a shape (objects,
+// and arrays of one length). Empty when all equal or nested too deep to walk.
 export function getDifferingPaths(values: unknown[]): string[][] {
   try {
     return differingPaths(values);

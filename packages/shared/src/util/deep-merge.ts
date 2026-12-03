@@ -44,11 +44,8 @@ export function deepMergePatch(base: unknown, patch: unknown): unknown {
   return out;
 }
 
-// The inverse of deepMergePatch: the smallest patch that merges onto `base` to
-// give `value`. A merge can't drop a key, so the keys of `base` that `value`
-// leaves out are returned as `removed` paths instead, and stay in the result.
-// What `pinned`, an earlier patch, already set stays set, even where it only
-// restates `base`: the base it pins against can change.
+// The inverse of deepMergePatch: the smallest patch giving `value` on `base`.
+// Keys `value` drops come back as `removed`; what `pinned` set stays set.
 export function diffMergePatch(
   base: unknown,
   value: Record<string, unknown>,

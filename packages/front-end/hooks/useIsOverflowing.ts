@@ -19,10 +19,8 @@ export default function useIsOverflowing(
 }
 
 /**
- * Whether an element's content runs past the element: wider on `x`, taller on
- * `y`, as clamped lines do. The table inside is watched too: its columns can
- * outgrow a wrapper whose width holds still. `content` re-checks text that
- * changes inside a box whose size doesn't.
+ * Whether an element's content runs past it: wider on `x`, taller on `y`. The
+ * table inside is watched too, and `content` re-checks text that changes.
  */
 export function useIsOverflowingAxis(
   ref: RefObject<HTMLElement>,

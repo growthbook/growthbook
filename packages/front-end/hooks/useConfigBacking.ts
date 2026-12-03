@@ -34,11 +34,8 @@ export function useConfigBacking(feature: FeatureInterface | undefined): {
   return { defaultConfigKey, isConfigBacked, configBackingOptionKeys };
 }
 
-// When a rule's feature is config-backed, its per-variation values must be sparse
-// patches seeded with the backing. Forces `sparse` on and normalizes each
-// variation value once the backing is known, and again as variations are added.
-// Shared by the experiment-ref, MAB and new-experiment rule editors: each is a
-// react-hook-form with `sparse` and its variations under `field`.
+// A config-backed rule's variation values are sparse patches seeded with the
+// backing: forces `sparse` on and seeds each value as variations are added.
 export function useSeedConfigBackedVariations(
   form: UseFormReturn<FieldValues>,
   {

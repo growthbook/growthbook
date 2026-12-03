@@ -1,7 +1,5 @@
-// The editor's JSON checker reports the first character it can't accept, in
-// its parser's terms ("Bad string", "Expected ',' instead of '.'"). This says
-// what to change instead. `row` and `column` are 0-based and point at that
-// character.
+// Rewords the editor's JSON parser errors ("Bad string") as what to change.
+// `row` and `column` are 0-based and point at the character it can't accept.
 export function describeJsonSyntaxError(
   text: string,
   row: number,

@@ -764,8 +764,8 @@ export default function ConfigDetailPage(): React.ReactElement {
     return set;
   }, [config, displayedConfig]);
 
-  // Substitute this node's displayed (possibly draft) value so the table reflects the revision.
-  // The chain with the displayed revision standing in for this Config.
+  // The chain as it's served, with the displayed revision standing in for this
+  // Config. A base the payload skips keeps its schema and supplies no values.
   const displayChain = useMemo(
     () =>
       !data || !displayedConfig
@@ -777,7 +777,9 @@ export default function ConfigDetailPage(): React.ReactElement {
                   value: displayedConfig.value,
                   schema: displayedConfig.schema,
                 }
-              : n,
+              : data.servedKeys.includes(n.key)
+                ? n
+                : { ...n, value: undefined, variantPatch: undefined },
           ),
     [data, displayedConfig],
   );
@@ -792,13 +794,9 @@ export default function ConfigDetailPage(): React.ReactElement {
     [displayChain],
   );
 
-  // What a Config in the chain gets from its `$extends` Constant layers. An
-  // archived base isn't served, so neither are its layers.
+  // What a Config in the chain gets from its `$extends` Constant layers.
   const layerOf = useCallback(
     (node: ConfigChainNode): Record<string, unknown> | null => {
-      if (node.key !== config?.key && data?.archivedByKey?.[node.key]) {
-        return null;
-      }
       const refs = parsePlainJSONObject(node.value ?? "")?.[
         CONSTANT_EXTENDS_KEY
       ];
@@ -808,7 +806,7 @@ export default function ConfigDetailPage(): React.ReactElement {
         ? { ...layer }
         : null;
     },
-    [squashConstants, config?.key, data?.archivedByKey],
+    [squashConstants],
   );
 
   // What the chain's layers supply, under its own keys as when served. Checks
@@ -824,11 +822,7 @@ export default function ConfigDetailPage(): React.ReactElement {
     () =>
       !data || !displayedConfig
         ? []
-        : resolveConfigMergeBase(
-            displayChain.filter((n) => data.servedKeys.includes(n.key)),
-            displayedConfig.key,
-            layerOf,
-          ),
+        : resolveConfigMergeBase(displayChain, displayedConfig.key, layerOf),
     [data, displayedConfig, displayChain, layerOf],
   );
 
@@ -941,22 +935,14 @@ export default function ConfigDetailPage(): React.ReactElement {
   const parentFieldValues = useMemo(() => {
     const map = new Map<string, unknown>();
     if (!data || !displayedConfig || !parentKey) return map;
-    const parentChain = data.chain
-      .map((n) =>
-        n.key === displayedConfig.key
-          ? {
-              ...n,
-              value: displayedConfig.value,
-              schema: displayedConfig.schema,
-            }
-          : n,
-      )
-      .filter((n) => n.key !== displayedConfig.key);
+    const parentChain = displayChain.filter(
+      (n) => n.key !== displayedConfig.key,
+    );
     for (const f of resolveConfigChain(parentChain).fields) {
       map.set(f.key, f.value);
     }
     return map;
-  }, [data, displayedConfig, parentKey]);
+  }, [data, displayedConfig, parentKey, displayChain]);
 
   // Descendants declaring a key this config also declares; publishing strips the
   // redundant definitions ("base wins"). Above the loading guard for stable hook order.
@@ -1413,10 +1399,8 @@ export default function ConfigDetailPage(): React.ReactElement {
       setEditKey(f.key);
     });
 
-  // What saving the open row keeps as this Config's own value for its key.
-  // Left as shown, the value is pinned whole. An edited object merges onto the
-  // one beneath it: only what differs is kept, with what this Config had
-  // already set, and the keys it leaves out are still served.
+  // What saving the open row keeps as this Config's own value for its key: the
+  // whole value if left as shown, else only what differs from what's beneath it.
   const overrideEdit = (() => {
     const shown = resolved.fields.find((f) => f.key === editKey);
     if (!editKey || !shown) return null;

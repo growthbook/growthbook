@@ -20,8 +20,7 @@ export default function useEasedHeight<T extends HTMLElement>(
       return;
     }
     // A set height keeps a child's bottom margin from collapsing through, which
-    // would pull what's below up for as long as this runs. Hold the gap the
-    // element leaves under it at rest instead.
+    // would pull up what's below. Hold the gap the element leaves at rest instead.
     const blockParent = ["block", "flow-root"].includes(
       getComputedStyle(el.parentElement ?? el).display,
     );

@@ -159,9 +159,8 @@ function OverrideValueInput({
   const [numError, setNumError] = useState<string | null>(null);
   // Sparse and Full differ in length, so the editor's height eases between.
   const box = useEasedHeight<HTMLDivElement>(view);
-  // The value as this input last knew it: what it showed, or sent. One that
-  // arrives from outside replaces the text. Full is left alone: it's sent a
-  // merged value and gets back only what was stored of it.
+  // The value this input last showed or sent. One from outside replaces the
+  // text, except in Full, which gets back only what was stored of its value.
   const [known, setKnown] = useState(value);
   const send = (next: unknown) => {
     setKnown(next);
@@ -367,8 +366,7 @@ function EditableKey({
 }
 
 // What a field starts as once it's set here: the value it replaces, or its
-// type's default. A custom key starts as an empty string, which its type
-// selector changes.
+// type's default. A custom key starts as an empty string.
 export function seedValue(field: SchemaField | null, base: unknown): unknown {
   if (base !== undefined) return base;
   return field ? typeDefault(normalizeField(field)) : "";

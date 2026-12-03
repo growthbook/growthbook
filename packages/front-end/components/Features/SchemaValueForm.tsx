@@ -9,9 +9,8 @@ import {
 } from "@/components/Features/ConfigOverrideEditor";
 import { isJsonField, normalizeField } from "@/components/Configs/fieldSchema";
 
-// A JSON value edited through its object schema, in the Config editor's rows.
-// With a `base` the value is a sparse patch over it: a field shows the base's
-// value until it's overridden. Without one, every field is set here.
+// A JSON value edited through its object schema. With a `base` it's a sparse
+// patch: a field shows the base's value until it's overridden.
 export default function SchemaValueForm({
   fields,
   value,

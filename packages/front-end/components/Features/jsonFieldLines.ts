@@ -64,9 +64,8 @@ type JsonEntry = {
   offset: number;
 };
 
-// Every object member and array item in a JSON text, in the order written, with
-// its path and the 1-based lines it starts (its key's, for a member) and ends
-// on. Empty when the text isn't valid JSON, or is nested too deep to walk.
+// Every member and item in a JSON text, in order, with its path and the
+// 1-based lines it spans. Empty when the text is invalid or nested too deep.
 function listJsonEntries(json: string): JsonEntry[] {
   try {
     JSON.parse(json);
@@ -131,10 +130,8 @@ function listJsonEntries(json: string): JsonEntry[] {
   return entries;
 }
 
-// Finds the 1-based line of the value at a path in a JSON text: its key's line
-// for an object member, its first line for an array item. A path that runs out
-// lands on the deepest part that exists. Null when the text isn't valid JSON.
-// The text is read once, however many paths are asked for.
+// The 1-based line of the value at a path in a JSON text. A path that runs out
+// lands on its deepest part that exists. Null when the text isn't valid JSON.
 export function jsonPathLineFinder(
   json: string,
 ): (path: string[]) => number | null {
@@ -158,9 +155,8 @@ export function getJsonPathLine(json: string, path: string[]): number | null {
   return jsonPathLineFinder(json)(path);
 }
 
-// The path of the value at a 1-based line of a JSON text, and a column in it
-// (the line's end, without one): the last member or item to start at or before
-// there. Null when the text isn't valid JSON.
+// The path of the value at a 1-based line (and column) of a JSON text: the last
+// member or item to start at or before there. Null when it isn't valid JSON.
 export function getJsonLinePath(
   json: string,
   line: number,

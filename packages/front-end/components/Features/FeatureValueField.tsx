@@ -305,10 +305,8 @@ export default function FeatureValueField(props: Props) {
     }
   }, [value, valueType, allowConfigBacking, configBackingShowPatch, setValue]);
 
-  // Sparse patch mode (JSON features): the value is a partial object merged
-  // onto the default. Offered whenever the caller wires `setSparse`. When the
-  // default isn't a plain object there's nothing to merge onto, so the patch
-  // replaces the value (see the toggle tooltip).
+  // Sparse patch mode: the value is a partial object merged onto the default.
+  // Without an object default there's nothing to merge onto, so it replaces it.
   const defaultValue = feature?.defaultValue ?? "";
   const defaultObject = useMemo(
     () => parsePlainJSONObject(defaultValue),
@@ -321,9 +319,8 @@ export default function FeatureValueField(props: Props) {
         checked={!!sparse}
         defaultIsObject={defaultIsObject}
         onChange={(checked) => {
-          // Switching modes rewrites the value so the editor isn't left with a
-          // default-laden patch (on) or a bare patch shown as the full value
-          // (off). See stripDefaultsForSparse / expandSparseToFull.
+          // Switching modes rewrites the value, so the editor isn't left with a
+          // default-laden patch (on) or a bare patch shown as the full value (off).
           const def = feature?.defaultValue ?? "";
           setValue(
             checked

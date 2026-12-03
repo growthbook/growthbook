@@ -184,10 +184,8 @@ export async function assertConfigValueValid(
   context: Context,
   leaf: ConfigLeaf,
   values: ConfigValues,
-  // The draft the write stays in, null for one it opens. Unless that draft is
-  // armed to publish, it may hold a value its schema rejects, such as one
-  // written for a schema an ancestor hasn't published yet, once the writer
-  // acknowledges it (ignoreWarnings). Publishing is where the schema is enforced.
+  // The draft the write stays in, null for one it opens. Unless armed to publish,
+  // it may keep a value its schema rejects once the writer sends ignoreWarnings.
   opts?: { draft: ArmableRevision | null },
 ): Promise<void> {
   if (context.canSkipSchemaValidationFor("config")) return;
@@ -203,8 +201,8 @@ export async function assertConfigValueValid(
     "This draft's value doesn't match its schema, so it can't be published as it is:\n" +
       errors.join("\n"),
     [
-      ...errors,
       "This draft can't be published until its value matches its schema.",
+      ...errors,
     ],
   );
 }
