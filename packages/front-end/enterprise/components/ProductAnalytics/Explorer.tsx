@@ -126,6 +126,11 @@ export function ExplorerContent({
   const sqlEditorContext = useOptionalSqlEditorContext();
   const isSql = draftExploreState.type === "sql";
   const isFunnel = draftExploreState.type === "funnel";
+  // Page-level actions sit in a header above the resizable panels, not in the
+  // sidebar, so they keep their size however narrow the sidebar is dragged.
+  const headerActions = hideSidebarHeaderActions
+    ? null
+    : (sidebarHeaderActions ?? <ExplorerPageActions />);
 
   const explorerBody = (
     <PanelGroup direction="horizontal">
@@ -136,9 +141,7 @@ export function ExplorerContent({
         minSize={65}
         style={{ display: "flex", flexDirection: "column" }}
       >
-        <ExplorerMainSection
-          showDataSourceSelector={!hideDataSourceSelector && !isSql}
-        />
+        <ExplorerMainSection />
       </Panel>
 
       <PanelResizeHandle
@@ -153,7 +156,7 @@ export function ExplorerContent({
         <Box
           flexGrow="1"
           mb="3"
-          mt={isSql ? "3" : "9"}
+          mt="3"
           style={{ backgroundColor: "var(--gray-a3)", width: "1px" }}
         ></Box>
         <PiDotsSix size={16} style={{ transform: "rotate(90deg)" }} />
@@ -179,10 +182,7 @@ export function ExplorerContent({
         >
           <Box style={{ flex: 1, minHeight: 0 }}>
             <ShadowedScrollArea height="100%">
-              <ExplorerSideBar
-                hideHeaderActions={hideSidebarHeaderActions || isSql}
-                headerActions={sidebarHeaderActions}
-              />
+              <ExplorerSideBar />
             </ShadowedScrollArea>
           </Box>
           {isFunnel && (
@@ -277,18 +277,36 @@ export function ExplorerContent({
                 </Tooltip>
               </TabsList>
               <Flex align="center" gap="2">
-                {!hideSidebarHeaderActions && !sidebarHeaderActions ? (
-                  <ExplorerPageActions />
-                ) : (
-                  sidebarHeaderActions
-                )}
+                {headerActions}
               </Flex>
             </Flex>
             <Box style={{ flex: 1, minHeight: 0 }}>{explorerBody}</Box>
           </Tabs>
         </>
       ) : (
-        explorerBody
+        <>
+          {!hideDataSourceSelector || headerActions ? (
+            <Flex
+              align="center"
+              justify="between"
+              wrap="wrap"
+              gap="2"
+              px="2"
+              mt="1"
+              flexShrink="0"
+            >
+              {hideDataSourceSelector ? null : <DataSourceDropdown />}
+              {headerActions ? (
+                <Flex align="center" gap="2" ml="auto">
+                  {headerActions}
+                </Flex>
+              ) : null}
+            </Flex>
+          ) : null}
+          <Box flexGrow="1" minHeight="0">
+            {explorerBody}
+          </Box>
+        </>
       )}
     </Flex>
   );

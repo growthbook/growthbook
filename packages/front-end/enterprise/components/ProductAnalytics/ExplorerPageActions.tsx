@@ -75,9 +75,7 @@ export default function ExplorerPageActions() {
           commercialFeature="product-analytics-dashboards"
         />
       )}
-      {/* minWidth 0 lets the label truncate in a narrow sidebar instead of
-          wrapping onto two lines and overflowing the button. */}
-      <Flex align="center" gap="2" minWidth="0">
+      <Flex align="center" gap="2">
         {canSaveToDashboard(draftExploreState.type) ? (
           <Tooltip
             content={saveToDashboardDisabledReason}
@@ -87,7 +85,6 @@ export default function ExplorerPageActions() {
                 the tooltip sits on this wrapper, which is focusable while the
                 button is disabled. */}
             <Box
-              minWidth="0"
               tabIndex={saveToDashboardDisabledReason ? 0 : undefined}
               aria-label={
                 saveToDashboardDisabledReason ? "Save to Dashboard" : undefined
@@ -95,7 +92,6 @@ export default function ExplorerPageActions() {
             >
               <Button
                 size="md"
-                truncate
                 // The badge renders nothing when the feature is available, but a
                 // non-null icon still takes a gap slot and pushes the label over.
                 icon={
@@ -121,36 +117,34 @@ export default function ExplorerPageActions() {
             </Box>
           </Tooltip>
         ) : null}
-        <Box flexShrink="0">
-          <ShareUrlPopover
-            title="Share this exploration"
-            description="Anyone in your organization with read access to the Data Source this exploration uses, can open this exploration."
-            trigger={
-              <IconButton
-                size="2"
-                variant="solid"
-                color="violet"
-                aria-label="Share exploration link"
-                style={{ height: 32, width: 32 }}
-              >
-                <PiLink size={20} />
-              </IconButton>
-            }
-            side="bottom"
-            align="end"
-            onCopy={
-              trackingSource
-                ? () => {
-                    track("Product Analytics Explorer: Copy Link Clicked", {
-                      source: trackingSource,
-                      type: draftExploreState.type,
-                      chart_type: draftExploreState.chartType,
-                    });
-                  }
-                : undefined
-            }
-          />
-        </Box>
+        <ShareUrlPopover
+          title="Share this exploration"
+          description="Anyone in your organization with read access to the Data Source this exploration uses, can open this exploration."
+          trigger={
+            <IconButton
+              size="2"
+              variant="solid"
+              color="violet"
+              aria-label="Share exploration link"
+              style={{ height: 32, width: 32 }}
+            >
+              <PiLink size={20} />
+            </IconButton>
+          }
+          side="bottom"
+          align="end"
+          onCopy={
+            trackingSource
+              ? () => {
+                  track("Product Analytics Explorer: Copy Link Clicked", {
+                    source: trackingSource,
+                    type: draftExploreState.type,
+                    chart_type: draftExploreState.chartType,
+                  });
+                }
+              : undefined
+          }
+        />
       </Flex>
     </>
   );
