@@ -1,13 +1,33 @@
 .row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 6px;
   min-height: 28px;
 }
 
+.icon {
+  display: block;
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+}
+
+.schemaTrigger {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-2);
+  font-weight: 600;
+}
+
+// Leaf icons line up under the schema name: trigger padding + chevron + gap.
+// The right inset matches the 2px a 24px action button leaves above and below.
 .hoverRow {
   border-radius: var(--radius-2);
-  padding-right: var(--space-2);
+  padding: 0 2px 0 calc(var(--space-2) + 16px + 6px);
 }
 
 .hoverRow:hover {
@@ -22,15 +42,32 @@
   background-color: var(--accent-a5);
 }
 
+// Fixed layout: the columns keep their widths whatever a row holds, so showing
+// a row's actions on hover can't widen the table past its panel.
+.columnTable {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.columnTable td:nth-child(2) {
+  width: 40%;
+  overflow-wrap: anywhere;
+}
+
 .columnTable tbody tr:hover td {
   background-color: var(--accent-a3);
 }
 
+// Hidden actions take no room, so names use the full row. They stay in the
+// tab order and join the row's flow once it is hovered or focused within.
 .actions {
+  position: absolute;
+  inset-inline-end: 2px;
   display: flex;
   align-items: center;
   flex-shrink: 0;
   opacity: 0;
+  pointer-events: none;
 }
 
 .actionsEnd {
@@ -41,14 +78,17 @@
 .row:has(:focus-visible) .actions,
 .columnTable tbody tr:hover .actions,
 .columnTable tbody tr:has(:focus-visible) .actions {
+  position: static;
   opacity: 1;
+  pointer-events: auto;
 }
 
-.actions :global(button) {
+// The app pads ghost buttons with a three-class !important rule; match both.
+.actions :global(button.rt-Button.rt-variant-ghost) {
   width: var(--space-5);
   min-width: var(--space-5);
   height: var(--space-5);
-  padding: 0;
+  padding: 0 !important;
 }
 
 .actions :global(button .rt-Text) {

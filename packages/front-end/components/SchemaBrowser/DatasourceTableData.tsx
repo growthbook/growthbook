@@ -7,13 +7,14 @@ import { MANAGED_WAREHOUSE_EVENTS_FACT_TABLE_ID } from "shared/constants";
 import { InformationSchemaTablesInterface } from "shared/types/integrations";
 import { JSONColumnFields } from "shared/types/fact-table";
 import { useEffect, useMemo, useState } from "react";
-import { FaRedo, FaTable } from "react-icons/fa";
-import { Box } from "@radix-ui/themes";
+import { PiArrowClockwise, PiTable } from "react-icons/pi";
+import { Box, IconButton } from "@radix-ui/themes";
 import clsx from "clsx";
 import ManagedWarehouseNoEventsCallout from "@/components/ManagedWarehouse/ManagedWarehouseNoEventsCallout";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import { useAuth } from "@/services/auth";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Tooltip from "@/components/Tooltip/Tooltip";
@@ -190,13 +191,18 @@ export default function DatasourceSchema({
       backgroundColor="var(--color-surface)"
       header={
         <>
-          <div className="d-flex justify-content-between px-2">
-            <label className="font-weight-bold mb-1 d-flex align-items-center">
-              <FaTable className="mr-2" />
+          <div className="d-flex justify-content-between align-items-center mb-1">
+            <label
+              className="font-weight-bold mb-0 d-flex align-items-center"
+              style={{ gap: 6, minWidth: 0 }}
+            >
+              <Text color="text-low">
+                <PiTable className={actionStyles.icon} />
+              </Text>
               {table ? (
                 <span
-                  className="px-1"
                   style={{
+                    minWidth: 0,
                     wordBreak: "break-word",
                     overflowWrap: "break-word",
                   }}
@@ -210,8 +216,8 @@ export default function DatasourceSchema({
               )}
             </label>
             {table && (
-              <div className="d-flex align-items-center pl-5">
-                <label className="ml-3 mb-0">
+              <div className="d-flex align-items-center pl-2">
+                <label className="mb-0">
                   <Tooltip
                     body={
                       <div>
@@ -229,12 +235,17 @@ export default function DatasourceSchema({
                       </div>
                     }
                     tipPosition="top"
+                    style={{ display: "flex" }}
                   >
-                    <button
-                      className="btn btn-link p-0 text-secondary"
+                    <IconButton
+                      type="button"
+                      variant="ghost"
+                      color="gray"
+                      size="1"
+                      aria-label="Refresh columns"
+                      style={{ margin: 0 }}
                       disabled={fetching}
-                      onClick={async (e) => {
-                        e.preventDefault();
+                      onClick={async () => {
                         setDateLastUpdated(table.dateUpdated);
                         setError(null);
                         try {
@@ -253,8 +264,8 @@ export default function DatasourceSchema({
                         }
                       }}
                     >
-                      {fetching ? <LoadingSpinner /> : <FaRedo />}
-                    </button>
+                      {fetching ? <LoadingSpinner /> : <PiArrowClockwise />}
+                    </IconButton>
                   </Tooltip>
                 </label>
               </div>
@@ -295,13 +306,19 @@ export default function DatasourceSchema({
                               actionStyles.label,
                               column.jsonField && "text-muted",
                             )}
+                            title={column.columnName}
                             style={
                               column.jsonField ? { paddingLeft: 16 } : undefined
                             }
                           >
                             {column.columnName}
                           </span>
-                          <span className={actionStyles.actions}>
+                          <span
+                            className={clsx(
+                              actionStyles.actions,
+                              actionStyles.actionsEnd,
+                            )}
+                          >
                             <SchemaCopyButton
                               value={column.columnName}
                               tooltip="Copy column name"

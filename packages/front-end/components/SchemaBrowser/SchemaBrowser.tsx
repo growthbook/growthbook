@@ -23,6 +23,7 @@ import {
   PanelResizeHandle,
 } from "@/components/ResizablePanels";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import SchemaBrowserWrapper from "./SchemaBrowserWrapper";
 import RetryInformationSchemaCard from "./RetryInformationSchemaCard";
 import PendingInformationSchemaCard from "./PendingInformationSchemaCard";
@@ -296,6 +297,13 @@ export default function SchemaBrowser({
                             database.databaseName,
                             schema.schemaName,
                           );
+                          const schemaLabel = ["bigquery", "postgres"].includes(
+                            datasource.type,
+                          )
+                            ? `${database.databaseName}.${schema.schemaName}`
+                            : datasource.type === "growthbook_clickhouse"
+                              ? "Tables"
+                              : schema.schemaName;
                           return (
                             <div key={schemaKey}>
                               <Collapsible
@@ -316,51 +324,34 @@ export default function SchemaBrowser({
                                     [schemaKey]: false,
                                   }));
                                 }}
+                                triggerClassName={actionStyles.schemaTrigger}
+                                triggerOpenedClassName={
+                                  actionStyles.schemaTrigger
+                                }
                                 trigger={
-                                  ["bigquery", "postgres"].includes(
-                                    datasource.type,
-                                  ) ? (
-                                    <>
-                                      <PiCaretRight />
-                                      {`${database.databaseName}.${schema.schemaName}`}
-                                    </>
-                                  ) : datasource.type ===
-                                    "growthbook_clickhouse" ? (
-                                    <>
-                                      <PiCaretRight />
-                                      Tables
-                                    </>
-                                  ) : (
-                                    <>
-                                      <PiCaretRight />
-                                      {`${schema.schemaName}`}
-                                    </>
-                                  )
+                                  <>
+                                    <Text color="text-low">
+                                      <PiCaretRight
+                                        className={actionStyles.icon}
+                                      />
+                                    </Text>
+                                    <span className={actionStyles.label}>
+                                      {schemaLabel}
+                                    </span>
+                                  </>
                                 }
                                 triggerWhenOpen={
-                                  ["bigquery", "postgres"].includes(
-                                    datasource.type,
-                                  ) ? (
-                                    <>
-                                      <PiCaretDown />
-                                      {`${database.databaseName}.${schema.schemaName}`}
-                                    </>
-                                  ) : datasource.type ===
-                                    "growthbook_clickhouse" ? (
-                                    <>
-                                      <PiCaretDown />
-                                      Tables
-                                    </>
-                                  ) : (
-                                    <>
-                                      <PiCaretDown />
-                                      {`${schema.schemaName}`}
-                                    </>
-                                  )
+                                  <>
+                                    <Text color="text-low">
+                                      <PiCaretDown
+                                        className={actionStyles.icon}
+                                      />
+                                    </Text>
+                                    <span className={actionStyles.label}>
+                                      {schemaLabel}
+                                    </span>
+                                  </>
                                 }
-                                triggerStyle={{
-                                  fontWeight: "bold",
-                                }}
                                 transitionTime={100}
                               >
                                 {schema.tables.map((table) => {
@@ -373,7 +364,6 @@ export default function SchemaBrowser({
                                         actionStyles.row,
                                         actionStyles.hoverRow,
                                         selected && actionStyles.selectedRow,
-                                        "pl-3 py-1",
                                       )}
                                       style={{ userSelect: "none" }}
                                       tabIndex={0}
@@ -391,7 +381,11 @@ export default function SchemaBrowser({
                                         }
                                       }}
                                     >
-                                      <PiTable />
+                                      <Text color="text-low">
+                                        <PiTable
+                                          className={actionStyles.icon}
+                                        />
+                                      </Text>
                                       <span className={actionStyles.label}>
                                         {table.tableName}
                                       </span>

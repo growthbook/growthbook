@@ -1,11 +1,12 @@
 import { InformationSchemaInterface } from "shared/types/integrations";
 import { PiArrowClockwise, PiDatabase } from "react-icons/pi";
-import { Box, IconButton } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import Field from "@/components/Forms/Field";
 import Callout from "@/ui/Callout";
+import Text from "@/ui/Text";
 import AreaWithHeader from "./AreaWithHeader";
 
 export default function SchemaBrowserWrapper({
@@ -38,65 +39,68 @@ export default function SchemaBrowserWrapper({
       backgroundColor="var(--color-surface)"
       header={
         <>
-          <div className="d-flex justify-content-between px-2">
-            <label className="font-weight-bold mb-1 d-flex align-items-center">
-              <PiDatabase className="mr-2" />
-              <span className="pl-1">{datasourceName}</span>
-            </label>
+          <Flex align="center" gap="6px" minHeight="24px">
+            <Text color="text-low">
+              <PiDatabase size={16} style={{ display: "block" }} />
+            </Text>
+            <Text weight="semibold" truncate title={datasourceName}>
+              {datasourceName}
+            </Text>
             {informationSchema && !informationSchema.error && (
-              <div className="d-flex align-items-center pl-5">
-                <label className="ml-3 mb-0">
-                  <Tooltip
-                    body={
+              <Flex align="center" flexShrink="0" ml="auto">
+                <Tooltip
+                  body={
+                    <div>
                       <div>
-                        <div>
-                          {`Last Updated: ${new Date(
-                            informationSchema.dateUpdated,
-                          ).toLocaleString()}`}
-                        </div>
-                        {!canRunQueries ? (
-                          <Callout status="warning" size="sm" mt="2">
-                            You don&apos;t have permission to load tables for
-                            this Data Source.
-                          </Callout>
-                        ) : null}
+                        {`Last Updated: ${new Date(
+                          informationSchema.dateUpdated,
+                        ).toLocaleString()}`}
                       </div>
-                    }
-                    tipPosition="top"
-                    style={{ display: "flex" }}
+                      {!canRunQueries ? (
+                        <Callout status="warning" size="sm" mt="2">
+                          You don&apos;t have permission to load tables for this
+                          Data Source.
+                        </Callout>
+                      ) : null}
+                    </div>
+                  }
+                  tipPosition="top"
+                  style={{ display: "flex" }}
+                >
+                  <IconButton
+                    type="button"
+                    variant="ghost"
+                    color="gray"
+                    size="1"
+                    aria-label="Refresh tables"
+                    // Ghost buttons bleed 4px by default; keep the box on the
+                    // search field's edge.
+                    style={{ margin: 0 }}
+                    disabled={fetching || !canRunQueries}
+                    onClick={async () => {
+                      setError(null);
+                      try {
+                        await apiCall<{
+                          status: number;
+                          message?: string;
+                        }>(`/datasource/${datasourceId}/schema`, {
+                          method: "PUT",
+                          body: JSON.stringify({
+                            informationSchemaId: informationSchema.id,
+                          }),
+                        });
+                        setFetching(true);
+                      } catch (e) {
+                        setError(e.message);
+                      }
+                    }}
                   >
-                    <IconButton
-                      type="button"
-                      variant="ghost"
-                      color="gray"
-                      size="1"
-                      aria-label="Refresh tables"
-                      disabled={fetching || !canRunQueries}
-                      onClick={async () => {
-                        setError(null);
-                        try {
-                          await apiCall<{
-                            status: number;
-                            message?: string;
-                          }>(`/datasource/${datasourceId}/schema`, {
-                            method: "PUT",
-                            body: JSON.stringify({
-                              informationSchemaId: informationSchema.id,
-                            }),
-                          });
-                          setFetching(true);
-                        } catch (e) {
-                          setError(e.message);
-                        }
-                      }}
-                    >
-                      {fetching ? <LoadingSpinner /> : <PiArrowClockwise />}
-                    </IconButton>
-                  </Tooltip>
-                </label>
-              </div>
+                    {fetching ? <LoadingSpinner /> : <PiArrowClockwise />}
+                  </IconButton>
+                </Tooltip>
+              </Flex>
             )}
-          </div>
+          </Flex>
           {informationSchema && !informationSchema.error && (
             <Box mt="1">
               <Field
