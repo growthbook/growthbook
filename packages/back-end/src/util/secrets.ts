@@ -1,6 +1,11 @@
 import { WEBHOOK_SECRET_REFERENCE, webhookSecretKey } from "shared/validators";
 import trimEnd from "lodash/trimEnd";
-import { parseEnvInt, parseEnvIntMap, stringToBoolean } from "shared/util";
+import {
+  parseEnvInt,
+  parseEnvIntMap,
+  stringToBoolean,
+  type AutoExperimentsMode,
+} from "shared/util";
 import {
   GB_SDK_ID_DEV,
   GB_SDK_ID_PROD,
@@ -350,6 +355,16 @@ export const ALLOW_CREATE_METRICS = stringToBoolean(
   process.env.ALLOW_CREATE_METRICS,
 );
 
+// Unset on self-hosted: organizations already using visual editor or URL
+// redirect experiments keep them, but nothing new can be turned on.
+const allowAutoExperiments = process.env.ALLOW_AUTO_EXPERIMENTS;
+export const AUTO_EXPERIMENTS_MODE: AutoExperimentsMode =
+  IS_CLOUD || stringToBoolean(allowAutoExperiments)
+    ? "allowed"
+    : allowAutoExperiments
+      ? "disabled"
+      : "existing-only";
+
 // If set to false AND using a config file, don't allow creating dimension via the UI
 export const ALLOW_CREATE_DIMENSIONS = stringToBoolean(
   process.env.ALLOW_CREATE_DIMENSIONS,
@@ -404,6 +419,18 @@ if ((prod || !IS_LOCALHOST) && secretAPIKey === "dev") {
   );
 }
 export const SECRET_API_KEY = secretAPIKey;
+
+// Docs search for agents, proxied to Mintlify.
+export const MINTLIFY_ASSISTANT_API_KEY =
+  process.env.MINTLIFY_ASSISTANT_API_KEY || "";
+export const MINTLIFY_DOCS_DOMAIN =
+  process.env.MINTLIFY_DOCS_DOMAIN || "growthbook-ea15456d";
+// Per caller, per docs route; search and page each get this many a minute.
+export const DOCS_LOOKUP_RATE_LIMIT_MAX = parseEnvInt(
+  process.env.DOCS_LOOKUP_RATE_LIMIT_MAX,
+  30,
+  { min: 1, name: "DOCS_LOOKUP_RATE_LIMIT_MAX" },
+);
 
 // Fallback provider API keys, so a self-hosted install can be configured
 // entirely from the environment. See services/aiCredentials.ts for precedence.
@@ -536,6 +563,11 @@ export const SUPERADMIN_DEFAULT_ROLE =
 // Super admin only applies to logins whose IdP `sub` starts with this (e.g. "google-oauth2|")
 export const SUPER_ADMIN_AUTH_SUB_PREFIX =
   process.env.SUPER_ADMIN_AUTH_SUB_PREFIX ?? "";
+
+// Ends the deprecated proxy reads a super admin's personal access token still gets
+export const DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT = stringToBoolean(
+  process.env.DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT,
+);
 
 export const CLOUD_SECRET = process.env.CLOUD_SECRET ?? "";
 

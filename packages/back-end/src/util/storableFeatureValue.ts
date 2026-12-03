@@ -9,8 +9,10 @@ export function assertStorableFeatureValue(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
   value: string,
   label: string,
+  // For a sparse patch, the default value it's merged onto.
+  sparseBase?: string | null,
 ): string {
-  const repaired = validateFeatureValue(feature, value, label);
+  const repaired = validateFeatureValue(feature, value, label, sparseBase);
   if (repaired !== value) {
     throw new BadRequestError(
       `${label}: invalid JSON. Did you mean ${JSON.stringify(JSON.parse(repaired))}?`,

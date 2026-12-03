@@ -649,7 +649,7 @@ tags:
     x-displayName: Meta
     description: >-
       Server metadata, including the running build's version and commit for
-      version-skew checks.
+      version-skew checks, plus search over the docs and this API reference.
   - name: ContextualBandits
     x-displayName: Contextual Bandits
     description: ''
@@ -1464,6 +1464,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -1580,6 +1586,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -1731,6 +1743,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -1892,6 +1910,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -2142,6 +2166,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -2260,6 +2290,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -2413,6 +2449,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -2576,6 +2618,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -3056,6 +3104,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3172,6 +3226,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3323,6 +3383,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3484,6 +3550,12 @@ paths:
                                       - condition
                                     additionalProperties: false
                                 scheduleRules:
+                                  description: >-
+                                    Deprecated: use [PUT
+                                    /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                    with no steps and a start or end date. Still
+                                    accepted.
+                                  deprecated: true
                                   type: array
                                   items:
                                     $ref: '#/components/schemas/ScheduleRule'
@@ -3734,6 +3806,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -3852,6 +3930,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -4005,6 +4089,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -4168,6 +4258,12 @@ paths:
                                           - condition
                                         additionalProperties: false
                                     scheduleRules:
+                                      description: >-
+                                        Deprecated: use [PUT
+                                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                                        with no steps and a start or end date.
+                                        Still accepted.
+                                      deprecated: true
                                       type: array
                                       items:
                                         $ref: '#/components/schemas/ScheduleRule'
@@ -5817,6 +5913,12 @@ paths:
                               - condition
                             additionalProperties: false
                         scheduleRules:
+                          description: >-
+                            Deprecated: use [PUT
+                            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                            with no steps and a start or end date. Still
+                            accepted.
+                          deprecated: true
                           type: array
                           items:
                             type: object
@@ -5905,6 +6007,12 @@ paths:
                               - condition
                             additionalProperties: false
                         scheduleRules:
+                          description: >-
+                            Deprecated: use [PUT
+                            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                            with no steps and a start or end date. Still
+                            accepted.
+                          deprecated: true
                           type: array
                           items:
                             type: object
@@ -6079,6 +6187,12 @@ paths:
                               - condition
                             additionalProperties: false
                         scheduleRules:
+                          description: >-
+                            Deprecated: use [PUT
+                            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                            with no steps and a start or end date. Still
+                            accepted.
+                          deprecated: true
                           type: array
                           items:
                             type: object
@@ -6776,6 +6890,11 @@ paths:
                           - condition
                         additionalProperties: false
                     scheduleRules:
+                      description: >-
+                        Deprecated: use [PUT
+                        /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                        with no steps and a start or end date. Still accepted.
+                      deprecated: true
                       anyOf:
                         - type: array
                           items:
@@ -9065,6 +9184,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9222,6 +9347,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9409,6 +9540,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9581,6 +9718,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -9999,6 +10142,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -10156,6 +10305,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -10343,6 +10498,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -10515,6 +10676,12 @@ paths:
                                 - condition
                               additionalProperties: false
                           scheduleRules:
+                            description: >-
+                              Deprecated: use [PUT
+                              /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                              with no steps and a start or end date. Still
+                              accepted.
+                            deprecated: true
                             type: array
                             items:
                               type: object
@@ -19615,6 +19782,7 @@ paths:
                           status:
                             type: string
                             enum:
+                              - queued
                               - running
                               - success
                               - error
@@ -19714,6 +19882,7 @@ paths:
                           status:
                             type: string
                             enum:
+                              - queued
                               - running
                               - success
                               - error
@@ -22597,6 +22766,10 @@ paths:
                   type: boolean
                 includeRedirectExperiments:
                   type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
+                  type: boolean
                 includeRuleIds:
                   type: boolean
                 includeProjectIdInMetadata:
@@ -22761,6 +22934,10 @@ paths:
                 includeExperimentNames:
                   type: boolean
                 includeRedirectExperiments:
+                  type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
                   type: boolean
                 includeRuleIds:
                   type: boolean
@@ -23372,6 +23549,10 @@ paths:
                 includeExperimentNames:
                   type: boolean
                 includeRedirectExperiments:
+                  type: boolean
+                allowCustomJs:
+                  type: boolean
+                allowCrossOriginRedirects:
                   type: boolean
                 includeRuleIds:
                   type: boolean
@@ -31531,6 +31712,12 @@ paths:
         parent, extensibility) on the draft. Pass `version: "new"` to
         auto-create a draft. The change is only applied to the live config when
         the revision is merged.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -31683,6 +31870,12 @@ paths:
 
         Set `inferSchemaIfMissing: true` to derive and stage a field schema from
         the value when the config has none yet.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -31821,6 +32014,12 @@ paths:
         `null` is a value (it does not remove the property) — use `DELETE
         .../property` to remove one. Pass `version: "new"` to auto-create a
         draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -31937,6 +32136,12 @@ paths:
         draft; the config then inherits that property from its parent (if any).
         Every other property is untouched. Pass `version: "new"` to auto-create
         a draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32010,6 +32215,12 @@ paths:
         an identical re-declaration is stripped with a `redundant-declaration`
         warning; one with a differing definition is rejected. Pass `version:
         "new"` to auto-create a draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32144,6 +32355,12 @@ paths:
         `renderProjections[source]`. Both are staged on the draft and published
         through the normal flow. Pass `version: "new"` to auto-create a draft.
         Lossy conversions degrade with `warnings`.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -33111,6 +33328,12 @@ paths:
         specified historical revision. Defaults to creating a draft; when the
         org enables 'reverts bypass approval' it defaults to publishing
         immediately. Pass `strategy` to override.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -33887,8 +34110,8 @@ paths:
     get:
       operationId: listOrganizations
       summary: >-
-        Get all organizations (only for super admins on multi-org Enterprise
-        Plan only)
+        Get all organizations (requires a super admin token on a multi-org
+        Enterprise Plan)
       tags:
         - organizations
       parameters:
@@ -33938,8 +34161,8 @@ paths:
     post:
       operationId: postOrganization
       summary: >-
-        Create a single organization (only for super admins on multi-org
-        Enterprise Plan only)
+        Create a single organization (requires a super admin token on a
+        multi-org Enterprise Plan)
       tags:
         - organizations
       requestBody:
@@ -33957,6 +34180,11 @@ paths:
                   description: >-
                     An optional identifier that you use within your company for
                     the organization
+                ownerEmail:
+                  type: string
+                  description: >-
+                    Email of an existing user to make the organization's first
+                    admin. Required with a super admin token
               required:
                 - name
               additionalProperties: false
@@ -33986,8 +34214,8 @@ paths:
     put:
       operationId: putOrganization
       summary: >-
-        Edit a single organization (only for super admins on multi-org
-        Enterprise Plan only)
+        Edit a single organization (requires a super admin token on a multi-org
+        Enterprise Plan)
       tags:
         - organizations
       parameters:
@@ -38367,6 +38595,145 @@ paths:
           source: |-
             curl -X GET 'https://api.growthbook.io/api/v1/version' \
               -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/docs/search:
+    get:
+      operationId: searchDocs
+      summary: Search the GrowthBook docs and REST API reference
+      description: Returns short snippets. Read a full page with `GET /docs/page?path=`.
+      tags:
+        - meta
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: ''
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: limit
+          in: query
+          description: Defaults to 8
+          schema:
+            description: Defaults to 8
+            type: integer
+            minimum: 1
+            maximum: 20
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                        path:
+                          type: string
+                        url:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - guide
+                            - api
+                        operationId:
+                          type: string
+                        model:
+                          type: string
+                        method:
+                          type: string
+                        apiPath:
+                          type: string
+                        deprecated:
+                          type: boolean
+                        snippet:
+                          type: string
+                      required:
+                        - title
+                        - path
+                        - url
+                        - type
+                        - deprecated
+                        - snippet
+                      additionalProperties: false
+                required:
+                  - results
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: |-
+            curl -X GET 'https://api.growthbook.io/api/v1/docs/search' \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/docs/page:
+    get:
+      operationId: getDocsPage
+      summary: Read a GrowthBook docs page or REST API operation
+      description: >-
+        Content is paginated. Keep calling with `offset=nextOffset` until
+        `nextOffset` is null.
+      tags:
+        - meta
+      parameters:
+        - $ref: '#/components/parameters/path'
+        - name: offset
+          in: query
+          description: Pass the previous response's `nextOffset` to keep reading
+          schema:
+            description: Pass the previous response's `nextOffset` to keep reading
+            type: integer
+            minimum: 0
+        - $ref: '#/components/parameters/section'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  title:
+                    type: string
+                  path:
+                    type: string
+                  url:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - guide
+                      - api
+                  content:
+                    type: string
+                  offset:
+                    type: number
+                  totalLength:
+                    type: number
+                  nextOffset:
+                    type:
+                      - number
+                      - 'null'
+                required:
+                  - title
+                  - path
+                  - url
+                  - type
+                  - content
+                  - offset
+                  - totalLength
+                  - nextOffset
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: |-
+            curl -X GET 'https://api.growthbook.io/api/v1/docs/page' \
+              -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/confirmations:
     get:
       operationId: listConfirmations
@@ -41628,7 +41995,9 @@ paths:
       summary: Create an event webhook
       description: >-
         The URL and header values can reference webhook secrets as `{{ KEY }}`,
-        which are filled in at send time.
+        which are filled in at send time. A `datadog` webhook must use `POST`
+        and send its API key in a `DD-API-KEY` header; see [Send changes to
+        Datadog](https://docs.growthbook.io/integrations/datadog#send-changes-to-datadog).
       tags:
         - event-webhooks
       requestBody:
@@ -41639,6 +42008,10 @@ paths:
               type: object
               properties:
                 events:
+                  description: >-
+                    Event names or wildcards such as "feature.*", or "*" for
+                    every event. Required, except a `datadog` webhook defaults
+                    to "*" and sends only the events it supports.
                   minItems: 1
                   type: array
                   items:
@@ -41658,6 +42031,16 @@ paths:
                 url:
                   type: string
                   format: uri
+                  description: >-
+                    Where events are sent. For a `datadog` webhook, Datadog's
+                    event intake for your site:
+                    `https://event-management-intake.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us3.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us5.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.datadoghq.eu/api/v2/events`,
+                    `https://event-management-intake.ap1.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ap2.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ddog-gov.com/api/v2/events`.
                 name:
                   type: string
                   minLength: 2
@@ -41670,6 +42053,7 @@ paths:
                     - json
                     - slack
                     - discord
+                    - datadog
                 method:
                   type: string
                   enum:
@@ -41690,8 +42074,17 @@ paths:
                   description: >-
                     Request timeout in seconds, up to the server maximum (120
                     unless configured). Null uses the default.
+                datadog:
+                  type: object
+                  properties:
+                    service:
+                      description: >-
+                        The Datadog service the changes are sent to. The
+                        webhook's Projects, tags and environments choose which
+                        changes those are.
+                      type: string
+                  additionalProperties: false
               required:
-                - events
                 - url
                 - name
                 - enabled
@@ -41718,7 +42111,7 @@ paths:
             curl -X POST 'https://api.growthbook.io/api/v1/event-webhooks' \
               -H 'Authorization: Bearer YOUR_API_KEY' \
               -H 'Content-Type: application/json' \
-              -d '{"name":"Feature changes to Datadog","url":"https://example.com/growthbook-events","enabled":true,"events":["feature.*"],"payloadType":"json"}'
+              -d '{"name":"Datadog change tracking","url":"https://event-management-intake.datadoghq.com/api/v2/events","enabled":true,"payloadType":"datadog","headers":{"DD-API-KEY":"{{ DATADOG_API_KEY }}"},"environments":["production"],"datadog":{"service":"checkout-api"}}'
   /v1/event-webhooks/{id}:
     get:
       operationId: getEventWebhook
@@ -41770,6 +42163,10 @@ paths:
               type: object
               properties:
                 events:
+                  description: >-
+                    Event names or wildcards such as "feature.*", or "*" for
+                    every event. Required, except a `datadog` webhook defaults
+                    to "*" and sends only the events it supports.
                   minItems: 1
                   type: array
                   items:
@@ -41789,6 +42186,16 @@ paths:
                 url:
                   type: string
                   format: uri
+                  description: >-
+                    Where events are sent. For a `datadog` webhook, Datadog's
+                    event intake for your site:
+                    `https://event-management-intake.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us3.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.us5.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.datadoghq.eu/api/v2/events`,
+                    `https://event-management-intake.ap1.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ap2.datadoghq.com/api/v2/events`,
+                    `https://event-management-intake.ddog-gov.com/api/v2/events`.
                 name:
                   type: string
                   minLength: 2
@@ -41801,6 +42208,7 @@ paths:
                     - json
                     - slack
                     - discord
+                    - datadog
                 method:
                   type: string
                   enum:
@@ -41821,6 +42229,16 @@ paths:
                   description: >-
                     Request timeout in seconds, up to the server maximum (120
                     unless configured). Null uses the default.
+                datadog:
+                  type: object
+                  properties:
+                    service:
+                      description: >-
+                        The Datadog service the changes are sent to. The
+                        webhook's Projects, tags and environments choose which
+                        changes those are.
+                      type: string
+                  additionalProperties: false
               additionalProperties: false
       responses:
         '200':
@@ -44075,6 +44493,12 @@ paths:
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
                                         type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
+                                        type: boolean
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -44520,6 +44944,12 @@ paths:
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
                                         type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
+                                        type: boolean
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -44935,6 +45365,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -45369,6 +45805,12 @@ paths:
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
                                         type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
+                                        type: boolean
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -45801,6 +46243,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -47540,6 +47988,12 @@ paths:
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
                                         type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
+                                        type: boolean
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -47977,6 +48431,12 @@ paths:
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
                                         type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
+                                        type: boolean
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -48384,6 +48844,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -48810,6 +49276,12 @@ paths:
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
                                         type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
+                                        type: boolean
                                     additionalProperties: false
                                   type:
                                     type: string
@@ -49234,6 +49706,12 @@ paths:
                                         description: >-
                                           Line charts only: whether the y-axis
                                           starts at 0. Defaults to true.
+                                        type: boolean
+                                      separateValueCharts:
+                                        description: >-
+                                          Charts with axes and more than one value
+                                          only: draw one chart per value, each
+                                          with its own y-axis.
                                         type: boolean
                                     additionalProperties: false
                                   type:
@@ -51200,6 +51678,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -51634,6 +52118,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -52039,6 +52529,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -52463,6 +52959,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -52885,6 +53387,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -54862,6 +55370,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -55296,6 +55810,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -55701,6 +56221,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -56125,6 +56651,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -56547,6 +57079,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -60998,6 +61536,11 @@ paths:
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
                       type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
+                      type: boolean
                   additionalProperties: false
                 type:
                   type: string
@@ -61477,6 +62020,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -61849,6 +62398,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -62308,6 +62862,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -62652,6 +63212,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -63128,6 +63693,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -63489,6 +64060,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -63968,6 +64544,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -64332,6 +64914,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -64804,6 +65391,12 @@ paths:
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
                                     type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
+                                    type: boolean
                                 additionalProperties: false
                               type:
                                 type: string
@@ -65161,6 +65754,11 @@ paths:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -65654,6 +66252,12 @@ paths:
                                     description: >-
                                       Line charts only: whether the y-axis
                                       starts at 0. Defaults to true.
+                                    type: boolean
+                                  separateValueCharts:
+                                    description: >-
+                                      Charts with axes and more than one value
+                                      only: draw one chart per value, each with
+                                      its own y-axis.
                                     type: boolean
                                 additionalProperties: false
                               type:
@@ -70347,6 +70951,31 @@ components:
       schema:
         type: string
         description: Name of the global role
+    path:
+      name: path
+      in: query
+      required: true
+      description: >-
+        A `path` from search results, e.g. `app/sticky-bucketing` or
+        `api/features-v2/operation/postFeatureV2`
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 300
+        description: >-
+          A `path` from search results, e.g. `app/sticky-bucketing` or
+          `api/features-v2/operation/postFeatureV2`
+    section:
+      name: section
+      in: query
+      description: API operations only. Defaults to `all`
+      schema:
+        description: API operations only. Defaults to `all`
+        type: string
+        enum:
+          - all
+          - request
+          - responses
     wait:
       name: wait
       in: query
@@ -70824,10 +71453,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -70955,10 +71588,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -71093,10 +71730,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -71248,10 +71889,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -71376,10 +72021,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -71498,10 +72147,14 @@ components:
             enabled:
               type: boolean
             scheduleRules:
+              description: >-
+                Deprecated: use [PUT
+                /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+                with no steps and a start or end date. Still accepted.
+              deprecated: true
               type: array
               items:
                 $ref: '#/components/schemas/ScheduleRule'
-              description: Simple time-based on/off schedule for this rule
             scheduleType:
               type: string
               enum:
@@ -73080,10 +73733,14 @@ components:
         enabled:
           type: boolean
         scheduleRules:
+          description: >-
+            Deprecated: use [PUT
+            /features/{id}/revisions/{version}/rules/{ruleId}/ramp-schedule](#operation/putFeatureRevisionRuleRampScheduleV2)
+            with no steps and a start or end date. Still accepted.
+          deprecated: true
           type: array
           items:
             $ref: '#/components/schemas/ScheduleRule'
-          description: Simple time-based on/off schedule for this rule
         scheduleType:
           type: string
           enum:
@@ -77360,6 +78017,10 @@ components:
           type: boolean
         includeRedirectExperiments:
           type: boolean
+        allowCustomJs:
+          type: boolean
+        allowCrossOriginRedirects:
+          type: boolean
         includeRuleIds:
           type: boolean
         includeProjectIdInMetadata:
@@ -77871,6 +78532,10 @@ components:
         includeExperimentNames:
           type: boolean
         includeRedirectExperiments:
+          type: boolean
+        allowCustomJs:
+          type: boolean
+        allowCrossOriginRedirects:
           type: boolean
         includeRuleIds:
           type: boolean
@@ -84355,10 +85020,10 @@ components:
             - private
           description: >-
             Visibility of the report. `private` (default) restricts access to
-            the API caller and admins. `organization` makes it visible to all
-            members of the organization in the GrowthBook UI. `public`
-            additionally exposes it via a shareable URL (returned as
-            `shareUrl`); anyone with the URL can view it without authentication.
+            the report's owner. `organization` makes it visible to all members
+            of the organization in the GrowthBook UI. `public` additionally
+            exposes it via a shareable URL (returned as `shareUrl`); anyone with
+            the URL can view it without authentication.
         shareUrl:
           type: string
           description: >-
@@ -84382,6 +85047,7 @@ components:
         snapshotStatus:
           type: string
           enum:
+            - queued
             - running
             - success
             - error
@@ -84744,7 +85410,9 @@ components:
           type: array
           items:
             type: string
-          description: Event names or wildcards such as "feature.*"
+          description: >-
+            Event names or wildcards such as "feature.*", or "*" for every
+            event. A `datadog` webhook sends only the events it supports.
         projects:
           type: array
           items:
@@ -84764,6 +85432,7 @@ components:
             - json
             - slack
             - discord
+            - datadog
         method:
           type: string
           enum:
@@ -84785,6 +85454,16 @@ components:
           description: >-
             Request timeout in seconds, up to the server maximum (120 unless
             configured). Null uses the default.
+        datadog:
+          description: Settings for the `datadog` payload type.
+          type: object
+          properties:
+            service:
+              description: >-
+                The Datadog service the changes are sent to. The webhook's
+                Projects, tags and environments choose which changes those are.
+              type: string
+          additionalProperties: false
         signingKey:
           description: >-
             Used to verify the signature header on each request. Only returned
@@ -86897,6 +87576,12 @@ components:
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
                             type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
+                            type: boolean
                         additionalProperties: false
                       type:
                         type: string
@@ -87334,6 +88019,12 @@ components:
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
                             type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
+                            type: boolean
                         additionalProperties: false
                       type:
                         type: string
@@ -87745,6 +88436,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -88174,6 +88871,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -88606,6 +89309,12 @@ components:
                             description: >-
                               Line charts only: whether the y-axis starts at 0.
                               Defaults to true.
+                            type: boolean
+                          separateValueCharts:
+                            description: >-
+                              Charts with axes and more than one value only:
+                              draw one chart per value, each with its own
+                              y-axis.
                             type: boolean
                         additionalProperties: false
                       type:
@@ -90579,6 +91288,11 @@ components:
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
                       type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
+                      type: boolean
                   additionalProperties: false
                 type:
                   type: string
@@ -90894,6 +91608,11 @@ components:
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
                       type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
+                      type: boolean
                   additionalProperties: false
                 type:
                   type: string
@@ -91187,6 +91906,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -91498,6 +92222,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -91813,6 +92542,11 @@ components:
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
                       type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
+                      type: boolean
                   additionalProperties: false
                 type:
                   type: string
@@ -92119,6 +92853,11 @@ components:
                       description: >-
                         Line charts only: whether the y-axis starts at 0.
                         Defaults to true.
+                      type: boolean
+                    separateValueCharts:
+                      description: >-
+                        Charts with axes and more than one value only: draw one
+                        chart per value, each with its own y-axis.
                       type: boolean
                   additionalProperties: false
                 type:
@@ -93347,10 +94086,13 @@ components:
         status:
           type: string
           enum:
+            - queued
             - running
             - success
             - error
-          description: '"running" while the update is in progress, then "success" or "error"'
+          description: >-
+            "queued" until the update starts, "running" while it is in progress,
+            then "success" or "error"
         error:
           type: string
           description: Why the update failed. Present only when "status" is "error"
@@ -93593,8 +94335,8 @@ components:
         snapshotId:
           type: string
           description: >-
-            The running update's snapshot. Poll it until it finishes. Absent
-            when it isn't known
+            The snapshot of the update. Poll it to know its status. Absent when
+            it isn't known
       additionalProperties: false
     ApiErrorNewMetricsUpdateUnavailableDetails:
       type: object
@@ -94818,10 +95560,13 @@ components:
         status:
           type: string
           enum:
+            - queued
             - running
             - success
             - error
-          description: '"running" while the update is in progress, then "success" or "error"'
+          description: >-
+            "queued" until the update starts, "running" while it is in progress,
+            then "success" or "error"
         error:
           type: string
           description: Why the update failed. Present only when "status" is "error"

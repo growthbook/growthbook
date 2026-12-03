@@ -18,7 +18,6 @@ import {
   sameRoleValue,
   actsAsUser,
   hasSuperAdminPermission,
-  normalizeSuperAdmin,
 } from "shared/permissions";
 import {
   DUPLICATE_PROJECT_ROLES_MESSAGE,
@@ -182,6 +181,7 @@ import {
 } from "./email";
 import { ReqContextClass } from "./context";
 import { queueSDKPayloadRefresh } from "./features";
+import { getAutoExperimentSettingsUpdate } from "./autoExperiments";
 
 export {
   getEnvironments,
@@ -1474,6 +1474,13 @@ export async function importConfig(
     const settings = {
       ...organization.settings,
       ...config.organization.settings,
+      // An import is held to the same rules as the settings page.
+      ...(config.organization.settings.autoExperiments !== undefined && {
+        autoExperiments: getAutoExperimentSettingsUpdate(
+          context,
+          config.organization.settings.autoExperiments,
+        ),
+      }),
     };
     await updateOrganization(organization.id, { settings });
 
@@ -2030,13 +2037,7 @@ export async function getContextForApiKeyIdInOrg(
   if (key.userId && (!user || org.settings?.disablePersonalAccessTokens)) {
     return null;
   }
-  // Super-admin authority bypasses roles, so a scoped token never carries it.
-  const superAdmin = key.scoped ? false : normalizeSuperAdmin(user?.superAdmin);
-  if (
-    user &&
-    !hasSuperAdminPermission(superAdmin, "impersonate") &&
-    !org.members.some((m) => m.id === user.id)
-  ) {
+  if (user && !org.members.some((m) => m.id === user.id)) {
     return null;
   }
   // Like a user who armed it and left, a requester who left fires nothing.
@@ -2064,7 +2065,13 @@ export async function getContextForApiKeyIdInOrg(
       },
     }),
     user: user
-      ? { id: user.id, email: user.email, name: user.name || "", superAdmin }
+      ? {
+          id: user.id,
+          email: user.email,
+          name: user.name || "",
+          // A user's tokens never carry their super admin access
+          superAdmin: false,
+        }
       : undefined,
     role: key.role,
     apiKey: apiKeyId,
