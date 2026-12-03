@@ -40,7 +40,7 @@ describe("QueryExecutor", () => {
       context,
       integration,
       useCache: false,
-      ownerId: "test-model",
+      logContext: { modelId: "test-model" },
       onQueryFinish,
     });
 

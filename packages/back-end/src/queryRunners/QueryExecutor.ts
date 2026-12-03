@@ -151,8 +151,8 @@ export class QueryExecutor {
   private context: ReqContext | ApiReqContext;
   private integration: SourceIntegrationInterface;
   private useCache: boolean;
-  /** Names the owner in logs and cancel audit records. */
-  private ownerId: string;
+  /** Attached to log lines only; execution never reads it. */
+  private logContext: { modelId: string };
   /** Called whenever a query may have reached a terminal status. */
   private onQueryFinish: () => void;
   /** Starts a query that has not started executing yet, keyed by query id. */
@@ -170,13 +170,13 @@ export class QueryExecutor {
     context: ReqContext | ApiReqContext;
     integration: SourceIntegrationInterface;
     useCache: boolean;
-    ownerId: string;
+    logContext: { modelId: string };
     onQueryFinish: () => void;
   }) {
     this.context = options.context;
     this.integration = options.integration;
     this.useCache = options.useCache;
-    this.ownerId = options.ownerId;
+    this.logContext = options.logContext;
     this.onQueryFinish = options.onQueryFinish;
   }
 
@@ -332,7 +332,7 @@ export class QueryExecutor {
     );
     logger.debug(
       `Starting any queued queries for ${
-        this.ownerId
+        this.logContext.modelId
       } runner that are ready: ${queuedQueries.map((q) => q.id)}`,
     );
     for (const query of queuedQueries) {
@@ -458,7 +458,7 @@ export class QueryExecutor {
       QUERY_CANCELLED_BY_USER_ERROR,
     );
     logger.debug(
-      { modelId: this.ownerId, affected, attempted: pendingIds.length },
+      { ...this.logContext, affected, attempted: pendingIds.length },
       "Marked queries as cancelled in Mongo",
     );
 
@@ -466,7 +466,7 @@ export class QueryExecutor {
       this.context,
       this.integration,
       pendingIds,
-      { modelId: this.ownerId },
+      this.logContext,
     );
   }
 
@@ -480,7 +480,10 @@ export class QueryExecutor {
       .filter((q) => q.status === "queued")
       .map((q) => q.query);
     touchQueuedQueriesHeartbeat(this.context, ids).catch((e) =>
-      logger.warn(e, `Failed to heartbeat queued queries for ${this.ownerId}`),
+      logger.warn(
+        e,
+        `Failed to heartbeat queued queries for ${this.logContext.modelId}`,
+      ),
     );
   }
 
@@ -600,7 +603,7 @@ export class QueryExecutor {
     if (!stillPending) {
       clearInterval(timer);
       logger.debug(
-        { queryId: doc.id, modelId: this.ownerId },
+        { ...this.logContext, queryId: doc.id },
         "Skipping execution — query no longer pending (likely cancelled)",
       );
       this.onQueryFinish();
@@ -636,7 +639,7 @@ export class QueryExecutor {
           { externalId: id, metadata },
           {
             datasourceId: this.integration.datasource.id,
-            modelId: this.ownerId,
+            ...this.logContext,
             queryId: doc.id,
           },
         );

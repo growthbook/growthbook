@@ -196,7 +196,7 @@ export abstract class QueryRunner<
       context,
       integration,
       useCache,
-      ownerId: model.id,
+      logContext: { modelId: model.id },
       onQueryFinish: () => this.onQueryFinish(),
     });
 
