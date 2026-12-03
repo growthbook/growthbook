@@ -78,8 +78,6 @@ export function buildEventForwarderStatusResponse(
     status,
     phase: connectorStatus.phase as EventForwarderConnectorPhase,
     message: connectorStatus.message,
-    confluentState: connectorStatus.confluentState,
-    taskErrors: connectorStatus.taskErrors,
     backlogCount: connectorStatus.backlogCount,
     replaying: connectorStatus.replaying,
     replayedCount: connectorStatus.replayedCount,
@@ -197,7 +195,7 @@ export async function syncEventForwarderStatusFromLicenseServer(
 // ---------------------------------------------------------------------------
 
 /**
- * Provisions Confluent resources for an event forwarder via the central license server.
+ * Provisions an event forwarder via the central license server.
  * Updates the Mongo document on success or error; throws after persisting error state.
  */
 export async function provisionEventForwarderThroughLicenseServer(
@@ -337,7 +335,7 @@ export async function provisionEventForwarderThroughLicenseServer(
           decrypted,
         );
 
-        // No Confluent resources; the license server just acks and the consumer picks the config up.
+        // The license server just acks and the consumer picks the config up.
         result = await postProvisionEventForwarderToLicenseServer({
           sinkType: "databricks",
           organizationId: context.org.id,
@@ -592,8 +590,7 @@ export async function resumeEventForwarderThroughLicenseServer(
 
 /**
  * Restarts an errored event forwarder after the user fixed the destination.
- * - Confluent: restarts the connector.
- * - In-house consumer: retries writes and replays parked events.
+ * - The consumer retries writes and replays parked events.
  * - Back to pending so the status poll re-reads the outcome.
  */
 export async function restartEventForwarderThroughLicenseServer(
@@ -624,7 +621,7 @@ export async function restartEventForwarderThroughLicenseServer(
 }
 
 /**
- * Tears down Confluent resources via the license server (after Mongo cleanup).
+ * Tears down the forwarder's consumer state via the license server (after Mongo cleanup).
  */
 export async function teardownEventForwarderInfrastructureRemote(snapshot: {
   organizationId: string;

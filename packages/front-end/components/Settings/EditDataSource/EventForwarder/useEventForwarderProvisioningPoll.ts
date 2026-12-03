@@ -10,8 +10,6 @@ const ERROR_POLL_INTERVAL_MS = 60000;
 export const PROVISIONING_TIMEOUT_MESSAGE =
   "Provisioning timed out. Try editing the Event Forwarder to retry.";
 
-type StatusPollResult = EventForwarderStatusResponse;
-
 function isTerminalErrorStatus(status: string | undefined): boolean {
   return status === "error" || status === "schema_update_error";
 }
@@ -30,8 +28,6 @@ export function useEventForwarderProvisioningPoll({
 }) {
   const { apiCall } = useAuth();
   const [pollTimedOut, setPollTimedOut] = useState(false);
-  const [taskErrors, setTaskErrors] =
-    useState<EventForwarderStatusResponse["taskErrors"]>();
   const [backlogCount, setBacklogCount] = useState(0);
   const [replaying, setReplaying] = useState(false);
   const [replayedCount, setReplayedCount] = useState(0);
@@ -49,12 +45,9 @@ export function useEventForwarderProvisioningPoll({
   const isError = isTerminalErrorStatus(status) || pollTimedOut;
 
   const fetchConnectorStatus = useCallback(async () => {
-    const result = await apiCall<StatusPollResult>(
+    const result = await apiCall<EventForwarderStatusResponse>(
       `/datasource/${datasourceId}/event-forwarder/status`,
     );
-    if (result.taskErrors?.length) {
-      setTaskErrors(result.taskErrors);
-    }
     setBacklogCount(result.backlogCount ?? 0);
     setReplaying(!!result.replaying);
     setReplayedCount(result.replayedCount ?? 0);
@@ -151,7 +144,6 @@ export function useEventForwarderProvisioningPoll({
   useEffect(() => {
     if (status === "pending") {
       setPollTimedOut(false);
-      setTaskErrors(undefined);
       refreshedStatusRef.current = null;
     }
   }, [status]);
@@ -160,7 +152,6 @@ export function useEventForwarderProvisioningPoll({
     isProvisioning: isPending && !pollTimedOut,
     isError,
     pollTimedOut,
-    taskErrors,
     backlogCount,
     replaying: isPending && replaying,
     replayedCount,
