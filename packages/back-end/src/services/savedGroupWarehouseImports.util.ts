@@ -1,10 +1,43 @@
 import type { SavedGroupWarehouseImportInterface } from "shared/validators";
 import type { QueryStatus } from "shared/types/query";
+import { TooManyRequestsError } from "back-end/src/util/errors";
 
 // shortcut: the whole query result is held in memory, so exports are capped by
 // member count. To go higher, stream rows to storage (see the RFC's Warehouse
 // streaming tab).
-export const MAX_WAREHOUSE_IMPORT_MEMBERS = 500_000;
+export const MAX_WAREHOUSE_IMPORT_MEMBERS = 10_000;
+
+// shortcut: counted per process, so each back-end process allows this many.
+// Streaming removes the memory reason for it, but it still bounds open
+// warehouse queries.
+export const MAX_RUNNING_WAREHOUSE_IMPORTS = 10;
+let runningWarehouseImports = 0;
+
+/** Refuses a new import while this process runs the most it allows. */
+export function assertWarehouseImportSlotFree(): void {
+  if (runningWarehouseImports >= MAX_RUNNING_WAREHOUSE_IMPORTS) {
+    throw new TooManyRequestsError(
+      "Too many warehouse imports are running right now. Try again in a few minutes.",
+    );
+  }
+}
+
+/**
+ * Runs one import's query, or fails it when this process already runs
+ * MAX_RUNNING_WAREHOUSE_IMPORTS, so starting imports on many Saved Groups at
+ * once can't exhaust memory or open unbounded warehouse queries.
+ */
+export async function withWarehouseImportSlot<T>(
+  run: () => Promise<T>,
+): Promise<T> {
+  assertWarehouseImportSlotFree();
+  runningWarehouseImports++;
+  try {
+    return await run();
+  } finally {
+    runningWarehouseImports--;
+  }
+}
 
 // The query runner renews an import's heartbeat every 30 seconds, so this
 // allows a few missed renewals before the import counts as dead.

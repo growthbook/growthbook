@@ -1,7 +1,10 @@
 import { parseRemoteGroupCsv } from "@growthbook/remote-saved-groups-csv-parser";
 import {
   importStatusForQuery,
+  assertWarehouseImportSlotFree,
+  MAX_RUNNING_WAREHOUSE_IMPORTS,
   toMembersCsv,
+  withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 
 async function parseIds(csv: string, attributeKey: string, numeric = false) {
@@ -48,5 +51,32 @@ describe("importStatusForQuery", () => {
     ["partially-succeeded", "error"],
   ] as const)("maps %s to %s", (queryStatus, importStatus) => {
     expect(importStatusForQuery(queryStatus)).toBe(importStatus);
+  });
+});
+
+describe("withWarehouseImportSlot", () => {
+  it("refuses an import past the limit and frees slots when imports end", async () => {
+    let finish = () => {};
+    const done = new Promise<void>((resolve) => (finish = resolve));
+    const running = Array.from({ length: MAX_RUNNING_WAREHOUSE_IMPORTS }, () =>
+      withWarehouseImportSlot(() => done),
+    );
+
+    await expect(withWarehouseImportSlot(async () => "extra")).rejects.toThrow(
+      "Too many warehouse imports are running right now",
+    );
+    expect(() => assertWarehouseImportSlotFree()).toThrow(
+      expect.objectContaining({ status: 429 }),
+    );
+
+    finish();
+    await Promise.all(running);
+    await expect(
+      withWarehouseImportSlot(() => Promise.reject(new Error("query failed"))),
+    ).rejects.toThrow("query failed");
+    // A failed import gave its slot back too.
+    await expect(withWarehouseImportSlot(async () => "next")).resolves.toBe(
+      "next",
+    );
   });
 });

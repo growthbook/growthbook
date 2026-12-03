@@ -17,6 +17,7 @@ import {
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
+import { assertWarehouseImportSlotFree } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
   BadRequestError,
   ConflictError,
@@ -69,6 +70,9 @@ export async function startWarehouseImport(
   const factTable = await getFactTable(context, population.source.factTableId);
   if (!factTable) throw new NotFoundError("Fact table not found.");
 
+  // Fails fast here; the runner checks again when the query actually starts.
+  assertWarehouseImportSlotFree();
+
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
   const imports = context.models.savedGroupWarehouseImports;
@@ -116,6 +120,7 @@ export async function startWarehouseImport(
       // Never empty: getRemoteSavedGroupForUpload rejects a group without one
       attributeKey: group.attributeKey ?? "",
       stagingKey: newStagingKey(context, group.id),
+      fileName: `${savedPopulation.name}.csv`,
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.

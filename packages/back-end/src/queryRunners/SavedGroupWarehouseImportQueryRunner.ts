@@ -21,6 +21,7 @@ import {
   importStatusForQuery,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
   toMembersCsv,
+  withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner, QueryMap } from "./QueryRunner";
 
@@ -31,6 +32,8 @@ export interface SavedGroupWarehouseImportParams {
   attributeKey: string;
   // Where the members CSV is written before it's handed to the upload pipeline
   stagingKey: string;
+  // Shown on the Saved Group's upload list
+  fileName: string;
 }
 
 export interface SavedGroupWarehouseImportResult {
@@ -98,7 +101,9 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         query: sql,
         dependencies: [],
         run: (query, setExternalId, queryMetadata) =>
-          this.writeMembers(params, query, setExternalId, queryMetadata),
+          withWarehouseImportSlot(() =>
+            this.writeMembers(params, query, setExternalId, queryMetadata),
+          ),
         queryType: "populationImport",
       }),
     ];
@@ -154,7 +159,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       this.context,
       this.model.savedGroupId,
       this.params.stagingKey,
-      undefined,
+      this.params.fileName,
       { type: "warehouseImport", warehouseImportId: this.model.id },
     );
     return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
