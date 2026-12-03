@@ -383,31 +383,39 @@ export async function getExperimentMetricById(
 }
 
 // Resolve the decision criteria that governs an experiment: its own configured
-// criteria, else the org default, else the org/global preset. Shared so the
-// scheduling verdict and the API's enhanced status resolve it identically.
+// criteria, else the org default, else the main preset.
 export async function getExperimentDecisionCriteria(
   context: Context,
   experiment: Pick<ExperimentInterface, "decisionFrameworkSettings">,
 ) {
-  const id =
-    experiment.decisionFrameworkSettings?.decisionCriteriaId ??
-    context.org.settings?.defaultDecisionCriteriaId;
+  const experimentId = experiment.decisionFrameworkSettings?.decisionCriteriaId;
+  const orgDefaultId = context.org.settings?.defaultDecisionCriteriaId;
 
-  let custom: DecisionCriteriaInterface | null = null;
-  if (id && !PRESET_DECISION_CRITERIAS.some((dc) => dc.id === id)) {
+  const customById = new Map<string, DecisionCriteriaInterface>();
+  const idsToLoad = [experimentId, orgDefaultId].filter(
+    (id): id is string =>
+      !!id && !PRESET_DECISION_CRITERIAS.some((dc) => dc.id === id),
+  );
+  for (const id of idsToLoad) {
+    if (customById.has(id)) continue;
     try {
-      custom = await context.models.decisionCriteria.getById(id);
+      const dc = await context.models.decisionCriteria.getById(id);
+      if (dc) customById.set(id, dc);
     } catch (e) {
-      // Degrade to the preset rather than failing the caller (e.g. the enhanced
-      // experiment API response) on a transient lookup error.
+      // Degrade to the fallback rather than failing the caller (e.g. the
+      // enhanced experiment API response) on a transient lookup error.
       logger.warn(
         e,
-        `Failed to load decision criteria ${id}; falling back to preset`,
+        `Failed to load decision criteria ${id}; falling back to default/preset`,
       );
     }
   }
 
-  return resolveDecisionCriteria(id, () => custom ?? undefined);
+  return resolveDecisionCriteria(
+    experimentId ?? orgDefaultId,
+    (id) => customById.get(id),
+    orgDefaultId,
+  );
 }
 
 export async function getExperimentMetricsByIds(

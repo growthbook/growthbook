@@ -2759,4 +2759,46 @@ describe("resolveDecisionCriteria", () => {
       PRESET_DECISION_CRITERIA,
     );
   });
+
+  it("falls back to a preset org default when the experiment's custom id is unresolved", () => {
+    expect(
+      resolveDecisionCriteria(
+        "deccrit__missing",
+        getCustom,
+        DO_NO_HARM_DECISION_CRITERIA.id,
+      ),
+    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
+  });
+
+  it("falls back to a custom org default when the experiment's custom id is unresolved", () => {
+    expect(
+      resolveDecisionCriteria("deccrit__missing", getCustom, custom.id),
+    ).toEqual(custom);
+  });
+
+  it("prefers the experiment's own id over the org default when it resolves", () => {
+    expect(
+      resolveDecisionCriteria(
+        DO_NO_HARM_DECISION_CRITERIA.id,
+        getCustom,
+        custom.id,
+      ),
+    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
+  });
+
+  it("falls back to the main preset when both the experiment id and org default are unresolved", () => {
+    expect(
+      resolveDecisionCriteria("deccrit__missing", getCustom, "deccrit__gone"),
+    ).toEqual(PRESET_DECISION_CRITERIA);
+  });
+
+  it("uses a preset org default when no experiment id is set", () => {
+    expect(
+      resolveDecisionCriteria(
+        DO_NO_HARM_DECISION_CRITERIA.id,
+        getCustom,
+        DO_NO_HARM_DECISION_CRITERIA.id,
+      ),
+    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
+  });
 });

@@ -1119,11 +1119,16 @@ export function getPresetDecisionCriteriaForOrg(
 export function resolveDecisionCriteria(
   id: string | undefined,
   getCustom: (id: string) => DecisionCriteriaData | undefined,
+  orgDefaultId?: string,
 ): DecisionCriteriaData {
-  if (!id) return PRESET_DECISION_CRITERIA;
-  const preset = PRESET_DECISION_CRITERIAS.find((dc) => dc.id === id);
-  if (preset) return preset;
-  return getCustom(id) ?? PRESET_DECISION_CRITERIA;
+  for (const candidate of [id, orgDefaultId]) {
+    if (!candidate) continue;
+    const preset = PRESET_DECISION_CRITERIAS.find((dc) => dc.id === candidate);
+    if (preset) return preset;
+    const custom = getCustom(candidate);
+    if (custom) return custom;
+  }
+  return PRESET_DECISION_CRITERIA;
 }
 
 // Pure mapping of a snapshot dimension's variations to their tiebreaker-metric
