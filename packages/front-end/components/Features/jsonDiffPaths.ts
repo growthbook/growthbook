@@ -1,4 +1,5 @@
 import isEqual from "lodash/isEqual";
+import { getRestatedPaths } from "shared/util";
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -40,6 +41,19 @@ export function getDifferingPaths(values: unknown[]): string[][] {
   } catch {
     return [];
   }
+}
+
+// Every path `patch` sets in the value it merges to: what differs from
+// `base`, and what restates it.
+export function getPatchPaths(
+  base: unknown,
+  merged: unknown,
+  patch: unknown,
+): string[][] {
+  return [
+    ...getDifferingPaths([base, merged]),
+    ...getRestatedPaths(base, patch),
+  ];
 }
 
 // The keys a sparse patch sets to what its default already has. They change

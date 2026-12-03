@@ -64,7 +64,11 @@ const EnvironmentSelect: FC<{
   const allEnvironments = everyOn && !specific;
 
   return (
-    <div className="form-group">
+    <div
+      className="form-group"
+      role="group"
+      aria-label="Include in SDK payloads"
+    >
       <UIText as="label" weight="semibold" mb="1">
         Include in SDK payloads
       </UIText>

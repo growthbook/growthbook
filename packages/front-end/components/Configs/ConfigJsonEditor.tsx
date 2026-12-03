@@ -8,7 +8,6 @@ import { CONSTANT_EXTENDS_KEY } from "shared/constants";
 import {
   deepMergePatch,
   diffMergePatch,
-  getRestatedPaths,
   formatConfigValuePath,
   fieldsToTsType,
   fieldsToProto,
@@ -54,7 +53,8 @@ import DeepMergeBar, {
   VIEW_SWITCH_BLOCKED,
 } from "@/components/Configs/DeepMergeBar";
 import KeptKeysWarning from "@/components/Features/KeptKeysWarning";
-import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
+import { getPatchPaths } from "@/components/Features/jsonDiffPaths";
+import useMergedPatch from "@/hooks/useMergedPatch";
 import {
   getJsonPathsLines,
   jsonPathLineFinder,
@@ -523,20 +523,15 @@ export default function ConfigJsonEditor({
   const [fullText, setFullText] = useState("");
   const [seededOwn, setSeededOwn] = useState<string | null>(null);
   const [seededInherited, setSeededInherited] = useState(inheritedValueJson);
-  // What the Config set when Full was seeded. Those keys stay set even where
-  // they match the inherited value, which can change.
-  const [pinnedValue, setPinnedValue] = useState<unknown>(null);
-  // A merge can't drop a key, so the ones deleted in Full are called out.
-  const [removedKeys, setRemovedKeys] = useState<string[][]>([]);
+  const fullMerge = useMergedPatch(inherited);
   if (
     showFullValue &&
     (seededOwn !== valueText || seededInherited !== inheritedValueJson)
   ) {
     setSeededOwn(valueText);
     setSeededInherited(inheritedValueJson);
-    setPinnedValue(parsePlainObject(valueText));
+    fullMerge.pin(parsePlainObject(valueText));
     setFullText(mergeOntoInherited(inherited, valueText));
-    setRemovedKeys([]);
   }
   const toggleFullValue = (next: boolean) => {
     setFullValue(next);
@@ -551,27 +546,23 @@ export default function ConfigJsonEditor({
     const typed = parsePlainObject(text);
     if (!typed) return;
     const { layers, keys } = splitLayers(typed);
-    const { patch, removed } = diffMergePatch(inherited, keys, pinnedValue);
-    const own = { ...layers, ...patch };
+    const own = { ...layers, ...fullMerge.toPatch(keys) };
     // The same value in another key order isn't a change.
     const ownText = isEqual(own, parsePlainObject(pristineValue))
       ? pristineValue
       : JSON.stringify(own, null, 2);
-    setRemovedKeys(removed);
     setSeededOwn(ownText);
     setValueText(ownText);
   };
   const ownValueLines = useMemo(() => {
     if (!fullObject) return undefined;
     const { layers, keys } = splitLayers(fullObject);
-    const { patch } = diffMergePatch(inherited, keys, pinnedValue);
-    // Everything the Config sets: what differs, and what it restates.
+    const { patch } = diffMergePatch(inherited, keys, fullMerge.pinned);
     return getJsonPathsLines(fullText, [
-      ...getDifferingPaths([inherited, keys]),
-      ...getRestatedPaths(inherited, patch),
+      ...getPatchPaths(inherited, keys, patch),
       ...Object.keys(layers).map((k) => [k]),
     ]);
-  }, [fullObject, fullText, inherited, pinnedValue]);
+  }, [fullObject, fullText, inherited, fullMerge.pinned]);
   const valueError =
     showFullValue && !fullObject ? "Value must be a JSON object" : parseError;
 
@@ -1285,7 +1276,7 @@ export default function ConfigJsonEditor({
             <KeptKeysWarning
               patch="This Config"
               source="inherited value"
-              keys={removedKeys.map(formatConfigValuePath)}
+              keys={fullMerge.removed.map(formatConfigValuePath)}
             />
           )}
         </>,

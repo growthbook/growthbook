@@ -2,12 +2,7 @@ import React, { useMemo, useState } from "react";
 import isEqual from "lodash/isEqual";
 import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import { SchemaField } from "shared/types/feature";
-import {
-  deepMergePatch,
-  getRestatedPaths,
-  diffMergePatch,
-  formatConfigValuePath,
-} from "shared/util";
+import { deepMergePatch, formatConfigValuePath } from "shared/util";
 import {
   PiArrowCounterClockwise,
   PiInfo,
@@ -41,7 +36,8 @@ import FieldValueIssues from "@/components/Configs/FieldValueIssues";
 import useFieldValueIssues from "@/hooks/useFieldValueIssues";
 import useEasedHeight from "@/hooks/useEasedHeight";
 import { getJsonPathsLines } from "@/components/Features/jsonFieldLines";
-import { getDifferingPaths } from "@/components/Features/jsonDiffPaths";
+import { getPatchPaths } from "@/components/Features/jsonDiffPaths";
+import useMergedPatch from "@/hooks/useMergedPatch";
 import {
   ResolvedField,
   FIELD_TYPE_OPTIONS,
@@ -249,6 +245,7 @@ function OverrideValueInput({
             }
           }}
           valueType="json"
+          compact
           // As tall as its text, up to ten lines; past that it scrolls.
           codeInputDefaultHeight={getCodeEditorHeight(text, 3, 10)}
           constantContext={constantContext}
@@ -437,33 +434,17 @@ export function OverrideRow({
   const patchPaths = useMemo(
     () =>
       allKeys
-        ? [
-            ...getDifferingPaths([base, deepMergePatch(base, value)]),
-            ...getRestatedPaths(base, value),
-          ]
+        ? getPatchPaths(base, deepMergePatch(base, value), value)
         : undefined,
     [allKeys, base, value],
   );
-  // A merge can't drop a key, so the ones deleted from the merged value are
-  // called out instead of silently coming back.
-  const [removedKeys, setRemovedKeys] = useState<string[][]>([]);
-  // What the override set when the merged view opened. Those keys stay set
-  // even where they match the Config, which an environment can still differ on.
-  const [pinned, setPinned] = useState(value);
-  const [pinnedFor, setPinnedFor] = useState(allKeys);
+  const merge = useMergedPatch(base);
+  const [pinnedFor, setPinnedFor] = useState(false);
   if (pinnedFor !== allKeys) {
     setPinnedFor(allKeys);
-    setPinned(value);
+    merge.pin(value);
   }
-  const setFromMerged = (merged: unknown) => {
-    const { patch, removed } = diffMergePatch(base, merged, pinned);
-    setRemovedKeys(removed);
-    onSet(patch);
-  };
-  const toggleAllKeys = (next: boolean) => {
-    setRemovedKeys([]);
-    setShowAllKeys(next);
-  };
+  const setFromMerged = (merged: unknown) => onSet(merge.toPatch(merged));
   // A JSON editor needs the row's full width, so it drops below the key and
   // type instead of squeezing into the Value column.
   const stacked = overridden && !isNull && vt === "json";
@@ -493,7 +474,7 @@ export function OverrideRow({
                   <DeepMergeBar
                     legend={!!patchPaths?.length}
                     showAllKeys={showAllKeys}
-                    setShowAllKeys={toggleAllKeys}
+                    setShowAllKeys={setShowAllKeys}
                     blocked={blocked}
                   />
                 )
@@ -507,7 +488,7 @@ export function OverrideRow({
         <KeptKeysWarning
           patch="An override"
           source="Config"
-          keys={removedKeys.map(formatConfigValuePath)}
+          keys={merge.removed.map(formatConfigValuePath)}
         />
       )}
       {nullable && vt !== "json" && (
@@ -556,8 +537,8 @@ export function OverrideRow({
       align="start"
       gapX="5"
       gapY="0"
-      pt="2"
-      pb="2"
+      // A row of inputs needs more room than one editable value.
+      py={isCustom ? "3" : "2"}
       style={{ borderTop: "1px solid var(--slate-a4)" }}
     >
       <Flex align="center" gap="1" style={{ minHeight: 32, minWidth: 0 }}>
@@ -632,7 +613,6 @@ export function OverrideRow({
               onClick={(e) => {
                 e.preventDefault();
                 if (disabled) return;
-                setRemovedKeys([]);
                 onRemove();
               }}
             >
@@ -669,7 +649,12 @@ export function OverrideRow({
       </Flex>
 
       {stacked && (
-        <Box style={{ gridColumn: "1 / -1", minWidth: 0 }}>{valueCell}</Box>
+        <Box
+          mt={isCustom ? "2" : undefined}
+          style={{ gridColumn: "1 / -1", minWidth: 0 }}
+        >
+          {valueCell}
+        </Box>
       )}
     </Grid>
   );
@@ -700,7 +685,9 @@ function AddFieldControl({
         size="md"
         value=""
         placeholder={
-          extensible ? "Add or create a field…" : "Add a field to override…"
+          extensible
+            ? "Override or create a field…"
+            : "Add a field to override…"
         }
         aria-label={
           extensible
@@ -973,10 +960,10 @@ export default function ConfigOverrideEditor({
       {view === "form" ? (
         <Box mt="2">
           {error ? (
-            <Callout status="error">Failed to load config schema.</Callout>
+            <Callout status="error">Failed to load Config schema.</Callout>
           ) : !data ? (
             <Flex align="center" gap="2" py="3">
-              <LoadingSpinner /> Loading config fields…
+              <LoadingSpinner /> Loading Config fields…
             </Flex>
           ) : overrides === null ? (
             <Callout status="warning">
@@ -984,7 +971,7 @@ export default function ConfigOverrideEditor({
               the JSON view.
             </Callout>
           ) : rows.length === 0 && !extensible ? (
-            <Text color="text-low">This config defines no fields.</Text>
+            <Text color="text-low">This Config defines no fields.</Text>
           ) : (
             <>
               <Box
@@ -1028,6 +1015,7 @@ export default function ConfigOverrideEditor({
             value={patch}
             setValue={setPatch}
             valueType="json"
+            compact
             constantContext={constantContext}
             disabled={disabled}
           />

@@ -1,5 +1,6 @@
 import {
   getDifferingPaths,
+  getPatchPaths,
   getRestatedKeys,
 } from "@/components/Features/jsonDiffPaths";
 
@@ -72,5 +73,18 @@ describe("getRestatedKeys", () => {
         { a: 1, b: { c: 2 }, d: 4, e: 5 },
       ),
     ).toEqual([["a"], ["b"]]);
+  });
+});
+
+describe("getPatchPaths", () => {
+  it("finds what a patch changes and what it restates", () => {
+    const base = { a: 1, retry: { attempts: 3, read: 5000 } };
+    const patch = { a: 1, retry: { attempts: 5 }, b: 2 };
+    const merged = { a: 1, retry: { attempts: 5, read: 5000 }, b: 2 };
+    expect(getPatchPaths(base, merged, patch)).toEqual([
+      ["retry", "attempts"],
+      ["b"],
+      ["a"],
+    ]);
   });
 });
