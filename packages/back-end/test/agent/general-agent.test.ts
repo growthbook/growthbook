@@ -24,6 +24,7 @@ import {
   _requiresMutationConfirmation,
   _stripConfirmFromSqlBody,
   _shapeCallApiResult,
+  _applyJq,
 } from "back-end/src/agent/general-agent";
 
 describe("general agent system prompt", () => {
@@ -350,8 +351,62 @@ describe("callApi Product Analytics result shaping", () => {
       body: {
         truncated: true,
         message: expect.stringContaining("reducing the request scope"),
+        shape: expect.stringContaining("rows: Array(100)<{payload: string}>"),
       },
     });
+  });
+});
+
+describe("applyJq (callApi jq filter)", () => {
+  const result = {
+    status: 200,
+    body: {
+      features: [
+        { id: "a", archived: false },
+        { id: "b", archived: true },
+      ],
+    },
+  };
+
+  it("returns the filter output as the body", async () => {
+    expect(
+      await _applyJq("/api/v1/features", result, ".features | length"),
+    ).toEqual({ status: 200, body: 2 });
+  });
+
+  it("returns several outputs as an array", async () => {
+    expect(
+      await _applyJq("/api/v1/features", result, ".features[].id"),
+    ).toEqual({ status: 200, body: ["a", "b"] });
+  });
+
+  it("returns the error and the response shape when the filter fails", async () => {
+    expect(
+      await _applyJq("/api/v1/features", result, ".features | nope"),
+    ).toEqual({
+      status: 200,
+      body: {
+        jqError: expect.stringContaining("nope/0 is not defined"),
+        shape: "{features: Array(2)<{id: string, archived: boolean}>}",
+      },
+    });
+  });
+
+  it("leaves unfiltered calls and error responses alone", async () => {
+    expect(await _applyJq("/api/v1/features", result, undefined)).toBe(result);
+    const notFound = { status: 404, body: { message: "Not found" } };
+    expect(await _applyJq("/api/v1/features/x", notFound, ".message")).toBe(
+      notFound,
+    );
+  });
+
+  it("returns Product Analytics explorations whole, for the chat's charts", async () => {
+    for (const path of [
+      "/api/v1/product-analytics/explorations/ae_1",
+      "/v1/product-analytics/metric-exploration",
+    ]) {
+      expect(await _applyJq(path, result, ".features | length")).toBe(result);
+    }
   });
 });
 
