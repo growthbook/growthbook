@@ -435,9 +435,14 @@ export default function DimensionsList() {
             )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
-                {overBudget.length === 1
-                  ? `${overBudget[0].name} doesn't`
-                  : `${overBudget.length} pre-computed dimensions don't`}{" "}
+                {overBudget.length === 1 ? (
+                  <>
+                    <Text weight="semibold">{overBudget[0].name}</Text>
+                    {" doesn't"}
+                  </>
+                ) : (
+                  `${overBudget.length} pre-computed dimensions don't`
+                )}{" "}
                 {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
               </Callout>
             )}
