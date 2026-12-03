@@ -1,34 +1,46 @@
-import React, { useCallback, useMemo } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { omit } from "lodash";
 import { Flex } from "@radix-ui/themes";
-import { PiPlus } from "react-icons/pi";
+import { PiCaretDown, PiPlus } from "react-icons/pi";
 import type { FactMetricInterface } from "shared/types/fact-table";
-import type { MetricValue } from "shared/validators";
-import { getSinglePopulationStep } from "shared/populations";
+import {
+  isSavedExplorationPopulation,
+  type MetricValue,
+} from "shared/validators";
+import {
+  getPopulationStepFactTableId,
+  getSinglePopulationStep,
+} from "shared/populations";
 import {
   configHasPopulation,
   getMetricIdentifierTypes,
 } from "shared/enterprise";
+import { useGrowthBook } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
 import SelectField, {
   GroupedValue,
   SingleValue,
 } from "@/components/Forms/SelectField";
 import MetricName from "@/components/Metrics/MetricName";
 import Button from "@/ui/Button";
-import { Select, SelectItem } from "@/ui/Select";
+import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import HelperText from "@/ui/HelperText";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   generateUniqueValueName,
   getShowAsChoice,
 } from "@/enterprise/components/ProductAnalytics/util";
 import {
+  getExperimentPopulationIdentifierTypes,
   getMetricValuesUnitState,
   getPopulationConflict,
   getReadOnlyUnit,
   getUnitConflict,
   getUnitPicker,
+  hasLoadedMetric,
   orderEnabledOptionsFirst,
   setMetricValuesUnit,
+  type UnitPicker,
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
@@ -47,8 +59,14 @@ export default function MetricTabContent() {
     addValueToDataset,
     updateValueInDataset,
   } = useExplorerContext();
-  const { factMetrics, getFactTableById, getFactMetricById, project } =
-    useDefinitions();
+  const {
+    factMetrics,
+    getFactTableById,
+    getFactMetricById,
+    getDatasourceById,
+    project,
+  } = useDefinitions();
+  const gb = useGrowthBook<AppFeatures>();
   const { permissionsUtil } = useUser();
 
   const values: MetricValue[] =
@@ -58,18 +76,27 @@ export default function MetricTabContent() {
   const hasPopulation = configHasPopulation(draftExploreState);
   // The applied Population's Fact Table, which every metric must read from.
   // Shares PopulationPicker's request; null until the Population loads.
-  const populationId =
+  const population =
     draftExploreState.dataset?.type === "metric"
-      ? (draftExploreState.dataset.population?.populationId ?? null)
+      ? draftExploreState.dataset.population
+      : undefined;
+  const populationId =
+    population && isSavedExplorationPopulation(population)
+      ? population.populationId
       : null;
   const { populations } = usePopulations(undefined, {
     enabled: populationId !== null,
   });
   const appliedPopulation =
     populations.find((p) => p.id === populationId) ?? null;
-  const populationFactTableId = appliedPopulation
-    ? (getSinglePopulationStep(appliedPopulation)?.source.factTableId ?? null)
+  const appliedStep = appliedPopulation
+    ? getSinglePopulationStep(appliedPopulation)
     : null;
+  const populationFactTableId = appliedStep
+    ? getPopulationStepFactTableId(appliedStep)
+    : null;
+  const hasAdHocPopulation =
+    !!population && !isSavedExplorationPopulation(population);
   const populationFactTable = useMemo(
     () =>
       populationFactTableId !== null
@@ -85,7 +112,28 @@ export default function MetricTabContent() {
     getFactMetricById,
     getFactTableById,
   );
-  const unitPicker = getUnitPicker(values, unitState, getFactMetricById);
+  const metricUnitPicker = getUnitPicker(values, unitState, getFactMetricById);
+  // Before any metric is chosen, a population is counted by one of its own
+  // identifier types.
+  const populationUnits = !population
+    ? []
+    : hasAdHocPopulation
+      ? getExperimentPopulationIdentifierTypes(
+          getDatasourceById(draftExploreState.datasource),
+        )
+      : (appliedPopulation?.userIdTypes ?? []);
+  const unitPicker: UnitPicker | null =
+    metricUnitPicker ??
+    (population && !hasLoadedMetric(values, getFactMetricById)
+      ? {
+          value: population.unit,
+          placeholder: "Select identifier type...",
+          options: populationUnits,
+          disabledReason: null,
+        }
+      : null);
+  const populationsEnabled = !!gb?.isOn("populations");
+  const [unitDropdownOpen, setUnitDropdownOpen] = useState(false);
 
   // Build the base grouped options list for this datasource. All metrics are
   // always shown; compat is enforced per-slot via isOptionDisabled so users
@@ -125,13 +173,16 @@ export default function MetricTabContent() {
       getFactMetricById,
       getFactTableById,
     );
-    return others.isMixed ? null : others.unit;
+    if (others.isMixed) return null;
+    // With no other metric to match, the population's identifier type is the
+    // chart's.
+    return others.unit ?? population?.unit ?? null;
   };
 
   /** Why `metric` can't go in a slot with these locks, or null if it can. */
   const getDisabledReason = useCallback(
     (metric: FactMetricInterface, lockedUnit: string | null): string | null => {
-      if (populationFactTable !== null) {
+      if (populationFactTable !== null || hasAdHocPopulation) {
         const conflict = getPopulationConflict(
           metric,
           populationFactTable,
@@ -141,7 +192,7 @@ export default function MetricTabContent() {
       }
       return getUnitConflict(metric, lockedUnit, getFactTableById);
     },
-    [getFactTableById, populationFactTable],
+    [getFactTableById, populationFactTable, hasAdHocPopulation],
   );
 
   // Each slot lists its enabled metrics first. Slots with the same locks share
@@ -178,6 +229,73 @@ export default function MetricTabContent() {
       }
       return { ...prev, dataset: nextDataset };
     });
+
+  // Sits below the metrics, but shows before any is picked so a Population can
+  // be chosen first. An applied one stays clearable with no metric selected.
+  const populationSection =
+    unitPicker || hasPopulation || populationsEnabled ? (
+      <Flex
+        direction="column"
+        gap="2"
+        p="3"
+        style={{
+          border: "1px solid var(--gray-a3)",
+          borderRadius: "var(--radius-4)",
+          backgroundColor: "var(--color-panel-translucent)",
+        }}
+      >
+        <PopulationPicker
+          unit={metricUnitPicker?.value ?? null}
+          unitOptions={metricUnitPicker?.options ?? []}
+        />
+        {unitPicker && (
+          // Rarely changed, so it reads as part of the sentence about who is
+          // counted rather than as a field of its own.
+          <Flex align="center" gap="1" wrap="wrap">
+            <Text size="sm" color="text-low">
+              Counted by
+            </Text>
+            <DropdownMenu
+              open={unitDropdownOpen}
+              onOpenChange={setUnitDropdownOpen}
+              disabled={unitPicker.disabledReason !== null}
+              trigger={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<PiCaretDown />}
+                  iconPosition="right"
+                  aria-label={`Counted by ${
+                    unitPicker.value ?? unitPicker.placeholder
+                  }`}
+                >
+                  {unitPicker.value ? (
+                    <Text mono>{unitPicker.value}</Text>
+                  ) : (
+                    unitPicker.placeholder
+                  )}
+                </Button>
+              }
+            >
+              {unitPicker.options.map((unit) => (
+                <DropdownMenuItem
+                  key={unit}
+                  onClick={() => {
+                    handleUnitChange(unit);
+                    setUnitDropdownOpen(false);
+                  }}
+                >
+                  <Text mono>{unit}</Text>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenu>
+          </Flex>
+        )}
+        {unitPicker?.disabledReason && (
+          <HelperText status="warning">{unitPicker.disabledReason}</HelperText>
+        )}
+      </Flex>
+    ) : null;
 
   return (
     <Flex direction="column" gap="4">
@@ -221,7 +339,7 @@ export default function MetricTabContent() {
               />
             }
           >
-            <Flex direction="column">
+            <Flex direction="column" gap="1">
               <SelectField
                 size="legacy"
                 className={styles.metricSelect}
@@ -300,39 +418,7 @@ export default function MetricTabContent() {
       >
         Add metric
       </Button>
-      {/* An applied Population stays clearable with no metric selected. */}
-      {(unitPicker || hasPopulation) && (
-        <Flex
-          direction="column"
-          gap="2"
-          p="3"
-          style={{
-            border: "1px solid var(--gray-a3)",
-            borderRadius: "var(--radius-4)",
-            backgroundColor: "var(--color-panel-translucent)",
-          }}
-        >
-          <PopulationPicker unit={unitPicker?.value ?? null} />
-          {unitPicker && (
-            <Select
-              label="Identifier type"
-              labelWeight="medium"
-              value={unitPicker.value ?? undefined}
-              placeholder={unitPicker.placeholder}
-              disabled={unitPicker.disabledReason !== null}
-              error={unitPicker.disabledReason ?? undefined}
-              errorLevel="warning"
-              setValue={handleUnitChange}
-            >
-              {unitPicker.options.map((unit) => (
-                <SelectItem key={unit} value={unit}>
-                  {unit}
-                </SelectItem>
-              ))}
-            </Select>
-          )}
-        </Flex>
-      )}
+      {populationSection}
     </Flex>
   );
 }

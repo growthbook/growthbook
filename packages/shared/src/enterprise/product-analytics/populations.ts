@@ -4,11 +4,12 @@ import type {
   MetricDataset,
   PopulationInterface,
   ProductAnalyticsDimension,
-  ResolvedExplorationPopulation,
+  ResolvedFactTablePopulation,
 } from "shared/validators";
 import {
   getPopulationRuleViolations,
   getSinglePopulationStep,
+  isFactTablePopulationStep,
   type PopulationRuleFactTable,
 } from "shared/populations";
 import type {
@@ -123,7 +124,7 @@ export type ParsedMetricExplorationPopulation =
   | {
       ok: true;
       /** The saved Population's single step, counted by the chosen unit. */
-      population: ResolvedExplorationPopulation;
+      population: ResolvedFactTablePopulation;
     }
   | {
       ok: false;
@@ -148,7 +149,7 @@ export function resolveSavedPopulation({
   savedPopulation,
   datasource,
 }: {
-  population: ExplorationPopulation;
+  population: Pick<ExplorationPopulation, "unit">;
   /** Callers handle a missing Population, each with its own message. */
   savedPopulation: SavedPopulationForExploration;
   datasource: string;
@@ -167,6 +168,14 @@ export function resolveSavedPopulation({
       ok: false,
       violations: [
         "Only Populations with a single step can be combined with metrics.",
+      ],
+    };
+  }
+  if (!isFactTablePopulationStep(step)) {
+    return {
+      ok: false,
+      violations: [
+        "Only Populations with a Fact Table source can be combined with metrics.",
       ],
     };
   }
@@ -196,7 +205,7 @@ export function parseMetricExplorationPopulation({
   metricMap,
   factTableMap,
 }: {
-  population: ExplorationPopulation;
+  population: Pick<ExplorationPopulation, "unit">;
   /** Callers handle a missing Population, each with its own message. */
   savedPopulation: SavedPopulationForExploration;
   values: MetricDataset["values"];
@@ -284,4 +293,73 @@ export function parseMetricExplorationPopulation({
   if (ruleViolations.length) return { ok: false, violations: ruleViolations };
 
   return { ok: true, population: resolved };
+}
+
+/**
+ * Why a metric exploration can't run with an ad-hoc experiment exposure
+ * population, or an empty list when it can. Unlike a saved Population, the
+ * metrics don't share a Fact Table with it: each metric's Fact Table is joined
+ * to the members on the identifier type, so it only has to support that type.
+ */
+export function getExperimentExposurePopulationViolations({
+  unit,
+  values,
+  dimensions,
+  metricMap,
+  factTableMap,
+}: {
+  unit: string;
+  values: MetricDataset["values"];
+  dimensions: ProductAnalyticsDimension[];
+  metricMap: Map<string, FactMetricInterface>;
+  factTableMap: Map<string, Pick<PopulationRuleFactTable, "userIdTypes">>;
+}): string[] {
+  const violations: string[] = [];
+  if (!values.length) {
+    violations.push("Populations require at least one metric.");
+  }
+  if (values.some((value) => value.draftMetric)) {
+    violations.push("Metrics with populations require a saved metric.");
+  }
+  if (
+    dimensions.length > 1 ||
+    dimensions.some((d) => d.dimensionType !== "date")
+  ) {
+    violations.push(
+      "Metrics with populations can only be grouped by one date dimension.",
+    );
+  }
+  for (const value of values) {
+    const metric = metricMap.get(value.metricId);
+    if (!metric) {
+      violations.push(`Metric ${value.metricId} not found.`);
+      continue;
+    }
+    const ineligibility = getPopulationIneligibility(metric);
+    if (ineligibility === "metricType") {
+      violations.push(
+        `Metric "${metric.name}" can't be combined with a population. Populations currently support only proportion and mean metrics, and the population applies to every metric in the request.`,
+      );
+      continue;
+    }
+    if (ineligibility === "percentileCap") {
+      violations.push(
+        `Metric "${metric.name}" can't be combined with a population because it uses percentile capping, which is computed across all units rather than the population's members.`,
+      );
+      continue;
+    }
+    if (value.unit !== unit) {
+      violations.push(
+        `Metric "${metric.name}" must use the population's identifier type "${unit}".`,
+      );
+    }
+    const factTableId = getPopulationMetricFactTableId(metric);
+    const factTable = factTableId ? factTableMap.get(factTableId) : undefined;
+    if (factTable && !factTable.userIdTypes.includes(unit)) {
+      violations.push(
+        `Metric "${metric.name}" is on a Fact Table that doesn't support the identifier type "${unit}".`,
+      );
+    }
+  }
+  return violations;
 }

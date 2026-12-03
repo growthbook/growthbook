@@ -1,3 +1,4 @@
+import { getPopulationStepFactTableId } from "shared/populations";
 import { z } from "zod";
 import { RowFilter } from "shared/types/fact-table";
 import { SqlIdentifierQuote } from "shared/types/sql";
@@ -105,7 +106,7 @@ export function populationReferencesColumn(
   );
   return population.steps.some(
     (step) =>
-      step.source.factTableId === factTable.id &&
+      getPopulationStepFactTableId(step) === factTable.id &&
       (identifierColumns.includes(columnName) ||
         step.aggregateFilterColumn === columnName ||
         step.rowFilters.some((f) =>
@@ -198,7 +199,7 @@ export function explorationConfigReferencesColumn(
 
   if (config.type === "population") {
     const values = config.dataset.values.filter(
-      (value) => value.source.factTableId === factTableId,
+      (value) => getPopulationStepFactTableId(value) === factTableId,
     );
     if (!values.length) return false;
 

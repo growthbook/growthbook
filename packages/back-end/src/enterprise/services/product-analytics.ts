@@ -7,7 +7,9 @@ import {
   factMetricValidator,
   PopulationInterface,
   PopulationStep,
+  ResolvedExperimentExposurePopulation,
   ResolvedExplorationPopulation,
+  isSavedExplorationPopulation,
 } from "shared/validators";
 import {
   getPopulationFactTableIds,
@@ -19,6 +21,7 @@ import {
   EXPLORATION_METRIC_QUERY_FIELDS,
   encodeExplorationConfig,
   explorationConfigReferencesColumn,
+  getExperimentExposurePopulationViolations,
   hasTimestampColumn,
   isFunnelSupportedDatasourceType,
   isJourneySupportedDatasourceType,
@@ -53,6 +56,8 @@ import { ApiReqContext } from "back-end/types/api";
 import { ReqContext } from "back-end/types/request";
 import { APP_ORIGIN } from "back-end/src/util/secrets";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
+import { ExplorationPopulationCacheSource } from "back-end/src/util/explorationConfigHashes";
+import { resolveExperimentExposurePopulation } from "./product-analytics-populations";
 
 // Max time to wait synchronously for an exploration's queries before
 // returning the in-progress model and letting the frontend poll for the
@@ -110,25 +115,37 @@ export async function runProductAnalyticsExploration(
   // results, and the cache is keyed on its definition so edits to it
   // invalidate them. The metric checks run with the metric load below.
   let savedPopulation: PopulationInterface | null = null;
+  let exposurePopulation: ResolvedExperimentExposurePopulation | null = null;
   if (dataset.type === "metric" && dataset.population) {
-    // Returns null when the Population doesn't exist or can't be read.
-    savedPopulation = await context.models.populations.getById(
-      dataset.population.populationId,
-    );
-    if (!savedPopulation) {
-      throw new NotFoundError(
-        `Population ${dataset.population.populationId} not found.`,
+    if (isSavedExplorationPopulation(dataset.population)) {
+      // Returns null when the Population doesn't exist or can't be read.
+      savedPopulation = await context.models.populations.getById(
+        dataset.population.populationId,
+      );
+      if (!savedPopulation) {
+        throw new NotFoundError(
+          `Population ${dataset.population.populationId} not found.`,
+        );
+      }
+      const resolvedPopulation = resolveSavedPopulation({
+        population: dataset.population,
+        savedPopulation,
+        datasource: datasource.id,
+      });
+      if (!resolvedPopulation.ok) {
+        throw new BadRequestError(resolvedPopulation.violations.join(" "));
+      }
+    } else {
+      exposurePopulation = await resolveExperimentExposurePopulation(
+        context,
+        dataset.population,
+        datasource,
       );
     }
-    const resolvedPopulation = resolveSavedPopulation({
-      population: dataset.population,
-      savedPopulation,
-      datasource: datasource.id,
-    });
-    if (!resolvedPopulation.ok) {
-      throw new BadRequestError(resolvedPopulation.violations.join(" "));
-    }
   }
+  const populationSource: ExplorationPopulationCacheSource | null =
+    savedPopulation ??
+    (exposurePopulation ? { cacheKey: exposurePopulation.cacheKey } : null);
 
   // Loaded before the cache lookup: the cache is keyed on each metric's query
   // fields, so an edit to them doesn't serve stale results but a rename hits.
@@ -150,7 +167,7 @@ export async function runProductAnalyticsExploration(
   if (options.cache !== "never") {
     const existing =
       await context.models.analyticsExplorations.findLatestByConfig(config, {
-        savedPopulation,
+        populationSource,
         metricDefinitions,
         // Every journey request needs one unused frontier level to project a
         // display payload. Prefix cache hits are reused; a miss runs SQL with
@@ -259,6 +276,19 @@ export async function runProductAnalyticsExploration(
         throw new BadRequestError(parsedPopulation.violations.join(" "));
       }
       population = parsedPopulation.population;
+    }
+    if (exposurePopulation) {
+      const violations = getExperimentExposurePopulationViolations({
+        unit: exposurePopulation.unit,
+        values: dataset.values,
+        dimensions: config.dimensions,
+        metricMap,
+        factTableMap,
+      });
+      if (violations.length) {
+        throw new BadRequestError(violations.join(" "));
+      }
+      population = exposurePopulation;
     }
 
     for (const value of dataset.values) {
@@ -458,7 +488,7 @@ export async function runProductAnalyticsExploration(
 
   const configHashes = context.models.analyticsExplorations.getConfigHashes(
     config,
-    savedPopulation,
+    populationSource,
     metricDefinitions,
   );
   if (!configHashes) {
