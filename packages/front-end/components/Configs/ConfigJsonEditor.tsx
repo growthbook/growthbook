@@ -60,6 +60,7 @@ import {
   jsonPathLineFinder,
 } from "@/components/Features/jsonFieldLines";
 import useEasedHeight from "@/hooks/useEasedHeight";
+import { getCodeEditorHeight } from "@/components/Forms/codeEditorHeight";
 import FormatJsonAction from "@/components/Features/FormatJsonAction";
 import StatusDot from "@/components/Experiment/StatusDot";
 import { draftStatusDotColor } from "@/components/Reviews/RevisionStatusBadge";
@@ -944,8 +945,8 @@ export default function ConfigJsonEditor({
         value={code}
         setValue={() => undefined}
         readOnly
-        minLines={12}
-        maxLines={40}
+        resizable
+        defaultHeight={getCodeEditorHeight(code, 12, 40)}
         showCopyButton
         showFullscreenButton
         slimGutter
@@ -1026,6 +1027,7 @@ export default function ConfigJsonEditor({
           onChange={setSel}
           options={options}
           sort={false}
+          isSearchable={false}
           containerStyle={{ marginBottom: 0 }}
           formatOptionLabel={
             dirtyValues?.size
@@ -1215,8 +1217,8 @@ export default function ConfigJsonEditor({
         language={aceMode(projectionLang)}
         value={projectionText}
         setValue={setProjectionText}
-        minLines={12}
-        maxLines={40}
+        resizable
+        defaultHeight={getCodeEditorHeight(projectionText, 12, 40)}
         showCopyButton
         showFullscreenButton
         // The same editor as the value's beside it.
@@ -1313,8 +1315,8 @@ export default function ConfigJsonEditor({
                     value={shownSchemaText}
                     setValue={setShownSchemaText}
                     historyKey={showFullSchema ? "full" : "sparse"}
-                    minLines={12}
-                    maxLines={40}
+                    resizable
+                    defaultHeight={getCodeEditorHeight(shownSchemaText, 12, 40)}
                     showCopyButton
                     showFullscreenButton
                     // The same editor as the value's beside it.
