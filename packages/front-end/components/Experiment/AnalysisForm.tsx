@@ -840,6 +840,7 @@ const AnalysisForm: FC<{
                 })}
                 // Its subunits can't be listed, so keep the saved one as is.
                 disabled={assignmentQuerySelection.unavailable}
+                disabledReason="Cluster settings can't change while the assignment query is unavailable. Choose another assignment query to edit them."
               />
             )}
             {datasource && !isHoldout && (

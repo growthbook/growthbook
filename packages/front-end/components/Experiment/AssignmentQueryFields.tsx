@@ -28,6 +28,7 @@ import SelectField, {
   SingleValue,
 } from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
+import UiTooltip from "@/ui/Tooltip";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -306,7 +307,7 @@ function getDriftNotice({
     return {
       status: "info",
       message:
-        "You can't access this assignment query's Projects, or it was deleted. It stays selected unless you choose another.",
+        "You can't access this assignment query's Projects, or it was deleted. Results still update unless it was deleted. It stays selected unless you choose another.",
     };
   }
   if (identifierUndeclared) {
@@ -379,14 +380,22 @@ export function AssignmentQueryDriftIcon({
 }) {
   const drift = getDriftNotice(selection);
   if (!drift) return null;
+  // Focusable, so the message is reachable by keyboard and screen readers.
   return (
-    <Tooltip body={drift.message}>
-      {drift.status === "warning" ? (
-        <PiWarningFill style={{ color: "var(--amber-11)" }} />
-      ) : (
-        <PiInfo />
-      )}
-    </Tooltip>
+    <UiTooltip content={drift.message}>
+      <Box
+        as="span"
+        display="inline-block"
+        tabIndex={0}
+        aria-label={drift.message}
+      >
+        {drift.status === "warning" ? (
+          <PiWarningFill aria-hidden style={{ color: "var(--amber-11)" }} />
+        ) : (
+          <PiInfo aria-hidden />
+        )}
+      </Box>
+    </UiTooltip>
   );
 }
 
@@ -577,6 +586,7 @@ export function ClusterExperimentFields({
   setIsClusterExperiment,
   setSubUnitIdentifier,
   disabled,
+  disabledReason,
   changedAfterLaunch,
   asRows = false,
 }: {
@@ -588,6 +598,8 @@ export function ClusterExperimentFields({
   setIsClusterExperiment: (value: boolean) => void;
   setSubUnitIdentifier: (value: string) => void;
   disabled?: boolean;
+  /** Why the fields are disabled, shown in place of the subunit's help text. */
+  disabledReason?: string;
   changedAfterLaunch?: ClusterChangeAfterLaunch;
   // Each field beside its label, as on the experiment's setup page.
   asRows?: boolean;
@@ -661,6 +673,12 @@ export function ClusterExperimentFields({
       analyzed per <IdentifierCode>{subUnitIdentifier}</IdentifierCode>.
     </>,
   );
+  const disabledNote =
+    disabled && disabledReason ? (
+      <HelperText status="info" size="sm" mt="2">
+        {disabledReason}
+      </HelperText>
+    ) : null;
   const subUnitSelect = (
     <SelectField
       label={asRows ? undefined : "Subunit identifier type"}
@@ -676,7 +694,7 @@ export function ClusterExperimentFields({
         value: type,
       }))}
       helpText={
-        subUnitOptions.length ? (
+        disabledNote ? undefined : subUnitOptions.length ? (
           <>
             Metrics are analyzed per{" "}
             <IdentifierCode>{subUnitIdentifier}</IdentifierCode> wherever they
@@ -703,6 +721,7 @@ export function ClusterExperimentFields({
         {isClusterExperiment && (
           <SetupFieldRow label="Subunit identifier type">
             {subUnitSelect}
+            {disabledNote}
             {subUnitWarning}
           </SetupFieldRow>
         )}
@@ -716,6 +735,7 @@ export function ClusterExperimentFields({
       {isClusterExperiment && (
         <Box ml="5" mt="3">
           {subUnitSelect}
+          {disabledNote}
           {subUnitWarning}
         </Box>
       )}
