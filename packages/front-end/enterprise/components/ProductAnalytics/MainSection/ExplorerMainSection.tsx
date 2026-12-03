@@ -109,9 +109,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
   // time. Failures show where the error is, with Retry on that message.
   const queryStatus = hideQueryStatus ? null : queryPhase.type === "loading" ? (
     <Flex align="center" gap="2" role="status">
-      <LoadingSpinner
-        style={{ width: "12px", height: "12px", flexShrink: 0 }}
-      />
+      <LoadingSpinner />
       <TruncatedText
         text={
           slowJourneyLoading ? "Taking longer than expected..." : "Loading..."
@@ -130,18 +128,19 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         color="text-mid"
         style={{ width: 0, flexGrow: 1, textAlign: "right" }}
       />
-      <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
-        <Button
-          size="sm"
-          variant="solid"
-          disabled={submitDisabled}
-          onClick={() => handleSubmit({ force: true })}
-          icon={<PiArrowsClockwise />}
-          style={{ flexShrink: 0 }}
-        >
-          Refresh
-        </Button>
-      </Tooltip>
+      <Box flexShrink="0">
+        <Tooltip content="Some configuration changes require running a new SQL query against your data source.">
+          <Button
+            size="sm"
+            variant="solid"
+            disabled={submitDisabled}
+            onClick={() => handleSubmit({ force: true })}
+            icon={<PiArrowsClockwise />}
+          >
+            Refresh
+          </Button>
+        </Tooltip>
+      </Box>
     </Flex>
   ) : null;
 
