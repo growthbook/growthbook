@@ -178,7 +178,7 @@ Unlike period weighting, this is set **per bandit**:
 
 You can change this while the bandit is running; it takes effect on the next refresh. Turning the setting back off (or setting the prior sample size to 0) returns to independent per-variation posteriors.
 
-### Treat every exposure as a distinct session
+### Treat every exposure as a distinct entity
 
 By default, each user is analyzed using only their **first exposure**: every user is one unit, and later assignment rows for that user are ignored. Enable **Treat every exposure as a distinct session** to instead treat **every row** in your [Contextual Bandit Assignment Query](#4-create-a-contextual-bandit-assignment-query) as its own exposure unit. This lets you run a session-level bandit without adding a session column to your query or tracking callback.
 
