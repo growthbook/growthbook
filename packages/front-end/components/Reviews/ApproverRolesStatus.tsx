@@ -29,8 +29,8 @@ export default function ApproverRolesStatus({
         </Button>
       }
     >
-      Reviewer roles could not be loaded, so this draft can&apos;t be published
-      yet.
+      Couldn&apos;t check whether the approvals cover this draft. Try again to
+      continue.
     </Callout>
   );
 }
