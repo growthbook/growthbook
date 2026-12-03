@@ -100,16 +100,6 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
-type EligibleDimensions = {
-  eligibleDimensions: ExperimentDimension[];
-  // Use for traffic analysis
-  eligibleDimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
-  // Use for pre-computing/post-stratification
-  eligibleDimensionsWithSlicesUnderMaxCells: ExperimentDimensionWithSpecifiedSlices[];
-  // Use for queued breakdowns
-  precomputedOnlyDimensions: ExperimentDimensionWithSpecifiedSlices[];
-};
-
 type PrecomputedUnitDimensionSkip = {
   reason:
     | "missing-datasource"
@@ -394,43 +384,6 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   }
 }
 
-export function getExposureQueryEligibleDimensions({
-  exposureQuery,
-  unitsTableDimensions,
-  nVariations,
-}: {
-  exposureQuery: ExposureQuery;
-  // The dimensions in the Incremental Pipeline's units table, which limit an
-  // incremental update. Null for any other run.
-  unitsTableDimensions: string[] | null;
-  nVariations: number;
-}): EligibleDimensions {
-  const allDimensions = getExposureQueryDimensions({ exposureQuery });
-  const eligibleDimensions = unitsTableDimensions
-    ? allDimensions.filter((d) => unitsTableDimensions.includes(d.id))
-    : allDimensions;
-  // TODO(dimensions): eligible gets replaced with explicitly post-stratified
-  // dimensions
-  const eligibleDimensionsWithSlices = getDimensionsWithSpecifiedSlices({
-    dimensions: eligibleDimensions,
-    exposureQuery,
-  });
-  const eligibleDimensionsWithSlicesUnderMaxCells =
-    trimPrecomputedDimensionsToMaxCells(
-      eligibleDimensionsWithSlices,
-      nVariations,
-    );
-  return {
-    eligibleDimensions,
-    eligibleDimensionsWithSlices,
-    eligibleDimensionsWithSlicesUnderMaxCells,
-    // TODO(dimensions): not implemented yet. These must come from
-    // eligibleDimensions, and a post-stratification dimension that does not
-    // fit the cell limit should become one.
-    precomputedOnlyDimensions: [],
-  };
-}
-
 export type SnapshotQueryDimensions = {
   unitsQueryDimensions: string[];
   healthQueryDimensions: ExposureDimensionForSnapshot[];
@@ -507,39 +460,62 @@ export async function planSnapshotDimensions({
   const exposureQuery = datasource.settings.queries?.exposure?.find(
     (q) => q.id === experiment.exposureQueryId,
   );
-  const classified = exposureQuery
-    ? getExposureQueryEligibleDimensions({
+  const exposureDimensions = exposureQuery
+    ? getExposureQueryDimensions({ exposureQuery })
+    : [];
+
+  // A full refresh rebuilds the units table and the results runner does not
+  // read it, so only an update is limited to the dimensions the table holds.
+  const availableExposureDimensions =
+    runnerKind === "incremental-update" && unitsTableDimensions
+      ? exposureDimensions.filter((d) => unitsTableDimensions.includes(d.id))
+      : exposureDimensions;
+
+  const availableExposureDimensionsWithSlices = exposureQuery
+    ? getDimensionsWithSpecifiedSlices({
+        dimensions: availableExposureDimensions,
         exposureQuery,
-        // A full refresh rebuilds the units table and the results runner does
-        // not read it, so only an update is limited to the dimensions the
-        // table holds.
-        unitsTableDimensions:
-          runnerKind === "incremental-update" ? unitsTableDimensions : null,
-        nVariations: getLatestPhaseVariations(experiment).length,
       })
-    : null;
+    : [];
+
+  // TODO(dimensions): replace with the explicitly post-stratified dimensions.
+  const postStratificationDimensions = trimPrecomputedDimensionsToMaxCells(
+    availableExposureDimensionsWithSlices,
+    getLatestPhaseVariations(experiment).length,
+  );
+
+  // TODO(dimensions): not implemented yet. At some point we will need to accept
+  // desiredPrecomputedDimensions and make sure to remove any dimensions not in
+  // availableExposureDimensions AND not already covered in postStratificationDimensions
+  const precomputedOnlyDimensions: ExperimentDimension[] = [];
+
+  const queuesBreakdowns =
+    runnerKind === "incremental-full" || runnerKind === "incremental-update";
+
+  let queuedExposureDimensions: string[] = [];
+  let queuedStandaloneDimensions: string[] = [];
+  if (queuesBreakdowns) {
+    queuedExposureDimensions = precomputedOnlyDimensions.map(
+      (d) => "exp:" + d.id,
+    );
+    queuedStandaloneDimensions = await getQueuedUnitDimensionIds({
+      context,
+      experiment,
+      datasource,
+    });
+  }
+
   const withSlices = (d: ExperimentDimensionWithSpecifiedSlices) => ({
     id: d.id,
     slices: d.specifiedSlices,
   });
-  const queuesBreakdowns =
-    runnerKind === "incremental-full" || runnerKind === "incremental-update";
   return {
-    unitsQueryDimensions: (classified?.eligibleDimensions ?? []).map(
-      (d) => d.id,
-    ),
-    healthQueryDimensions: (classified?.eligibleDimensionsWithSlices ?? []).map(
-      withSlices,
-    ),
-    postStratificationDimensions: (
-      classified?.eligibleDimensionsWithSlicesUnderMaxCells ?? []
-    ).map(withSlices),
-    queuedExposureDimensions: queuesBreakdowns
-      ? (classified?.precomputedOnlyDimensions ?? []).map((d) => "exp:" + d.id)
-      : [],
-    queuedStandaloneDimensions: queuesBreakdowns
-      ? await getQueuedUnitDimensionIds({ context, experiment, datasource })
-      : [],
+    unitsQueryDimensions: availableExposureDimensions.map((d) => d.id),
+    healthQueryDimensions:
+      availableExposureDimensionsWithSlices.map(withSlices),
+    postStratificationDimensions: postStratificationDimensions.map(withSlices),
+    queuedExposureDimensions,
+    queuedStandaloneDimensions,
   };
 }
 
