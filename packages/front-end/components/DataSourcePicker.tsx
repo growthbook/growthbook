@@ -40,8 +40,11 @@ export default function DataSourcePicker({
               text={current?.name || "Select a Data Source"}
               size="md"
               weight="medium"
+              focusable={false}
             />
-            <ChevronDownIcon style={{ flexShrink: 0 }} />
+            <Flex flexShrink="0">
+              <ChevronDownIcon />
+            </Flex>
           </Flex>
         </Button>
       }

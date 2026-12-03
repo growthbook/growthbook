@@ -96,7 +96,15 @@ const Button = forwardRef<HTMLButtonElement, Props>(
               }
             : truncate
               ? // Ghost is content-box, so its padding would sit outside the cap.
-                { maxWidth: "100%", boxSizing: "border-box", ...style }
+                // Radix buttons don't shrink, so as a flex item this one is
+                // told to, below its text.
+                {
+                  maxWidth: "100%",
+                  minWidth: 0,
+                  flexShrink: 1,
+                  boxSizing: "border-box",
+                  ...style,
+                }
               : style
         }
         onClick={
