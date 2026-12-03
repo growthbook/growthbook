@@ -649,7 +649,7 @@ tags:
     x-displayName: Meta
     description: >-
       Server metadata, including the running build's version and commit for
-      version-skew checks.
+      version-skew checks, plus search over the docs and this API reference.
   - name: ContextualBandits
     x-displayName: Contextual Bandits
     description: ''
@@ -38595,6 +38595,145 @@ paths:
           source: |-
             curl -X GET 'https://api.growthbook.io/api/v1/version' \
               -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/docs/search:
+    get:
+      operationId: searchDocs
+      summary: Search the GrowthBook docs and REST API reference
+      description: Returns short snippets. Read a full page with `GET /docs/page?path=`.
+      tags:
+        - meta
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: ''
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: limit
+          in: query
+          description: Defaults to 8
+          schema:
+            description: Defaults to 8
+            type: integer
+            minimum: 1
+            maximum: 20
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                        path:
+                          type: string
+                        url:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - guide
+                            - api
+                        operationId:
+                          type: string
+                        model:
+                          type: string
+                        method:
+                          type: string
+                        apiPath:
+                          type: string
+                        deprecated:
+                          type: boolean
+                        snippet:
+                          type: string
+                      required:
+                        - title
+                        - path
+                        - url
+                        - type
+                        - deprecated
+                        - snippet
+                      additionalProperties: false
+                required:
+                  - results
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: |-
+            curl -X GET 'https://api.growthbook.io/api/v1/docs/search' \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/docs/page:
+    get:
+      operationId: getDocsPage
+      summary: Read a GrowthBook docs page or REST API operation
+      description: >-
+        Content is paginated. Keep calling with `offset=nextOffset` until
+        `nextOffset` is null.
+      tags:
+        - meta
+      parameters:
+        - $ref: '#/components/parameters/path'
+        - name: offset
+          in: query
+          description: Pass the previous response's `nextOffset` to keep reading
+          schema:
+            description: Pass the previous response's `nextOffset` to keep reading
+            type: integer
+            minimum: 0
+        - $ref: '#/components/parameters/section'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  title:
+                    type: string
+                  path:
+                    type: string
+                  url:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - guide
+                      - api
+                  content:
+                    type: string
+                  offset:
+                    type: number
+                  totalLength:
+                    type: number
+                  nextOffset:
+                    type:
+                      - number
+                      - 'null'
+                required:
+                  - title
+                  - path
+                  - url
+                  - type
+                  - content
+                  - offset
+                  - totalLength
+                  - nextOffset
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: |-
+            curl -X GET 'https://api.growthbook.io/api/v1/docs/page' \
+              -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/confirmations:
     get:
       operationId: listConfirmations
@@ -70812,6 +70951,31 @@ components:
       schema:
         type: string
         description: Name of the global role
+    path:
+      name: path
+      in: query
+      required: true
+      description: >-
+        A `path` from search results, e.g. `app/sticky-bucketing` or
+        `api/features-v2/operation/postFeatureV2`
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 300
+        description: >-
+          A `path` from search results, e.g. `app/sticky-bucketing` or
+          `api/features-v2/operation/postFeatureV2`
+    section:
+      name: section
+      in: query
+      description: API operations only. Defaults to `all`
+      schema:
+        description: API operations only. Defaults to `all`
+        type: string
+        enum:
+          - all
+          - request
+          - responses
     wait:
       name: wait
       in: query
