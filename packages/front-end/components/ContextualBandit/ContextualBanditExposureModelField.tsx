@@ -34,7 +34,7 @@ export default function ContextualBanditExposureModelField({
               : ("firstExposure" satisfies ContextualBanditExposureModel),
           )
         }
-        description="Enable this to treat every assignment row as its own exposure, rather than using only a unit's first exposure."
+        description="By default only a unit's first exposure is used."
       />
       {perExposure ? (
         <Box mt="3" ml="6">
