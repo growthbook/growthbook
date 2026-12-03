@@ -18,8 +18,9 @@ export default function useFieldValueIssues(
   // Whether the org rejects a value with issues, or only warns.
   const blocking = useOrgSettings().blockPublishOnSchemaError !== false;
   return useMemo(() => {
+    if (!field || isNull) return { issues: [], lineMarks: [], blocking };
     const parsed = parseFieldValueInput(text, field, isNull);
-    if (isNull || parsed.kind === "error") {
+    if (parsed.kind === "error") {
       return { issues: [], lineMarks: [], blocking };
     }
     const lineOf =

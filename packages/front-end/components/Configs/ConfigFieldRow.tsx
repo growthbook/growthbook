@@ -199,10 +199,11 @@ export default function ConfigFieldRow({
   const parsedEdit = isEditing
     ? parseFieldValueInput(editText, f.field, editKind === "null")
     : null;
+  // Only the row being edited follows the text as it's typed.
   const schemaIssues = useFieldValueIssues(
     isEditing ? f.field : null,
-    editText,
-    editKind === "null",
+    isEditing ? editText : "",
+    isEditing && editKind === "null",
   );
   // JSON with slips in it is fixed on Save and shown back, to save again.
   const repairedText =

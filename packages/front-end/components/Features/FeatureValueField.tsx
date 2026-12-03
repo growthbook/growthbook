@@ -11,6 +11,7 @@ import {
   ReactNode,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -308,7 +309,11 @@ export default function FeatureValueField(props: Props) {
   // onto the default. Offered whenever the caller wires `setSparse`. When the
   // default isn't a plain object there's nothing to merge onto, so the patch
   // replaces the value (see the toggle tooltip).
-  const defaultObject = parsePlainJSONObject(feature?.defaultValue ?? "");
+  const defaultValue = feature?.defaultValue ?? "";
+  const defaultObject = useMemo(
+    () => parsePlainJSONObject(defaultValue),
+    [defaultValue],
+  );
   const defaultIsObject = defaultObject !== null;
   const sparseToggle =
     valueType === "json" && setSparse && !disabled ? (

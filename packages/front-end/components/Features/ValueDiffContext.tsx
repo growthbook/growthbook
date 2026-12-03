@@ -89,11 +89,12 @@ export function useValueDiff(shown: Shown | null): string[][] | null {
   const context = useContext(ValueDiffContext);
   const report = context?.report;
   const id = useId();
+  // Replaced in one step: taking the old value out first would hand every
+  // reader new paths on each keystroke.
   useEffect(() => {
-    if (!report || shown === null) return;
-    report(id, shown);
-    return () => report(id, null);
+    report?.(id, shown);
   }, [report, id, shown]);
+  useEffect(() => () => report?.(id, null), [report, id]);
   return context?.differingPaths ?? null;
 }
 
