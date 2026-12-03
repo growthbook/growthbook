@@ -13,30 +13,24 @@ export const MAX_WAREHOUSE_IMPORT_MEMBERS = 10_000;
 export const MAX_RUNNING_WAREHOUSE_IMPORTS = 10;
 let runningWarehouseImports = 0;
 
-/** Refuses a new import while this process runs the most it allows. */
-export function assertWarehouseImportSlotFree(): void {
+/**
+ * Takes one of this process's import slots, or throws 429 when all
+ * MAX_RUNNING_WAREHOUSE_IMPORTS are taken. The returned function gives the
+ * slot back and does nothing the second time.
+ */
+export function reserveWarehouseImportSlot(): () => void {
   if (runningWarehouseImports >= MAX_RUNNING_WAREHOUSE_IMPORTS) {
     throw new TooManyRequestsError(
       "Too many warehouse imports are running right now. Try again in a few minutes.",
     );
   }
-}
-
-/**
- * Runs one import's query, or fails it when this process already runs
- * MAX_RUNNING_WAREHOUSE_IMPORTS, so starting imports on many Saved Groups at
- * once can't exhaust memory or open unbounded warehouse queries.
- */
-export async function withWarehouseImportSlot<T>(
-  run: () => Promise<T>,
-): Promise<T> {
-  assertWarehouseImportSlotFree();
   runningWarehouseImports++;
-  try {
-    return await run();
-  } finally {
+  let released = false;
+  return () => {
+    if (released) return;
+    released = true;
     runningWarehouseImports--;
-  }
+  };
 }
 
 // The query runner renews an import's heartbeat every 30 seconds, so this

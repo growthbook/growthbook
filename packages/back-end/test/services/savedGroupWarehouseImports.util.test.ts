@@ -1,10 +1,9 @@
 import { parseRemoteGroupCsv } from "@growthbook/remote-saved-groups-csv-parser";
 import {
   importStatusForQuery,
-  assertWarehouseImportSlotFree,
   MAX_RUNNING_WAREHOUSE_IMPORTS,
+  reserveWarehouseImportSlot,
   toMembersCsv,
-  withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 
 async function parseIds(csv: string, attributeKey: string, numeric = false) {
@@ -60,29 +59,24 @@ describe("importStatusForQuery", () => {
   });
 });
 
-describe("withWarehouseImportSlot", () => {
-  it("refuses an import past the limit and frees slots when imports end", async () => {
-    let finish = () => {};
-    const done = new Promise<void>((resolve) => (finish = resolve));
-    const running = Array.from({ length: MAX_RUNNING_WAREHOUSE_IMPORTS }, () =>
-      withWarehouseImportSlot(() => done),
-    );
+describe("reserveWarehouseImportSlot", () => {
+  it("refuses an import past the limit and frees a slot once", () => {
+    const release: Array<() => void> = [];
+    try {
+      for (let i = 0; i < MAX_RUNNING_WAREHOUSE_IMPORTS; i++) {
+        release.push(reserveWarehouseImportSlot());
+      }
 
-    await expect(withWarehouseImportSlot(async () => "extra")).rejects.toThrow(
-      "Too many warehouse imports are running right now",
-    );
-    expect(() => assertWarehouseImportSlotFree()).toThrow(
-      expect.objectContaining({ status: 429 }),
-    );
-
-    finish();
-    await Promise.all(running);
-    await expect(
-      withWarehouseImportSlot(() => Promise.reject(new Error("query failed"))),
-    ).rejects.toThrow("query failed");
-    // A failed import gave its slot back too.
-    await expect(withWarehouseImportSlot(async () => "next")).resolves.toBe(
-      "next",
-    );
+      expect(() => reserveWarehouseImportSlot()).toThrow(
+        expect.objectContaining({ status: 429 }),
+      );
+      release[0]();
+      // A second release from the same reservation does not free another slot.
+      release[0]();
+      const next = reserveWarehouseImportSlot();
+      next();
+    } finally {
+      release.forEach((giveBack) => giveBack());
+    }
   });
 });

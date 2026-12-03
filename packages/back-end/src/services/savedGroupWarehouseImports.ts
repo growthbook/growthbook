@@ -18,7 +18,7 @@ import {
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
-import { assertWarehouseImportSlotFree } from "back-end/src/services/savedGroupWarehouseImports.util";
+import { reserveWarehouseImportSlot } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
   BadRequestError,
   ConflictError,
@@ -89,8 +89,10 @@ export async function startWarehouseImport(
     throw new BadRequestError(ruleViolations.join(" "));
   }
 
-  // Fails fast here; the runner checks again when the query actually starts.
-  assertWarehouseImportSlotFree();
+  // Taken before the row exists. startAnalysis returns while the query is
+  // still in flight; the runner releases this when it records a final status.
+  const releaseSlot = reserveWarehouseImportSlot();
+  let record: SavedGroupWarehouseImportInterface | null = null;
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
@@ -113,25 +115,26 @@ export async function startWarehouseImport(
       memberCount: null,
       uploadVersion: null,
     });
-  // A running import blocks a new one until its heartbeat goes stale.
-  let record = await newImport();
-  if (!record && (await expireRunningImport(context, group.id))) {
-    record = await newImport();
-  }
-  if (!record) {
-    throw new ConflictError(
-      "This Saved Group already has a warehouse import running. Try again when it finishes.",
-    );
-  }
-
-  // No cache: a cached query's staged file was already handed off and deleted.
-  const runner = new SavedGroupWarehouseImportQueryRunner(
-    context,
-    record,
-    integration,
-    false,
-  );
   try {
+    // A running import blocks a new one until its heartbeat goes stale.
+    record = await newImport();
+    if (!record && (await expireRunningImport(context, group.id))) {
+      record = await newImport();
+    }
+    if (!record) {
+      throw new ConflictError(
+        "This Saved Group already has a warehouse import running. Try again when it finishes.",
+      );
+    }
+
+    // No cache: a cached query's staged file was already handed off and deleted.
+    const runner = new SavedGroupWarehouseImportQueryRunner(
+      context,
+      record,
+      integration,
+      false,
+      releaseSlot,
+    );
     return await runner.startAnalysis({
       population,
       factTableMap: new Map([[factTable.id, factTable]]),
@@ -143,10 +146,13 @@ export async function startWarehouseImport(
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.
-    await imports.updateIfRunning(record.id, {
-      status: "error",
-      error: e.message,
-    });
+    if (record) {
+      await imports.updateIfRunning(record.id, {
+        status: "error",
+        error: e.message,
+      });
+    }
+    releaseSlot();
     throw e;
   }
 }
