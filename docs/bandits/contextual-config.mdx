@@ -196,6 +196,7 @@ When it's on, pick a **metric attribution** mode:
 A few things to know:
 
 - **Per-exposure, not true sessions.** Each assignment row is treated as one exposure. That equals a session only when your SDK assigns once per session; if it assigns multiple times per session, those count as separate exposures.
+- **Same-timestamp rows stay separate.** Every assignment row is its own exposure even when two rows share an identical timestamp (for example, two assignments within the same second on a second-resolution warehouse). Rows that share a timestamp also share one attribution window, so a metric event in that window counts toward each of them.
 - **Richer learning across update periods.** If a user has an exposure in multiple periods, they will contribute outcomes under each variation they were served, so the bandit can learn how the same user responds after a reweight re-buckets them.
 - **Exposures are treated as independent.** Counting a returning user's exposures as independent units understates variance and can bias the learned weights. "All preceding exposures" amplifies this further because one event is counted multiple times. Opt in knowingly.
 - **Health SRM is unaffected.** The [SRM health check](/bandits/results) always uses one first exposure per user, variation, and period, regardless of this setting. Within a period a bandit assigns deterministically, so a user's repeated exposures are the same randomization draw; counting them per-exposure would violate SRM's independence assumption and cause false-positive alerts.
