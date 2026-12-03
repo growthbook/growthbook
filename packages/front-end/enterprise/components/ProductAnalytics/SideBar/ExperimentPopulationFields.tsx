@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Flex } from "@radix-ui/themes";
 import { omit } from "lodash";
+import { getValidDate } from "shared/dates";
 import type { ExperimentExposurePopulationSource } from "shared/validators";
 import type { ExperimentInterfaceStringDates } from "shared/types/experiment";
 import SelectField from "@/components/Forms/SelectField";
@@ -12,14 +13,27 @@ import Link from "@/ui/Link";
 import VariationLabel from "@/ui/VariationLabel";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { formatCollapsedDateRange } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import {
   experimentFitsPopulationChart,
   getExperimentIdentifierTypes,
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
+import styles from "./ExperimentPopulationFields.module.scss";
 
 // Radix Select items can't use an empty string.
-const LATEST_PHASE = "__latest__";
 const ALL_VARIATIONS = "__all__";
+
+/** When a phase ran, or null for one with no start date. */
+function formatPhaseDates(phase: {
+  dateStarted?: string;
+  dateEnded?: string;
+}): string | null {
+  const start = phase.dateStarted ? getValidDate(phase.dateStarted) : null;
+  if (!start) return null;
+  return phase.dateEnded
+    ? formatCollapsedDateRange(start, getValidDate(phase.dateEnded))
+    : `Since ${formatCollapsedDateRange(start, start)}`;
+}
 
 /**
  * Chooses the experiment, phase and variation behind a metric chart's ad-hoc
@@ -89,6 +103,7 @@ export default function ExperimentPopulationFields({
     );
   }
 
+  const latestPhase = selected ? selected.phases.length - 1 : 0;
   const missing = !loading && !!source.experimentId && !selected;
 
   return (
@@ -146,24 +161,39 @@ export default function ExperimentPopulationFields({
         <Select
           label="Phase"
           labelWeight="medium"
-          value={
-            source.phase === undefined ? LATEST_PHASE : String(source.phase)
-          }
+          value={String(source.phase ?? latestPhase)}
           setValue={(value) => {
+            const phase = parseInt(value, 10);
             const rest = omit(source, "phase");
-            onChange(
-              value === LATEST_PHASE
-                ? rest
-                : { ...rest, phase: parseInt(value, 10) },
-            );
+            // The latest phase is stored as no phase, so the chart moves on
+            // with the experiment when it starts another.
+            onChange(phase === latestPhase ? rest : { ...rest, phase });
           }}
         >
-          <SelectItem value={LATEST_PHASE}>Latest phase</SelectItem>
-          {selected.phases.map((phase, i) => (
-            <SelectItem key={i} value={String(i)}>
-              {phase.name ? `Phase ${i + 1}: ${phase.name}` : `Phase ${i + 1}`}
-            </SelectItem>
-          ))}
+          {selected.phases.map((phase, i) => {
+            const name = `${
+              phase.name ? `Phase ${i + 1}: ${phase.name}` : `Phase ${i + 1}`
+            }${i === latestPhase ? " (latest)" : ""}`;
+            const dates = formatPhaseDates(phase);
+            return (
+              <SelectItem
+                key={i}
+                value={String(i)}
+                textValue={dates ? `${name}, ${dates}` : name}
+              >
+                <Flex align="center" gap="2">
+                  {name}
+                  {dates && (
+                    <span className={styles.phaseDates}>
+                      <Text size="sm" color="text-low">
+                        {dates}
+                      </Text>
+                    </span>
+                  )}
+                </Flex>
+              </SelectItem>
+            );
+          })}
         </Select>
       )}
       {selected && (

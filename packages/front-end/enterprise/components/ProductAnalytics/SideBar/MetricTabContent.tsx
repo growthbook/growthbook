@@ -13,9 +13,7 @@ import {
 } from "shared/populations";
 import {
   configHasPopulation,
-  dividesByPopulationCount,
   getMetricIdentifierTypes,
-  getShowAsLabel,
 } from "shared/enterprise";
 import { useGrowthBook } from "@growthbook/growthbook-react";
 import type { AppFeatures } from "shared/types/app-features";
@@ -46,7 +44,6 @@ import {
 } from "@/enterprise/components/ProductAnalytics/metricMixing";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
-import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
 import { useUser } from "@/services/UserContext";
 import { usePopulations } from "@/hooks/usePopulations";
@@ -320,12 +317,6 @@ export default function MetricTabContent() {
           getFactMetricById,
           hasPopulation,
         );
-        // Set when a population is applied but this metric was explicitly
-        // left on a mode that doesn't measure it.
-        const populationShowAs =
-          hasPopulation && !dividesByPopulationCount(showAs)
-            ? (showAsOptions.find(dividesByPopulationCount) ?? null)
-            : null;
         return (
           <ValueCard
             key={idx}
@@ -415,21 +406,6 @@ export default function MetricTabContent() {
                 placeholder="Select metric..."
                 forceUndefinedValueToNull
               />
-              {populationShowAs && (
-                <Text size="sm" color="text-low">
-                  Shown as {getShowAsLabel(showAs ?? "total", v.unit)}.{" "}
-                  <Link
-                    onClick={() =>
-                      updateValueInDataset(idx, {
-                        ...v,
-                        showAs: populationShowAs,
-                      })
-                    }
-                  >
-                    Show as {getShowAsLabel(populationShowAs, v.unit)}
-                  </Link>
-                </Text>
-              )}
             </Flex>
           </ValueCard>
         );
