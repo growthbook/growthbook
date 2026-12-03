@@ -22,7 +22,8 @@ import useExplorationRunner, {
 
 const STILL_RUNNING =
   "This block's query is still running. Check back in a few minutes.";
-const QUERY_FAILED = "This block's query failed.";
+const QUERY_FAILED =
+  "This block's query failed. Ask someone who can edit this dashboard to check the block's settings.";
 
 export type TileResult = {
   exploration: ProductAnalyticsExploration;
