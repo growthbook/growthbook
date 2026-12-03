@@ -876,7 +876,7 @@ function EventForwarderStoppedBanner({
     daysToDeletion <= DELETION_WARNING_DAYS;
   const deletionDate = deletionStartsAt ? dateNoYear(deletionStartsAt) : "";
 
-  // No queue claims without a count: Confluent-backed forwarders never report one.
+  // No queue claims without a count: pre-consumer forwarders never report one.
   const headline = !hasBacklog
     ? ""
     : deleting

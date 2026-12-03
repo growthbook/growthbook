@@ -1178,7 +1178,7 @@ export type EventForwarderLicenseProvisionParams =
   | (EventForwarderLicenseProvisionBaseParams & {
       sinkType: "bigquery" | "snowflake";
     })
-  // Zerobus sink: no Confluent resources, creds stay in the encrypted config doc.
+  // Zerobus sink: creds stay in the encrypted config doc.
   | {
       sinkType: "databricks";
       organizationId: string;
