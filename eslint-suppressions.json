@@ -1828,11 +1828,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/OfficialResourceModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/OutdatedBadge.tsx": {
     "no-restricted-imports": {
       "count": 1

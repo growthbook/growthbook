@@ -20,7 +20,7 @@ import MetricWorkspace, {
 } from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Tooltip from "@/ui/Tooltip";
-import MetricName from "@/components/Metrics/MetricName";
+import { OfficialBadge } from "@/components/Metrics/MetricName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MetricExperiments from "@/components/MetricExperiments/MetricExperiments";
 import { TabsTrigger } from "@/ui/Tabs";
@@ -369,7 +369,17 @@ export default function FactMetricPage() {
       />
 
       <DetailsPageTitleBar
-        title={<MetricName id={factMetric.id} officialBadgePosition="right" />}
+        title={
+          <>
+            {factMetric.name}
+            <OfficialBadge
+              type="metric"
+              managedBy={factMetric.managedBy || ""}
+              iconSize="0.7em"
+              leftGap
+            />
+          </>
+        }
         badges={
           <>
             {factMetric.archived && <Badge label="Archived" color="gray" />}
