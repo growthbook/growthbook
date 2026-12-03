@@ -84,6 +84,8 @@ This is important for bandits, as it ensures that the same user is not assigned 
 
 Sticky bucketing helps avoid multiple exposures, which can cause bias in the results as well as inconsistent user experiences. Evidence of multiple exposures likely indicates that your Sticky Bucketing is not set up at the same level as your randomization attribute for the Bandit. For more on this topic, see the section on [correctly set up sticky bucketing](/bandits/config#3-enable-or-disable-sticky-bucketing).
 
+The multiple-exposures and sample ratio (SRM) health checks always count distinct users rather than individual exposures, even when the Bandit uses the "each exposure" model, so these balance signals stay per user regardless of how metric values are attributed.
+
 ### What can cause multiple exposures?
 
 Imagine you are randomizing by a logged-in User ID. However, your sticky bucketing service is stored in a cookie. When the user first hits the bandit, we hash their User ID to a number from 0 to 1, and assign them the corresponding variation. We also store this in a cookie on the user's device.
