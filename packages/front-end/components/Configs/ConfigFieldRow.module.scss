@@ -22,6 +22,11 @@
   padding-left: var(--key-gutter);
 }
 
+// What spans a row under an edit is inset the same on both sides.
+.fieldsTable td[data-viewport-cell] {
+  padding-right: var(--key-gutter);
+}
+
 // A key's first line sits where a one-line cell's text does, and what's
 // beside the key lines up with it.
 $line-height: 20px;
