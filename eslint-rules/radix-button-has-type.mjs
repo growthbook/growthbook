@@ -33,12 +33,25 @@ export default {
         if (node.name.type !== "JSXIdentifier") return;
         const imported = radixLocals.get(node.name.name);
         if (!imported) return;
-        const hasType = node.attributes.some(
-          (attr) =>
-            attr.type === "JSXAttribute" &&
-            attr.name.type === "JSXIdentifier" &&
-            attr.name.name === "type",
-        );
+        const attribute = (name) =>
+          node.attributes.find(
+            (attr) =>
+              attr.type === "JSXAttribute" &&
+              attr.name.type === "JSXIdentifier" &&
+              attr.name.name === name,
+          );
+        // With asChild the child element is rendered, not a <button>.
+        if (attribute("asChild")) return;
+        const typeValue = attribute("type")?.value;
+        const hasType =
+          !!typeValue &&
+          !(
+            typeValue.type === "JSXExpressionContainer" &&
+            ((typeValue.expression.type === "Identifier" &&
+              typeValue.expression.name === "undefined") ||
+              (typeValue.expression.type === "Literal" &&
+                typeValue.expression.value === null))
+          );
         if (hasType) return;
         context.report({
           node,
