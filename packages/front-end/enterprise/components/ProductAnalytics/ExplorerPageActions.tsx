@@ -83,9 +83,16 @@ export default function ExplorerPageActions() {
             content={saveToDashboardDisabledReason}
             enabled={!!saveToDashboardDisabledReason}
           >
-            {/* A disabled button fires no hover events, so the tooltip sits on
-                this wrapper. */}
-            <Box minWidth="0">
+            {/* A disabled button takes no focus and fires no hover events, so
+                the tooltip sits on this wrapper, which is focusable while the
+                button is disabled. */}
+            <Box
+              minWidth="0"
+              tabIndex={saveToDashboardDisabledReason ? 0 : undefined}
+              aria-label={
+                saveToDashboardDisabledReason ? "Save to Dashboard" : undefined
+              }
+            >
               <Button
                 size="md"
                 truncate
