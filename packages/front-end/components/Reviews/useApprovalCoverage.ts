@@ -58,6 +58,9 @@ export interface ApprovalCoverage {
     satisfied: boolean;
     unmet: { id: string; name: string | null }[];
   };
+  // Approvers' roles come from the server; until "ready", nothing above is judged.
+  rolesStatus: "ready" | "loading" | "error";
+  retryRoles: () => void;
 }
 
 // Uses the same functions the server uses, so the panel and the refusal agree.
@@ -102,15 +105,23 @@ export function useApprovalCoverage({
     [reviewers],
   );
   const roleIds = approvalRoleIds(approvals);
-  const { data: approverRoleData, error: approverRoleError } = useApi<{
+  const {
+    data: approverRoleData,
+    error: approverRoleError,
+    mutate: retryRoles,
+  } = useApi<{
     roles: Record<string, MemberRoleWithProjects | null>;
     teams: Omit<TeamInterface, "members">[];
   }>(`${approverRolesPath}?ids=${roleIds.map(encodeURIComponent).join(",")}`, {
     shouldRun: () => roleIds.length > 0,
   });
   // Until roles arrive, no approval is judged: Publish waits, nothing is flagged.
-  const rolesLoading =
-    roleIds.length > 0 && !approverRoleData && !approverRoleError;
+  const rolesStatus: ApprovalCoverage["rolesStatus"] =
+    roleIds.length === 0 || approverRoleData
+      ? "ready"
+      : approverRoleError
+        ? "error"
+        : "loading";
   const roleFor = useCallback(
     (id: string): MemberRoleWithProjects | null =>
       approverRoleData?.roles[id] ?? null,
@@ -229,9 +240,6 @@ export function useApprovalCoverage({
       const approver = approvers.find((a) => a.id === approverId);
       const user = reviewers.find((r) => r.id === approverId)?.user;
       if (!approver?.roleInfo) {
-        if (approverRoleError) {
-          return "reviewer roles could not be loaded, so reload the page to try again";
-        }
         return user?.type === "api_key" && user.apiKey === approverId
           ? "this API key is disabled, expired or removed"
           : `${who} is no longer a member of this organization`;
@@ -251,15 +259,7 @@ export function useApprovalCoverage({
     return new Map(
       [...uncoveredApprovers].map((id) => [id, reason(id)] as const),
     );
-  }, [
-    uncoveredApprovers,
-    users,
-    approvers,
-    reviewers,
-    footprint,
-    heldEnvsFor,
-    approverRoleError,
-  ]);
+  }, [uncoveredApprovers, users, approvers, reviewers, footprint, heldEnvsFor]);
 
   const uncoveredFootprintEnvs = useMemo(() => {
     if (footprint.scope !== "environments") return [];
@@ -334,7 +334,8 @@ export function useApprovalCoverage({
     return merged;
   }, [uncoveredApproverReasons, nonContributingApprovers]);
 
-  if (rolesLoading) {
+  const retry = () => void retryRoles();
+  if (rolesStatus !== "ready") {
     return {
       uncoveredApprovers: new Set(),
       uncoveredApproverReasons: new Map(),
@@ -343,8 +344,10 @@ export function useApprovalCoverage({
       uncoveredFootprintEnvs: [],
       approvalsCoverFootprint: false,
       hasUncoveredApproval: false,
-      requiredTeams,
-      requiredProjects,
+      requiredTeams: { satisfied: false, unmet: [], enforcedTeamIds: [] },
+      requiredProjects: { satisfied: false, unmet: [] },
+      rolesStatus,
+      retryRoles: retry,
     };
   }
 
@@ -360,5 +363,7 @@ export function useApprovalCoverage({
       reviewers.some((r) => r.status === "approved"),
     requiredTeams,
     requiredProjects,
+    rolesStatus,
+    retryRoles: retry,
   };
 }
