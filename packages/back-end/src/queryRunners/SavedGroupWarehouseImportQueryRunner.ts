@@ -65,6 +65,13 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       );
   }
 
+  // Stops this runner once another request has already failed the import.
+  protected override isModelTerminal(
+    model: SavedGroupWarehouseImportInterface,
+  ): boolean {
+    return model.status !== "running";
+  }
+
   checkPermissions(): boolean {
     return this.context.permissions.canRunProductAnalyticsExplorationQueries(
       this.integration.datasource,
