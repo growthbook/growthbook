@@ -3897,8 +3897,8 @@ async function applyDetachRampActions(
                 "stopped",
               );
             }
-            await context.models.rampSchedules.dangerousDeleteByIdBypassPermission(
-              existing.id,
+            await context.models.rampSchedules.dangerousDeleteBypassPermission(
+              existing,
             );
           } else {
             // Authorized by the landing gate (the detach's reach is in the

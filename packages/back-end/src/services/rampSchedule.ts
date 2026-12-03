@@ -93,11 +93,13 @@ const LOCKDOWN_ACTIVE_STATUSES = ["running"] as const;
 
 // A failed acquire means either contention or a deleted document — check so
 // callers don't burn retries and report "in progress" for a missing doc.
+// Unfiltered: publish reconciliation may lock a schedule the caller can't read.
 async function assertScheduleExistsAfterFailedAcquire(
   ctx: ReqContext | ApiReqContext,
   scheduleId: string,
 ): Promise<void> {
-  const exists = await ctx.models.rampSchedules.getById(scheduleId);
+  const exists =
+    await ctx.models.rampSchedules.dangerousGetByIdBypassPermission(scheduleId);
   if (!exists) {
     throw new NotFoundError("Ramp schedule no longer exists");
   }

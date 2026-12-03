@@ -1733,13 +1733,24 @@ describe("withRampScheduleAdvanceLock", () => {
     const acquireAdvanceLock = jest.fn().mockResolvedValue(acquired);
     const releaseAdvanceLock = jest.fn().mockResolvedValue(undefined);
     // The doc exists — a failed acquire is diagnosed as contention, not 404.
-    const getById = jest.fn().mockResolvedValue({ id: "rs_1" });
+    const dangerousGetByIdBypassPermission = jest
+      .fn()
+      .mockResolvedValue({ id: "rs_1" });
     const ctx = {
       models: {
-        rampSchedules: { acquireAdvanceLock, releaseAdvanceLock, getById },
+        rampSchedules: {
+          acquireAdvanceLock,
+          releaseAdvanceLock,
+          dangerousGetByIdBypassPermission,
+        },
       },
     };
-    return { ctx, acquireAdvanceLock, releaseAdvanceLock, getById };
+    return {
+      ctx,
+      acquireAdvanceLock,
+      releaseAdvanceLock,
+      dangerousGetByIdBypassPermission,
+    };
   };
 
   it("runs fn and releases the lock when acquired", async () => {
@@ -1799,10 +1810,16 @@ describe("withRampScheduleAdvanceLockRetry", () => {
       .mockResolvedValueOnce(false)
       .mockResolvedValueOnce(true);
     const releaseAdvanceLock = jest.fn().mockResolvedValue(undefined);
-    const getById = jest.fn().mockResolvedValue({ id: "rs_1" });
+    const dangerousGetByIdBypassPermission = jest
+      .fn()
+      .mockResolvedValue({ id: "rs_1" });
     const ctx = {
       models: {
-        rampSchedules: { acquireAdvanceLock, releaseAdvanceLock, getById },
+        rampSchedules: {
+          acquireAdvanceLock,
+          releaseAdvanceLock,
+          dangerousGetByIdBypassPermission,
+        },
       },
     };
     const fn = jest.fn().mockResolvedValue("done");
@@ -1824,7 +1841,9 @@ describe("withRampScheduleAdvanceLockRetry", () => {
         rampSchedules: {
           acquireAdvanceLock,
           releaseAdvanceLock: jest.fn(),
-          getById: jest.fn().mockResolvedValue({ id: "rs_1" }),
+          dangerousGetByIdBypassPermission: jest
+            .fn()
+            .mockResolvedValue({ id: "rs_1" }),
         },
       },
     };
@@ -1842,7 +1861,7 @@ describe("withRampScheduleAdvanceLockRetry", () => {
         rampSchedules: {
           acquireAdvanceLock,
           releaseAdvanceLock: jest.fn(),
-          getById: jest.fn().mockResolvedValue(null),
+          dangerousGetByIdBypassPermission: jest.fn().mockResolvedValue(null),
         },
       },
     };
