@@ -5,7 +5,7 @@ import {
   getExplorerQueryPhase,
   getQueryTimeoutErrorMessage,
   resolveExplorerQueryErrorKind,
-  type ExplorerQueryErrorKind,
+  type ExplorerQueryFailure,
 } from "@/enterprise/components/ProductAnalytics/explorerQueryPhase";
 
 const submitted: ExplorerDraftConfig = {
@@ -30,14 +30,25 @@ const submitted: ExplorerDraftConfig = {
   },
 };
 
+// Same query over a different window, so it needs its own fetch.
+const edited: ExplorerDraftConfig = {
+  ...submitted,
+  dateRange: { predefined: "last30Days" },
+};
+
+const timeoutFailure = (config: ExplorerDraftConfig): ExplorerQueryFailure => ({
+  kind: "timeout",
+  message: getQueryTimeoutErrorMessage(false),
+  config,
+});
+
 const settled = {
   loading: false,
   isStale: false,
   needsFetch: false,
-  needsUpdate: false,
-  error: null as string | null,
-  errorKind: null as ExplorerQueryErrorKind | null,
-  submittedExploreState: submitted,
+  submittedExploreState: submitted as ExplorerDraftConfig | null,
+  draftExploreState: submitted,
+  lastFailure: null as ExplorerQueryFailure | null,
 };
 
 describe("getQueryTimeoutErrorMessage", () => {
@@ -91,8 +102,7 @@ describe("getExplorerQueryPhase", () => {
       getExplorerQueryPhase({
         ...settled,
         loading: true,
-        errorKind: "timeout",
-        error: getQueryTimeoutErrorMessage(false),
+        lastFailure: timeoutFailure(submitted),
       }),
     ).toEqual({ type: "loading" });
   });
@@ -117,12 +127,11 @@ describe("getExplorerQueryPhase", () => {
     ).toEqual({ type: "stale" });
   });
 
-  it("surfaces the last timeout while the draft still matches submitted", () => {
+  it("surfaces the last timeout while the draft matches the failed config", () => {
     expect(
       getExplorerQueryPhase({
         ...settled,
-        errorKind: "timeout",
-        error: getQueryTimeoutErrorMessage(false),
+        lastFailure: timeoutFailure(submitted),
       }),
     ).toEqual({
       type: "error",
@@ -131,24 +140,39 @@ describe("getExplorerQueryPhase", () => {
     });
   });
 
-  it("surfaces a kept-previous journey failure while the draft matches the failed config", () => {
-    const failedJourney = {
-      ...settled,
-      needsFetch: true,
-      needsUpdate: true,
-      errorKind: "timeout" as const,
-      error: getQueryTimeoutErrorMessage(false),
+  it("keeps the failure after an edit that doesn't change the query", () => {
+    // An axis label re-renders the same rows; the query would fail the same way.
+    const relabeled: ExplorerDraftConfig = {
+      ...submitted,
+      chartSettings: { valueAxisLabel: "Events" },
     };
     expect(
       getExplorerQueryPhase({
-        ...failedJourney,
-        failedConfigMatchesDraft: true,
+        ...settled,
+        submittedExploreState: relabeled,
+        draftExploreState: relabeled,
+        lastFailure: timeoutFailure(submitted),
       }),
+    ).toMatchObject({ type: "error", kind: "timeout" });
+  });
+
+  it("surfaces a kept-previous journey failure while the draft matches the failed config", () => {
+    // The earlier rows stay submitted; the failure belongs to the edit.
+    const keptPrevious = {
+      ...settled,
+      needsFetch: true,
+      lastFailure: timeoutFailure(edited),
+    };
+    expect(
+      getExplorerQueryPhase({ ...keptPrevious, draftExploreState: edited }),
     ).toMatchObject({ type: "error", kind: "timeout" });
     expect(
       getExplorerQueryPhase({
-        ...failedJourney,
-        failedConfigMatchesDraft: false,
+        ...keptPrevious,
+        draftExploreState: {
+          ...submitted,
+          dateRange: { predefined: "last90Days" },
+        },
       }),
     ).toEqual({ type: "stale" });
   });
@@ -157,8 +181,11 @@ describe("getExplorerQueryPhase", () => {
     expect(
       getExplorerQueryPhase({
         ...settled,
-        errorKind: "query",
-        error: "permission denied",
+        lastFailure: {
+          kind: "query",
+          message: "permission denied",
+          config: submitted,
+        },
       }),
     ).toEqual({
       type: "error",
@@ -173,18 +200,19 @@ describe("getExplorerQueryPhase", () => {
         ...settled,
         isStale: true,
         needsFetch: true,
-        errorKind: "timeout",
-        error: getQueryTimeoutErrorMessage(false),
+        draftExploreState: edited,
+        lastFailure: timeoutFailure(submitted),
       }),
     ).toEqual({ type: "stale" });
   });
 
-  it("restores the failed outcome when the draft is dialed back to submitted", () => {
+  it("restores the failed outcome when the draft is dialed back after a cache miss", () => {
+    // The cache miss left isStale set; only the draft moved back.
     expect(
       getExplorerQueryPhase({
         ...settled,
-        errorKind: "timeout",
-        error: getQueryTimeoutErrorMessage(false),
+        isStale: true,
+        lastFailure: timeoutFailure(submitted),
       }).type,
     ).toBe("error");
   });
@@ -195,6 +223,7 @@ describe("getExplorerQueryPhase", () => {
         ...settled,
         isStale: true,
         needsFetch: true,
+        draftExploreState: edited,
       }),
     ).toEqual({ type: "stale" });
   });

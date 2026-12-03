@@ -60,7 +60,7 @@ import {
   getExplorerQueryPhase,
   getQueryTimeoutErrorMessage,
   resolveExplorerQueryErrorKind,
-  type ExplorerQueryErrorKind,
+  type ExplorerQueryFailure,
   type ExplorerQueryPhase,
 } from "@/enterprise/components/ProductAnalytics/explorerQueryPhase";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
@@ -233,10 +233,7 @@ export function ExplorerProvider({
     draftState: ExplorerDraftConfig;
     submittedState: ExplorerDraftConfig | null;
     exploration: ProductAnalyticsExploration | null;
-    error: string | null;
-    errorKind: ExplorerQueryErrorKind | null;
-    /** Config the error belongs to, when it differs from submittedState. */
-    failedState: ExplorerDraftConfig | null;
+    lastFailure: ExplorerQueryFailure | null;
     query: QueryInterface | null;
   }>(() => {
     // The full-fact-table resolver doesn't exist yet at mount (it's derived
@@ -260,9 +257,7 @@ export function ExplorerProvider({
       draftState: normalizedInitial,
       submittedState: hasExistingResults ? normalizedSubmitted : null,
       exploration: initialExploration,
-      error: null,
-      errorKind: null,
-      failedState: null,
+      lastFailure: null,
       query: null,
     };
   });
@@ -399,9 +394,9 @@ export function ExplorerProvider({
   }, []);
 
   const data = explorerState.exploration;
-  const error = explorerState.error;
-  const errorKind = explorerState.errorKind;
-  const failedState = explorerState.failedState;
+  const lastFailure = explorerState.lastFailure;
+  // A failed exploration can carry no message; expose that as no error text.
+  const error = lastFailure?.message || null;
   const submittedExploreState = explorerState.submittedState;
   const query = explorerState.query;
 
@@ -473,36 +468,24 @@ export function ExplorerProvider({
     queryEnabled,
   ]);
 
-  // Journeys keep the previous rows on failure, so submittedState is not the
-  // failed config; compare the draft against the failed config instead.
-  const failedConfigMatchesDraft = useMemo(() => {
-    if (!failedState) return null;
-    const diff = compareDraftWithConfig(failedState, draftExploreState);
-    return !diff.needsFetch && !diff.needsUpdate;
-  }, [failedState, draftExploreState]);
-
   const queryPhase = useMemo(
     () =>
       getExplorerQueryPhase({
         loading: loading || polling,
         isStale,
         needsFetch,
-        needsUpdate,
-        errorKind,
-        error,
         submittedExploreState,
-        failedConfigMatchesDraft,
+        draftExploreState,
+        lastFailure,
       }),
     [
       loading,
       polling,
       isStale,
       needsFetch,
-      needsUpdate,
-      errorKind,
-      error,
       submittedExploreState,
-      failedConfigMatchesDraft,
+      draftExploreState,
+      lastFailure,
     ],
   );
 
@@ -558,9 +541,7 @@ export function ExplorerProvider({
       if (cache !== "required") {
         setExplorerState((prev) => ({
           ...prev,
-          error: null,
-          errorKind: null,
-          failedState: null,
+          lastFailure: null,
         }));
       }
 
@@ -647,6 +628,11 @@ export function ExplorerProvider({
         const failedWithoutRows =
           !!nextError && (result?.result?.rows?.length ?? 0) === 0;
         const hasTerminalResult = !!result || !!resultError;
+        const errorKind = resolveExplorerQueryErrorKind({
+          result,
+          resultError: nextError,
+          timeout,
+        });
         if (hasTerminalResult) {
           setIsStale(false);
         }
@@ -663,13 +649,14 @@ export function ExplorerProvider({
                 : prev.submittedState,
             exploration: keepPrevious ? prev.exploration : result,
             query: keepPrevious ? prev.query : resultQuery,
-            error: nextError,
-            errorKind: resolveExplorerQueryErrorKind({
-              result,
-              resultError: nextError,
-              timeout,
-            }),
-            failedState: keepPrevious ? submittedConfig : null,
+            lastFailure:
+              errorKind === null
+                ? null
+                : {
+                    kind: errorKind,
+                    message: nextError ?? "",
+                    config: submittedConfig,
+                  },
           };
         });
         setComparisonExploration(resultComparison);
@@ -741,9 +728,7 @@ export function ExplorerProvider({
               : null
             : fetchResult,
           query: primaryIsRunning ? null : query,
-          error: null,
-          errorKind: null,
-          failedState: null,
+          lastFailure: null,
         }));
         setComparisonExploration(comparisonIsRunning ? null : comparisonResult);
         setComparisonQuery(
@@ -1221,9 +1206,7 @@ export function ExplorerProvider({
         },
         submittedState: null,
         exploration: null,
-        error: null,
-        errorKind: null,
-        failedState: null,
+        lastFailure: null,
         query: null,
       };
     });
@@ -1315,9 +1298,7 @@ export function ExplorerProvider({
           } as ExplorerDraftConfig),
           submittedState: null,
           exploration: null,
-          error: null,
-          errorKind: null,
-          failedState: null,
+          lastFailure: null,
           query: null,
         };
       });

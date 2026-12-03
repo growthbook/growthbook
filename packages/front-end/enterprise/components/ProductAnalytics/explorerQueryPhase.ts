@@ -1,10 +1,18 @@
 import type { ProductAnalyticsExploration } from "shared/validators";
 import {
+  compareDraftWithConfig,
   hasSubmittablePayload,
   type ExplorerDraftConfig,
 } from "@/enterprise/components/ProductAnalytics/util";
 
 export type ExplorerQueryErrorKind = "timeout" | "query";
+
+/** The last completed run's failure, with the config that was submitted. */
+export type ExplorerQueryFailure = {
+  kind: ExplorerQueryErrorKind;
+  message: string;
+  config: ExplorerDraftConfig;
+};
 
 export type ExplorerQueryPhase =
   | { type: "idle" }
@@ -43,35 +51,32 @@ export function getExplorerQueryPhase({
   loading,
   isStale,
   needsFetch,
-  needsUpdate,
-  errorKind,
-  error,
   submittedExploreState,
-  failedConfigMatchesDraft = null,
+  draftExploreState,
+  lastFailure,
 }: {
   loading: boolean;
   isStale: boolean;
   needsFetch: boolean;
-  needsUpdate: boolean;
-  errorKind: ExplorerQueryErrorKind | null;
-  error: string | null;
   submittedExploreState: ExplorerDraftConfig | null;
-  /** Set when the error belongs to a config other than submittedExploreState. */
-  failedConfigMatchesDraft?: boolean | null;
+  draftExploreState: ExplorerDraftConfig;
+  lastFailure: ExplorerQueryFailure | null;
 }): ExplorerQueryPhase {
   if (loading) return { type: "loading" };
   if (!hasSubmittablePayload(submittedExploreState)) {
     return { type: isStale || needsFetch ? "stale" : "idle" };
   }
 
-  // Cache-miss auto-submits keep errorKind and set needsFetch, so they count as stale.
-  const lastAttemptApplies =
-    failedConfigMatchesDraft ?? (!needsFetch && !needsUpdate);
-  if (lastAttemptApplies && errorKind !== null) {
+  // A required-cache miss keeps lastFailure, so the error returns once the
+  // draft is back on the failed query. Render-only edits would fail the same way.
+  if (
+    lastFailure &&
+    !compareDraftWithConfig(lastFailure.config, draftExploreState).needsFetch
+  ) {
     return {
       type: "error",
-      kind: errorKind,
-      message: error ?? "",
+      kind: lastFailure.kind,
+      message: lastFailure.message,
     };
   }
   if (isStale || needsFetch) return { type: "stale" };
