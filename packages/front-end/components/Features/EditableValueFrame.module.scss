@@ -7,11 +7,9 @@
   color: var(--color-text-high);
 }
 
-// Text sits as far inside the box as an input's; the code block itself has
-// 1px above its text and 2px below.
+// The first line sits as far inside the box as an input's.
 .code {
-  padding: calc((32px - var(--line-height-2)) / 2) 0
-    calc((32px - var(--line-height-2)) / 2 - 1px);
+  padding: calc((32px - var(--line-height-2)) / 2) 0;
 }
 
 .centered {
@@ -19,9 +17,10 @@
   align-items: center;
 }
 
-// A strut in the row's font puts the value on the same baseline as the row's
-// label.
-.text :global(code)::before {
+// A strut in the row's font puts the value's first line on the same baseline
+// as the row's label, and as an input's text.
+.text :global(code)::before,
+.code :global(pre code)::before {
   // Interpolated so Sass keeps the escape: emitting the raw character makes
   // it prefix a byte-order mark, which breaks the module's first rule.
   content: #{'"\\200b"'};

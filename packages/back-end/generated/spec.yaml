@@ -31712,6 +31712,12 @@ paths:
         parent, extensibility) on the draft. Pass `version: "new"` to
         auto-create a draft. The change is only applied to the live config when
         the revision is merged.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -31864,6 +31870,12 @@ paths:
 
         Set `inferSchemaIfMissing: true` to derive and stage a field schema from
         the value when the config has none yet.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32002,6 +32014,12 @@ paths:
         `null` is a value (it does not remove the property) — use `DELETE
         .../property` to remove one. Pass `version: "new"` to auto-create a
         draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32118,6 +32136,12 @@ paths:
         draft; the config then inherits that property from its parent (if any).
         Every other property is untouched. Pass `version: "new"` to auto-create
         a draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32191,6 +32215,12 @@ paths:
         an identical re-declaration is stripped with a `redundant-declaration`
         warning; one with a differing definition is rejected. Pass `version:
         "new"` to auto-create a draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32325,6 +32355,12 @@ paths:
         `renderProjections[source]`. Both are staged on the draft and published
         through the normal flow. Pass `version: "new"` to auto-create a draft.
         Lossy conversions degrade with `warnings`.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -33292,6 +33328,12 @@ paths:
         specified historical revision. Defaults to creating a draft; when the
         org enables 'reverts bypass approval' it defaults to publishing
         immediately. Pass `strategy` to override.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:

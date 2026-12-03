@@ -22,11 +22,31 @@
   padding-left: var(--key-gutter);
 }
 
+// A key's first line sits where a one-line cell's text does, and what's
+// beside the key lines up with it.
+$line-height: 20px;
+$row-height: 32px;
+
+.keyName {
+  display: block;
+  min-width: 0;
+  padding-block: calc(($row-height - $line-height) / 2);
+  line-height: $line-height;
+}
+
+.keyInfo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: $row-height;
+  color: var(--slate-9);
+}
+
 .statusIcons {
   position: absolute;
   right: 100%;
   top: 0;
-  bottom: 0;
+  height: $row-height;
   margin-right: 5px;
   display: flex;
   flex-direction: row-reverse;
@@ -46,5 +66,25 @@
   // fade rule is far more specific.
   &::before {
     display: none !important;
+  }
+}
+
+// Keeps a code editor's scrollbar under the pinned column.
+.jsonCell {
+  isolation: isolate;
+}
+
+// An edit's rows read as one block, with no lines between them.
+.joined {
+  --table-row-box-shadow: none;
+}
+
+// A JSON value's editor sits in its own row right under this one, with no
+// line between them.
+.editorBelow {
+  --table-row-box-shadow: none;
+
+  > :global(.rt-TableCell) {
+    padding-bottom: 0;
   }
 }

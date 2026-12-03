@@ -135,6 +135,8 @@ export function DetailsPanelLayout({
           width={leftPanel.details.width}
           onWidthChange={leftPanel.details.setWidth}
           onCollapse={() => leftPanel.details.setOpen(false)}
+          onFloatChange={leftPanel.details.setFloating}
+          minContentWidth={minContentWidth}
           panel={leftPanel.panel}
         >
           {content}

@@ -37,6 +37,7 @@ import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organiz
 import { getEnvironmentIdsFromOrg } from "back-end/src/util/organization.util";
 import {
   BadRequestError,
+  SchemaValidationError,
   SoftWarningError,
   TerminalPublishError,
 } from "back-end/src/util/errors";
@@ -75,7 +76,7 @@ function resolveDirectSchemaBreak(
       );
       return;
     }
-    throw new BadRequestError(message + "\n" + violations.join("\n"));
+    throw new SchemaValidationError(message + "\n" + violations.join("\n"));
   }
   // Warn mode: acknowledge-class (explicit ignoreWarnings ack only).
   if (context.ignoreWarnings) {
