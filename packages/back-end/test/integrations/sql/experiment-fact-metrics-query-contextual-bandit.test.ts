@@ -195,15 +195,15 @@ describe("getExperimentFactMetricsQuery contextual bandit period weighting", () 
 });
 
 describe("getExperimentFactMetricsQuery contextual bandit per-exposure attribution", () => {
-  // The join-level lower bound: the exposure must precede the event. Anchored to
-  // the ON clause (`m.user_id = d.user_id`) so it can't accidentally match a
-  // downstream window clause.
-  const joinLowerBound = "m.user_id=d.user_idANDm.timestamp>=d.timestamp";
+  // The exposure-window bound lives in each metric column's CASE WHEN, not the
+  // join ON clause, because ClickHouse only allows equi-join keys in ON.
+  const lowerBound = "m.timestamp>=d.timestamp";
   const upperBound =
     "AND(d.next_unit_startISNULLORm.timestamp<d.next_unit_start)";
-  const boundPredicate = joinLowerBound + upperBound;
+  // The metric join ON clause stays a pure equi-join (no inequality/OR).
+  const factTableEquiJoinOnly = "LEFTJOIN__factTablemON(m.user_id=d.user_id)";
 
-  it("most recent preceding: carries next_unit_start and bounds the metric join to one exposure", () => {
+  it("most recent preceding: carries next_unit_start and bounds the metric to one exposure", () => {
     const c = compact(
       buildSql({
         contextualBandit: true,
@@ -215,9 +215,12 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
 
     // The exposure's following start is carried into the per-unit set.
     expect(c).toContain(",next_unit_start");
+    // The fact-table join is a bare equi-join — ClickHouse rejects inequalities
+    // in ON, so the window test must live in the metric CASE WHEN instead.
+    expect(c).toContain(factTableEquiJoinOnly);
     // Each metric event attaches only to the exposure that most recently
-    // precedes it, so it is counted exactly once.
-    expect(c).toContain(boundPredicate);
+    // precedes it (lower + upper bound), so it is counted exactly once.
+    expect(c).toContain(lowerBound + upperBound);
   });
 
   it("defaults to most recent preceding when attribution is unset", () => {
@@ -229,7 +232,8 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
       }),
     );
 
-    expect(c).toContain(boundPredicate);
+    expect(c).toContain(factTableEquiJoinOnly);
+    expect(c).toContain(lowerBound + upperBound);
   });
 
   it("all preceding: keeps the exposure-precedes-event lower bound but no upper bound", () => {
@@ -242,23 +246,26 @@ describe("getExperimentFactMetricsQuery contextual bandit per-exposure attributi
       }),
     );
 
+    // The join is still a bare equi-join.
+    expect(c).toContain(factTableEquiJoinOnly);
     // The exposure must still precede the event (no crediting an event to a
     // later exposure), so the lower bound is present...
-    expect(c).toContain(joinLowerBound);
+    expect(c).toContain(lowerBound);
     // ...but there is no next_unit_start upper bound, so one event credits
     // every preceding exposure within the conversion window.
     expect(c).not.toContain(",next_unit_start");
     expect(c).not.toContain(upperBound);
   });
 
-  it("first exposure (not per-exposure) does not carry next_unit_start or bound the join", () => {
+  it("first exposure (not per-exposure) does not carry next_unit_start or bound the metric", () => {
     const c = compact(
       buildSql({ contextualBandit: true, query: cbExposureQuery }),
     );
 
     expect(c).not.toContain(",next_unit_start");
-    expect(c).not.toContain(joinLowerBound);
-    expect(c).not.toContain(boundPredicate);
+    expect(c).not.toContain(upperBound);
+    // The fact-table join is a bare equi-join here too (no perExposure bound).
+    expect(c).toContain(factTableEquiJoinOnly);
   });
 
   it("keeps the exposure timestamp as a grouping key through metric aggregation", () => {

@@ -324,6 +324,14 @@ export function getExperimentFactMetricsQuery(
     (params.unitsSettings.exposureAttribution ?? "mostRecentPreceding") ===
       "mostRecentPreceding";
 
+  const perExposureWindowCondition = perExposure
+    ? `m.timestamp >= d.timestamp${
+        boundToMostRecentExposure
+          ? ` AND (d.next_unit_start IS NULL OR m.timestamp < d.next_unit_start)`
+          : ""
+      }`
+    : undefined;
+
   const distinctUsersWhere: string[] = [];
 
   // If activation metric, drop non-activated users unless doing
@@ -991,6 +999,7 @@ export function getExperimentFactMetricsQuery(
                           : undefined,
                         metricTimestampColExpr: "m.timestamp",
                         exposureTimestampColExpr: "d.timestamp",
+                        additionalCondition: perExposureWindowCondition,
                       })} as ${data.alias}_value`
                     : ""
                 }
@@ -1004,6 +1013,7 @@ export function getExperimentFactMetricsQuery(
                         endDate: settings.endDate,
                         metricTimestampColExpr: "m.timestamp",
                         exposureTimestampColExpr: "d.timestamp",
+                        additionalCondition: perExposureWindowCondition,
                       })} as ${data.alias}_denominator`
                     : ""
                 }
@@ -1023,6 +1033,7 @@ export function getExperimentFactMetricsQuery(
                         },
                         metricTimestampColExpr: "m.timestamp",
                         exposureTimestampColExpr: "d.timestamp",
+                        additionalCondition: perExposureWindowCondition,
                       })} as ${data.alias}_n_events`
                     : ""
                 }
@@ -1050,6 +1061,7 @@ export function getExperimentFactMetricsQuery(
                               endDate: settings.endDate,
                               metricTimestampColExpr: "m.timestamp",
                               exposureTimestampColExpr: "d.timestamp",
+                              additionalCondition: perExposureWindowCondition,
                             })} as ${col}`,
                           ];
                         })
@@ -1066,6 +1078,7 @@ export function getExperimentFactMetricsQuery(
                       endDate: settings.endDate,
                       metricTimestampColExpr: "m.timestamp",
                       exposureTimestampColExpr: "d.timestamp",
+                      additionalCondition: perExposureWindowCondition,
                     })} as ${col}`;
                   })
                   .join("\n")}
@@ -1116,15 +1129,6 @@ export function getExperimentFactMetricsQuery(
           __distinctUsers d
         LEFT JOIN __factTable${suffix} m ON (
           m.${baseIdType} = d.${baseIdType}
-          ${
-            perExposure
-              ? `AND m.timestamp >= d.timestamp${
-                  boundToMostRecentExposure
-                    ? ` AND (d.next_unit_start IS NULL OR m.timestamp < d.next_unit_start)`
-                    : ""
-                }`
-              : ""
-          }
         )
       )${downstreamCtes}
     ${

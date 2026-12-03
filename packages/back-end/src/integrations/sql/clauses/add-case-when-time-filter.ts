@@ -14,6 +14,7 @@ export function addCaseWhenTimeFilter(
     metricQuantileSettings,
     metricTimestampColExpr,
     exposureTimestampColExpr,
+    additionalCondition,
   }: {
     col: string;
     metric: ExperimentMetricInterface;
@@ -22,6 +23,7 @@ export function addCaseWhenTimeFilter(
     metricQuantileSettings?: MetricQuantileSettings;
     metricTimestampColExpr: string;
     exposureTimestampColExpr: string;
+    additionalCondition?: string;
   },
 ): string {
   return `${dialect.ifElse(
@@ -34,6 +36,7 @@ export function addCaseWhenTimeFilter(
       overrideConversionWindows,
     )}
         ${metricQuantileSettings?.ignoreZeros && metricQuantileSettings?.type === "event" ? `AND ${col} != 0` : ""}
+        ${additionalCondition ? `AND ${additionalCondition}` : ""}
       `,
     `${col}`,
     `NULL`,
