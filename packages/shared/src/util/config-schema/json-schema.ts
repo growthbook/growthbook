@@ -187,14 +187,29 @@ export function jsonSchemaStringToFields(text: string): SchemaConversionResult {
   }
 
   const props = root.properties;
-  if (props === undefined) return { fields: [], error: null, warnings };
-  if (!props || typeof props !== "object" || Array.isArray(props)) {
+  if (
+    props !== undefined &&
+    (!props || typeof props !== "object" || Array.isArray(props))
+  ) {
     return {
       fields: [],
       error: '"properties" must be an object',
       warnings,
     };
   }
+  const required = Array.isArray(root.required)
+    ? (root.required.filter((r) => typeof r === "string") as string[])
+    : [];
+  // Requiring a name declares no field, so one without a property is lost.
+  for (const name of required) {
+    if (Object.prototype.hasOwnProperty.call(props ?? {}, name)) continue;
+    warnings.push({
+      code: "unsupported-member",
+      path: name,
+      message: `"${name}" is required but not declared in "properties", so it was dropped.`,
+    });
+  }
+  if (props === undefined) return { fields: [], error: null, warnings };
   // A property is declared by a schema: an object, or a boolean.
   const entries = Object.entries(props as Record<string, unknown>);
   const undefinedKey = entries.find(
@@ -209,18 +224,6 @@ export function jsonSchemaStringToFields(text: string): SchemaConversionResult {
       errorPath: undefinedKey,
       warnings,
     };
-  }
-  const required = Array.isArray(root.required)
-    ? (root.required.filter((r) => typeof r === "string") as string[])
-    : [];
-  // Requiring a name declares no field, so one without a property is lost.
-  for (const name of required) {
-    if (Object.prototype.hasOwnProperty.call(props, name)) continue;
-    warnings.push({
-      code: "unsupported-member",
-      path: name,
-      message: `"${name}" is required but not declared in "properties", so it was dropped.`,
-    });
   }
   const fields = entries.map(([key, sub]) =>
     normalizeField({

@@ -171,7 +171,7 @@ const ROWS: Row[] = [
     expect: [`zzz isn't in the schema`],
   },
   {
-    name: "grandchild's scheduled draft takes no wrong type, acknowledged or not",
+    name: "grandchild's scheduled draft takes no wrong type, even acknowledged",
     run: async (api) => {
       const d = await api.open("grand");
       await mongoose.connection

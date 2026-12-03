@@ -33,7 +33,7 @@ export default function TruncatedText({
   className?: string;
   /** Merged over the truncation styles. */
   style?: CSSProperties;
-  /** Shown on hover once the text is cut off, in place of the tooltip. */
+  /** Shown on hover or Enter once cut off, in place of the tooltip. */
   popover?: ReactNode;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -46,7 +46,17 @@ export default function TruncatedText({
       truncate={!wraps}
       size={size === "inherit" ? undefined : radixSize(size)}
       weight={radixWeightMap[weight]}
-      tabIndex={truncated && !popover ? 0 : undefined}
+      tabIndex={truncated ? 0 : undefined}
+      // The popover opens on hover or a click; these keys click it.
+      onKeyDown={
+        popover && truncated
+          ? (e) => {
+              if (e.key !== "Enter" && e.key !== " ") return;
+              e.preventDefault();
+              e.currentTarget.click();
+            }
+          : undefined
+      }
       className={className}
       style={{
         ...(wraps

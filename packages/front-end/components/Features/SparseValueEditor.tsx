@@ -179,10 +179,10 @@ export default function SparseValueEditor({
         ])
       : undefined;
   }, [typed, base, fullText, value, siblingPaths]);
-  // Full text that isn't an object is stored whole, which Sparse would then
-  // show as the patch.
+  // Text that isn't an object can't be split into a patch or merged into the
+  // full value, so the other view would show it as it is.
   const switchBlocked =
-    full && !typed && base
+    base && !(full ? typed : parsePlainJSONObject(value))
       ? "Make the value a valid JSON object to switch views."
       : undefined;
   const [fullscreen, setFullscreen] = useState(false);

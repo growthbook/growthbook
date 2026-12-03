@@ -1,6 +1,6 @@
-// Past the snap point the line thickens. Doubled to outrank the shared
+// Past the snap point the line thickens. Tripled to outrank the shared
 // handle's dragging line (RailResizeHandle.module.scss).
-.snapping.snapping::after {
+.snapping.snapping.snapping::after {
   width: 4px;
   left: 4px;
   background: var(--violet-10);

@@ -1,5 +1,6 @@
 import {
   createContext,
+  KeyboardEvent,
   PointerEvent as ReactPointerEvent,
   ReactNode,
   useContext,
@@ -9,13 +10,14 @@ import {
   useState,
 } from "react";
 import { flushSync } from "react-dom";
-import clsx from "clsx";
 import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { PiSidebarSimple, PiSidebarSimpleFill } from "react-icons/pi";
 import { NARROW_LAYOUT_BREAKPOINT_PX } from "@/components/Layout/constants";
 import useMediaQuery from "@/hooks/useMediaQuery";
 import Tooltip from "@/ui/Tooltip";
-import handle from "@/components/Layout/RailResizeHandle.module.scss";
+import RailResizeHandle from "@/components/Layout/RailResizeHandle";
+import { keyPanelWidth } from "@/components/Agent/agentPanelWidth";
+import { AGENT_DOCK_MOTION_MS as SLIDE_MS } from "@/components/Agent/AgentPanelContext";
 import styles from "./CollapsiblePanelLayout.module.scss";
 
 export const PANEL_WIDTH_PX = 360;
@@ -27,9 +29,13 @@ const MAX_PANEL_SHARE = 2 / 3;
 const MIN_CONTENT_WIDTH_PX = 540;
 // Drag this far past the minimum width to close the panel instead.
 const COLLAPSE_DELTA_PX = 60;
-const SLIDE_MS = 220;
 // How long the layout's width holds still before it counts as settled.
 const SETTLE_MS = 100;
+// keyPanelWidth reads a right panel's handle; a left panel's arrows mirror it.
+const MIRRORED_KEYS: Record<string, string> = {
+  ArrowLeft: "ArrowRight",
+  ArrowRight: "ArrowLeft",
+};
 
 // True while the panel slides open or shut, narrowing or widening the content
 // beside it each frame. What reflows in steps (a grid counting its columns)
@@ -83,6 +89,7 @@ export default function CollapsiblePanelLayout({
   const narrowWindow = useMediaQuery(
     `(max-width: ${NARROW_LAYOUT_BREAKPOINT_PX}px)`,
   );
+  const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [dragWidth, setDragWidth] = useState<number | null>(null);
   const layout = useRef<HTMLDivElement>(null);
   const footerBox = useRef<HTMLDivElement>(null);
@@ -192,6 +199,7 @@ export default function CollapsiblePanelLayout({
   const footerClearance = overlay ? footerHeight : 0;
 
   const startDrag = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
     e.preventDefault();
     // Keeps the resize cursor and the handle's line wherever the pointer goes.
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -210,12 +218,18 @@ export default function CollapsiblePanelLayout({
       // Preview the collapse; nothing is committed until release.
       setPreviewCollapsed(rawDrag < collapseBelow);
     };
-    const onUp = () => {
+    const end = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("pointercancel", end);
       setDragWidth(null);
       setPreviewCollapsed(false);
+    };
+    const onUp = () => {
+      end();
+      // A press without a move saves nothing: the width shown may be less
+      // than the saved one, on a window too small for it.
+      if (rawDrag === startWidth) return;
       if (rawDrag < collapseBelow) {
         onCollapse();
         return;
@@ -224,7 +238,21 @@ export default function CollapsiblePanelLayout({
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("pointercancel", end);
+  };
+
+  const resizeByKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next = keyPanelWidth(
+      panelWidth,
+      (left && MIRRORED_KEYS[e.key]) || e.key,
+      e.shiftKey,
+      maxPanelWidth,
+      MIN_PANEL_WIDTH_PX,
+    );
+    // Not finite: End before the layout is measured.
+    if (next === null || !Number.isFinite(next)) return;
+    e.preventDefault();
+    onWidthChange(next);
   };
 
   // Never branch around `children`: moving it to a different position in the
@@ -325,19 +353,21 @@ export default function CollapsiblePanelLayout({
         background: "var(--color-panel-solid)",
         ...(left ? { borderRight: edge } : { borderLeft: edge }),
         transition:
-          resizing || !painted
+          resizing || !painted || reducedMotion
             ? "none"
             : `width ${SLIDE_MS}ms var(--agent-dock-easing), ${left ? "margin-right" : "margin-left"} ${SLIDE_MS}ms var(--agent-dock-easing)`,
         ...overlaid,
       }}
     >
-      <Box
+      <RailResizeHandle
+        label={`Resize ${side} panel`}
+        min={MIN_PANEL_WIDTH_PX}
+        max={maxPanelWidth}
+        value={panelWidth}
+        dragging={dragWidth !== null}
+        onRight={left}
+        onKeyDown={resizeByKey}
         onPointerDown={startDrag}
-        className={clsx(
-          handle.handle,
-          left && handle.onRight,
-          dragWidth !== null && handle.dragging,
-        )}
       />
       {/* Clips the contents mid-slide, pinned to the panel's inner edge so
           they slide off the page's. The handle sits outside to straddle the

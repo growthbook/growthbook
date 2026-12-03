@@ -145,6 +145,11 @@ describe("jsonSchemaStringToFields", () => {
     expect(warnings).toEqual([
       expect.objectContaining({ code: "unsupported-member", path: "missing" }),
     ]);
+    expect(
+      jsonSchemaStringToFields('{"type":"object","required":["a"]}').warnings,
+    ).toEqual([
+      expect.objectContaining({ code: "unsupported-member", path: "a" }),
+    ]);
   });
 
   it("rejects a property that isn't defined by a schema", () => {
