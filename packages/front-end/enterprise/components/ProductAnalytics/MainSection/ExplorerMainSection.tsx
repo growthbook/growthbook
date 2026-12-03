@@ -95,8 +95,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
   });
 
   // SQL empty states carry their own submit button (Load table / Render
-  // chart). The floating callout would duplicate it. Other empty canvases
-  // still need Refresh — on the Explore page that callout is the only submit.
+  // chart), which the toolbar's Refresh would duplicate. Other empty canvases
+  // still need Refresh — on the Explore page it is the only submit.
   const sqlEmptyCanvas =
     draftExploreState.type === "sql" &&
     !hasSubmittablePayload(submittedExploreState);
