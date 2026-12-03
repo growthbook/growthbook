@@ -4,8 +4,8 @@ import {
   ContextualBanditExposureAttribution,
   ContextualBanditExposureModel,
 } from "shared/validators";
+import Checkbox from "@/ui/Checkbox";
 import RadioGroup from "@/ui/RadioGroup";
-import Switch from "@/ui/Switch";
 
 export default function ContextualBanditExposureModelField() {
   const form = useFormContext();
@@ -18,10 +18,10 @@ export default function ContextualBanditExposureModelField() {
 
   return (
     <Box>
-      <Switch
+      <Checkbox
         label="Treat every exposure as a distinct session"
         value={perExposure}
-        onChange={(v) =>
+        setValue={(v) =>
           form.setValue(
             "exposureModel",
             v
@@ -32,7 +32,7 @@ export default function ContextualBanditExposureModelField() {
         description="Enable this to treat every assignment row as its own exposure, rather than using only a unit's first exposure."
       />
       {perExposure ? (
-        <Box mt="3">
+        <Box mt="3" ml="6">
           <RadioGroup
             label="Metric attribution"
             value={exposureAttribution}
