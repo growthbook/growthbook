@@ -18,7 +18,7 @@ import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRe
 import {
   cancelChat,
   getChat,
-} from "back-end/src/routers/product-analytics/product-analytics.controller";
+} from "back-end/src/routers/utils/chat-controllers";
 import * as rawDashboardsController from "./dashboards.controller";
 
 const router = express.Router();

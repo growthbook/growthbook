@@ -140,4 +140,31 @@ describe("toolCallsFromMessages", () => {
     ]);
     expect(calls.map((c) => c.status)).toEqual(["done", "error"]);
   });
+
+  it("marks a change the user declined as not done", () => {
+    const calls = toolCallsFromMessages([
+      {
+        role: "assistant",
+        id: "1",
+        ts: 0,
+        content: [
+          { type: "tool-call", toolCallId: "a", toolName: "callApi", args: {} },
+        ],
+      },
+      {
+        role: "tool",
+        id: "2",
+        ts: 0,
+        content: [
+          {
+            type: "tool-result",
+            toolCallId: "a",
+            toolName: "callApi",
+            result: '{"status":"rejected","message":"x"}',
+          },
+        ],
+      },
+    ]);
+    expect(calls.map((c) => c.status)).toEqual(["error"]);
+  });
 });
