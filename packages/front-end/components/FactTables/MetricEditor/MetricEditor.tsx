@@ -538,6 +538,7 @@ export default function MetricEditor({
                 id="metric-name-row"
                 label="Name"
                 htmlFor="metric-name"
+                labelAlign="center"
                 required
               >
                 <TextField
@@ -549,7 +550,11 @@ export default function MetricEditor({
                   required
                 />
               </SetupFieldRow>
-              <SetupFieldRow id="metric-description-row" label="Description">
+              <SetupFieldRow
+                id="metric-description-row"
+                label="Description"
+                content="editor"
+              >
                 <AIRichTextField
                   value={form.watch("description") || ""}
                   onChange={(v) => form.setValue("description", v)}
@@ -606,6 +611,7 @@ export default function MetricEditor({
                   id="metric-owner-row"
                   label="Owner"
                   htmlFor="metric-owner"
+                  labelAlign="center"
                 >
                   <SelectOwner
                     id="metric-owner"
