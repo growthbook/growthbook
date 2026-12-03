@@ -16,16 +16,14 @@ import type {
 } from "shared/types/integrations";
 import { MAX_ID_LENGTH } from "@growthbook/remote-saved-groups-csv-parser";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { deleteFile, uploadFile } from "back-end/src/services/files";
 import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
   importStatusForQuery,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
   toMembersCsv,
+  withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
-import { ApiReqContext } from "back-end/types/api";
-import { ReqContext } from "back-end/types/request";
 import { QueryRunner, QueryMap } from "./QueryRunner";
 
 export interface SavedGroupWarehouseImportParams {
@@ -58,16 +56,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
 > {
   private params: SavedGroupWarehouseImportParams | null = null;
 
-  constructor(
-    context: ReqContext | ApiReqContext,
-    model: SavedGroupWarehouseImportInterface,
-    integration: SourceIntegrationInterface,
-    useCache: boolean,
-    private readonly releaseSlot: () => void,
-  ) {
-    super(context, model, integration, useCache);
-  }
-
   // Runs every 30 seconds from start until the import's final status is saved,
   // so the hand-off after the query keeps the lock too.
   protected override onHeartbeat(): void {
@@ -86,11 +74,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     model: SavedGroupWarehouseImportInterface,
   ): boolean {
     return model.status !== "running";
-  }
-
-  // standDown does not write the model, so updateModel will not release this.
-  protected override onStandDown(): void {
-    this.releaseSlot();
   }
 
   checkPermissions(): boolean {
@@ -119,7 +102,9 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         query: sql,
         dependencies: [],
         run: (query, setExternalId, queryMetadata) =>
-          this.writeMembers(params, query, setExternalId, queryMetadata),
+          withWarehouseImportSlot(() =>
+            this.writeMembers(params, query, setExternalId, queryMetadata),
+          ),
         queryType: "populationImport",
       }),
     ];
@@ -221,43 +206,38 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     error?: string | undefined;
   }): Promise<SavedGroupWarehouseImportInterface> {
     const importStatus = importStatusForQuery(status);
-    try {
-      const updates: UpdateProps<SavedGroupWarehouseImportInterface> = {
-        queries,
-        status: importStatus,
-        error: importStatus === "error" ? (error ?? null) : null,
-        memberCount: result?.memberCount ?? null,
-        uploadVersion: result?.uploadVersion ?? null,
-      };
-      if (runStarted) updates.runStarted = runStarted;
+    const updates: UpdateProps<SavedGroupWarehouseImportInterface> = {
+      queries,
+      status: importStatus,
+      error: importStatus === "error" ? (error ?? null) : null,
+      memberCount: result?.memberCount ?? null,
+      uploadVersion: result?.uploadVersion ?? null,
+    };
+    if (runStarted) updates.runStarted = runStarted;
 
-      const updated =
-        await this.context.models.savedGroupWarehouseImports.updateIfRunning(
-          this.model.id,
-          updates,
+    const updated =
+      await this.context.models.savedGroupWarehouseImports.updateIfRunning(
+        this.model.id,
+        updates,
+      );
+    // A lost update is expected once the import is stale. Logging is for the
+    // case that already created a version, which the import then can't name.
+    // A process that died before this runs is logged when the import expires.
+    if (!updated) {
+      const latest = await this.getLatestModel();
+      if (result?.uploadVersion !== undefined) {
+        this.context.logger.error(
+          {
+            importId: this.model.id,
+            savedGroupId: this.model.savedGroupId,
+            uploadVersion: result.uploadVersion,
+            status: latest.status,
+          },
+          "Warehouse import published a Saved Group version after it was no longer running",
         );
-      // A lost update is expected once the import is stale. Logging is for the
-      // case that already created a version, which the import then can't name.
-      // A process that died before this runs is logged when the import expires.
-      if (!updated) {
-        const latest = await this.getLatestModel();
-        if (result?.uploadVersion !== undefined) {
-          this.context.logger.error(
-            {
-              importId: this.model.id,
-              savedGroupId: this.model.savedGroupId,
-              uploadVersion: result.uploadVersion,
-              status: latest.status,
-            },
-            "Warehouse import published a Saved Group version after it was no longer running",
-          );
-        }
-        return latest;
       }
-      return updated;
-    } finally {
-      // "running" is saved while the query is still in flight.
-      if (importStatus !== "running") this.releaseSlot();
+      return latest;
     }
+    return updated;
   }
 }

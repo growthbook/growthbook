@@ -380,13 +380,6 @@ export abstract class QueryRunner<
    */
   protected onHeartbeat(): void {}
 
-  /**
-   * Called when this process stops watching a run that already concluded
-   * elsewhere, without writing the model. Override to release an in-process
-   * lock; default is a no-op.
-   */
-  protected onStandDown(): void {}
-
   private startHeartbeat(): void {
     if (this.heartbeatTimer) return;
     this.heartbeatTimer = setInterval(() => {
@@ -570,7 +563,6 @@ export abstract class QueryRunner<
   private standDown(reason: string): void {
     logger.warn(`Runner of ${this.model.id} standing down: ${reason}`);
     this.clearAllTimers();
-    this.onStandDown();
     this.setStatus("finished", "");
   }
 
