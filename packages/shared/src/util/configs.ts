@@ -837,7 +837,11 @@ export type ResolvedConfigField = {
 //   somehow does, the first (closest-to-base) definition wins.
 // - Values = each node's own keys merged base → leaf (deepest wins), so a child
 //   override beats its ancestors. `source` is the deepest node that set it.
-export function resolveConfigChain(chain: ConfigChainNode[]): {
+// - `layerOf` gives a node's `$extends` Constant layers, set beneath its own keys.
+export function resolveConfigChain(
+  chain: ConfigChainNode[],
+  layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,
+): {
   effectiveSchema: SchemaField[];
   fields: ResolvedConfigField[];
 } {
@@ -864,6 +868,9 @@ export function resolveConfigChain(chain: ConfigChainNode[]): {
     }
   };
   for (const node of chain) {
+    for (const [k, value] of Object.entries(layerOf?.(node) ?? {})) {
+      valueByKey.set(k, { value, source: node.key });
+    }
     applyOwnKeys(parsePlainJSONObject(node.value ?? "") ?? {}, node.key);
     // The scope-selected flavor patch is this node's own top layer, applied after
     // its base value so a descendant node still wins over an ancestor's variant.
@@ -886,6 +893,31 @@ export function resolveConfigChain(chain: ConfigChainNode[]): {
   });
 
   return { effectiveSchema: [...schemaByKey.values()], fields };
+}
+
+// What a Config's own keys merge onto when served: its chain resolved without
+// those keys, its own Constant layers kept. Pass the chain as it's served.
+export function resolveConfigMergeBase(
+  chain: ConfigChainNode[],
+  configKey: string,
+  layerOf?: (node: ConfigChainNode) => Record<string, unknown> | null,
+): ResolvedConfigField[] {
+  return resolveConfigChain(
+    chain.map((node) => {
+      if (node.key !== configKey) return node;
+      const layers = parsePlainJSONObject(node.value ?? "")?.[
+        CONSTANT_EXTENDS_KEY
+      ];
+      return {
+        ...node,
+        variantPatch: undefined,
+        value: JSON.stringify(
+          layers === undefined ? {} : { [CONSTANT_EXTENDS_KEY]: layers },
+        ),
+      };
+    }),
+    layerOf,
+  ).fields.filter((f) => f.value !== undefined);
 }
 
 // Whether any node in a chain declares a `@const:`/`@config:` `$extends`

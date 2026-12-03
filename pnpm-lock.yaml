@@ -90,7 +90,7 @@ patchedDependencies:
     hash: 043b22bcd76baf271350e363692bb4b5c7422fd6943c70c61c23c1ed7cbc71d8
     path: patches/agenda@5.0.0.patch
   presto-client@1.1.0:
-    hash: 9fd1f0ac9c8a83e477d0fbea5a3b9c67665121c24b78fa4d5af0cf112c3d1efb
+    hash: 55e25544bc6876e06c459f050329fee227a0039edc98900382e811e75106d3f7
     path: patches/presto-client@1.1.0.patch
   snowflake-sdk@3.4.1:
     hash: 3f0df3f98e89e50ba3562910a829dc13e557f2fb60190da17220aebcb4057906
@@ -376,6 +376,9 @@ importers:
       jose:
         specifier: ^4.15.5
         version: 4.15.5
+      jq-wasm:
+        specifier: 3.0.0-jq-1.8.2
+        version: 3.0.0-jq-1.8.2
       js-yaml:
         specifier: ^4.3.2
         version: 4.3.2
@@ -438,7 +441,7 @@ importers:
         version: 10.5.0
       presto-client:
         specifier: ^1.1.0
-        version: 1.1.0(patch_hash=9fd1f0ac9c8a83e477d0fbea5a3b9c67665121c24b78fa4d5af0cf112c3d1efb)
+        version: 1.1.0(patch_hash=55e25544bc6876e06c459f050329fee227a0039edc98900382e811e75106d3f7)
       proxy-agent:
         specifier: ^6.5.0
         version: 6.5.0
@@ -10513,6 +10516,10 @@ packages:
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
     engines: {node: '>=10'}
+
+  jq-wasm@3.0.0-jq-1.8.2:
+    resolution: {integrity: sha512-jgWSEBJSd0lYR4Q5Fw8333MxQS5jCRI+g9KwAGL7yK1spwzTJy8C5uOS08wbpKE0Gz8oQYLlRpNLE/W70Ksp2g==}
+    engines: {node: '>=20'}
 
   js-confetti@0.11.0:
     resolution: {integrity: sha512-Hc7I3VI4r4H0nq5q/oQK+JJwGoYRYVHK72fGk8E9Ay1dbh+aiZ9yl0yFp1K4oYeq7YFDQAndYChwqLPA3QWQuA==}
@@ -25667,6 +25674,8 @@ snapshots:
 
   joycon@3.1.1: {}
 
+  jq-wasm@3.0.0-jq-1.8.2: {}
+
   js-confetti@0.11.0: {}
 
   js-cookie@3.0.7: {}
@@ -27441,7 +27450,7 @@ snapshots:
 
   prelude-ls@1.2.1: {}
 
-  presto-client@1.1.0(patch_hash=9fd1f0ac9c8a83e477d0fbea5a3b9c67665121c24b78fa4d5af0cf112c3d1efb):
+  presto-client@1.1.0(patch_hash=55e25544bc6876e06c459f050329fee227a0039edc98900382e811e75106d3f7):
     dependencies:
       follow-redirects: 1.16.2(debug@4.4.3)
     transitivePeerDependencies:

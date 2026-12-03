@@ -649,7 +649,7 @@ tags:
     x-displayName: Meta
     description: >-
       Server metadata, including the running build's version and commit for
-      version-skew checks.
+      version-skew checks, plus search over the docs and this API reference.
   - name: ContextualBandits
     x-displayName: Contextual Bandits
     description: ''
@@ -724,6 +724,9 @@ tags:
       <SchemaDefinition
       schemaRef="#/components/schemas/AdobeExperiencePlatformQueryServiceConnection"
       />
+  - name: Advisory_model
+    x-displayName: Advisory
+    description: <SchemaDefinition schemaRef="#/components/schemas/Advisory" />
   - name: AggregatedFactTable_model
     x-displayName: Aggregated Fact Table
     description: <SchemaDefinition schemaRef="#/components/schemas/AggregatedFactTable" />
@@ -17974,6 +17977,15 @@ paths:
                 properties:
                   experiment:
                     $ref: '#/components/schemas/ExperimentWithEnhancedStatus'
+                  advisories:
+                    description: >-
+                      Interesting findings about these results that are worth a
+                      look, most important first. At most 10 are returned, so
+                      less important findings may be left out. An empty list
+                      means there is nothing to surface.
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Advisory'
                   result:
                     $ref: '#/components/schemas/ExperimentResults'
                 required:
@@ -31712,6 +31724,12 @@ paths:
         parent, extensibility) on the draft. Pass `version: "new"` to
         auto-create a draft. The change is only applied to the live config when
         the revision is merged.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -31864,6 +31882,12 @@ paths:
 
         Set `inferSchemaIfMissing: true` to derive and stage a field schema from
         the value when the config has none yet.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32002,6 +32026,12 @@ paths:
         `null` is a value (it does not remove the property) — use `DELETE
         .../property` to remove one. Pass `version: "new"` to auto-create a
         draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32118,6 +32148,12 @@ paths:
         draft; the config then inherits that property from its parent (if any).
         Every other property is untouched. Pass `version: "new"` to auto-create
         a draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32191,6 +32227,12 @@ paths:
         an identical re-declaration is stripped with a `redundant-declaration`
         warning; one with a differing definition is rejected. Pass `version:
         "new"` to auto-create a draft.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -32325,6 +32367,12 @@ paths:
         `renderProjections[source]`. Both are staged on the draft and published
         through the normal flow. Pass `version: "new"` to auto-create a draft.
         Lossy conversions degrade with `warnings`.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -33292,6 +33340,12 @@ paths:
         specified historical revision. Defaults to creating a draft; when the
         org enables 'reverts bypass approval' it defaults to publishing
         immediately. Pass `strategy` to override.
+
+
+        If the draft's value no longer matches the Config's effective schema,
+        the request returns a 422 listing each mismatch. Send `ignoreWarnings`
+        to keep it in the draft; publishing checks the schema again. A draft set
+        to publish refuses the write.
       tags:
         - config-revisions
       parameters:
@@ -34068,8 +34122,8 @@ paths:
     get:
       operationId: listOrganizations
       summary: >-
-        Get all organizations (only for super admins on multi-org Enterprise
-        Plan only)
+        Get all organizations (requires a super admin token on a multi-org
+        Enterprise Plan)
       tags:
         - organizations
       parameters:
@@ -34119,8 +34173,8 @@ paths:
     post:
       operationId: postOrganization
       summary: >-
-        Create a single organization (only for super admins on multi-org
-        Enterprise Plan only)
+        Create a single organization (requires a super admin token on a
+        multi-org Enterprise Plan)
       tags:
         - organizations
       requestBody:
@@ -34138,6 +34192,11 @@ paths:
                   description: >-
                     An optional identifier that you use within your company for
                     the organization
+                ownerEmail:
+                  type: string
+                  description: >-
+                    Email of an existing user to make the organization's first
+                    admin. Required with a super admin token
               required:
                 - name
               additionalProperties: false
@@ -34167,8 +34226,8 @@ paths:
     put:
       operationId: putOrganization
       summary: >-
-        Edit a single organization (only for super admins on multi-org
-        Enterprise Plan only)
+        Edit a single organization (requires a super admin token on a multi-org
+        Enterprise Plan)
       tags:
         - organizations
       parameters:
@@ -38547,6 +38606,145 @@ paths:
         - lang: cURL
           source: |-
             curl -X GET 'https://api.growthbook.io/api/v1/version' \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/docs/search:
+    get:
+      operationId: searchDocs
+      summary: Search the GrowthBook docs and REST API reference
+      description: Returns short snippets. Read a full page with `GET /docs/page?path=`.
+      tags:
+        - meta
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: ''
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: limit
+          in: query
+          description: Defaults to 8
+          schema:
+            description: Defaults to 8
+            type: integer
+            minimum: 1
+            maximum: 20
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        title:
+                          type: string
+                        path:
+                          type: string
+                        url:
+                          type: string
+                        type:
+                          type: string
+                          enum:
+                            - guide
+                            - api
+                        operationId:
+                          type: string
+                        model:
+                          type: string
+                        method:
+                          type: string
+                        apiPath:
+                          type: string
+                        deprecated:
+                          type: boolean
+                        snippet:
+                          type: string
+                      required:
+                        - title
+                        - path
+                        - url
+                        - type
+                        - deprecated
+                        - snippet
+                      additionalProperties: false
+                required:
+                  - results
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: |-
+            curl -X GET 'https://api.growthbook.io/api/v1/docs/search' \
+              -H 'Authorization: Bearer YOUR_API_KEY'
+  /v1/docs/page:
+    get:
+      operationId: getDocsPage
+      summary: Read a GrowthBook docs page or REST API operation
+      description: >-
+        Content is paginated. Keep calling with `offset=nextOffset` until
+        `nextOffset` is null.
+      tags:
+        - meta
+      parameters:
+        - $ref: '#/components/parameters/path'
+        - name: offset
+          in: query
+          description: Pass the previous response's `nextOffset` to keep reading
+          schema:
+            description: Pass the previous response's `nextOffset` to keep reading
+            type: integer
+            minimum: 0
+        - $ref: '#/components/parameters/section'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  title:
+                    type: string
+                  path:
+                    type: string
+                  url:
+                    type: string
+                  type:
+                    type: string
+                    enum:
+                      - guide
+                      - api
+                  content:
+                    type: string
+                  offset:
+                    type: number
+                  totalLength:
+                    type: number
+                  nextOffset:
+                    type:
+                      - number
+                      - 'null'
+                required:
+                  - title
+                  - path
+                  - url
+                  - type
+                  - content
+                  - offset
+                  - totalLength
+                  - nextOffset
+                additionalProperties: false
+      x-codeSamples:
+        - lang: cURL
+          source: |-
+            curl -X GET 'https://api.growthbook.io/api/v1/docs/page' \
               -H 'Authorization: Bearer YOUR_API_KEY'
   /v1/confirmations:
     get:
@@ -70765,6 +70963,31 @@ components:
       schema:
         type: string
         description: Name of the global role
+    path:
+      name: path
+      in: query
+      required: true
+      description: >-
+        A `path` from search results, e.g. `app/sticky-bucketing` or
+        `api/features-v2/operation/postFeatureV2`
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 300
+        description: >-
+          A `path` from search results, e.g. `app/sticky-bucketing` or
+          `api/features-v2/operation/postFeatureV2`
+    section:
+      name: section
+      in: query
+      description: API operations only. Defaults to `all`
+      schema:
+        description: API operations only. Defaults to `all`
+        type: string
+        enum:
+          - all
+          - request
+          - responses
     wait:
       name: wait
       in: query
@@ -77045,6 +77268,44 @@ components:
         - phases
         - settings
       additionalProperties: false
+    Advisory:
+      type: object
+      properties:
+        type:
+          type: string
+          description: >-
+            Identifies the finding. The shape of `subject` and `evidence`
+            depends on it.
+        kind:
+          type: string
+          enum:
+            - caution
+            - insight
+          description: >-
+            How to read the finding: `caution` is something to keep in mind when
+            reading a result, and `insight` is something worth knowing. More
+            kinds may be added, so handle values that are not listed here.
+        message:
+          type: string
+          description: A readable summary of the finding.
+        subject:
+          description: What the finding relates to. Its shape depends on `type`.
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+        evidence:
+          description: The data that supports the message. Its shape depends on `type`.
+          type: object
+          propertyNames:
+            type: string
+          additionalProperties: {}
+      required:
+        - type
+        - kind
+        - message
+      additionalProperties: false
+      description: An interesting finding about the results, with supporting data.
     VisualChangeset:
       type: object
       properties:
@@ -96141,6 +96402,7 @@ x-tagGroups:
   - name: Models
     tags:
       - AdobeExperiencePlatformQueryServiceConnection_model
+      - Advisory_model
       - AggregatedFactTable_model
       - AnalyticsExploration_model
       - Archetype_model
