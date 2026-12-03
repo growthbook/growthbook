@@ -221,6 +221,7 @@ export default function PowerAnalysisFlow({
           update={async (body) => {
             await update(body);
           }}
+          refresh={refresh}
           back={() => setView("result")}
         />
       </>
