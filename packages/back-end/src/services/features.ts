@@ -44,6 +44,7 @@ import {
   stemRuleId,
   stripConfigExtends,
   toApiNamespace,
+  getValidation,
   validateFeatureValue,
   contextualBanditTargetingServes,
   monitoringConfigToApi,
@@ -4269,6 +4270,17 @@ export function validateFeatureRuleValues(
 type SchemaCheckedFeature = Pick<FeatureInterface, "valueType" | "jsonSchema"> &
   Partial<Pick<FeatureInterface, "defaultValue">>;
 
+// Only a schema judges a sparse value by what it's merged onto. A type check
+// reads the value alone, so a new default value doesn't reopen it.
+function sparseBaseFor(
+  feature: SchemaCheckedFeature,
+  values: FeatureValues,
+): string | undefined {
+  return getValidation(feature).validationEnabled
+    ? (values.defaultValue ?? feature.defaultValue)
+    : undefined;
+}
+
 // Enforce value types even when schema validation is skipped. Pass the EFFECTIVE feature —
 // i.e. one already carrying the inbound/draft `jsonSchema`, `valueType`, so a
 // request that changes the schema validates against the new schema.
@@ -4286,7 +4298,7 @@ export function assertFeatureValuesValid(
     (value, label, sparseBase) =>
       assertStorableFeatureValue(valueFeature, value, label, sparseBase),
     previous,
-    values.defaultValue ?? feature.defaultValue,
+    sparseBaseFor(valueFeature, values),
   );
 }
 
@@ -4333,7 +4345,7 @@ export function collectFeatureValueErrorsForPublish(
       return value;
     },
     previous,
-    values.defaultValue ?? feature.defaultValue,
+    sparseBaseFor(feature, values),
   );
   return errors;
 }

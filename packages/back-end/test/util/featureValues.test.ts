@@ -564,6 +564,19 @@ describe("schema validation overrides", () => {
           live,
         ),
       ).not.toThrow();
+      // Only the schema reads a sparse value with its default: skipped, or
+      // with none, an unchanged value that no longer parses stays as it is.
+      const legacy = {
+        defaultValue: live.defaultValue,
+        rules: [{ ...sparseRule, value: "{ not-an-object }" }],
+      };
+      const moved = { ...legacy, defaultValue: '{"requiredKey":2}' };
+      expect(() =>
+        validate(context(true), feature, moved, legacy),
+      ).not.toThrow();
+      expect(() =>
+        validate(context(false), { valueType: "json" }, moved, legacy),
+      ).not.toThrow();
     },
   );
 

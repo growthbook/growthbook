@@ -368,7 +368,7 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
       const converted = fromApiEnvSettingsRulesToFeatureEnvSettingsRules(
         req.context,
         // Sparse values are judged on the default value this request leaves in place.
-        defaultValue != null ? { ...feature, defaultValue } : feature,
+        defaultValue !== undefined ? { ...feature, defaultValue } : feature,
         envSettings.rules,
         feature.rules ?? [],
         {
