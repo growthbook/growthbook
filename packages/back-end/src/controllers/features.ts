@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   assertTargetingDestination,
   canCommentOnRevisionEntity,
@@ -6163,11 +6164,10 @@ export async function getFeatureRevisionApproverRoles(
     throw new NotFoundError("Could not find feature revision");
   }
 
-  const ids = typeof req.query.ids === "string" ? req.query.ids : "";
   const approverRoles = await getRevisionApproverRoles(
     context,
     revision.reviews ?? [],
-    ids.split(","),
+    z.string().catch("").parse(req.query.ids).split(","),
   );
   res.json({ status: 200, ...approverRoles });
 }

@@ -102,12 +102,15 @@ export function useApprovalCoverage({
     [reviewers],
   );
   const roleIds = approvalRoleIds(approvals);
-  const { data: approverRoleData } = useApi<{
+  const { data: approverRoleData, error: approverRoleError } = useApi<{
     roles: Record<string, MemberRoleWithProjects | null>;
     teams: Omit<TeamInterface, "members">[];
   }>(`${approverRolesPath}?ids=${roleIds.map(encodeURIComponent).join(",")}`, {
     shouldRun: () => roleIds.length > 0,
   });
+  // Until roles arrive, no approval is judged: Publish waits, nothing is flagged.
+  const rolesLoading =
+    roleIds.length > 0 && !approverRoleData && !approverRoleError;
   const roleFor = useCallback(
     (id: string): MemberRoleWithProjects | null =>
       approverRoleData?.roles[id] ?? null,
@@ -226,6 +229,9 @@ export function useApprovalCoverage({
       const approver = approvers.find((a) => a.id === approverId);
       const user = reviewers.find((r) => r.id === approverId)?.user;
       if (!approver?.roleInfo) {
+        if (approverRoleError) {
+          return "reviewer roles could not be loaded, so reload the page to try again";
+        }
         return user?.type === "api_key" && user.apiKey === approverId
           ? "this API key is disabled, expired or removed"
           : `${who} is no longer a member of this organization`;
@@ -245,7 +251,15 @@ export function useApprovalCoverage({
     return new Map(
       [...uncoveredApprovers].map((id) => [id, reason(id)] as const),
     );
-  }, [uncoveredApprovers, users, approvers, reviewers, footprint, heldEnvsFor]);
+  }, [
+    uncoveredApprovers,
+    users,
+    approvers,
+    reviewers,
+    footprint,
+    heldEnvsFor,
+    approverRoleError,
+  ]);
 
   const uncoveredFootprintEnvs = useMemo(() => {
     if (footprint.scope !== "environments") return [];
@@ -319,6 +333,20 @@ export function useApprovalCoverage({
     });
     return merged;
   }, [uncoveredApproverReasons, nonContributingApprovers]);
+
+  if (rolesLoading) {
+    return {
+      uncoveredApprovers: new Set(),
+      uncoveredApproverReasons: new Map(),
+      insufficientApprovers: new Set(),
+      insufficientApproverReasons: new Map(),
+      uncoveredFootprintEnvs: [],
+      approvalsCoverFootprint: false,
+      hasUncoveredApproval: false,
+      requiredTeams,
+      requiredProjects,
+    };
+  }
 
   return {
     uncoveredApprovers,

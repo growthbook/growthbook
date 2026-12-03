@@ -67,7 +67,7 @@ export async function getRevisionApproverRoles(
   );
   const roles = await getApproverRoles(
     context,
-    requestedIds.filter((id) => reviewerIds.has(id)).slice(0, 100),
+    requestedIds.filter((id) => reviewerIds.has(id)),
   );
   const teamIds = new Set<string>();
   const out: RevisionApproverRoles["roles"] = {};

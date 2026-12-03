@@ -44,7 +44,6 @@ import {
 } from "shared/types/organization";
 import { ExperimentRule, NamespaceValue } from "shared/types/feature";
 import { TeamInterface } from "shared/types/team";
-import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import {
   assertNamespaceHashAttributeChangeAllowed,
   assertNamespaceNotInUse,
@@ -81,6 +80,8 @@ import {
   assertProjectRulesReferenceProjects,
   getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
+// After services/organizations, which ApiKeyModel imports in a cycle
+import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { updatePassword } from "back-end/src/services/users";
 import {
