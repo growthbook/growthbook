@@ -1,9 +1,12 @@
 import { PastExperimentResult } from "shared/types/integrations";
 import { PastExperiment } from "shared/types/past-experiments";
+import { QueryStatus } from "shared/types/query";
 import {
   getPastExperimentsWatermark,
   getReadableExposureQueryIds,
   getReadablePastExperimentsRecord,
+  HIDDEN_PAST_EXPERIMENTS_ERROR,
+  HIDDEN_PAST_EXPERIMENTS_QUERY_NAME,
   mergePastExperimentResults,
   rollupPastExperimentQueryStatus,
   withCountedIdentifierTypes,
@@ -388,16 +391,24 @@ describe("getReadablePastExperimentsRecord", () => {
     expect(checked).toEqual([["prj_a"], ["prj_b"], ["prj_ds"]]);
   });
 
-  it("drops a hidden query's run and its pointer to SQL and rows", () => {
+  const hiddenPointer = (status: QueryStatus = "succeeded") => ({
+    query: "",
+    name: HIDDEN_PAST_EXPERIMENTS_QUERY_NAME,
+    status,
+  });
+
+  it("drops a hidden query's run, and keeps only the status of its pointer", () => {
     const readable = getReadablePastExperimentsRecord(
       record,
       datasource,
       canReadA,
     );
 
-    expect(readable.queries.map((q) => q.name)).toEqual([
-      "experiments_eq_a",
-      "experiments_eq_inherited",
+    expect(readable.queries).toEqual([
+      pointer("experiments_eq_a"),
+      hiddenPointer(),
+      pointer("experiments_eq_inherited"),
+      hiddenPointer(),
     ]);
     expect(readable.exposureQueryRuns?.map((r) => r.exposureQueryId)).toEqual([
       "eq_a",
@@ -405,7 +416,7 @@ describe("getReadablePastExperimentsRecord", () => {
     ]);
   });
 
-  it("drops rows, runs and pointers of queries no longer on the data source", () => {
+  it("drops rows and runs of queries no longer on the data source, and blanks their pointers", () => {
     const readable = getReadablePastExperimentsRecord(
       record,
       datasource,
@@ -416,12 +427,60 @@ describe("getReadablePastExperimentsRecord", () => {
       "b",
       "inherited",
     ]);
-    expect(readable.queries).toHaveLength(3);
+    expect(readable.queries.map((q) => q.query)).toEqual([
+      "qry_experiments_eq_a",
+      "qry_experiments_eq_b",
+      "qry_experiments_eq_inherited",
+      "",
+    ]);
     expect(readable.exposureQueryRuns).toHaveLength(3);
 
     const empty = getReadablePastExperimentsRecord(record, {}, () => true);
     expect(empty.experiments).toEqual([]);
-    expect(empty.queries).toEqual([]);
+    expect(empty.queries).toEqual(record.queries.map(() => hiddenPointer()));
+  });
+
+  it("keeps a hidden query's running status, so the refresh still reads as running", () => {
+    const running = getReadablePastExperimentsRecord(
+      {
+        ...record,
+        queries: [
+          pointer("experiments_eq_a"),
+          { ...pointer("experiments_eq_b"), status: "running" as const },
+        ],
+      },
+      datasource,
+      canReadA,
+    );
+    expect(running.queries).toEqual([
+      pointer("experiments_eq_a"),
+      hiddenPointer("running"),
+    ]);
+    expect(rollupPastExperimentQueryStatus(running.queries)).toBe("running");
+  });
+
+  it("makes the error generic when a pointer was hidden", () => {
+    const failed = {
+      ...record,
+      queries: [{ ...pointer("experiments_eq_b"), status: "failed" as const }],
+      error: "Table secret_b.assignments not found",
+    };
+    expect(
+      getReadablePastExperimentsRecord(failed, datasource, canReadA).error,
+    ).toBe(HIDDEN_PAST_EXPERIMENTS_ERROR);
+    expect(
+      getReadablePastExperimentsRecord(failed, datasource, () => true).error,
+    ).toBe("Table secret_b.assignments not found");
+    expect(
+      getReadablePastExperimentsRecord(
+        { ...failed, queries: [pointer("experiments_eq_a")] },
+        datasource,
+        canReadA,
+      ).error,
+    ).toBe("Table secret_b.assignments not found");
+    expect(
+      getReadablePastExperimentsRecord(record, datasource, canReadA).error,
+    ).toBeUndefined();
   });
 
   it("keeps a legacy record's single query only when every query is readable", () => {
@@ -434,7 +493,7 @@ describe("getReadablePastExperimentsRecord", () => {
     ).toEqual([pointer("experiments")]);
     expect(
       getReadablePastExperimentsRecord(legacy, datasource, canReadA).queries,
-    ).toEqual([]);
+    ).toEqual([hiddenPointer()]);
     expect(
       getReadablePastExperimentsRecord(legacy, datasource, canReadA)
         .exposureQueryRuns,
@@ -468,7 +527,10 @@ describe("getReadablePastExperimentsRecord", () => {
     );
 
     expect(readable.experiments.map((e) => e.trackingKey)).toEqual(["c"]);
-    expect(readable.queries.map((q) => q.name)).toEqual(["experiments_eq_c"]);
+    expect(readable.queries).toEqual([
+      hiddenPointer(),
+      pointer("experiments_eq_c"),
+    ]);
     expect(readable.exposureQueryRuns?.map((r) => r.exposureQueryId)).toEqual([
       "eq_c",
     ]);

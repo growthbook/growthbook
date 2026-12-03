@@ -274,6 +274,10 @@ const ImportExperimentList: FC<{
   }
 
   const hasStarted = data.experiments.queries.length > 0;
+  // A query the user can't read keeps only its status, with no id to view.
+  const viewableQueryIds = data.experiments.queries.flatMap((q) =>
+    q.query ? [q.query] : [],
+  );
   // Unlike getQueryStatus, an import refresh only fails when every query does.
   const importFailed =
     hasStarted &&
@@ -445,7 +449,7 @@ const ImportExperimentList: FC<{
 
               <span>
                 <ViewAsyncQueriesButton
-                  queries={data.experiments.queries?.map((q) => q.query) ?? []}
+                  queries={viewableQueryIds}
                   error={data.experiments.error}
                   ctaComponent={(onClick) => (
                     <Link onClick={onClick}>View queries</Link>
@@ -883,11 +887,7 @@ const ImportExperimentList: FC<{
       {showQueries && hasStarted && (
         <div>
           <ViewAsyncQueriesButton
-            queries={
-              data.experiments.queries?.length > 0
-                ? data.experiments.queries.map((q) => q.query)
-                : []
-            }
+            queries={viewableQueryIds}
             error={data.experiments.error}
             inline={true}
           />

@@ -206,15 +206,23 @@ export function getReadableExposureQueryIds(
 // unions all of them.
 const LEGACY_PAST_EXPERIMENTS_QUERY_NAME = "experiments";
 
+// A hidden query's pointer keeps only its status, so the import page still
+// knows a refresh is running. Its id, which leads to SQL and rows, is blanked.
+export const HIDDEN_PAST_EXPERIMENTS_QUERY_NAME = "hidden";
+
+// The record's error is the first failed query's, which may be a hidden one's.
+export const HIDDEN_PAST_EXPERIMENTS_ERROR = "Some import queries failed.";
+
 /**
  * A record holds every assignment query's rows, runs and query pointers, so
  * only those of readable queries still on the data source are shown. A pointer
- * leads to its query's SQL and result rows, so a hidden query's goes too.
+ * leads to its query's SQL and result rows, so a hidden query's is reduced to
+ * its status, and an error that may be a hidden query's is made generic.
  */
 export function getReadablePastExperimentsRecord<
   T extends Pick<
     PastExperimentsInterface,
-    "experiments" | "queries" | "exposureQueryRuns"
+    "experiments" | "queries" | "exposureQueryRuns" | "error"
   >,
 >(
   record: T,
@@ -228,19 +236,32 @@ export function getReadablePastExperimentsRecord<
   const readsEvery = (datasource.settings?.queries?.exposure ?? []).every((q) =>
     readable.has(q.id),
   );
+  let anyHidden = false;
+  const queries = record.queries.map((q) => {
+    if (
+      readableNames.has(q.name) ||
+      (readsEvery && q.name === LEGACY_PAST_EXPERIMENTS_QUERY_NAME)
+    ) {
+      return q;
+    }
+    anyHidden = true;
+    return {
+      query: "",
+      name: HIDDEN_PAST_EXPERIMENTS_QUERY_NAME,
+      status: q.status,
+    };
+  });
   return {
     ...record,
     experiments: (record.experiments ?? []).filter((e) =>
       readable.has(e.exposureQueryId),
     ),
-    queries: record.queries.filter(
-      (q) =>
-        readableNames.has(q.name) ||
-        (readsEvery && q.name === LEGACY_PAST_EXPERIMENTS_QUERY_NAME),
-    ),
+    queries,
     exposureQueryRuns: record.exposureQueryRuns?.filter((r) =>
       readable.has(r.exposureQueryId),
     ),
+    error:
+      anyHidden && record.error ? HIDDEN_PAST_EXPERIMENTS_ERROR : record.error,
   };
 }
 
