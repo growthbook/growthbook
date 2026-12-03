@@ -264,6 +264,29 @@ export default function DimensionsList() {
   const rowName = (key: string) =>
     rows.find((r) => r.dimension === key)?.name ?? key;
   const queryList = (ids: string[]) => ids.map(queryName).join(", ");
+  const nameList = (names: string[]) =>
+    names.length < 2
+      ? names.join("")
+      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+
+  // What each save does to post-stratification, per assignment query.
+  const postStratificationEffects = exposureQueries.flatMap((q) => {
+    const moved = columnChanges.filter((c) =>
+      c.postStratificationExposureQueryIds.includes(q.id),
+    );
+    if (!moved.length) return [];
+    const added = moved
+      .filter((c) => c.precompute)
+      .map((c) => rowName(c.dimension));
+    const removed = moved
+      .filter((c) => !c.precompute)
+      .map((c) => rowName(c.dimension));
+    const after = (
+      draftSettings.queries?.exposure?.find((d) => d.id === q.id)
+        ?.postStratificationDimensions ?? []
+    ).map(rowName);
+    return [{ id: q.id, name: q.name, added, removed, after }];
+  });
 
   const save = async () => {
     await apiCall(`/datasource/${datasource.id}/dimension-config`, {
@@ -296,27 +319,47 @@ export default function DimensionsList() {
         <ConfirmDialog
           title={`Save changes to ${datasource.name}?`}
           content={
-            <Flex direction="column" gap="2" mt="2">
-              {started.length > 0 && (
-                <Text>
-                  Start pre-computing: {started.map(rowName).join(", ")}
-                </Text>
-              )}
-              {stopped.length > 0 && (
-                <Text>
-                  Stop pre-computing: {stopped.map(rowName).join(", ")}
-                </Text>
-              )}
-              {columnChanges
-                .filter((c) => c.postStratificationExposureQueryIds.length)
-                .map((c) => (
-                  <Text key={c.dimension}>
-                    {rowName(c.dimension)} will also be{" "}
-                    {c.precompute ? "added to" : "removed from"}{" "}
-                    post-stratification in{" "}
-                    {queryList(c.postStratificationExposureQueryIds)}.
-                  </Text>
-                ))}
+            <Flex direction="column" gap="3" mt="2">
+              <Box asChild pl="4" m="0">
+                <ul>
+                  {started.map((key) => (
+                    <li key={key}>
+                      <Text color="text-high">
+                        Start pre-computing{" "}
+                        <Text weight="semibold">{rowName(key)}</Text>
+                      </Text>
+                    </li>
+                  ))}
+                  {stopped.map((key) => (
+                    <li key={key}>
+                      <Text color="text-high">
+                        Stop pre-computing{" "}
+                        <Text weight="semibold">{rowName(key)}</Text>
+                      </Text>
+                    </li>
+                  ))}
+                </ul>
+              </Box>
+              {postStratificationEffects.map((e) => (
+                <Callout
+                  key={e.id}
+                  status={e.removed.length ? "warning" : "info"}
+                >
+                  {[
+                    e.added.length
+                      ? `${nameList(e.added)} will also be added to post-stratification on ${e.name}.`
+                      : "",
+                    e.removed.length
+                      ? `${nameList(e.removed)} will also be removed from post-stratification on ${e.name}.`
+                      : "",
+                    e.after.length
+                      ? `Post-stratification will use ${nameList(e.after)}.`
+                      : "Post-stratification will use no dimensions.",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                </Callout>
+              ))}
             </Flex>
           }
           yesText="Save changes"
