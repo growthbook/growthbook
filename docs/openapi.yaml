@@ -25090,8 +25090,9 @@ paths:
                   description: >-
                     Same shape as on create; `type` must match. Optional fields
                     left out keep their stored values and an empty secret keeps
-                    the stored one, but a new host, port or account drops the
-                    stored secrets. Tested before it's saved.
+                    the stored one, while `null` removes an optional secret.
+                    However a new host, port or account drops the stored
+                    secrets. Tested before it's saved.
                   oneOf:
                     - title: Postgres Connection
                       $ref: '#/components/schemas/PostgresConnection'
@@ -78672,11 +78673,17 @@ components:
         ssl:
           type: boolean
         caCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientKey:
-          type: string
+          type:
+            - string
+            - 'null'
       required:
         - type
         - host
@@ -78706,11 +78713,17 @@ components:
         ssl:
           type: boolean
         caCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientKey:
-          type: string
+          type:
+            - string
+            - 'null'
       required:
         - type
         - host
@@ -78740,11 +78753,17 @@ components:
         ssl:
           type: boolean
         caCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientKey:
-          type: string
+          type:
+            - string
+            - 'null'
       required:
         - type
         - host
@@ -78772,11 +78791,17 @@ components:
         ssl:
           type: boolean
         caCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientKey:
-          type: string
+          type:
+            - string
+            - 'null'
       required:
         - type
         - host
@@ -78835,7 +78860,9 @@ components:
           type: string
         password:
           description: For `password` auth
-          type: string
+          type:
+            - string
+            - 'null'
         database:
           type: string
         schema:
@@ -78851,9 +78878,13 @@ components:
             - key-pair
             - workload-identity
         privateKey:
-          type: string
+          type:
+            - string
+            - 'null'
         privateKeyPassword:
-          type: string
+          type:
+            - string
+            - 'null'
         workloadIdentityProvider:
           type: string
           enum:
@@ -78884,7 +78915,9 @@ components:
         clientEmail:
           type: string
         privateKey:
-          type: string
+          type:
+            - string
+            - 'null'
         apiEndpoint:
           type: string
         reservation:
@@ -78912,9 +78945,13 @@ components:
             - accessKey
             - assumeRole
         accessKeyId:
-          type: string
+          type:
+            - string
+            - 'null'
         secretAccessKey:
-          type: string
+          type:
+            - string
+            - 'null'
         assumeRoleARN:
           type: string
         roleSessionName:
@@ -78973,9 +79010,13 @@ components:
           type: string
         password:
           description: For basicAuth
-          type: string
+          type:
+            - string
+            - 'null'
         customAuth:
-          type: string
+          type:
+            - string
+            - 'null'
         kerberosServicePrincipal:
           type: string
         kerberosClientPrincipal:
@@ -78993,11 +79034,17 @@ components:
         ssl:
           type: boolean
         caCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientKey:
-          type: string
+          type:
+            - string
+            - 'null'
       required:
         - type
         - engine
@@ -79019,13 +79066,17 @@ components:
             - oauth-m2m
         token:
           description: For pat
-          type: string
+          type:
+            - string
+            - 'null'
         oauthClientId:
           description: For oauth-m2m
           type: string
         oauthClientSecret:
           description: For oauth-m2m
-          type: string
+          type:
+            - string
+            - 'null'
         host:
           type: string
         port:
@@ -79063,11 +79114,17 @@ components:
         ssl:
           type: boolean
         caCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCert:
-          type: string
+          type:
+            - string
+            - 'null'
         clientKey:
-          type: string
+          type:
+            - string
+            - 'null'
         caCertPath:
           type: string
         clientCertPath:

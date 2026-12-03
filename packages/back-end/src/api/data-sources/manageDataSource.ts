@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { countBy, isEmpty, isEqual } from "lodash";
+import { countBy, isEmpty, isEqual, isNull, omitBy } from "lodash";
 import { getExposureQueryIdentifierTypes } from "shared/util";
 import {
   deleteDataSourceValidator,
@@ -246,7 +246,7 @@ export const postDataSource = createApiRequestHandler(postDataSourceValidator)(
       context,
       name,
       type,
-      params as DataSourceParams,
+      omitBy(params, isNull) as DataSourceParams,
       withDefaultEventSettings(applyApiDataSourceSettings(settingsInput)),
       undefined,
       description,

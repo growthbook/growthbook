@@ -245,11 +245,14 @@ const dataSourceSettingsInput = {
     ),
 };
 
+// `null` removes a stored secret on update
+const optionalSecret = () => z.string().nullable().optional();
+
 const tlsFields = {
   ssl: z.boolean().optional(),
-  caCert: z.string().optional(),
-  clientCert: z.string().optional(),
-  clientKey: z.string().optional(),
+  caCert: optionalSecret(),
+  clientCert: optionalSecret(),
+  clientKey: optionalSecret(),
 };
 
 const postgresFields = {
@@ -304,7 +307,7 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
     account: z.string(),
     accessUrl: z.string().optional(),
     username: z.string(),
-    password: z.string().optional().describe("For `password` auth"),
+    password: optionalSecret().describe("For `password` auth"),
     database: z.string(),
     schema: z.string(),
     role: z.string().optional(),
@@ -312,8 +315,8 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
     authMethod: z
       .enum(["password", "key-pair", "workload-identity"])
       .optional(),
-    privateKey: z.string().optional(),
-    privateKeyPassword: z.string().optional(),
+    privateKey: optionalSecret(),
+    privateKeyPassword: optionalSecret(),
     workloadIdentityProvider: z.enum(["AWS", "AZURE", "GCP"]).optional(),
   }),
   connection("bigquery", "BigQuery", {
@@ -323,7 +326,7 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
       .describe("`auto` uses the server's own credentials: self-hosted only"),
     projectId: z.string().optional(),
     clientEmail: z.string().optional(),
-    privateKey: z.string().optional(),
+    privateKey: optionalSecret(),
     apiEndpoint: z.string().optional(),
     reservation: z.string().optional(),
     defaultProject: z.string(),
@@ -334,8 +337,8 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
       .enum(["auto", "accessKey", "assumeRole"])
       .optional()
       .describe("`auto` uses the server's own credentials: self-hosted only"),
-    accessKeyId: z.string().optional(),
-    secretAccessKey: z.string().optional(),
+    accessKeyId: optionalSecret(),
+    secretAccessKey: optionalSecret(),
     assumeRoleARN: z.string().optional(),
     roleSessionName: z.string().optional(),
     durationSeconds: z.number().int().optional(),
@@ -357,8 +360,8 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
     user: z.string().optional().describe("Presto only"),
     trinoUser: z.string().optional().describe("Trino only"),
     username: z.string().optional().describe("For basicAuth"),
-    password: z.string().optional().describe("For basicAuth"),
-    customAuth: z.string().optional(),
+    password: optionalSecret().describe("For basicAuth"),
+    customAuth: optionalSecret(),
     kerberosServicePrincipal: z.string().optional(),
     kerberosClientPrincipal: z.string().optional(),
     kerberosUser: z.string().optional(),
@@ -370,9 +373,9 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
   }),
   connection("databricks", "Databricks", {
     authType: z.enum(["pat", "oauth-m2m"]),
-    token: z.string().optional().describe("For pat"),
+    token: optionalSecret().describe("For pat"),
     oauthClientId: z.string().optional().describe("For oauth-m2m"),
-    oauthClientSecret: z.string().optional().describe("For oauth-m2m"),
+    oauthClientSecret: optionalSecret().describe("For oauth-m2m"),
     host: z.string(),
     port: z.number().int(),
     path: z.string(),
@@ -452,7 +455,7 @@ export const updateDataSourceValidator = {
       connection: apiDataSourceConnectionValidator
         .optional()
         .describe(
-          "Same shape as on create; `type` must match. Optional fields left out keep their stored values and an empty secret keeps the stored one, but a new host, port or account drops the stored secrets. Tested before it's saved.",
+          "Same shape as on create; `type` must match. Optional fields left out keep their stored values and an empty secret keeps the stored one, while `null` removes an optional secret. However a new host, port or account drops the stored secrets. Tested before it's saved.",
         ),
       ...dataSourceSettingsInput,
     })
