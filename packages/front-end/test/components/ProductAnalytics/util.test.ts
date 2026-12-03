@@ -22,6 +22,7 @@ import {
   type ExplorerDraftConfig,
   buildExplorationTableColumnFormats,
   formatExplorationTableCell,
+  compareDraftWithConfig,
 } from "@/enterprise/components/ProductAnalytics/util";
 
 function makeColumn(overrides: Partial<ColumnInterface>): ColumnInterface {
@@ -899,5 +900,48 @@ describe("buildExplorationTableColumnFormats", () => {
     );
     expect(formats.curr).toEqual({ type: "number", fractionDigits: 2 });
     expect(formats.prev).toEqual({ type: "number", fractionDigits: 2 });
+  });
+});
+
+describe("compareDraftWithConfig", () => {
+  const baseline: ExplorerDraftConfig = {
+    type: "fact_table",
+    datasource: "ds_1",
+    chartType: "line",
+    dimensions: [],
+    dateRange: { predefined: "last7Days" },
+    previousTimeFrame: { predefined: "last7Days" },
+    dataset: {
+      type: "fact_table",
+      factTableId: "ft_1",
+      values: [
+        {
+          type: "fact_table",
+          name: "value",
+          rowFilters: [],
+          valueType: "count",
+          valueColumn: null,
+          unit: null,
+        },
+      ],
+    },
+  };
+
+  it("treats a legacy comparison without a mode as the previous period", () => {
+    expect(
+      compareDraftWithConfig(baseline, {
+        ...baseline,
+        comparisonMode: "previousPeriod",
+      }),
+    ).toEqual({ needsFetch: false, needsUpdate: false });
+  });
+
+  it("needs a fetch when only the comparison mode changes", () => {
+    expect(
+      compareDraftWithConfig(baseline, {
+        ...baseline,
+        comparisonMode: "custom",
+      }).needsFetch,
+    ).toBe(true);
   });
 });

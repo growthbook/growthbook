@@ -35,7 +35,7 @@ import { isFactFunnelMetric } from "shared/experiments";
 import { isManagedWarehouseUnavailable } from "shared/util";
 import {
   cleanConfigForSubmission,
-  compareConfig,
+  compareDraftWithConfig,
   createEmptyDataset,
   createEmptyValue,
   ExplorerDraftConfig,
@@ -447,23 +447,10 @@ export function ExplorerProvider({
     return cleanConfigForSubmission(draftExploreState);
   }, [draftExploreState]);
 
-  const baselineConfig = submittedExploreState ?? null;
-  const { needsFetch, needsUpdate } = useMemo(() => {
-    return compareConfig(baselineConfig, cleanedDraftExploreState, {
-      lastPreviousTimeFrame: submittedPreviousTimeFrame,
-      newPreviousTimeFrame: draftExploreState.previousTimeFrame ?? null,
-      lastComparisonMode: submittedComparisonMode,
-      newComparisonMode: compareEnabled ? comparisonMode : null,
-    });
-  }, [
-    baselineConfig,
-    cleanedDraftExploreState,
-    submittedPreviousTimeFrame,
-    draftExploreState.previousTimeFrame,
-    submittedComparisonMode,
-    compareEnabled,
-    comparisonMode,
-  ]);
+  const { needsFetch, needsUpdate } = useMemo(
+    () => compareDraftWithConfig(submittedExploreState, draftExploreState),
+    [submittedExploreState, draftExploreState],
+  );
 
   // Block submission while alwaysInlineFilter columns are seeded but empty.
   // cleanConfigForSubmission would otherwise strip the placeholder filter
@@ -490,24 +477,9 @@ export function ExplorerProvider({
   // failed config; compare the draft against the failed config instead.
   const failedConfigMatchesDraft = useMemo(() => {
     if (!failedState) return null;
-    const failedPrevious = failedState.previousTimeFrame ?? null;
-    const diff = compareConfig(failedState, cleanedDraftExploreState, {
-      lastPreviousTimeFrame: failedPrevious,
-      newPreviousTimeFrame: draftExploreState.previousTimeFrame ?? null,
-      lastComparisonMode: failedPrevious
-        ? (failedState.comparisonMode ??
-          resolveLegacyExplorerComparisonMode(failedState.dateRange))
-        : null,
-      newComparisonMode: compareEnabled ? comparisonMode : null,
-    });
+    const diff = compareDraftWithConfig(failedState, draftExploreState);
     return !diff.needsFetch && !diff.needsUpdate;
-  }, [
-    failedState,
-    cleanedDraftExploreState,
-    draftExploreState.previousTimeFrame,
-    compareEnabled,
-    comparisonMode,
-  ]);
+  }, [failedState, draftExploreState]);
 
   const queryPhase = useMemo(
     () =>
@@ -935,9 +907,9 @@ export function ExplorerProvider({
       collapseFunnelStepsForAnalyze();
     }
     const onlyComparisonChanged =
-      baselineConfig !== null &&
+      submittedExploreState !== null &&
       isEqual(
-        toFetchKey(stripExplorerDraftFields(baselineConfig)),
+        toFetchKey(stripExplorerDraftFields(submittedExploreState)),
         toFetchKey(cleanedDraftExploreState),
       );
     const deferUntilManualRefresh =
@@ -956,8 +928,11 @@ export function ExplorerProvider({
       } else if (deferUntilManualRefresh) {
         setIsStale(true);
       } else if (
-        baselineConfig &&
-        journeyDiffersOnlyByPath(baselineConfig, cleanedDraftExploreState)
+        submittedExploreState &&
+        journeyDiffersOnlyByPath(
+          submittedExploreState,
+          cleanedDraftExploreState,
+        )
       ) {
         doSubmit({ cache: "preferred" });
       } else if (
@@ -988,7 +963,7 @@ export function ExplorerProvider({
     polling,
     needsUpdate,
     doSubmit,
-    baselineConfig,
+    submittedExploreState,
     cleanedDraftExploreState,
     draftExploreState.previousTimeFrame,
     comparisonMode,

@@ -58,6 +58,7 @@ import {
   getAnnotatedName,
   getExplorationRenderOpts,
   getValueName,
+  resolveLegacyExplorerComparisonMode,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -1474,6 +1475,28 @@ export function compareConfig(
     !isEqual(lastPrev, newPrev) ||
     lastMode !== newMode;
   return { needsFetch: fetchKeyChanged, needsUpdate: true };
+}
+
+function resolvedComparisonMode(
+  config: ExplorerDraftConfig | null,
+): ComparisonMode | null {
+  return config?.previousTimeFrame
+    ? (config.comparisonMode ??
+        resolveLegacyExplorerComparisonMode(config.dateRange))
+    : null;
+}
+
+/** compareConfig for a draft, with both sides' comparison windows and modes resolved alike. */
+export function compareDraftWithConfig(
+  baseline: ExplorerDraftConfig | null,
+  draft: ExplorerDraftConfig,
+): { needsFetch: boolean; needsUpdate: boolean } {
+  return compareConfig(baseline, cleanConfigForSubmission(draft), {
+    lastPreviousTimeFrame: baseline?.previousTimeFrame ?? null,
+    newPreviousTimeFrame: draft.previousTimeFrame ?? null,
+    lastComparisonMode: resolvedComparisonMode(baseline),
+    newComparisonMode: resolvedComparisonMode(draft),
+  });
 }
 
 export type { ResolvedGranularity } from "shared/enterprise";
