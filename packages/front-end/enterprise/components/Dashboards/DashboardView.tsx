@@ -55,7 +55,7 @@ export default function DashboardView(
       {experimentError && (
         <Callout status="error" mb="3">
           This dashboard&apos;s experiment couldn&apos;t be loaded, so some
-          blocks may be empty. Reload the page to try again.
+          blocks may be empty: {experimentError.message}
         </Callout>
       )}
       <DashboardCanvas

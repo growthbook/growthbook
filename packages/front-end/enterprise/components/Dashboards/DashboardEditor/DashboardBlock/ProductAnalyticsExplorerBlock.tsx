@@ -126,16 +126,17 @@ export default function ProductAnalyticsExplorerBlock({
     <>
       {headerActionSlot &&
         createPortal(
-          // On a wrapper, since a disabled button takes no hover
+          // On a wrapper, since a disabled button takes no hover or focus;
+          // the wrapper takes focus instead so keyboard users get the reason
           <Tooltip
             content={
               !datasource
                 ? "The Data Source for this block can't be found."
-                : "You don't have permission to run queries on this Data Source."
+                : "You don't have permission to run queries on this Data Source. Ask someone who can to update this block."
             }
             enabled={!canRun}
           >
-            <Flex mr="2">
+            <Flex mr="2" tabIndex={canRun ? undefined : 0}>
               <Button
                 variant="outline"
                 size="sm"
