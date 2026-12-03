@@ -60,6 +60,7 @@ export function VariationValueCells({
         configBackingOptionKeys={configBackingOptionKeys}
         configBackingShowPatch={configBacked}
         lockConfigBacking={configBacked}
+        collapseEmptyOverrides
         useDropdown
         compact
         size="md"
@@ -109,7 +110,9 @@ export default function FlagValuesFields({
           style={{ gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.6fr)" }}
         >
           <div className={clsx(styles.headerCell, styles.pinnedStart)}>
-            <Text weight="semibold">Variations</Text>
+            <Text weight="semibold">
+              {valueBelow ? "Variation values" : "Variations"}
+            </Text>
           </div>
           <div className={clsx(styles.headerCell, styles.lastColumn)}>
             <Flex

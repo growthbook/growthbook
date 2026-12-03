@@ -12,6 +12,7 @@ import {
 } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
+import ConfigOptionLabel from "@/components/Configs/ConfigOptionLabel";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
@@ -339,24 +340,13 @@ export default function ConfigModal({
           formatOptionLabel={(option, meta) => {
             const { value, label } = option;
             if (!value) return <span>{label}</span>;
-            const depth = (option as { depth?: number }).depth ?? 0;
             return (
-              <Flex
-                as="span"
-                align="center"
-                gap="1"
-                width="100%"
-                style={
-                  meta.context === "menu" && depth
-                    ? { paddingLeft: depth * 16 }
-                    : undefined
-                }
-              >
-                <span>{label}</span>
-                <code style={{ marginLeft: "auto", color: "var(--slate-12)" }}>
-                  {value}
-                </code>
-              </Flex>
+              <ConfigOptionLabel
+                name={label}
+                configKey={value}
+                depth={(option as { depth?: number }).depth}
+                inMenu={meta.context === "menu"}
+              />
             );
           }}
           helpText="A child inherits its parent's fields and overrides a subset."

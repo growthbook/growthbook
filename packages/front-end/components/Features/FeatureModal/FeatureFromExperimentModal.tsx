@@ -971,6 +971,7 @@ export default function FeatureFromExperimentModal({
               configBackingOptionKeys={configBackingOptionKeys}
               configBackingShowPatch={isConfigBacked}
               lockConfigBacking={isConfigBacked}
+              collapseEmptyOverrides
             />
             {i < variations.length - 1 && <Separator size="4" my="4" />}
           </Box>

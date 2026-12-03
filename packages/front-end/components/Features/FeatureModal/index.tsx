@@ -23,6 +23,7 @@ import {
 } from "shared/util";
 import { PiInfo } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
+import ConfigOptionLabel from "@/components/Configs/ConfigOptionLabel";
 import { HoldoutSelect } from "@/components/Holdout/HoldoutSelect";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useAuth } from "@/services/auth";
@@ -521,33 +522,14 @@ export default function FeatureModal({
               value={baseConfigKey ?? ""}
               placeholder="Choose a Config..."
               options={baseConfigOptions}
-              formatOptionLabel={(option, meta) => {
-                const depth = (option as { depth?: number }).depth ?? 0;
-                return (
-                  <Flex
-                    as="span"
-                    align="center"
-                    gap="2"
-                    width="100%"
-                    style={
-                      meta.context === "menu" && depth
-                        ? { paddingLeft: depth * 16 }
-                        : undefined
-                    }
-                  >
-                    <span>{option.label}</span>
-                    <code
-                      style={{
-                        marginLeft: "auto",
-                        paddingLeft: "var(--space-5)",
-                        color: "var(--slate-12)",
-                      }}
-                    >
-                      {option.value}
-                    </code>
-                  </Flex>
-                );
-              }}
+              formatOptionLabel={(option, meta) => (
+                <ConfigOptionLabel
+                  name={option.label}
+                  configKey={option.value}
+                  depth={(option as { depth?: number }).depth}
+                  inMenu={meta.context === "menu"}
+                />
+              )}
               onChange={(key) => {
                 setBaseConfigKey(key || null);
                 // Re-point the default value onto the new base, keeping its patch.
@@ -561,9 +543,9 @@ export default function FeatureModal({
               required
               helpText={
                 <>
-                  The Config that backs this Feature Flag. The default value and
-                  any rules override it with a patch.{" "}
-                  <strong>Cannot be changed later!</strong>
+                  The Config this Feature Flag is built on. The default value is
+                  this Config or one of its descendants, and rules can override
+                  individual fields. <strong>Cannot be changed later!</strong>
                 </>
               }
             />

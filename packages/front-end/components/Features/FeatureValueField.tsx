@@ -33,7 +33,7 @@ import stringify from "json-stringify-pretty-compact";
 import clsx from "clsx";
 // eslint-disable-next-line no-restricted-imports -- the bare checkbox, inline beside a field label; @/ui/Checkbox brings its own label and layout
 import { Box, Checkbox as RadixCheckbox, Flex } from "@radix-ui/themes";
-import { PiCaretDownFill } from "react-icons/pi";
+import { PiCaretDownFill, PiPlusBold } from "react-icons/pi";
 import Link from "@/ui/Link";
 import {
   DropdownMenu,
@@ -51,7 +51,10 @@ import { GBAddCircle } from "@/components/Icons";
 import Tooltip from "@/components/Tooltip/Tooltip";
 import TextField from "@/ui/TextField";
 import RadioGroup from "@/ui/RadioGroup";
-import ConfigOverrideEditor from "@/components/Features/ConfigOverrideEditor";
+import ConfigOverrideEditor, {
+  hasNoOverrides,
+} from "@/components/Features/ConfigOverrideEditor";
+import ConfigOptionLabel from "@/components/Configs/ConfigOptionLabel";
 import SchemaValueForm from "@/components/Features/SchemaValueForm";
 import SegmentedControl from "@/ui/SegmentedControl";
 import CodeTextArea, {
@@ -138,6 +141,9 @@ export interface Props {
   // Rule mode: require a config (no "None" option) — a rule on a config-backed
   // feature always serves the default's config or a compatible child.
   lockConfigBacking?: boolean;
+  // Among other values (variations): a Config's override editor waits behind
+  // an "Add overrides" link until there's an override to show.
+  collapseEmptyOverrides?: boolean;
   confirmEmptyString?: boolean;
   emptyStringConfirmed?: boolean;
   setEmptyStringConfirmed?: (confirmed: boolean) => void;
@@ -177,6 +183,7 @@ export default function FeatureValueField(props: Props) {
     configBackingOptionKeys,
     configBackingShowPatch = false,
     lockConfigBacking = false,
+    collapseEmptyOverrides = false,
     confirmEmptyString = false,
     emptyStringConfirmed = false,
     setEmptyStringConfirmed,
@@ -279,12 +286,15 @@ export default function FeatureValueField(props: Props) {
   // buffer preserves exactly what the user typed and is only re-derived when the
   // stored value changes from outside this editor (e.g. switching configs).
   const [configPatchDraft, setConfigPatchDraft] = useState<string | null>(null);
-  const lastComposedValueRef = useRef<string | null>(null);
+  const [overridesOpen, setOverridesOpen] = useState(false);
+  const [lastComposedValue, setLastComposedValue] = useState<string | null>(
+    null,
+  );
   // The config the value was last backed by. While editing, a momentarily
   // invalid-JSON patch makes getConfigBackingKey(value) return null; without
   // this, a locked rule would silently fall back to the subtree root (the base)
   // and recompose against it — changing the served value on a keystroke.
-  const lastBackingKeyRef = useRef<string | null>(null);
+  const [lastBackingKey, setLastBackingKey] = useState<string | null>(null);
 
   // A config-backed default value serves the config as-is — this mode has no
   // patch editor (configBackingShowPatch off). Strip any orphaned override keys
@@ -299,10 +309,7 @@ export default function FeatureValueField(props: Props) {
     const existingPatch = getConfigBackingPatch(value);
     if (existingPatch === "{}" || existingPatch === "") return;
     const cleaned = setConfigBacking(key, "{}");
-    if (cleaned !== value) {
-      lastComposedValueRef.current = cleaned;
-      setValue(cleaned);
-    }
+    if (cleaned !== value) setValue(cleaned);
   }, [value, valueType, allowConfigBacking, configBackingShowPatch, setValue]);
 
   // Sparse patch mode: the value is a partial object merged onto the default.
@@ -492,8 +499,8 @@ export default function FeatureValueField(props: Props) {
       // silently re-point to the base. Only trust it while this editor owns the
       // value (our own compose round-trip), else the value changed from outside.
       const editingOwnValue =
-        configPatchDraft !== null && value === lastComposedValueRef.current;
-      const preservedKey = editingOwnValue ? lastBackingKeyRef.current : null;
+        configPatchDraft !== null && value === lastComposedValue;
+      const preservedKey = editingOwnValue ? lastBackingKey : null;
       const configKey =
         backedKey ?? preservedKey ?? (lockConfigBacking ? baseOptionKey : null);
       const isBacked = configKey !== null;
@@ -511,7 +518,7 @@ export default function FeatureValueField(props: Props) {
       // recompose round-trip); fall back to the stored patch when the value
       // changed from outside this editor.
       const patch =
-        configPatchDraft !== null && value === lastComposedValueRef.current
+        configPatchDraft !== null && value === lastComposedValue
           ? configPatchDraft
           : storedPatch;
       // Compose the patch back with the config ref and emit, buffering raw text.
@@ -519,14 +526,25 @@ export default function FeatureValueField(props: Props) {
         setConfigPatchDraft(p);
         // Remember the backing as-of-emit so the next render can hold it if `p`
         // is momentarily unparseable (getConfigBackingKey would read null).
-        lastBackingKeyRef.current = configKey;
+        setLastBackingKey(configKey);
         const composed = isBacked ? setConfigBacking(configKey, p) : p;
-        lastComposedValueRef.current = composed;
+        setLastComposedValue(composed);
         setValue(composed);
       };
       // Rule mode keeps the patch editor visible alongside the config picker;
       // default-value mode hides it once a config is chosen.
       const showPatchEditor = configBackingShowPatch || !isBacked;
+      // With no overrides to add, the value is the Config itself, so the
+      // picker sits on the field's own label.
+      const isExactConfig = isBacked && !configBackingShowPatch;
+      const overridesEmpty = isBacked && hasNoOverrides(patch);
+      // Once shown, the editor stays, so removing the last override doesn't
+      // fold it away mid-edit.
+      if (collapseEmptyOverrides && !overridesEmpty && !overridesOpen) {
+        setOverridesOpen(true);
+      }
+      const overridesCollapsed =
+        collapseEmptyOverrides && overridesEmpty && !overridesOpen;
 
       // Selecting a config wraps the current patch as the override; clearing it
       // (unlocked only) unwraps the patch back into a plain value. In default-value
@@ -535,7 +553,7 @@ export default function FeatureValueField(props: Props) {
       const selectConfig = (key: string | null) => {
         const nextPatch = key && !configBackingShowPatch ? "{}" : patch;
         const composed = key ? setConfigBacking(key, nextPatch) : patch;
-        lastComposedValueRef.current = composed;
+        setLastComposedValue(composed);
         setValue(composed);
       };
       // The current backing config may be archived (or out of scope), so it's
@@ -553,7 +571,7 @@ export default function FeatureValueField(props: Props) {
 
       return (
         <Box mb="4">
-          {label !== undefined && (
+          {label !== undefined && !isExactConfig && (
             <Box mb="1" mt="3">
               <Text as="label" weight="semibold">
                 {label}
@@ -565,11 +583,20 @@ export default function FeatureValueField(props: Props) {
               configBackingShowPatch ? "bg-highlight rounded" : undefined
             }
             p={configBackingShowPatch ? "3" : undefined}
+            mt={isExactConfig && label !== undefined ? "3" : undefined}
           >
             <Flex align="center" gap="2">
-              <Text as="label" weight="medium" mb="0">
-                Based on Config:
-              </Text>
+              {isExactConfig ? (
+                <Text as="label" weight="semibold" mb="0">
+                  {typeof label === "string"
+                    ? `${label}:`
+                    : (label ?? "Config:")}
+                </Text>
+              ) : (
+                <Text as="label" weight="medium" mb="0">
+                  Based on Config:
+                </Text>
+              )}
               {disabled ? (
                 <Text>{selectedConfigLabel}</Text>
               ) : (
@@ -600,26 +627,11 @@ export default function FeatureValueField(props: Props) {
                           key={c.key}
                           onClick={() => selectConfig(c.key)}
                         >
-                          <Flex
-                            as="span"
-                            align="center"
-                            gap="2"
-                            width="100%"
-                            style={
-                              depth ? { paddingLeft: depth * 16 } : undefined
-                            }
-                          >
-                            <span>{c.name}</span>
-                            <code
-                              style={{
-                                marginLeft: "auto",
-                                paddingLeft: "var(--space-5)",
-                                color: "var(--slate-12)",
-                              }}
-                            >
-                              {c.key}
-                            </code>
-                          </Flex>
+                          <ConfigOptionLabel
+                            name={c.name}
+                            configKey={c.key}
+                            depth={depth}
+                          />
                         </DropdownMenuItem>
                       ),
                     )}
@@ -632,8 +644,17 @@ export default function FeatureValueField(props: Props) {
                   project={backingProject}
                 />
               ) : null}
+              {overridesCollapsed && showPatchEditor && !disabled ? (
+                <Box ml="auto">
+                  <Link type="button" onClick={() => setOverridesOpen(true)}>
+                    <Flex as="span" align="center" gap="1">
+                      <PiPlusBold /> Add overrides
+                    </Flex>
+                  </Link>
+                </Box>
+              ) : null}
             </Flex>
-            {showPatchEditor && (
+            {showPatchEditor && !overridesCollapsed && (
               <Box mt="3">
                 {isBacked && configKey && valueType === "json" ? (
                   <ConfigOverrideEditor
@@ -1184,7 +1205,7 @@ function SchemaFormFrame({
           <Box>{start}</Box>
           <SegmentedControl
             aria-label="View"
-            size="sm"
+            size="normal"
             value={view}
             setValue={setView}
             options={[

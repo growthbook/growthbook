@@ -565,6 +565,7 @@ export default function LinkFeatureToContextualBanditModal({
                 configBackingOptionKeys={configBackingOptionKeys}
                 configBackingShowPatch={isConfigBacked}
                 lockConfigBacking={isConfigBacked}
+                collapseEmptyOverrides
                 confirmEmptyString
                 emptyStringConfirmed={!!emptyStringConfirmed[v.id]}
                 setEmptyStringConfirmed={(checked) =>

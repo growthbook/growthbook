@@ -1159,9 +1159,6 @@
     "no-restricted-imports": {
       "count": 1
     },
-    "react-hooks/refs": {
-      "count": 19
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

@@ -108,6 +108,14 @@ function parseOverrides(value: string): Record<string, unknown> | null {
 // from the override rows while preserved verbatim on write-back.
 const DIRECTIVE_KEY = "$extends";
 
+// Whether an override patch sets nothing of its own.
+export function hasNoOverrides(patch: string): boolean {
+  const overrides = parseOverrides(patch);
+  return (
+    !!overrides && Object.keys(overrides).every((k) => k === DIRECTIVE_KEY)
+  );
+}
+
 function textForValue(value: unknown, vt: string): string {
   if (value === undefined || value === null) return "";
   if (vt === "json") return JSON.stringify(value, null, 2);
@@ -687,8 +695,9 @@ function AddFieldControl({
   disabled?: boolean;
 }): React.ReactElement {
   return (
-    <Box mt="2" style={{ maxWidth: 260 }}>
+    <Box style={{ width: 260, maxWidth: "100%" }}>
       <SelectField
+        size="md"
         value=""
         placeholder={
           extensible ? "Add or create a field…" : "Add a field to override…"
@@ -711,22 +720,29 @@ function AddFieldControl({
 }
 
 // The Key / Value / Type column labels, shown above each field group.
-export function ColumnHeaderRow(): React.ReactElement {
+export function ColumnHeaderRow({
+  action,
+}: {
+  action?: React.ReactNode;
+}): React.ReactElement {
+  const label = (l: string) => (
+    <Text size="sm" weight="medium" color="text-mid">
+      {l}
+    </Text>
+  );
   return (
     <Grid columns={GRID_TEMPLATE} gapX="5" pb="1" align="center">
-      {["Key", "Value", "Type"].map((l) => (
-        <Box key={l} style={{ minWidth: 0 }}>
-          <Text
-            size="sm"
-            weight="medium"
-            color="text-low"
-            textTransform="uppercase"
-          >
-            {l}
-          </Text>
-        </Box>
-      ))}
-      <Box />
+      <Box style={{ minWidth: 0 }}>{label("Key")}</Box>
+      <Box style={{ minWidth: 0 }}>{label("Value")}</Box>
+      <Flex
+        align="center"
+        justify="between"
+        gap="3"
+        style={{ gridColumn: "span 2" }}
+      >
+        {label("Type")}
+        {action}
+      </Flex>
     </Grid>
   );
 }
@@ -845,6 +861,26 @@ export default function ConfigOverrideEditor({
   // under their own header since they aren't schema-validated.
   const declaredRows = visibleRows.filter((r) => r.field !== null);
   const customRows = visibleRows.filter((r) => r.field === null);
+  const showAllSwitch = hasSchemaFields ? (
+    <Flex align="center" gap="2">
+      <Text
+        as="label"
+        htmlFor={`${configKey}-show-all-fields`}
+        size="sm"
+        color="text-low"
+        mb="0"
+      >
+        Show all fields
+      </Text>
+      <Switch
+        id={`${configKey}-show-all-fields`}
+        size="sm"
+        value={showAll}
+        onChange={setShowAll}
+        disabled={disabled}
+      />
+    </Flex>
+  ) : null;
   const renderRow = ({
     key,
     field,
@@ -875,28 +911,58 @@ export default function ConfigOverrideEditor({
     );
   };
 
+  const viewSwitch = (
+    <SegmentedControl
+      aria-label="View"
+      size="normal"
+      value={view}
+      setValue={setView}
+      options={[
+        { value: "form", label: "Form" },
+        { value: "json", label: "JSON" },
+      ]}
+    />
+  );
+  const addField =
+    addableFields.length > 0 || extensible ? (
+      <AddFieldControl
+        addableFields={addableFields}
+        extensible={extensible}
+        existingKeys={overrideKeys}
+        onAdd={(key) => {
+          startOverride(
+            key,
+            data?.effectiveSchema.find((x) => x.key === key) ?? null,
+          );
+        }}
+        disabled={disabled}
+      />
+    ) : null;
+
+  // With nothing to list, one line: the rest appears with the first override.
+  if (
+    view === "form" &&
+    data &&
+    !error &&
+    overrides !== null &&
+    visibleRows.length === 0 &&
+    (rows.length > 0 || extensible)
+  ) {
+    return (
+      <Flex align="center" gap="3" wrap="wrap">
+        {addField}
+        <Box ml="auto">{viewSwitch}</Box>
+      </Flex>
+    );
+  }
+
   return (
     <Box>
-      <Flex align="end" justify="between" gap="3" wrap="wrap">
-        <Box>
-          <Text as="label" weight="medium" mb="1">
-            Additional overrides
-          </Text>
-          <Text as="p" size="sm" color="text-low" mb="0">
-            Nested objects deep-merge onto the Config; arrays and scalars
-            replace.
-          </Text>
-        </Box>
-        <SegmentedControl
-          aria-label="View"
-          size="sm"
-          value={view}
-          setValue={setView}
-          options={[
-            { value: "form", label: "Form" },
-            { value: "json", label: "JSON" },
-          ]}
-        />
+      <Flex align="center" justify="between" gap="3" wrap="wrap">
+        <Text as="label" weight="medium" mb="0">
+          Additional overrides
+        </Text>
+        {viewSwitch}
       </Flex>
 
       {view === "form" ? (
@@ -915,70 +981,39 @@ export default function ConfigOverrideEditor({
           ) : rows.length === 0 && !extensible ? (
             <Text color="text-low">This config defines no fields.</Text>
           ) : (
-            <Box
-              p="3"
-              style={{
-                background: "var(--color-panel-solid)",
-                borderRadius: "var(--radius-2)",
-              }}
-            >
-              {hasSchemaFields && (
-                <Flex align="center" justify="between" gap="3" mb="1">
-                  <Heading as="h4" size="xs" mb="0">
-                    Fields
-                  </Heading>
-                  <Switch
-                    size="sm"
-                    label="Show all fields"
-                    value={showAll}
-                    onChange={(c) => setShowAll(c)}
-                    disabled={disabled}
-                  />
-                </Flex>
-              )}
-              {visibleRows.length === 0 ? (
-                <Flex align="center" justify="center" py="3">
-                  <Text size="sm" color="text-low" fontStyle="italic">
-                    No overrides — the config&apos;s values apply as-is. Add a
-                    field below to override one.
-                  </Text>
-                </Flex>
-              ) : (
-                <>
-                  {declaredRows.length > 0 && <ColumnHeaderRow />}
-                  {declaredRows.map(renderRow)}
-                  {customRows.length > 0 && (
-                    <>
-                      <Box mt={hasSchemaFields ? "4" : "0"}>
-                        {hasSchemaFields && <Separator size="4" mb="3" />}
-                        <Heading as="h4" size="xs" mb="1">
-                          Custom Overrides
-                        </Heading>
-                        <Text as="div" size="sm" color="text-low" mb="2">
-                          Not validated
-                        </Text>
-                      </Box>
-                      <ColumnHeaderRow />
-                    </>
-                  )}
-                  {customRows.map(renderRow)}
-                </>
-              )}
-              {(addableFields.length > 0 || extensible) && (
-                <AddFieldControl
-                  addableFields={addableFields}
-                  extensible={extensible}
-                  existingKeys={overrideKeys}
-                  onAdd={(key) => {
-                    startOverride(
-                      key,
-                      data?.effectiveSchema.find((x) => x.key === key) ?? null,
-                    );
-                  }}
-                  disabled={disabled}
-                />
-              )}
-            </Box>
+            <>
+              <Box
+                p="3"
+                pb="0"
+                style={{
+                  background: "var(--color-panel-solid)",
+                  borderRadius: "var(--radius-2)",
+                }}
+              >
+                {declaredRows.length > 0 && (
+                  <ColumnHeaderRow action={showAllSwitch} />
+                )}
+                {declaredRows.map(renderRow)}
+                {customRows.length > 0 && (
+                  <>
+                    <Box mt={declaredRows.length > 0 ? "4" : "0"}>
+                      {declaredRows.length > 0 && <Separator size="4" mb="3" />}
+                      <Heading as="h4" size="xs" mb="1">
+                        Custom Overrides
+                      </Heading>
+                      <Text as="div" size="sm" color="text-low" mb="2">
+                        Not validated
+                      </Text>
+                    </Box>
+                    <ColumnHeaderRow
+                      action={declaredRows.length > 0 ? null : showAllSwitch}
+                    />
+                  </>
+                )}
+                {customRows.map(renderRow)}
+              </Box>
+              {addField ? <Box mt="3">{addField}</Box> : null}
+            </>
           )}
         </Box>
       ) : (
