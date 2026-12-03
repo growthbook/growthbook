@@ -288,30 +288,25 @@ export class ConfigModel extends BaseClass {
     byKey.set(doc.key, doc);
 
     if (lineageChanged) {
-      const missing = baseKeys.filter((k) => !byKey.has(k));
-      if (missing.length) {
-        throw new BadRequestError(
-          `Unknown Config(s) in lineage: ${missing.join(", ")}.`,
-        );
-      }
-
       // A base you can't read must not be composable: resolving this config
-      // would expose that base's field values (and its existence). Gate only
-      // NEWLY-referenced bases so an existing lineage set up with access stays
-      // editable; a global (project-less) base is readable by everyone.
+      // would expose that base's field values. It is reported as unknown, like a
+      // missing one. Gate only NEWLY-referenced bases so an existing lineage set
+      // up with access stays editable; a global (project-less) base is readable
+      // by everyone.
       const prior = new Set(priorBaseKeys);
-      const unreadable = baseKeys.filter(
-        (k) =>
+      const unknown = baseKeys.filter((k) => {
+        const base = byKey.get(k);
+        if (!base) return true;
+        return (
           !prior.has(k) &&
           !this.context.permissions.canReadSingleProjectResource(
-            byKey.get(k)?.project || "",
-          ),
-      );
-      if (unreadable.length) {
+            base.project || "",
+          )
+        );
+      });
+      if (unknown.length) {
         throw new BadRequestError(
-          `Cannot compose Config(s) you don't have access to: ${unreadable.join(
-            ", ",
-          )}.`,
+          `Unknown Config(s) in lineage: ${unknown.join(", ")}.`,
         );
       }
 
