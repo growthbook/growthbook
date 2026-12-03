@@ -7,11 +7,12 @@ import { getValidDate } from "shared/dates";
 import {
   funnelStepMetricId,
   getLatestPhaseVariations,
+  getAnalysisPValueCorrection,
 } from "shared/experiments";
 import ExperimentMetricTimeSeriesGraphWrapper from "@/components/Experiment/ExperimentMetricTimeSeriesGraphWrapper";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import usePValueThreshold from "@/hooks/usePValueThreshold";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { excludeFunnelSliceRows } from "@/services/experiments";
 import { useExperimentTableRows } from "@/hooks/useExperimentTableRows";
 import { getRenderLabelColumn } from "@/components/Experiment/CompactResults";
 import { BlockProps } from ".";
@@ -36,12 +37,10 @@ export default function ExperimentTimeSeriesBlock({
   const { getExperimentMetricById, getFactTableById } = useDefinitions();
 
   const statsEngine = analysis.settings.statsEngine;
-  const pValueCorrection =
-    ssrPolyfills?.useOrgSettings()?.pValueCorrection || hookPValueCorrection;
-
-  const _pValueThreshold = usePValueThreshold(experiment.project);
-  const pValueThreshold =
-    ssrPolyfills?.usePValueThreshold?.(experiment.project) || _pValueThreshold;
+  const pValueCorrection = getAnalysisPValueCorrection(
+    analysis,
+    ssrPolyfills?.useOrgSettings()?.pValueCorrection || hookPValueCorrection,
+  );
 
   const result = analysis.results[0];
 
@@ -92,8 +91,6 @@ export default function ExperimentTimeSeriesBlock({
     metricTagFilter: blockMetricTagFilter,
     metricsFilter: blockMetricIds,
     sliceTagsFilter: blockSliceTagsFilter,
-    statsEngine,
-    pValueCorrection,
     settingsForSnapshotMetrics,
     shouldShowMetricSlices: true,
     enableExpansion: true,
@@ -104,19 +101,19 @@ export default function ExperimentTimeSeriesBlock({
       blockSortBy === "metrics" && blockMetricIds && blockMetricIds.length > 0
         ? blockMetricIds
         : undefined,
-    pValueThreshold,
   });
 
   // Filter rows based on expansion state when there's no slice filter
   const hasSliceFilter =
     blockSliceTagsFilter && blockSliceTagsFilter.length > 0;
   const filteredRows = useMemo(() => {
+    const visibleRows = excludeFunnelSliceRows(rows);
     if (hasSliceFilter) {
       // When filter is active, use isHiddenByFilter from the hook
-      return rows;
+      return visibleRows;
     }
     // When no filter, filter out slice rows that aren't expanded
-    return rows.filter((row) => {
+    return visibleRows.filter((row) => {
       if (!row.isChildRow) return true; // Always include parent rows
       // For slice rows, check if parent metric is expanded
       if (row.parentRowId) {
@@ -141,13 +138,13 @@ export default function ExperimentTimeSeriesBlock({
 
   return (
     <>
-      {Object.entries(rowGroups).map(([resultGroup, rows]) =>
-        !rows.length ? null : (
+      {Object.entries(rowGroups).map(([resultGroup, groupRows]) =>
+        !groupRows.length ? null : (
           <div key={resultGroup} className="mb-4">
             <h4 className="mb-3">
               {`${resultGroup.charAt(0).toUpperCase() + resultGroup.slice(1)} Metrics`}
             </h4>
-            {rows.map((row) => {
+            {groupRows.map((row) => {
               // Only render parent rows (not slice rows) for time series
               if (row.isSliceRow) return null;
 
@@ -204,8 +201,8 @@ export default function ExperimentTimeSeriesBlock({
                       <ExperimentMetricTimeSeriesGraphWrapper
                         key={metric.id}
                         experimentId={experiment.id}
-                        pValueThreshold={pValueThreshold}
                         phase={snapshot.phase}
+                        snapshotSettings={snapshot.settings}
                         metric={metric}
                         differenceType={
                           analysis?.settings.differenceType || "relative"
@@ -256,8 +253,8 @@ export default function ExperimentTimeSeriesBlock({
                           </div>
                           <ExperimentMetricTimeSeriesGraphWrapper
                             experimentId={experiment.id}
-                            pValueThreshold={pValueThreshold}
                             phase={snapshot.phase}
+                            snapshotSettings={snapshot.settings}
                             metric={sliceRow.metric}
                             differenceType={
                               analysis?.settings.differenceType || "relative"

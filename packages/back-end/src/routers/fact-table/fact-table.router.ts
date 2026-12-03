@@ -6,7 +6,7 @@ import {
   createFactTablePropsValidator,
   updateFactFilterPropsValidator,
   updateColumnPropsValidator,
-  updateFactTablePropsValidator,
+  putFactTableBodyValidator,
   testFactFilterPropsValidator,
   testRowFiltersPropsValidator,
   testVirtualColumnPropsValidator,
@@ -16,6 +16,8 @@ import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRe
 import * as rawFactTableController from "./fact-table.controller";
 
 const router = express.Router();
+
+const MAX_FACT_TABLE_IDS = 50;
 
 const factTableController = wrapController(rawFactTableController);
 
@@ -36,7 +38,22 @@ router.post(
   factTableController.postFactTable,
 );
 
-router.get("/fact-tables", factTableController.getFactTables);
+router.get(
+  "/fact-tables",
+  validateRequestMiddleware({
+    query: z
+      .object({
+        ids: z
+          .string()
+          .refine((ids) => ids.split(",").length <= MAX_FACT_TABLE_IDS, {
+            message: `At most ${MAX_FACT_TABLE_IDS} ids`,
+          })
+          .optional(),
+      })
+      .strict(),
+  }),
+  factTableController.getFactTables,
+);
 
 router.get(
   "/fact-tables/:id",
@@ -50,7 +67,7 @@ router.put(
   "/fact-tables/:id",
   validateRequestMiddleware({
     params: factTableParams,
-    body: updateFactTablePropsValidator,
+    body: putFactTableBodyValidator,
   }),
   factTableController.putFactTable,
 );
@@ -132,6 +149,14 @@ router.put(
     body: updateColumnPropsValidator,
   }),
   factTableController.putColumn,
+);
+
+router.get(
+  "/fact-tables/:id/column/:column/cached-explorations",
+  validateRequestMiddleware({
+    params: columnParams,
+  }),
+  factTableController.getColumnCachedExplorationsForDelete,
 );
 
 router.delete(

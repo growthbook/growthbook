@@ -217,6 +217,7 @@ export async function planBulkPublish(
   // introduced violations retain a live baseline.
   const overlayContext = getContextForAgendaJobByOrgObject(context.org);
   overlayContext.scanContextOverride = overlayContext;
+  overlayContext.warningReaderContext = context;
   const applyOverlaysExcluding = (excluded: Loaded) => {
     const others = loaded.filter((l) => l !== excluded);
     for (const type of bulkPublishTargetTypes) {
@@ -258,20 +259,24 @@ export async function planBulkPublish(
     // Armed (non-locking) sibling schedules deliberately do NOT gate — they
     // behave as under sequential manual publishing, where fire-time
     // governance owns that collision. Only lock-others siblings block.
-    const bypassPermission = l.adapter.canBypassApproval(context, l.entity);
+    const bypassPermission = l.adapter.canBypassApproval(
+      context,
+      l.entity,
+      l.revision,
+    );
     const clearance: PublishGateClearance = {
       ignoreWarnings: flags.ignoreWarnings,
       skipSchemaValidation: flags.skipSchemaValidation && orgWideBypass,
       skipHooks: flags.skipHooks && orgWideBypass,
       bypassApprovalPermission: bypassPermission,
       restApiBypassesReviews: flags.restApiBypassesReviews,
-      canForceMergeStaleBase:
-        bypassPermission ||
-        (l.adapter.staleBaseForceAllowsRestBypass &&
-          flags.restApiBypassesReviews),
+      // As a single publish: the REST bypass setting clears approval, not an
+      // out-of-date draft.
+      canForceMergeStaleBase: bypassPermission,
     };
 
     const bypassedGates: PlannedItemPublish["bypassedGates"] = [];
+    const skippedGates: PlannedItemPublish["skippedGates"] = [];
     let approvalBypassed = false;
     let itemBlocked = false;
     for (const gate of gates) {
@@ -286,6 +291,7 @@ export async function planBulkPublish(
           outcome: "bypassed",
           via: disposition.via,
         });
+        skippedGates.push({ ...gate, via: disposition.via });
         if (gate.severity === "warning") warnings.push(...gate.messages);
         if (gate.type === "approval-required") approvalBypassed = true;
       }
@@ -307,6 +313,7 @@ export async function planBulkPublish(
       },
       isApprovalBypass: approvalBypassed,
       bypassedGates,
+      skippedGates,
     });
   }
 
@@ -428,8 +435,10 @@ export async function commitBulkPublish(
       let ok = false;
       try {
         ok = await adapter.claim(context, item.revision, item.baseline, {
+          entityPreImage: item.entityPreImage,
           isApprovalBypass: item.isApprovalBypass,
           comment: plan.flags.comment,
+          desiredState: item.desiredState,
         });
       } catch (e) {
         logger.error(
@@ -622,6 +631,10 @@ export async function commitBulkPublish(
         context.sdkPayloadRefreshBuffer
       ) {
         context.sdkPayloadRefreshBuffer.keys.push(...applyBuffer.keys);
+        context.sdkPayloadRefreshBuffer.sdkConnections = [
+          ...(context.sdkPayloadRefreshBuffer.sdkConnections ?? []),
+          ...(applyBuffer.sdkConnections ?? []),
+        ];
         context.sdkPayloadRefreshBuffer.treatEmptyProjectAsGlobal ||=
           applyBuffer.treatEmptyProjectAsGlobal;
       }

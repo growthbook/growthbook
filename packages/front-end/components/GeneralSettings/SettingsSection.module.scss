@@ -1,0 +1,110 @@
+.section {
+  padding-top: 28px;
+  scroll-margin-top: calc(var(--settings-section-top) + 8px);
+
+  // Anchors inside a section also clear its sticky header (~48px).
+  [id] {
+    scroll-margin-top: calc(var(--settings-section-top) + 56px);
+  }
+}
+
+.header {
+  position: sticky;
+  top: var(--settings-section-top);
+  z-index: 6;
+  background: var(--color-background);
+  --header-pad-top: 12px;
+  padding: var(--header-pad-top) 0 6px;
+  border-bottom: 1px solid var(--slate-a4);
+}
+
+.noResults {
+  margin-top: 16px;
+  padding: 40px 24px;
+  background: var(--color-panel-solid);
+  border: 1px solid var(--slate-a4);
+  border-radius: 8px;
+  text-align: center;
+}
+
+// Lets the last section reach the top of the viewport so scroll spy can select it.
+.spacer {
+  height: 45vh;
+}
+
+.savedToastSlot {
+  position: sticky;
+  bottom: var(--space-4);
+  z-index: 30;
+  margin-top: var(--space-4);
+  pointer-events: none;
+}
+
+.savedToast {
+  padding: 12px 24px;
+  border-radius: 8px;
+  background: var(--indigo-12);
+  color: var(--indigo-1);
+  box-shadow: var(--shadow-4);
+  animation: savedToastIn 160ms ease-out;
+}
+
+.savedToastIcon {
+  color: var(--green-9);
+}
+
+@keyframes savedToastIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+.unsavedDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber-9);
+  flex-shrink: 0;
+}
+
+.generalContent {
+  max-width: var(--settings-general-width);
+  // Ends the save bar's Save on the cards' right edge.
+  --settings-content-max-width: var(--settings-general-width);
+  padding-top: var(--space-3);
+
+  // Under the jump menu, the first item starts as close as a page's title
+  // does.
+  @mixin under-jump-menu {
+    padding-top: 0;
+
+    // 12px under the jump menu's trigger: takes back the gap under its row.
+    .searchSummary {
+      margin-top: calc(-1 * var(--space-2));
+    }
+
+    .section:first-child {
+      padding-top: 0;
+    }
+    .section:first-child .header {
+      margin-top: calc(-1 * var(--header-pad-top));
+    }
+  }
+  @media (max-width: 1023px) {
+    @include under-jump-menu;
+  }
+  // The docked AI panel leaves too little room (SettingsNavContext's crowded).
+  &.crowded {
+    @include under-jump-menu;
+  }
+}
+
+.visuallyHidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

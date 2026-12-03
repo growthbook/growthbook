@@ -9,28 +9,32 @@ import {
 import Text from "@/ui/Text";
 import aiChatStyles from "./AIChatPrimitives.module.scss";
 
-interface AssistantBubbleProps {
+export function AssistantBubble({
+  children,
+  variant = "message",
+}: {
   children: React.ReactNode;
-  wide?: boolean;
-}
-
-export function AssistantBubble({ children, wide }: AssistantBubbleProps) {
+  variant?: "message" | "artifact";
+}) {
   return (
     <Box
       style={{
-        borderRadius: "var(--radius-3)",
-        padding: "8px 12px",
+        borderRadius: variant === "artifact" ? "var(--radius-3)" : undefined,
+        padding: variant === "artifact" ? "8px 12px 12px" : "2px 0",
         alignSelf: "flex-start",
-        background: "var(--color-panel-solid)",
-        border: "1px solid var(--slate-a5)",
-        ...(wide
-          ? {
-              width: "min(920px, 100%)",
-              maxWidth: "100%",
-              minWidth: 0,
-              paddingBottom: 12,
-            }
-          : { maxWidth: "85%" }),
+        width: "min(920px, 100%)",
+        maxWidth: "100%",
+        minWidth: 0,
+        // Set by its container (the AI Assistant panel, AgentPanel.tsx); as before
+        // otherwise.
+        background:
+          variant === "artifact"
+            ? "var(--ai-artifact-bg, var(--color-panel-solid))"
+            : undefined,
+        border:
+          variant === "artifact"
+            ? "1px solid var(--ai-artifact-border, var(--slate-a5))"
+            : undefined,
       }}
       className={aiChatStyles.bubble}
     >
@@ -39,19 +43,31 @@ export function AssistantBubble({ children, wide }: AssistantBubbleProps) {
   );
 }
 
-export function UserBubble({ children }: { children: React.ReactNode }) {
+export function UserBubble({
+  children,
+  soft = false,
+}: {
+  children: React.ReactNode;
+  /**
+   * Opt-in (the AI Assistant panel): speech-bubble corners, so it reads as a
+   * message, not a button.
+   */
+  soft?: boolean;
+}) {
   return (
     <Box
       style={{
-        borderRadius: "var(--radius-3)",
+        borderRadius: soft ? "16px 16px 4px 16px" : "var(--radius-3)",
         padding: "8px 12px",
         maxWidth: "85%",
         alignSelf: "flex-end",
-        background: "var(--violet-10)",
+        background: soft ? "var(--violet-a3)" : "var(--violet-10)",
         marginLeft: "auto",
         whiteSpace: "pre-wrap",
       }}
-      className={`${aiChatStyles.bubble} ${aiChatStyles.userBubble}`}
+      className={`${aiChatStyles.bubble} ${
+        soft ? aiChatStyles.userBubbleSoft : aiChatStyles.userBubble
+      }`}
     >
       {children}
     </Box>
@@ -87,6 +103,18 @@ export function ThinkingBubble({ label }: { label: string }) {
         </Text>
       </Flex>
     </AssistantBubble>
+  );
+}
+
+export function InlineLinkLoadingIndicator() {
+  return (
+    <span
+      className={`${aiChatStyles.spinIcon} ${aiChatStyles.inlineLinkLoading}`}
+      role="status"
+      aria-label="Loading link"
+    >
+      <PiCircleNotch size={12} />
+    </span>
   );
 }
 

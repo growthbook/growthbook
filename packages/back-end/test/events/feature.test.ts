@@ -11,6 +11,9 @@ import { setupApp } from "back-end/test/api/api.setup";
 
 jest.mock("back-end/src/events/notifiers/EventNotifier", () => ({
   EventNotifier: class Dummy {
+    static defineJob() {
+      return undefined;
+    }
     perform() {
       return undefined;
     }
@@ -55,12 +58,10 @@ describe("features events", () => {
       org,
       models: {
         safeRollout: {
-          getAllPayloadSafeRollouts: jest
-            .fn()
-            .mockResolvedValue(new Map([["sr_123", safeRollout]])),
+          getByIds: jest.fn().mockResolvedValue([safeRollout]),
         },
         savedGroups: {
-          getAll: jest.fn().mockResolvedValue([]),
+          getMetadata: jest.fn().mockResolvedValue([]),
         },
       },
       getProjects: jest.fn().mockResolvedValue([]),
@@ -459,7 +460,7 @@ describe("features events", () => {
     expect(rawPayload.environments.length).toBe(2);
   });
 
-  it("includes all environments when archiving a feature (global event)", async () => {
+  it("includes every enabled environment when archiving a feature", async () => {
     let rawPayload;
 
     jest
@@ -471,8 +472,20 @@ describe("features events", () => {
         return result;
       });
 
-    const unarchivedFeature = { ...featureSnapshot, archived: false };
-    const archivedFeature = { ...featureSnapshot, archived: true };
+    const environmentSettings = {
+      production: { enabled: true, rules: [] },
+      dev: { enabled: true, rules: [] },
+    };
+    const unarchivedFeature = {
+      ...featureSnapshot,
+      environmentSettings,
+      archived: false,
+    };
+    const archivedFeature = {
+      ...featureSnapshot,
+      environmentSettings,
+      archived: true,
+    };
 
     await logFeatureUpdatedEvent(context, unarchivedFeature, archivedFeature);
 

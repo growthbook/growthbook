@@ -1,14 +1,18 @@
 import {
+  assertTargetingDestination,
+  withStagedTargeting,
+} from "shared/permissions";
+import {
   getApplicableEnvIds,
   getRulesForEnvironment,
   normalizeTargetingInUpdates,
   stemRuleId,
-  validateFeatureValue,
 } from "shared/util";
 import { isEqual, omit } from "lodash";
 import { updateFeatureValidator } from "shared/validators";
 import { FeatureInterface, FeatureRule } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
+import { assertStorableFeatureValue } from "back-end/src/util/storableFeatureValue";
 import { assertFeatureMoveDependentsGuard } from "back-end/src/services/moveDependentsGuard";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import type { BypassedGate } from "back-end/src/revisions/publishGates";
@@ -18,7 +22,6 @@ import {
 } from "back-end/src/services/owner";
 import {
   getFeature,
-  updateFeature as updateFeatureToDb,
   createAndPublishRevision,
 } from "back-end/src/models/FeatureModel";
 import { getExperimentMapForFeature } from "back-end/src/models/ExperimentModel";
@@ -26,10 +29,10 @@ import { BadRequestError } from "back-end/src/util/errors";
 import {
   addIdsToFlatRules,
   addIdsToRules,
+  assertHoldoutValueValid,
   fromApiEnvSettingsRulesToFeatureEnvSettingsRules,
   getApiFeatureObj,
-  getNextScheduledUpdate,
-  getSavedGroupMap,
+  getFeatureDefinitionLookups,
   inheritStoredRolloutSeeds,
   updateInterfaceEnvSettingsFromApiEnvSettings,
 } from "back-end/src/services/features";
@@ -56,6 +59,7 @@ import {
 import { shouldValidateCustomFieldsOnUpdate } from "back-end/src/util/custom-fields";
 import { parseApiJsonSchema } from "back-end/src/util/feature-json-schema";
 import { assertValidPrerequisiteParents } from "back-end/src/services/prerequisiteParents";
+import { holdFeatureUpdate } from "back-end/src/services/confirmations";
 import { validateEnvKeys } from "./postFeature";
 import {
   validateChangedRuleReferences,
@@ -133,6 +137,16 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
     }
 
     await assertValidProjectId(project, req.context);
+    assertTargetingDestination({
+      permissions: req.context.permissions,
+      existing: feature,
+      proposed: withStagedTargeting(feature, {
+        project,
+        targetingAllProjects,
+        targetingProjects,
+      }),
+      optedOut: await req.context.getTargetingOptOutProjectIds(),
+    });
     await assertValidProjectIds(targetingProjects, req.context);
 
     // check if the custom fields are valid
@@ -168,7 +182,7 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
     // ensure default value matches value type
     let defaultValue;
     if (req.body.defaultValue != null) {
-      defaultValue = validateFeatureValue(
+      defaultValue = assertStorableFeatureValue(
         feature,
         req.body.defaultValue,
         "Default value",
@@ -207,6 +221,12 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
             feature.valueType,
           )
         : null;
+    // Judged by the schema this request leaves in place.
+    assertHoldoutValueValid(
+      req.context,
+      jsonSchema ? { ...feature, jsonSchema } : feature,
+      req.body.holdout,
+    );
 
     // The backing config is fixed at creation — reject any attempt to change it
     // (a no-op resend of the same value is allowed). Matches the UI, which only
@@ -309,15 +329,6 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
       addIdsToRules(updates.environmentSettings, feature.id);
     }
 
-    // Recompute next-scheduled-update whenever top-level `rules` OR
-    // `environmentSettings` change (the latter for REST callers still posting
-    // v1-shape env rules, which adapters normalize upstream).
-    if (updates.rules !== undefined || updates.environmentSettings) {
-      updates.nextScheduledUpdate = getNextScheduledUpdate(
-        updates.rules ?? feature.rules,
-      );
-    }
-
     // JWT-backed REST calls should behave like dashboard actions: the org-level
     // REST bypass setting only applies to API keys/PATs.
     const canBypass = canBypassReviewChecks(req, feature);
@@ -338,11 +349,6 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
           settings.enabled !== feature.environmentSettings?.[env]?.enabled
         ) {
           changedEnvEnabled[env] = settings.enabled;
-          // Exclude enabled from the direct-write path to avoid applying it twice.
-          updates.environmentSettings[env] = {
-            ...updates.environmentSettings[env],
-            enabled: feature.environmentSettings?.[env]?.enabled ?? false,
-          };
         }
       }
     }
@@ -361,7 +367,8 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
       if (!envSettings.rules) continue;
       const converted = fromApiEnvSettingsRulesToFeatureEnvSettingsRules(
         req.context,
-        feature,
+        // Sparse values are judged on the default value this request leaves in place.
+        defaultValue !== undefined ? { ...feature, defaultValue } : feature,
         envSettings.rules,
         feature.rules ?? [],
         {
@@ -589,6 +596,11 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
       hasArchivedChange ||
       hasHoldoutChange;
 
+    // The landing inside createAndPublishRevision is this handler's only write
+    // to the feature document. A second write would not refuse to land over a
+    // newer revision and could put this request's value back over a rival's.
+    let updatedFeature: FeatureInterface = feature;
+
     if (hasRevisionChanges) {
       if (hasMetadataChanges) {
         await assertFeatureMoveDependentsGuard(
@@ -597,6 +609,15 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
           metadataChanges,
         );
       }
+      // `canBypass` ORs the two sources, so it cannot name which one applied.
+      // Ask the org setting directly; the permission is what remains.
+      const approvalGate: BypassedGate = {
+        type: "approval-required",
+        outcome: "bypassed",
+        via: canUseRestApiBypassSetting(req)
+          ? "restApiBypassesReviews"
+          : "bypassApprovalPermission",
+      };
       const revisionChanges: Partial<FeatureRevisionInterface> = {
         ...(hasEnvEnabledChanges
           ? { environmentsEnabled: changedEnvEnabled }
@@ -626,12 +647,26 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
         user: req.eventAudit,
         org: req.organization,
         changes: revisionChanges,
-        comment: "Created via REST API",
+        comment: req.body.comment ?? "Created via REST API",
         canBypassApprovalChecks: canBypass,
+        beforeLanding: ({ bypassesApproval }) =>
+          holdFeatureUpdate(
+            req.context,
+            feature,
+            {
+              archived: newArchived,
+              envEnabled: changedEnvEnabled,
+              defaultValue: defaultValueChanged,
+              rules: changedRuleEnvironments.length > 0,
+              metadata: Object.keys(metadataChanges),
+              prerequisites: hasPrereqChanges,
+              holdout: hasHoldoutChange,
+            },
+            bypassesApproval ? [approvalGate] : [],
+          ),
       });
 
-      Object.assign(feature, updatedFeatureFromRevision);
-      updates.version = revision.version;
+      updatedFeature = updatedFeatureFromRevision;
 
       // This path creates AND publishes a live revision, so it owes the same
       // `revision.published` webhook the dedicated publish endpoints emit. Without it
@@ -640,7 +675,7 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
 
       // Dispatched HERE, immediately after the revision commits — not at the end of
       // the handler. The publish is already live at this point; everything between
-      // (the metadata write, the tags diff, the audit entry, and four reads for the
+      // (the tags diff, the audit entry, and four reads for the
       // response payload) can throw, and every one of them turned a live publish into
       // a 500 with no lifecycle event at all. Those later steps are not part of the
       // publish, so their failure does not make this event untrue.
@@ -649,8 +684,12 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
       try {
         await dispatchFeatureRevisionEvent(
           req.context,
-          feature,
-          await getPublishedRevisionForEvents(req.context, feature, revision),
+          updatedFeature,
+          await getPublishedRevisionForEvents(
+            req.context,
+            updatedFeature,
+            revision,
+          ),
           "revision.published",
           {},
         );
@@ -660,39 +699,8 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
           `Failed to dispatch revision.published for feature ${feature.id}`,
         );
       }
-      if (bypassedApproval) {
-        bypassedGates.push({
-          type: "approval-required",
-          outcome: "bypassed",
-          // `canBypass` ORs the two sources, so it cannot name which one applied.
-          // Ask the org setting directly; the permission is what remains.
-          via: canUseRestApiBypassSetting(req)
-            ? "restApiBypassesReviews"
-            : "bypassApprovalPermission",
-        });
-      }
-
-      // The enabled flips were excluded from the direct-write `updates` above
-      // (frozen to their pre-update values) so they apply exactly once, via
-      // the revision publish. The direct write below runs after the publish,
-      // so re-sync the frozen values from the published feature state.
-      if (updates.environmentSettings) {
-        for (const env of Object.keys(changedEnvEnabled)) {
-          updates.environmentSettings[env] = {
-            ...updates.environmentSettings[env],
-            enabled:
-              feature.environmentSettings?.[env]?.enabled ??
-              changedEnvEnabled[env],
-          };
-        }
-      }
+      if (bypassedApproval) bypassedGates.push(approvalGate);
     }
-
-    const updatedFeature = await updateFeatureToDb(
-      req.context,
-      feature,
-      updates,
-    );
 
     await addTagsDiff(
       req.context.org.id,
@@ -709,8 +717,6 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
       details: auditDetailsUpdate(feature, updatedFeature),
     });
 
-    const groupMap = await getSavedGroupMap(req.context);
-
     const experimentMap = await getExperimentMapForFeature(
       req.context,
       feature.id,
@@ -722,8 +728,10 @@ export const updateFeature = createApiRequestHandler(updateFeatureValidator)(
       feature: updatedFeature,
       version: updatedFeature.version,
     });
-    const safeRolloutMap =
-      await req.context.models.safeRollout.getAllPayloadSafeRollouts();
+    const { groupMap, safeRolloutMap } = await getFeatureDefinitionLookups(
+      req.context,
+      { features: [updatedFeature], experiments: experimentMap.values() },
+    );
     return {
       feature: await resolveOwnerEmail(
         getApiFeatureObj({

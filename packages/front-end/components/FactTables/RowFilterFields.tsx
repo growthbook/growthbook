@@ -38,6 +38,7 @@ export function RowFilterFields({
   const firstSelectOptions = getRowFilterSelectOptions({
     columnOptions,
     savedFilters: columnSource.savedFilters,
+    savedFiltersLabel: columnSource.savedFiltersLabel,
     selectedSavedFilterId:
       filter.operator === "saved_filter" ? filter.values?.[0] : undefined,
   });
@@ -55,7 +56,7 @@ export function RowFilterFields({
 
   const columnSelect = isSqlExpr ? null : (
     <SelectField
-      size="small"
+      size="md"
       value={getRowFilterSelectValue(filter)}
       onChange={(v) =>
         onUpdate(
@@ -77,7 +78,7 @@ export function RowFilterFields({
   const operatorSelect = state.operatorInputRequired &&
     firstSelectCompleted && (
       <SelectField
-        size="small"
+        size="md"
         value={state.displayOperator}
         onChange={(v: RowFilter["operator"]) =>
           onUpdate(getRowFilterOperatorChange(v, filter, state.isDateColumn))

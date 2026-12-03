@@ -1,4 +1,8 @@
 import { NO_ENVIRONMENT_BINDING } from "shared/permissions";
+import {
+  MAX_SAVED_GROUP_DESCRIPTION_LENGTH,
+  isInternalAttributeName,
+} from "shared/constants";
 import { FC, useEffect, useMemo, useRef, useState } from "react";
 import {
   CreateSavedGroupProps,
@@ -14,9 +18,11 @@ import {
   getApprovalFlowSettings,
 } from "shared/enterprise";
 import { useForm } from "react-hook-form";
+import { useRouter } from "next/router";
 import {
   draftValuesEqual,
   isIdListSupportedAttribute,
+  isRemoteGroupSupportedAttribute,
   validateAndFixCondition,
 } from "shared/util";
 import { getDefaultProjectsForNewResource } from "shared/demo-datasource";
@@ -42,6 +48,9 @@ import useOrgSettings from "@/hooks/useOrgSettings";
 import Link from "@/ui/Link";
 import SelectOwner from "@/components/Owner/SelectOwner";
 import Callout from "@/ui/Callout";
+import LargeSavedGroupPerformanceWarning, {
+  useLargeSavedGroupSupport,
+} from "@/components/SavedGroups/LargeSavedGroupSupportWarning";
 import ConflictCallout, {
   ConflictProvider,
 } from "@/components/DraftConflicts/ConflictContext";
@@ -52,8 +61,17 @@ import SavedGroupDraftSelectorForChanges, {
 } from "@/components/SavedGroups/SavedGroupDraftSelectorForChanges";
 
 import useProjectOptions from "@/hooks/useProjectOptions";
+import { draftModeCta } from "@/components/DraftSelector";
 
-type SavedGroupFormValues = CreateSavedGroupProps;
+// The upload version is a form value so resolving a conflict can change it.
+type SavedGroupFormValues = CreateSavedGroupProps &
+  Pick<UpdateSavedGroupProps, "currentUploadVersion">;
+
+export const SAVED_GROUP_TYPE_LABELS: Record<SavedGroupType, string> = {
+  condition: "Condition Group",
+  list: "ID List",
+  remote: "Remote Group",
+};
 
 const SavedGroupForm: FC<{
   close: () => void;
@@ -69,6 +87,9 @@ const SavedGroupForm: FC<{
   liveVersion?: SavedGroupInterface;
   editInfoOnly?: boolean;
   editConditionOnly?: boolean;
+  focusDescription?: boolean;
+  /** Remote groups: switch to this upload version, and nothing else. */
+  useUploadVersion?: number;
   autoBypassApproval?: boolean;
   mutate?: () => void | Promise<void>;
 }> = ({
@@ -85,10 +106,13 @@ const SavedGroupForm: FC<{
   liveVersion,
   editInfoOnly = false,
   editConditionOnly = false,
+  focusDescription = false,
+  useUploadVersion,
   autoBypassApproval = false,
   mutate,
 }) => {
   const { apiCall, orgId } = useAuth();
+  const router = useRouter();
   const settings = useOrgSettings();
   const { savedGroupSizeLimit } = settings;
   const { user } = useUser();
@@ -154,6 +178,10 @@ const SavedGroupForm: FC<{
     if (isMetadataOnlyRevisionFlow) return "new";
     return draftSelectedId ? "existing" : "new";
   });
+  const cta = draftModeCta(draftMode, {
+    bypassesApproval: isApprovalFlowRequired && !autoBypassApproval,
+    publishLabel: editInfoOnly ? "Save" : "Publish",
+  });
 
   const allRevisionsForLabel = allRevisions ?? openRevisions;
 
@@ -183,6 +211,7 @@ const SavedGroupForm: FC<{
       currentRevision?.status === "merged");
 
   const { mutateDefinitions, project, getProjectById } = useDefinitions();
+  const largeSavedGroupSupport = useLargeSavedGroupSupport(project);
 
   const { data: savedGroupsData } = useApi<{
     savedGroups: SavedGroupWithoutValues[];
@@ -194,7 +223,7 @@ const SavedGroupForm: FC<{
   const savedGroupsLoaded = savedGroupsData !== undefined;
 
   const [errorMessage, setErrorMessage] = useState("");
-  const [showDescription, setShowDescription] = useState(false);
+  const [showDescription, setShowDescription] = useState(focusDescription);
   const [upgradeModal, setUpgradeModal] = useState(false);
   const [adminBypassSizeLimit, setAdminBypassSizeLimit] = useState(false);
 
@@ -206,6 +235,7 @@ const SavedGroupForm: FC<{
 
   const form = useForm<SavedGroupFormValues>({
     defaultValues: {
+      currentUploadVersion: useUploadVersion ?? current.currentUploadVersion,
       groupName: current.groupName || "",
       owner: current.owner || "",
       attributeKey: current.attributeKey || "",
@@ -233,7 +263,9 @@ const SavedGroupForm: FC<{
       projects: current.projects ?? [],
       ...(current.type === "condition"
         ? { condition: current.condition ?? "" }
-        : { values: current.values ?? [] }),
+        : current.type === "remote"
+          ? { currentUploadVersion: current.currentUploadVersion ?? null }
+          : { values: current.values ?? [] }),
     },
     labels: {
       groupName: "Name",
@@ -242,6 +274,7 @@ const SavedGroupForm: FC<{
       projects: "Projects",
       condition: "Condition",
       values: "IDs",
+      currentUploadVersion: "Upload version",
     },
     formatters: {
       projects: namedProjectsFormatter(getProjectById),
@@ -286,6 +319,7 @@ const SavedGroupForm: FC<{
 
     const currentFormValues = form.getValues();
     const newValues = {
+      currentUploadVersion: useUploadVersion ?? baseData.currentUploadVersion,
       groupName: baseData.groupName || "",
       owner: baseData.owner || "",
       attributeKey: baseData.attributeKey || "",
@@ -313,6 +347,7 @@ const SavedGroupForm: FC<{
     seedKey,
     currentRevision,
     liveVersion,
+    useUploadVersion,
     type,
     project,
     orgId,
@@ -369,21 +404,28 @@ const SavedGroupForm: FC<{
   const listAboveSizeLimit = savedGroupSizeLimit
     ? (form.watch("values") ?? []).length > savedGroupSizeLimit
     : false;
-  const isValid = editInfoOnly
-    ? !!form.watch("groupName")
-    : editConditionOnly
-      ? !!form.watch("condition")
-      : !!form.watch("groupName") &&
-        (type === "list"
-          ? !!form.watch("attributeKey") &&
-            (!listAboveSizeLimit || adminBypassSizeLimit)
-          : !!form.watch("condition"));
+  const editUploadOnly = useUploadVersion !== undefined;
+  // Content-only edits don't touch the fields the project check is about.
+  const editContentOnly = editConditionOnly || editUploadOnly;
+  const isValid = editUploadOnly
+    ? true
+    : editInfoOnly
+      ? !!form.watch("groupName")
+      : editConditionOnly
+        ? !!form.watch("condition")
+        : !!form.watch("groupName") &&
+          (type === "condition"
+            ? !!form.watch("condition")
+            : !!form.watch("attributeKey") &&
+              (type === "remote" ||
+                !listAboveSizeLimit ||
+                adminBypassSizeLimit));
 
   const getCtaDisabledMessage = (): string | undefined => {
     if (isEditBlocked) {
       return "This revision is discarded and cannot be edited.";
     }
-    if (!hasProjectPermission && !editConditionOnly) {
+    if (!hasProjectPermission && !editContentOnly) {
       if (!selectedProjects.length && projectsOptions.length > 0) {
         return "Select a project to continue.";
       }
@@ -397,7 +439,7 @@ const SavedGroupForm: FC<{
     }
     if (!form.watch("groupName")) return "Enter a name to continue.";
     if (editInfoOnly) return undefined;
-    if (type === "list") {
+    if (type !== "condition") {
       if (!form.watch("attributeKey")) {
         return "Select an attribute key to continue.";
       }
@@ -408,6 +450,11 @@ const SavedGroupForm: FC<{
     return form.watch("condition") ? undefined : "Add a condition to continue.";
   };
   const ctaDisabledMessage = getCtaDisabledMessage();
+
+  const isSupportedAttribute =
+    type === "remote"
+      ? isRemoteGroupSupportedAttribute
+      : isIdListSupportedAttribute;
 
   // Create a Map from saved groups for cycle detection
   const groupMap = useMemo(
@@ -423,38 +470,19 @@ const SavedGroupForm: FC<{
       open={true}
       size="lg"
       header={
-        editInfoOnly
-          ? "Edit Information"
-          : editConditionOnly
-            ? "Edit Condition"
-            : `${current.id ? "Edit" : "Add"} ${
-                type === "condition" ? "Condition Group" : "ID List"
-              }`
+        editUploadOnly
+          ? `Use Version ${useUploadVersion}`
+          : editInfoOnly
+            ? "Edit Information"
+            : editConditionOnly
+              ? "Edit Condition"
+              : `${current.id ? "Edit" : "Add"} ${SAVED_GROUP_TYPE_LABELS[type]}`
       }
-      cta={
-        !current.id
-          ? "Submit"
-          : draftMode === "publish"
-            ? isApprovalFlowRequired && !autoBypassApproval
-              ? "Publish"
-              : "Save"
-            : isMetadataOnlyRevisionFlow
-              ? draftMode === "existing"
-                ? "Update revision"
-                : "Add to a new revision"
-              : "Save to draft"
-      }
-      submitColor={
-        current.id &&
-        draftMode === "publish" &&
-        isApprovalFlowRequired &&
-        !autoBypassApproval
-          ? "danger"
-          : "primary"
-      }
+      cta={current.id ? cta.label : "Submit"}
+      submitColor={current.id && cta.bypass ? "danger" : "primary"}
       ctaEnabled={
         isValid &&
-        (editConditionOnly || hasProjectPermission) &&
+        (editContentOnly || hasProjectPermission) &&
         !isEditBlocked &&
         conflict.resolved
       }
@@ -504,6 +532,10 @@ const SavedGroupForm: FC<{
                 : {}),
               ...(fieldChanged("projects") ? { projects: value.projects } : {}),
             };
+          } else if (editUploadOnly) {
+            payload = fieldChanged("currentUploadVersion")
+              ? { currentUploadVersion: value.currentUploadVersion }
+              : {};
           } else if (editConditionOnly) {
             payload = fieldChanged("condition")
               ? { condition: value.condition }
@@ -557,7 +589,11 @@ const SavedGroupForm: FC<{
               ? Object.fromEntries(
                   Object.keys(payload).map((k) => [
                     k,
-                    (livePin as unknown as Record<string, unknown>)[k],
+                    // null, not undefined: JSON drops undefined, which would
+                    // skip the conflict check for a group's first upload
+                    k === "currentUploadVersion"
+                      ? (livePin.currentUploadVersion ?? null)
+                      : (livePin as unknown as Record<string, unknown>)[k],
                   ]),
                 )
               : guard.baseline;
@@ -598,12 +634,13 @@ const SavedGroupForm: FC<{
           }
         }
         // Create new saved group
-        else {
+        let createdId: string | null = null;
+        if (!current.id) {
           const payload: CreateSavedGroupProps = {
             ...value,
           };
           setErrorMessage("");
-          await apiCall(
+          const res = await apiCall<{ savedGroup: SavedGroupInterface }>(
             `/saved-groups`,
             {
               method: "POST",
@@ -617,9 +654,14 @@ const SavedGroupForm: FC<{
               }
             },
           );
+          createdId = res.savedGroup.id;
         }
         mutateDefinitions({});
         await mutate?.();
+        // Uploads happen on the group's page
+        if (type === "remote" && createdId) {
+          await router.push(`/saved-groups/${createdId}`);
+        }
       })}
       error={errorMessage}
     >
@@ -648,12 +690,24 @@ const SavedGroupForm: FC<{
         </Callout>
       )}
       {!editInfoOnly && !editConditionOnly && current.type === "condition" && (
-        <div className="form-group">
-          Updating this group will automatically update any associated Features
-          and Experiments.
-        </div>
+        <>
+          <LargeSavedGroupPerformanceWarning
+            type="condition"
+            {...largeSavedGroupSupport}
+            openUpgradeModal={() => setUpgradeModal(true)}
+          />
+          <div className="form-group">
+            Updating this group will automatically update any associated
+            Features and Experiments.
+          </div>
+        </>
       )}
-      {!editConditionOnly && (
+      {editUploadOnly && (
+        <Text as="p" mb="3">
+          The group will use the IDs from version {useUploadVersion}.
+        </Text>
+      )}
+      {!editContentOnly && (
         <>
           <Field
             size="legacy"
@@ -672,7 +726,8 @@ const SavedGroupForm: FC<{
                 labelClassName="font-weight-bold"
                 required={false}
                 textarea
-                maxLength={100}
+                maxLength={MAX_SAVED_GROUP_DESCRIPTION_LENGTH}
+                autoFocus={focusDescription}
                 value={form.watch("description")}
                 onChange={(e) => {
                   form.setValue("description", e.target.value);
@@ -720,6 +775,7 @@ const SavedGroupForm: FC<{
       )}
 
       {!editInfoOnly &&
+        !editUploadOnly &&
         (type === "condition" ? (
           <>
             <ConditionInput
@@ -747,16 +803,18 @@ const SavedGroupForm: FC<{
               disabled={!!current.attributeKey}
               onChange={(v) => form.setValue("attributeKey", v)}
               placeholder="Choose one..."
-              options={attributeSchema.map((a) => ({
-                value: a.property,
-                label: a.property,
-              }))}
+              options={attributeSchema
+                .filter((a) => !isInternalAttributeName(a.property))
+                .map((a) => ({
+                  value: a.property,
+                  label: a.property,
+                }))}
               isOptionDisabled={({ label }) => {
                 const attr = attributeSchema.find(
                   (attr) => attr.property === label,
                 );
                 if (!attr) return false;
-                return !isIdListSupportedAttribute(attr);
+                return !isSupportedAttribute(attr);
               }}
               sort={false}
               formatOptionLabel={({ label }) => {
@@ -764,14 +822,18 @@ const SavedGroupForm: FC<{
                   (attr) => attr.property === label,
                 );
                 if (!attr) return label;
-                const unsupported = !isIdListSupportedAttribute(attr);
+                const unsupported = !isSupportedAttribute(attr);
                 return (
                   <div className={clsx(unsupported ? "disabled" : "")}>
                     {label}
                     {unsupported && (
                       <span className="float-right">
                         <Tooltip
-                          body="The datatype for this attribute key isn't valid for ID Lists. Try using a Condition Group instead"
+                          body={
+                            type === "remote"
+                              ? "Remote Groups need a string or number attribute."
+                              : "The datatype for this attribute key isn't valid for ID Lists. Try using a Condition Group instead"
+                          }
                           tipPosition="top"
                         >
                           unsupported datatype
@@ -783,7 +845,7 @@ const SavedGroupForm: FC<{
               }}
               helpText={current.attributeKey && "This field cannot be edited."}
             />
-            {!current.id && (
+            {!current.id && type === "list" && (
               <IdListItemInput
                 values={form.watch("values") || []}
                 setValues={(newValues) => {

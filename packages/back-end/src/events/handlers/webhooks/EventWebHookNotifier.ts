@@ -3,7 +3,6 @@ import {
   EventWebHookInterface,
   EventWebHookMethod,
 } from "shared/types/event-webhook";
-import { LegacyNotificationEvent } from "shared/types/events/notification-events";
 import { NotificationEventName } from "shared/types/events/event";
 import { getAgendaInstance } from "back-end/src/services/queueing";
 import { getEvent } from "back-end/src/models/EventModel";
@@ -14,21 +13,12 @@ import {
 import { findOrganizationById } from "back-end/src/models/OrganizationModel";
 import { createEventWebHookLog } from "back-end/src/models/EventWebHookLogModel";
 import { logger } from "back-end/src/util/logger";
-import { cancellableFetch } from "back-end/src/util/http.util";
-import {
-  getSlackMessageForNotificationEvent,
-  getSlackMessageForLegacyNotificationEvent,
-} from "back-end/src/events/handlers/slack/slack-event-handler-utils";
-import { isSlackWorkspacePlaceholderUrl } from "back-end/src/services/slack/slackWebApi";
-import { deliverSlackNotification } from "back-end/src/services/slack/deliverSlackNotification";
-import { getLegacyMessageForNotificationEvent } from "back-end/src/events/handlers/legacy";
+import { deliverEventNotification } from "back-end/src/services/notifications/deliverEventNotification";
 import { getContextForAgendaJobByOrgObject } from "back-end/src/services/organizations";
-import { SecretsReplacer } from "back-end/src/util/secrets";
+import { isBookkeepingExperimentUpdate } from "back-end/src/events/experimentUpdateNoise";
 import {
   EventWebHookErrorResult,
-  EventWebHookResult,
   EventWebHookSuccessResult,
-  getEventWebHookSignatureForPayload,
 } from "./event-webhooks-utils";
 
 let jobDefined = false;
@@ -52,9 +42,16 @@ export class EventWebHookNotifier implements Notifier {
     private options: EventWebHookNotificationHandlerOptions,
     private agenda: Agenda = getAgendaInstance(),
   ) {
+    EventWebHookNotifier.defineJob(this.agenda);
+  }
+
+  /**
+   * Registers the "eventWebHook" job with Agenda. Safe to call repeatedly.
+   */
+  static defineJob(agenda: Agenda): void {
     if (jobDefined) return;
 
-    this.agenda.define<EventWebHookJobData>(
+    agenda.define<EventWebHookJobData>(
       "eventWebHook",
       EventWebHookNotifier.handleAgendaJob,
     );
@@ -124,78 +121,16 @@ export class EventWebHookNotifier implements Notifier {
 
     const method = eventWebHook.method || "POST";
     const context = getContextForAgendaJobByOrgObject(organization);
-    const delivery = await (async () => {
-      if (
-        (eventWebHook.payloadType || "raw") === "slack" &&
-        isSlackWorkspacePlaceholderUrl(eventWebHook.url)
-      ) {
-        return deliverSlackNotification({ context, event, eventWebHook });
-      }
-
-      const payload = await (async () => {
-        let invalidPayloadType: never;
-
-        // There might be very old webhook definitions who don't have
-        // a payloadType at all. Assume "raw" in this case.
-        const payloadType = eventWebHook.payloadType || "raw";
-
-        switch (payloadType) {
-          case "json": {
-            if (!event.version) throw new Error("Internal error");
-            return event.data;
-          }
-
-          case "raw": {
-            const legacyPayload: LegacyNotificationEvent | undefined =
-              event.version
-                ? getLegacyMessageForNotificationEvent(event.data)
-                : event.data;
-            return legacyPayload;
-          }
-
-          case "slack": {
-            if (!event.version)
-              return getSlackMessageForLegacyNotificationEvent(
-                event.data,
-                eventId,
-              );
-            return getSlackMessageForNotificationEvent(event.data, eventId);
-          }
-
-          case "discord": {
-            const data = await (!event.version
-              ? getSlackMessageForLegacyNotificationEvent(event.data, eventId)
-              : getSlackMessageForNotificationEvent(event.data, eventId));
-
-            if (!data) return null;
-
-            return { content: data.text };
-          }
-
-          default:
-            invalidPayloadType = payloadType;
-            throw `Invalid payload type: ${invalidPayloadType}`;
-        }
-      })();
-      if (!payload) {
-        // Unsupported events return a null payload
-        return null;
-      }
-
-      const origin = new URL(eventWebHook.url).origin;
-
-      const applySecrets =
-        await context.models.webhookSecrets.getBackEndSecretsReplacer(origin);
-
-      const result = await EventWebHookNotifier.sendDataToWebHook({
-        payload,
-        eventWebHook,
-        method,
-        applySecrets,
-      });
-
-      return { result, payload };
-    })();
+    if (
+      eventWebHook.excludeBookkeepingUpdates &&
+      isBookkeepingExperimentUpdate(event)
+    )
+      return;
+    const delivery = await deliverEventNotification({
+      context,
+      event,
+      eventWebHook,
+    });
 
     // If the delivery is null, we don't need to do anything
     if (!delivery) {
@@ -203,6 +138,10 @@ export class EventWebHookNotifier implements Notifier {
     }
 
     const { result: webHookResult, payload: logPayload } = delivery;
+    const filters = {
+      projects: eventWebHook.projects,
+      environments: eventWebHook.environments,
+    };
 
     switch (webHookResult.result) {
       case "success":
@@ -214,6 +153,7 @@ export class EventWebHookNotifier implements Notifier {
           url: eventWebHook.url,
           method,
           payload: logPayload,
+          filters,
         });
 
       case "error":
@@ -225,81 +165,8 @@ export class EventWebHookNotifier implements Notifier {
           url: eventWebHook.url,
           method,
           payload: logPayload,
+          filters,
         });
-    }
-  }
-
-  /**
-   * This function makes the post request to the given event web hook with the provided payload,
-   * signing it.
-   * @param payload
-   * @param eventWebHook
-   */
-  private static async sendDataToWebHook<DataType>({
-    payload,
-    eventWebHook,
-    method,
-    applySecrets,
-  }: {
-    payload: DataType;
-    eventWebHook: EventWebHookInterface;
-    method: EventWebHookMethod;
-    applySecrets: SecretsReplacer;
-  }): Promise<EventWebHookResult> {
-    const requestTimeout = 30000;
-    const maxContentSize = 1000;
-
-    try {
-      const { url, signingKey, headers = {} } = eventWebHook;
-
-      const signature = getEventWebHookSignatureForPayload({
-        signingKey,
-        payload,
-      });
-
-      const result = await cancellableFetch(
-        applySecrets(url, { encode: encodeURIComponent }),
-        {
-          headers: {
-            ...applySecrets(headers),
-            "Content-Type": "application/json",
-            "User-Agent": "GrowthBook Webhook",
-            "X-GrowthBook-Signature": signature,
-          },
-          method,
-          body: JSON.stringify(payload),
-        },
-        {
-          maxTimeMs: requestTimeout,
-          maxContentSize: maxContentSize,
-        },
-      );
-
-      const { stringBody, responseWithoutBody } = result;
-
-      if (!responseWithoutBody.ok) {
-        // Server error
-        return {
-          result: "error",
-          statusCode: responseWithoutBody.status,
-          error: responseWithoutBody.statusText,
-        };
-      }
-
-      return {
-        result: "success",
-        statusCode: responseWithoutBody.status,
-        responseBody: stringBody,
-      };
-    } catch (e) {
-      // Unknown error
-      logger.error(e, "Unknown Error");
-
-      return {
-        result: "error",
-        statusCode: null,
-        error: e.message,
-      };
     }
   }
 
@@ -313,6 +180,7 @@ export class EventWebHookNotifier implements Notifier {
     url,
     method,
     payload,
+    filters,
   }: {
     job: Job<EventWebHookJobData>;
     webHookResult: EventWebHookSuccessResult;
@@ -321,6 +189,7 @@ export class EventWebHookNotifier implements Notifier {
     url: string;
     method: EventWebHookMethod;
     payload: Record<string, unknown>;
+    filters: Pick<EventWebHookInterface, "projects" | "environments">;
   }): Promise<void> {
     const { eventWebHookId } = job.attrs.data;
 
@@ -336,6 +205,7 @@ export class EventWebHookNotifier implements Notifier {
       event,
       url,
       method,
+      filters,
       result: {
         state: "success",
         responseBody: successResult.responseBody,
@@ -352,6 +222,7 @@ export class EventWebHookNotifier implements Notifier {
     url,
     method,
     payload,
+    filters,
   }: {
     job: Job<EventWebHookJobData>;
     webHookResult: EventWebHookErrorResult;
@@ -360,6 +231,7 @@ export class EventWebHookNotifier implements Notifier {
     url: string;
     method: EventWebHookMethod;
     payload: Record<string, unknown>;
+    filters: Pick<EventWebHookInterface, "projects" | "environments">;
   }): Promise<void> {
     const { eventWebHookId } = job.attrs.data;
 
@@ -375,6 +247,7 @@ export class EventWebHookNotifier implements Notifier {
       event,
       url,
       method,
+      filters,
       result: {
         state: "error",
         responseBody: errorResult.error,

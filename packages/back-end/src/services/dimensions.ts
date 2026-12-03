@@ -2,18 +2,24 @@ import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
+import { resolveAnalysisIdentifierType } from "shared/util";
 import {
   ExperimentInterface,
-  IncrementalRefreshInterface,
+  dimensionTimingValidator,
 } from "shared/validators";
+import { DEFAULT_DIMENSION_TIMING } from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
+import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
 import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import { ReqContext } from "back-end/types/request";
 import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
-import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import {
+  getSourceIntegrationObject,
+  testDimensionQueryValidity,
+} from "back-end/src/services/datasource";
 import { logger } from "back-end/src/util/logger";
 
 // Gets all Dimensions from the exposure query
@@ -105,15 +111,17 @@ type PrecomputedUnitDimensionSkip = {
   dimensionId?: string;
 };
 
-async function resolvePrecomputedUnitDimensions({
+export async function resolvePrecomputedUnitDimensions({
   context,
   datasource,
   exposureQueryId,
+  exposureQueryIdentifierType,
   dimensionIds,
 }: {
   context: ReqContext;
   datasource: DataSourceInterface | null;
   exposureQueryId: string | undefined;
+  exposureQueryIdentifierType?: string;
   dimensionIds: string[];
 }): Promise<{
   dimensions: DimensionInterface[];
@@ -138,10 +146,11 @@ async function resolvePrecomputedUnitDimensions({
 
   let exposureQueryUserIdType: string;
   try {
-    exposureQueryUserIdType = getExposureQuery(
-      datasource,
-      exposureQueryId ?? "",
-    ).userIdType;
+    const exposureQuery = getExposureQuery(datasource, exposureQueryId ?? "");
+    exposureQueryUserIdType = resolveAnalysisIdentifierType(
+      exposureQuery,
+      exposureQueryIdentifierType,
+    );
   } catch {
     return {
       dimensions: [],
@@ -210,14 +219,23 @@ export async function getEligiblePrecomputedUnitDimensionIds({
   }
 
   if (!datasourceHasWritableEphemeralPipeline({ context, datasource })) {
-    logger.info(
-      {
-        experimentId: experiment.id,
-        datasourceId: datasource.id,
-        dimensionIds,
-      },
-      "Ignoring precomputed unit dimensions because datasource cannot honor them",
-    );
+    // Not ignored under the Incremental Pipeline: they run as queued
+    // breakdowns after the Overall Results update, not inside this snapshot.
+    if (
+      !isExperimentCoveredByIncrementalPipeline(
+        datasource.settings.pipelineSettings,
+        experiment.id,
+      )
+    ) {
+      logger.info(
+        {
+          experimentId: experiment.id,
+          datasourceId: datasource.id,
+          dimensionIds,
+        },
+        "Ignoring precomputed unit dimensions because datasource cannot honor them",
+      );
+    }
     return [];
   }
 
@@ -225,6 +243,7 @@ export async function getEligiblePrecomputedUnitDimensionIds({
     context,
     datasource,
     exposureQueryId: experiment.exposureQueryId,
+    exposureQueryIdentifierType: experiment.exposureQueryIdentifierType,
     dimensionIds,
   });
 
@@ -277,12 +296,17 @@ export function datasourceHasWritableEphemeralPipeline({
 export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   context,
   datasource,
+  experimentId,
   exposureQueryId,
+  exposureQueryIdentifierType,
   dimensionIds,
 }: {
   context: ReqContext;
   datasource: DataSourceInterface | null;
+  // Omitted for an experiment that is being created
+  experimentId?: string;
   exposureQueryId: string | undefined;
+  exposureQueryIdentifierType?: string;
   dimensionIds: string[];
 }): Promise<void> {
   // Nothing to validate when clearing the config
@@ -302,9 +326,19 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     );
   }
 
-  if (!datasourceHasWritableEphemeralPipeline({ context, datasource })) {
+  // Under the Incremental Pipeline each dimension runs as its own breakdown
+  // after the Overall Results update, instead of inside the snapshot. A new
+  // experiment has no ID to be listed under, so it is covered only when the
+  // pipeline takes every experiment.
+  if (
+    !isExperimentCoveredByIncrementalPipeline(
+      datasource.settings.pipelineSettings,
+      experimentId ?? "",
+    ) &&
+    !datasourceHasWritableEphemeralPipeline({ context, datasource })
+  ) {
     throw new Error(
-      "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled",
+      "Precomputed unit dimensions require a datasource with ephemeral Pipeline Mode enabled, or an experiment in Incremental Pipeline mode",
     );
   }
 
@@ -312,6 +346,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     context,
     datasource,
     exposureQueryId,
+    exposureQueryIdentifierType,
     dimensionIds,
   });
 
@@ -352,19 +387,18 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
 
 export function getExposureQueryEligibleDimensions({
   exposureQuery,
-  incrementalRefreshModel,
+  unitsTableDimensions,
   nVariations,
 }: {
   exposureQuery: ExposureQuery;
-  // Should be null if full refresh
-  incrementalRefreshModel: IncrementalRefreshInterface | null;
+  // The dimensions in the Incremental Pipeline's units table, which limit an
+  // incremental update. Null for any other run.
+  unitsTableDimensions: string[] | null;
   nVariations: number;
 }): EligibleDimensions {
   const allDimensions = getExposureQueryDimensions({ exposureQuery });
-  const eligibleDimensions = incrementalRefreshModel
-    ? allDimensions.filter((d) =>
-        incrementalRefreshModel.unitsDimensions.includes(d.id),
-      )
+  const eligibleDimensions = unitsTableDimensions
+    ? allDimensions.filter((d) => unitsTableDimensions.includes(d.id))
     : allDimensions;
   const eligibleDimensionsWithSlices = getDimensionsWithSpecifiedSlices({
     dimensions: eligibleDimensions,
@@ -380,4 +414,63 @@ export function getExposureQueryEligibleDimensions({
     eligibleDimensionsWithSlices,
     eligibleDimensionsWithSlicesUnderMaxCells,
   };
+}
+
+type DimensionQueryFields = Pick<
+  DimensionInterface,
+  "datasource" | "sql" | "userIdType" | "timing"
+>;
+
+// Refuses the save when the SQL does not return the columns the timing
+// setting requires, so a broken dimension never reaches an experiment query.
+// Pass `existing` on update so metadata-only edits (name, owner, ...) skip the
+// warehouse round-trip and the runQueries permission it needs.
+export async function validateDimensionBeforeSave(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  dimension: DimensionQueryFields,
+  existing?: DimensionQueryFields,
+): Promise<void> {
+  const timing = dimensionTimingValidator.safeParse(
+    dimension.timing ?? DEFAULT_DIMENSION_TIMING,
+  );
+  if (!timing.success) {
+    throw new Error(`Invalid timing setting: ${String(dimension.timing)}`);
+  }
+
+  if (
+    existing &&
+    existing.datasource === dimension.datasource &&
+    existing.sql === dimension.sql &&
+    existing.userIdType === dimension.userIdType &&
+    (existing.timing ?? DEFAULT_DIMENSION_TIMING) === timing.data
+  ) {
+    return;
+  }
+
+  const integration = getSourceIntegrationObject(context, datasource, true);
+  const supportsSql = integration.getSourceProperties().queryLanguage === "sql";
+  if (!supportsSql) {
+    if (timing.data !== "none") {
+      throw new Error(
+        "Time-aware dimensions are only supported on SQL Data Sources",
+      );
+    }
+    return;
+  }
+
+  if (!context.permissions.canRunTestQueries(datasource)) {
+    throw new Error(
+      "You do not have permission to run queries against this Data Source, which is required to validate the dimension SQL",
+    );
+  }
+
+  const error = await testDimensionQueryValidity(
+    integration,
+    dimension,
+    context.org.settings?.testQueryDays,
+  );
+  if (error) {
+    throw new Error(`Dimension SQL is invalid: ${error}`);
+  }
 }

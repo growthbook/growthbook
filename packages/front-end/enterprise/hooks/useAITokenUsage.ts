@@ -1,9 +1,11 @@
+import { useCallback } from "react";
 import useApi from "@/hooks/useApi";
 import { isCloud } from "@/services/env";
 
 export type AITokenUsage = {
   numTokensUsed: number;
-  dailyLimit: number;
+  // null when the org has no cap
+  dailyLimit: number | null;
   nextResetAt: number;
 };
 
@@ -16,18 +18,31 @@ type UseAITokenUsageResult = {
   data: AITokenUsage | null | undefined;
   error: Error | undefined;
   isLoading: boolean;
+  refresh: () => void;
+  mutate: () => Promise<unknown>;
 };
 
-export function useAITokenUsage(): UseAITokenUsageResult {
-  const { data, error } = useApi<APIResponse>("/ai/token-usage", {
-    shouldRun: () => isCloud(),
-  });
+const noRefresh = async () => undefined;
 
-  if (!isCloud()) {
+/** `enabled: false` skips the request, as off Cloud. */
+export function useAITokenUsage({
+  enabled = true,
+}: { enabled?: boolean } = {}): UseAITokenUsageResult {
+  const shouldRun = isCloud() && enabled;
+  const { data, error, mutate } = useApi<APIResponse>("/ai/token-usage", {
+    shouldRun: () => shouldRun,
+  });
+  const refresh = useCallback(() => {
+    void mutate();
+  }, [mutate]);
+
+  if (!shouldRun) {
     return {
       data: null,
       error: undefined,
       isLoading: false,
+      refresh,
+      mutate: noRefresh,
     };
   }
 
@@ -35,5 +50,7 @@ export function useAITokenUsage(): UseAITokenUsageResult {
     data: data?.tokenUsage,
     error,
     isLoading: !data && !error,
+    refresh,
+    mutate,
   };
 }

@@ -1,3 +1,4 @@
+import { hasSuperAdminPermission } from "shared/permissions";
 import {
   EventForwarderConfigInterface,
   eventForwarderConfigValidator,
@@ -14,6 +15,9 @@ const eventForwarderConfigAudit = createModelAuditLogger({
   deleteEvent: "eventForwarderConfig.delete",
 });
 
+export const EVENT_FORWARDER_ENVIRONMENT_INDEX =
+  "organization_region_environments_unique";
+
 const BaseClass = MakeModelClass({
   schema: eventForwarderConfigValidator,
   collectionName: "eventForwarderConfigs",
@@ -25,6 +29,16 @@ const BaseClass = MakeModelClass({
     {
       fields: { organization: 1, datasourceId: 1 },
       unique: true,
+    },
+    // One forwarder per environment per data region, so simultaneous saves
+    // cannot both claim it.
+    // - Multikey: one entry per listed environment, unique across forwarders
+    // - Rows with no environments are not indexed
+    {
+      fields: { organization: 1, region: 1, environments: 1 },
+      unique: true,
+      name: EVENT_FORWARDER_ENVIRONMENT_INDEX,
+      partialFilterExpression: { environments: { $gt: "" } },
     },
   ],
   auditLog: {
@@ -54,15 +68,15 @@ export class EventForwarderConfigModel extends BaseClass {
     _updates: UpdateProps<EventForwarderConfigInterface>,
     newDoc: EventForwarderConfigInterface,
   ): boolean {
-    return this.context.permissions.canUpdateEventForwarderConfig(
-      existing,
-      newDoc,
+    return (
+      hasSuperAdminPermission(this.context.superAdmin, "provision") ||
+      this.context.permissions.canUpdateEventForwarderConfig(existing, newDoc)
     );
   }
 
   protected canDelete(doc: EventForwarderConfigInterface): boolean {
     return (
-      this.context.superAdmin ||
+      hasSuperAdminPermission(this.context.superAdmin, "provision") ||
       this.context.permissions.canDeleteEventForwarderConfig(doc)
     );
   }

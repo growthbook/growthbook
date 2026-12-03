@@ -4,6 +4,7 @@ import {
   Variation,
   VariationStatus,
 } from "shared/types/experiment";
+import { DestinationURL } from "shared/types/url-redirect";
 
 type ExperimentWithVariations = Pick<ExperimentInterface, "variations">;
 
@@ -30,6 +31,36 @@ export function getLatestPhaseVariations(
 ): VariationWithIndexAndStatus[] {
   const latestPhaseIndex = experiment.phases.length - 1;
   return getPhaseVariations(experiment, latestPhaseIndex);
+}
+
+/**
+ * Names each of a snapshot's results by the variation its saved key belongs
+ * to now, as decisions name variations; "" for a key none has. The results
+ * keep their order when variations are reordered later.
+ */
+export function getVariationIdsInSnapshotOrder(
+  experiment: ExperimentWithVariationsAndPhases,
+  snapshotVariations: { id: string }[],
+): string[] {
+  const byKey = new Map(
+    getLatestPhaseVariations(experiment).map((v, i) => [v.key || i + "", v.id]),
+  );
+  return snapshotVariations.map((v) => byKey.get(v.id) ?? "");
+}
+
+// The latest phase's variations in the shape the experiment stores and writes.
+export function getStorableVariations(
+  experiment: ExperimentWithVariationsAndPhases,
+): Variation[] {
+  return getLatestPhaseVariations(experiment).map(
+    ({ id, key, name, description, screenshots }) => ({
+      id,
+      key,
+      name,
+      description,
+      screenshots,
+    }),
+  );
 }
 
 export function getPhaseVariations(
@@ -87,4 +118,32 @@ export function getAllVariations(
     ...v,
     index: i,
   }));
+}
+
+// The variation each of a snapshot's results belongs to, by the key saved with
+// the snapshot; null where no variation has that key now. A variation with no
+// key is saved as its position. When no saved key matches a variation, as when
+// the snapshot has none, the results pair with `variations` by position.
+export function getVariationsInSnapshotOrder<
+  V extends { id: string; key: string },
+>(variations: V[], snapshotVariations: { id: string }[]): (V | null)[] {
+  const byKey = snapshotVariations.map(
+    ({ id }) =>
+      variations.find((v) => v.key === id) ??
+      variations.find((v) => v.id === id) ??
+      variations.find((v, i) => !v.key && i + "" === id) ??
+      null,
+  );
+  return byKey.some((v) => v !== null) ? byKey : variations;
+}
+
+// One destination per variation, as an experiment's variation sync leaves a redirect.
+export function syncedDestinationURLs(
+  destinationURLs: DestinationURL[],
+  variations: Pick<Variation, "id">[],
+): DestinationURL[] {
+  const byVariation = new Map(destinationURLs.map((d) => [d.variation, d]));
+  return variations.map(
+    ({ id }) => byVariation.get(id) ?? { variation: id, url: "" },
+  );
 }

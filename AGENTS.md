@@ -26,7 +26,7 @@ pnpm lint             # ESLint with auto-fix
 pnpm type-check       # TypeScript check all packages
 pnpm pretty           # Prettier formatting (writes)
 pnpm pretty:check     # Prettier check only
-node scripts/check-docs-frontmatter.mjs  # Quote YAML values that contain ": "
+node scripts/check-docs-frontmatter.mjs  # Validate docs frontmatter
 
 # Single-package type-check
 pnpm --filter front-end type-check
@@ -35,6 +35,7 @@ pnpm --filter shared type-check
 
 # OpenAPI spec generation
 pnpm --filter back-end generate-openapi  # Regenerate spec from Zod validators
+pnpm doc-gen                             # Regenerate event webhook docs from shared event schemas
 
 # Testing
 pnpm test             # All packages
@@ -95,8 +96,8 @@ New data models use `MakeModelClass()` in `src/models/`. Define a Zod schema in 
 
 ### Front-end: UI Component Hierarchy
 
-1. **`@/ui/`** (design system) — preferred: Button, Badge, Tabs, Table, Select, Callout, etc.
-2. **`@radix-ui/themes`** — for layout: Flex, Box, Grid, Text, Heading.
+1. **`@/ui/`** (design system) — preferred.
+2. **`@radix-ui/themes`** — when `@/ui/` has no equivalent.
 3. **`components/`** — existing domain-specific components.
 4. Bootstrap is legacy — do not use it in new code.
 
@@ -111,7 +112,7 @@ Three tiers: global (`manageTeam`, `manageBilling`), project-scoped (`manageFeat
 ## Code Conventions
 
 - **TypeScript strict mode** — never use `any`; use `unknown` for untrusted data and validate it with Zod.
-- **Environment variables** — only reference `process.env` in `back-end/src/util/secrets.ts` or `front-end/pages/api/init.ts`.
+- **Environment variables** — only reference `process.env` in `back-end/src/util/secrets.ts` or `front-end/pages/api/init.ts`. Standalone CLIs (such as `packages/dbt`) read theirs in their entry point only.
 - **Logging** — back-end uses `import { logger } from "util/logger"`, not `console.log`.
 - **Testing policy** — write tests for utility/helper functions; do not write tests for front-end components or back-end routers/controllers/models.
 - **Zod as source of truth** — infer types from schemas (`z.infer<typeof mySchema>`); do not duplicate type definitions.
@@ -128,9 +129,15 @@ The detailed reference material lives under `.agents/guides/`. Read the relevant
 - Permissions: `.agents/guides/permissions.md`
 - Flag-family authority (Feature Flags, Configs, Constants, Saved Groups): `.agents/guides/flag-family-authority.md`
 - How revisions become live state (both engines, landing, recovery): `.agents/guides/revisions-architecture.md`
-- Front-end React/UI: `.agents/guides/frontend/react-patterns.md`
+- Custom hooks on an entity (contract, checklist for a new entity): `.agents/guides/custom-hooks.md`
+- Front-end UI components, styling, icons, accessibility, states: `.agents/guides/frontend/ui-components.md`
+- Design principles (designing or reviewing screens, flows, components): `.agents/guides/frontend/design-principles.md`
+- UI review checklist (reviewing a UI change): `.agents/guides/frontend/ui-review.md`
+- Design system authoring (changing `packages/front-end/ui/`): `.agents/guides/frontend/design-system-authoring.md`
+- UI and API message copy: `.agents/guides/ui-copy-style.md`
 - Front-end data fetching: `.agents/guides/frontend/data-fetching.md`
 - Back-end APIs: `.agents/guides/backend/api-patterns.md`
 - Back-end models: `.agents/guides/backend/model-patterns.md`
 - Legacy model migrations: `.agents/guides/backend/legacy-model-migration-patterns.md`
 - Docs (Mintlify MDX): `.agents/guides/docs.md`
+- Backport (patch) releases: `.agents/guides/backport-releases.md`

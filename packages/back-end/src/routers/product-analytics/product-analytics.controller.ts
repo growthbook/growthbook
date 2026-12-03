@@ -14,6 +14,7 @@ import {
   computeExplorationComparisonPayload,
   getComparisonAlignmentStrategy,
   hasTimestampColumn,
+  withRequestedDisplayConfig,
 } from "shared/enterprise";
 import { QueryInterface } from "shared/types/query";
 import type { FactMetricInterface } from "shared/types/fact-table";
@@ -88,7 +89,7 @@ export const postProductAnalyticsRun = async (
   }>,
 ) => {
   const context = getContextFromReq(req);
-  const cacheOpts = { cache: req.query.cache };
+  const cacheOpts = { cache: req.query.cache, allowDraftMetrics: true };
   const { config, previousTimeFrame, comparisonMode } = req.body;
 
   async function resolveQuery(
@@ -323,7 +324,7 @@ export const getExplorationById = async (
 
   return res.status(200).json({
     status: 200,
-    exploration,
+    exploration: withRequestedDisplayConfig(exploration, exploration.config),
     query,
   });
 };

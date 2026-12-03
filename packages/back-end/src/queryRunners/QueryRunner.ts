@@ -5,6 +5,8 @@ import {
   QueryInterface,
   QueryPointer,
   QueryStatus,
+  QueryRunnerFailureCause,
+  QueryMetadata,
   QueryType,
   RunQueryMetadata,
 } from "shared/types/query";
@@ -25,13 +27,16 @@ import {
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
-import { promiseAllChunks } from "back-end/src/util/promise";
-import { cancelQueryAndConfirm } from "back-end/src/services/queryCancellation";
+import {
+  cancelExternalJobsForQueries,
+  cancelQueryAndConfirm,
+} from "back-end/src/services/queryCancellation";
 import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import {
   ExperimentUpdateExecutionLogger,
   ExperimentUpdateTimingPhase,
+  SnapshotRunnerRole,
 } from "back-end/src/services/experimentUpdateExecutionLogger";
 
 export type QueryMap = Map<string, QueryInterface>;
@@ -60,6 +65,9 @@ export type RowsType = Record<
 // eslint-disable-next-line
 export type ProcessedRowsType = Record<string, any>;
 
+// Not stored on the query doc; merged into the run metadata in executeQuery
+type InMemoryQueryMetadata = Pick<QueryMetadata, "factTableIds">;
+
 export type StartQueryParams<Rows, ProcessedRows> = {
   name: string;
   displayTitle?: string;
@@ -76,26 +84,50 @@ export type StartQueryParams<Rows, ProcessedRows> = {
   onFailure?: () => void;
   queryType: QueryType;
   runAtEnd?: boolean;
+  metadata?: InMemoryQueryMetadata;
 };
 
 const FINISH_EVENT = "finish";
-// How long to wait before retrying a query that was queued due to concurrency limit.
-// Wait is doubled on subsequent retries, capped at the maximum
-const INITIAL_CONCURRENCY_TIMEOUT = 250;
-const MAX_CONCURRENCY_TIMEOUT = 4000;
 
-/**
- * How often to re-arm a dropped refresh while the runner is active.
- * Query completions normally drive refresh; this recovers single-shot
- * hand-offs that were lost (stale reads, dropped timers). Long on purpose:
- * recovery, not latency.
- */
-const REFRESH_WATCHDOG_INTERVAL_MS = 5 * 60 * 1000;
-/**
- * Stop retrying after this many consecutive failed refresh passes.
- * Missing snapshots (cancel deleted the doc) stand down instead of erroring.
- */
-const MAX_CONSECUTIVE_REFRESH_FAILURES = 5;
+/** Every timing and retry knob of a query runner. */
+export const QUERY_RUNNER_PARAMS = {
+  /** How a run paces its refresh passes and recovers the ones it loses. */
+  refresh: {
+    /**
+     * Minimum time between pass starts. A finish after a quiet period
+     * refreshes at once; finishes inside the interval share one pass.
+     */
+    minIntervalMs: 100,
+    /**
+     * How often to re-arm a dropped refresh while the runner is active.
+     * Query completions normally drive refresh; this recovers single-shot
+     * hand-offs that were lost (stale reads, dropped timers). Long on
+     * purpose: recovery, not latency.
+     */
+    watchdogIntervalMs: 5 * 60 * 1000,
+    /**
+     * Stop retrying after this many consecutive failed passes. Missing
+     * snapshots (cancel deleted the doc) stand down instead of erroring.
+     */
+    maxConsecutiveFailures: 5,
+  },
+  /**
+   * How often a live runner beats: onHeartbeat, its queued query docs, and
+   * each query doc it is executing. Readers use a stale beat to detect an
+   * orphaned run.
+   */
+  heartbeatIntervalMs: 30 * 1000,
+  /**
+   * Wait before retrying a query that was queued by the concurrency limit.
+   * Doubles on each retry, capped at the maximum.
+   */
+  concurrencyRetry: {
+    initialDelayMs: 250,
+    maxDelayMs: 4000,
+  },
+  /** How often to check a still-running query reused from the cache. */
+  reusedQueryPollIntervalMs: 3000,
+} as const;
 const MAX_NAMES_IN_ERROR = 5;
 
 const GENERIC_QUERY_FAILURE_ERROR =
@@ -113,6 +145,23 @@ export function getQueryFailureError(queryMap: QueryMap): string {
     (q) => !q.error?.startsWith("Dependencies failed"),
   );
   return (rootCause ?? failed[0])?.error || GENERIC_QUERY_FAILURE_ERROR;
+}
+
+// Error recorded on a query a user cancelled; the controller appends who did
+// it, so cancellation is detected by prefix.
+export const QUERY_CANCELLED_BY_USER_ERROR = "Query cancelled by user";
+
+export function getQueryFailureCause(
+  queryMap: QueryMap,
+): QueryRunnerFailureCause {
+  // A separate runner can observe cancellation before the snapshot is marked terminal.
+  return Array.from(queryMap.values()).some(
+    (query) =>
+      query.status === "failed" &&
+      !!query.error?.startsWith(QUERY_CANCELLED_BY_USER_ERROR),
+  )
+    ? "cancelled"
+    : "query";
 }
 
 /**
@@ -204,7 +253,8 @@ export abstract class QueryRunner<
   public model: Model;
   public integration: SourceIntegrationInterface;
   public context: ReqContext | ApiReqContext;
-  private timer: null | NodeJS.Timeout = null;
+  /** Set from arming a refresh pass until that pass starts. */
+  private refreshTimer: null | NodeJS.Timeout = null;
   private emitter: EventEmitter;
   public status: RunnerStatus = "pending";
   public result: Result | null = null;
@@ -219,20 +269,22 @@ export abstract class QueryRunner<
       process?: (rows: RowsType) => ProcessedRowsType;
       onSuccess?: (rows: RowsType) => void | Promise<void>;
       onFailure: () => void;
+      metadata?: InMemoryQueryMetadata;
     };
   } = {};
-  /** Blocks refresh until startAnalysis has persisted the query DAG. */
-  private dagPersisted = false;
+  /** False until startAnalysis lets refresh passes run. */
+  private refreshEnabled = false;
   private useCache: boolean;
   private pendingTimers: Record<string, NodeJS.Timeout> = {};
   private heartbeatTimer: null | NodeJS.Timeout = null;
   private refreshWatchdogTimer: null | NodeJS.Timeout = null;
-  /** Non-null while a refresh pass is in flight; watchdog skips re-arm then. */
-  private refreshStartedAt: number | null = null;
+  private lastRefreshStartedAt = Number.NEGATIVE_INFINITY;
   private consecutiveRefreshFailures = 0;
   /** Serializes refresh passes so two cannot analyze or mutate model at once. */
   private refreshChain: Promise<void> = Promise.resolve();
   private finishedQueryMapCache: QueryMap = new Map();
+  // Snapshot runners report this as who concluded the snapshot.
+  protected concludedBy: SnapshotRunnerRole = "runner";
   protected experimentUpdateExecutionLogger: ExperimentUpdateExecutionLogger | null =
     null;
 
@@ -267,6 +319,7 @@ export abstract class QueryRunner<
     runStarted?: Date;
     result?: Result;
     error?: string;
+    failureCause?: QueryRunnerFailureCause;
   }): Promise<Model>;
 
   private setTimer(id: string, timer: NodeJS.Timeout): void {
@@ -285,6 +338,10 @@ export abstract class QueryRunner<
   }
 
   private clearAllTimers(): void {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+      this.refreshTimer = null;
+    }
     for (const id of Object.keys(this.pendingTimers)) {
       clearTimeout(this.pendingTimers[id]);
       delete this.pendingTimers[id];
@@ -314,7 +371,7 @@ export abstract class QueryRunner<
     this.heartbeatTimer = setInterval(() => {
       this.onHeartbeat();
       this.heartbeatQueuedQueries();
-    }, 30000);
+    }, QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
   }
 
   /**
@@ -341,7 +398,7 @@ export abstract class QueryRunner<
     if (this.refreshWatchdogTimer) return;
     this.refreshWatchdogTimer = setInterval(() => {
       this.runRefreshWatchdogCheck();
-    }, REFRESH_WATCHDOG_INTERVAL_MS);
+    }, QUERY_RUNNER_PARAMS.refresh.watchdogIntervalMs);
   }
 
   private stopRefreshWatchdog(): void {
@@ -351,50 +408,44 @@ export abstract class QueryRunner<
     }
   }
 
-  /** Re-arm the debounced refresh when nothing else will. */
+  /** Re-arm the refresh when nothing else will. */
   private runRefreshWatchdogCheck(): void {
-    if (this.status !== "running") return;
-    if (this.timer || this.refreshStartedAt !== null) return;
-    logger.debug(
-      `Refresh watchdog for ${this.model.id}: re-arming the debounced refresh`,
-    );
-    this.onQueryFinish();
+    logger.debug(`Refresh watchdog tick for ${this.model.id}`);
+    this.scheduleRefreshPass();
   }
 
   async onQueryFinish() {
+    logger.debug(`Query finished for ${this.model.id} runner`);
+    this.scheduleRefreshPass();
+  }
+
+  /**
+   * Arm one refresh pass, no earlier than the minimum interval after the last
+   * pass started. An armed pass covers any later request until it starts.
+   */
+  private scheduleRefreshPass(): void {
     if (this.isStopping()) {
-      logger.debug(
-        "Query finished for " + this.model.id + " after the runner concluded",
-      );
+      logger.debug(`Skipping refresh of ${this.model.id}: runner concluded`);
       return;
     }
     // Dependency-free queries can finish while startAnalysis is still
     // persisting the DAG; wait so refresh cannot read an empty query list.
-    if (!this.dagPersisted) {
-      logger.debug(
-        "Query finished for " +
-          this.model.id +
-          " runner before DAG was persisted; deferring refresh",
-      );
+    if (!this.refreshEnabled) {
+      logger.debug(`Deferring refresh of ${this.model.id} until enabled`);
       return;
     }
-    if (!this.timer) {
-      logger.debug(
-        "Query finished for " +
-          this.model.id +
-          " runner, refreshing in 1 second",
-      );
-      this.timer = setTimeout(() => {
-        this.timer = null;
-        this.queueRefreshPass();
-      }, 1000);
-    } else {
-      logger.debug(
-        "Query finished for " +
-          this.model.id +
-          " runner, timer already started",
-      );
+    if (this.refreshTimer) {
+      logger.debug(`Refresh of ${this.model.id} already pending`);
+      return;
     }
+    const delay = Math.max(
+      0,
+      this.lastRefreshStartedAt +
+        QUERY_RUNNER_PARAMS.refresh.minIntervalMs -
+        performance.now(),
+    );
+    logger.debug(`Refreshing ${this.model.id} in ${delay} ms`);
+    this.refreshTimer = setTimeout(() => this.queueRefreshPass(), delay);
   }
 
   /**
@@ -413,10 +464,6 @@ export abstract class QueryRunner<
   private async shutDownWithError(error: string): Promise<void> {
     this.setStatus("finishing");
     this.stopRefreshWatchdog();
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
     this.clearAllTimers();
     const fullError = "Error finalizing query results: " + error;
     try {
@@ -443,7 +490,8 @@ export abstract class QueryRunner<
           "Unexpected error in refresh pass chain for " + this.model.id,
         );
         if (
-          this.consecutiveRefreshFailures >= MAX_CONSECUTIVE_REFRESH_FAILURES
+          this.consecutiveRefreshFailures >=
+          QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures
         ) {
           await this.shutDownWithError(getErrorMessage(e));
         }
@@ -457,10 +505,6 @@ export abstract class QueryRunner<
    */
   private standDown(reason: string): void {
     logger.warn(`Runner of ${this.model.id} standing down: ${reason}`);
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = null;
-    }
     this.clearAllTimers();
     this.setStatus("finished", "");
   }
@@ -490,74 +534,75 @@ export abstract class QueryRunner<
    * budget is exhausted.
    */
   private async runRefreshPass(): Promise<void> {
+    // Cleared before the first read, so a finish from here on arms a new pass.
+    this.refreshTimer = null;
     if (this.isFinished()) return;
-    this.refreshStartedAt = Date.now();
+    this.lastRefreshStartedAt = performance.now();
+    let latest: Model;
     try {
-      let latest: Model;
-      try {
-        logger.debug("Getting latest model for " + this.model.id);
-        latest = await this.getLatestModel();
-      } catch (e) {
-        if (this.isFinished()) return;
-        this.consecutiveRefreshFailures++;
-        if (
-          this.consecutiveRefreshFailures >= MAX_CONSECUTIVE_REFRESH_FAILURES
-        ) {
-          if (this.isMissingModelError(e)) {
-            this.standDown(
-              `model is missing after ${this.consecutiveRefreshFailures} attempts (${
-                e instanceof Error ? e.message : String(e)
-              })`,
-            );
-            return;
-          }
-          // Call updateModel so locks (e.g. aggregated fact tables) release.
-          await this.shutDownWithError(getErrorMessage(e));
-          return;
-        }
-        logger.warn(
-          e,
-          `Could not re-fetch model for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
-        );
-        return;
-      }
+      logger.debug("Getting latest model for " + this.model.id);
+      latest = await this.getLatestModel();
+    } catch (e) {
       if (this.isFinished()) return;
-      this.model = latest;
-      if (this.isModelTerminal(latest)) {
-        this.standDown("model is already terminal in the database");
-        return;
-      }
-      // startAnalysis never runs with an empty DAG, so empty queries here
-      // means cancelQueries() on another instance wrote queries: [].
-      if (this.status === "running" && latest.queries.length === 0) {
-        this.standDown("query list was emptied by a cancel");
-        return;
-      }
-      try {
-        const queryMap = await this.refreshQueryStatuses();
-        if (this.isFinished()) return;
-        await this.startReadyQueries(queryMap);
-        this.consecutiveRefreshFailures = 0;
-      } catch (e) {
-        if (this.isFinished()) return;
-        this.consecutiveRefreshFailures++;
-        if (
-          this.consecutiveRefreshFailures < MAX_CONSECUTIVE_REFRESH_FAILURES
-        ) {
-          logger.warn(
-            e,
-            `Error refreshing query statuses for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${MAX_CONSECUTIVE_REFRESH_FAILURES}); the refresh watchdog will retry`,
+      this.consecutiveRefreshFailures++;
+      if (
+        this.consecutiveRefreshFailures >=
+        QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures
+      ) {
+        if (this.isMissingModelError(e)) {
+          this.standDown(
+            `model is missing after ${this.consecutiveRefreshFailures} attempts (${
+              e instanceof Error ? e.message : String(e)
+            })`,
           );
           return;
         }
-        logger.error(
-          e,
-          "Error refreshing query statuses for runner of " + this.model.id,
-        );
+        // Call updateModel so locks (e.g. aggregated fact tables) release.
         await this.shutDownWithError(getErrorMessage(e));
+        return;
       }
-    } finally {
-      this.refreshStartedAt = null;
+      logger.warn(
+        e,
+        `Could not re-fetch model for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures}); the refresh watchdog will retry`,
+      );
+      return;
+    }
+    if (this.isFinished()) return;
+    if (this.isModelTerminal(latest)) {
+      this.model = latest;
+      this.standDown("model is already terminal in the database");
+      return;
+    }
+    this.model = latest;
+    // startAnalysis never runs with an empty DAG, so empty queries here
+    // means cancelQueries() on another instance wrote queries: [].
+    if (this.status === "running" && latest.queries.length === 0) {
+      this.standDown("query list was emptied by a cancel");
+      return;
+    }
+    try {
+      const queryMap = await this.refreshQueryStatuses();
+      if (this.isFinished()) return;
+      await this.startReadyQueries(queryMap);
+      this.consecutiveRefreshFailures = 0;
+    } catch (e) {
+      if (this.isFinished()) return;
+      this.consecutiveRefreshFailures++;
+      if (
+        this.consecutiveRefreshFailures <
+        QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures
+      ) {
+        logger.warn(
+          e,
+          `Error refreshing query statuses for runner of ${this.model.id} (attempt ${this.consecutiveRefreshFailures} of ${QUERY_RUNNER_PARAMS.refresh.maxConsecutiveFailures}); the refresh watchdog will retry`,
+        );
+        return;
+      }
+      logger.error(
+        e,
+        "Error refreshing query statuses for runner of " + this.model.id,
+      );
+      await this.shutDownWithError(getErrorMessage(e));
     }
   }
 
@@ -598,6 +643,7 @@ export abstract class QueryRunner<
         queries: [],
         runStarted: new Date(),
         error: noQueriesError,
+        failureCause: "no-queries",
       });
       this.model = newModel;
       this.setStatus("finished", noQueriesError);
@@ -606,6 +652,7 @@ export abstract class QueryRunner<
 
     // If already finished (queries were cached)
     let error = "";
+    let failureCause: QueryRunnerFailureCause | undefined;
     let result: Result | undefined = undefined;
 
     const queryStatus = this.getOverallQueryStatus();
@@ -623,11 +670,13 @@ export abstract class QueryRunner<
       } catch (e) {
         logger.error(e, this.model.id + " runner: Error running analysis");
         error = "Error running analysis: " + e.message;
+        failureCause = "analysis";
       }
     } else if (queryStatus === "failed") {
       this.experimentUpdateExecutionLogger?.endPhase("runQueries");
       logger.debug(this.model.id + " runner: Query failed immediately");
       error = "Error running one or more database queries";
+      failureCause = getQueryFailureCause(await this.getQueryMap(queries));
     }
 
     const newModel = await this.updateModel({
@@ -636,19 +685,47 @@ export abstract class QueryRunner<
       runStarted: new Date(),
       result: result,
       error: error,
+      failureCause,
     });
     this.model = newModel;
-    this.dagPersisted = true;
 
     if (error || result) {
       this.setStatus("finished", error, result);
     } else {
       this.setStatus("running");
-      // Pick up any query completions that happened before the DAG write.
-      this.onQueryFinish();
+      try {
+        await this.beforeFirstRefresh();
+      } finally {
+        this.refreshEnabled = true;
+        // Pick up any query completions that happened before this point.
+        this.scheduleRefreshPass();
+      }
     }
 
     return newModel;
+  }
+
+  /**
+   * Runs once the query DAG is persisted; refresh passes wait for it to
+   * settle. Default is a no-op.
+   */
+  protected async beforeFirstRefresh(): Promise<void> {}
+
+  /**
+   * Recovers a snapshot so it goes to a terminal state.
+   * Returns true if the snapshot was finalized successfully.
+   */
+  public async finalizeFromPersistedResults(): Promise<boolean> {
+    this.concludedBy = "recovery";
+    // Direct assignment: setStatus("running") arms heartbeat and watchdog
+    // timers, which a one-shot job must not.
+    this.status = "running";
+    await this.refreshQueryStatuses();
+    return this.finishedWithoutError();
+  }
+
+  private finishedWithoutError(): boolean {
+    return this.status === "finished" && !this.error;
   }
 
   private setStatus(
@@ -841,10 +918,12 @@ export abstract class QueryRunner<
     if (!hasChanges && !needsFinalize) return queryMap;
 
     let error: string | undefined = undefined;
+    let failureCause: QueryRunnerFailureCause | undefined;
     let result: Result | undefined = undefined;
 
     if (newStatus === "failed") {
       error = getQueryFailureError(queryMap);
+      failureCause = getQueryFailureCause(queryMap);
 
       if (oldStatus === "running") {
         this.experimentUpdateExecutionLogger?.endPhase("runQueries");
@@ -873,8 +952,13 @@ export abstract class QueryRunner<
         logger.debug(`Queries ${newStatus}, ran analysis successfully`);
       } catch (e) {
         error = "Error running analysis: " + e.message;
+        failureCause = "analysis";
         logger.error(e, `Queries ${newStatus}, failed running analysis`);
       }
+    }
+
+    if (error && getQueryFailureCause(queryMap) === "cancelled") {
+      failureCause = "cancelled";
     }
 
     const newModel = await this.updateModel({
@@ -883,6 +967,7 @@ export abstract class QueryRunner<
       result,
       // Empty string clears stale error text; mongoose strips undefined from $set.
       error: error ?? "",
+      failureCause,
     });
     this.model = newModel;
 
@@ -917,81 +1002,19 @@ export abstract class QueryRunner<
       const affected = await markPendingQueriesAsFailed(
         this.context,
         pendingIds,
-        "Query cancelled by user",
+        QUERY_CANCELLED_BY_USER_ERROR,
       );
       logger.debug(
         { modelId: this.model.id, affected, attempted: pendingIds.length },
         "Marked queries as cancelled in Mongo",
       );
 
-      const queryDocs = await getQueriesByIds(this.context, pendingIds, false);
-
-      // Cached copies (createNewQueryFromCached) share their upstream's
-      // externalId via cachedQueryUsed; chase one hop to find it.
-      const cachedSourceIds = Array.from(
-        new Set(
-          queryDocs
-            .map((q) => q.cachedQueryUsed)
-            .filter((id): id is string => Boolean(id)),
-        ),
+      await cancelExternalJobsForQueries(
+        this.context,
+        this.integration,
+        pendingIds,
+        { modelId: this.model.id },
       );
-      const cachedSourceDocs = cachedSourceIds.length
-        ? await getQueriesByIds(this.context, cachedSourceIds, false)
-        : [];
-      const cachedSourceById = new Map(cachedSourceDocs.map((q) => [q.id, q]));
-
-      // Dedupe by externalId so cached copies don't trigger duplicate cancels.
-      type ExternalJob = { id: string; metadata?: Record<string, string> };
-      const externalJobsById = new Map<string, ExternalJob>();
-      for (const q of queryDocs) {
-        if (q.externalId) {
-          if (!externalJobsById.has(q.externalId)) {
-            externalJobsById.set(q.externalId, {
-              id: q.externalId,
-              metadata: q.externalIdMetadata,
-            });
-          }
-          continue;
-        }
-        if (q.cachedQueryUsed) {
-          const source = cachedSourceById.get(q.cachedQueryUsed);
-          if (source?.externalId && !externalJobsById.has(source.externalId)) {
-            externalJobsById.set(source.externalId, {
-              id: source.externalId,
-              metadata: source.externalIdMetadata,
-            });
-          }
-        }
-      }
-      const externalJobs = [...externalJobsById.values()];
-      logger.debug(
-        {
-          datasourceId: this.integration.datasource.id,
-          modelId: this.model.id,
-          externalJobs: externalJobs.map((j) => ({
-            id: j.id,
-            metadataKeys: j.metadata ? Object.keys(j.metadata) : [],
-          })),
-        },
-        `Cancelling ${externalJobs.length} external jobs`,
-      );
-
-      if (externalJobs.length) {
-        await promiseAllChunks(
-          externalJobs.map(({ id, metadata }) => {
-            return () =>
-              cancelQueryAndConfirm(
-                this.integration,
-                { externalId: id, metadata },
-                {
-                  datasourceId: this.integration.datasource.id,
-                  modelId: this.model.id,
-                },
-              );
-          }),
-          5,
-        );
-      }
     }
 
     this.clearAllTimers();
@@ -999,6 +1022,7 @@ export abstract class QueryRunner<
       queries: [],
       status: "failed",
       error: "",
+      failureCause: "cancelled",
     });
     this.model = newModel;
 
@@ -1007,7 +1031,7 @@ export abstract class QueryRunner<
 
   public queueQueryExecution(
     query: QueryInterface,
-    timeout: number = INITIAL_CONCURRENCY_TIMEOUT,
+    timeout: number = QUERY_RUNNER_PARAMS.concurrencyRetry.initialDelayMs,
   ) {
     // Queue query randomly within the window [timeout, timeout*2) to reduce race conditions
     const jitter = Math.floor(Math.random() * timeout);
@@ -1030,7 +1054,10 @@ export abstract class QueryRunner<
           );
           this.queueQueryExecution(
             query,
-            Math.min(timeout * 2, MAX_CONCURRENCY_TIMEOUT),
+            Math.min(
+              timeout * 2,
+              QUERY_RUNNER_PARAMS.concurrencyRetry.maxDelayMs,
+            ),
           );
         });
       }, timeout + jitter),
@@ -1039,12 +1066,16 @@ export abstract class QueryRunner<
 
   public async executeQueryWhenReady(
     doc: QueryInterface,
-    currentTimeout: number = INITIAL_CONCURRENCY_TIMEOUT,
+    currentTimeout: number = QUERY_RUNNER_PARAMS.concurrencyRetry
+      .initialDelayMs,
   ): Promise<void> {
     // If too many queries are running against the datastore, use capped exponential backoff to wait until they've finished
     const concurrencyLimitReached = await this.concurrencyLimitReached();
     if (concurrencyLimitReached) {
-      const nextTimeout = Math.min(currentTimeout * 2, MAX_CONCURRENCY_TIMEOUT);
+      const nextTimeout = Math.min(
+        currentTimeout * 2,
+        QUERY_RUNNER_PARAMS.concurrencyRetry.maxDelayMs,
+      );
       this.queueQueryExecution(doc, nextTimeout);
       return;
     }
@@ -1073,6 +1104,7 @@ export abstract class QueryRunner<
       process,
       onFailure,
       onSuccess,
+      metadata,
     }: {
       run: (
         query: string,
@@ -1082,15 +1114,16 @@ export abstract class QueryRunner<
       process?: (rows: Rows) => ProcessedRows;
       onFailure: () => void;
       onSuccess?: (rows: Rows) => void | Promise<void>;
+      metadata?: InMemoryQueryMetadata;
     },
   ): Promise<void> {
-    // Update heartbeat for the query once every 30 seconds
+    // Update heartbeat for the query periodically
     // This lets us detect orphaned queries where the thread died
     const timer = setInterval(() => {
       updateQuery(this.context, doc, { heartbeat: new Date() }).catch((e) => {
         logger.error(e);
       });
-    }, 30000);
+    }, QUERY_RUNNER_PARAMS.heartbeatIntervalMs);
 
     // Run the query in the background
     logger.debug(`Start executing query in background: ${doc.id}`);
@@ -1148,7 +1181,11 @@ export abstract class QueryRunner<
       }
     };
 
-    run(doc.query, setExternalId, { queryType: doc.queryType || "unknown" })
+    run(doc.query, setExternalId, {
+      ...metadata,
+      queryType: doc.queryType || "unknown",
+      queryId: doc.id,
+    })
       .then(async ({ rows, statistics }) => {
         clearInterval(timer);
         logger.debug("Query succeeded: " + doc.id);
@@ -1201,6 +1238,7 @@ export abstract class QueryRunner<
       onFailure: specifiedOnFailureCallback,
       onSuccess,
       queryType,
+      metadata,
     } = params;
     // Re-use recent identical query if it exists
     if (this.useCache) {
@@ -1220,11 +1258,7 @@ export abstract class QueryRunner<
           // Query still running, periodically check the status
           if (existing.status === "running") {
             logger.debug(
-              "Reusing previous query " +
-                existing.id +
-                " for query " +
-                query +
-                ". Currently running, checking every 3 seconds for changes",
+              `Reusing previous query ${existing.id} for query ${query}. Currently running, checking every ${QUERY_RUNNER_PARAMS.reusedQueryPollIntervalMs} ms for changes`,
             );
             const check = () => {
               getQueriesByIds(this.context, [existing.id], false)
@@ -1239,7 +1273,13 @@ export abstract class QueryRunner<
                     this.onQueryFinish();
                   } else {
                     // Still running, check again after a delay
-                    this.setTimer(existing.id, setTimeout(check, 3000));
+                    this.setTimer(
+                      existing.id,
+                      setTimeout(
+                        check,
+                        QUERY_RUNNER_PARAMS.reusedQueryPollIntervalMs,
+                      ),
+                    );
                   }
                 })
                 .catch(() => {
@@ -1247,7 +1287,10 @@ export abstract class QueryRunner<
                   this.onQueryFinish();
                 });
             };
-            this.setTimer(existing.id, setTimeout(check, 3000));
+            this.setTimer(
+              existing.id,
+              setTimeout(check, QUERY_RUNNER_PARAMS.reusedQueryPollIntervalMs),
+            );
           }
           // Query already finished
           else {
@@ -1307,9 +1350,10 @@ export abstract class QueryRunner<
       onSuccess: onSuccess as
         | ((rows: RowsType) => void | Promise<void>)
         | undefined,
+      metadata,
     };
     if (readyToRun) {
-      this.executeQuery(doc, { run, process, onFailure, onSuccess });
+      this.executeQuery(doc, { run, process, onFailure, onSuccess, metadata });
     } else if (dependenciesComplete && !runAtEnd) {
       this.runCallbacks[doc.id] = runCallbacksEntry;
       this.queueQueryExecution(doc);

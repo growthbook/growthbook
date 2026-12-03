@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
-import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { Box, Container, Flex, Separator } from "@radix-ui/themes";
 import {
   CreateSDKConnectionParams,
@@ -25,8 +24,6 @@ import {
   languageMapping,
 } from "@/components/Features/SDKConnections/SDKLanguageLogo";
 import PageHead from "@/components/Layout/PageHead";
-import LoadingOverlay from "@/components/LoadingOverlay";
-import useFeaturesSettled from "@/hooks/useFeaturesSettled";
 import useSDKConnections from "@/hooks/useSDKConnections";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import Button from "@/ui/Button";
@@ -41,10 +38,12 @@ import Tooltip from "@/ui/Tooltip";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import EventIngestorRegionWarning from "@/components/SyntaxHighlighting/Snippets/EventIngestorRegionWarning";
+import { useEventIngestorRegion } from "@/services/dataRegions";
 import { useAttributeSchema, useEnvironments } from "@/services/features";
 import track from "@/services/track";
-
-const PACKAGE = "@growthbook/wizard";
+import { getApiHost, isCloud } from "@/services/env";
+import { getWizardCommand } from "@/services/sdkWizard";
 
 // Ids match the launcher's --agent values; the flag on the command is `--${id}`.
 const AGENTS = [
@@ -71,10 +70,7 @@ const NO_WIZARD: ReadonlySet<string> = new Set([
 ]);
 
 export default function ConnectPage() {
-  const { organization } = useUser();
   const router = useRouter();
-  const aiOnboarding = useFeatureIsOn("ai-assisted-onboarding");
-  const flagsSettled = useFeaturesSettled();
   const [step, setStep] = useState<1 | 2>(1);
   const [language, setLanguage] = useState<SDKLanguage>("react");
   const [languageFilter, setLanguageFilter] =
@@ -86,7 +82,7 @@ export default function ConnectPage() {
 
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
-  const { mutateDefinitions, eventIngestorRegion } = useDefinitions();
+  const { mutateDefinitions } = useDefinitions();
   const { data: sdkData, mutate: mutateSdkConnections } = useSDKConnections();
   const environments = useEnvironments();
   const settings = useOrgSettings();
@@ -94,6 +90,7 @@ export default function ConnectPage() {
 
   const connection: SDKConnectionInterface | null =
     sdkData?.connections.find((c) => c.languages.includes(language)) ?? null;
+  const eventIngestorRegion = useEventIngestorRegion(connection?.environment);
   const [creatingConnection, setCreatingConnection] = useState(false);
   const createdFor = useRef<string | null>(null);
 
@@ -119,9 +116,9 @@ export default function ConnectPage() {
       encryptPayload: canUseSecureConnection,
       hashSecureAttributes: canUseSecureConnection,
       includeExperimentNames: !canUseSecureConnection,
-      includeDraftExperiments: true,
-      includeVisualExperiments: capabilities.includes("visualEditorJS"),
-      includeRedirectExperiments: capabilities.includes("redirects"),
+      includeDraftExperiments: false,
+      includeVisualExperiments: false,
+      includeRedirectExperiments: false,
       includeRuleIds: true,
       includeProjectIdInMetadata: false,
       includeCustomFieldsInMetadata: false,
@@ -161,22 +158,17 @@ export default function ConnectPage() {
     mutateDefinitions,
   ]);
 
-  // Off by default: without the flag this page does not exist, and the existing
-  // setup wizard takes over.
-  useEffect(() => {
-    if (flagsSettled && !aiOnboarding) router.replace("/setup");
-  }, [flagsSettled, aiOnboarding, router]);
-
   const apiHost = getApiBaseUrl(connection ?? undefined);
   // Same contract as the setup wizard, so arriving from Features returns there.
   const exitHref =
     router.query.exitLocation === "features" ? "/features" : "/getstarted";
   const wizardable = !NO_WIZARD.has(language);
-  const command = `npx ${PACKAGE} --language ${language} --${agent}${organization.id ? ` --org ${organization.id}` : ""}`;
+  const command = getWizardCommand({
+    language,
+    agent,
+    apiHost: isCloud() ? null : getApiHost(),
+  });
   const agentLabel = AGENTS.find((a) => a.id === agent)?.label ?? "your agent";
-
-  if (!flagsSettled) return <LoadingOverlay />;
-  if (!aiOnboarding) return null;
 
   const encryptionKey = connection?.encryptPayload
     ? connection.encryptionKey
@@ -218,6 +210,10 @@ export default function ConnectPage() {
             Installation
           </Heading>
           <Frame p="4" mb="5">
+            <EventIngestorRegionWarning
+              environment={connection?.environment}
+              eventTracker={eventTracker}
+            />
             <InstallationCodeSnippet
               language={language}
               eventTracker={eventTracker}

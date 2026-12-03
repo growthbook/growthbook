@@ -24,6 +24,16 @@ export type ScheduledRevisionFields = {
   scheduledPublishBypassApproval?: boolean | null;
 };
 
+// Whether a draft is set to publish with no one attending: on approval, or at
+// a scheduled time.
+export type ArmableRevision = Pick<
+  ScheduledRevisionFields,
+  "autoPublishOnApproval" | "scheduledPublishAt"
+>;
+export function isArmedToPublish(revision: ArmableRevision): boolean {
+  return !!revision.autoPublishOnApproval || !!revision.scheduledPublishAt;
+}
+
 // A schedule is "pending" when the revision is armed, has a date, and is still
 // an active draft.
 export function isScheduledPublishPending(
@@ -37,6 +47,19 @@ export function isScheduledPublishPending(
     (revision.scheduledPublishAt ?? null) !== null &&
     SCHEDULE_PENDING_STATUSES.has(revision.status)
   );
+}
+
+// A manual publish pre-empts a pending dated schedule. Every publish surface
+// raises this as a warning the caller acknowledges (ignoreWarnings).
+export function pendingScheduleWarning(
+  revision: Pick<
+    ScheduledRevisionFields,
+    "status" | "autoPublishOnApproval" | "scheduledPublishAt"
+  >,
+): string | null {
+  if (!isScheduledPublishPending(revision)) return null;
+  const at = new Date(revision.scheduledPublishAt as Date | string);
+  return `This revision is scheduled to publish on ${at.toUTCString()}. Publishing now cancels that schedule.`;
 }
 
 // True once a pending schedule's date has arrived. Coerces the date so it works

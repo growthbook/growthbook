@@ -1,8 +1,13 @@
 import { z } from "zod";
+import {
+  apiAssignmentQueryInputFields,
+  apiAssignmentQueryResponseFields,
+} from "./assignment-query-field";
 import { featurePrerequisite, savedGroupTargeting } from "./shared";
 import { apiBaseSchema, baseSchema } from "./base-model";
 
-import { namedSchema } from "./openapi-helpers";
+import { componentSchema, namedSchema } from "./openapi-helpers";
+import { apiEventUser, eventUser } from "./event-user";
 
 export const DEFAULT_NO_TRAFFIC_GRACE_PERIOD_HOURS = 24;
 
@@ -22,16 +27,38 @@ export const featureRulePatch = z.object({
   prerequisites: z.array(featurePrerequisite).nullish(),
   allEnvironments: z.boolean().nullish(),
   environments: z.array(z.string()).nullish(),
-  force: z.unknown().optional().describe("Force value (any JSON type)"),
+  force: z
+    .unknown()
+    .optional()
+    .describe(
+      'Value to serve, in the string form rule values use ("false", "10", \'{"limit": 5}\'). A non-string JSON value is accepted and stored as its JSON text. Must be valid for the feature\'s value type.',
+    ),
   enabled: z.boolean().nullish(),
 });
 export type FeatureRulePatch = z.infer<typeof featureRulePatch>;
 
-// The rule's pre-ramp state, used purely as the rollback/jump-to-start anchor.
-// It is NOT applied when the ramp starts — step 0's coverage takes over
-// immediately on start. A partial patch is merged onto the rule's current
-// state, so `{ coverage: 0 }` keeps existing targeting but rolls back to 0%.
-export const rampStartState = featureRulePatch.omit({ ruleId: true });
+// The rule's pre-ramp state: the rollback anchor, the base every step builds
+// on, and the only place a plan names how a rule buckets.
+export const rampStartPatch = featureRulePatch.extend({
+  hashAttribute: z
+    .string()
+    .nullish()
+    .describe(
+      "Attribute the rule buckets on. Required (here or on the rule) when a step sets partial coverage on a force rule, which becomes a rollout.",
+    ),
+  seed: z
+    .string()
+    .nullish()
+    .describe("Hash seed for a promoted force rule. Defaults to the rule id."),
+  hashVersion: z
+    .union([z.literal(1), z.literal(2)])
+    .nullish()
+    .describe(
+      "Hash algorithm version for a promoted force rule. Defaults to 2.",
+    ),
+});
+export type RampStartPatch = z.infer<typeof rampStartPatch>;
+export const rampStartState = rampStartPatch.omit({ ruleId: true });
 export type RampStartState = z.infer<typeof rampStartState>;
 
 export const lockdownModeArray = ["none", "locked"] as const;
@@ -62,6 +89,7 @@ export type RampMonitoringMode = z.infer<typeof rampMonitoringMode>;
 export const rampMonitoringConfig = z.object({
   datasourceId: z.string(),
   exposureQueryId: z.string(),
+  exposureQueryIdentifierType: z.string().optional(),
   guardrailMetricIds: z.array(z.string()).min(1),
   signalMetricIds: z.array(z.string()).optional(),
   updateScheduleMinutes: z.number().min(10).optional().nullable(),
@@ -80,12 +108,32 @@ export const rampMonitoringConfig = z.object({
 });
 export type RampMonitoringConfig = z.infer<typeof rampMonitoringConfig>;
 
+/**
+ * API shape: `exposureQuery` supersedes the deprecated `exposureQueryId`. The
+ * internal rampMonitoringConfig stays flat.
+ */
+export const apiRampMonitoringConfig = rampMonitoringConfig
+  .omit({ exposureQueryId: true, exposureQueryIdentifierType: true })
+  .extend(apiAssignmentQueryResponseFields("exposureQuery"));
+export type ApiRampMonitoringConfig = z.infer<typeof apiRampMonitoringConfig>;
+
+export const apiRampMonitoringConfigInput = rampMonitoringConfig
+  .omit({ exposureQueryId: true, exposureQueryIdentifierType: true })
+  .extend(apiAssignmentQueryInputFields("exposureQuery"));
+export type ApiRampMonitoringConfigInput = z.infer<
+  typeof apiRampMonitoringConfigInput
+>;
+
 export const rampStepAction = z.object({
   targetType: z.literal("feature-rule"),
   targetId: z.string(),
   patch: featureRulePatch,
 });
 export type RampStepAction = z.infer<typeof rampStepAction>;
+export const rampStartAction = rampStepAction.extend({
+  patch: rampStartPatch,
+});
+export type RampStartAction = z.infer<typeof rampStartAction>;
 
 export const rampTarget = z.object({
   id: z.string(),
@@ -153,6 +201,13 @@ export const TERMINAL_RAMP_SCHEDULE_STATUSES: RampScheduleStatus[] = [
 ];
 export const isTerminalRampScheduleStatus = (status: RampScheduleStatus) =>
   TERMINAL_RAMP_SCHEDULE_STATUSES.includes(status);
+// Statuses whose start anchor is fixed and replayed by every forward step, so a
+// publish must reconcile a direct rule edit with the plan (planRampBaseStateSync).
+export const ANCHORED_RAMP_SCHEDULE_STATUSES: RampScheduleStatus[] = [
+  "ready",
+  "running",
+  "paused",
+];
 
 export const rampEventTypeArray = [
   "started",
@@ -195,7 +250,7 @@ export const rampScheduleValidator = baseSchema
     entityId: z.string(),
     targets: z.array(rampTarget),
     // Restores the controlled rules to their pre-ramp state when rolling back to start.
-    startActions: z.array(rampStepAction).optional(),
+    startActions: z.array(rampStartAction).optional(),
     steps: z.array(rampStep),
     // Applied on top of accumulated step patches when the ramp completes.
     endActions: z.array(rampStepAction).optional(),
@@ -219,6 +274,32 @@ export const rampScheduleValidator = baseSchema
     nextStepAt: z.date().nullable(),
     nextProcessAt: z.date().nullish(),
     elapsedMs: z.number().int().nullish(),
+    // The health-check hold last reported for the current step, so the
+    // evaluator notifies once per check instead of on every tick.
+    healthHold: z
+      .object({
+        stepIndex: z.number().int(),
+        kind: z.enum([
+          "srm",
+          "multipleExposures",
+          "noTraffic",
+          "guardrailCompute",
+          "signalMetric",
+        ]),
+      })
+      .nullish(),
+    // Failed attempts since the last clean scheduler tick; the scheduler waits
+    // until `retryAt` between them and pauses the schedule once they run out.
+    // `heldSince` is how far the step timers have been pushed back: time spent
+    // failing counts like a pause.
+    stepFailure: z
+      .object({
+        attempts: z.number().int(),
+        lastError: z.string(),
+        retryAt: z.date(),
+        heldSince: z.date(),
+      })
+      .nullish(),
 
     lockdownConfig: lockdownConfigSchema.optional(),
 
@@ -236,7 +317,14 @@ export const rampScheduleValidator = baseSchema
           .int()
           .describe("Index of the step that was approved."),
         approvedAt: z.date().describe("When the approval was granted."),
-        approvedBy: z.string().describe("User ID of the approver."),
+        approvedBy: z
+          .string()
+          .describe(
+            "Who approved: the approver's user ID, or the API key's ID when a key approved as itself.",
+          ),
+        approvedByUser: eventUser
+          .optional()
+          .describe("The approver, with an API key's name."),
         context: z
           .enum(["ui", "api"])
           .describe("Surface through which the approval was granted."),
@@ -364,6 +452,17 @@ export function isAwaitingApproval(schedule: {
     !!step?.holdConditions?.requiresApproval &&
     schedule.stepApproval?.stepIndex !== schedule.currentStepIndex
   );
+}
+
+// The failed step the scheduler is retrying; a finished schedule has nothing
+// left to retry.
+export function getRampRetry<F>(schedule: {
+  status: RampScheduleStatus;
+  stepFailure?: F | null;
+}): F | null {
+  return isTerminalRampScheduleStatus(schedule.status)
+    ? null
+    : (schedule.stepFailure ?? null);
 }
 
 /**
@@ -523,7 +622,7 @@ export const apiRampScheduleTemplateValidator = namedSchema(
     steps: z.array(apiTemplateRampStep),
     endPatch: templateEndPatchValidator.optional(),
     official: z.boolean().optional(),
-    monitoringConfig: rampMonitoringConfig.nullish(),
+    monitoringConfig: apiRampMonitoringConfig.nullish(),
     lockdownConfig: lockdownConfigSchema.nullish(),
     order: z
       .number()
@@ -532,6 +631,9 @@ export const apiRampScheduleTemplateValidator = namedSchema(
       ),
   }),
 );
+export type ApiRampScheduleTemplateInterface = z.infer<
+  typeof apiRampScheduleTemplateValidator
+>;
 
 const apiRampStep = z.object({
   ...apiRampStepCommon,
@@ -547,10 +649,10 @@ export const apiRampScheduleInterface = namedSchema(
     entityId: z.string(),
     targets: z.array(rampTarget).describe("Controlled entity references"),
     startActions: z
-      .array(rampStepAction)
+      .array(rampStartAction)
       .optional()
       .describe(
-        "Actions that restore controlled rules to their pre-ramp state. Applied when rolling back or jumping to start.",
+        "Actions that restore controlled rules to their pre-ramp state. Applied when rolling back or jumping to start, and the base every step accumulates on; the only place a plan can set hashAttribute, seed or hashVersion.",
       ),
     steps: z.array(apiRampStep).describe("Ordered ramp steps"),
     endActions: z
@@ -612,7 +714,7 @@ export const apiRampScheduleInterface = namedSchema(
         "Milliseconds since startedAt (computed at response time, not stored)",
       ),
     lockdownConfig: lockdownConfigSchema.optional(),
-    monitoringConfig: rampMonitoringConfig.nullish(),
+    monitoringConfig: apiRampMonitoringConfig.nullish(),
     experimentHealthAction: experimentHealthAction.optional(),
     currentStepEnteredAt: z.iso.datetime().nullish(),
     stepApproval: z
@@ -622,7 +724,14 @@ export const apiRampScheduleInterface = namedSchema(
           .int()
           .describe("Index of the step that was approved."),
         approvedAt: z.iso.datetime().describe("When the approval was granted."),
-        approvedBy: z.string().describe("User ID of the approver."),
+        approvedBy: z
+          .string()
+          .describe(
+            "Who approved: the approver's user ID, or the API key's ID when a key approved as itself.",
+          ),
+        approvedByUser: apiEventUser
+          .optional()
+          .describe("The approver, with an API key's name."),
         context: z
           .enum(["ui", "api"])
           .describe("Surface through which the approval was granted."),
@@ -644,6 +753,21 @@ export const apiRampScheduleInterface = namedSchema(
       ),
     lastRollbackAt: z.iso.datetime().nullish(),
     lastRollbackReason: z.string().nullish(),
+    stepFailure: z
+      .object({
+        attempts: z
+          .number()
+          .int()
+          .describe("Failed attempts since the last clean pass."),
+        lastError: z.string().describe("The most recent attempt's error."),
+        retryAt: z.iso
+          .datetime()
+          .describe("When the scheduler makes the next attempt."),
+      })
+      .nullish()
+      .describe(
+        "Set while the scheduler is retrying a failed step. The schedule holds at its current step and pauses once the retries run out. Use `/actions/retry` to make the next attempt now.",
+      ),
     monitoringStatus: z
       .object({
         safeRolloutId: z.string().nullish(),
@@ -694,3 +818,83 @@ export type RampScheduleForDisplay = Partial<RampScheduleInterface> & {
   dateCreated: Date;
   dateUpdated: Date;
 };
+
+// ---- Alert webhooks: roll back or pause every ramp matching query filters ----
+
+const splitCsv = (value: string) =>
+  value
+    .split(",")
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+// Comma-separated or repeated values. Splitting is idempotent, so a confirmed
+// request, which replays the query as it was saved after parsing, parses the
+// same way.
+const csvList = z.preprocess(
+  (v) =>
+    typeof v === "string" || Array.isArray(v)
+      ? [v].flat().flatMap((x) => (typeof x === "string" ? splitCsv(x) : [x]))
+      : v,
+  z.array(z.string()),
+);
+
+const csvFilter = (description: string) =>
+  csvList.describe(description).meta({ explode: false }).optional();
+
+// Strict, so a misspelled filter is refused instead of matching every ramp.
+export const rampAlertQueryValidator = z
+  .object({
+    environment: csvFilter(
+      "Comma-separated environments. Matches ramps whose rules run in any of them.",
+    ),
+    project: csvFilter(
+      "Comma-separated Project ids. Matches ramps on Feature Flags in any of them.",
+    ),
+    tag: csvFilter(
+      "Comma-separated tags. Matches ramps on Feature Flags with any of them.",
+    ),
+    feature: csvFilter("Comma-separated Feature Flag ids."),
+    customFields: z
+      .record(z.string(), csvList)
+      .describe(
+        "Custom field values, as `customFields[<key>]=<value>`. Comma-separate several values for one key.",
+      )
+      .meta({ style: "deepObject", explode: true })
+      .optional(),
+    reason: z
+      .string()
+      .optional()
+      .describe(
+        "Used when the body has no `reason`, for tools whose payload can't be changed.",
+      ),
+  })
+  .strict();
+export type RampAlertQuery = z.infer<typeof rampAlertQueryValidator>;
+export type RampAlertFilters = Omit<RampAlertQuery, "reason">;
+
+// Alerting tools post their own payloads, so unknown fields are allowed.
+export const rampAlertBodyValidator = z
+  .object({
+    reason: z
+      .string()
+      .optional()
+      .describe(
+        "Recorded on each ramp, prefixed with `Alert: `. Use the alert title and link.",
+      ),
+  })
+  .loose()
+  .optional();
+
+export const rampAlertResponseValidator = z.object({
+  rampSchedules: z.array(
+    componentSchema(
+      "MatchedRampSchedule",
+      z.object({
+        id: z.string(),
+        featureId: z.string(),
+        result: z.enum(["applied", "skipped"]),
+        message: z.string().optional(),
+      }),
+    ),
+  ),
+});

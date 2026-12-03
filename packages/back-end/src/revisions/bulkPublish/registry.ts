@@ -2,6 +2,8 @@ import { ConfigInterface } from "shared/types/config";
 import { ConstantInterface } from "shared/types/constant";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import type { Revision } from "shared/enterprise";
+import type { SDKConnectionRevisionSnapshot } from "shared/validators";
+import { PermissionError } from "shared/util";
 import type { Context } from "back-end/src/models/BaseModel";
 import { getAdapter } from "back-end/src/revisions";
 import {
@@ -11,6 +13,13 @@ import {
 import { collectConfigLockGate } from "back-end/src/services/configLock";
 import { collectSavedGroupArchiveDependentsGate } from "back-end/src/services/archiveDependentsGuard";
 import { assertRegisteredAttributes } from "back-end/src/services/attributes";
+import { collectRemoteSavedGroupGate } from "back-end/src/services/remoteSavedGroups";
+import {
+  assertSavedGroupProjectScope,
+  collectSavedGroupScopeGate,
+} from "back-end/src/services/savedGroupProjectScope";
+import { assertCanChangeSdkWebhooks } from "back-end/src/services/sdkConnectionApprovals";
+import { collectSdkConnectionPublishHookGates } from "back-end/src/enterprise/sandbox/sandbox-eval";
 import type { ReqContext } from "back-end/types/request";
 import type { PublishGate } from "back-end/src/revisions/publishGates";
 import {
@@ -73,12 +82,21 @@ async function savedGroupExtraGates(args: {
     args.desiredState,
   );
 
+  const savedGroup = args.entity as unknown as SavedGroupInterface;
+  gates.push(
+    ...(await collectSavedGroupScopeGate(() =>
+      assertSavedGroupProjectScope(
+        args.overlayContext,
+        { ...savedGroup, ...args.desiredState },
+        savedGroup,
+      ),
+    )),
+  );
   // Attribute-registration gate: a proposed condition referencing an
   // unregistered attribute can't publish — SavedGroupModel.customValidation
   // throws on it at commit (500), so lift it to a plan gate (422). Skipped on
   // reverts, mirroring the write path's skipAttributeValidation. Only the
   // changed condition is checked (existingParts), matching customValidation.
-  const savedGroup = args.entity as unknown as SavedGroupInterface;
   const proposedCondition =
     (args.desiredState.condition as string | undefined) ?? savedGroup.condition;
   if (
@@ -106,7 +124,65 @@ async function savedGroupExtraGates(args: {
       );
     }
   }
+  // Remote group checks (flag, plan, upload version) also throw at commit,
+  // which would roll back the whole release.
+  gates.push(
+    ...(await collectRemoteSavedGroupGate(
+      args.callerContext,
+      { ...savedGroup, ...args.desiredState } as SavedGroupInterface,
+      savedGroup,
+    )),
+  );
   return gates;
+}
+
+// What a single SDK Connection publish refuses, as gates: a refusal at commit
+// would roll the whole release back.
+async function sdkConnectionExtraGates(args: {
+  callerContext: Context;
+  entity: Record<string, unknown>;
+  revision: Revision;
+  desiredState: Record<string, unknown>;
+}): Promise<PublishGate[]> {
+  const { callerContext: context, revision, desiredState } = args;
+  const live = args.entity as unknown as SDKConnectionRevisionSnapshot;
+  const proposed = {
+    ...live,
+    ...desiredState,
+  } as SDKConnectionRevisionSnapshot;
+  // Before any hook runs, so a caller who may not change webhooks is shown no
+  // hook's message.
+  try {
+    assertCanChangeSdkWebhooks(
+      context,
+      live.sdkConnection,
+      live.sdkWebhooks,
+      proposed.sdkWebhooks,
+    );
+    await getAdapter("sdk-connection").assertPublishable?.(
+      context,
+      live,
+      desiredState,
+      revision,
+      { hooksAlreadyRan: true },
+    );
+  } catch (e) {
+    return [
+      gateOr5xx(e, (message) =>
+        makeBlockingGate({
+          type:
+            e instanceof PermissionError ? "permission-denied" : "validation",
+          messages: [message],
+        }),
+      ),
+    ];
+  }
+  return collectSdkConnectionPublishHookGates({
+    context,
+    live,
+    revision,
+    proposed,
+  });
 }
 
 const registry: Record<BulkPublishTargetType, () => BulkPublishableAdapter> = {
@@ -130,6 +206,12 @@ const registry: Record<BulkPublishTargetType, () => BulkPublishableAdapter> = {
         ctx.models.configs.setScanOverlay(proposed as ConfigInterface[]),
     }),
   feature: () => featureBulkAdapter,
+  "sdk-connection": () =>
+    makeGenericBulkAdapter("sdk-connection", getAdapter("sdk-connection"), {
+      extraGates: sdkConnectionExtraGates,
+      // Nothing another entity's checks read from a connection is overlaid.
+      setScanOverlay: () => undefined,
+    }),
 };
 
 // Every bulk-publishable target type — the orchestrator iterates this to

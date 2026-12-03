@@ -2,7 +2,6 @@
 title: IP Addresses
 description: The IP addresses GrowthBook Cloud connects out from, the addresses to reach GrowthBook on, and which of them are safe to pin in a firewall allowlist.
 id: ip-addresses
-slug: ip-addresses
 sidebarTitle: IP Addresses
 ---
 
@@ -37,6 +36,12 @@ Allow the hostnames instead, and let DNS resolve them at connection time:
 | `cdn.growthbook.io` | SDK payload delivery                                        |
 
 If your egress firewall cannot allow hostnames, contact [support@growthbook.io](mailto:support@growthbook.io) and we will work out an arrangement with you rather than have you guess at addresses.
+
+## Event Forwarder connections to your warehouse
+
+For [Event Forwarder](/app/event-forwarder), you must always allow incoming connections from GrowthBook Cloud's primary ip address (`52.70.79.40/32`, same as above).
+
+If you are using our `eu-west-1` ingestor region, you also must allow traffic from `54.74.233.97/32`.
 
 ## Self-hosted license verification
 

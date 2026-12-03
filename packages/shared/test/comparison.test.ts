@@ -18,6 +18,8 @@ import {
   computeExplorationComparisonPayload,
   createComparisonAlignmentResolver,
   densifyComparisonExplorationTimeseries,
+  densifyTimeseriesRows,
+  getExplorationRenderOpts,
   enumerateProductAnalyticsDateBuckets,
   explorerDimensionDateToUtcYyyyMmDd,
   extendDateBucketsForward,
@@ -27,6 +29,7 @@ import {
   getInclusiveUtcCalendarDayCount,
   getOverlappingComparisonModes,
   isPositiveLookbackValue,
+  isRollingDateRange,
   isUtcYyyyMmDdWithinInclusiveRange,
   productAnalyticsDateDimensionBucketMergeKey,
   resolveBlockComparison,
@@ -482,6 +485,53 @@ describe("calculateProductAnalyticsDateRange presets", () => {
       expect(
         utc(calculateProductAnalyticsDateRange(lookback(5)).startDate),
       ).toBe("2024-06-11T00:00:00.000Z");
+    });
+  });
+
+  describe("isRollingDateRange", () => {
+    // Asserted against the resolved range rather than a hard-coded list, so
+    // adding a preset without classifying it fails here. Callers cache a
+    // rolling range by its length and a closed one by its bounds, so a preset
+    // that silently changes sides starts serving the wrong cached rows.
+    const endsAtNow = (dateRange: ExplorationDateRange) =>
+      calculateProductAnalyticsDateRange(dateRange).endDate.getTime() ===
+      Date.now();
+
+    it("matches which presets resolve to an end of now", () => {
+      for (const predefined of dateRangePredefined) {
+        expect([predefined, isRollingDateRange(preset(predefined))]).toEqual([
+          predefined,
+          endsAtNow(preset(predefined)),
+        ]);
+      }
+    });
+
+    it("treats the closed presets as fixed", () => {
+      expect(isRollingDateRange(preset("yesterday"))).toBe(false);
+      expect(isRollingDateRange(preset("lastCalendarYear"))).toBe(false);
+      expect(
+        isRollingDateRange({
+          predefined: "customDateRange",
+          lookbackValue: null,
+          lookbackUnit: null,
+          startDate: "2024-01-01",
+          endDate: "2024-01-31",
+        }),
+      ).toBe(false);
+    });
+
+    it("treats lookbacks and the open-ended presets as rolling", () => {
+      expect(isRollingDateRange(preset("today"))).toBe(true);
+      expect(isRollingDateRange(preset("last7Days"))).toBe(true);
+      expect(
+        isRollingDateRange({
+          predefined: "customLookback",
+          lookbackValue: 5,
+          lookbackUnit: "day",
+          startDate: null,
+          endDate: null,
+        }),
+      ).toBe(true);
     });
   });
 });
@@ -991,7 +1041,13 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["2023-01-05T00:00:00.000Z"], 99),
       row(["2023-01-07T00:00:00.000Z"], 88),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, true);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      true,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["2024-01-05"])?.values[0]?.numerator).toBe(99);
     expect(lookup(["2024-01-07"])?.values[0]?.numerator).toBe(88);
   });
@@ -1005,9 +1061,34 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["2024-01-01"], 100),
       row(["2024-01-02"], 200),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, true);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      true,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["2024-01-05"])?.values[0]?.numerator).toBe(100);
     expect(lookup(["2024-01-06"])?.values[0]?.numerator).toBe(200);
+  });
+
+  it("ranks against every current bucket when one has no row", () => {
+    // Sep 2 had no Population members, so it has no row.
+    const primary = [row(["2026-09-01"], 10), row(["2026-09-03"], 30)];
+    const comparison = [
+      row(["2026-08-29"], 1),
+      row(["2026-08-30"], 2),
+      row(["2026-08-31"], 3),
+    ];
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      true,
+      "chronological",
+      ["2026-09-01", "2026-09-02T00:00:00.000Z", "2026-09-03"],
+    );
+    expect(lookup(["2026-09-01"])?.values[0]?.numerator).toBe(1);
+    expect(lookup(["2026-09-03"])?.values[0]?.numerator).toBe(3);
   });
 
   it("pairs breakdown rows by the full dimension tuple, not just the date", () => {
@@ -1019,7 +1100,13 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["2023-01-01T00:00:00.000Z", "Chrome"], 100),
       row(["2023-01-01T00:00:00.000Z", "Safari"], 200),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, true);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      true,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["2024-01-01", "Chrome"])?.values[0]?.numerator).toBe(100);
     expect(lookup(["2024-01-01", "Safari"])?.values[0]?.numerator).toBe(200);
   });
@@ -1033,7 +1120,13 @@ describe("buildAlignedComparisonRowLookup", () => {
       row(["US", "Chrome"], 10),
       row(["US", "Safari"], 20),
     ];
-    const lookup = buildAlignedComparisonRowLookup(primary, comparison, false);
+    const lookup = buildAlignedComparisonRowLookup(
+      primary,
+      comparison,
+      false,
+      "calendarYearOverYear",
+      primary.map((r) => String(r.dimensions[0])),
+    );
     expect(lookup(["US", "Chrome"])?.values[0]?.numerator).toBe(10);
     expect(lookup(["US", "Safari"])?.values[0]?.numerator).toBe(20);
   });
@@ -1311,14 +1404,61 @@ describe("extendDateBucketsForward", () => {
 });
 
 describe("productAnalyticsDateDimensionBucketMergeKey", () => {
-  it("merges intraday timestamps into the same UTC day bucket", () => {
+  it("puts a bucket a session time zone moved off UTC in its own bucket", () => {
     const day = "day" as const;
+    // Europe/Berlin's Jan 3 starts at Jan 2 23:00Z; Los Angeles's at 08:00Z.
     expect(
       productAnalyticsDateDimensionBucketMergeKey(
-        "2024-01-03T14:22:11.000Z",
+        "2024-01-02T23:00:00.000Z",
         day,
       ),
     ).toBe(productAnalyticsDateDimensionBucketMergeKey("2024-01-03", day));
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey(
+        "2024-01-03T08:00:00.000Z",
+        day,
+      ),
+    ).toBe(productAnalyticsDateDimensionBucketMergeKey("2024-01-03", day));
+    // India's hours start at :30.
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey(
+        "2024-01-03T04:30:00.000Z",
+        "hour",
+      ),
+    ).toBe(Date.UTC(2024, 0, 3, 4));
+    // Monday weeks and months, a few hours either side.
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey(
+        "2024-01-14T23:00:00.000Z",
+        "week",
+      ),
+    ).toBe(Date.UTC(2024, 0, 15));
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey(
+        "2024-02-01T05:00:00.000Z",
+        "month",
+      ),
+    ).toBe(Date.UTC(2024, 1, 1));
+    // With the result's offset taken off, UTC+13's day keys by its own date.
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey(
+        "2024-01-02T11:00:00.000Z",
+        day,
+        -13 * 60 * 60 * 1000,
+      ),
+    ).toBe(Date.UTC(2024, 0, 3));
+  });
+
+  it("reads zoneless warehouse buckets as UTC, whatever the runtime's zone", () => {
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey("2024-01-03 00:00:00", "day"),
+    ).toBe(Date.UTC(2024, 0, 3));
+    expect(
+      productAnalyticsDateDimensionBucketMergeKey(
+        "2024-01-03 07:00:00",
+        "hour",
+      ),
+    ).toBe(Date.UTC(2024, 0, 3, 7));
   });
 });
 
@@ -1350,6 +1490,8 @@ describe("densifyComparisonExplorationTimeseries", () => {
     },
     showAs: "total",
   };
+  // m1 is a mean metric shown as a total, so an empty bucket is 0.
+  const totals = getExplorationRenderOpts(baseConfig, getFactMetricById);
 
   const prevFrame: ExplorationDateRange = {
     predefined: "customDateRange",
@@ -1359,6 +1501,9 @@ describe("densifyComparisonExplorationTimeseries", () => {
 
   const shellExploration = (
     rows: ProductAnalyticsExploration["result"]["rows"],
+    run: Partial<
+      Pick<ProductAnalyticsExploration, "dateStart" | "dateEnd" | "runStarted">
+    > = {},
   ): ProductAnalyticsExploration => ({
     id: "cmp",
     organization: "o",
@@ -1369,11 +1514,324 @@ describe("densifyComparisonExplorationTimeseries", () => {
     valueHashes: [],
     config: baseConfig,
     result: { rows },
-    dateStart: "2023-01-01",
-    dateEnd: "2023-01-07",
+    dateStart: "2023-01-01T00:00:00.000Z",
+    dateEnd: "2023-01-07T23:59:59.999Z",
     runStarted: null,
     status: "success",
     queries: [],
+    ...run,
+  });
+  // The current period, as `baseConfig` ran over it.
+  const currentRun = {
+    dateStart: "2024-01-01T00:00:00.000Z",
+    dateEnd: "2024-01-07T23:59:59.999Z",
+  };
+
+  describe("densifyTimeseriesRows", () => {
+    const row = (date: string, numerator: number) => ({
+      dimensions: [date],
+      values: [{ metricId: "m1", numerator, denominator: null }],
+    });
+    const current = (
+      rows: ProductAnalyticsExploration["result"]["rows"],
+      run: Partial<Pick<ProductAnalyticsExploration, "runStarted">> = {},
+    ) => shellExploration(rows, { ...currentRun, ...run });
+
+    it("fills the whole date range around data in the middle", () => {
+      const out = densifyTimeseriesRows(
+        current([row("2024-01-03", 5), row("2024-01-04", 7)]),
+        baseConfig,
+        totals,
+      );
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        0, 0, 5, 7, 0, 0, 0,
+      ]);
+      // Rows the warehouse returned keep their own date strings.
+      expect(out[2].dimensions[0]).toBe("2024-01-03");
+      expect(out[0].dimensions[0]).toBe("2024-01-01T00:00:00.000Z");
+    });
+
+    it("fills without a Population applied", () => {
+      expect(
+        densifyTimeseriesRows(
+          current([row("2024-01-07", 1)]),
+          baseConfig,
+          totals,
+        ),
+      ).toHaveLength(7);
+    });
+
+    it("stops at the bucket the run started in when the range ends later", () => {
+      const out = densifyTimeseriesRows(
+        current([row("2024-01-02", 1)], {
+          runStarted: new Date(Date.UTC(2024, 0, 4, 12)),
+        }),
+        baseConfig,
+        totals,
+      );
+      expect(out.map((r) => r.dimensions[0])).toEqual([
+        "2024-01-01T00:00:00.000Z",
+        "2024-01-02",
+        "2024-01-03T00:00:00.000Z",
+        "2024-01-04T00:00:00.000Z",
+      ]);
+    });
+
+    it("keeps rows after the run started without filling around them", () => {
+      const out = densifyTimeseriesRows(
+        current([row("2024-01-02", 1), row("2024-01-06", 5)], {
+          runStarted: new Date(Date.UTC(2024, 0, 4, 12)),
+        }),
+        baseConfig,
+        totals,
+      );
+      expect(out.map((r) => r.dimensions[0])).toEqual([
+        "2024-01-01T00:00:00.000Z",
+        "2024-01-02",
+        "2024-01-03T00:00:00.000Z",
+        "2024-01-04T00:00:00.000Z",
+        "2024-01-06",
+      ]);
+    });
+
+    it("fills the window a saved result ran over, not one ending now", () => {
+      // "Last 7 days" run on Jan 7 and viewed a week later: the window is
+      // still Jan 1-7, so Jan 1 is kept and Jan 8-14 aren't drawn as 0.
+      jest.useFakeTimers();
+      jest.setSystemTime(new Date("2024-01-14T12:00:00.000Z"));
+      try {
+        const out = densifyTimeseriesRows(
+          shellExploration([row("2024-01-01", 3), row("2024-01-03", 5)], {
+            dateStart: "2024-01-01T00:00:00.000Z",
+            dateEnd: "2024-01-07T12:00:00.000Z",
+            runStarted: new Date("2024-01-07T12:00:00.000Z"),
+          }),
+          { ...baseConfig, dateRange: { predefined: "last7Days" } },
+          totals,
+        );
+        expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+          3, 0, 5, 0, 0, 0, 0,
+        ]);
+        expect(out[6].dimensions[0]).toBe("2024-01-07T00:00:00.000Z");
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it("keeps rows from outside the window, in date order", () => {
+      const out = densifyTimeseriesRows(
+        current([row("2024-01-02", 1), row("2023-12-31", 9)]),
+        baseConfig,
+        totals,
+      );
+      expect(out).toHaveLength(8);
+      expect(out[0].dimensions[0]).toBe("2023-12-31");
+      expect(out[0].values?.[0]?.numerator).toBe(9);
+    });
+
+    it("keeps a session time zone's buckets in place, east of UTC", () => {
+      // A warehouse truncating days in Europe/Berlin returns each day's start
+      // as 23:00Z the day before.
+      const out = densifyTimeseriesRows(
+        current([
+          row("2023-12-31T23:00:00.000Z", 4),
+          row("2024-01-02T23:00:00.000Z", 6),
+        ]),
+        baseConfig,
+        totals,
+      );
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        4, 0, 6, 0, 0, 0, 0,
+      ]);
+      // Filled days sit at the same offset as the warehouse's.
+      expect(out.map((r) => r.dimensions[0])).toEqual([
+        "2023-12-31T23:00:00.000Z",
+        "2024-01-01T23:00:00.000Z",
+        "2024-01-02T23:00:00.000Z",
+        "2024-01-03T23:00:00.000Z",
+        "2024-01-04T23:00:00.000Z",
+        "2024-01-05T23:00:00.000Z",
+        "2024-01-06T23:00:00.000Z",
+      ]);
+    });
+
+    it("keeps a session time zone's buckets in place, west of UTC", () => {
+      // America/Los_Angeles: each day starts at 08:00Z.
+      const out = densifyTimeseriesRows(
+        current([row("2024-01-03 08:00:00", 2)]),
+        baseConfig,
+        totals,
+      );
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        0, 0, 2, 0, 0, 0, 0,
+      ]);
+      expect(out[0].dimensions[0]).toBe("2024-01-01T08:00:00.000Z");
+    });
+
+    it("keeps buckets in place 13 hours east of UTC, with no day past the run", () => {
+      // Pacific/Tongatapu: each day starts at 11:00Z the day before. The
+      // window's UTC days hold most of local Jan 2-8.
+      const rows = [
+        row("2024-01-01T11:00:00.000Z", 4),
+        row("2024-01-06T11:00:00.000Z", 6),
+      ];
+      const out = densifyTimeseriesRows(current(rows), baseConfig, totals);
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        4, 0, 0, 0, 0, 6, 0,
+      ]);
+      expect(out.map((r) => r.dimensions[0])).toEqual([
+        "2024-01-01T11:00:00.000Z",
+        "2024-01-02T11:00:00.000Z",
+        "2024-01-03T11:00:00.000Z",
+        "2024-01-04T11:00:00.000Z",
+        "2024-01-05T11:00:00.000Z",
+        "2024-01-06T11:00:00.000Z",
+        "2024-01-07T11:00:00.000Z",
+      ]);
+      // Run at 05:00Z on Jan 7, local Jan 8 hadn't started: no 0 for it.
+      expect(
+        densifyTimeseriesRows(
+          current(rows, { runStarted: new Date("2024-01-07T05:00:00.000Z") }),
+          baseConfig,
+          totals,
+        ).map((r) => r.dimensions[0]),
+      ).not.toContain("2024-01-07T11:00:00.000Z");
+    });
+
+    it("keeps buckets in place 12 hours east of UTC", () => {
+      // Pacific/Auckland in winter: each day starts at 12:00Z the day before.
+      const out = densifyTimeseriesRows(
+        current([
+          row("2023-12-31T12:00:00.000Z", 3),
+          row("2024-01-06T12:00:00.000Z", 5),
+        ]),
+        baseConfig,
+        totals,
+      );
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        3, 0, 0, 0, 0, 0, 5,
+      ]);
+      expect(out[0].dimensions[0]).toBe("2023-12-31T12:00:00.000Z");
+    });
+
+    it("keeps each day once across a daylight saving change", () => {
+      // Europe/Berlin moves from UTC+1 to UTC+2 on Mar 31.
+      const out = densifyTimeseriesRows(
+        shellExploration(
+          [
+            row("2024-03-27T23:00:00.000Z", 1),
+            row("2024-03-31T22:00:00.000Z", 2),
+          ],
+          {
+            dateStart: "2024-03-28T00:00:00.000Z",
+            dateEnd: "2024-04-02T23:59:59.999Z",
+          },
+        ),
+        {
+          ...baseConfig,
+          dateRange: {
+            predefined: "customDateRange",
+            startDate: "2024-03-28",
+            endDate: "2024-04-02",
+          },
+        },
+        totals,
+      );
+      expect(out.map((r) => r.values?.[0]?.numerator)).toEqual([
+        1, 0, 0, 0, 2, 0,
+      ]);
+    });
+
+    it("gives an average's empty buckets no value, and a count's 0", () => {
+      const ratio = getExplorationRenderOpts(baseConfig, () => ratioMetric);
+      const sparse = current([row("2024-01-02", 4)]);
+      expect(
+        densifyTimeseriesRows(sparse, baseConfig, ratio).map(
+          (r) => r.values?.[0]?.numerator,
+        ),
+      ).toEqual([null, 4, null, null, null, null, null]);
+      expect(
+        densifyTimeseriesRows(sparse, baseConfig, totals).map(
+          (r) => r.values?.[0]?.numerator,
+        ),
+      ).toEqual([0, 4, 0, 0, 0, 0, 0]);
+    });
+
+    it("leaves an average with no rows empty, but fills a count's", () => {
+      const ratio = getExplorationRenderOpts(baseConfig, () => ratioMetric);
+      expect(densifyTimeseriesRows(current([]), baseConfig, ratio)).toEqual([]);
+      expect(
+        densifyTimeseriesRows(current([]), baseConfig, totals),
+      ).toHaveLength(7);
+    });
+
+    it("gives a percentile's empty buckets no value", () => {
+      const quantileMetric = {
+        ...meanMetric,
+        name: "P90",
+        metricType: "quantile",
+        quantileSettings: { type: "event", quantile: 0.9, ignoreZeros: false },
+      } as unknown as FactMetricInterface;
+      const quantile = getExplorationRenderOpts(
+        baseConfig,
+        () => quantileMetric,
+      );
+      expect(
+        densifyTimeseriesRows(
+          current([row("2024-01-02", 4)]),
+          baseConfig,
+          quantile,
+        ).map((r) => r.values?.[0]?.numerator),
+      ).toEqual([null, 4, null, null, null, null, null]);
+    });
+
+    it("fills Monday weeks around the warehouse's own", () => {
+      const weekly: ExplorationConfig = {
+        ...baseConfig,
+        dimensions: [
+          { dimensionType: "date", column: "d", dateGranularity: "week" },
+        ],
+        dateRange: {
+          predefined: "customDateRange",
+          startDate: "2024-01-01",
+          endDate: "2024-01-31",
+        },
+      };
+      // 2024-01-15 is a Monday; every dialect's SQL starts weeks on Monday.
+      const out = densifyTimeseriesRows(
+        shellExploration([row("2024-01-15", 3)], {
+          dateStart: "2024-01-01T00:00:00.000Z",
+          dateEnd: "2024-01-31T23:59:59.999Z",
+        }),
+        weekly,
+        totals,
+      );
+      expect(out.map((r) => r.dimensions[0])).toEqual([
+        "2024-01-01T00:00:00.000Z",
+        "2024-01-08T00:00:00.000Z",
+        "2024-01-15",
+        "2024-01-22T00:00:00.000Z",
+        "2024-01-29T00:00:00.000Z",
+      ]);
+    });
+
+    it("leaves results with more than one breakdown alone", () => {
+      const threeDims: ExplorationConfig = {
+        ...baseConfig,
+        dimensions: [
+          { dimensionType: "date", column: "d", dateGranularity: "day" },
+          { dimensionType: "dynamic", column: "a", maxValues: 5 },
+          { dimensionType: "dynamic", column: "b", maxValues: 5 },
+        ],
+      };
+      expect(
+        densifyTimeseriesRows(
+          current([row("2024-01-02", 1)]),
+          threeDims,
+          totals,
+        ),
+      ).toHaveLength(1);
+    });
   });
 
   it("fills an empty comparison with one zero row per day", () => {
@@ -1381,7 +1839,7 @@ describe("densifyComparisonExplorationTimeseries", () => {
       comparison: shellExploration([]),
       submittedConfig: baseConfig,
       previousTimeFrame: prevFrame,
-      getFactMetricById,
+      renderOpts: totals,
     });
     expect(out?.result.rows).toHaveLength(7);
     expect(out?.result.rows.every((r) => r.values[0]?.numerator === 0)).toBe(
@@ -1399,7 +1857,7 @@ describe("densifyComparisonExplorationTimeseries", () => {
       ]),
       submittedConfig: baseConfig,
       previousTimeFrame: prevFrame,
-      getFactMetricById,
+      renderOpts: totals,
     });
     expect(out?.result.rows).toHaveLength(7);
     const jan3 = out?.result.rows.find(
@@ -1418,17 +1876,18 @@ describe("densifyComparisonExplorationTimeseries", () => {
     expect(zeros).toHaveLength(6);
   });
 
-  it("merges warehouse intraday timestamps into the correct daily bucket", () => {
+  it("merges a session time zone's day into the right bucket", () => {
     const out = densifyComparisonExplorationTimeseries({
       comparison: shellExploration([
         {
-          dimensions: ["2023-01-03T15:45:00.000Z"],
+          // Jan 3 in Europe/Berlin.
+          dimensions: ["2023-01-02T23:00:00.000Z"],
           values: [{ metricId: "m1", numerator: 77, denominator: null }],
         },
       ]),
       submittedConfig: baseConfig,
       previousTimeFrame: prevFrame,
-      getFactMetricById,
+      renderOpts: totals,
     });
     const jan3 = out?.result.rows.find(
       (r) =>
@@ -1467,10 +1926,13 @@ describe("densifyComparisonExplorationTimeseries", () => {
     expect(expectedBuckets).toHaveLength(2);
 
     const out = densifyComparisonExplorationTimeseries({
-      comparison: shellExploration([]),
+      comparison: shellExploration([], {
+        dateStart: dr.startDate.toISOString(),
+        dateEnd: dr.endDate.toISOString(),
+      }),
       submittedConfig: weekConfig,
       previousTimeFrame: weekPrev,
-      getFactMetricById,
+      renderOpts: totals,
     });
     expect(out?.result.rows).toHaveLength(2);
   });
@@ -1488,13 +1950,13 @@ describe("densifyComparisonExplorationTimeseries", () => {
       startDate: "2023-01-01",
       endDate: "2023-01-03",
     };
+    const shortRun = { dateEnd: "2023-01-03T23:59:59.999Z" };
 
     it("zero-fills every bucket × breakdown value when the previous period is empty", () => {
       const out = densifyComparisonExplorationTimeseries({
-        comparison: shellExploration([]),
+        comparison: shellExploration([], shortRun),
         submittedConfig: groupedConfig,
         previousTimeFrame: shortPrev,
-        getFactMetricById,
         primaryRows: [
           {
             dimensions: ["2024-01-01", "Chrome"],
@@ -1505,6 +1967,7 @@ describe("densifyComparisonExplorationTimeseries", () => {
             values: [{ metricId: "m1", numerator: 9, denominator: null }],
           },
         ],
+        renderOpts: totals,
       });
       // 3 days × 2 breakdown values
       expect(out?.result.rows).toHaveLength(6);
@@ -1518,15 +1981,17 @@ describe("densifyComparisonExplorationTimeseries", () => {
 
     it("keeps existing breakdown rows and zero-fills the rest", () => {
       const out = densifyComparisonExplorationTimeseries({
-        comparison: shellExploration([
-          {
-            dimensions: ["2023-01-02", "Chrome"],
-            values: [{ metricId: "m1", numerator: 42, denominator: null }],
-          },
-        ]),
+        comparison: shellExploration(
+          [
+            {
+              dimensions: ["2023-01-02", "Chrome"],
+              values: [{ metricId: "m1", numerator: 42, denominator: null }],
+            },
+          ],
+          shortRun,
+        ),
         submittedConfig: groupedConfig,
         previousTimeFrame: shortPrev,
-        getFactMetricById,
         primaryRows: [
           {
             dimensions: ["2024-01-01", "Chrome"],
@@ -1537,6 +2002,7 @@ describe("densifyComparisonExplorationTimeseries", () => {
             values: [{ metricId: "m1", numerator: 9, denominator: null }],
           },
         ],
+        renderOpts: totals,
       });
       expect(out?.result.rows).toHaveLength(6);
       const chromeJan2 = out?.result.rows.find(
@@ -1558,23 +2024,62 @@ describe("densifyComparisonExplorationTimeseries", () => {
       expect(zeros).toHaveLength(5);
     });
 
-    it("includes comparison-only breakdown values not present in the primary", () => {
+    it("spells a bucket's date the same way for every breakdown", () => {
       const out = densifyComparisonExplorationTimeseries({
-        comparison: shellExploration([
-          {
-            dimensions: ["2023-01-01", "Firefox"],
-            values: [{ metricId: "m1", numerator: 3, denominator: null }],
-          },
-        ]),
+        comparison: shellExploration(
+          [
+            {
+              dimensions: ["2023-01-02", "Chrome"],
+              values: [{ metricId: "m1", numerator: 42, denominator: null }],
+            },
+          ],
+          shortRun,
+        ),
         submittedConfig: groupedConfig,
         previousTimeFrame: shortPrev,
-        getFactMetricById,
+        primaryRows: [
+          {
+            dimensions: ["2024-01-01", "Chrome"],
+            values: [{ metricId: "m1", numerator: 5, denominator: null }],
+          },
+          {
+            dimensions: ["2024-01-01", "Safari"],
+            values: [{ metricId: "m1", numerator: 9, denominator: null }],
+          },
+        ],
+        renderOpts: totals,
+      });
+      // The chart keys points by the raw string, so a filled Safari row on the
+      // 2nd must match Chrome's warehouse row.
+      const jan2 = out?.result.rows.filter((r) =>
+        String(r.dimensions[0]).startsWith("2023-01-02"),
+      );
+      expect(jan2?.map((r) => r.dimensions)).toEqual([
+        ["2023-01-02", "Chrome"],
+        ["2023-01-02", "Safari"],
+      ]);
+    });
+
+    it("includes comparison-only breakdown values not present in the primary", () => {
+      const out = densifyComparisonExplorationTimeseries({
+        comparison: shellExploration(
+          [
+            {
+              dimensions: ["2023-01-01", "Firefox"],
+              values: [{ metricId: "m1", numerator: 3, denominator: null }],
+            },
+          ],
+          shortRun,
+        ),
+        submittedConfig: groupedConfig,
+        previousTimeFrame: shortPrev,
         primaryRows: [
           {
             dimensions: ["2024-01-01", "Chrome"],
             values: [{ metricId: "m1", numerator: 5, denominator: null }],
           },
         ],
+        renderOpts: totals,
       });
       // 3 days × 2 breakdown values (Chrome from primary, Firefox from comparison)
       expect(out?.result.rows).toHaveLength(6);
@@ -1584,10 +2089,10 @@ describe("densifyComparisonExplorationTimeseries", () => {
 
     it("returns no rows when there are no breakdown values in either period", () => {
       const out = densifyComparisonExplorationTimeseries({
-        comparison: shellExploration([]),
+        comparison: shellExploration([], shortRun),
         submittedConfig: groupedConfig,
         previousTimeFrame: shortPrev,
-        getFactMetricById,
+        renderOpts: totals,
       });
       expect(out?.result.rows).toHaveLength(0);
     });
@@ -1666,11 +2171,29 @@ describe("computeExplorationComparisonPayload", () => {
           },
         ],
       },
-      dateStart: "2024-01-01",
-      dateEnd: "2024-01-07",
+      // The window it ran over.
+      dateStart: calculateProductAnalyticsDateRange(
+        config.dateRange,
+      ).startDate.toISOString(),
+      dateEnd: calculateProductAnalyticsDateRange(
+        config.dateRange,
+      ).endDate.toISOString(),
       runStarted: null,
       status: "success",
       queries: [],
+    };
+  }
+
+  /** `exploration`, as run over the previous period's window. */
+  function previous(
+    exploration: ProductAnalyticsExploration,
+    frame: ExplorationDateRange = prevFrame,
+  ): ProductAnalyticsExploration {
+    const dr = calculateProductAnalyticsDateRange(frame);
+    return {
+      ...exploration,
+      dateStart: dr.startDate.toISOString(),
+      dateEnd: dr.endDate.toISOString(),
     };
   }
 
@@ -1684,7 +2207,7 @@ describe("computeExplorationComparisonPayload", () => {
 
   it("computes big-number percent and table trend rounded to 2 decimals", () => {
     const primary = explorationOneRow(110, 10, "2024-01-01");
-    const comparison = explorationOneRow(100, 10, "2023-01-01");
+    const comparison = previous(explorationOneRow(100, 10, "2023-01-01"));
     const config = metricConfig("m1");
 
     const out = computeExplorationComparisonPayload(
@@ -1693,6 +2216,7 @@ describe("computeExplorationComparisonPayload", () => {
       config,
       prevFrame,
       getFactMetricById,
+      "calendarYearOverYear",
     );
 
     expect(out.previousPeriod.startDate).toBe("2023-01-01");
@@ -1711,7 +2235,7 @@ describe("computeExplorationComparisonPayload", () => {
     // A signed denominator would report −50% in the table and +50% on the big
     // number for the same pair.
     const primary = explorationOneRow(-50, 10, "2024-01-01");
-    const comparison = explorationOneRow(-100, 10, "2023-01-01");
+    const comparison = previous(explorationOneRow(-100, 10, "2023-01-01"));
     const config = metricConfig("m1");
 
     const out = computeExplorationComparisonPayload(
@@ -1720,6 +2244,7 @@ describe("computeExplorationComparisonPayload", () => {
       config,
       prevFrame,
       getFactMetricById,
+      "calendarYearOverYear",
     );
 
     expect(out.bigNumberTrends[0]!.pctChangePercent).toBe(50);
@@ -1743,7 +2268,9 @@ describe("computeExplorationComparisonPayload", () => {
         ],
       },
     };
-    const comparison = explorationOneRow(5, null, "2023-01-05", config);
+    const comparison = previous(
+      explorationOneRow(5, null, "2023-01-05", config),
+    );
 
     const out = computeExplorationComparisonPayload(
       primary,
@@ -1751,6 +2278,7 @@ describe("computeExplorationComparisonPayload", () => {
       config,
       prevFrame,
       getFactMetricById,
+      "calendarYearOverYear",
     );
 
     expect(out.tableTrendsByRow).toHaveLength(2);
@@ -1758,12 +2286,58 @@ describe("computeExplorationComparisonPayload", () => {
     expect(out.tableTrendsByRow[1]["__metric_0____trend"]).toBeNull();
   });
 
-  it("returns empty table trends when ratio metric", () => {
+  it("ranks table trends against every current bucket without a Population", () => {
+    const base = metricConfig("m1", { showAs: "total" });
+    const config: ExplorationConfig = {
+      ...base,
+      dateRange: {
+        predefined: "customDateRange",
+        startDate: "2024-01-01",
+        endDate: "2024-01-03",
+      },
+    };
+    // Only Jan 2 has data, so it's the 2nd bucket and pairs with Dec 30.
+    const primary = explorationOneRow(20, null, "2024-01-02", config);
+    const comparison: ProductAnalyticsExploration = {
+      ...previous(explorationOneRow(0, null, "2023-12-29", config), {
+        predefined: "customDateRange",
+        startDate: "2023-12-29",
+        endDate: "2023-12-31",
+      }),
+      result: {
+        rows: [
+          ["2023-12-29", 10],
+          ["2023-12-30", 40],
+          ["2023-12-31", 80],
+        ].map(([d, n]) => ({
+          dimensions: [String(d)],
+          values: [{ metricId: "m1", numerator: Number(n), denominator: null }],
+        })),
+      },
+    };
+
+    const out = computeExplorationComparisonPayload(
+      primary,
+      comparison,
+      config,
+      {
+        predefined: "customDateRange",
+        startDate: "2023-12-29",
+        endDate: "2023-12-31",
+      },
+      getFactMetricById,
+      "chronological",
+    );
+
+    expect(out.tableTrendsByRow[0]["__metric_0____trend"]).toBe(-50);
+  });
+
+  it("trends a ratio metric's value (N/D) in the table", () => {
     const getRatioMetricById = (id: string) =>
       id === "m1" ? ratioMetric : null;
 
     const primary = explorationOneRow(1, 2, "2024-01-01");
-    const comparison = explorationOneRow(1, 4, "2023-01-01");
+    const comparison = previous(explorationOneRow(1, 4, "2023-01-01"));
     const config = metricConfig("m1");
 
     const out = computeExplorationComparisonPayload(
@@ -1772,17 +2346,65 @@ describe("computeExplorationComparisonPayload", () => {
       config,
       prevFrame,
       getRatioMetricById,
+      "calendarYearOverYear",
     );
 
     expect(out.bigNumberTrends[0]).not.toBeNull();
-    expect(out.tableTrendsByRow).toEqual([]);
+    // 1/2 vs 1/4
+    expect(out.tableTrendsByRow).toEqual([{ __metric_0_value____trend: 100 }]);
+  });
+
+  it("fills a ratio's previous period, with no value in its empty buckets", () => {
+    const getRatioMetricById = (id: string) =>
+      id === "m1" ? ratioMetric : null;
+
+    const out = computeExplorationComparisonPayload(
+      explorationOneRow(1, 2, "2024-01-01"),
+      previous(explorationOneRow(1, 4, "2023-01-01")),
+      metricConfig("m1"),
+      prevFrame,
+      getRatioMetricById,
+      "calendarYearOverYear",
+    );
+
+    const rows = out.exploration?.result?.rows ?? [];
+    expect(rows).toHaveLength(7);
+    expect(rows.map((r) => r.values?.[0]?.numerator)).toEqual([
+      1,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("leaves a ratio's empty previous period empty, so it reads as no data", () => {
+    const getRatioMetricById = (id: string) =>
+      id === "m1" ? ratioMetric : null;
+    const comparison: ProductAnalyticsExploration = {
+      ...previous(explorationOneRow(0, null, "2023-01-01")),
+      result: { rows: [] },
+    };
+
+    const out = computeExplorationComparisonPayload(
+      explorationOneRow(1, 2, "2024-01-01"),
+      comparison,
+      metricConfig("m1"),
+      prevFrame,
+      getRatioMetricById,
+      "calendarYearOverYear",
+    );
+
+    expect(out.exploration?.result?.rows).toEqual([]);
   });
 
   it("densifies empty comparison to full daily zero series for the previous window", () => {
     const config = metricConfig("m1", { showAs: "total" });
     const primary = explorationOneRow(5, null, "2024-01-01", config);
     const comparison: ProductAnalyticsExploration = {
-      ...explorationOneRow(0, null, "2023-01-01", config),
+      ...previous(explorationOneRow(0, null, "2023-01-01", config)),
       result: { rows: [] },
     };
 
@@ -1792,6 +2414,7 @@ describe("computeExplorationComparisonPayload", () => {
       config,
       prevFrame,
       getFactMetricById,
+      "calendarYearOverYear",
     );
 
     expect(out.exploration?.result.rows).toHaveLength(7);
@@ -1805,7 +2428,7 @@ describe("computeExplorationComparisonPayload", () => {
 
   it("returns a null big-number trend when the previous value is zero", () => {
     const primary = explorationOneRow(50, 10, "2024-01-01");
-    const comparison = explorationOneRow(0, 10, "2023-01-01");
+    const comparison = previous(explorationOneRow(0, 10, "2023-01-01"));
     const config = metricConfig("m1");
 
     const out = computeExplorationComparisonPayload(
@@ -1814,6 +2437,7 @@ describe("computeExplorationComparisonPayload", () => {
       config,
       prevFrame,
       getFactMetricById,
+      "calendarYearOverYear",
     );
 
     expect(out.bigNumberTrends[0]).toBeNull();
@@ -1860,6 +2484,7 @@ describe("computeExplorationComparisonPayload", () => {
       config,
       prevFrame,
       getFactMetricById,
+      "calendarYearOverYear",
     );
 
     // sortedRows is ordered by current totals desc: [USA, Canada].

@@ -1215,7 +1215,7 @@ export const SdkResources = ({ sdk }) => {
   const sdkInfo = {
     js: {
       name: "JS SDK",
-      version: "1.7.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-js",
       examples: [
@@ -1236,6 +1236,18 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          interleaving: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.0.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v1.8.0",
         },
         {
           contextualBandits: "≥ v1.7.0",
@@ -1295,7 +1307,7 @@ export const SdkResources = ({ sdk }) => {
     },
     react: {
       name: "React SDK",
-      version: "1.7.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-react",
       examples: [
@@ -1324,6 +1336,18 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          interleaving: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.0.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v1.8.0",
         },
         {
           contextualBandits: "≥ v1.7.0",
@@ -1436,7 +1460,7 @@ export const SdkResources = ({ sdk }) => {
     },
     php: {
       name: "PHP SDK",
-      version: "2.6.1",
+      version: "3.0.1",
       github: "https://github.com/growthbook/growthbook-php",
       examples: [],
       packageRepos: [
@@ -1451,6 +1475,9 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesV2: "≥ v3.0.0",
         },
         {
           remoteEval: "≥ v2.5.0",
@@ -1492,7 +1519,7 @@ export const SdkResources = ({ sdk }) => {
     },
     node: {
       name: "Node SDK",
-      version: "1.7.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-js",
       examples: [
@@ -1515,16 +1542,28 @@ export const SdkResources = ({ sdk }) => {
           experimentation: "All versions",
         },
         {
+          interleaving: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.0.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v1.8.0",
+        },
+        {
           contextualBandits: "≥ v1.7.0",
+        },
+        {
+          trackingPlugin: "≥ v1.7.0",
         },
         {
           caseInsensitiveMembership: "≥ v1.6.4",
         },
         {
           caseInsensitiveRegex: "≥ v1.6.3",
-        },
-        {
-          trackingPlugin: "≥ v1.4.0",
         },
         {
           savedGroupReferences: "≥ v1.1.0",
@@ -1560,7 +1599,7 @@ export const SdkResources = ({ sdk }) => {
     },
     ruby: {
       name: "Ruby SDK",
-      version: "1.3.0",
+      version: "2.1.1",
       github: "https://github.com/growthbook/growthbook-ruby",
       examples: [
         {
@@ -1580,6 +1619,21 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.1.0",
+        },
+        {
+          caseInsensitiveMembership: "≥ v2.0.0",
+        },
+        {
+          caseInsensitiveRegex: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferences: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v2.0.0",
         },
         {
           prerequisites: "≥ v1.3.0",
@@ -1606,7 +1660,7 @@ export const SdkResources = ({ sdk }) => {
     },
     python: {
       name: "Python SDK",
-      version: "3.0.0",
+      version: "4.1.1",
       github: "https://github.com/growthbook/growthbook-python",
       examples: [],
       packageRepos: [
@@ -1621,6 +1675,15 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v4.1.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v3.2.0",
+        },
+        {
+          contextualBandits: "≥ v3.1.0",
         },
         {
           remoteEval: "≥ v2.3.0",
@@ -1662,7 +1725,7 @@ export const SdkResources = ({ sdk }) => {
     },
     go: {
       name: "Go SDK",
-      version: "0.2.9",
+      version: "0.8.0",
       github: "https://github.com/growthbook/growthbook-golang",
       examples: [
         {
@@ -1684,7 +1747,16 @@ export const SdkResources = ({ sdk }) => {
           experimentation: "All versions",
         },
         {
-          trackingPlugin: "≥ v0.2.8",
+          savedGroupReferencesRemote: "≥ v0.8.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v0.6.0",
+        },
+        {
+          contextualBandits: "≥ v0.5.0",
+        },
+        {
+          trackingPlugin: "≥ v0.5.0",
         },
         {
           caseInsensitiveMembership: "≥ v0.2.7",
@@ -1723,7 +1795,7 @@ export const SdkResources = ({ sdk }) => {
     },
     rust: {
       name: "Rust SDK",
-      version: "0.2.1",
+      version: "0.4.0",
       github: "https://github.com/growthbook/growthbook-rust",
       examples: [
         {
@@ -1743,6 +1815,9 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesV2: "≥ v0.3.0",
         },
         {
           savedGroupReferences: "≥ v0.2.0",
@@ -1778,7 +1853,7 @@ export const SdkResources = ({ sdk }) => {
     },
     java: {
       name: "Java SDK",
-      version: "0.10.10",
+      version: "0.13.0",
       github: "https://github.com/growthbook/growthbook-sdk-java",
       examples: [
         {
@@ -1810,6 +1885,15 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesV2: "≥ v0.12.0",
+        },
+        {
+          savedGroupReferences: "≥ v0.11.1",
+        },
+        {
+          trackingPlugin: "≥ v0.11.1",
         },
         {
           caseInsensitiveMembership: "≥ v0.10.9",
@@ -1848,7 +1932,7 @@ export const SdkResources = ({ sdk }) => {
     },
     csharp: {
       name: "C# SDK",
-      version: "1.2.0",
+      version: "2.1.1",
       github: "https://github.com/growthbook/growthbook-c-sharp",
       examples: [
         {
@@ -1868,6 +1952,9 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesV2: "≥ v2.0.0",
         },
         {
           caseInsensitiveMembership: "≥ v1.2.0",
@@ -1909,7 +1996,7 @@ export const SdkResources = ({ sdk }) => {
     },
     elixir: {
       name: "Elixir SDK",
-      version: "0.3.0",
+      version: "0.4.0",
       github: "https://github.com/growthbook/growthbook-elixir",
       examples: [],
       packageRepos: [
@@ -1924,6 +2011,12 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          caseInsensitiveMembership: "≥ v0.4.0",
+        },
+        {
+          caseInsensitiveRegex: "≥ v0.4.0",
         },
         {
           encryption: "≥ v0.3.0",
@@ -1947,7 +2040,7 @@ export const SdkResources = ({ sdk }) => {
     },
     kotlin: {
       name: "Kotlin SDK",
-      version: "7.6.0",
+      version: "10.3.0",
       github: "https://github.com/growthbook/growthbook-kotlin",
       examples: [],
       packageRepos: [
@@ -1962,6 +2055,21 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v10.2.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v10.2.0",
+        },
+        {
+          savedGroupReferences: "≥ v10.0.0",
+        },
+        {
+          contextualBandits: "≥ v8.0.0",
+        },
+        {
+          trackingPlugin: "≥ v7.8.0",
         },
         {
           caseInsensitiveMembership: "≥ v7.1.1",
@@ -2000,7 +2108,7 @@ export const SdkResources = ({ sdk }) => {
     },
     swift: {
       name: "Swift SDK",
-      version: "1.2.0",
+      version: "2.1.1",
       github: "https://github.com/growthbook/growthbook-swift",
       examples: [],
       packageRepos: [
@@ -2015,6 +2123,21 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.1.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v2.1.0",
+        },
+        {
+          savedGroupReferences: "≥ v2.0.0",
+        },
+        {
+          contextualBandits: "≥ v1.2.3",
+        },
+        {
+          trackingPlugin: "≥ v1.1.15",
         },
         {
           namespacesV2: "≥ v1.1.4",
@@ -2053,7 +2176,7 @@ export const SdkResources = ({ sdk }) => {
     },
     reactNative: {
       name: "React Native SDK",
-      version: "1.7.0",
+      version: "2.2.0",
       github:
         "https://github.com/growthbook/growthbook/tree/main/packages/sdk-react",
       examples: [
@@ -2074,6 +2197,18 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          interleaving: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v2.0.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v1.8.0",
         },
         {
           contextualBandits: "≥ v1.7.0",
@@ -2133,7 +2268,7 @@ export const SdkResources = ({ sdk }) => {
     },
     edgeCloudflare: {
       name: "Cloudflare Workers App & SDK",
-      version: "0.2.9",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-cloudflare",
       examples: [
@@ -2154,6 +2289,18 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          contextualBandits: "≥ v0.3.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v0.3.0",
+        },
+        {
+          interleaving: "≥ v0.3.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v0.3.0",
         },
         {
           caseInsensitiveRegex: "≥ v0.2.7",
@@ -2204,7 +2351,7 @@ export const SdkResources = ({ sdk }) => {
     },
     edgeFastly: {
       name: "Fastly Compute App & SDK",
-      version: "0.2.9",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-fastly",
       examples: [
@@ -2225,6 +2372,18 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          contextualBandits: "≥ v0.3.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v0.3.0",
+        },
+        {
+          interleaving: "≥ v0.3.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v0.3.0",
         },
         {
           caseInsensitiveRegex: "≥ v0.2.7",
@@ -2275,7 +2434,7 @@ export const SdkResources = ({ sdk }) => {
     },
     edgeLambda: {
       name: "Lambda@Edge App & SDK",
-      version: "0.0.29",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-lambda",
       examples: [],
@@ -2291,6 +2450,18 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          contextualBandits: "≥ v0.3.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v0.3.0",
+        },
+        {
+          interleaving: "≥ v0.3.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v0.3.0",
         },
         {
           caseInsensitiveRegex: "≥ v0.0.27",
@@ -2341,7 +2512,7 @@ export const SdkResources = ({ sdk }) => {
     },
     edgeUtils: {
       name: "Edge Utils",
-      version: "0.2.9",
+      version: "0.4.0",
       github:
         "https://github.com/growthbook/growthbook-proxy/tree/main/packages/lib/edge-utils",
       examples: [],
@@ -2357,6 +2528,18 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          contextualBandits: "≥ v0.3.0",
+        },
+        {
+          savedGroupReferencesV2: "≥ v0.3.0",
+        },
+        {
+          interleaving: "≥ v0.3.0",
+        },
+        {
+          contextualBanditsAuto: "≥ v0.3.0",
         },
         {
           caseInsensitiveRegex: "≥ v0.2.7",
@@ -2407,7 +2590,7 @@ export const SdkResources = ({ sdk }) => {
     },
     flutter: {
       name: "Flutter SDK",
-      version: "4.4.0",
+      version: "5.1.1",
       github: "https://github.com/growthbook/growthbook-flutter",
       examples: [],
       packageRepos: [
@@ -2424,7 +2607,10 @@ export const SdkResources = ({ sdk }) => {
           experimentation: "All versions",
         },
         {
-          trackingPlugin: "≥ v4.4.0",
+          savedGroupReferencesV2: "≥ v5.1.0",
+        },
+        {
+          savedGroupReferencesRemote: "≥ v5.1.0",
         },
         {
           caseInsensitiveRegex: "≥ v4.3.0",
@@ -2466,7 +2652,7 @@ export const SdkResources = ({ sdk }) => {
     },
     roku: {
       name: "Roku SDK",
-      version: "1.4.1",
+      version: "2.0.0",
       github: "https://github.com/growthbook/growthbook-roku",
       examples: [
         {
@@ -2485,6 +2671,15 @@ export const SdkResources = ({ sdk }) => {
         },
         {
           experimentation: "All versions",
+        },
+        {
+          caseInsensitiveMembership: "≥ v2.0.0",
+        },
+        {
+          caseInsensitiveRegex: "≥ v2.0.0",
+        },
+        {
+          savedGroupReferences: "≥ v2.0.0",
         },
         {
           encryption: "≥ v1.4.1",

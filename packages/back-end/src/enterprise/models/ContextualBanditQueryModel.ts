@@ -2,12 +2,12 @@ import {
   ApiContextualBanditQueryInterface,
   assertExposureQueriesTargetingAttributeColumnsValid,
   ContextualBanditQueryInterface,
+  contextualBanditQueryApiSpec,
   contextualBanditQueryValidator,
 } from "shared/validators";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
-import { contextualBanditQueryApiSpec } from "back-end/src/api/specs/contextual-bandit-query.spec";
 
 const BaseClass = MakeModelClass({
   schema: contextualBanditQueryValidator,
@@ -32,8 +32,13 @@ const BaseClass = MakeModelClass({
 });
 
 export class ContextualBanditQueryModel extends BaseClass {
-  protected canRead(): boolean {
-    return true;
+  // Data Source configuration: readable by anyone who can read the Data Source
+  protected canRead(doc: ContextualBanditQueryInterface): boolean {
+    const { datasource } = this.getForeignRefs(doc, false);
+    return (
+      !!datasource &&
+      this.context.permissions.canReadMultiProjectResource(datasource.projects)
+    );
   }
   protected canCreate(): boolean {
     return true;

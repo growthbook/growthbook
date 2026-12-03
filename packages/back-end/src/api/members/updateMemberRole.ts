@@ -4,10 +4,12 @@ import { Member, ProjectMemberRole } from "shared/types/organization";
 import { updateOrganization } from "back-end/src/models/OrganizationModel";
 import {
   assertMemberRoleInfoValid,
+  assertProjectRulesReferenceProjects,
   assertRoleChangeAllowed,
 } from "back-end/src/services/organizations";
 import { auditDetailsUpdate } from "back-end/src/services/audit";
 import { createApiRequestHandler } from "back-end/src/util/handler";
+import { NotFoundError } from "back-end/src/util/errors";
 
 // The API takes each extra rule's environment list as its limit.
 const normalizeExtraRules = (
@@ -21,16 +23,12 @@ const normalizeExtraRules = (
 export const updateMemberRole = createApiRequestHandler(
   updateMemberRoleValidator,
 )(async (req) => {
-  if (!req.context.permissions.canManageTeam()) {
-    req.context.permissions.throwPermissionError();
-  }
-
   const orgUser = req.context.org.members.find(
     (member) => member.id === req.params.id,
   );
 
   if (!orgUser) {
-    throw new Error("Could not find user with that ID");
+    throw new NotFoundError("Could not find user with that ID");
   }
 
   if (orgUser.managedByIdp) {
@@ -45,7 +43,9 @@ export const updateMemberRole = createApiRequestHandler(
     ...orgUser,
     role: member.role || orgUser.role,
     environments: member.environments || orgUser.environments,
-    limitAccessByEnvironment: !!member.environments?.length,
+    limitAccessByEnvironment: member.environments
+      ? !!member.environments.length
+      : orgUser.limitAccessByEnvironment,
     additionalRoles:
       normalizeExtraRules(member.additionalRoles) ?? orgUser.additionalRoles,
   };
@@ -66,11 +66,26 @@ export const updateMemberRole = createApiRequestHandler(
     updatedMember.projectRoles = [];
   }
 
+  if (!req.context.permissions.canUpdateMemberRole(orgUser, updatedMember)) {
+    req.context.permissions.throwPermissionError();
+  }
+  if (
+    !req.context.permissions.canManageTeam() &&
+    req.params.id === req.context.userId
+  ) {
+    throw new Error("Cannot change your own role");
+  }
+
   // Only gate a role change so existing assignments keep working
   assertRoleChangeAllowed(req.context.org, orgUser.role, updatedMember.role);
 
   // Same validation every member-role writer runs, internal or REST.
   assertMemberRoleInfoValid(req.context.org, updatedMember);
+  await assertProjectRulesReferenceProjects(
+    req.context,
+    orgUser.projectRoles,
+    updatedMember.projectRoles,
+  );
 
   try {
     const updatedOrgMembers = cloneDeep(req.context.org.members);
@@ -80,7 +95,7 @@ export const updateMemberRole = createApiRequestHandler(
     );
 
     if (userIndex === -1) {
-      throw new Error("User not found in organization");
+      throw new NotFoundError("User not found in organization");
     }
 
     updatedOrgMembers[userIndex] = updatedMember;

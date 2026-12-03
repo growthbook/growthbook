@@ -211,13 +211,28 @@ describe("getExperimentSourceSnapshotRef", () => {
     ).toBeUndefined();
   });
 
-  it("returns the persisted ref when both id and date are present", () => {
+  it("uses the persisted end date as the analysis end date", () => {
+    const mainEndDate = new Date("2024-06-01T06:00:00Z");
+    expect(
+      getExperimentSourceSnapshotRef({
+        sourceSnapshotId: "main",
+        sourceSnapshotDateCreated: mainDate,
+        sourceSnapshotEndDate: mainEndDate,
+      }),
+    ).toEqual({
+      id: "main",
+      dateCreated: mainDate,
+      analysisEndDate: mainEndDate,
+    });
+  });
+
+  it("falls back to the source's run time when no end date was persisted", () => {
     expect(
       getExperimentSourceSnapshotRef({
         sourceSnapshotId: "main",
         sourceSnapshotDateCreated: mainDate,
       }),
-    ).toEqual({ id: "main", dateCreated: mainDate });
+    ).toEqual({ id: "main", dateCreated: mainDate, analysisEndDate: mainDate });
   });
 });
 
@@ -225,11 +240,13 @@ describe("isNewerOverallResultsDataAvailable", () => {
   const source = {
     id: "main_old",
     dateCreated: new Date("2024-06-01T12:00:00Z"),
+    analysisEndDate: new Date("2024-06-01T12:00:00Z"),
   };
 
   it("returns false when there is no source snapshot", () => {
     expect(
       isNewerOverallResultsDataAvailable(undefined, {
+        type: "standard",
         dateCreated: new Date("2024-06-02T12:00:00Z"),
       }),
     ).toBe(false);
@@ -242,6 +259,7 @@ describe("isNewerOverallResultsDataAvailable", () => {
   it("returns false when the latest main snapshot is the same age", () => {
     expect(
       isNewerOverallResultsDataAvailable(source, {
+        type: "standard",
         dateCreated: source.dateCreated,
       }),
     ).toBe(false);
@@ -250,6 +268,7 @@ describe("isNewerOverallResultsDataAvailable", () => {
   it("returns false when the latest main snapshot is older", () => {
     expect(
       isNewerOverallResultsDataAvailable(source, {
+        type: "standard",
         dateCreated: new Date("2024-05-01T12:00:00Z"),
       }),
     ).toBe(false);
@@ -258,6 +277,7 @@ describe("isNewerOverallResultsDataAvailable", () => {
   it("returns true when a newer main snapshot exists", () => {
     expect(
       isNewerOverallResultsDataAvailable(source, {
+        type: "standard",
         dateCreated: new Date("2024-06-02T12:00:00Z"),
       }),
     ).toBe(true);
@@ -266,9 +286,63 @@ describe("isNewerOverallResultsDataAvailable", () => {
   it("handles string dates from the API", () => {
     expect(
       isNewerOverallResultsDataAvailable(source, {
+        type: "standard",
         dateCreated: "2024-06-02T12:00:00Z" as unknown as Date,
       }),
     ).toBe(true);
+  });
+
+  describe("when the latest Overall snapshot is a new-metrics update", () => {
+    const rootDate = new Date("2024-06-01T12:00:00Z");
+    const makeRefresh = (dateCreated: Date, baseDateCreated: Date) => ({
+      type: "standard" as const,
+      dateCreated,
+      updateScope: {
+        kind: "new_metrics" as const,
+        parentSnapshotId: "root",
+        queriedMetricIds: ["met_new"],
+        base: {
+          dateCreated: baseDateCreated,
+          runStarted: null,
+          cutoffDate: null,
+        },
+      },
+    });
+    const refresh = makeRefresh(new Date("2024-06-01T13:00:00Z"), rootDate);
+    const breakdownOnRefresh = {
+      id: "refresh",
+      dateCreated: rootDate,
+      analysisEndDate: rootDate,
+    };
+
+    it.each([
+      ["false for that same new-metrics update", refresh, false],
+      [
+        "false after a later new-metrics update of the same root",
+        makeRefresh(new Date("2024-06-01T14:00:00Z"), rootDate),
+        false,
+      ],
+      [
+        "true after a later full update",
+        {
+          type: "standard" as const,
+          dateCreated: new Date("2024-06-01T15:00:00Z"),
+        },
+        true,
+      ],
+      [
+        "true for a new-metrics update whose root is a later full update",
+        makeRefresh(
+          new Date("2024-06-01T16:00:00Z"),
+          new Date("2024-06-01T15:00:00Z"),
+        ),
+        true,
+      ],
+    ])("returns %s", (name, latest, expected) => {
+      expect(
+        isNewerOverallResultsDataAvailable(breakdownOnRefresh, latest),
+      ).toBe(expected);
+    });
   });
 });
 
@@ -325,8 +399,6 @@ const makeFactMetric = (
     minSampleSize: 100,
     targetMDE: 0.1,
     displayAsPercentage: false,
-    winRisk: 0.1,
-    loseRisk: 0.05,
     regressionAdjustmentOverride: true,
     regressionAdjustmentEnabled: false,
     regressionAdjustmentDays: 10,
@@ -538,6 +610,7 @@ const makeComparable = (
   skipPartialData: false,
   datasourceId: "ds_123",
   exposureQueryId: "eq_1",
+  exposureQueryIdentifierType: "user_id",
   startDate: new Date("2024-01-01T00:00:00.000Z"),
   regressionAdjustmentEnabled: false,
   experimentId: "exp_1",
@@ -602,6 +675,75 @@ describe("getIncrementalFullRefreshReasons", () => {
         makeComparable({ exposureQueryId: "eq_1" }),
       ),
     ).toEqual(["Experiment assignment query changed"]);
+  });
+
+  it("returns a reason when exposureQueryIdentifierType changed", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({ exposureQueryIdentifierType: "anonymous_id" }),
+        makeComparable({ exposureQueryIdentifierType: "user_id" }),
+      ),
+    ).toEqual(["Experiment assignment identifier type changed"]);
+  });
+
+  it("returns a reason when isClusterExperiment toggled on", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: "user_id",
+        }),
+        makeComparable({ isClusterExperiment: false }),
+      ),
+    ).toEqual([
+      "Cluster analysis setting changed",
+      "Cluster subunit identifier changed",
+    ]);
+  });
+
+  it("treats isClusterExperiment false vs undefined as equal", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({ isClusterExperiment: false }),
+        makeComparable({ isClusterExperiment: undefined }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("returns a reason when clusterSubUnitIdentifier changed within a cluster experiment", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: "device_id",
+        }),
+        makeComparable({
+          isClusterExperiment: true,
+          clusterSubUnitIdentifier: "user_id",
+        }),
+      ),
+    ).toEqual(["Cluster subunit identifier changed"]);
+  });
+
+  it("ignores a sub-unit left on the experiment after cluster mode is turned off", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({
+          isClusterExperiment: false,
+          clusterSubUnitIdentifier: "user_id",
+        }),
+        makeComparable({ isClusterExperiment: false }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("treats clusterSubUnitIdentifier empty vs undefined as equal", () => {
+    expect(
+      getIncrementalFullRefreshReasons(
+        makeComparable({ clusterSubUnitIdentifier: "" }),
+        makeComparable({ clusterSubUnitIdentifier: undefined }),
+      ),
+    ).toEqual([]);
   });
 
   it("returns a reason when startDate changed", () => {
