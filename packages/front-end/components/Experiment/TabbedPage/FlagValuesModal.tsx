@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box } from "@radix-ui/themes";
 import { FeatureInterface } from "shared/types/feature";
 import { expandSparseToFull, stripDefaultsForSparse } from "shared/util";
-import FeatureValueField from "@/components/Features/FeatureValueField";
-import SparsePatchToggle from "@/components/Features/SparsePatchToggle";
-import { ValueDiffProvider } from "@/components/Features/ValueDiffContext";
-import { FIVE_LINES_HEIGHT } from "@/components/Forms/CodeTextArea";
 import { formatJSON } from "@/services/features";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import Text from "@/ui/Text";
-import VariationNumber from "@/ui/VariationNumber";
-import { repairVariationValues, variationLabel } from "./variationValues";
+import FlagValuesFields from "./FlagValuesFields";
+import { repairVariationValues } from "./variationValues";
 
 type FlagValuesResult = {
   values: Record<string, string>;
@@ -54,7 +49,8 @@ export default function FlagValuesModal({
     const tryFocus = () => {
       const row = document.getElementById(`flag-values-${focusVariationId}`);
       const field = row?.querySelector<HTMLElement>(
-        "textarea, input:not([type='hidden']), [contenteditable='true']",
+        // A switch keeps a checkbox of its own, out of sight.
+        "textarea, input:not([type='hidden']):not([type='checkbox']):not([type='radio']), [contenteditable='true']",
       );
       if (field && document.activeElement !== field) {
         row?.scrollIntoView({ block: "center" });
@@ -66,8 +62,6 @@ export default function FlagValuesModal({
     timer = setTimeout(tryFocus, 100);
     return () => clearTimeout(timer);
   }, [focusVariationId]);
-
-  const configBacked = !!configBackingOptionKeys;
 
   // Rewrites every value, like the rule editors.
   const toggleSparse = (checked: boolean) => {
@@ -91,6 +85,8 @@ export default function FlagValuesModal({
       feature,
       variations,
       (id) => values[id],
+      undefined,
+      sparse ? feature.defaultValue : null,
     );
     if (Object.keys(repaired).length) {
       setValues((prev) => ({ ...prev, ...repaired }));
@@ -116,46 +112,24 @@ export default function FlagValuesModal({
       open={true}
       close={close}
       header={`Edit ${feature.id} values`}
-      headerAction={
-        sparseEligible ? (
-          <SparsePatchToggle checked={sparse} onChange={toggleSparse} />
-        ) : undefined
-      }
       submit={submit}
       cta="Apply"
       size="lg"
     >
-      <ValueDiffProvider>
-        <Flex direction="column" gap="4" pt="2">
-          {variations.map((v) => (
-            <Box key={v.id} id={`flag-values-${v.id}`}>
-              <FeatureValueField
-                // On the same row as the constant picker.
-                label={
-                  <Flex as="span" align="center" gap="2">
-                    <VariationNumber number={v.index} />
-                    <Text weight="medium">{variationLabel(v)}</Text>
-                  </Flex>
-                }
-                id={`flag-values-${feature.id}-${v.id}`}
-                value={values[v.id] ?? ""}
-                setValue={(next) =>
-                  setValues((prev) => ({ ...prev, [v.id]: next }))
-                }
-                valueType={feature.valueType}
-                feature={feature}
-                renderJSONInline
-                codeInputDefaultHeight={FIVE_LINES_HEIGHT}
-                sparse={sparse}
-                allowConfigBacking={configBacked}
-                configBackingOptionKeys={configBackingOptionKeys}
-                configBackingShowPatch={configBacked}
-                lockConfigBacking={configBacked}
-              />
-            </Box>
-          ))}
-        </Flex>
-      </ValueDiffProvider>
+      <Box pt="2">
+        <FlagValuesFields
+          feature={feature}
+          valueType={feature.valueType}
+          variations={variations}
+          values={values}
+          setValue={(id, next) =>
+            setValues((prev) => ({ ...prev, [id]: next }))
+          }
+          sparse={sparse}
+          setSparse={sparseEligible ? toggleSparse : undefined}
+          configBackingOptionKeys={configBackingOptionKeys}
+        />
+      </Box>
     </ModalStandard>
   );
 }

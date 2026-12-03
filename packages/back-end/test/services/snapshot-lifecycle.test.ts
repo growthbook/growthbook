@@ -1,5 +1,6 @@
 import { ExperimentMetricInterface } from "shared/experiments";
 import { DataSourceInterface } from "shared/types/datasource";
+import { DimensionInterface } from "shared/types/dimension";
 import { ExperimentInterface } from "shared/types/experiment";
 import {
   ExperimentSnapshotAnalysisSettings,
@@ -13,9 +14,14 @@ import { ApiReqContext } from "back-end/types/api";
 import {
   createSnapshotFromPlan,
   PlannedExperimentSnapshot,
+  startQueuedBreakdown,
 } from "back-end/src/services/experiments";
 import { updateExperiment } from "back-end/src/models/ExperimentModel";
-import { createExperimentSnapshotModel } from "back-end/src/models/ExperimentSnapshotModel";
+import {
+  createExperimentSnapshotModel,
+  findQueuedSnapshotId,
+  startQueuedSnapshot,
+} from "back-end/src/models/ExperimentSnapshotModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
@@ -24,7 +30,11 @@ import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/Experime
 import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
-import { SnapshotInProgressError } from "back-end/src/util/errors";
+import { resolvePrecomputedUnitDimensions } from "back-end/src/services/dimensions";
+import {
+  QueuedSnapshotSupersededError,
+  SnapshotInProgressError,
+} from "back-end/src/util/errors";
 
 jest.mock("back-end/src/models/ExperimentModel", () => ({
   updateExperiment: jest.fn(),
@@ -32,10 +42,27 @@ jest.mock("back-end/src/models/ExperimentModel", () => ({
 
 jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   createExperimentSnapshotModel: jest.fn(),
+  deleteQueuedSnapshots: jest.fn(),
+  findQueuedSnapshotId: jest.fn(),
+  startQueuedSnapshot: jest.fn(),
+  updateSnapshot: jest.fn(),
 }));
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   getDataSourceById: jest.fn(),
+}));
+
+jest.mock("back-end/src/models/MetricModel", () => ({
+  getMetricMap: jest.fn().mockResolvedValue(new Map()),
+}));
+
+jest.mock("back-end/src/models/FactTableModel", () => ({
+  getFactTableMap: jest.fn().mockResolvedValue(new Map()),
+}));
+
+jest.mock("back-end/src/services/dimensions", () => ({
+  ...jest.requireActual("back-end/src/services/dimensions"),
+  resolvePrecomputedUnitDimensions: jest.fn(),
 }));
 
 jest.mock("back-end/src/services/datasource", () => ({
@@ -94,6 +121,16 @@ const createExperimentSnapshotModelMock =
   createExperimentSnapshotModel as jest.MockedFunction<
     typeof createExperimentSnapshotModel
   >;
+const findQueuedSnapshotIdMock = findQueuedSnapshotId as jest.MockedFunction<
+  typeof findQueuedSnapshotId
+>;
+const startQueuedSnapshotMock = startQueuedSnapshot as jest.MockedFunction<
+  typeof startQueuedSnapshot
+>;
+const resolvePrecomputedUnitDimensionsMock =
+  resolvePrecomputedUnitDimensions as jest.MockedFunction<
+    typeof resolvePrecomputedUnitDimensions
+  >;
 const getDataSourceByIdMock = getDataSourceById as jest.MockedFunction<
   typeof getDataSourceById
 >;
@@ -138,6 +175,11 @@ function makeContext(): ApiReqContext {
         acquireLock: jest.fn().mockResolvedValue(true),
         acquireReaderLock: jest.fn().mockResolvedValue(true),
         releaseLock: jest.fn().mockResolvedValue(undefined),
+        getByExperimentIdAndPhase: jest.fn().mockResolvedValue(null),
+        getLegacyByExperimentIdWithoutPhase: jest.fn().mockResolvedValue(null),
+      },
+      dags: {
+        create: jest.fn().mockResolvedValue(undefined),
       },
     },
   } as unknown as ApiReqContext;
@@ -255,6 +297,13 @@ describe("snapshot lifecycle", () => {
     getSourceIntegrationObjectMock.mockReturnValue({} as never);
     createExperimentSnapshotModelMock.mockImplementation(
       async ({ data }) => data as ExperimentSnapshotInterface,
+    );
+    findQueuedSnapshotIdMock.mockResolvedValue(null);
+    resolvePrecomputedUnitDimensionsMock.mockImplementation(
+      async ({ dimensionIds }) => ({
+        dimensions: dimensionIds.map((id) => ({ id }) as DimensionInterface),
+        skipped: [],
+      }),
     );
   });
 
@@ -596,6 +645,235 @@ describe("snapshot lifecycle", () => {
       ).toHaveBeenCalledWith(experiment.id, plan.snapshot.id);
     });
 
+    describe("queued breakdowns", () => {
+      const args = (context: ApiReqContext) => ({
+        context,
+        experiment: makeExperiment({
+          precomputedUnitDimensionIds: ["dim_a", "dim_a", "dim_b"],
+        }),
+        metricMap: new Map<string, ExperimentMetricInterface>(),
+        factTableMap: new Map() as FactTableMap,
+      });
+      const queuedPlan = (sourceSnapshotId: string) =>
+        makePlan({
+          runnerKind: "incremental-exploratory",
+          snapshot: {
+            type: "exploratory",
+            dimension: "dim_a",
+            status: "queued",
+            sourceSnapshotId,
+          },
+        });
+
+      it("queues one breakdown per dimension and a DAG to start them", async () => {
+        const context = makeContext();
+        const plan = makePlan({ runnerKind: "incremental-update" });
+
+        await createSnapshotFromPlan({ plan, ...args(context) });
+
+        const created = createExperimentSnapshotModelMock.mock.calls.map(
+          ([{ data }]) => data,
+        );
+        expect(created.map((s) => [s.dimension, s.status])).toEqual([
+          [null, "running"],
+          ["dim_a", "queued"],
+          ["dim_b", "queued"],
+        ]);
+        expect(created[1]).toMatchObject({
+          type: "exploratory",
+          triggeredBy: "dag",
+          runnerKind: "incremental-exploratory",
+          sourceSnapshotId: plan.snapshot.id,
+          runStarted: null,
+        });
+        expect(context.models.dags.create).toHaveBeenCalledWith({
+          status: "active",
+          nodes: [
+            expect.objectContaining({
+              id: "main",
+              targetId: plan.snapshot.id,
+              dependsOn: [],
+              maxAttempts: 1,
+            }),
+            expect.objectContaining({
+              id: "dim_a",
+              targetId: created[1].id,
+              dependsOn: ["main"],
+              maxAttempts: 3,
+            }),
+            expect.objectContaining({ id: "dim_b", targetId: created[2].id }),
+          ],
+        });
+        // Only the Overall Results snapshot starts now
+        expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+        expect(exploratoryQueryRunnerMock).not.toHaveBeenCalled();
+      });
+
+      it("does not queue a dimension that was deleted or no longer fits", async () => {
+        const context = makeContext();
+        resolvePrecomputedUnitDimensionsMock.mockResolvedValue({
+          dimensions: [{ id: "dim_b" } as DimensionInterface],
+          skipped: [{ reason: "not-found", dimensionId: "dim_a" }],
+        });
+
+        await createSnapshotFromPlan({
+          plan: makePlan({ runnerKind: "incremental-update" }),
+          ...args(context),
+        });
+
+        expect(
+          createExperimentSnapshotModelMock.mock.calls.map(
+            ([{ data }]) => data.dimension,
+          ),
+        ).toEqual([null, "dim_b"]);
+        expect(context.models.dags.create).toHaveBeenCalledWith({
+          status: "active",
+          nodes: [
+            expect.objectContaining({ id: "main" }),
+            expect.objectContaining({ id: "dim_b" }),
+          ],
+        });
+      });
+
+      it("still runs the Overall Results update when the DAG cannot be stored, queueing nothing", async () => {
+        const context = makeContext();
+        (context.models.dags.create as jest.Mock).mockRejectedValue(
+          new Error("Mongo unavailable"),
+        );
+        const plan = makePlan({ runnerKind: "incremental-update" });
+
+        await createSnapshotFromPlan({ plan, ...args(context) });
+
+        expect(
+          createExperimentSnapshotModelMock.mock.calls.map(
+            ([{ data }]) => data.status,
+          ),
+        ).toEqual(["running"]);
+        expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("stores the DAG before the snapshots it starts, and runs the update if storing one fails", async () => {
+        const context = makeContext();
+        createExperimentSnapshotModelMock
+          .mockImplementationOnce(
+            async ({ data }) => data as ExperimentSnapshotInterface,
+          )
+          .mockRejectedValueOnce(new Error("Mongo unavailable"));
+
+        await createSnapshotFromPlan({
+          plan: makePlan({ runnerKind: "incremental-update" }),
+          ...args(context),
+        });
+
+        expect(
+          (context.models.dags.create as jest.Mock).mock.invocationCallOrder[0],
+        ).toBeLessThan(
+          createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
+        );
+        expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("refuses a run of a breakdown that is already queued", async () => {
+        const context = makeContext();
+        findQueuedSnapshotIdMock.mockResolvedValue("snp_queued");
+
+        await expect(
+          createSnapshotFromPlan({
+            plan: makePlan({
+              snapshot: { type: "exploratory", dimension: "dim_a" },
+            }),
+            ...args(context),
+          }),
+        ).rejects.toMatchObject({
+          code: "snapshot_in_progress",
+          details: { snapshotId: "snp_queued" },
+        });
+
+        expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
+      });
+
+      it("lets a dashboard run a breakdown that is already queued", async () => {
+        const context = makeContext();
+        findQueuedSnapshotIdMock.mockResolvedValue("snp_queued");
+
+        for (const triggeredBy of [
+          "update-dashboards",
+          "manual-dashboard",
+        ] as const) {
+          await createSnapshotFromPlan({
+            plan: makePlan({
+              snapshot: {
+                type: "exploratory",
+                dimension: "dim_a",
+                triggeredBy,
+              },
+            }),
+            ...args(context),
+          });
+        }
+
+        expect(createExperimentSnapshotModelMock).toHaveBeenCalledTimes(2);
+      });
+
+      it("starts a queued breakdown in place when its source built the tables", async () => {
+        const context = makeContext();
+        (
+          context.models.incrementalRefresh
+            .getByExperimentIdAndPhase as jest.Mock
+        ).mockResolvedValue({ materializedBySnapshotId: "snp_main" });
+        const queued = queuedPlan("snp_main").snapshot;
+        startQueuedSnapshotMock.mockResolvedValue({
+          ...queued,
+          status: "running",
+        });
+
+        await startQueuedBreakdown({
+          queued,
+          context,
+          experiment: makeExperiment(),
+        });
+
+        expect(startQueuedSnapshotMock).toHaveBeenCalledWith(
+          context,
+          queued.id,
+        );
+        expect(
+          context.models.incrementalRefresh.acquireReaderLock,
+        ).toHaveBeenCalledTimes(1);
+        expect(createExperimentSnapshotModelMock).not.toHaveBeenCalled();
+        expect(updateExperimentMock).not.toHaveBeenCalled();
+        expect(exploratoryQueryRunnerMock).toHaveBeenCalledWith(
+          context,
+          expect.objectContaining({ id: queued.id, status: "running" }),
+          expect.any(Object),
+          false,
+        );
+      });
+
+      it("does not start a queued breakdown whose source did not build the tables", async () => {
+        const context = makeContext();
+        (
+          context.models.incrementalRefresh
+            .getByExperimentIdAndPhase as jest.Mock
+        ).mockResolvedValue({ materializedBySnapshotId: "snp_newer" });
+        const queued = queuedPlan("snp_main").snapshot;
+
+        await expect(
+          startQueuedBreakdown({
+            queued,
+            context,
+            experiment: makeExperiment(),
+          }),
+        ).rejects.toThrow(QueuedSnapshotSupersededError);
+
+        expect(startQueuedSnapshotMock).not.toHaveBeenCalled();
+        expect(exploratoryQueryRunnerMock).not.toHaveBeenCalled();
+        expect(
+          context.models.incrementalRefresh.releaseLock,
+        ).toHaveBeenCalledWith("exp_123", queued.id);
+      });
+    });
+
     it("does not acquire lock for non-incremental plans", async () => {
       const context = makeContext();
       const experiment = makeExperiment();
@@ -678,6 +956,51 @@ describe("snapshot lifecycle", () => {
             mode: { kind: "update" },
           }),
         );
+      });
+
+      it("queues every pre-computed breakdown in full, dated as the results it adds metrics to", async () => {
+        const context = makeContext();
+        Object.assign(context.models.incrementalRefresh, {
+          getLockedBySnapshotId: jest.fn().mockResolvedValue({
+            unitsTableFullName: "t_units",
+            materializedBySnapshotId: "snp_base",
+          }),
+        });
+        const plan = refreshPlan();
+        plan.snapshot.dateCreated = new Date("2025-02-01T03:00:00.000Z");
+        const baseDateCreated = new Date("2025-01-31T20:00:00.000Z");
+        if (plan.snapshot.updateScope) {
+          plan.snapshot.updateScope.base.dateCreated = baseDateCreated;
+        }
+
+        await createSnapshotFromPlan({
+          plan,
+          context,
+          experiment: makeExperiment({
+            precomputedUnitDimensionIds: ["dim_a", "dim_b"],
+          }),
+          metricMap: new Map<string, ExperimentMetricInterface>(),
+          factTableMap: new Map() as FactTableMap,
+        });
+
+        const [update, ...queued] =
+          createExperimentSnapshotModelMock.mock.calls.map(
+            ([{ data }]) => data,
+          );
+        expect(update.updateScope?.kind).toBe("new_metrics");
+        expect(queued.map((s) => [s.dimension, s.status])).toEqual([
+          ["dim_a", "queued"],
+          ["dim_b", "queued"],
+        ]);
+        for (const breakdown of queued) {
+          expect(breakdown).toMatchObject({
+            sourceSnapshotId: plan.snapshot.id,
+            sourceSnapshotDateCreated: baseDateCreated,
+            sourceSnapshotEndDate: cutoff,
+            settings: { endDate: cutoff, endDateIsCutoff: true },
+          });
+          expect(breakdown.updateScope).toBeUndefined();
+        }
       });
     });
 

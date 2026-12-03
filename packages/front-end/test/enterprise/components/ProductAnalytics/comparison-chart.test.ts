@@ -10,6 +10,7 @@ import {
   buildExplorerChartTooltipFormatter,
   buildAlignedComparisonOverlayForExplorer,
   getPopulationSeriesKeys,
+  getJoinGapsSeriesKeys,
   fillPopulationSeriesGaps,
   buildExplorerChartComparisonSeriesList,
   sortDateXValues,
@@ -22,6 +23,8 @@ import {
   getAlignedComparisonDimensionKeyForTooltip,
   parseComparisonTooltipSeriesName,
   sortProductAnalyticsTooltipAxisItems,
+  getProductAnalyticsTooltipRowOrder,
+  getSeriesValueAxes,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 
 describe("buildCompareChartLegendModel", () => {
@@ -93,9 +96,38 @@ describe("formatCollapsedDateRange", () => {
 describe("alignComparisonOverlayToCategories", () => {
   const seriesKeys = ["__single__"];
 
+  it("ranks bar dates against every bucket, not only the ones drawn", () => {
+    // Jan 1-3 vs Dec 29-31: the bars draw only Jan 2, which has data, but it's
+    // the second bucket, so it pairs with Dec 30, as the table does.
+    const previous = {
+      __single__: {
+        "2025-12-29": { value: 10 },
+        "2025-12-30": { value: 40 },
+        "2025-12-31": { value: 80 },
+      },
+    };
+    const previousDates = ["2025-12-29", "2025-12-30", "2025-12-31"];
+    const align = (bucketXValues: string[]) =>
+      alignComparisonOverlayToCategories(
+        ["2026-01-02"],
+        bucketXValues,
+        previous,
+        seriesKeys,
+        previousDates,
+        true,
+        "chronological",
+      ).__single__["2026-01-02"];
+    expect(align(["2026-01-01", "2026-01-02", "2026-01-03"])).toEqual({
+      value: 40,
+    });
+    // Ranked against the drawn dates alone, it would be the first bucket.
+    expect(align(["2026-01-02"])).toEqual({ value: 10 });
+  });
+
   it("leaves % of Population gaps past a shorter comparison window", () => {
     const aligned = alignComparisonOverlayToCategories(
       ["2026-09-01", "2026-09-02", "2026-09-03"],
+      [],
       {
         __metric_0__: { "2026-08-31": { value: 50 } },
         __metric_1__: { "2026-08-31": { value: 7 } },
@@ -133,6 +165,7 @@ describe("alignComparisonOverlayToCategories", () => {
 
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       comparisonXValues,
@@ -154,6 +187,7 @@ describe("alignComparisonOverlayToCategories", () => {
     const sortedXValues = ["2025-01-08", "2025-01-03"];
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       ["2024-01-05", "2024-01-10"],
@@ -174,6 +208,7 @@ describe("alignComparisonOverlayToCategories", () => {
     const sortedXValues = ["UK", "US"];
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       ["US", "UK"],
@@ -192,6 +227,7 @@ describe("alignComparisonOverlayToCategories", () => {
     };
     const sortedXValues = ["2025-01-01", "2025-01-02", "2025-01-03"];
     const aligned = alignComparisonOverlayToCategories(
+      sortedXValues,
       sortedXValues,
       comparisonDataMap,
       seriesKeys,
@@ -222,6 +258,7 @@ describe("alignComparisonOverlayToCategories", () => {
     ];
     const aligned = alignComparisonOverlayToCategories(
       sortedXValues,
+      sortedXValues,
       comparisonDataMap,
       seriesKeys,
       comparisonXValues,
@@ -240,46 +277,296 @@ describe("sortProductAnalyticsTooltipAxisItems", () => {
     previousLabel: "Jan 1 – Jan 7, 2025",
   };
 
-  it("groups current then previous per metric and sorts metrics alphabetically", () => {
-    const aCurr = formatComparisonMetricLabel("A", labels.currentLabel);
-    const aPrev = formatComparisonMetricLabel("A", labels.previousLabel);
-    const bCurr = formatComparisonMetricLabel("B", labels.currentLabel);
-    const bPrev = formatComparisonMetricLabel("B", labels.previousLabel);
-    const shuffled = [
-      { seriesName: bPrev, v: 1 },
-      { seriesName: aCurr, v: 2 },
-      { seriesName: aPrev, v: 3 },
-      { seriesName: bCurr, v: 4 },
+  type Row = { seriesName: string; value: number | null };
+  const sortedNames = (
+    rows: Row[],
+    periodLabels: typeof labels | null,
+    order: "value" | "series" | "seriesReversed" = "value",
+  ) =>
+    sortProductAnalyticsTooltipAxisItems(rows, periodLabels, order).map(
+      (x) => x.seriesName,
+    );
+
+  const aCurr = formatComparisonMetricLabel("A", labels.currentLabel);
+  const aPrev = formatComparisonMetricLabel("A", labels.previousLabel);
+  const bCurr = formatComparisonMetricLabel("B", labels.currentLabel);
+  const bPrev = formatComparisonMetricLabel("B", labels.previousLabel);
+
+  it("sorts by hovered value, highest first, when not comparing", () => {
+    const rows = [
+      { seriesName: "experimentMetric", value: 30_500 },
+      { seriesName: "experimentMultiMetric", value: 88_300 },
+      { seriesName: "featureUsage", value: 1_100 },
+      { seriesName: "other", value: 6_900 },
     ];
-    const sorted = sortProductAnalyticsTooltipAxisItems(shuffled, labels);
-    expect(sorted.map((x) => x.seriesName)).toEqual([
-      aCurr,
-      aPrev,
-      bCurr,
-      bPrev,
+    expect(sortedNames(rows, null)).toEqual([
+      "experimentMultiMetric",
+      "experimentMetric",
+      "other",
+      "featureUsage",
     ]);
   });
 
-  it("orders pivot compare rows as current period then previous", () => {
-    const shuffled = [
-      { seriesName: labels.previousLabel },
-      { seriesName: labels.currentLabel },
+  it("reorders when series cross between hovered dates", () => {
+    const day1 = [
+      { seriesName: "BigQuery", value: 100_000 },
+      { seriesName: "ClickHouse", value: 90_000 },
     ];
-    const sorted = sortProductAnalyticsTooltipAxisItems(shuffled, labels);
-    expect(sorted.map((x) => x.seriesName)).toEqual([
+    const day2 = [
+      { seriesName: "BigQuery", value: 80_000 },
+      { seriesName: "ClickHouse", value: 110_000 },
+    ];
+    expect(sortedNames(day1, null)).toEqual(["BigQuery", "ClickHouse"]);
+    expect(sortedNames(day2, null)).toEqual(["ClickHouse", "BigQuery"]);
+  });
+
+  it("puts rows without a value last and keeps series order for ties", () => {
+    const rows = [
+      { seriesName: "empty", value: null },
+      { seriesName: "tieFirst", value: 5 },
+      { seriesName: "negative", value: -2 },
+      { seriesName: "tieSecond", value: 5 },
+    ];
+    expect(sortedNames(rows, null)).toEqual([
+      "tieFirst",
+      "tieSecond",
+      "negative",
+      "empty",
+    ]);
+  });
+
+  it("ranks same-named series separately when not comparing", () => {
+    const rows = [
+      { seriesName: "Purchases", value: 100 },
+      { seriesName: "Signups", value: 50 },
+      { seriesName: "Purchases", value: 10 },
+    ];
+    expect(
+      sortProductAnalyticsTooltipAxisItems(rows, null, "value").map(
+        (x) => x.value,
+      ),
+    ).toEqual([100, 50, 10]);
+  });
+
+  it("keeps current then previous per metric, ranking metrics by current value", () => {
+    // B's previous value is the largest overall, but A leads on current.
+    const shuffled = [
+      { seriesName: bPrev, value: 100 },
+      { seriesName: aCurr, value: 50 },
+      { seriesName: aPrev, value: 10 },
+      { seriesName: bCurr, value: 20 },
+    ];
+    expect(sortedNames(shuffled, labels)).toEqual([aCurr, aPrev, bCurr, bPrev]);
+  });
+
+  it("ranks a compare metric with no current value by its previous value", () => {
+    const rows = [
+      { seriesName: aCurr, value: 5 },
+      { seriesName: aPrev, value: 1 },
+      { seriesName: bCurr, value: null },
+      { seriesName: bPrev, value: 8 },
+    ];
+    expect(sortedNames(rows, labels)).toEqual([bCurr, bPrev, aCurr, aPrev]);
+  });
+
+  it("ranks secondary-axis metrics after primary ones, keeping compare pairs", () => {
+    const rows = [
+      { seriesName: aCurr, value: 0.9, seriesIndex: 0 },
+      { seriesName: bCurr, value: 5, seriesIndex: 1 },
+      { seriesName: aPrev, value: 0.8, seriesIndex: 2 },
+      { seriesName: bPrev, value: 4, seriesIndex: 3 },
+    ];
+    expect(
+      sortProductAnalyticsTooltipAxisItems(rows, labels, "value", [
+        "secondary",
+        "primary",
+        "secondary",
+        "primary",
+      ]).map((x) => x.seriesName),
+    ).toEqual([bCurr, bPrev, aCurr, aPrev]);
+  });
+
+  it("keeps series order regardless of value for `series`", () => {
+    const rows = [
+      { seriesName: "low", value: 1 },
+      { seriesName: "high", value: 9 },
+      { seriesName: "mid", value: 5 },
+    ];
+    expect(sortedNames(rows, null, "series")).toEqual(["low", "high", "mid"]);
+  });
+
+  it("reverses series order for `seriesReversed`, keeping compare pairs intact", () => {
+    const rows = [
+      { seriesName: "bottom", value: 9 },
+      { seriesName: "middle", value: 1 },
+      { seriesName: "top", value: 5 },
+    ];
+    expect(sortedNames(rows, null, "seriesReversed")).toEqual([
+      "top",
+      "middle",
+      "bottom",
+    ]);
+
+    const compareRows = [
+      { seriesName: aCurr, value: 9 },
+      { seriesName: aPrev, value: 8 },
+      { seriesName: bCurr, value: 1 },
+      { seriesName: bPrev, value: 2 },
+    ];
+    expect(sortedNames(compareRows, labels, "seriesReversed")).toEqual([
+      bCurr,
+      bPrev,
+      aCurr,
+      aPrev,
+    ]);
+  });
+  it("pulls each metric's previous row next to its current one for `series`", () => {
+    // ECharts passes every current series before the previous ones.
+    const rows = [
+      { seriesName: bCurr, value: 1 },
+      { seriesName: aCurr, value: 9 },
+      { seriesName: bPrev, value: 2 },
+      { seriesName: aPrev, value: 8 },
+    ];
+    expect(sortedNames(rows, labels, "series")).toEqual([
+      bCurr,
+      bPrev,
+      aCurr,
+      aPrev,
+    ]);
+  });
+
+  it("keeps current before previous when the bare labels are the series names", () => {
+    const rows = [
+      { seriesName: labels.previousLabel, value: 9 },
+      { seriesName: labels.currentLabel, value: 1 },
+    ];
+    expect(sortedNames(rows, labels, "series")).toEqual([
       labels.currentLabel,
       labels.previousLabel,
     ]);
   });
+});
 
-  it("sorts by series name when not comparing", () => {
-    const rows = [
-      { seriesName: "Z" },
-      { seriesName: "a" },
-      { seriesName: "M" },
-    ];
-    const sorted = sortProductAnalyticsTooltipAxisItems(rows, null);
-    expect(sorted.map((x) => x.seriesName)).toEqual(["a", "M", "Z"]);
+describe("getProductAnalyticsTooltipRowOrder", () => {
+  it("lists vertical stacks top band first", () => {
+    expect(getProductAnalyticsTooltipRowOrder("stackedBar")).toBe(
+      "seriesReversed",
+    );
+    expect(getProductAnalyticsTooltipRowOrder("area")).toBe("seriesReversed");
+  });
+
+  it("lists horizontal stacks in series order", () => {
+    expect(getProductAnalyticsTooltipRowOrder("stackedHorizontalBar")).toBe(
+      "series",
+    );
+  });
+
+  it("sorts unstacked charts by value", () => {
+    expect(getProductAnalyticsTooltipRowOrder("line")).toBe("value");
+    expect(getProductAnalyticsTooltipRowOrder("bar")).toBe("value");
+    expect(getProductAnalyticsTooltipRowOrder("horizontalBar")).toBe("value");
+  });
+});
+
+describe("getSeriesValueAxes", () => {
+  it("reads each series' value axis, defaulting to primary", () => {
+    expect(
+      getSeriesValueAxes([
+        { name: "A", valueAxis: "secondary" },
+        { name: "B", valueAxis: "primary" },
+        { name: "C" },
+        null,
+      ]),
+    ).toEqual(["secondary", "primary", "primary", "primary"]);
+  });
+});
+
+describe("buildExplorerChartTooltipFormatter row order", () => {
+  const dayMs = Date.UTC(2026, 8, 1);
+  const args = {
+    chartType: "line" as const,
+    resolvedGranularity: "day" as const,
+    firstDimensionIsDate: true,
+    comparisonPeriodLabels: null,
+    showLineAreaCompareTooltipDates: false,
+    alignedComparisonOverlay: null,
+    sortedXValues: ["2026-09-01"],
+    seriesConfigsLength: 3,
+    formatNumber: (value: number) => String(value),
+  };
+  // Series order, as ECharts passes them.
+  const dateItems = [
+    { axisValue: dayMs, marker: "", seriesName: "Alpha", value: [dayMs, 5] },
+    { axisValue: dayMs, marker: "", seriesName: "Bravo", value: [dayMs, 90] },
+    { axisValue: dayMs, marker: "", seriesName: "Charlie", value: [dayMs, 20] },
+  ];
+  const renderedOrder = (html: string | undefined) =>
+    ["Alpha", "Bravo", "Charlie"].sort(
+      (a, b) => (html ?? "").indexOf(a) - (html ?? "").indexOf(b),
+    );
+
+  it("lists date-axis rows by hovered value", () => {
+    const formatter = buildExplorerChartTooltipFormatter({
+      ...args,
+      rowOrder: "value",
+    });
+    expect(renderedOrder(formatter?.(dateItems))).toEqual([
+      "Bravo",
+      "Charlie",
+      "Alpha",
+    ]);
+  });
+
+  it("lists category-axis rows by hovered value", () => {
+    const formatter = buildExplorerChartTooltipFormatter({
+      ...args,
+      chartType: "bar",
+      resolvedGranularity: null,
+      firstDimensionIsDate: false,
+      rowOrder: "value",
+    });
+    const items = dateItems.map((item) => ({
+      ...item,
+      axisValue: "Chrome",
+      value: item.value[1],
+    }));
+    expect(renderedOrder(formatter?.(items))).toEqual([
+      "Bravo",
+      "Charlie",
+      "Alpha",
+    ]);
+  });
+
+  it("lists stacked rows top band first, whatever the values", () => {
+    const formatter = buildExplorerChartTooltipFormatter({
+      ...args,
+      chartType: "area",
+      rowOrder: "seriesReversed",
+    });
+    expect(renderedOrder(formatter?.(dateItems))).toEqual([
+      "Charlie",
+      "Bravo",
+      "Alpha",
+    ]);
+  });
+
+  it("ranks rows within each value axis, primary axis first", () => {
+    const formatter = buildExplorerChartTooltipFormatter({
+      ...args,
+      rowOrder: "value",
+      // Bravo, the largest value, is on the secondary axis.
+      seriesValueAxes: ["primary", "secondary", "primary"],
+    });
+    const items = dateItems.map((item, seriesIndex) => ({
+      ...item,
+      seriesIndex,
+    }));
+    expect(renderedOrder(formatter?.(items))).toEqual([
+      "Charlie",
+      "Alpha",
+      "Bravo",
+    ]);
   });
 });
 
@@ -528,12 +815,14 @@ describe("% of Population fractions", () => {
       {
         showAs: "percent_of_population" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Signups",
         valueAxis: "secondary" as const,
       },
       {
         showAs: "total" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Logins",
         valueAxis: "primary" as const,
       },
@@ -564,6 +853,7 @@ describe("% of Population fractions", () => {
     sortedXValues: ["2026-09-01"],
     seriesConfigsLength: 2,
     formatNumber: (value: number) => String(value),
+    rowOrder: "value" as const,
   };
 
   it("carries the fraction only on values shown as a share of the Population", () => {
@@ -612,6 +902,7 @@ describe("% of Population fractions", () => {
     ];
     const overlay = buildAlignedComparisonOverlayForExplorer({
       sortedXValues: ["2026-09-01"],
+      currentXValues: ["2026-09-01"],
       comparisonRows: previousRows,
       submittedExploreState: submittedExploreStateFixture,
       renderOpts,
@@ -725,12 +1016,14 @@ describe("second % of Population value axis", () => {
       {
         showAs: "total" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Signups",
         valueAxis: "primary" as const,
       },
       {
         showAs: "percent_of_population" as const,
         isRatio: false,
+        isQuantile: false,
         seriesName: "Purchases",
         valueAxis: "secondary" as const,
       },
@@ -866,6 +1159,74 @@ describe("sortDateXValues", () => {
   });
 });
 
+describe("getJoinGapsSeriesKeys", () => {
+  it("joins ratio, per-unit and percentile lines across empty buckets, nothing else", () => {
+    const value = (
+      showAs: "total" | "per_unit" | "percent_of_population",
+      isRatio: boolean,
+      isQuantile = false,
+    ) => ({
+      showAs,
+      isRatio,
+      isQuantile,
+      seriesName: "",
+      valueAxis: "primary" as const,
+    });
+    const renderOpts = {
+      values: [
+        value("total", false),
+        value("per_unit", false),
+        value("total", true),
+        value("percent_of_population", false),
+        value("total", false, true),
+      ],
+      sharedShowAs: null,
+      modesAreMixed: true,
+      primaryAxisShowAs: "total" as const,
+      sharedUnit: "user_id",
+    };
+    const seriesMeta = Object.fromEntries(
+      ["count", "perUser", "ratio", "population", "p90"].map(
+        (key, valueIndex) => [
+          key,
+          {
+            metricId: key,
+            name: key,
+            valueIndex,
+            valueAxis: "primary" as const,
+          },
+        ],
+      ),
+    );
+    const joinGapsSeriesKeys = getJoinGapsSeriesKeys(seriesMeta, renderOpts);
+    expect(joinGapsSeriesKeys).toEqual(new Set(["perUser", "ratio", "p90"]));
+
+    const series = buildExplorerChartComparisonSeriesList({
+      chartType: "line",
+      sourceDataMap: {},
+      sourceSeriesMeta: seriesMeta,
+      sourceSeriesKeys: Object.keys(seriesMeta),
+      sourceSortedXValues: ["2026-09-01"],
+      numMetrics: 5,
+      numDimensions: 1,
+      isStacked: false,
+      compareOverlayActive: false,
+      comparisonPeriodLabels: null,
+      seriesColor: () => "#000",
+      comparisonSeriesColor: () => "#000",
+      animate: false,
+      joinGapsSeriesKeys,
+    }) as { name: string; connectNulls?: boolean }[];
+    expect(series.map((s) => [s.name, s.connectNulls ?? false])).toEqual([
+      ["count", false],
+      ["perUser", true],
+      ["ratio", true],
+      ["population", false],
+      ["p90", true],
+    ]);
+  });
+});
+
 describe("fillPopulationSeriesGaps", () => {
   it("leaves current % of Population points past its window as gaps", () => {
     const renderOpts = {
@@ -873,12 +1234,14 @@ describe("fillPopulationSeriesGaps", () => {
         {
           showAs: "percent_of_population" as const,
           isRatio: false,
+          isQuantile: false,
           seriesName: "Signups",
           valueAxis: "secondary" as const,
         },
         {
           showAs: "total" as const,
           isRatio: false,
+          isQuantile: false,
           seriesName: "Logins",
           valueAxis: "primary" as const,
         },

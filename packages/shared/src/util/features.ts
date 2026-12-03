@@ -4,6 +4,7 @@ import { jsonrepair } from "jsonrepair";
 import stringify from "json-stringify-pretty-compact";
 import cloneDeep from "lodash/cloneDeep";
 import isEqual from "lodash/isEqual";
+import isPlainObject from "lodash/isPlainObject";
 import { evalCondition } from "@growthbook/growthbook";
 import {
   ContextualBanditRefRule,
@@ -253,6 +254,9 @@ export function validateJSONFeatureValue(
   feature: Pick<FeatureInterface, "jsonSchema">,
   // Non-json flags hold a raw scalar; coerce instead of JSON-parsing (default keeps json behavior).
   valueType?: FeatureValueType,
+  // For a sparse patch, the default value it's merged onto: what's checked is
+  // what the patch serves.
+  sparseBase?: string | null,
 ) {
   const { schemaString, validationEnabled } = getValidation(feature);
   if (!validationEnabled || !schemaString) {
@@ -282,6 +286,12 @@ export function validateJSONFeatureValue(
       }
     } else {
       parsedValue = value;
+    }
+
+    // As resolveSparseJSONValue serves it: merged where both are objects.
+    const baseObject = sparseBase ? parsePlainJSONObject(sparseBase) : null;
+    if (baseObject && isPlainObject(parsedValue)) {
+      parsedValue = { ...baseObject, ...parsedValue };
     }
 
     return {
@@ -325,6 +335,9 @@ export function validateFeatureValue(
   feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
   value: string,
   label?: string,
+  // For a sparse patch, the default value it's merged onto. The patch is
+  // returned; what it serves is what's checked against the schema.
+  sparseBase?: string | null,
 ): string {
   const type = feature.valueType;
   const prefix = label ? label + ": " : "";
@@ -371,7 +384,12 @@ export function validateFeatureValue(
       }
     }
     // validate with JSON schema if set and enabled
-    const { valid, errors } = validateJSONFeatureValue(parsedValue, feature);
+    const { valid, errors } = validateJSONFeatureValue(
+      parsedValue,
+      feature,
+      undefined,
+      sparseBase,
+    );
     if (!valid) {
       throw new Error(prefix + errors.join(", "));
     }
@@ -388,6 +406,11 @@ export function validateFeatureValue(
   }
 
   return value;
+}
+
+// Whether a rule's values are sparse patches on the default value.
+export function isSparseRule(rule: FeatureRule): boolean {
+  return "sparse" in rule && !!rule.sparse;
 }
 
 // Repairs and parses JSON a user hand-wrote (single quotes, unquoted keys,
@@ -496,6 +519,8 @@ function serializeExtendsObject(
 export function stripDefaultsForSparse(
   valueStr: string,
   defaultValueStr: string,
+  // Keys the patch already sets, kept even where they match the default.
+  pinned: string[] = [],
 ): string {
   const value = parsePlainJSONObject(valueStr);
   const defaultObj = parsePlainJSONObject(defaultValueStr);
@@ -504,7 +529,11 @@ export function stripDefaultsForSparse(
   const patch: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) {
     if (key === EXTENDS_KEY) continue;
-    if (!(key in defaultObj) || !isEqual(v, defaultObj[key])) {
+    if (
+      !(key in defaultObj) ||
+      !isEqual(v, defaultObj[key]) ||
+      pinned.includes(key)
+    ) {
       patch[key] = v;
     }
   }
@@ -646,7 +675,7 @@ export function getDefaultHashAttribute(
 // that will be live afterward. Returns one warning per value that no longer
 // parses/validates; callers surface these as a bypassable soft warning.
 export function getRevertValueValidationWarnings(
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: Pick<FeatureInterface, "valueType" | "jsonSchema" | "defaultValue">,
   changes: Pick<MergeResultChanges, "defaultValue" | "rules" | "metadata">,
 ): string[] {
   // When the revert also restores a different valueType, take the schema from
@@ -660,9 +689,10 @@ export function getRevertValueValidationWarnings(
   };
 
   const warnings: string[] = [];
-  const check = (value: string, label: string) => {
+  const sparseBase = changes.defaultValue ?? feature.defaultValue;
+  const check = (value: string, label: string, sparse = false) => {
     try {
-      validateFeatureValue(target, value, label);
+      validateFeatureValue(target, value, label, sparse ? sparseBase : null);
     } catch (e) {
       warnings.push(e instanceof Error ? e.message : String(e));
     }
@@ -677,7 +707,7 @@ export function getRevertValueValidationWarnings(
     switch (rule.type) {
       case "force":
       case "rollout":
-        check(rule.value, label);
+        check(rule.value, label, rule.sparse);
         break;
       case "experiment":
         rule.values.forEach((v, j) =>
@@ -685,6 +715,10 @@ export function getRevertValueValidationWarnings(
         );
         break;
       case "experiment-ref":
+        rule.variations.forEach((v, j) =>
+          check(v.value, `${label} variation #${j + 1}`, rule.sparse),
+        );
+        break;
       case "contextual-bandit-ref":
         rule.variations.forEach((v, j) =>
           check(v.value, `${label} variation #${j + 1}`),
