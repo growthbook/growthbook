@@ -152,7 +152,7 @@ const ROWS: Row[] = [
       const d = await api.open("grand");
       return [await api.value("grand", d, { note: "g", limit: "x" })];
     },
-    expect: [`"limit" must be number`],
+    expect: [`limit must be number`],
   },
   {
     name: "grandchild sets its parent's field to the wrong type",
@@ -160,7 +160,7 @@ const ROWS: Row[] = [
       const d = await api.open("grand");
       return [await api.value("grand", d, { note: 1 })];
     },
-    expect: [`"note" must be string`],
+    expect: [`note must be string`],
   },
   {
     name: "grandchild sets a key nobody declares",
@@ -168,7 +168,23 @@ const ROWS: Row[] = [
       const d = await api.open("grand");
       return [await api.value("grand", d, { note: "g", zzz: 1 })];
     },
-    expect: [`"zzz" isn't in the schema`],
+    expect: [`zzz isn't in the schema`],
+  },
+  {
+    name: "grandchild's scheduled draft takes no wrong type, even acknowledged",
+    run: async (api) => {
+      const d = await api.open("grand");
+      await mongoose.connection
+        .collection("revisions")
+        .updateMany(
+          { organization: ORG_ID },
+          { $set: { scheduledPublishAt: new Date(Date.now() + 86400000) } },
+        );
+      return [
+        await api.value("grand", d, { note: 1 }, { ignoreWarnings: true }),
+      ];
+    },
+    expect: [`note must be string`],
   },
   {
     name: "child patches part of a closed nested object",
@@ -187,7 +203,7 @@ const ROWS: Row[] = [
       const d = await api.open("child");
       return [await api.value("child", d, { conn: { host: "x", extra: 1 } })];
     },
-    expect: [`"conn/extra" isn't in the schema`],
+    expect: [`conn.extra isn't in the schema`],
   },
   {
     name: "composer sets a mixin field to the wrong type",
@@ -195,7 +211,7 @@ const ROWS: Row[] = [
       const d = await api.open("composer");
       return [await api.value("composer", d, { color: 5 })];
     },
-    expect: [`"color" must be string`],
+    expect: [`color must be string`],
   },
   {
     name: "composer adds a second mixin that declares the same field",
@@ -222,7 +238,7 @@ const ROWS: Row[] = [
       const d = await api.open("grand");
       return [await api.meta("grand", d, { parent: "root" })];
     },
-    expect: [`"note" isn't in the schema`],
+    expect: [`note isn't in the schema`],
   },
   {
     name: "base takes its own grandchild as parent",
@@ -249,7 +265,7 @@ const ROWS: Row[] = [
         await api.value("child", d, { note: "n", zzz: 1 }),
       ];
     },
-    expect: ["ok", `"zzz" isn't in the schema`],
+    expect: ["ok", `zzz isn't in the schema`],
   },
   {
     name: "base retypes a field it and a child set",
@@ -271,7 +287,7 @@ const ROWS: Row[] = [
       "ok",
       `"child" (child): has value(s) that no longer match retyped field(s) "limit"`,
       "ok",
-      `"limit" must be string`,
+      `limit must be string`,
     ],
   },
   {
@@ -302,7 +318,7 @@ const ROWS: Row[] = [
       "ok",
       `"leaf" (leaf): has value(s) that no longer match retyped field(s) "region"; declares conflicting field(s) "region" that would be dropped`,
       "ok",
-      `"region" must be number`,
+      `region must be number`,
       "ok",
     ],
   },
@@ -328,7 +344,7 @@ const ROWS: Row[] = [
       "ok",
       `"child" (child): has value(s) that no longer match retyped field(s) "note"; declares conflicting field(s) "note" that would be dropped`,
       "ok",
-      `"note" must be number`,
+      `note must be number`,
       "ok",
     ],
   },
@@ -360,7 +376,7 @@ const ROWS: Row[] = [
         await api.publish("root", d),
       ];
     },
-    expect: ["ok", `"tier" is required`],
+    expect: ["ok", `tier is required`],
   },
   {
     name: "override sets a nested field to the wrong type",
@@ -368,7 +384,7 @@ const ROWS: Row[] = [
       const d = await api.open("root_prod");
       return [await api.value("root_prod", d, { conn: { port: "x" } })];
     },
-    expect: [`"conn/port" must be integer`],
+    expect: [`conn.port must be integer`],
   },
   {
     name: "override sets a key nobody declares",
@@ -376,7 +392,7 @@ const ROWS: Row[] = [
       const d = await api.open("root_prod");
       return [await api.value("root_prod", d, { zzz: 1 })];
     },
-    expect: [`"zzz" isn't in the schema`],
+    expect: [`zzz isn't in the schema`],
   },
   {
     name: "override sets a fractional integer",
@@ -384,7 +400,7 @@ const ROWS: Row[] = [
       const d = await api.open("root_prod");
       return [await api.value("root_prod", d, { limit: 1.5 })];
     },
-    expect: [`"limit" must be an integer`],
+    expect: [`limit must be an integer`],
   },
   {
     name: "base stops allowing extra fields its child uses",
@@ -438,7 +454,7 @@ const ROWS: Row[] = [
       const d = await api.open("child");
       return [await api.schema("child", d, { type: "object", properties: {} })];
     },
-    expect: [`"note" isn't in the schema`],
+    expect: [`note isn't in the schema`],
   },
   {
     name: "draft deletes a key only live has gained since",
@@ -486,7 +502,7 @@ const ROWS: Row[] = [
       "ok",
       `"grand" (grand): has value(s) that no longer match retyped field(s) "note"`,
       "ok",
-      `"note" must be number`,
+      `note must be number`,
     ],
   },
   {

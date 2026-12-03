@@ -126,6 +126,7 @@ export const putConfigRevisionSchema = createApiRequestHandler(
       req.context,
       configValidationLeaf(draft, { schema: normalizedSchema, value }),
       { value },
+      { draft: revision },
     );
 
     const updated = await createOrUpdateRevision(

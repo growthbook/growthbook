@@ -75,23 +75,29 @@ export const DataSourceInlineEditIdentityJoins: FC<
   const handleActionDeleteClicked = useCallback(
     (idx: number) => async () => {
       const copy = cloneDeep<DataSourceInterfaceWithParams>(dataSource);
-
-      // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-      copy.settings.queries.identityJoins.splice(idx, 1);
-
+      const updatedJoins = [...identityJoins];
+      updatedJoins.splice(idx, 1);
+      copy.settings.queries = {
+        ...copy.settings.queries,
+        identityJoins: updatedJoins,
+      };
       await onSave(copy);
     },
-    [onSave, dataSource],
+    [onSave, dataSource, identityJoins],
   );
 
   const handleSave = useCallback(
     (idx: number) => async (identityJoin: IdentityJoinQuery) => {
       const copy = cloneDeep<DataSourceInterfaceWithParams>(dataSource);
-      // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-      copy.settings.queries.identityJoins[idx] = identityJoin;
+      const updatedJoins = [...identityJoins];
+      updatedJoins[idx] = identityJoin;
+      copy.settings.queries = {
+        ...copy.settings.queries,
+        identityJoins: updatedJoins,
+      };
       await onSave(copy);
     },
-    [dataSource, onSave],
+    [dataSource, onSave, identityJoins],
   );
 
   if (!dataSource) {

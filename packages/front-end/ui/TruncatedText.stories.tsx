@@ -1,5 +1,8 @@
 import { Box, Flex } from "@radix-ui/themes";
+import ValueDisplay from "@/components/Features/ValueDisplay";
 import TruncatedText from "./TruncatedText";
+
+const RETRY_POLICY = { attempts: 3, timeoutMs: 1500, backoff: "exponential" };
 
 export default function TruncatedTextStories() {
   return (
@@ -18,6 +21,29 @@ export default function TruncatedTextStories() {
           text="a-very-long-feature-flag-key"
         />
       </div>
+      <Box width="200px">
+        <code>
+          <TruncatedText
+            maxLines={2}
+            text="aLongConfigFieldKeyThatWrapsOntoASecondLineBeforeItIsCutOff"
+          />
+        </code>
+      </Box>
+      <Box width="200px">
+        <code>
+          <TruncatedText
+            text={JSON.stringify(RETRY_POLICY)}
+            popover={
+              <Box style={{ minWidth: 300 }}>
+                <ValueDisplay
+                  value={JSON.stringify(RETRY_POLICY, null, 2)}
+                  type="json"
+                />
+              </Box>
+            }
+          />
+        </code>
+      </Box>
     </Flex>
   );
 }
