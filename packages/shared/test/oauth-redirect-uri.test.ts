@@ -118,8 +118,13 @@ describe("getOAuthRedirectDestination", () => {
     ["com.example.app:/oauth2redirect", "com.example.app:/oauth2redirect"],
     ["https://app.growthbook.io@evil.example/cb", "https://evil.example/cb"],
     ["https://user:pass@evil.example/cb", "https://evil.example/cb"],
-    ["https://grоwthbook.io/cb", "https://xn--grwthbook-12h.io/cb"],
+    ["https://gr\u043ewthbook.io/cb", "https://xn--grwthbook-12h.io/cb"],
     ["https://localhost.evil.example/cb", "https://localhost.evil.example/cb"],
+    [
+      "https://evil.example/\u202egnp.cb",
+      "https://evil.example/%E2%80%AEgnp.cb",
+    ],
+    ["myapp:\u202eev\u0007il", "myapp:%E2%80%AEev%07il"],
   ])("shows %s as %s", (uri, shown) => {
     expect(getOAuthRedirectDestination(uri)).toBe(shown);
   });
