@@ -1210,7 +1210,10 @@ export async function planRampBaseStateSyncForPublish(
   );
   return planRampBaseStateSync({
     featureId: feature.id,
-    hiddenScheduleIds: await ctx.models.rampSchedules.unreadableIds(schedules),
+    // Bulk planning scans as admin; visibility is the caller's.
+    hiddenScheduleIds: await (
+      ctx.warningReaderContext ?? ctx
+    ).models.rampSchedules.unreadableIds(schedules),
     schedules: schedules.map((schedule) => {
       if (schedule.status === "running" && schedule.steps.length > 0) {
         return schedule;
