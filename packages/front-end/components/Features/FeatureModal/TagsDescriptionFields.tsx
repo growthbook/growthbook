@@ -72,7 +72,7 @@ export default function TagsDescriptionFields({
       )}
       <Flex gap="4">
         {setTags && !showTags && (
-          <Link onClick={() => setShowTags(true)}>
+          <Link aria-label="Add tags" onClick={() => setShowTags(true)}>
             <Flex align="center" gap="1">
               <PiPlus />
               Tags
@@ -80,7 +80,10 @@ export default function TagsDescriptionFields({
           </Link>
         )}
         {!showDescription && (
-          <Link onClick={() => setShowDescription(true)}>
+          <Link
+            aria-label="Add description"
+            onClick={() => setShowDescription(true)}
+          >
             <Flex align="center" gap="1">
               <PiPlus />
               Description

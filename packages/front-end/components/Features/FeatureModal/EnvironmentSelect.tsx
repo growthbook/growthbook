@@ -1,4 +1,13 @@
-import { FC, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  FC,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Box } from "@radix-ui/themes";
 import { Environment } from "shared/types/organization";
 import { FeatureEnvironment } from "shared/types/feature";
 import { filterProjectsByEnvironment } from "shared/util";
@@ -62,16 +71,15 @@ const EnvironmentSelect: FC<{
   // Keeps a list in view once it's picked or edited, even with every one on.
   const [specific, setSpecific] = useState(false);
   const allEnvironments = everyOn && !specific;
+  const labelId = useId();
 
   return (
-    <div
-      className="form-group"
-      role="group"
-      aria-label="Include in SDK payloads"
-    >
-      <UIText as="label" weight="semibold" mb="1">
-        Include in SDK payloads
-      </UIText>
+    <Box mb="4" role="group" aria-labelledby={labelId}>
+      <Box id={labelId} mb="1">
+        <UIText as="label" weight="semibold">
+          Include in SDK payloads
+        </UIText>
+      </Box>
 
       {!isEditing && (
         <UIText as="div" size="sm" color="text-mid" mb="3">
@@ -107,7 +115,7 @@ const EnvironmentSelect: FC<{
         lockedMessage="You don't have permission to enable this environment."
         emptyWarning={null}
       />
-    </div>
+    </Box>
   );
 };
 

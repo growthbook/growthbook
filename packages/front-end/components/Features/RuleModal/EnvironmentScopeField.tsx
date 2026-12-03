@@ -1,7 +1,6 @@
 import { ReactNode, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
-import { FaCircleCheck, FaCircleXmark } from "react-icons/fa6";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import { Environment } from "shared/types/organization";
 import RadioGroup from "@/ui/RadioGroup";
@@ -13,7 +12,7 @@ import QuickEditButton, {
   editsOnClick,
   revealsQuickEdit,
 } from "@/components/Experiment/TabbedPage/QuickEditButton";
-import { featureStatusColors } from "@/components/Features/featureStatusColors";
+import StateIcon from "@/components/Features/StateIcon";
 
 const MAX_PREVIEW_ENVIRONMENTS = 8;
 
@@ -29,14 +28,7 @@ const FIELD_FRAME = {
 function EnvironmentPreview({ id, on }: { id: string; on: boolean }) {
   return (
     <Flex align="center" gap="1">
-      {on ? (
-        <FaCircleCheck size={14} style={{ color: featureStatusColors.on }} />
-      ) : (
-        <FaCircleXmark
-          size={14}
-          style={{ color: featureStatusColors.offMuted }}
-        />
-      )}
+      <StateIcon state={on ? "on" : "off"} />
       <Text size="sm">{id}</Text>
     </Flex>
   );
