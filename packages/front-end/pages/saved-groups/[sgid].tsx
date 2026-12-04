@@ -138,6 +138,7 @@ export default function EditSavedGroupPage() {
   );
   const savedGroup = data?.savedGroup;
   const [newestFirst, setNewestFirst] = useState(true);
+  const [renaming, setRenaming] = useState(false);
   const [addItems, setAddItems] = useState<boolean>(false);
   const [itemsToAdd, setItemsToAdd] = useState<string[]>([]);
   const [showAuditModal, setShowAuditModal] = useState<boolean>(false);
@@ -1126,6 +1127,7 @@ export default function EditSavedGroupPage() {
         title={displayedSavedGroup?.groupName || savedGroup.groupName}
         name={displayedSavedGroup?.groupName || savedGroup.groupName}
         renameTarget={`${savedGroup.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
         onRename={
           canDraft || remoteLocked
             ? async (groupName) => {
@@ -1184,6 +1186,7 @@ export default function EditSavedGroupPage() {
             requiresApproval={approvalRequired}
             context="header"
             width={REVISION_SELECTOR_WIDTH_PX}
+            disabled={renaming}
           />
         }
         detailsOpen={details.open}

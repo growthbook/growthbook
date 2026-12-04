@@ -143,6 +143,7 @@ export default function ConstantDetailPage(): React.ReactElement {
   const permissionsUtil = usePermissionsUtil();
   const environments = useEnvironments();
 
+  const [renaming, setRenaming] = useState(false);
   const [editInfoOpen, setEditInfoOpen] = useState<
     false | "info" | "description"
   >(false);
@@ -558,6 +559,7 @@ export default function ConstantDetailPage(): React.ReactElement {
         title={displayedConstant.name}
         name={displayedConstant.name}
         renameTarget={`${constant.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
         onRename={
           canDraft
             ? async (name) => {
@@ -614,6 +616,7 @@ export default function ConstantDetailPage(): React.ReactElement {
             requiresApproval={approvalRequired}
             context="header"
             width={REVISION_SELECTOR_WIDTH_PX}
+            disabled={renaming}
           />
         }
         detailsOpen={details.open}
