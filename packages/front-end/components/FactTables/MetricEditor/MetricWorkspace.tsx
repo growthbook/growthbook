@@ -4,9 +4,6 @@ import { useRouter } from "next/router";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import omit from "lodash/omit";
-import cloneDeep from "lodash/cloneDeep";
-import get from "lodash/get";
-import set from "lodash/set";
 import { Flex } from "@radix-ui/themes";
 import {
   CreateFactMetricProps,
@@ -50,7 +47,9 @@ import {
   getMetricChanges,
   fieldChanged,
   MetricChange,
+  pickPaths,
   rebaseDraft,
+  restorePaths,
   savedFormValues,
   UnsavedChangesProvider,
 } from "./metricChanges";
@@ -466,24 +465,16 @@ export default function MetricWorkspace({
     isEditing && !!existing && !!baselineValues
       ? fieldChanged(baselineValues, values, paths)
       : false;
-  const pickPaths = (from: CreateFactMetricFormProps, paths: string[]) => {
-    const saved = savedFormValues(from);
-    return Object.fromEntries(paths.map((path) => [path, get(saved, path)]));
-  };
   const reviewChange = (change: MetricChange) =>
     baselineValues
       ? {
-          before: pickPaths(baselineValues, change.paths),
-          after: pickPaths(values, change.paths),
+          before: pickPaths(savedFormValues(baselineValues), change.paths),
+          after: pickPaths(savedFormValues(values), change.paths),
         }
       : null;
   function discardChange(change: MetricChange) {
     if (!baselineValues) return;
-    const next = cloneDeep(form.getValues());
-    for (const path of change.paths) {
-      set(next, path, cloneDeep(get(baselineValues, path)));
-    }
-    form.reset(next);
+    form.reset(restorePaths(form.getValues(), baselineValues, change.paths));
   }
 
   function handleDiscard() {

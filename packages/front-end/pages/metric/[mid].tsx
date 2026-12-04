@@ -4,7 +4,6 @@ import { createPortal } from "react-dom";
 import { useForm, useWatch } from "react-hook-form";
 import get from "lodash/get";
 import isEqual from "lodash/isEqual";
-import set from "lodash/set";
 import { MetricInterface } from "shared/types/metric";
 import { IdeaInterface } from "shared/types/idea";
 import { abbreviateAgo, datetime } from "shared/dates";
@@ -97,7 +96,11 @@ import {
   StagedChange,
   StagedChangesPopover,
 } from "@/components/StagedEdits/StagedChanges";
-import { UnsavedChangesProvider } from "@/components/FactTables/MetricEditor/metricChanges";
+import {
+  pickPaths,
+  restorePaths,
+  UnsavedChangesProvider,
+} from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   Muted,
   PageSection,
@@ -291,8 +294,6 @@ export default function MetricPage() {
     !!baseline &&
     paths.some((path) => !isEqual(get(values, path), get(baseline, path)));
   const changes = LEGACY_METRIC_CHANGES.filter((c) => changed(...c.paths));
-  const pickPaths = (from: object, paths: string[]) =>
-    Object.fromEntries(paths.map((path) => [path, get(from, path)]));
 
   const save = async () => {
     const next = form.getValues();
@@ -744,11 +745,10 @@ export default function MetricPage() {
                     : null
                 }
                 discard={() => {
-                  const next = { ...form.getValues() };
-                  for (const path of change.paths) {
-                    set(next, path, structuredClone(get(baseline, path)));
-                  }
-                  form.reset(next);
+                  if (!baseline) return;
+                  form.reset(
+                    restorePaths(form.getValues(), baseline, change.paths),
+                  );
                 }}
                 keepMine={null}
                 incompatible={null}

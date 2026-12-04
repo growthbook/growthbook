@@ -1,86 +1,72 @@
-import { FocusEvent, ReactNode, useState } from "react";
+import { useState } from "react";
 import { UseFormReturn, useFieldArray } from "react-hook-form";
 import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
 import { PiCheck, PiCopy, PiPlus, PiX } from "react-icons/pi";
 import { MetricInterface, MetricType, Operator } from "shared/types/metric";
-import { MetricWindowSettings } from "shared/types/fact-table";
-import {
-  DEFAULT_PROPER_PRIOR_STDDEV,
-  DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
-} from "shared/constants";
+import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import { isBinomialMetric } from "shared/experiments";
 import Link from "@/ui/Link";
-import Tooltip from "@/ui/Tooltip";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import { CopyIcon, FullscreenIcon } from "@/ui/ActionIcons";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
-import HelperText from "@/ui/HelperText";
 import TextField from "@/ui/TextField";
 import MultiSelectField from "@/ui/MultiSelectField";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { useUser } from "@/services/UserContext";
 import { getMetricFormatter } from "@/services/metrics";
-import useOrgSettings from "@/hooks/useOrgSettings";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import AdvancedSection from "@/components/AdvancedSection";
-import CornerActions from "@/components/Features/CornerActions";
-import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
+import CornerActions, {
+  CopyCornerButton,
+  FullscreenCornerButton,
+} from "@/components/Features/CornerActions";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { SettingsCard } from "@/components/Experiment/TabbedPage/AnalysisPlanAdvanced";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   FIELD_WIDTH,
-  HALF_WIDTH,
   Muted,
   PageSection,
   sectionTransitionProps,
-  TIME_UNITS,
-  TimeUnit,
   WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import {
+  conditionOperators,
   MetricSettingsFormValues,
   usesEventName,
   usesValueColumn,
 } from "@/components/Metrics/MetricForm";
 import { FactCappingTailEditor } from "@/components/Metrics/MetricForm/MetricCappingSettingsForm";
+import {
+  cappingText,
+  cupedText,
+  CupedRow,
+  MetricDelayRow,
+  MetricGoalRow,
+  MetricWindowRow,
+  NumberSettingRow,
+  OrgDefault,
+  percentFormatter,
+  PRIOR_TIP,
+  priorSummary,
+  PriorRow,
+  useOrgCupedText,
+  ValueRow,
+} from "@/components/FactTables/MetricEditor/SettingRows";
 import styles from "./LegacyMetricSections.module.scss";
-
-const percentFormatter = new Intl.NumberFormat(undefined, {
-  style: "percent",
-  maximumFractionDigits: 2,
-});
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const METRIC_TYPES: MetricType[] = ["binomial", "count", "duration", "revenue"];
 
-const OPERATORS: { value: Operator; label: string }[] = [
-  { value: "=", label: "equals" },
-  { value: "!=", label: "does not equal" },
-  { value: "~", label: "matches the regex" },
-  { value: "!~", label: "does not match the regex" },
-  { value: "<", label: "is less than" },
-  { value: ">", label: "is greater than" },
-  { value: "<=", label: "is less than or equal to" },
-  { value: ">=", label: "is greater than or equal to" },
-];
-
 // A select option can't have an empty value.
 const NONE = "none";
-
-const WINDOW_LABELS = {
-  conversion: "Conversion window",
-  lookback: "Lookback window",
-};
 
 // What an edit can change, as the save bar lists it.
 export const LEGACY_METRIC_CHANGES: { label: string; paths: string[] }[] = [
@@ -131,38 +117,6 @@ export const LEGACY_METRIC_CHANGES: { label: string; paths: string[] }[] = [
   { label: "Max percent change", paths: ["maxPercentChange"] },
   { label: "Min percent change", paths: ["minPercentChange"] },
 ];
-
-// A setting read back as text, as the fact metric page reads its own.
-function ValueRow({
-  label,
-  tooltip,
-  children,
-}: {
-  label: string;
-  tooltip?: string;
-  children: ReactNode;
-}) {
-  return (
-    <SetupFieldRow label={label} tooltip={tooltip} content="text">
-      <Box minWidth="0">{children}</Box>
-    </SetupFieldRow>
-  );
-}
-
-function OrgDefault({
-  text,
-  overridden,
-}: {
-  text: string;
-  overridden: boolean;
-}) {
-  return (
-    <Text>
-      {text}
-      {overridden ? null : <Muted> · Organization default</Muted>}
-    </Text>
-  );
-}
 
 // Code edited in place, or printed on the same white surface to read, with
 // copy and fullscreen buttons either way.
@@ -241,30 +195,11 @@ function CodeValue({
           oneLine={!value.includes("\n")}
           actions={
             <>
-              <Tooltip content={copySuccess ? "Copied" : "Copy to clipboard"}>
-                <IconButton
-                  type="button"
-                  radius="full"
-                  variant="ghost"
-                  aria-label="Copy to clipboard"
-                  onClick={() => {
-                    if (!copySuccess) performCopy(value);
-                  }}
-                >
-                  <CopyIcon copied={copySuccess} size="sm" />
-                </IconButton>
-              </Tooltip>
-              <Tooltip content="View in full screen">
-                <IconButton
-                  type="button"
-                  radius="full"
-                  variant="ghost"
-                  aria-label="View in full screen"
-                  onClick={() => setFullscreen(true)}
-                >
-                  <FullscreenIcon size="sm" />
-                </IconButton>
-              </Tooltip>
+              <CopyCornerButton
+                copied={copySuccess}
+                onCopy={() => performCopy(value)}
+              />
+              <FullscreenCornerButton onClick={() => setFullscreen(true)} />
             </>
           }
         >
@@ -295,16 +230,6 @@ function CodeValue({
   );
 }
 
-const priorSummary = (p: { proper: boolean; mean: number; stddev: number }) =>
-  p.proper
-    ? `Proper prior · Mean ${p.mean} · Standard deviation ${p.stddev}`
-    : "Improper prior";
-
-const cupedText = (on: boolean | undefined, days: number | undefined) =>
-  on
-    ? `On · ${days ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
-    : "Off";
-
 // A legacy metric's definition and advanced settings, read as text or, while
 // editing, as the fact metric page's own controls.
 export default function LegacyMetricSections({
@@ -317,8 +242,6 @@ export default function LegacyMetricSections({
   editing: boolean;
 }) {
   const { getDatasourceById, getMetricById, metrics } = useDefinitions();
-  const { hasCommercialFeature } = useUser();
-  const settings = useOrgSettings();
   const displayCurrency = useCurrency();
   const {
     metricDefaults,
@@ -340,7 +263,6 @@ export default function LegacyMetricSections({
   const supportsSQL = datasource?.properties?.queryLanguage === "sql";
   const supportsJS = datasource?.properties?.queryLanguage === "javascript";
   const capSupported = !!datasource?.properties?.metricCaps;
-  const hasCuped = hasCommercialFeature("regression-adjustment");
 
   // While editing, the form's values; otherwise the saved metric's.
   const values = form.watch();
@@ -507,14 +429,11 @@ export default function LegacyMetricSections({
                     form.setValue(`conditions.${i}.operator`, v as Operator)
                   }
                 >
-                  {OPERATORS.map((o) => (
+                  {conditionOperators(supportsJS).map((o) => (
                     <SelectItem key={o.value} value={o.value}>
                       {o.label}
                     </SelectItem>
                   ))}
-                  {supportsJS && (
-                    <SelectItem value="=>">custom javascript</SelectItem>
-                  )}
                 </Select>
               </Box>
               <Box flexGrow="1" minWidth="0">
@@ -666,7 +585,6 @@ export default function LegacyMetricSections({
   const windowSettings = editing
     ? values.windowSettings
     : metric.windowSettings;
-  const windowType = windowSettings.type;
 
   const definition = (
     <PageSection name="definition" title="Definition">
@@ -761,126 +679,25 @@ export default function LegacyMetricSections({
           )}
         </ValueRow>
       )}
-      {editing && capSupported ? (
-        <SetupFieldRow
-          label="Metric window"
-          htmlFor="metric-window"
-          content="field"
-          changed={changed(
-            "windowSettings.type",
-            "windowSettings.windowValue",
-            "windowSettings.windowUnit",
-          )}
-        >
-          <Flex direction="column" gap="2" align="start">
-            <Box width={WIDE_FIELD_WIDTH}>
-              <Select
-                id="metric-window"
-                value={windowType || NONE}
-                setValue={(v) =>
-                  form.setValue(
-                    "windowSettings.type",
-                    v === NONE ? "" : (v as "conversion" | "lookback"),
-                  )
-                }
-              >
-                <SelectItem value={NONE}>None</SelectItem>
-                <SelectItem value="conversion">
-                  {WINDOW_LABELS.conversion}
-                </SelectItem>
-                <SelectItem value="lookback">
-                  {WINDOW_LABELS.lookback}
-                </SelectItem>
-              </Select>
-            </Box>
-            {windowType ? (
-              <Flex align="center" gap="3" wrap="wrap">
-                <Text>
-                  {windowType === "conversion" ? "Within" : "Only the last"}
-                </Text>
-                <Box width={HALF_WIDTH}>
-                  <TextField
-                    aria-label="Window length"
-                    type="number"
-                    min={1}
-                    step={1}
-                    required
-                    {...form.register("windowSettings.windowValue", {
-                      valueAsNumber: true,
-                    })}
-                  />
-                </Box>
-                <Box width={HALF_WIDTH}>
-                  <Select
-                    aria-label="Window unit"
-                    value={windowSettings.windowUnit}
-                    setValue={(v) =>
-                      form.setValue(
-                        "windowSettings.windowUnit",
-                        v as MetricWindowSettings["windowUnit"],
-                      )
-                    }
-                  >
-                    {TIME_UNITS.map((unit) => (
-                      <SelectItem key={unit} value={unit}>
-                        {unit}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                </Box>
-                <Text>
-                  {windowType === "conversion"
-                    ? windowSettings.delayValue
-                      ? "of exposure + metric delay"
-                      : "of first exposure"
-                    : "of the experiment"}
-                </Text>
-              </Flex>
-            ) : null}
-          </Flex>
-        </SetupFieldRow>
-      ) : (
-        <ValueRow label="Metric window">
-          {windowType ? (
-            <Text>
-              {WINDOW_LABELS[windowType]}
-              <Muted>
-                {" "}
-                · {windowSettings.windowValue} {windowSettings.windowUnit}
-              </Muted>
-            </Text>
-          ) : (
-            <Muted>None</Muted>
-          )}
-        </ValueRow>
-      )}
+      <MetricWindowRow
+        windowSettings={windowSettings}
+        edit={
+          editing && capSupported
+            ? {
+                setType: (v) => form.setValue("windowSettings.type", v),
+                setUnit: (v) => form.setValue("windowSettings.windowUnit", v),
+                valueProps: form.register("windowSettings.windowValue", {
+                  valueAsNumber: true,
+                }),
+              }
+            : undefined
+        }
+      />
     </PageSection>
   );
 
-  // Prior and CUPED, as the fact metric page edits them.
-  const prior = values.priorSettings;
   const orgPrior = metricDefaults.priorSettings;
-  const priorNumberField = (
-    name: "priorSettings.mean" | "priorSettings.stddev",
-  ) => {
-    const field = form.register(name, {
-      setValueAs: (v: unknown) => {
-        const n = String(v).trim() === "" ? NaN : Number(v);
-        return Number.isFinite(n) ? n : form.getValues(name);
-      },
-    });
-    return {
-      ...field,
-      onBlur: async (e: FocusEvent<HTMLInputElement>) => {
-        await field.onBlur(e);
-        form.setValue(name, form.getValues(name));
-      },
-    };
-  };
-  const orgCuped = cupedText(
-    settings.regressionAdjustmentEnabled,
-    settings.regressionAdjustmentDays,
-  );
+  const orgCuped = useOrgCupedText();
 
   const numberRow = (
     label: string,
@@ -891,22 +708,12 @@ export default function LegacyMetricSections({
       | "minPercentChange",
     percent: boolean,
   ) => (
-    <SetupFieldRow
+    <NumberSettingRow
       label={label}
-      content="field"
-      htmlFor={`metric-${name}`}
-      changed={changed(name)}
-    >
-      <Box width={FIELD_WIDTH}>
-        <TextField
-          id={`metric-${name}`}
-          type="number"
-          step="any"
-          append={percent ? "%" : undefined}
-          {...form.register(name, { valueAsNumber: true })}
-        />
-      </Box>
-    </SetupFieldRow>
+      name={name}
+      percent={percent}
+      inputProps={form.register(name, { valueAsNumber: true })}
+    />
   );
 
   const delay = windowSettings.delayValue
@@ -914,14 +721,13 @@ export default function LegacyMetricSections({
     : null;
   const cappable =
     capSupported && ["count", "duration", "revenue"].includes(type);
-  const capping =
-    metric.cappingSettings.type && metric.cappingSettings.value
-      ? metric.cappingSettings.type === "percentile"
-        ? `Percentile ${metric.cappingSettings.value}${
-            metric.cappingSettings.ignoreZeros ? " · Ignoring zeros" : ""
-          }`
-        : `Absolute ${metric.cappingSettings.value}`
-      : null;
+  const capping = cappingText(
+    metric.cappingSettings,
+    metric.cappingSettings.type === "percentile" &&
+      !!metric.cappingSettings.value,
+    metric.cappingSettings.type === "absolute" &&
+      !!metric.cappingSettings.value,
+  );
   const savedPrior = metric.priorSettings?.override
     ? metric.priorSettings
     : {
@@ -932,62 +738,18 @@ export default function LegacyMetricSections({
 
   const analysisRows = editing ? (
     <>
-      <SetupFieldRow
-        label="Metric goal"
-        content="field"
-        htmlFor="metric-goal"
-        changed={changed("inverse")}
-      >
-        <Box width={WIDE_FIELD_WIDTH}>
-          <Select
-            id="metric-goal"
-            value={values.inverse ? "1" : "0"}
-            setValue={(v) => form.setValue("inverse", v === "1")}
-          >
-            <SelectItem value="0">Increase the metric value</SelectItem>
-            <SelectItem value="1">Decrease the metric value</SelectItem>
-          </Select>
-        </Box>
-      </SetupFieldRow>
+      <MetricGoalRow
+        inverse={values.inverse}
+        setInverse={(v) => form.setValue("inverse", v)}
+      />
       {capSupported ? (
-        <SetupFieldRow
-          label="Metric delay"
-          content="field"
-          htmlFor="metric-delay"
-          changed={changed(
-            "windowSettings.delayValue",
-            "windowSettings.delayUnit",
-          )}
-        >
-          <Flex align="center" gap="3" wrap="wrap">
-            <Box width={HALF_WIDTH}>
-              <TextField
-                id="metric-delay"
-                type="number"
-                placeholder="0"
-                {...form.register("windowSettings.delayValue", {
-                  valueAsNumber: true,
-                })}
-              />
-            </Box>
-            <Box width={HALF_WIDTH}>
-              <Select
-                aria-label="Delay unit"
-                value={windowSettings.delayUnit}
-                setValue={(v) =>
-                  form.setValue("windowSettings.delayUnit", v as TimeUnit)
-                }
-              >
-                {TIME_UNITS.map((unit) => (
-                  <SelectItem key={unit} value={unit}>
-                    {unit}
-                  </SelectItem>
-                ))}
-              </Select>
-            </Box>
-            <Text>after experiment exposure</Text>
-          </Flex>
-        </SetupFieldRow>
+        <MetricDelayRow
+          unit={windowSettings.delayUnit}
+          setUnit={(v) => form.setValue("windowSettings.delayUnit", v)}
+          valueProps={form.register("windowSettings.delayValue", {
+            valueAsNumber: true,
+          })}
+        />
       ) : null}
       {cappable ? (
         <FactCappingTailEditor
@@ -1014,136 +776,21 @@ export default function LegacyMetricSections({
         </SetupFieldRow>
       ) : null}
       {numberRow("Target MDE", "targetMDE", true)}
-      <SetupFieldRow
-        label="Prior"
-        tooltip="Only applies to Bayesian analyses"
-        content="text"
-        changed={changed("priorSettings")}
-      >
-        <Flex direction="column" gap="2" align="start">
-          <Checkbox
-            label="Override organization default"
-            weight="regular"
-            description={
-              prior.override || !orgPrior
-                ? undefined
-                : `Organization default: ${priorSummary(orgPrior)}`
-            }
-            value={prior.override}
-            setValue={(override) =>
-              form.setValue("priorSettings", { ...prior, override })
-            }
-          />
-          {prior.override ? (
-            <Flex direction="column" gap="2" pl="5">
-              <Checkbox
-                label="Use a proper prior"
-                weight="regular"
-                value={prior.proper}
-                setValue={(proper) =>
-                  form.setValue("priorSettings", { ...prior, proper })
-                }
-              />
-              {prior.proper ? (
-                <>
-                  <Flex align="center" gap="3" wrap="wrap">
-                    <Text>Mean</Text>
-                    <Box width={HALF_WIDTH}>
-                      <TextField
-                        aria-label="Prior mean"
-                        type="number"
-                        step="any"
-                        {...priorNumberField("priorSettings.mean")}
-                      />
-                    </Box>
-                    <Text>Standard deviation</Text>
-                    <Box width={HALF_WIDTH}>
-                      <TextField
-                        aria-label="Prior standard deviation"
-                        type="number"
-                        step="any"
-                        {...priorNumberField("priorSettings.stddev")}
-                      />
-                    </Box>
-                  </Flex>
-                  {prior.stddev > 0 ? (
-                    <Text size="sm" color="text-mid">
-                      The average lift is {percentFormatter.format(prior.mean)},
-                      with ~68% of lifts between{" "}
-                      {percentFormatter.format(prior.mean - prior.stddev)} and{" "}
-                      {percentFormatter.format(prior.mean + prior.stddev)}
-                    </Text>
-                  ) : (
-                    <HelperText status="error" size="sm">
-                      Standard deviation must be above 0
-                    </HelperText>
-                  )}
-                </>
-              ) : null}
-            </Flex>
-          ) : null}
-        </Flex>
-      </SetupFieldRow>
-      <SetupFieldRow
-        label="CUPED"
-        content="text"
-        changed={changed(
-          "regressionAdjustmentOverride",
-          "regressionAdjustmentEnabled",
-          "regressionAdjustmentDays",
-        )}
-      >
-        {cupedUnavailableReason ? (
-          <Muted>{cupedUnavailableReason}</Muted>
-        ) : (
-          <Flex direction="column" gap="2" align="start">
-            <Checkbox
-              label={
-                <PremiumTooltip commercialFeature="regression-adjustment">
-                  Override organization default
-                </PremiumTooltip>
-              }
-              weight="regular"
-              description={
-                values.regressionAdjustmentOverride
-                  ? undefined
-                  : `Organization default: ${orgCuped}`
-              }
-              value={values.regressionAdjustmentOverride}
-              setValue={(v) => form.setValue("regressionAdjustmentOverride", v)}
-              disabled={!hasCuped}
-            />
-            {values.regressionAdjustmentOverride ? (
-              <Flex direction="column" gap="2" pl="5">
-                <Checkbox
-                  label="Apply CUPED to this metric"
-                  weight="regular"
-                  value={!!values.regressionAdjustmentEnabled}
-                  setValue={(v) =>
-                    form.setValue("regressionAdjustmentEnabled", v)
-                  }
-                  disabled={!hasCuped}
-                />
-                <Flex align="center" gap="3">
-                  <Text>Pre-exposure lookback</Text>
-                  <Box width={HALF_WIDTH}>
-                    <TextField
-                      aria-label="Pre-exposure lookback"
-                      type="number"
-                      min="0"
-                      append="days"
-                      disabled={!hasCuped}
-                      {...form.register("regressionAdjustmentDays", {
-                        valueAsNumber: true,
-                      })}
-                    />
-                  </Box>
-                </Flex>
-              </Flex>
-            ) : null}
-          </Flex>
-        )}
-      </SetupFieldRow>
+      <PriorRow
+        prior={values.priorSettings}
+        setPrior={(p) => form.setValue("priorSettings", p)}
+        orgPrior={orgPrior}
+      />
+      <CupedRow
+        override={values.regressionAdjustmentOverride}
+        setOverride={(v) => form.setValue("regressionAdjustmentOverride", v)}
+        enabled={values.regressionAdjustmentEnabled}
+        setEnabled={(v) => form.setValue("regressionAdjustmentEnabled", v)}
+        daysProps={form.register("regressionAdjustmentDays", {
+          valueAsNumber: true,
+        })}
+        unavailableReason={cupedUnavailableReason}
+      />
     </>
   ) : (
     <>
@@ -1166,7 +813,7 @@ export default function LegacyMetricSections({
       <ValueRow label="Target MDE">
         {percentFormatter.format(getTargetMDEForMetric(metric))}
       </ValueRow>
-      <ValueRow label="Prior" tooltip="Only applies to Bayesian analyses">
+      <ValueRow label="Prior" tooltip={PRIOR_TIP}>
         <OrgDefault
           text={priorSummary(savedPrior)}
           overridden={!!metric.priorSettings?.override}

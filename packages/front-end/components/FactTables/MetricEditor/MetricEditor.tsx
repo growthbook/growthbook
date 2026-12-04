@@ -47,7 +47,7 @@ import {
 } from "@/components/FactTables/MetricEditor/previewSql";
 import ColumnSelect from "@/components/FactTables/MetricEditor/ColumnSelect";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
-import MetricWindowRow from "@/components/FactTables/MetricEditor/MetricWindowRow";
+import { MetricWindowRow } from "@/components/FactTables/MetricEditor/SettingRows";
 import {
   PageSection,
   WIDE_FIELD_WIDTH,
@@ -875,7 +875,21 @@ export default function MetricEditor({
         {windowOk(formType) && (
           // Set apart from the metric's part cards, as it applies to all.
           <Box mt={isRatioOrFunnel ? "3" : "0"}>
-            <MetricWindowRow form={form} canEdit={canEdit} />
+            <MetricWindowRow
+              windowSettings={form.watch("windowSettings")}
+              edit={
+                canEdit
+                  ? {
+                      setType: (v) => form.setValue("windowSettings.type", v),
+                      setUnit: (v) =>
+                        form.setValue("windowSettings.windowUnit", v),
+                      valueProps: form.register("windowSettings.windowValue", {
+                        valueAsNumber: true,
+                      }),
+                    }
+                  : undefined
+              }
+            />
           </Box>
         )}
       </PageSection>

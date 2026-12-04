@@ -125,6 +125,25 @@ function validateBasicInfo(value: { name: string }) {
   }
 }
 
+const CONDITION_OPERATORS: { value: Operator; label: string }[] = [
+  { value: "=", label: "equals" },
+  { value: "!=", label: "does not equal" },
+  { value: "~", label: "matches the regex" },
+  { value: "!~", label: "does not match the regex" },
+  { value: "<", label: "is less than" },
+  { value: ">", label: "is greater than" },
+  { value: "<=", label: "is less than or equal to" },
+  { value: ">=", label: "is greater than or equal to" },
+];
+
+export const conditionOperators = (supportsJS: boolean) =>
+  supportsJS
+    ? [
+        ...CONDITION_OPERATORS,
+        { value: "=>" as const, label: "custom javascript" },
+      ]
+    : CONDITION_OPERATORS;
+
 export function validateQuerySettings(
   datasourceSettingsSupport: boolean,
   sqlInput: boolean,
@@ -1036,43 +1055,7 @@ const MetricForm: FC<MetricFormProps> = ({
                                           v as Operator,
                                         )
                                       }
-                                      options={(() => {
-                                        const ret = [
-                                          { value: "=", label: "equals" },
-                                          {
-                                            value: "!=",
-                                            label: "does not equal",
-                                          },
-                                          {
-                                            value: "~",
-                                            label: "matches the regex",
-                                          },
-                                          {
-                                            value: "!~",
-                                            label: "does not match the regex",
-                                          },
-                                          { value: "<", label: "is less than" },
-                                          {
-                                            value: ">",
-                                            label: "is greater than",
-                                          },
-                                          {
-                                            value: "<=",
-                                            label: "is less than or equal to",
-                                          },
-                                          {
-                                            value: ">=",
-                                            label:
-                                              "is greater than or equal to",
-                                          },
-                                        ];
-                                        if (supportsJS)
-                                          ret.push({
-                                            value: "=>",
-                                            label: "custom javascript",
-                                          });
-                                        return ret;
-                                      })()}
+                                      options={conditionOperators(supportsJS)}
                                       sort={false}
                                     />
                                   </Box>

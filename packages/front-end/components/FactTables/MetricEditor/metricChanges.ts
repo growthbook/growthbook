@@ -179,6 +179,22 @@ export function fieldChanged(
   );
 }
 
+export const pickPaths = (from: object, paths: string[]) =>
+  Object.fromEntries(paths.map((path) => [path, get(from, path)]));
+
+// The values with the paths put back as they were in the baseline.
+export function restorePaths<T extends object>(
+  values: T,
+  baseline: T,
+  paths: string[],
+): T {
+  const next = cloneDeep(values);
+  for (const path of paths) {
+    set(next, path, cloneDeep(get(baseline, path)));
+  }
+  return next;
+}
+
 // Whether any of a field's form paths has an unsaved change.
 const UnsavedChangesContext = createContext<(...paths: string[]) => boolean>(
   () => false,
