@@ -10,6 +10,7 @@ import {
   QueryType,
   RunQueryMetadata,
 } from "shared/types/query";
+import { DataSourceInterface } from "shared/types/datasource";
 import { getMaxConcurrentQueriesLimit, parseOptionalInt } from "shared/util";
 import {
   countRunningQueries,
@@ -24,6 +25,7 @@ import {
   updateQueryIfPending,
   updateQueryIfRunning,
 } from "back-end/src/models/QueryModel";
+import { getCollection } from "back-end/src/util/mongo.util";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
@@ -1371,9 +1373,21 @@ export abstract class QueryRunner<
 
   // Limit number of currently running queries
   private async concurrencyLimitReached(): Promise<boolean> {
+    const datasource = this.integration.datasource;
+    // A runner can live for a long time, and the limit it loaded at the start
+    // may have been raised since, so re-read it. Read from the collection:
+    // importing DataSourceModel here creates an import cycle (through
+    // services/experiments). A data source defined in config.yml has no doc,
+    // so it keeps the loaded limit.
+    const latest = await getCollection<DataSourceInterface>(
+      "datasources",
+    ).findOne(
+      { organization: this.context.org.id, id: datasource.id },
+      { projection: { "settings.maxConcurrentQueries": 1 } },
+    );
     const numericConcurrencyLimit = getMaxConcurrentQueriesLimit(
-      this.integration.datasource.type,
-      this.integration.datasource.settings.maxConcurrentQueries,
+      datasource.type,
+      (latest ?? datasource).settings?.maxConcurrentQueries,
     );
     // 0 means no limit.
     if (numericConcurrencyLimit === 0) return false;

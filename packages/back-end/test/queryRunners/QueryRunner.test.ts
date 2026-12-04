@@ -25,6 +25,12 @@ import {
 } from "back-end/src/models/QueryModel";
 
 jest.mock("back-end/src/models/QueryModel");
+const findDataSource = jest.fn().mockResolvedValue(null);
+jest.mock("back-end/src/util/mongo.util", () => ({
+  getCollection: jest.fn(() => ({
+    findOne: (...args: unknown[]) => findDataSource(...args),
+  })),
+}));
 
 // The automocked heartbeat resolves nowhere by default, and the runner calls
 // `.catch` on it inside a timer callback.
@@ -2169,6 +2175,42 @@ describe("QueryRunner", () => {
         await jest.advanceTimersByTimeAsync(2000);
         expect(runner.executeQuerySpy).toHaveBeenCalled();
       } finally {
+        jest.clearAllTimers();
+        jest.useRealTimers();
+      }
+    });
+
+    it("runs a queued query once the data source's concurrency limit is raised", async () => {
+      jest.useFakeTimers();
+      try {
+        const query = createMockQuery("qry_waiting", "queued");
+        const runner = new TestQueryRunner(
+          mockContext,
+          makeModel([
+            { name: "waiting", query: "qry_waiting", status: "queued" },
+          ]),
+          mockIntegration,
+        );
+        // At the limit of 5 this runner loaded when it started
+        (countRunningQueries as jest.Mock).mockResolvedValue(5);
+        runner.runCallbacks[query.id] = {
+          run: jest.fn(),
+          onFailure: jest.fn(),
+        };
+
+        runner.queueQueryExecution(query);
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(runner.executeQuerySpy).not.toHaveBeenCalled();
+
+        findDataSource.mockResolvedValue({
+          settings: { maxConcurrentQueries: "10" },
+        });
+        await jest.advanceTimersByTimeAsync(
+          2 * QUERY_RUNNER_PARAMS.concurrencyRetry.maxDelayMs,
+        );
+        expect(runner.executeQuerySpy).toHaveBeenCalled();
+      } finally {
+        findDataSource.mockResolvedValue(null);
         jest.clearAllTimers();
         jest.useRealTimers();
       }

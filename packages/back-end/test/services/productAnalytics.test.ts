@@ -11,6 +11,7 @@ import { getFactTablesByIds } from "back-end/src/models/FactTableModel";
 import { FactMetricModel } from "back-end/src/models/FactMetricModel";
 import { runProductAnalyticsExploration } from "back-end/src/enterprise/services/product-analytics";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
+import { ProductAnalyticsExplorationQueryRunner } from "back-end/src/queryRunners/ProductAnalyticsExplorationQueryRunner";
 
 jest.mock("back-end/src/models/DataSourceModel", () => ({
   getDataSourceById: jest.fn(),
@@ -155,6 +156,58 @@ describe("runProductAnalyticsExploration funnel validation", () => {
       'Funnel unit "user_id" must exist on every step\'s fact table',
     );
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it("records an error on the exploration when its queries fail to start", async () => {
+    const exploration = {
+      id: "ae_1",
+      config: makeConfig(),
+      queries: [],
+      status: "running",
+    };
+    const update = jest.fn(async (existing, updates) => ({
+      ...existing,
+      ...updates,
+    }));
+    const startContext = {
+      org: { id: "org_1" },
+      permissions: makePermissions(),
+      models: {
+        factMetrics: { getByIds: jest.fn(async () => []) },
+        analyticsExplorations: {
+          findLatestByConfig: jest.fn(),
+          getConfigHashes: jest.fn(() => ({
+            generalSettingsHash: "hash",
+            valueHashes: [],
+          })),
+          create: jest.fn(async () => exploration),
+          getById: jest.fn(async () => exploration),
+          update,
+        },
+      },
+    } as unknown as ReqContext;
+    jest
+      .spyOn(ProductAnalyticsExplorationQueryRunner.prototype, "startQueries")
+      .mockRejectedValueOnce(new Error("Unknown column"));
+    getFactTablesByIdsMock.mockResolvedValue([
+      makeFactTable("ft_1"),
+      makeFactTable("ft_2"),
+    ]);
+
+    const result = await runProductAnalyticsExploration(
+      startContext,
+      makeConfig(),
+      { cache: "never" },
+    );
+
+    expect(update).toHaveBeenCalledWith(
+      exploration,
+      expect.objectContaining({
+        status: "error",
+        error: "Error starting queries: Unknown column",
+      }),
+    );
+    expect(result?.status).toBe("error");
   });
 });
 
