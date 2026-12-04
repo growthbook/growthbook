@@ -1,11 +1,13 @@
 import { ReactElement } from "react";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { greeting } from "./greeting";
 import JumpBackIn from "./JumpBackIn";
 import NeedsAttention from "./NeedsAttention";
+import QuickLinks from "./QuickLinks";
+import WhatsNew from "./WhatsNew";
 import styles from "./Home.module.scss";
 
 export default function HomePage(): ReactElement {
@@ -21,6 +23,10 @@ export default function HomePage(): ReactElement {
       {/* Keyed so a Project switch resets the card's page. */}
       <NeedsAttention key={project} />
       <JumpBackIn />
+      <Flex direction="column" gap="4" minWidth="0">
+        <WhatsNew />
+        <QuickLinks />
+      </Flex>
     </Box>
   );
 }
