@@ -1,11 +1,14 @@
+import { Box, Flex } from "@radix-ui/themes";
 import { Select, SelectItem } from "@/ui/Select";
+import Text from "@/ui/Text";
 import { getPreviewUnitLabel } from "@/components/QueryPreview/previewUtils";
 import styles from "./PreviewUnitSelect.module.scss";
 
 type UnitLabelFactTable = Parameters<typeof getPreviewUnitLabel>[1];
 
-// Picks the identifier a preview counts by. Options show the unit's display
-// name and, when it differs, its column; the trigger shows the name only.
+// Picks the identifier a preview counts by, labelled to its left. Options show
+// the unit's display name and, when it differs, its column; the trigger shows
+// the name only.
 export default function PreviewUnitSelect({
   units,
   value,
@@ -21,26 +24,33 @@ export default function PreviewUnitSelect({
   label?: string;
 }) {
   return (
-    <Select
-      size="md"
-      label={label}
-      triggerClassName={styles.trigger}
-      value={value ?? ""}
-      setValue={setValue}
-    >
-      {units.map((id) => {
-        const { label, column } = getPreviewUnitLabel(id, factTable);
-        return (
-          <SelectItem key={id} value={id} textValue={label}>
-            <span className={styles.option}>
-              <span>{label}</span>
-              {column !== label ? (
-                <span className={styles.descriptor}>{column}</span>
-              ) : null}
-            </span>
-          </SelectItem>
-        );
-      })}
-    </Select>
+    <Flex align="center" justify="between" gap="3">
+      <Text weight="medium" color="text-high">
+        {label}
+      </Text>
+      <Box flexGrow="1" minWidth="0" maxWidth="200px">
+        <Select
+          size="md"
+          aria-label={label}
+          triggerClassName={styles.trigger}
+          value={value ?? ""}
+          setValue={setValue}
+        >
+          {units.map((id) => {
+            const { label, column } = getPreviewUnitLabel(id, factTable);
+            return (
+              <SelectItem key={id} value={id} textValue={label}>
+                <span className={styles.option}>
+                  <span>{label}</span>
+                  {column !== label ? (
+                    <span className={styles.descriptor}>{column}</span>
+                  ) : null}
+                </span>
+              </SelectItem>
+            );
+          })}
+        </Select>
+      </Box>
+    </Flex>
   );
 }

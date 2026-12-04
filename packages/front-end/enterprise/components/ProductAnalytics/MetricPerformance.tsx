@@ -14,7 +14,6 @@ import {
   getMetricPreviewUnits,
 } from "@/components/FactTables/MetricEditor/metricPreview";
 import { usePreviewDateRange } from "@/components/QueryPreview/previewUtils";
-import { RatioDivider } from "@/components/FactTables/MetricEditor/cardLayout";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
 import MetricPreviewChart from "./MainSection/MetricPreviewChart";
 import PreviewExplorer, { DisabledPreview } from "./PreviewExplorer";
@@ -115,16 +114,13 @@ export default function MetricPerformance({
                 </Callout>
               )}
             {isRatio && units.denominator.length > 0 && (
-              <>
-                <RatioDivider />
-                <PreviewUnitSelect
-                  units={units.denominator}
-                  value={denominatorUnit}
-                  setValue={setSelectedDenominatorUnit}
-                  factTable={denominatorFactTable}
-                  label="Denominator unit"
-                />
-              </>
+              <PreviewUnitSelect
+                units={units.denominator}
+                value={denominatorUnit}
+                setValue={setSelectedDenominatorUnit}
+                factTable={denominatorFactTable}
+                label="Denominator unit"
+              />
             )}
           </Flex>
         }
