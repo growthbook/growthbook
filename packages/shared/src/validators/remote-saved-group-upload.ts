@@ -114,6 +114,13 @@ export const savedGroupUploadValidator = baseSchema.safeExtend({
   loads: z.array(savedGroupUploadLoadValidator).optional(),
   // Hex SHA-256 of the file, computed when it's validated
   sha256: z.string().optional(),
+  // Set when the version came from a warehouse import; CSV uploads have none
+  source: z
+    .strictObject({
+      type: z.literal("warehouseImport"),
+      warehouseImportId: z.string(),
+    })
+    .optional(),
   // Set when deleted. The record stays, so its version number isn't reused.
   dateDeleted: z.date().optional(),
 });
