@@ -1,4 +1,4 @@
-import { Box, Flex, SegmentedControl } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { useState } from "react";
 import {
   ColumnRef,
@@ -38,7 +38,7 @@ const QUANTILE_OPTIONS = [
   { value: "0.99", label: "P99" },
 ];
 
-const SCOPE_LABELS = { event: "All events", unit: "All units" };
+const SCOPE_LABELS = { event: "Each event", unit: "Each unit" };
 
 export default function QuantileFields({
   quantileSettings,
@@ -101,25 +101,24 @@ export default function QuantileFields({
   return (
     <>
       <SetupFieldRow label="Across" labelAlign="center">
-        <SegmentedControl.Root
-          aria-label="Across"
-          style={{ alignSelf: "flex-start" }}
-          value={scope}
-          onValueChange={(newScope) => {
-            if (newScope !== "unit" && newScope !== "event") return;
-            onNumeratorChange(
-              onQuantileScopeChange(numerator, newScope, factTable, {
-                hasCountDistinctHLL: () => hasCountDistinctHLL,
-              }),
-            );
-            onQuantileSettingsChange({ ...quantileSettings, type: newScope });
-          }}
-        >
-          <SegmentedControl.Item value="event">
-            All events
-          </SegmentedControl.Item>
-          <SegmentedControl.Item value="unit">All units</SegmentedControl.Item>
-        </SegmentedControl.Root>
+        <Box width={FIELD_WIDTH}>
+          <Select
+            aria-label="Across"
+            value={scope}
+            setValue={(newScope) => {
+              if (newScope !== "unit" && newScope !== "event") return;
+              onNumeratorChange(
+                onQuantileScopeChange(numerator, newScope, factTable, {
+                  hasCountDistinctHLL: () => hasCountDistinctHLL,
+                }),
+              );
+              onQuantileSettingsChange({ ...quantileSettings, type: newScope });
+            }}
+          >
+            <SelectItem value="event">{SCOPE_LABELS.event}</SelectItem>
+            <SelectItem value="unit">{SCOPE_LABELS.unit}</SelectItem>
+          </Select>
+        </Box>
       </SetupFieldRow>
 
       <SetupFieldRow label="Value" content="field">
