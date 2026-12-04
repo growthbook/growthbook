@@ -18,6 +18,7 @@ import {
 export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const { project } = useDefinitions();
   const { userId, settings, hasCommercialFeature } = useUser();
+  const hasDecisionFramework = hasCommercialFeature("decision-framework");
   const indicatorFor = useExperimentStatusIndicator();
   const [now] = useState(() => Date.now());
 
@@ -43,24 +44,20 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
             revisions: revisions.data.revisions,
             safeRollouts: safeRollouts.data.safeRollouts,
             featureMeta: featureMetaById,
-            healthSettings: getHealthSettings(
-              settings,
-              hasCommercialFeature("decision-framework"),
-            ),
+            healthSettings: getHealthSettings(settings, hasDecisionFramework),
             userId: userId ?? null,
             project,
             now,
           })
         : null,
-    // shortcut: a change to decision criteria or metric groups alone shows on
-    // the next SWR revalidation; key on them if that lag ever matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       experiments.experiments,
+      indicatorFor,
       featureMetaById,
       revisions.data,
       safeRollouts.data,
       settings,
+      hasDecisionFramework,
       userId,
       project,
       now,

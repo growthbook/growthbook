@@ -119,6 +119,20 @@ export default function PopoverStories() {
 
       <Box>
         <Box mb="2">
+          <Text weight="medium">Anchor that fills its row</Text>
+        </Box>
+        <Popover
+          trigger={<Box className="box p-2">The whole row is the anchor</Box>}
+          anchorOnly
+          anchorDisplay="block"
+          openOnHover
+          align="start"
+          content={<Text>Positioned against the full-width row.</Text>}
+        />
+      </Box>
+
+      <Box>
+        <Box mb="2">
           <Text weight="medium">Flush, at a fixed width</Text>
         </Box>
         <Popover
