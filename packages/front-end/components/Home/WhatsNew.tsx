@@ -123,9 +123,11 @@ export default function WhatsNew(): ReactElement {
               <Heading as="h3" size="md" color="text-high">
                 {slide.title}
               </Heading>
-              <Text as="p" color="text-high">
-                {slide.body}
-              </Text>
+              <Box maxWidth="34ch">
+                <Text as="p" color="text-high" m="0">
+                  {slide.body}
+                </Text>
+              </Box>
               <Flex align="center" gap="2" mt="1">
                 <Link
                   href={slide.href}
