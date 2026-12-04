@@ -22,6 +22,7 @@ import FunnelStepsInput from "@/components/FactTables/FunnelStepsInput";
 import CompoundComponentsInput from "@/components/FactTables/CompoundComponentsInput";
 import MetricTypeSelect, {
   MetricTypeIcon,
+  TYPE_DESCRIPTIONS,
   TYPE_LABELS,
 } from "@/components/FactTables/MetricEditor/MetricTypeSelect";
 import AdvancedSettings from "@/components/FactTables/MetricEditor/AdvancedSettings";
@@ -33,7 +34,9 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import PreviewPanel from "@/components/FactTables/MetricEditor/PreviewPanel";
 import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
 import AIRichTextField from "@/components/Markdown/AIRichTextField";
-import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import SetupFieldRow, {
+  InfoTip,
+} from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import QuickEditButton, {
   revealsQuickEdit,
 } from "@/components/Experiment/TabbedPage/QuickEditButton";
@@ -688,10 +691,16 @@ export default function MetricEditor({
               </Box>
             </SetupFieldRow>
           ) : (
-            <SetupFieldRow label="Type" content="text">
+            // Centred, as the icon leads the value.
+            <SetupFieldRow label="Type" content="text" labelAlign="center">
               <Flex align="center" gap="2">
                 <MetricTypeIcon type={formType} small />
                 <Text weight="semibold">{TYPE_LABELS[formType]}</Text>
+                <InfoTip
+                  content={
+                    <Text align="left">{TYPE_DESCRIPTIONS[formType]}</Text>
+                  }
+                />
               </Flex>
             </SetupFieldRow>
           )}
