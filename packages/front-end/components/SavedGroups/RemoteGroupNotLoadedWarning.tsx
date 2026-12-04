@@ -69,8 +69,8 @@ export default function RemoteGroupNotLoadedWarning({
             </Fragment>
           );
         })}
-        Until {notLoaded.length > 1 ? "they are" : "it is"}, &quot;not in
-        group&quot; checks for it match everyone.
+        Until {notLoaded.length > 1 ? "they're" : "it's"} loaded, &quot;not in
+        group&quot; checks for {name} match everyone.
       </span>
     </HelperText>
   );

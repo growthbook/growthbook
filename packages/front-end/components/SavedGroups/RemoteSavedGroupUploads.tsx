@@ -25,6 +25,7 @@ import RemoteSavedGroupUploadDetailsModal, {
   LOAD_REPORT_POLL_MS,
   isAwaitingLoads,
   Uploader,
+  DefaultUploadBadge,
   UploadStatusBadge,
   useDownloadUpload,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
@@ -33,7 +34,6 @@ import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
-import Badge from "@/ui/Badge";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -673,14 +673,7 @@ export default function RemoteSavedGroupUploads({
                     >
                       {upload.version}
                     </Link>
-                    {upload.version === viewedVersion && (
-                      <Badge
-                        label="Default"
-                        color="green"
-                        variant="solid"
-                        radius="full"
-                      />
-                    )}
+                    {upload.version === viewedVersion && <DefaultUploadBadge />}
                   </Flex>
                 </TableCell>
                 <TableCell>

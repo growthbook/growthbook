@@ -56,6 +56,11 @@ export function UploadStatusBadge({
   }
 }
 
+/** Marks the group's default upload, the same way in every table. */
+export function DefaultUploadBadge() {
+  return <Badge label="Default" color="gray" variant="soft" radius="full" />;
+}
+
 function describeLoad(status: Load["status"]): string {
   switch (status.type) {
     case "loading":

@@ -10,6 +10,7 @@ import RadioCards from "@/ui/RadioCards";
 import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
 import { Select, SelectItem } from "@/ui/Select";
 
 /** Where a new upload is used: as the default, or in some environments. */
@@ -135,7 +136,20 @@ export function EnvironmentUploadFields({
     uploads: ApiSavedGroupUpload[];
     total: number;
   }>(`/saved-groups/${savedGroupId}/uploads?limit=50&offset=0`);
-  const valid = (data?.uploads ?? []).filter((u) => u.status.type === "valid");
+  // The list has the newest 50, so an older chosen version is loaded on its own
+  const chosen = choice.type === "own" ? choice.version : null;
+  const chosenMissing =
+    chosen !== null &&
+    !!data &&
+    !data.uploads.some((u) => u.version === chosen);
+  const { data: chosenData } = useApi<{ uploads: ApiSavedGroupUpload[] }>(
+    `/saved-groups/${savedGroupId}/uploads?versions=${chosen}`,
+    { shouldRun: () => chosenMissing },
+  );
+  const valid = [
+    ...(data?.uploads ?? []),
+    ...(chosenMissing ? (chosenData?.uploads ?? []) : []),
+  ].filter((u) => u.status.type === "valid");
   const label = (u: ApiSavedGroupUpload) =>
     [
       `Version ${u.version}`,
@@ -184,6 +198,13 @@ export function EnvironmentUploadFields({
                   <Callout status="error" size="sm">
                     Could not load uploads: {error.message}
                   </Callout>
+                ) : !data ? (
+                  <Text color="text-low">Loading uploads…</Text>
+                ) : !valid.length ? (
+                  <HelperText status="warning" size="sm">
+                    No valid uploads yet. Upload a CSV, or wait for one to
+                    finish validating.
+                  </HelperText>
                 ) : (
                   <Select
                     label="Version"

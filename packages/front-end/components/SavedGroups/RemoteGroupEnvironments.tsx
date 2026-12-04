@@ -8,7 +8,10 @@ import {
 import { SavedGroupInterface } from "shared/types/saved-group";
 import { ApiSavedGroupUpload } from "shared/validators";
 import useApi from "@/hooks/useApi";
-import { UploadStatusBadge } from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
+import {
+  DefaultUploadBadge,
+  UploadStatusBadge,
+} from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
 import { useEnvironments } from "@/services/features";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
@@ -99,23 +102,30 @@ export default function RemoteGroupEnvironments({
                         content={
                           upload && (
                             <Flex direction="column">
-                              <span>{upload.fileName ?? "Unnamed"}</span>
-                              <span>{formatByteSizeString(upload.size)}</span>
-                              <span>
+                              <Text>{upload.fileName ?? "Unnamed"}</Text>
+                              <Text>{formatByteSizeString(upload.size)}</Text>
+                              <Text>
                                 Uploaded {datetime(upload.dateCreated)}
-                              </span>
+                              </Text>
                             </Flex>
                           )
                         }
                       >
-                        <span>Version {version}</span>
+                        {/* Focusable so keyboard users can open the tooltip */}
+                        <span tabIndex={upload ? 0 : undefined}>
+                          Version {version}
+                        </span>
                       </Tooltip>
-                      <Badge
-                        label={override ? "Override" : "Default"}
-                        color={override ? "blue" : "gray"}
-                        variant="soft"
-                        radius="full"
-                      />
+                      {override ? (
+                        <Badge
+                          label="Override"
+                          color="blue"
+                          variant="soft"
+                          radius="full"
+                        />
+                      ) : (
+                        <DefaultUploadBadge />
+                      )}
                     </Flex>
                   )}
                 </TableCell>
