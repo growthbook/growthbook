@@ -24,11 +24,14 @@ export default function PreviewUnitSelect({
   label?: string;
 }) {
   return (
-    <Flex align="center" justify="between" gap="3">
-      <Text size="sm" weight="medium" color="text-high">
-        {label}
-      </Text>
-      <Box flexGrow="1" minWidth="0" maxWidth="200px">
+    // A label column wide enough for "Denominator unit", so stacked selects line up.
+    <Flex align="center" gap="3">
+      <Box flexShrink="0" width="120px">
+        <Text size="sm" weight="medium" color="text-high">
+          {label}
+        </Text>
+      </Box>
+      <Box flexGrow="1" minWidth="0">
         <Select
           size="sm"
           aria-label={label}
