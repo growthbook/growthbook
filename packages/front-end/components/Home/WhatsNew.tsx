@@ -166,6 +166,7 @@ export default function WhatsNew(): ReactElement {
                   aria-controls={`${id}-slide-${i}`}
                   aria-label={slide.title}
                   tabIndex={i === index ? 0 : -1}
+                  className={styles.dotTab}
                   // Radix ghost buttons carry a negative margin.
                   style={{ margin: 0 }}
                   onClick={() => show(i)}
