@@ -5,9 +5,9 @@ import { ago, datetime } from "shared/dates";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import useApi from "@/hooks/useApi";
-import { useExperiments } from "@/hooks/useExperiments";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useAllExperiments } from "./useAllExperiments";
 import HomeCard, { type Loadable } from "./HomeCard";
 import ItemSummary from "./ItemSummary";
 import { ITEM_TYPES } from "./itemTypes";
@@ -24,7 +24,7 @@ function useJumpBackIn(): Loadable<RecentItem[]> {
   const { getMetricById, getFactMetricById, getSavedGroupById } =
     useDefinitions();
   const history = useApi<{ events: HistoryEvent[] }>("/user/history");
-  const experiments = useExperiments("", true);
+  const experiments = useAllExperiments();
   const featureMeta = useFeatureMetaInfo();
 
   const items = useMemo(() => {
