@@ -27,6 +27,13 @@ jest.mock("back-end/src/models/DataSourceModel", () => ({
 
 jest.mock("back-end/src/models/DimensionModel", () => ({
   findDimensionById: jest.fn(),
+  canReadDimension: (
+    ...[, dimension, readableDatasourceIds]: [
+      unknown,
+      { datasource: string },
+      Set<string>,
+    ]
+  ) => readableDatasourceIds.has(dimension.datasource),
 }));
 
 jest.mock("back-end/src/models/ExperimentModel", () => ({
@@ -170,6 +177,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -222,6 +230,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -276,6 +285,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -311,6 +321,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -345,6 +356,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -377,6 +389,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -418,6 +431,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -468,6 +482,7 @@ describe("snapshots API", () => {
         org,
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
@@ -626,7 +641,7 @@ describe("snapshots API", () => {
       expect(response.status).toBe(400);
       expect(response.body).toEqual({
         message:
-          "Dimension dim_other belongs to a different data source than this experiment.",
+          "Dimension dim_other belongs to a different Data Source than this experiment.",
       });
       expect(startPlannedExperimentResultsUpdate).not.toHaveBeenCalled();
     });
@@ -678,6 +693,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -709,6 +725,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -775,6 +792,7 @@ describe("snapshots API", () => {
         org,
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
@@ -831,6 +849,7 @@ describe("snapshots API", () => {
         org,
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
@@ -893,6 +912,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -930,6 +950,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -992,6 +1013,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -1033,6 +1055,7 @@ describe("snapshots API", () => {
       org,
       permissions: {
         canCreateExperimentSnapshot: () => true,
+        canReadMultiProjectResource: () => true,
         canReadSingleProjectResource: () => true,
       },
     });
@@ -1106,6 +1129,7 @@ describe("snapshots API", () => {
         org: { ...org, settings: orgSettings },
         permissions: {
           canCreateExperimentSnapshot: () => true,
+          canReadMultiProjectResource: () => true,
           canReadSingleProjectResource: () => true,
         },
       });
