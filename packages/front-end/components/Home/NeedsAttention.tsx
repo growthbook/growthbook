@@ -102,6 +102,7 @@ function NeedsAttentionRow({
   const ownedBy = isMine ? "you" : ownerName;
   const updated = ago(new Date(item.updated));
   const showProject = !project;
+  const projectName = getProjectById(item.projectId)?.name ?? "";
 
   return (
     <ItemSummary
@@ -125,7 +126,13 @@ function NeedsAttentionRow({
       >
         <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
         <Flex direction="column" minWidth="0">
-          <Text weight="medium" color="text-high" mono={mono} truncate>
+          <Text
+            weight="medium"
+            color="text-high"
+            mono={mono}
+            truncate
+            title={item.name}
+          >
             {item.name}
           </Text>
           <Text size="sm" color="text-mid" truncate>
@@ -133,8 +140,8 @@ function NeedsAttentionRow({
           </Text>
         </Flex>
         {showProject ? (
-          <Text size="sm" color="text-mid" truncate>
-            {getProjectById(item.projectId)?.name ?? ""}
+          <Text size="sm" color="text-mid" truncate title={projectName}>
+            {projectName}
           </Text>
         ) : null}
         <Badge label={status.label} color={status.color} variant="soft" />
