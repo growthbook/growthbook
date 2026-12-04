@@ -75,3 +75,14 @@
   height: 24px;
   color: var(--green-11);
 }
+
+// The popover anchor wraps the row. Two classes so the row still fills the
+// width over the Popover's own anchor reset (all: unset; inline-flex).
+.summaryAnchor:global(.rt-Box) {
+  display: flex;
+  flex-direction: column;
+}
+
+.summary {
+  width: min(320px, calc(100vw - 16px));
+}
