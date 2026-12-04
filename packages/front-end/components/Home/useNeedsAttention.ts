@@ -19,10 +19,8 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const { project } = useDefinitions();
   const { userId, settings, hasCommercialFeature } = useUser();
   const indicatorFor = useExperimentStatusIndicator();
-  // Safe Rollout deadlines are checked against the time Home mounted.
   const [now] = useState(() => Date.now());
 
-  // All Projects: the Project filter runs once, in buildNeedsAttention.
   const experiments = useExperiments();
   const featureMeta = useFeatureMetaInfo();
   const revisions = useApi<{
@@ -54,7 +52,6 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
             now,
           })
         : null,
-    // indicatorFor and hasCommercialFeature are new functions every render.
     // shortcut: a change to decision criteria or metric groups alone shows on
     // the next SWR revalidation; key on them if that lag ever matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps

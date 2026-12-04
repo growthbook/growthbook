@@ -98,7 +98,6 @@ export default function Home(): React.ReactElement {
     );
   }
   if (!data || (willRedirect && !stayHere)) return <LoadingOverlay />;
-  // An org with nothing yet keeps Get Started; the new Home would be all empty.
   return newShell === true && homeV13 && hasFeatureOrExperiment ? (
     <HomePage />
   ) : (
