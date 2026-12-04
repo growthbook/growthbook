@@ -1029,7 +1029,8 @@ export default function EditSavedGroupPage() {
           onRevisionCreated={onRevisionCreated}
           openRevisions={openRevisions}
           allRevisions={allRevisions}
-          selectedRevision={selectedRevision}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
           onSelectRevision={selectFlow}
           liveVersion={savedGroup}
           useUploadVersion={useUploadModal.version}
@@ -1051,7 +1052,8 @@ export default function EditSavedGroupPage() {
           onRevisionCreated={onRevisionCreated}
           openRevisions={openRevisions}
           allRevisions={allRevisions}
-          selectedRevision={selectedRevision}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
           onSelectRevision={selectFlow}
           liveVersion={savedGroup}
           editEnvironment={environmentUploadModal.environment}

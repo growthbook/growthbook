@@ -270,21 +270,22 @@ const SavedGroupForm: FC<{
   // Flag-only: a condition blob and an id list can't be merged granularly, so
   // the guard surfaces the change and makes the user choose rather than
   // silently overwriting it.
+  const conflictInitial: Record<string, unknown> = {
+    groupName: current.groupName ?? "",
+    owner: current.owner ?? "",
+    description: current.description ?? "",
+    projects: current.projects ?? [],
+    ...(current.type === "condition"
+      ? { condition: current.condition ?? "" }
+      : current.type === "remote"
+        ? {
+            currentUploadVersion: current.currentUploadVersion ?? null,
+            environmentOverrides: current.environmentOverrides ?? {},
+          }
+        : { values: current.values ?? [] }),
+  };
   const conflict = useDraftConflict<Record<string, unknown>>({
-    initial: {
-      groupName: current.groupName ?? "",
-      owner: current.owner ?? "",
-      description: current.description ?? "",
-      projects: current.projects ?? [],
-      ...(current.type === "condition"
-        ? { condition: current.condition ?? "" }
-        : current.type === "remote"
-          ? {
-              currentUploadVersion: current.currentUploadVersion ?? null,
-              environmentOverrides: current.environmentOverrides ?? {},
-            }
-          : { values: current.values ?? [] }),
-    },
+    initial: conflictInitial,
     labels: {
       groupName: "Name",
       owner: "Owner",
@@ -355,6 +356,52 @@ const SavedGroupForm: FC<{
       ),
     );
   };
+  /** Rebuilds the upload fields from `uploadBase` plus the user's choice. */
+  const reapplyUploadChoice = () => {
+    if (useUploadVersion !== undefined) {
+      applyUploadTarget(uploadTarget);
+    } else if (editEnvironment) {
+      form.setValue(
+        "currentUploadVersion",
+        uploadBase.current.currentUploadVersion,
+      );
+      applyEnvironmentChoice(environmentChoice);
+    }
+  };
+
+  // Rebase an upload change on the target picked in the draft selector, so
+  // the dialog shows that target's uploads, keeps its other overrides and
+  // sends them as the conflict baseline. The user's choice is kept.
+  const targetKey = `${draftMode}:${draftMode === "existing" ? draftSelectedId : ""}`;
+  const targetKeyRef = useRef(targetKey);
+  useEffect(() => {
+    if (targetKeyRef.current === targetKey) return;
+    targetKeyRef.current = targetKey;
+    if (useUploadVersion === undefined && editEnvironment === undefined) return;
+    const draft =
+      draftMode === "existing"
+        ? openRevisions.find((r) => r.id === draftSelectedId)
+        : undefined;
+    const state: Partial<SavedGroupInterface> = draft
+      ? applyTopLevelPatchOps(
+          draft.target.snapshot as SavedGroupInterface,
+          draft.target.proposedChanges as JsonPatchOperation[],
+        )
+      : (livePin ?? current);
+    uploadBase.current = {
+      currentUploadVersion: state.currentUploadVersion,
+      environmentOverrides: state.environmentOverrides ?? {},
+    };
+    reapplyUploadChoice();
+    conflict.clear({
+      ...conflictInitial,
+      currentUploadVersion: state.currentUploadVersion ?? null,
+      environmentOverrides: state.environmentOverrides ?? {},
+    });
+    // Runs only when the target changes; the other values are read as they
+    // are at that moment
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey]);
 
   // Reseed only when the backing revision changes: a same-revision SWR refresh
   // must not clobber unsaved edits — the stale baseline 409s instead.
@@ -610,13 +657,16 @@ const SavedGroupForm: FC<{
               ...(fieldChanged("projects") ? { projects: value.projects } : {}),
             };
           } else if (editUploadOnly) {
+            // Compared with the chosen target's uploads, which the form is
+            // rebased on when the target changes
+            const base = uploadBase.current;
             payload = {
-              ...(fieldChanged("currentUploadVersion")
+              ...(value.currentUploadVersion !== base.currentUploadVersion
                 ? { currentUploadVersion: value.currentUploadVersion }
                 : {}),
               ...(!draftValuesEqual(
                 value.environmentOverrides ?? {},
-                current.environmentOverrides ?? {},
+                base.environmentOverrides,
               )
                 ? { environmentOverrides: value.environmentOverrides }
                 : {}),

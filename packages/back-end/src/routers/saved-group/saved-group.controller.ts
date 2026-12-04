@@ -680,7 +680,11 @@ export const putSavedGroup = async (
       description,
       projects,
     };
-    const base = comparisonBase as unknown as Record<string, unknown>;
+    const base: Record<string, unknown> = {
+      ...comparisonBase,
+      // The form sends no overrides as `{}`; older groups have no field
+      environmentOverrides: comparisonBase.environmentOverrides ?? {},
+    };
     const contested = Object.keys(baseline).filter((k) => {
       const loaded = (baseline as Record<string, unknown>)[k];
       if (draftValuesEqual(loaded, base[k])) return false;
