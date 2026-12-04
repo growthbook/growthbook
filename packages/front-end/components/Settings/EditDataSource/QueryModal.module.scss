@@ -1,0 +1,9 @@
+// Fits the modal on screen; the SQL step fills it, the others scroll
+.sqlBody {
+  height: calc(93vh - 200px);
+}
+
+.scrollBody {
+  max-height: calc(93vh - 200px);
+  overflow-y: auto;
+}
