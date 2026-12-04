@@ -129,8 +129,15 @@ describe("fromExperiment", () => {
     expect(mine).toMatchObject({
       status: "draft",
       reason: "Not started",
-      projectId: "",
+      projectId: null,
     });
+    expect(
+      fromExperiment(
+        experiment({ status: "draft", owner: ME, project: "" }),
+        () => ({}),
+        ME,
+      )?.projectId,
+    ).toBeNull();
     expect(
       fromExperiment(experiment({ status: "draft" }), () => ({}), ME),
     ).toBeNull();

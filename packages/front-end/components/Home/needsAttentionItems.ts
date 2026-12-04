@@ -76,7 +76,7 @@ export type NeedsAttentionItem = {
   reason: string;
   summary: string;
   ownerId: string;
-  projectId: string;
+  projectId: string | null;
   updated: number;
 };
 
@@ -142,7 +142,7 @@ export function fromExperiment(
       status === "draft" ? "Not started" : (indicator.detailedStatus ?? label),
     summary: (status !== "draft" && indicator.tooltip) || description,
     ownerId: e.owner,
-    projectId: e.project ?? "",
+    projectId: e.project || null,
     updated: new Date(e.dateUpdated).getTime(),
   };
 }
@@ -195,7 +195,7 @@ export function fromRevision(
     reason: ownReason ?? "Review requested",
     summary: NEEDS_ATTENTION_STATUS[status].description,
     ownerId: meta.owner,
-    projectId: meta.project ?? "",
+    projectId: meta.project || null,
     updated: new Date(r.dateUpdated).getTime(),
   };
 }
@@ -271,7 +271,7 @@ export function fromSafeRollout(
     reason: copy.reason,
     summary: copy.summary,
     ownerId: meta.owner,
-    projectId: meta.project ?? "",
+    projectId: meta.project || null,
     updated: new Date(sr.dateUpdated).getTime(),
   };
 }
