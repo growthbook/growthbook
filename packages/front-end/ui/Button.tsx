@@ -130,7 +130,6 @@ const Button = forwardRef<HTMLButtonElement, Props>(
         }
         color={color === "inherit" ? undefined : color}
         variant={variant}
-        // xs has no Radix step: it is Radix 1, made smaller in Button.module.scss.
         size={size === "xs" ? "1" : radixSize(size)}
         disabled={disabled}
         loading={loading}

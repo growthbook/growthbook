@@ -59,9 +59,9 @@ import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
 import {
-  draftWriteQuery,
   getStatusBadge,
   pastRevisionEditReason,
+  putInDraft,
 } from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
@@ -560,19 +560,19 @@ export default function ConstantDetailPage(): React.ReactElement {
         onRename={
           canDraft
             ? async (name) => {
-                const query = draftWriteQuery(selectedRevision ?? null);
-                if (query === null) return;
-                const res = await apiCall<{ revision?: Revision }>(
-                  `/constants/${constant.id}${query}`,
-                  { method: "PUT", body: JSON.stringify({ name }) },
+                const revision = await putInDraft(
+                  apiCall,
+                  `/constants/${constant.id}`,
+                  selectedRevision,
+                  { name },
                 );
                 await mutate();
-                if (res?.revision) await onRevisionCreated(res.revision);
+                if (revision) await onRevisionCreated(revision);
               }
             : null
         }
         renameBlockedReason={
-          pastRevisionEditReason(selectedRevision ?? null) ?? editLockReason
+          pastRevisionEditReason(selectedRevision) ?? editLockReason
         }
         badges={
           constant.archived ? <Badge label="Archived" color="gray" /> : null

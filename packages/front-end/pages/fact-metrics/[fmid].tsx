@@ -205,7 +205,7 @@ export default function FactMetricPage() {
     <DetailsPageMenu
       open={openDropdown}
       onOpenChange={setOpenDropdown}
-      disabledReason={isEditing || renaming ? quickEditBlockedReason : null}
+      disabledReason={isEditing || renaming ? EDITS_BLOCKED_REASON : null}
     >
       <DropdownMenuGroup>
         {canManageOfficial && !factMetric.managedBy && (

@@ -7,6 +7,7 @@ import {
 } from "shared/enterprise";
 import { isActiveDraftStatus } from "shared/validators";
 import Badge from "@/ui/Badge";
+import type { AuthContextValue } from "@/services/auth";
 import {
   revisionStatusColor,
   revisionStatusLabel,
@@ -17,7 +18,7 @@ export type RevisionBadgeStatus = RevisionStatus | "live";
 
 // Where an edit made in view lands: the draft in view, or a new draft cut from
 // live. Null on a published or discarded revision, which is history.
-export function draftWriteQuery(selected: Revision | null): string | null {
+function draftWriteQuery(selected: Revision | null): string | null {
   if (!selected) return "?forceCreateRevision=1";
   return isActiveDraftStatus(selected.status)
     ? `?revisionId=${selected.id}`
@@ -31,6 +32,23 @@ export function pastRevisionEditReason(
   return selected?.status === "discarded"
     ? "You cannot edit a discarded revision"
     : "You cannot edit a published revision";
+}
+
+// A PUT made in view, to where draftWriteQuery says. Returns the draft it
+// created, if any.
+export async function putInDraft(
+  apiCall: AuthContextValue["apiCall"],
+  path: string,
+  selected: Revision | null,
+  body: Record<string, unknown>,
+): Promise<Revision | null> {
+  const query = draftWriteQuery(selected);
+  if (query === null) throw new Error(pastRevisionEditReason(selected) ?? "");
+  const res = await apiCall<{ revision?: Revision }>(`${path}${query}`, {
+    method: "PUT",
+    body: JSON.stringify(body),
+  });
+  return res?.revision ?? null;
 }
 
 // What publishing a draft lands: only what it changed from its base, so

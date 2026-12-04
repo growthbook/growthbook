@@ -121,9 +121,9 @@ import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
 import {
-  draftWriteQuery,
   getStatusBadge,
   pastRevisionEditReason,
+  putInDraft,
 } from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
@@ -1360,14 +1360,14 @@ export default function ConfigDetailPage(): React.ReactElement {
   };
 
   const renameConfig = async (name: string) => {
-    const query = draftWriteQuery(selectedRevision ?? null);
-    if (query === null) return;
-    const res = await apiCall<{ revision?: Revision }>(
-      `/configs/${config.id}${query}`,
-      { method: "PUT", body: JSON.stringify({ name }) },
+    const revision = await putInDraft(
+      apiCall,
+      `/configs/${config.id}`,
+      selectedRevision,
+      { name },
     );
     await mutate();
-    if (res?.revision) await onRevisionCreated(res.revision);
+    if (revision) await onRevisionCreated(revision);
   };
 
   const removePropertyValue = async (property: string) => {
@@ -2111,7 +2111,7 @@ export default function ConfigDetailPage(): React.ReactElement {
         name={displayedConfig.name}
         onRename={canDraft ? renameConfig : null}
         renameBlockedReason={
-          pastRevisionEditReason(selectedRevision ?? null) ??
+          pastRevisionEditReason(selectedRevision) ??
           editLockReason ??
           editsBlocked
         }
