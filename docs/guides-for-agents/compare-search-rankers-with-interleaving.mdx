@@ -1,6 +1,6 @@
 ---
 title: "Compare two search rankers with interleaving"
-sidebarTitle: "Compare search rankers"
+sidebarTitle: "Compare search rankers with interleaving"
 description: "Compare how people engage with two search rankings. Draft one result list in Node.js, trace a click to its source, and rehearse the fallback."
 last_verified: "2026-12-02"
 last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
@@ -16,15 +16,13 @@ tested_stack:
 
 The Node.js and PostgreSQL examples run locally with synthetic data. A hosted analysis requires access to GrowthBook's Enterprise private beta and a supported warehouse. Keep the control ranker available for rollback. Choose a separate whole-page test if the decision depends on revenue or retention.
 
-_Hand this guide to your coding agent with a search-service checkout and one query you can replay. Ask it to show you the displayed list, the recorded click and the database row that connects them._
-
 ## Guide map
 
-| Phase                            | What the agent does                                                                                                                        | What the engineer can inspect                                                                                                   |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| 0 — Establish the baseline       | Record control results for a synthetic query. Verify available rankers, eligible users, identity and search latency.                       | Two eligible lists responding to the same input, or a specific reason the comparison does not fit.                              |
-| 1 — Trace a draft                | Use the SDK to draft the response. Inspect its item metadata, render the same order, and log one competitive click.                        | The displayed item, impression ID, user ID and contributing ranker agree all the way to one joined row.                         |
-| 100 — Operate a measured rollout | Configure a separate staging experiment, check the exposure and engagement schemas, rehearse a stop and decide how to interpret a readout. | A tested control path, the actual warehouse receipts available to the team and a named decision owner. Coverage can stay small. |
+| Step                 | Action                                                                         |
+| -------------------- | ------------------------------------------------------------------------------ |
+| Baseline             | Reproduce the control order and identify a query where the rankers disagree.   |
+| Draft and trace      | Use the SDK to mix both rankings and trace a displayed item through its click. |
+| Staging and rollback | Verify a hosted impression and restore control for new requests.               |
 
 ## Give this guide to your coding agent
 
@@ -52,17 +50,13 @@ results, deviations from the guide, rollback limits, and remaining hosted checks
 
 ### Find a query that can distinguish the rankers
 
-Suppose both rankers recommend the same running shoe first. Clicking that shoe tells you little about which order the shopper prefers. The next two picks disagree. Control favors a popular road shoe, while the candidate favors a trail shoe that matches the shopper's session.
-
-A team-draft interleaver can show both picks in the same list. It records which ranker contributed each item and whether that choice was competitive. Before writing code, use an example query to decide which question you can answer.
+Run both rankers against one candidate set. When they choose different items, a team-draft list can present both and record which ranker contributed each pick.
 
 | What the team needs to know                          | Useful comparison                                            | What to retain                                                                                                     |
 | ---------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------ |
 | Do the rankers actually disagree?                    | Run them offline on the same candidates.                     | The ordered IDs and contested choices. Near-identical lists offer few opportunities to learn from live engagement. |
 | Which contested items attract more clicks?           | Draft one list for the same shopper, permissions and query.  | A visible item, the exact list it came from, the contributing ranker and a genuine action on that item.            |
 | Does the new ordering change purchases or retention? | Randomly serve the complete control or candidate experience. | A stable population, business outcome and guardrails for the whole-page A/B test.                                  |
-
-The distinction matters for a shopper who prefers nearby sellers. A mix of nearby and distant items may attract different behavior from a first page filled with nearby sellers. A candidate could also improve diversity across the page while losing on individual clicks. Use interleaving to screen a candidate when that evidence would change which full experience you test next.
 
 ### Trace the request that actually renders the list
 
@@ -93,13 +87,7 @@ Check the [setup prerequisites](/experimentation-analysis/interleaving/setup) ag
 - A JavaScript, React or Node SDK at version 2.0.0 or later. The server example needs a boundary that can obtain both ordered lists for the same request.
 - A supported warehouse and consistent user identity across exposure and click streams. The documented version excludes Redshift and Vertica.
 
-If a Python-only service has no supported application boundary, compare representative lists offline and state what the team still needs for a hosted experiment. A second runtime introduces deployment, request latency and operational costs. Establish that the proposed comparison warrants those costs before changing the architecture.
-
-Choose an immediate action with an identifiable target. Inspecting a product can reveal preference. A universal “load more” button has no particular product to credit.
-
-- Confirm keyboard, mouse and touch events represent the same action. An analytics pipeline that records a navigation as both a click and an open can count one action twice.
-- Exclude automatic preview loads, crawlers and prefetches from the conversion definition. These can produce apparently valid item IDs without shopper intent.
-- Record the eligible surface and event definition with the analyst. A reviewer should be able to reproduce both from the underlying events.
+For a service without a supported execution boundary, start with the offline comparison. For a live surface, choose an item-level action and verify that touch, pointer and keyboard activation emit it once. Exclude automatic loads and prefetch.
 
 ### Keep these identifiers separate
 
@@ -114,14 +102,14 @@ Choose an immediate action with an identifiable target. Inspecting a product can
 
 ## Run one real SDK draft locally
 
-In an empty fixture directory create a Node project and add the published SDK. The synthetic payload supplies an experiment definition directly to the SDK so you can exercise its draft and callback without enabling any feature in a real organization. The special feature key in this **test payload** is an implementation detail of the pinned SDK. In staging, create the experiment through GrowthBook and let its SDK connection deliver that payload. Do not create this feature by hand in your control plane.
+Create a new scratch directory outside the search-service repository. Install the published SDK there. The experiment payload and rankers are synthetic and need no hosted project.
 
 ```bash
 npm init -y
 npm install --save-exact @growthbook/growthbook@2.0.0
 ```
 
-Create `search-interleaving.mjs`. The fixture catalog contains stable string item IDs. The baseline and candidate agree about the top item and disagree about the next two. In your service, supply actual ranking functions in place of the static lists. Both must apply the existing availability, permissions and eligibility checks before the SDK sees their lists.
+Save `search-interleaving.mjs`. The two rankers agree on the top item and disagree on later choices.
 
 ```js
 import { GrowthBookClient } from "@growthbook/growthbook";
@@ -274,9 +262,7 @@ Run the test from the directory containing both files.
 node --test search-interleaving.test.mjs
 ```
 
-Expect three passing tests. The injected candidate exception can print an SDK diagnostic while the control-path assertion still passes. Record the Node and SDK versions, the pass count, and whether the rendered IDs match the callback's item order.
-
-This covers the local draft, callback and fallback. The database rehearsal below checks the next boundary using that same callback. Remote configuration, collector delivery and a GrowthBook results update each require their own observation in an enabled environment.
+Expect **3 passing tests**. The injected candidate exception may print an SDK diagnostic while the control-path assertions pass.
 
 ## Adapt the draft to the real serving path
 
@@ -296,17 +282,15 @@ This covers the local draft, callback and fallback. The database rehearsal below
 | A bot, prefetch or cancellation hits the endpoint     | Track the gap between generated and displayed lists. Bypass the experimental path or retain the original callback until presentation can be established. | A backend callback alone cannot prove that the first card painted. Keep the list consistent with what the user could see. |
 | A shopper clicks in an old browser tab                | Attach the rendered card's stable item ID and its own response's `trackingProps`. Validate the normal session at the collector.                          | A newer tab or global “last search” store cannot replace this ranking ID. The stored item metadata determines credit.     |
 
-Cache only within the existing identity and request boundaries. A public cache that returns one shopper's draft to another shopper can expose personalized results as well as misattribute clicks. If the UI exposes ten items at a time, choose a draft size or pagination policy that represents the actual opportunity to interact.
+Bind each cached draft to its authorized viewer, query and pagination state. Keep another shopper from inheriting its list or identifiers.
 
 ### Verify delivery independently of serving
 
-The plugin callback is fire-and-forget. A shopper can receive a valid page even if the first analytics write fails. Use the service's existing queue and observe the event at three boundaries:
+The plugin callback is fire-and-forget. A served list alone cannot verify analytics delivery.
 
 1. **Queue acceptance.** Enqueue the complete emitted exposure. Retain its original item array, event ID and event time on retries. Recomputing the draft when the page renders can produce a different assignment.
 2. **Storage.** Check a stored copy against the original callback. A replay of the same request ID can generate a second callback with the same order. Detect identical redeliveries separately from two different item arrays sharing one ranking ID.
 3. **Click attribution.** Carry the response's tracking properties to the item action. Derive its ranker from the stored exposure. Treat ordinary control-only clicks without interleaving tracking properties as normal product analytics.
-
-Keep a small count for each boundary when rehearsing with synthetic events. Delivery lag can make a valid click temporarily unmatched. Record the ingestion watermark before investigating a missing join or interpreting an apparent drop in eligible traffic.
 
 ### Failures worth rehearsing
 
@@ -319,17 +303,11 @@ Keep a small count for each boundary when rehearsing with synthetic events. Deli
 | Both output the same order, or both return empty results                        | There are no competitive items. Keep valid no-results behavior. Verify the small count of eligible comparisons is explainable from the input lists.                                            |
 | Telemetry sink drops a message or delivers it twice                             | The shopper's list remains usable. Record missing exposure/click joins, quantify delivery failure and pause interpretation until you can reconcile copies.                                     |
 
-Use the emitted `competitive` Boolean when interpreting the failure cases. Both input lists can include the same item while disagreeing about the next pick, so membership alone cannot assign credit.
-
-- A tie for the current choice is noncompetitive.
-- A leftover pick after the other ranker is exhausted, or a fill when only one slot remains at the size limit, may carry a ranker key and still be noncompetitive.
-- A click on a tied item remains a valid product interaction. It supplies no evidence about which ranker won that choice.
+Read the emitted `competitive` field. A tie, leftover candidate or size-limit fill can have a source ranker and still provide no preference evidence.
 
 ## Trace an actual draft into an empty PostgreSQL database
 
-The next rehearsal starts with the Node fixture above and an empty, local PGlite database. It makes a fresh SDK draft, inserts its actual exposure object and generates controlled click rows from that response. It exercises the two projections and the attribution query without connecting to a warehouse or creating a GrowthBook experiment.
-
-Save the next three SQL files beside `search-interleaving.mjs`. Use their exact names. The runner that follows creates the input tables and the two views for this session. Each run starts empty, so a stale row from a previous attempt cannot make a broken join pass.
+Use the same scratch directory. Save the next three SQL files beside `search-interleaving.mjs`. The runner creates a fresh PGlite database and loads rows derived from a real SDK callback.
 
 ### Project exposures and clicks
 
@@ -447,7 +425,7 @@ npm install --save-exact @electric-sql/pglite@0.6.1
 node trace-search.mjs
 ```
 
-The output has six rows for six input clicks. Compare the first three before looking at the remaining negative controls:
+Expect six output rows, one per synthetic click.
 
 | Click           | Expected status          | Evidence                                                                                                                        |
 | --------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -471,9 +449,7 @@ The other-user case also has no matching impression. The early click is flagged 
 3. **Start and prove one impression.** Once starting is authorized, request a fresh eligible list and click a competitive item. Retain the ranking ID, scrubbed identifiers, event IDs and UTC times. Check the actual response, stored exposure, stored click and warehouse attribution in that order. Then inspect the results refresh or record when its inputs will be available.
 4. **Stop and verify the next request.** Stop the staging experiment while both implementations still exist. Fetch a fresh SDK payload and request a new list. Confirm the control ranker alone serves that request, the interleaving callback stays quiet, and ordinary search clicks still work.
 
-A single click proves that the integration can connect these records. A results screen may remain sparse when few users engage with competitive items. Report the observed counts at each boundary and the time the warehouse had caught up. Leave ranker selection to a readout with enough actual evidence.
-
-Rehearse the stop against three client states:
+A single matched click verifies the join. Rehearse the stop in three client states:
 
 | State                                    | What to inspect                                                                                                                                                                        |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -483,37 +459,13 @@ Rehearse the stop against three client states:
 
 Keep the existing model artifact and compatible index available through the rollback window. A config change can route traffic back only while that model and its data still exist. Name who can restore the direct-control path if workers cannot pick up the remote stop in time.
 
-## Read preference without promising a business lift
+## Inspect the hosted result
 
-### Match the readout to the decision
+For a paired comparison, count distinct users and impressions with qualifying competitive engagement. Inspect whether a single query or frequently clicked item dominates. For preference analysis of a later purchase, check the user and item IDs, the exposure window and how competitive appearances share credit. [Understanding interleaving results](/experimentation-analysis/interleaving/results)
 
-**Paired analysis** compares engagement on competitive picks within a displayed impression. The action must identify both the list and item. Only impressions with matching competitive engagement enter the paired comparison. Before interpreting a positive difference, inspect:
-
-- How many distinct users contributed and how many qualifying impressions came from frequent searchers.
-- What fraction of drafted impressions presented a meaningful competitive choice.
-- Whether one repeatedly clicked item, query or surface dominates the result.
-
-Write the conclusion in terms of those choices on that surface. A positive paired difference cannot tell you the incremental revenue from serving the candidate's complete list to everyone.
-
-**Preference analysis** can use an outcome from another system, such as an order recorded days after several searches. It needs the correct user and item ID. A ranking ID is optional for this analysis.
-
-Exposure-count attribution distributes credit according to competitive appearances of the item for that user. Tied credit and users with no preference do not decide the sign test. Check the current run-window behavior, including whether exposures after an engagement enter the attribution. Credit for a later purchase gives a different answer from a randomized estimate of incremental orders. [Understanding interleaving results](/experimentation-analysis/interleaving/results)
-
-### Decide which candidate earns a full A/B test
-
-| Observation                                                | Next check                                                                                                              |
-| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Candidate wins competitive clicks but the page slows down  | Measure standalone latency, failure rate and compute cost for both rankers. A mixed result page runs both models.       |
-| Clicks favor one ranker and later orders favor another     | Inspect clicked items, visible placements, attribution windows and unmatched events for each outcome.                   |
-| Preference is consistent and the implementation is healthy | Randomize whole pages between control and candidate. Specify the business outcome and latency guardrail with the owner. |
-
-Engineering accounts describe how teams use interleaving to screen candidate rankers before a whole-experience test. [GrowthBook on where interleaving fits](https://www.growthbook.io/blog/where-does-interleaving-fit) · [Etsy Engineering](https://www.etsy.com/codeascraft/faster-ml-experimentation-at-etsy-with-interleaving) · [Airbnb ranking study](https://arxiv.org/abs/2508.00751)
-
-Keep the eligible search and business metric definitions stable for the follow-up. A standalone rollout can change inventory concentration, speed, no-results behavior and later conversions. Record which candidate version merited another test, its baseline, the uncertainty in the observed preference and who owns the next decision.
+If the decision requires the effect on purchases or retention from serving the candidate alone, test whole pages with a business outcome and latency guardrail. [Where interleaving fits](https://www.growthbook.io/blog/where-does-interleaving-fit)
 
 ## Definition of done
-
-Give the release owner evidence they can check in their own environment.
 
 - [ ] **Baseline and fit.** A repeatable query, control order, applicable permissions and reason this surface offers competitive choices are recorded.
 - [ ] **Configuration.** Both ranker versions, the lookup key, tracking key, catalog revision and tested SDK version are identifiable.
