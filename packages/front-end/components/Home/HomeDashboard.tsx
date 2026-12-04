@@ -120,7 +120,9 @@ export default function HomeDashboard({
               <Tooltip
                 content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
               >
-                <span>{ago(shown.lastUpdated ?? shown.dateUpdated)}</span>
+                <span tabIndex={0}>
+                  {ago(shown.lastUpdated ?? shown.dateUpdated)}
+                </span>
               </Tooltip>
             </Text>
             <Link href={`/product-analytics/dashboards/${shown.id}`}>
