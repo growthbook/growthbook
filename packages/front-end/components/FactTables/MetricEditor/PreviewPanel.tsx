@@ -146,21 +146,21 @@ export default function PreviewPanel({
                 placeholder={false}
               />
             ) : (
-              <Flex direction="column" gap="3" minHeight="0">
-                {caveat && (
-                  <Callout status="info" size="sm">
-                    {caveat}
-                  </Callout>
-                )}
-                <MetricPerformance
-                  // A different metric type is a different query shape: start
-                  // over from the empty state instead of flagging stale results.
-                  key={currentMetric?.metricType}
-                  metric={previewMetric}
-                  datasourceId={currentMetric?.datasource ?? ""}
-                  draft={draftChanged}
-                />
-              </Flex>
+              <MetricPerformance
+                // A different metric type is a different query shape: start
+                // over from the empty state instead of flagging stale results.
+                key={currentMetric?.metricType}
+                metric={previewMetric}
+                datasourceId={currentMetric?.datasource ?? ""}
+                draft={draftChanged}
+                note={
+                  caveat ? (
+                    <Callout status="info" size="sm">
+                      {caveat}
+                    </Callout>
+                  ) : null
+                }
+              />
             )}
           </Box>
         </Box>

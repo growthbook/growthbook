@@ -29,6 +29,8 @@ type PreviewExplorerProps = {
   trackingSource: string;
   /** Rendered above the chart. */
   controls?: ReactNode;
+  /** Rendered under the chart, such as how it differs from experiments. */
+  note?: ReactNode;
   emptyDescription: string;
   /** Empty-state copy when `config` is null. Defaults to `emptyDescription`. */
   incompleteDescription?: string;
@@ -86,6 +88,7 @@ export default function PreviewExplorer(props: PreviewExplorerProps) {
 function PreviewBody({
   config,
   controls,
+  note,
   emptyDescription,
   incompleteDescription,
   warehouseUnavailableText,
@@ -145,6 +148,7 @@ function PreviewBody({
           }
         />
       )}
+      {note}
       <PreviewFooter>
         <Flex justify="between" align="center" gap="3">
           <Flex direction="column" minWidth="0">

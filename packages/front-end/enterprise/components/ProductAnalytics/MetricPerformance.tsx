@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { Flex } from "@radix-ui/themes";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { getFactMetricPrimaryFactTableId } from "shared/experiments";
@@ -22,10 +22,13 @@ export default function MetricPerformance({
   metric,
   datasourceId,
   draft = false,
+  note,
 }: {
   metric: FactMetricInterface | null;
   datasourceId: string;
   draft?: boolean;
+  // Under the chart.
+  note?: ReactNode;
 }) {
   const definitions = useDefinitions();
   const { getFactTableById, getDatasourceById } = definitions;
@@ -96,6 +99,7 @@ export default function MetricPerformance({
         incompleteDescription="Complete the metric definition to see live sample data for the last 7 days"
         warehouseUnavailableText="Metric performance will be available when the warehouse is ready"
         renderChart={(state) => <MetricPreviewChart {...state} />}
+        note={note}
         controls={
           <Flex direction="column" gap="3" width="100%" minWidth="0">
             {units.numerator.length > 0 && (
