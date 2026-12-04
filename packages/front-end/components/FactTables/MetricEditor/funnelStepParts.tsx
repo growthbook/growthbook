@@ -5,7 +5,7 @@ import { FunnelStep } from "shared/types/fact-table";
 import Avatar from "@/ui/Avatar";
 import { PART_ICON_SIZE, PartDivider, PartGap } from "./cardLayout";
 
-export function FunnelThenDivider() {
+function FunnelThenDivider() {
   return (
     <PartDivider label="then" iconOnly>
       <PiArrowDownBold size={PART_ICON_SIZE} />

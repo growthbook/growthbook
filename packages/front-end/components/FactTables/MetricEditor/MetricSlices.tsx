@@ -3,6 +3,7 @@ import { Box } from "@radix-ui/themes";
 import { FactTableDefinition } from "shared/types/fact-table";
 import { CreateFactMetricFormProps } from "@/services/metrics";
 import {
+  Muted,
   PageSection,
   WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
@@ -87,7 +88,7 @@ export default function MetricSlices({
                 .join(", ")}
             </Text>
           ) : sliceColumns.length ? (
-            <Text color="text-low">None</Text>
+            <Muted>None</Muted>
           ) : (
             noColumns
           )}

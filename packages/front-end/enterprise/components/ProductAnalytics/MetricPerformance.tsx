@@ -27,7 +27,6 @@ export default function MetricPerformance({
   metric: FactMetricInterface | null;
   datasourceId: string;
   draft?: boolean;
-  // Under the chart.
   note?: ReactNode;
 }) {
   const definitions = useDefinitions();

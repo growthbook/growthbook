@@ -258,7 +258,6 @@ export default function MigrateResultsToDashboardModal({
     form.setValue("blockName", defaultBlockName);
   }, [dimension, defaultBlockName, form]);
 
-  // Reset form when modal closes
   useEffect(() => {
     if (!open) {
       setSavedDashboardId(null);
@@ -332,13 +331,6 @@ export default function MigrateResultsToDashboardModal({
   ]);
 
   const handleSubmit = async () => {
-    if (!dashboardId) {
-      throw new Error("Please select a dashboard");
-    }
-    if (isCreatingNew && !form.watch("newDashboardTitle").trim()) {
-      throw new Error("Dashboard name is required");
-    }
-
     setHasSubmitted(true);
 
     try {
@@ -500,14 +492,14 @@ export default function MigrateResultsToDashboardModal({
                 blockType={blockType}
               />
             ),
-            action: savedDashboardId ? (
+            action: (
               <LinkButton
                 href={`/${isBandit ? "bandit" : "experiment"}/${experiment.id}#dashboards/${savedDashboardId}`}
                 external={true}
               >
                 View Dashboard <PiArrowSquareOut />
               </LinkButton>
-            ) : undefined,
+            ),
           }}
         />
       )}

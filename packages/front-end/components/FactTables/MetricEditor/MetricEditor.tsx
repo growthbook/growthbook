@@ -99,6 +99,8 @@ function AddLink({
   );
 }
 
+const DESCRIPTION_ROW_ID = "metric-description-row";
+
 export default function MetricEditor({
   form,
   canEdit,
@@ -118,7 +120,7 @@ export default function MetricEditor({
   onEditDetails?: (() => void) | null;
   form: UseFormReturn<CreateFactMetricFormProps>;
   canEdit: boolean;
-  // The Details card alone, as when only its fields are being edited.
+  // Edits the description alone.
   canEditDetails?: boolean;
   // Lets MetricWorkspace gate its Save button on the same representable
   // check this component already computes for its own unrepresentable-
@@ -145,54 +147,28 @@ export default function MetricEditor({
   );
   const description = form.watch("description");
   const tags = form.watch("tags") ?? [];
-  // The view-mode description opens its editor focused, kept where it was on
-  // screen.
-  const jump = useRef<{ focusId: string; top: number | null } | null>(null);
-  const editDescription = onEditDetails
-    ? () => {
-        setShowDescription(true);
-        const row = document.getElementById("metric-description-row");
-        jump.current = {
-          focusId: "metric-description",
-          top: row ? row.getBoundingClientRect().top : null,
-        };
-        onEditDetails();
-      }
-    : null;
+  // The view-mode description opens its editor where it was on screen.
+  const jumpTop = useRef<number | null>(null);
+  const editDescription = () => {
+    setShowDescription(true);
+    jumpTop.current =
+      document.getElementById(DESCRIPTION_ROW_ID)?.getBoundingClientRect()
+        .top ?? null;
+    onEditDetails?.();
+  };
   useEffect(() => {
-    const target = jump.current;
-    if (!canEditDetails || !target) return;
-    jump.current = null;
-    // The field itself, or the first control in it. The description's editor
-    // takes focus itself as it mounts.
-    const el = document.getElementById(target.focusId);
-    const control = el?.matches("input, textarea, button")
-      ? el
-      : el?.querySelector<HTMLElement>("input, textarea, button");
-    control?.focus({ preventScroll: true });
-    const anchor = document.getElementById(`${target.focusId}-row`);
-    const top = target.top;
-    const pin = () => {
-      if (anchor && top !== null) {
-        window.scrollBy({
-          top: anchor.getBoundingClientRect().top - top,
-          // Held in place, not carried there by the page's smooth scrolling.
-          behavior: "instant",
-        });
-      }
-    };
+    const top = jumpTop.current;
+    if (!canEditDetails || top === null) return;
+    jumpTop.current = null;
+    const anchor = document.getElementById(DESCRIPTION_ROW_ID);
+    if (!anchor) return;
+    const pin = () =>
+      window.scrollBy({
+        top: anchor.getBoundingClientRect().top - top,
+        // Held in place, not carried there by the page's smooth scrolling.
+        behavior: "instant",
+      });
     pin();
-    // One left off screen, or under the pinned tabs or save bar, comes to the
-    // middle.
-    const box = control?.getBoundingClientRect();
-    if (
-      box &&
-      (box.top < window.innerHeight * 0.15 ||
-        box.bottom > window.innerHeight * 0.85)
-    ) {
-      control?.scrollIntoView({ block: "center" });
-      return;
-    }
     // Content that loads late above it, such as the description's editor,
     // would push it down; it stays put until that settles or the user scrolls.
     const observer = new ResizeObserver(pin);
@@ -543,7 +519,6 @@ export default function MetricEditor({
       {isNew ? (
         <PageSection name="details" title="Details" first>
           <SetupFieldRow
-            id="metric-name-row"
             label="Name"
             htmlFor="metric-name"
             labelAlign="center"
@@ -557,19 +532,11 @@ export default function MetricEditor({
               required
             />
           </SetupFieldRow>
-          <SetupFieldRow
-            id="metric-description-row"
-            label="Description"
-            content="editor"
-          >
+          <SetupFieldRow label="Description" content="editor">
             {descriptionEditor}
           </SetupFieldRow>
           {showTags || tags.length ? (
-            <SetupFieldRow
-              id="metric-tags-row"
-              label="Tags"
-              htmlFor="metric-tags"
-            >
+            <SetupFieldRow label="Tags" htmlFor="metric-tags">
               <Box width={WIDE_FIELD_WIDTH}>
                 <TagsInput
                   id="metric-tags"
@@ -613,7 +580,7 @@ export default function MetricEditor({
         // A saved metric's other details are in the rail, under the preview.
         <PageSection name="details" first>
           <SetupFieldRow
-            id="metric-description-row"
+            id={DESCRIPTION_ROW_ID}
             label="Description"
             labelSize="lg"
             changed={changed("description")}
@@ -637,7 +604,7 @@ export default function MetricEditor({
                 </Box>
                 <QuickEditButton
                   label="Edit description"
-                  onClick={() => editDescription?.()}
+                  onClick={editDescription}
                 />
               </Flex>
             ) : (
@@ -722,8 +689,8 @@ export default function MetricEditor({
             >
               Switching to ratio automatically changed absolute capping to
               percentile capping and reset the value to 0. Choose a percentile
-              before saving in Advanced Settings → Analysis settings → &quot;Cap
-              high values&quot; → &quot;Upper tail (ceiling percentile)&quot;.
+              under Advanced → Analysis → &quot;Cap high values&quot; before
+              saving.
             </Callout>
           )}
 

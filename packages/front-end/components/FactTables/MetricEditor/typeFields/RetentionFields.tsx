@@ -16,17 +16,11 @@ import {
   retentionModeFromWindow,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
 import {
-  WIDE_FIELD_WIDTH,
   HALF_WIDTH,
+  TIME_UNITS,
+  WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import { ThresholdBasisRow, ThresholdBasisValue } from "./ThresholdBasisRow";
-
-const UNIT_OPTIONS = [
-  { value: "minutes", label: "minutes" },
-  { value: "hours", label: "hours" },
-  { value: "days", label: "days" },
-  { value: "weeks", label: "weeks" },
-];
 
 function retentionWindowProse(windowSettings: MetricWindowSettings): string {
   windowSettings = normalizeRetentionWindow(windowSettings);
@@ -38,10 +32,7 @@ function retentionWindowProse(windowSettings: MetricWindowSettings): string {
   return `Between ${windowSettings.delayValue} and ${end} ${windowSettings.delayUnit} after exposure`;
 }
 
-// Window row reads as a sentence (spec): Mode, delay, optional "and" + end,
-// ONE unit governing both values, "after exposure". Threshold is optional -
-// same ONE-row shape/column/comparison as the standalone Threshold type,
-// reused via ThresholdBasisRow.
+// The optional threshold reuses ThresholdBasisRow, as the Threshold type does.
 export default function RetentionFields({
   windowSettings,
   onWindowSettingsChange,
@@ -202,9 +193,9 @@ export default function RetentionFields({
                   })
                 }
               >
-                {UNIT_OPTIONS.map((u) => (
-                  <SelectItem key={u.value} value={u.value}>
-                    {u.label}
+                {TIME_UNITS.map((unit) => (
+                  <SelectItem key={unit} value={unit}>
+                    {unit}
                   </SelectItem>
                 ))}
               </Select>

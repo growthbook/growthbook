@@ -30,6 +30,8 @@ import {
   HALF_WIDTH,
   Muted,
   sectionTransitionProps,
+  TIME_UNITS,
+  TimeUnit,
   WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 
@@ -40,8 +42,6 @@ const IDS = {
   maxChange: "metric-max-change",
   minChange: "metric-min-change",
 };
-
-const DELAY_UNITS = ["minutes", "hours", "days", "weeks"] as const;
 
 const percentFormatter = new Intl.NumberFormat(undefined, {
   style: "percent",
@@ -128,9 +128,14 @@ export default function AdvancedSettings({
     p.proper
       ? `Proper prior · Mean ${p.mean} · Standard deviation ${p.stddev}`
       : "Improper prior";
-  const orgCuped = orgSettings.regressionAdjustmentEnabled
-    ? `On · ${orgSettings.regressionAdjustmentDays ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
-    : "Off";
+  const cupedText = (on: boolean | undefined, days: number | undefined) =>
+    on
+      ? `On · ${days ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
+      : "Off";
+  const orgCuped = cupedText(
+    orgSettings.regressionAdjustmentEnabled,
+    orgSettings.regressionAdjustmentDays,
+  );
 
   if (!canEdit) {
     const tails = getCappingTailState(upper, lower);
@@ -202,11 +207,7 @@ export default function AdvancedSettings({
             ? row(
                 "CUPED",
                 orDefault(
-                  cupedOverride
-                    ? cupedEnabled
-                      ? `On · ${cupedDays ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
-                      : "Off"
-                    : orgCuped,
+                  cupedOverride ? cupedText(cupedEnabled, cupedDays) : orgCuped,
                   cupedOverride,
                 ),
               )
@@ -290,15 +291,12 @@ export default function AdvancedSettings({
                   aria-label="Delay unit"
                   value={windowSettings.delayUnit}
                   setValue={(v) =>
-                    form.setValue(
-                      "windowSettings.delayUnit",
-                      v as (typeof DELAY_UNITS)[number],
-                    )
+                    form.setValue("windowSettings.delayUnit", v as TimeUnit)
                   }
                 >
-                  {DELAY_UNITS.map((unit) => (
+                  {TIME_UNITS.map((unit) => (
                     <SelectItem key={unit} value={unit}>
-                      {unit[0].toUpperCase() + unit.slice(1)}
+                      {unit}
                     </SelectItem>
                   ))}
                 </Select>

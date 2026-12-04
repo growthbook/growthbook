@@ -54,7 +54,7 @@ export default function FactMetricPage() {
   const router = useRouter();
   const { fmid } = router.query;
 
-  // Details: the Details card alone, from its pencils. Full: everything.
+  // Details: the description alone, from its pencil. Full: everything.
   // Kept for the session, with the edits themselves, so leaving keeps them.
   const [editMode, setEditMode] = useSessionStagedState<
     "details" | "full" | null
@@ -206,7 +206,7 @@ export default function FactMetricPage() {
     <DetailsPageMenu
       open={openDropdown}
       onOpenChange={setOpenDropdown}
-      disabledReason={isEditing ? "Save or discard your changes first" : null}
+      disabledReason={isEditing ? quickEditBlockedReason : null}
     >
       <DropdownMenuGroup>
         {canManageOfficial && !factMetric.managedBy && (

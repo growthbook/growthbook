@@ -422,7 +422,6 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
         }
         close={() => onClose?.()}
         submit={onSubmit}
-        cta="Save"
         size="lg"
         page={page}
         setPage={setPage}

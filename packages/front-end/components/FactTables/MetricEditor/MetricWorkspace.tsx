@@ -261,9 +261,9 @@ export default function MetricWorkspace({
   const [confirmLeave, setConfirmLeave] = useState<(() => void) | null>(null);
   const snapshot = () =>
     JSON.stringify(savedFormValues(comparableFormValues(form.getValues())));
-  const resetBaseline = () => {
-    baseline.current = snapshot();
-    setBaselineValues(comparableFormValues(form.getValues()));
+  const resetBaseline = (base = comparableFormValues(form.getValues())) => {
+    baseline.current = JSON.stringify(savedFormValues(base));
+    setBaselineValues(base);
   };
   const isDirty = () => !leaving.current && snapshot() !== baseline.current;
 
@@ -293,8 +293,7 @@ export default function MetricWorkspace({
     leaving.current = false;
     if (draft) {
       form.reset(draft.values);
-      baseline.current = JSON.stringify(savedFormValues(draft.base));
-      setBaselineValues(draft.base);
+      resetBaseline(draft.base);
     } else {
       resetBaseline();
     }

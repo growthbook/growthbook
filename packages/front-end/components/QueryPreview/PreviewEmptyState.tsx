@@ -13,12 +13,10 @@ const PLACEHOLDER_BARS = [62, 68, 54, 75, 83, 46, 100];
 export default function PreviewEmptyState({
   title = "",
   description,
-  icon = <PiChartBar size={20} />,
   placeholder = true,
 }: {
   title?: string;
   description: ReactNode;
-  icon?: ReactNode;
   placeholder?: boolean;
 }) {
   return (
@@ -35,7 +33,6 @@ export default function PreviewEmptyState({
               <span key={i} style={{ height: `${height}%` }} />
             ))}
           </div>
-          {/* The bars say what will appear; the line over them says how. */}
           <div className={styles.placeholderMessage}>
             <Text color="text-mid" align="center">
               {description}
@@ -44,7 +41,7 @@ export default function PreviewEmptyState({
         </div>
       ) : (
         <EmptyStateMessage
-          icon={icon}
+          icon={<PiChartBar size={20} />}
           title={title}
           description={description}
         />

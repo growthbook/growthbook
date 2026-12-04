@@ -979,9 +979,9 @@ export default function RuleModal({
     newDraftAvoidsConflict ||
     contestedKeys.every((k) => conflictResolutions.has(k));
 
+  const isStandardRule = ruleType === "force" || ruleType === "rollout";
   const isRampType = scheduleType === "ramp";
-  const hasRampPage =
-    isRampType && (ruleType === "force" || ruleType === "rollout");
+  const hasRampPage = isRampType && isStandardRule;
   const rampIsEditable =
     !ruleRampSchedule || ruleRampSchedule.status !== "running";
 
@@ -2433,14 +2433,13 @@ export default function RuleModal({
       )
     : undefined;
 
-  const isStandardRule = ruleType === "force" || ruleType === "rollout";
   const showNewExperiment =
     (ruleType === "experiment-ref-new" && experimentType === "experiment") ||
     ruleType === "experiment";
   const showNewBandit =
     ruleType === "experiment-ref-new" && experimentType === "bandit";
   const saveBlocked = !conflictResolved
-    ? "Resolve the conflicting edits above, or save to a new draft."
+    ? "Resolve the conflicting edits above, or save to a new draft"
     : !canSubmit
       ? monitoringError || true
       : rampImpactBlocksSubmit
@@ -2494,38 +2493,37 @@ export default function RuleModal({
         ? isCyclic || prerequisiteTargetingSdkIssues
         : saveBlocked,
       aboveFooterContent: ruleBanner,
-      content:
-        ruleType === "force" || ruleType === "rollout"
-          ? withPrefix(
-              <StandardRuleFields
-                ruleType={ruleType}
-                feature={feature}
-                attributeProjects={effectiveAttributeProjects}
-                savedGroupProjects={savedGroupProjects}
-                attributeSelectIndicator={attributeScopeToggle}
-                environments={effectiveEnvList}
-                defaultValues={defaultValues}
-                setPrerequisiteTargetingSdkIssues={
-                  setPrerequisiteTargetingSdkIssues
-                }
-                isCyclic={isCyclic}
-                cyclicFeatureId={cyclicFeatureId}
-                conditionKey={conditionKey}
-                scheduleToggleEnabled={scheduleToggleEnabled}
-                setScheduleToggleEnabled={setScheduleToggleEnabled}
-                ruleRampSchedule={ruleRampSchedule}
-                rampSectionState={rampSectionState}
-                setRampSectionState={setRampSectionState}
-                scheduleType={scheduleType}
-                setScheduleType={setScheduleType}
-                envScope={envScopeProps!}
-                projectScope={projectScopeProps}
-                isLiveRule={isLiveRule}
-                isNew={mode === "create"}
-                onRuleCyclicChange={onRuleCyclicChange}
-              />,
-            )
-          : null,
+      content: isStandardRule
+        ? withPrefix(
+            <StandardRuleFields
+              ruleType={ruleType}
+              feature={feature}
+              attributeProjects={effectiveAttributeProjects}
+              savedGroupProjects={savedGroupProjects}
+              attributeSelectIndicator={attributeScopeToggle}
+              environments={effectiveEnvList}
+              defaultValues={defaultValues}
+              setPrerequisiteTargetingSdkIssues={
+                setPrerequisiteTargetingSdkIssues
+              }
+              isCyclic={isCyclic}
+              cyclicFeatureId={cyclicFeatureId}
+              conditionKey={conditionKey}
+              scheduleToggleEnabled={scheduleToggleEnabled}
+              setScheduleToggleEnabled={setScheduleToggleEnabled}
+              ruleRampSchedule={ruleRampSchedule}
+              rampSectionState={rampSectionState}
+              setRampSectionState={setRampSectionState}
+              scheduleType={scheduleType}
+              setScheduleType={setScheduleType}
+              envScope={envScopeProps!}
+              projectScope={projectScopeProps}
+              isLiveRule={isLiveRule}
+              isNew={mode === "create"}
+              onRuleCyclicChange={onRuleCyclicChange}
+            />,
+          )
+        : null,
     },
     {
       id: "ramp",

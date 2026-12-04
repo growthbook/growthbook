@@ -117,6 +117,7 @@ function PreviewBody({
       ? null
       : exploration;
   const outdated = stale && !!result;
+  const current = !!result && !outdated;
   const disabled = loading || !config || !isSubmittable;
 
   if (managedWarehouseUnavailable) {
@@ -166,7 +167,7 @@ function PreviewBody({
                   : "Definition incomplete"}
               </HelperText>
             ) : null}
-            {result && !outdated ? (
+            {current ? (
               <Tooltip content={datetime(result.dateUpdated)}>
                 <Text size="sm" color="text-mid">
                   Updated {abbreviateAgo(result.dateUpdated)}
@@ -174,7 +175,7 @@ function PreviewBody({
               </Tooltip>
             ) : null}
           </Flex>
-          {result && !outdated ? (
+          {current ? (
             // Once results are current, re-running is a quiet refresh.
             <Button
               variant="ghost"

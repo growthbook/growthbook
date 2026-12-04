@@ -55,8 +55,8 @@ export default function SetupFlow() {
   const [SDKConnectionModalOpen, setSDKConnectionModalOpen] = useState(false);
   const [skipped, setSkipped] = useState<Set<number>>(() => new Set());
   const [error, setError] = useState<string | null>(null);
-  // The events it sent as a paged modal, so setup funnels keep working.
-  const [eventGroupUuid] = useState(uuidv4);
+  // Tracked as a modal, so setup funnels keep working.
+  const [eventGroupUuid] = useState(() => uuidv4());
   useEffect(() => {
     track("modal-open", { type: "setup-growthbook", eventGroupUuid });
   }, [eventGroupUuid]);
@@ -203,8 +203,9 @@ export default function SetupFlow() {
     }
   }
 
+  const markSkipped = () => setSkipped((prev) => new Set(prev).add(step));
   function skip() {
-    setSkipped((prev) => new Set(prev).add(step));
+    markSkipped();
     setStep((prev) => prev + 1);
   }
 
@@ -246,7 +247,7 @@ export default function SetupFlow() {
               });
               setStep((prev) => prev + 1);
             }}
-            setSkipped={() => setSkipped((prev) => new Set(prev).add(step))}
+            setSkipped={markSkipped}
           />
         ) : skipped.size > 0 ? (
           <SetupAbandonedPage exitHref={exitHref} />

@@ -7,7 +7,7 @@ import TextField from "@/ui/TextField";
 import Text from "@/ui/Text";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
-import { HALF_WIDTH, Muted, WIDE_FIELD_WIDTH } from "./cardLayout";
+import { HALF_WIDTH, Muted, TIME_UNITS, WIDE_FIELD_WIDTH } from "./cardLayout";
 
 const NONE = "none";
 
@@ -15,13 +15,6 @@ const WINDOW_LABELS = {
   conversion: "Conversion window",
   lookback: "Lookback window",
 };
-
-const UNITS: MetricWindowSettings["windowUnit"][] = [
-  "minutes",
-  "hours",
-  "days",
-  "weeks",
-];
 
 export default function MetricWindowRow({
   form,
@@ -76,8 +69,10 @@ export default function MetricWindowRow({
             }
           >
             <SelectItem value={NONE}>None</SelectItem>
-            <SelectItem value="conversion">Conversion window</SelectItem>
-            <SelectItem value="lookback">Lookback window</SelectItem>
+            <SelectItem value="conversion">
+              {WINDOW_LABELS.conversion}
+            </SelectItem>
+            <SelectItem value="lookback">{WINDOW_LABELS.lookback}</SelectItem>
           </Select>
         </Box>
         {type ? (
@@ -107,7 +102,7 @@ export default function MetricWindowRow({
                   )
                 }
               >
-                {UNITS.map((unit) => (
+                {TIME_UNITS.map((unit) => (
                   <SelectItem key={unit} value={unit}>
                     {unit}
                   </SelectItem>

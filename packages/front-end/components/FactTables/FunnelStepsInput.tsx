@@ -48,9 +48,10 @@ import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   HALF_WIDTH,
-  WIDE_FIELD_WIDTH,
   PART_CARD_INSET,
   PartCard,
+  TIME_UNITS,
+  WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import {
   conversionWindowEnd,
@@ -66,13 +67,6 @@ import {
   updateFunnelSteps,
 } from "./funnelStepUpdates";
 import styles from "./FunnelStepsInput.module.scss";
-
-const CONVERSION_WINDOW_UNITS: ConversionWindow["unit"][] = [
-  "minutes",
-  "hours",
-  "days",
-  "weeks",
-];
 
 type FunnelStepInputProps = {
   sortableId: string;
@@ -324,7 +318,7 @@ function FunnelStepInput({
                       size="md"
                       aria-label="Conversion window unit"
                       value={step.conversionWindow.unit}
-                      options={CONVERSION_WINDOW_UNITS.map((u) => ({
+                      options={TIME_UNITS.map((u) => ({
                         label: u,
                         value: u,
                       }))}
@@ -509,7 +503,7 @@ function FunnelStepRowsInput({
                           })
                         }
                       >
-                        {CONVERSION_WINDOW_UNITS.map((unit) => (
+                        {TIME_UNITS.map((unit) => (
                           <SelectItem key={unit} value={unit}>
                             {unit}
                           </SelectItem>

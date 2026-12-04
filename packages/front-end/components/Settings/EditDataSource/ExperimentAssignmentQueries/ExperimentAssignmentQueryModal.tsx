@@ -22,7 +22,10 @@ import {
 import { DetectedColumn, FactTableColumnType } from "shared/types/fact-table";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import SourceStep from "@/components/SchemaBrowser/SourceStep";
-import { useSourceTable } from "@/components/SchemaBrowser/useSourceTable";
+import {
+  SQL_BODY_HEIGHT,
+  useSourceTable,
+} from "@/components/SchemaBrowser/useSourceTable";
 import ColumnMappingRow, {
   validColumn,
 } from "@/components/SchemaBrowser/ColumnMappingRow";
@@ -59,9 +62,6 @@ import UITooltip from "@/ui/Tooltip";
 import TextField from "@/ui/TextField";
 import MultiSelectField from "@/ui/MultiSelectField";
 import Table, { TableBody } from "@/ui/Table";
-
-// Fills a max-size dialog (95vh) below its header and above its footer.
-const BODY_HEIGHT = "calc(95vh - 175px)";
 
 const getExposureQueryColumnMappingError = (
   columns: DetectedColumn[],
@@ -553,16 +553,12 @@ export const ExperimentAssignmentQueryModal = ({
           id: "sql",
           label: "Write SQL",
           size: mode === "sql" ? "max" : undefined,
-          blocked: source.canContinue
-            ? false
-            : source.loadingColumns
-              ? "Loading columns..."
-              : true,
-          onNext: async () => {
-            await validateSql.current?.();
-          },
+          blocked: source.continueBlocked,
+          onNext: () => validateSql.current?.(),
           content: (
-            <Box style={mode === "sql" ? { height: BODY_HEIGHT } : undefined}>
+            <Box
+              style={mode === "sql" ? { height: SQL_BODY_HEIGHT } : undefined}
+            >
               <SourceStep
                 key={mode}
                 source={source}

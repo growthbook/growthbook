@@ -135,9 +135,7 @@ function RatioPart({
   );
 }
 
-// Ratio parts (spec): a part per side, Shape (both sides also offer "Unique
-// users") + Column, denominator additionally offers a fact table override
-// when its shape isn't "users", with Row filters directly after each table.
+// The denominator offers its own fact table unless its shape is "users".
 export default function RatioFields({
   numeratorFactTableSelect,
   numerator,

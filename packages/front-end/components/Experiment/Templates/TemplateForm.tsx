@@ -292,7 +292,6 @@ const TemplateForm: FC<Props> = ({
         header={header}
         close={() => onClose?.()}
         submit={onSubmit}
-        cta="Save"
         size="lg"
         page={page}
         setPage={setPage}

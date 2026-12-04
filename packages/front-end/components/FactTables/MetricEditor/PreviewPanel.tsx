@@ -73,7 +73,6 @@ export default function PreviewPanel({
       value={view}
       onValueChange={(value) => setView(value === "sql" ? "sql" : "preview")}
       style={RAIL_FILL}
-      data-metric-preview
     >
       {/* As the details rail's tabs: above the scroll area, ruled across. */}
       <Flex

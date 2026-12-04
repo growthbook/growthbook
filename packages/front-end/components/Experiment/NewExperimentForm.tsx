@@ -5,6 +5,7 @@ import {
   ExperimentStatus,
   Variation,
 } from "shared/types/experiment";
+import { FeaturePrerequisite, SavedGroupTargeting } from "shared/types/feature";
 import { useRouter } from "next/router";
 import { date, getValidDate } from "shared/dates";
 import { getProviderFromEmbeddingModel } from "shared/ai";
@@ -851,83 +852,55 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
   }, [queueCheckForSimilar]);
 
   const isNewFlow = !!(isNewExperiment || duplicate);
-  const refFields = (step: number) =>
-    isBandit ? (
+  const refFields = (step: number) => {
+    const common = {
+      step,
+      source: "experiment" as const,
+      assignmentQueryCopySource,
+      project: selectedProject,
+      attributeProjects: effectiveAttributeProjects,
+      attributeSelectIndicator: attributeScopeToggle,
+      environments: envs,
+      prerequisiteValue: form.watch("phases.0.prerequisites") || [],
+      setPrerequisiteValue: (prerequisites: FeaturePrerequisite[]) =>
+        form.setValue("phases.0.prerequisites", prerequisites),
+      setPrerequisiteTargetingSdkIssues,
+      savedGroupValue: form.watch("phases.0.savedGroups") || [],
+      setSavedGroupValue: (savedGroups: SavedGroupTargeting[]) =>
+        form.setValue("phases.0.savedGroups", savedGroups),
+      defaultConditionValue: form.watch("phases.0.condition") || "",
+      setConditionValue: (value: string) =>
+        form.setValue("phases.0.condition", value),
+      conditionKey,
+      namespaceFormPrefix: "phases.0.",
+      coverage: form.watch("phases.0.coverage"),
+      setCoverage: (coverage: number) =>
+        form.setValue("phases.0.coverage", coverage),
+      setWeight: setVariationWeight,
+      variations: variationsForInput,
+      setVariations: setCombinedVariations,
+    };
+    return (
       <div className="px-2">
-        <BanditRefNewFields
-          step={step}
-          source="experiment"
-          assignmentQueryCopySource={assignmentQueryCopySource}
-          project={selectedProject}
-          attributeProjects={effectiveAttributeProjects}
-          attributeSelectIndicator={attributeScopeToggle}
-          environments={envs}
-          prerequisiteValue={form.watch("phases.0.prerequisites") || []}
-          setPrerequisiteValue={(prerequisites) =>
-            form.setValue("phases.0.prerequisites", prerequisites)
-          }
-          setPrerequisiteTargetingSdkIssues={setPrerequisiteTargetingSdkIssues}
-          savedGroupValue={form.watch("phases.0.savedGroups") || []}
-          setSavedGroupValue={(savedGroups) =>
-            form.setValue("phases.0.savedGroups", savedGroups)
-          }
-          defaultConditionValue={form.watch("phases.0.condition") || ""}
-          setConditionValue={(value) =>
-            form.setValue("phases.0.condition", value)
-          }
-          conditionKey={conditionKey}
-          namespaceFormPrefix={"phases.0."}
-          coverage={form.watch("phases.0.coverage")}
-          setCoverage={(coverage) =>
-            form.setValue("phases.0.coverage", coverage)
-          }
-          setWeight={setVariationWeight}
-          variations={variationsForInput}
-          setVariations={setCombinedVariations}
-          disableBanditConversionWindow={disableBanditConversionWindow}
-          setDisableBanditConversionWindow={setDisableBanditConversionWindow}
-        />
-      </div>
-    ) : (
-      <div className="px-2">
-        <ExperimentRefNewFields
-          step={step}
-          source="experiment"
-          assignmentQueryCopySource={assignmentQueryCopySource}
-          project={selectedProject}
-          attributeProjects={effectiveAttributeProjects}
-          attributeSelectIndicator={attributeScopeToggle}
-          environments={envs}
-          noSchedule={true}
-          prerequisiteValue={form.watch("phases.0.prerequisites") || []}
-          setPrerequisiteValue={(prerequisites) =>
-            form.setValue("phases.0.prerequisites", prerequisites)
-          }
-          setPrerequisiteTargetingSdkIssues={setPrerequisiteTargetingSdkIssues}
-          savedGroupValue={form.watch("phases.0.savedGroups") || []}
-          setSavedGroupValue={(savedGroups) =>
-            form.setValue("phases.0.savedGroups", savedGroups)
-          }
-          defaultConditionValue={form.watch("phases.0.condition") || ""}
-          setConditionValue={(value) =>
-            form.setValue("phases.0.condition", value)
-          }
-          conditionKey={conditionKey}
-          namespaceFormPrefix={"phases.0."}
-          coverage={form.watch("phases.0.coverage")}
-          setCoverage={(coverage) =>
-            form.setValue("phases.0.coverage", coverage)
-          }
-          setWeight={setVariationWeight}
-          variations={variationsForInput}
-          setVariations={setCombinedVariations}
-          variationValuesAsIds={true}
-          hideVariationIds={!isImport}
-          orgStickyBucketing={orgStickyBucketing}
-          holdoutHashAttribute={holdoutHashAttribute}
-        />
+        {isBandit ? (
+          <BanditRefNewFields
+            {...common}
+            disableBanditConversionWindow={disableBanditConversionWindow}
+            setDisableBanditConversionWindow={setDisableBanditConversionWindow}
+          />
+        ) : (
+          <ExperimentRefNewFields
+            {...common}
+            noSchedule={true}
+            variationValuesAsIds={true}
+            hideVariationIds={!isImport}
+            orgStickyBucketing={orgStickyBucketing}
+            holdoutHashAttribute={holdoutHashAttribute}
+          />
+        )}
       </div>
     );
+  };
 
   return (
     <FormProvider {...form}>
@@ -943,7 +916,6 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
         }
         close={() => onClose?.()}
         submit={onSubmit}
-        cta="Save"
         size="lg"
         page={page}
         setPage={setPage}

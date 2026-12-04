@@ -40,7 +40,6 @@ export default function ColumnSelect({
   hasCountDistinctHLL,
   value,
   onChange,
-  label = "Column",
   width,
   row = false,
   canEdit = true,
@@ -52,7 +51,6 @@ export default function ColumnSelect({
   hasCountDistinctHLL: boolean;
   value: string;
   onChange: (column: string) => void;
-  label?: string;
   // Set for a control beside others in a row, which names it instead.
   width?: string;
   // Its own labelled row of the card, or nothing for a shape with no column.
@@ -65,7 +63,7 @@ export default function ColumnSelect({
   if (!canEdit) {
     if (!shapeNeedsColumn(shape)) return null;
     return (
-      <SetupFieldRow label={label} content="text">
+      <SetupFieldRow label="Column" content="text">
         <ColumnValue shape={shape} column={value} factTable={factTable} />
       </SetupFieldRow>
     );
@@ -79,9 +77,7 @@ export default function ColumnSelect({
     columns.length === 0 ? (
       !showUnavailableWarning ||
       !factTable ||
-      shape === "count" ||
-      shape === "days" ||
-      shape === "users" ? null : (
+      !shapeNeedsColumn(shape) ? null : (
         <Callout status="warning" size="sm">
           {shape === "distinct" && !hasCountDistinctHLL
             ? "Count distinct is not supported by this Data Source. Choose a different metric type or a fact table from a supported Data Source."
@@ -93,8 +89,8 @@ export default function ColumnSelect({
     ) : (
       <Box width={row ? WIDE_FIELD_WIDTH : width}>
         <Select
-          label={inline ? undefined : label}
-          aria-label={inline ? label : undefined}
+          label={inline ? undefined : "Column"}
+          aria-label={inline ? "Column" : undefined}
           value={value}
           setValue={onChange}
         >
@@ -112,7 +108,7 @@ export default function ColumnSelect({
 
   if (!row || !control) return control;
   return (
-    <SetupFieldRow label={label} labelAlign="center" changed={changed}>
+    <SetupFieldRow label="Column" labelAlign="center" changed={changed}>
       {control}
     </SetupFieldRow>
   );

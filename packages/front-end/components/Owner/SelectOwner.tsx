@@ -4,9 +4,6 @@ import SelectField from "@/components/Forms/SelectField";
 import { useUser } from "@/services/UserContext";
 
 interface Props {
-  // Null where a row beside it names the field.
-  label?: string | null;
-  id?: string;
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
@@ -14,8 +11,6 @@ interface Props {
 }
 
 export default function SelectOwner({
-  label = "Owner",
-  id,
   value,
   onChange,
   placeholder = "",
@@ -46,10 +41,8 @@ export default function SelectOwner({
   return (
     <SelectField
       size="legacy"
-      label={label ?? undefined}
-      labelClassName={label ? "font-weight-bold" : undefined}
-      aria-label={label ? undefined : "Owner"}
-      id={id}
+      label="Owner"
+      labelClassName="font-weight-bold"
       options={options}
       value={value}
       disabled={disabled}

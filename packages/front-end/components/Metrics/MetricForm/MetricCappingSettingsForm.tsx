@@ -313,17 +313,15 @@ function FactCappingTailEditor({
     ? "Lower-tail winsorization: raise extreme low aggregated user values."
     : "Upper-tail winsorization: limit extreme high aggregated user values.";
 
+  const rowLabel = isLower ? "Cap low values" : "Cap high values";
+
   return (
-    <SetupFieldRow
-      label={isLower ? "Cap low values" : "Cap high values"}
-      tooltip={selectHelpText}
-      content="field"
-    >
+    <SetupFieldRow label={rowLabel} tooltip={selectHelpText} content="field">
       <Flex direction="column" gap="1">
         <Flex align="center" gap="3" wrap="wrap">
           <Box width={FIELD_WIDTH}>
             <Select
-              aria-label={isLower ? "Cap low values" : "Cap high values"}
+              aria-label={rowLabel}
               value={mode || NO_CAP}
               setValue={(v) =>
                 setCappingMode(v === NO_CAP ? "" : (v as CappingMode))

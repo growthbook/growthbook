@@ -497,7 +497,6 @@ const ContextualBanditForm: FC<ContextualBanditFormProps> = ({
         }
         close={() => onClose?.()}
         submit={onSubmit}
-        cta="Save"
         size="lg"
         page={page}
         setPage={setPage}

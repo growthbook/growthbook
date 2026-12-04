@@ -2406,41 +2406,37 @@ export default function ReviewAndPublish({
           {
             id: "review-changes",
             label: "Review Changes",
-            content: (
-              <>
-                {hasChanges ? (
-                  <Flex direction="column" gap="4">
-                    {resolvedResultDiffs
-                      .filter((d) => d.a !== d.b)
-                      .map((diff) => (
-                        <ExpandableDiff
-                          key={diff.title}
-                          {...diff}
-                          defaultOpen
-                          styles={COMPACT_DIFF_STYLES}
-                          leftTitle={
-                            <RevisionLabel
-                              version={liveRevision?.version ?? 0}
-                              title={liveRevision?.title}
-                              minWidth={0}
-                            />
-                          }
-                          rightTitle={
-                            <RevisionLabel
-                              version={revision.version}
-                              title={revision.title}
-                              minWidth={0}
-                            />
-                          }
+            content: hasChanges ? (
+              <Flex direction="column" gap="4">
+                {resolvedResultDiffs
+                  .filter((d) => d.a !== d.b)
+                  .map((diff) => (
+                    <ExpandableDiff
+                      key={diff.title}
+                      {...diff}
+                      defaultOpen
+                      styles={COMPACT_DIFF_STYLES}
+                      leftTitle={
+                        <RevisionLabel
+                          version={liveRevision?.version ?? 0}
+                          title={liveRevision?.title}
+                          minWidth={0}
                         />
-                      ))}
-                  </Flex>
-                ) : (
-                  <Text as="p" color="text-low">
-                    Your draft and the live version are identical.
-                  </Text>
-                )}
-              </>
+                      }
+                      rightTitle={
+                        <RevisionLabel
+                          version={revision.version}
+                          title={revision.title}
+                          minWidth={0}
+                        />
+                      }
+                    />
+                  ))}
+              </Flex>
+            ) : (
+              <Text as="p" color="text-low">
+                Your draft and the live version are identical.
+              </Text>
             ),
           },
         ]}

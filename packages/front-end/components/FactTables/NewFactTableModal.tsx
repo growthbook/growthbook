@@ -29,7 +29,10 @@ import {
   getInitialFactTableQuery,
 } from "@/services/datasources";
 import SourceStep from "@/components/SchemaBrowser/SourceStep";
-import { useSourceTable } from "@/components/SchemaBrowser/useSourceTable";
+import {
+  SQL_BODY_HEIGHT,
+  useSourceTable,
+} from "@/components/SchemaBrowser/useSourceTable";
 import ColumnMappingRow, {
   ColumnKindIcon,
   validColumn,
@@ -288,9 +291,6 @@ function AdditionalColumnsRow({
     </TableRow>
   );
 }
-
-// Fills a max-size dialog (95vh) below its header and above its footer.
-const BODY_HEIGHT = "calc(95vh - 175px)";
 
 // Only event streams have an event column here; other types can still prompt
 // on a column from the column editor.
@@ -757,16 +757,12 @@ export default function NewFactTableModal({
           id: "sql",
           label: "Write SQL",
           size: mode === "sql" ? "max" : undefined,
-          blocked: source.canContinue
-            ? false
-            : source.loadingColumns
-              ? "Loading columns..."
-              : true,
-          onNext: async () => {
-            await validateSql.current?.();
-          },
+          blocked: source.continueBlocked,
+          onNext: () => validateSql.current?.(),
           content: (
-            <Box style={mode === "sql" ? { height: BODY_HEIGHT } : undefined}>
+            <Box
+              style={mode === "sql" ? { height: SQL_BODY_HEIGHT } : undefined}
+            >
               <SourceStep
                 key={mode}
                 source={source}

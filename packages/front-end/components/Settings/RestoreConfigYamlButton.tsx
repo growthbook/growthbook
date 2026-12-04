@@ -97,159 +97,154 @@ export default function RestoreConfigYamlButton({
   });
 
   function parseConfig(json) {
-    try {
-      // Only include relevant objects in original value
-      // Merge original value to new value to backfill missing properties
-      const origConfig = cloneDeep(config);
-      const newConfig = cloneDeep(json);
+    // Only include relevant objects in original value
+    // Merge original value to new value to backfill missing properties
+    const origConfig = cloneDeep(config);
+    const newConfig = cloneDeep(json);
 
-      if (origConfig.datasources) {
-        Object.keys(origConfig.datasources).forEach((k) => {
-          if (!newConfig?.datasources?.[k]) {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            delete origConfig.datasources[k];
-          } else {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            const o = origConfig.datasources[k];
-            const n = newConfig.datasources[k];
+    if (origConfig.datasources) {
+      Object.keys(origConfig.datasources).forEach((k) => {
+        if (!newConfig?.datasources?.[k]) {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          delete origConfig.datasources[k];
+        } else {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          const o = origConfig.datasources[k];
+          const n = newConfig.datasources[k];
 
-            newConfig.datasources[k] = {
-              ...o,
-              ...n,
-              settings: {
-                ...o.settings,
-                ...n.settings,
-              },
-              params: {
-                ...o.params,
-                ...n.params,
-              },
-            };
-          }
-        });
-      }
-      if (origConfig.metrics) {
-        Object.keys(origConfig.metrics).forEach((k) => {
-          if (!newConfig?.metrics?.[k]) {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            delete origConfig.metrics[k];
-          } else {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            const o = origConfig.metrics[k];
-            const n = newConfig.metrics[k];
-
-            // Error for deprecated fields
-            if (n.cap) {
-              throw new Error(
-                `Metric "${k}" uses the deprecated cap field. Use cappingSettings with type: absolute and value: ${n.cap} instead`,
-              );
-            }
-            // backwards compatibility for settings
-            if ((n.capping || n.capValue) && n.cappingSettings === undefined) {
-              const cappingSetting: MetricCappingSettings = {
-                type: n.capping ?? "absolute",
-                value: n.capValue ?? 0,
-              };
-              n.cappingSettings = cappingSetting;
-              delete n.capping;
-              delete n.capValue;
-            }
-            if (
-              (n.conversionDelayHours || n.conversionWindowHours) &&
-              n.windowSettings === undefined
-            ) {
-              const windowSetting: MetricWindowSettings = {
-                type: "conversion",
-                delayValue:
-                  n.conversionDelayHours ?? DEFAULT_METRIC_WINDOW_DELAY_HOURS,
-                delayUnit: "hours",
-                windowValue:
-                  n.conversionWindowHours ?? DEFAULT_METRIC_WINDOW_HOURS,
-                windowUnit: "hours",
-              };
-              n.windowSettings = windowSetting;
-              delete n.conversionWindowDelay;
-              delete n.conversionDelayHours;
-            } else if (n.windowSettings.delayValue === undefined) {
-              const windowSettings: MetricWindowSettings = {
-                ...n.windowSettings,
-                delayValue: n.windowSettings.delayHours ?? 0,
-                delayUnit: n.windowSettings.delayUnit ?? "hours",
-              };
-              n.windowSettings = windowSettings;
-              delete n.windowSettings.delayHours;
-            }
-            if (n.userIdType || n.anonymousIdType) {
-              throw new Error(
-                `Metric "${k}" uses the deprecated userIdType or anonymousIdType fields. Use userIdTypes instead`,
-              );
-            }
-            newConfig.metrics[k] = {
-              ...o,
-              ...n,
-            };
-          }
-        });
-      }
-      if (origConfig.dimensions) {
-        Object.keys(origConfig.dimensions).forEach((k) => {
-          if (!newConfig?.dimensions?.[k]) {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            delete origConfig.dimensions[k];
-          } else {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            const o = origConfig.dimensions[k];
-            const n = newConfig.dimensions[k];
-
-            newConfig.dimensions[k] = {
-              ...o,
-              ...n,
-            };
-          }
-        });
-      }
-
-      if (origConfig.segments) {
-        Object.keys(origConfig.segments).forEach((k) => {
-          if (!newConfig?.segments?.[k]) {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            delete origConfig.segments[k];
-          } else {
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            const o = origConfig.segments[k];
-            const n = newConfig.segments[k];
-
-            newConfig.segments[k] = {
-              ...o,
-              ...n,
-            };
-          }
-        });
-      }
-
-      // Mask secrets in datasource settings
-      if (origConfig.datasources) {
-        Object.keys(origConfig.datasources).forEach((k) => {
-          sanitizeSecrets(
-            // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
-            origConfig.datasources[k] as DataSourceInterfaceWithParams,
-          );
-        });
-      }
-      if (newConfig.datasources) {
-        Object.keys(newConfig.datasources).forEach((k) => {
-          sanitizeSecrets(newConfig.datasources[k]);
-        });
-      }
-
-      setDiff({
-        a: dump(origConfig, { skipInvalid: true }),
-        b: dump(newConfig, { skipInvalid: true }),
+          newConfig.datasources[k] = {
+            ...o,
+            ...n,
+            settings: {
+              ...o.settings,
+              ...n.settings,
+            },
+            params: {
+              ...o.params,
+              ...n.params,
+            },
+          };
+        }
       });
-    } catch (e) {
-      console.error(e);
-      throw e;
     }
+    if (origConfig.metrics) {
+      Object.keys(origConfig.metrics).forEach((k) => {
+        if (!newConfig?.metrics?.[k]) {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          delete origConfig.metrics[k];
+        } else {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          const o = origConfig.metrics[k];
+          const n = newConfig.metrics[k];
+
+          // Error for deprecated fields
+          if (n.cap) {
+            throw new Error(
+              `Metric "${k}" uses the deprecated cap field. Use cappingSettings with type: absolute and value: ${n.cap} instead`,
+            );
+          }
+          // backwards compatibility for settings
+          if ((n.capping || n.capValue) && n.cappingSettings === undefined) {
+            const cappingSetting: MetricCappingSettings = {
+              type: n.capping ?? "absolute",
+              value: n.capValue ?? 0,
+            };
+            n.cappingSettings = cappingSetting;
+            delete n.capping;
+            delete n.capValue;
+          }
+          if (
+            (n.conversionDelayHours || n.conversionWindowHours) &&
+            n.windowSettings === undefined
+          ) {
+            const windowSetting: MetricWindowSettings = {
+              type: "conversion",
+              delayValue:
+                n.conversionDelayHours ?? DEFAULT_METRIC_WINDOW_DELAY_HOURS,
+              delayUnit: "hours",
+              windowValue:
+                n.conversionWindowHours ?? DEFAULT_METRIC_WINDOW_HOURS,
+              windowUnit: "hours",
+            };
+            n.windowSettings = windowSetting;
+            delete n.conversionWindowDelay;
+            delete n.conversionDelayHours;
+          } else if (n.windowSettings.delayValue === undefined) {
+            const windowSettings: MetricWindowSettings = {
+              ...n.windowSettings,
+              delayValue: n.windowSettings.delayHours ?? 0,
+              delayUnit: n.windowSettings.delayUnit ?? "hours",
+            };
+            n.windowSettings = windowSettings;
+            delete n.windowSettings.delayHours;
+          }
+          if (n.userIdType || n.anonymousIdType) {
+            throw new Error(
+              `Metric "${k}" uses the deprecated userIdType or anonymousIdType fields. Use userIdTypes instead`,
+            );
+          }
+          newConfig.metrics[k] = {
+            ...o,
+            ...n,
+          };
+        }
+      });
+    }
+    if (origConfig.dimensions) {
+      Object.keys(origConfig.dimensions).forEach((k) => {
+        if (!newConfig?.dimensions?.[k]) {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          delete origConfig.dimensions[k];
+        } else {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          const o = origConfig.dimensions[k];
+          const n = newConfig.dimensions[k];
+
+          newConfig.dimensions[k] = {
+            ...o,
+            ...n,
+          };
+        }
+      });
+    }
+
+    if (origConfig.segments) {
+      Object.keys(origConfig.segments).forEach((k) => {
+        if (!newConfig?.segments?.[k]) {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          delete origConfig.segments[k];
+        } else {
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          const o = origConfig.segments[k];
+          const n = newConfig.segments[k];
+
+          newConfig.segments[k] = {
+            ...o,
+            ...n,
+          };
+        }
+      });
+    }
+
+    // Mask secrets in datasource settings
+    if (origConfig.datasources) {
+      Object.keys(origConfig.datasources).forEach((k) => {
+        sanitizeSecrets(
+          // @ts-expect-error TS(2532) If you come across this, please fix it!: Object is possibly 'undefined'.
+          origConfig.datasources[k] as DataSourceInterfaceWithParams,
+        );
+      });
+    }
+    if (newConfig.datasources) {
+      Object.keys(newConfig.datasources).forEach((k) => {
+        sanitizeSecrets(newConfig.datasources[k]);
+      });
+    }
+
+    setDiff({
+      a: dump(origConfig, { skipInvalid: true }),
+      b: dump(newConfig, { skipInvalid: true }),
+    });
   }
 
   const fileTitle = (

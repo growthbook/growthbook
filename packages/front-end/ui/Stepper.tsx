@@ -14,7 +14,7 @@ export default function Stepper({
 }: {
   steps: StepperStep[];
   current: number;
-  onSelect?: (index: number) => void;
+  onSelect: (index: number) => void;
 }) {
   return (
     <ol className={styles.stepper}>
@@ -29,9 +29,9 @@ export default function Stepper({
           <button
             type="button"
             className={styles.button}
-            disabled={disabled || !onSelect}
+            disabled={disabled}
             aria-current={i === current ? "step" : undefined}
-            onClick={() => onSelect?.(i)}
+            onClick={() => onSelect(i)}
           >
             <span className={styles.number}>
               {i < current ? <PiCheck /> : i + 1}

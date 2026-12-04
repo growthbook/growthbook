@@ -12,10 +12,13 @@ import styles from "./cardLayout.module.scss";
 // Every row's control is as wide, so the rows line up; a pair, or a small
 // field beside other text, takes half of it.
 export const FIELD_WIDTH = "240px";
-// Pickers of named things (fact tables, owners, the metric type), wide enough
+// Pickers of named things (fact tables, the metric type), wide enough
 // for the type picker's longest description and no wider than the row.
 export const WIDE_FIELD_WIDTH = "min(100%, 600px)";
 export const HALF_WIDTH = `calc((${FIELD_WIDTH} - var(--space-3)) / 2)`;
+
+export const TIME_UNITS = ["minutes", "hours", "days", "weeks"] as const;
+export type TimeUnit = (typeof TIME_UNITS)[number];
 // Rows inside a part card label narrower than the page's.
 const PART_LABEL_WIDTH = "140px";
 // Where part cards start, past the label column.
