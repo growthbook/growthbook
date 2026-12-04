@@ -56,7 +56,7 @@ export default function HomeCard<T>({
               </Button>
             }
           >
-            Couldn&apos;t load.
+            Couldn&apos;t load {title}.
           </Callout>
         </Box>
       ) : (
