@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import {
-  ExperimentSignalsDimension,
-  experimentSignalsDimension,
+  ExperimentFindingsDimension,
+  experimentFindingsDimension,
   getPendingDimensionFindingsEntry,
 } from "shared/enterprise";
 import {
@@ -28,12 +28,12 @@ const context = {
   models: {},
 } as unknown as Context;
 
-const succeededEntry: ExperimentSignalsDimension = {
+const succeededEntry: ExperimentFindingsDimension = {
   status: "succeeded",
   snapshotId: "snp_a",
   testsRun: 1,
   testsByMetric: { met_1: 1 },
-  signals: [
+  findings: [
     {
       metricId: "met_1",
       variationId: "1",
@@ -58,7 +58,7 @@ describe("DimensionFindingsModel", () => {
     overrides: {
       organization?: string;
       snapshotId?: string;
-      dimensions?: Record<string, ExperimentSignalsDimension>;
+      dimensions?: Record<string, ExperimentFindingsDimension>;
     } = {},
   ) =>
     collection().insertOne({
@@ -200,7 +200,7 @@ describe("DimensionFindingsModel", () => {
         model.setDimensionFindingsEntry("snp_main", "dim_country", {
           ...succeededEntry,
           testsRun: "two",
-        } as unknown as ExperimentSignalsDimension),
+        } as unknown as ExperimentFindingsDimension),
       ).rejects.toThrow();
       expect(await readDimensions("dfnd_1")).toEqual({
         dim_country: getPendingDimensionFindingsEntry(),
@@ -225,7 +225,7 @@ describe("DimensionFindingsModel", () => {
           error: "query failed",
           testsRun: 0,
           testsByMetric: {},
-          signals: null,
+          findings: null,
         },
       });
     });
@@ -252,7 +252,7 @@ describe("DimensionFindingsModel", () => {
 
       const entry = (await readDimensions("dfnd_1")).dim_country;
       expect("snapshotId" in entry).toBe(false);
-      expect(experimentSignalsDimension.safeParse(entry).success).toBe(true);
+      expect(experimentFindingsDimension.safeParse(entry).success).toBe(true);
     });
 
     it("truncates a long error", async () => {

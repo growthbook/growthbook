@@ -1,12 +1,12 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import {
-  DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
-  ExperimentSignalsDimension,
-  experimentSignalComputedRow,
-  experimentSignalRow,
-  experimentSignalsDimension,
-  getDimensionSignalRows,
-  getExperimentSignals,
+  DEFAULT_EXPERIMENT_FINDINGS_SETTINGS,
+  ExperimentFindingsDimension,
+  experimentFindingComputedRow,
+  experimentFindingRow,
+  experimentFindingsDimension,
+  getDimensionFindingRows,
+  getExperimentFindings,
 } from "shared/enterprise";
 import { adjustPValuesBenjaminiHochberg } from "shared/experiments";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
@@ -58,15 +58,15 @@ function slice(
   };
 }
 
-type SignalRowsArgs = Parameters<typeof getDimensionSignalRows>[0];
+type FindingRowsArgs = Parameters<typeof getDimensionFindingRows>[0];
 
 // One treatment, `goal` as the only corrected metric, and no gates or row
 // filter unless a test sets them.
-function signalRows(
-  args: Pick<SignalRowsArgs, "results" | "overall" | "metricIds"> &
-    Partial<SignalRowsArgs>,
+function findingRows(
+  args: Pick<FindingRowsArgs, "results" | "overall" | "metricIds"> &
+    Partial<FindingRowsArgs>,
 ) {
-  return getDimensionSignalRows({
+  return getDimensionFindingRows({
     variationIds: ["control", "treatment"],
     goalMetricIds: ["goal"],
     guardrailMetricIds: [],
@@ -96,15 +96,15 @@ const countryOverall = overallOf({
   goal: { ...stat(6.65, 0.8), ci: [5.08, 8.22] },
 });
 
-describe("getDimensionSignalRows", () => {
+describe("getDimensionFindingRows", () => {
   it("tests each value against the rest of the dimension", () => {
-    const { signals, testsRun, testsByMetric } = signalRows({
+    const { findings, testsRun, testsByMetric } = findingRows({
       results: country,
       overall: countryOverall,
       metricIds: ["goal"],
     });
-    signals.forEach((row) => experimentSignalRow.parse(row));
-    const { US, UK, Germany, Brazil } = rowsByValue(signals);
+    findings.forEach((row) => experimentFindingRow.parse(row));
+    const { US, UK, Germany, Brazil } = rowsByValue(findings);
 
     expect(testsRun).toBe(4);
     expect(testsByMetric).toEqual({ goal: 4 });
@@ -130,7 +130,7 @@ describe("getDimensionSignalRows", () => {
   });
 
   it("keeps a row only when a read could show it", () => {
-    const { signals, testsRun } = signalRows({
+    const { findings, testsRun } = findingRows({
       results: country,
       overall: countryOverall,
       metricIds: ["goal"],
@@ -138,7 +138,7 @@ describe("getDimensionSignalRows", () => {
     });
 
     // UK has a p-value of 0.14 and no gap, but it is still counted
-    expect(signals.map((row) => row.value)).toEqual([
+    expect(findings.map((row) => row.value)).toEqual([
       "US",
       "Germany",
       "Brazil",
@@ -147,7 +147,7 @@ describe("getDimensionSignalRows", () => {
   });
 
   it("handles a slice that dominates the dimension", () => {
-    const { signals } = signalRows({
+    const { findings } = findingRows({
       results: [
         slice("desktop", 0.9, { goal: stat(5, 0.5) }),
         slice("mobile", 0.06, { goal: stat(6, 2) }),
@@ -156,7 +156,7 @@ describe("getDimensionSignalRows", () => {
       overall: overallOf({ goal: stat(5.02, 0.48) }),
       metricIds: ["goal"],
     });
-    const { desktop, mobile } = rowsByValue(signals);
+    const { desktop, mobile } = rowsByValue(findings);
 
     // Rest of desktop: lift 5.2, variance 2.44
     expect(desktop.z).toBeCloseTo(-0.2 / Math.sqrt(0.25 + 2.44), 10);
@@ -177,14 +177,14 @@ describe("getDimensionSignalRows", () => {
     };
     const gaps = (overall: SnapshotMetric) =>
       rowsByValue(
-        signalRows({
+        findingRows({
           results: [
             slice("free", 0.5, { goal: openAbove }),
             slice("paid", 0.5, { goal: openBelow }),
           ],
           overall: overallOf({ goal: overall }),
           metricIds: ["goal"],
-        }).signals,
+        }).findings,
       );
 
     const below = gaps({ ...stat(0, 1), ci: [-Infinity, 1] });
@@ -201,7 +201,7 @@ describe("getDimensionSignalRows", () => {
       ...stat(-5, 2.07),
       effectMoments: undefined,
     };
-    const { signals, testsRun, testsByMetric } = signalRows({
+    const { findings, testsRun, testsByMetric } = findingRows({
       results: [
         ...country.slice(0, 2),
         slice("Germany", 0.15, { goal: withoutMoments }),
@@ -213,33 +213,33 @@ describe("getDimensionSignalRows", () => {
     expect(testsRun).toBe(0);
     expect(testsByMetric).toEqual({});
     // Only Germany has a gap
-    expect(signals).toHaveLength(1);
-    expect(signals[0]).toMatchObject({ value: "Germany", z: null });
-    expect(signals[0].gap).toBeCloseTo(6.02, 2);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ value: "Germany", z: null });
+    expect(findings[0].gap).toBeCloseTo(6.02, 2);
   });
 
   it("runs no test on a dimension with one value", () => {
-    const { signals, testsRun } = signalRows({
+    const { findings, testsRun } = findingRows({
       results: [country[2]],
       overall: countryOverall,
       metricIds: ["goal"],
     });
 
     expect(testsRun).toBe(0);
-    expect(signals).toHaveLength(1);
-    expect(signals[0]).toMatchObject({ z: null, unitShare: 1 });
-    expect(signals[0].gap).toBeCloseTo(6.02, 2);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ z: null, unitShare: 1 });
+    expect(findings[0].gap).toBeCloseTo(6.02, 2);
   });
 
   it("leaves a slice with no baseline total out of the test", () => {
     const empty = slice("Other", 0.1, { goal: stat(50, 1) });
     empty.variations[0].metrics.goal.value = 0;
-    const { signals, testsRun } = signalRows({
+    const { findings, testsRun } = findingRows({
       results: [...country, empty],
       overall: countryOverall,
       metricIds: ["goal"],
     });
-    const rows = rowsByValue(signals);
+    const rows = rowsByValue(findings);
 
     expect(testsRun).toBe(4);
     expect(rows.Other.z).toBeNull();
@@ -248,7 +248,7 @@ describe("getDimensionSignalRows", () => {
 
   it("runs no test when the value or the rest is below the minimum", () => {
     const withMinimum = (minSampleSize: number) => {
-      const { signals, testsRun } = signalRows({
+      const { findings, testsRun } = findingRows({
         results: [
           slice("desktop", 0.9, { goal: stat(5, 0.5) }),
           slice("mobile", 0.06, { goal: stat(6, 2) }),
@@ -258,7 +258,7 @@ describe("getDimensionSignalRows", () => {
         metricIds: ["goal"],
         minSampleSizes: { goal: minSampleSize },
       });
-      return { testsRun, zs: signals.map((row) => [row.value, row.z]) };
+      return { testsRun, zs: findings.map((row) => [row.value, row.z]) };
     };
     const ungated = withMinimum(0);
     expect(ungated.testsRun).toBe(3);
@@ -273,13 +273,13 @@ describe("getDimensionSignalRows", () => {
   });
 
   it("keeps the row and gap of a value below the minimum", () => {
-    const { signals, testsRun } = signalRows({
+    const { findings, testsRun } = findingRows({
       results: country,
       overall: countryOverall,
       metricIds: ["goal"],
       minSampleSizes: { goal: 1200 },
     });
-    const rows = rowsByValue(signals);
+    const rows = rowsByValue(findings);
 
     expect(testsRun).toBe(3);
     expect(rows.Brazil.z).toBeNull();
@@ -288,7 +288,7 @@ describe("getDimensionSignalRows", () => {
   });
 
   it("keeps the row and gap of a quantile metric but runs no test", () => {
-    const { signals, testsByMetric } = signalRows({
+    const { findings, testsByMetric } = findingRows({
       results: country.map((result) => ({
         ...result,
         variations: result.variations.map((variation) => ({
@@ -304,8 +304,8 @@ describe("getDimensionSignalRows", () => {
       goalMetricIds: ["goal", "p90"],
       quantileMetricIds: ["p90"],
     });
-    const quantile = signals.filter((row) => row.metricId === "p90");
-    const goal = rowsByValue(signals.filter((row) => row.metricId === "goal"));
+    const quantile = findings.filter((row) => row.metricId === "p90");
+    const goal = rowsByValue(findings.filter((row) => row.metricId === "goal"));
 
     expect(testsByMetric).toEqual({ goal: 4 });
     expect(quantile.map((row) => [row.value, row.z])).toEqual([
@@ -322,37 +322,37 @@ describe("getDimensionSignalRows", () => {
       slice("paid", 0.5, { goal: stat(-100, 1) }),
     ];
     results[1].variations[1].metrics.goal.value = 0;
-    const { signals, testsRun } = signalRows({
+    const { findings, testsRun } = findingRows({
       results,
       overall: overallOf({ goal: stat(0, 1) }),
       metricIds: ["goal"],
     });
 
     expect(testsRun).toBe(0);
-    expect(signals.map((row) => row.z)).toEqual([null, null]);
+    expect(findings.map((row) => row.z)).toEqual([null, null]);
   });
 
   it("returns no rows for a value with a sample ratio mismatch", () => {
     const results = country.map((result) =>
       result.name === "Germany" ? { ...result, srm: 0.0001 } : result,
     );
-    const { signals } = signalRows({
+    const { findings } = findingRows({
       results,
       overall: countryOverall,
       metricIds: ["goal"],
       srmThreshold: 0.001,
     });
 
-    expect(signals.map((row) => row.value)).toEqual(["US", "UK", "Brazil"]);
+    expect(findings.map((row) => row.value)).toEqual(["US", "UK", "Brazil"]);
     // Germany still counts in the rest of the others
-    expect(signals[0].z).toBeCloseTo(3.94, 2);
+    expect(findings[0].z).toBeCloseTo(3.94, 2);
   });
 
   it("does not count gated tests", () => {
     const results = country.map((result) =>
       result.name === "Germany" ? { ...result, srm: 0.0001 } : result,
     );
-    const { testsRun, testsByMetric } = signalRows({
+    const { testsRun, testsByMetric } = findingRows({
       results,
       overall: countryOverall,
       metricIds: ["goal"],
@@ -374,7 +374,7 @@ describe("getDimensionSignalRows", () => {
       ci: [0, 0],
       errorMessage: "variance is zero",
     };
-    const { signals, testsRun } = signalRows({
+    const { findings, testsRun } = findingRows({
       results: [...country, slice("Other", 0.1, { goal: failed })],
       overall: countryOverall,
       metricIds: ["goal"],
@@ -382,14 +382,14 @@ describe("getDimensionSignalRows", () => {
 
     expect(testsRun).toBe(0);
     // The values with a gap
-    expect(signals.map((row) => [row.value, row.z])).toEqual([
+    expect(findings.map((row) => [row.value, row.z])).toEqual([
       ["Germany", null],
       ["Brazil", null],
     ]);
   });
 
   it("tests a secondary metric but stores it only with a gap", () => {
-    const { signals, testsRun, testsByMetric } = signalRows({
+    const { findings, testsRun, testsByMetric } = findingRows({
       results: country.map((result) => ({
         ...result,
         variations: result.variations.map((variation) => ({
@@ -404,7 +404,7 @@ describe("getDimensionSignalRows", () => {
       metricIds: ["goal", "secondary"],
       fdrSome: 0.05,
     });
-    const secondary = signals.filter((row) => row.metricId === "secondary");
+    const secondary = findings.filter((row) => row.metricId === "secondary");
 
     expect(testsRun).toBe(4);
     expect(testsByMetric).toEqual({ goal: 4 });
@@ -421,7 +421,7 @@ describe("getDimensionSignalRows", () => {
     });
     const overall = overallOf(metrics(0.5), metrics(0.5));
     const run = (results: ExperimentReportResultDimension[]) =>
-      signalRows({
+      findingRows({
         results,
         overall,
         variationIds: ["control", "a", "b"],
@@ -442,7 +442,7 @@ describe("getDimensionSignalRows", () => {
     ]);
     expect(browser.testsRun).toBe(12);
     expect(browser.testsByMetric).toEqual({ goal: 6, guard: 6 });
-    expect(new Set(browser.signals.map((row) => row.variationId))).toEqual(
+    expect(new Set(browser.findings.map((row) => row.variationId))).toEqual(
       new Set(["a", "b"]),
     );
 
@@ -457,13 +457,13 @@ describe("getDimensionSignalRows", () => {
   });
 });
 
-describe("getExperimentSignals", () => {
-  const settings = DEFAULT_EXPERIMENT_SIGNALS_SETTINGS;
+describe("getExperimentFindings", () => {
+  const settings = DEFAULT_EXPERIMENT_FINDINGS_SETTINGS;
   const succeeded = (
-    result: ReturnType<typeof getDimensionSignalRows>,
-  ): ExperimentSignalsDimension => ({ status: "succeeded", ...result });
+    result: ReturnType<typeof getDimensionFindingRows>,
+  ): ExperimentFindingsDimension => ({ status: "succeeded", ...result });
   const countryEntry = succeeded(
-    signalRows({
+    findingRows({
       results: country,
       overall: countryOverall,
       metricIds: ["goal"],
@@ -482,17 +482,17 @@ describe("getExperimentSignals", () => {
       filler: succeeded({
         testsRun: 316,
         testsByMetric: { goal: 316 },
-        signals: [],
+        findings: [],
       }),
     };
     Object.values(dimensions).forEach((entry) =>
-      experimentSignalsDimension.parse(entry),
+      experimentFindingsDimension.parse(entry),
     );
-    const { status, rows, familySize, testsByMetric } = getExperimentSignals({
+    const { status, rows, familySize, testsByMetric } = getExperimentFindings({
       dimensions,
       settings,
     });
-    rows.forEach((row) => experimentSignalComputedRow.parse(row));
+    rows.forEach((row) => experimentFindingComputedRow.parse(row));
     const { US, UK, Germany, Brazil } = rowsByValue(rows);
 
     expect(status).toBe("done");
@@ -545,7 +545,7 @@ describe("getExperimentSignals", () => {
         Object.entries(fixture).map(([dimensionId, results]) => [
           dimensionId,
           succeeded(
-            signalRows({
+            findingRows({
               results,
               overall,
               metricIds: ["goal", "guard", "secondary"],
@@ -562,7 +562,7 @@ describe("getExperimentSignals", () => {
 
     // Every corrected test, stored with no row filter
     const allTests = Object.entries(run(1)).flatMap(([dimensionId, entry]) =>
-      (entry.signals ?? [])
+      (entry.findings ?? [])
         .filter((row) => row.z !== null && row.metricId !== "secondary")
         .map((row) => ({
           key: key(dimensionId, row),
@@ -578,7 +578,7 @@ describe("getExperimentSignals", () => {
     );
 
     const stored = run(settings.fdrSome);
-    const { rows, familySize } = getExperimentSignals({
+    const { rows, familySize } = getExperimentFindings({
       dimensions: stored,
       settings,
     });
@@ -597,7 +597,7 @@ describe("getExperimentSignals", () => {
     // The fixture has both tiers, tests that were not stored, and stored tests
     // that lose their tier to the correction
     const storedTests = Object.values(stored).flatMap((entry) =>
-      (entry.signals ?? []).filter(
+      (entry.findings ?? []).filter(
         (row) => row.z !== null && row.metricId !== "secondary",
       ),
     );
@@ -614,26 +614,26 @@ describe("getExperimentSignals", () => {
     const unfinished = {
       testsRun: 50,
       testsByMetric: { goal: 50 },
-      signals: countryEntry.signals,
+      findings: countryEntry.findings,
     };
-    const failed: ExperimentSignalsDimension = {
+    const failed: ExperimentFindingsDimension = {
       ...unfinished,
       status: "failed",
       error: "query failed",
     };
-    const alone = getExperimentSignals({
+    const alone = getExperimentFindings({
       dimensions: { country: countryEntry },
       settings,
     });
 
     expect(
-      getExperimentSignals({
+      getExperimentFindings({
         dimensions: { country: countryEntry, device: failed },
         settings,
       }),
     ).toEqual(alone);
     expect(
-      getExperimentSignals({
+      getExperimentFindings({
         dimensions: {
           country: countryEntry,
           device: failed,
@@ -647,12 +647,12 @@ describe("getExperimentSignals", () => {
 
   it("takes the tier thresholds from the settings", () => {
     const tier = (fdrHigh: number, fdrSome: number) =>
-      getExperimentSignals({
+      getExperimentFindings({
         dimensions: {
           plan: succeeded({
             testsRun: 1,
             testsByMetric: { goal: 1 },
-            signals: [
+            findings: [
               {
                 metricId: "goal",
                 variationId: "treatment",
@@ -685,7 +685,7 @@ describe("getExperimentSignals", () => {
 
   it("never corrects or tiers a secondary metric", () => {
     const entry = succeeded(
-      signalRows({
+      findingRows({
         results: country.map((result) => ({
           ...result,
           variations: result.variations.map((variation) => ({
@@ -700,7 +700,7 @@ describe("getExperimentSignals", () => {
         fdrSome: settings.fdrSome,
       }),
     );
-    const { rows, familySize, testsByMetric } = getExperimentSignals({
+    const { rows, familySize, testsByMetric } = getExperimentFindings({
       dimensions: { country: entry },
       settings,
     });
@@ -717,18 +717,18 @@ describe("getExperimentSignals", () => {
   });
 
   it("sums the counts of the dimensions", () => {
-    const { familySize, testsByMetric } = getExperimentSignals({
+    const { familySize, testsByMetric } = getExperimentFindings({
       dimensions: {
         browser: succeeded({
           testsRun: 12,
           testsByMetric: { goal: 6, guard: 6 },
-          signals: [],
+          findings: [],
         }),
-        plan: succeeded({ testsRun: 0, testsByMetric: {}, signals: [] }),
+        plan: succeeded({ testsRun: 0, testsByMetric: {}, findings: [] }),
         device: succeeded({
           testsRun: 6,
           testsByMetric: { goal: 4, guard: 2 },
-          signals: [],
+          findings: [],
         }),
       },
       settings,

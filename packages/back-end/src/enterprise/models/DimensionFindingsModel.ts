@@ -1,8 +1,8 @@
 import {
   DimensionFindingsInterface,
-  ExperimentSignalsDimension,
+  ExperimentFindingsDimension,
   dimensionFindingsValidator,
-  experimentSignalsDimension,
+  experimentFindingsDimension,
   isSafeDimensionFindingsKey,
 } from "shared/enterprise";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
@@ -20,11 +20,11 @@ const MAX_ERROR_LENGTH = 500;
  */
 function parseDimensionFindingsEntry(
   entry: unknown,
-): ExperimentSignalsDimension {
-  const parsed = experimentSignalsDimension.parse(entry);
+): ExperimentFindingsDimension {
+  const parsed = experimentFindingsDimension.parse(entry);
   return Object.fromEntries(
     Object.entries(parsed).filter(([, value]) => value !== undefined),
-  ) as ExperimentSignalsDimension;
+  ) as ExperimentFindingsDimension;
 }
 
 // TypeScript's `string` is erased at runtime and these reach a query or an
@@ -97,7 +97,7 @@ export class DimensionFindingsModel extends BaseClass {
   public async setDimensionFindingsEntry(
     snapshotId: string,
     dimensionId: string,
-    entry: ExperimentSignalsDimension,
+    entry: ExperimentFindingsDimension,
   ): Promise<boolean> {
     assertSafeWriteTarget(snapshotId, dimensionId);
     const parsed = parseDimensionFindingsEntry(entry);
@@ -138,7 +138,7 @@ export class DimensionFindingsModel extends BaseClass {
       error: error.slice(0, MAX_ERROR_LENGTH),
       testsRun: 0,
       testsByMetric: {},
-      signals: null,
+      findings: null,
     });
 
     const result = await this._dangerousGetCollection().updateOne(

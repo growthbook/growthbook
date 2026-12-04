@@ -1,6 +1,6 @@
 import {
   dimensionFindingsValidator,
-  experimentSignalsDimension,
+  experimentFindingsDimension,
   getPendingDimensionFindingsEntry,
   isSafeDimensionFindingsKey,
 } from "shared/enterprise";
@@ -22,7 +22,7 @@ const baseDoc = {
       snapshotId: "snp_a",
       testsRun: 2,
       testsByMetric: { met_1: 2 },
-      signals: [
+      findings: [
         {
           metricId: "met_1",
           variationId: "1",
@@ -60,12 +60,12 @@ describe("isSafeDimensionFindingsKey", () => {
 describe("getPendingDimensionFindingsEntry", () => {
   it("is a valid pending entry", () => {
     expect(
-      experimentSignalsDimension.parse(getPendingDimensionFindingsEntry()),
+      experimentFindingsDimension.parse(getPendingDimensionFindingsEntry()),
     ).toEqual({
       status: "pending",
       testsRun: 0,
       testsByMetric: {},
-      signals: null,
+      findings: null,
     });
   });
 });

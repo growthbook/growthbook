@@ -1,10 +1,10 @@
 import { z } from "zod";
 import { baseSchema } from "../../validators/base-model";
 import {
-  ExperimentSignalsDimension,
-  experimentSignalsDimension,
-  experimentSignalsSettings,
-} from "./experiment-signals";
+  ExperimentFindingsDimension,
+  experimentFindingsDimension,
+  experimentFindingsSettings,
+} from "./experiment-findings";
 
 // One document per Overall Results update.
 export const dimensionFindingsValidator = baseSchema
@@ -16,9 +16,9 @@ export const dimensionFindingsValidator = baseSchema
     // The update's DAG. Lets a reader tell whether a pending entry is still coming.
     dagId: z.string().optional(),
     // What the run was computed with.
-    settings: experimentSignalsSettings,
+    settings: experimentFindingsSettings,
     // Keyed by dimension ID; each breakdown's runner replaces its own entry.
-    dimensions: z.record(z.string(), experimentSignalsDimension),
+    dimensions: z.record(z.string(), experimentFindingsDimension),
   })
   .strict();
 
@@ -48,11 +48,11 @@ export function isSafeDimensionFindingsKey(id: string): boolean {
 }
 
 // The entry a dimension gets when its breakdown is planned but has not run.
-export function getPendingDimensionFindingsEntry(): ExperimentSignalsDimension {
+export function getPendingDimensionFindingsEntry(): ExperimentFindingsDimension {
   return {
     status: "pending",
     testsRun: 0,
     testsByMetric: {},
-    signals: null,
+    findings: null,
   };
 }

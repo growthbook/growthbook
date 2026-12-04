@@ -1,17 +1,18 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import { ExperimentReportResultDimension } from "shared/types/report";
 import type {
-  ExperimentSignalComputedRow,
-  ExperimentSignalRow,
-  ExperimentSignalTier,
-  ExperimentSignalsDimension,
-  ExperimentSignalsSettings,
-} from "./validators/experiment-signals";
+  ExperimentFindingComputedRow,
+  ExperimentFindingRow,
+  ExperimentFindingTier,
+  ExperimentFindingsDimension,
+  ExperimentFindingsSettings,
+} from "./validators/experiment-findings";
 
-export const DEFAULT_EXPERIMENT_SIGNALS_SETTINGS: ExperimentSignalsSettings = {
-  fdrHigh: 0.01,
-  fdrSome: 0.05,
-};
+export const DEFAULT_EXPERIMENT_FINDINGS_SETTINGS: ExperimentFindingsSettings =
+  {
+    fdrHigh: 0.01,
+    fdrSome: 0.05,
+  };
 
 type Bounds = [number | null, number | null];
 
@@ -130,7 +131,7 @@ function getTestedSlices(
  * from the overall one, or it is a counted test with a p-value at or below
  * `fdrSome`. Correcting never lowers a p-value, so no other row can get a tier.
  */
-export function getDimensionSignalRows({
+export function getDimensionFindingRows({
   results,
   overall,
   variationIds,
@@ -152,8 +153,8 @@ export function getDimensionSignalRows({
   minSampleSizes: Record<string, number>;
   srmThreshold: number;
   fdrSome: number;
-}): Pick<ExperimentSignalsDimension, "testsRun" | "testsByMetric"> & {
-  signals: ExperimentSignalRow[];
+}): Pick<ExperimentFindingsDimension, "testsRun" | "testsByMetric"> & {
+  findings: ExperimentFindingRow[];
 } {
   const units = results.map((result) =>
     result.variations.reduce((sum, variation) => sum + variation.users, 0),
@@ -163,7 +164,7 @@ export function getDimensionSignalRows({
 
   let testsRun = 0;
   const testsByMetric: Record<string, number> = {};
-  const signals: ExperimentSignalRow[] = [];
+  const findings: ExperimentFindingRow[] = [];
   metricIds.forEach((metricId) => {
     for (
       let variationIndex = 1;
@@ -203,7 +204,7 @@ export function getDimensionSignalRows({
         }
         if (!(gap > 0) && !(counted && getPValue(z) <= fdrSome)) return;
 
-        signals.push({
+        findings.push({
           metricId,
           variationId: variationIds[variationIndex],
           value: result.name,
@@ -217,13 +218,13 @@ export function getDimensionSignalRows({
       });
     }
   });
-  return { testsRun, testsByMetric, signals };
+  return { testsRun, testsByMetric, findings };
 }
 
 function getTier(
   pValueAdjusted: number | null,
-  settings: ExperimentSignalsSettings,
-): ExperimentSignalTier | null {
+  settings: ExperimentFindingsSettings,
+): ExperimentFindingTier | null {
   if (pValueAdjusted === null) return null;
   if (pValueAdjusted <= settings.fdrHigh) return "high";
   if (pValueAdjusted <= settings.fdrSome) return "some";
@@ -236,22 +237,22 @@ function getTier(
  * counted tests for its metric. The rows must have been stored with
  * `settings.fdrSome`.
  */
-export function getExperimentSignals({
+export function getExperimentFindings({
   dimensions,
   settings,
 }: {
-  dimensions: Record<string, ExperimentSignalsDimension>;
-  settings: ExperimentSignalsSettings;
+  dimensions: Record<string, ExperimentFindingsDimension>;
+  settings: ExperimentFindingsSettings;
 }): {
   status: "analyzing" | "done";
   familySize: number;
   testsByMetric: Record<string, number>;
-  rows: ExperimentSignalComputedRow[];
+  rows: ExperimentFindingComputedRow[];
 } {
   const entries = Object.entries(dimensions);
   let familySize = 0;
   const testsByMetric: Record<string, number> = {};
-  const stored: (ExperimentSignalRow & { dimensionId: string })[] = [];
+  const stored: (ExperimentFindingRow & { dimensionId: string })[] = [];
   const tests: { index: number; pValue: number }[] = [];
   entries.forEach(([dimensionId, entry]) => {
     if (entry.status !== "succeeded") return;
@@ -261,7 +262,7 @@ export function getExperimentSignals({
       testsByMetric[metricId] =
         (testsByMetric[metricId] ?? 0) + entry.testsByMetric[metricId];
     });
-    (entry.signals ?? []).forEach((row) => {
+    (entry.findings ?? []).forEach((row) => {
       if (row.z !== null && countedMetricIds.has(row.metricId)) {
         tests.push({ index: stored.length, pValue: getPValue(row.z) });
       }
