@@ -3,6 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowDownBold } from "react-icons/pi";
 import { FunnelStep } from "shared/types/fact-table";
 import Avatar from "@/ui/Avatar";
+import Frame from "@/ui/Frame";
 import { PART_ICON_SIZE, PartDivider } from "./cardLayout";
 
 export function FunnelThenDivider() {
@@ -25,11 +26,27 @@ export function FunnelStepTitle({
 }) {
   return (
     <Flex align="center" gap="2" minWidth="0">
-      {/* Hangs in the gutter, so every step's number lines up. */}
-      {before ? <Box ml="-22px">{before}</Box> : null}
+      {before}
       <Avatar size="sm">{index + 1}</Avatar>
       {name}
     </Flex>
+  );
+}
+
+export function FunnelStepCard({ children }: { children: ReactNode }) {
+  return (
+    <Frame mb="0" px="4" py="2" style={{ backgroundColor: "var(--gray-a2)" }}>
+      {children}
+    </Frame>
+  );
+}
+
+// Between step cards, outside them.
+export function FunnelStepGap() {
+  return (
+    <Box my="2">
+      <FunnelThenDivider />
+    </Box>
   );
 }
 
