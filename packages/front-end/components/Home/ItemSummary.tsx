@@ -23,7 +23,7 @@ export default function ItemSummary({
   // `tooltip` explains the status; it shows under the badge.
   badge?: { label: string; color: RadixColor; tooltip: string };
   summary?: string;
-  meta?: string;
+  meta?: ReactNode;
   children: ReactNode;
 }): ReactElement {
   const { open, setOpen, triggerProps } = useHoverIntent();
