@@ -1,0 +1,85 @@
+// Both pickers' highlighted row: violet 3, so the avatar stays readable.
+@mixin mentionHighlight {
+  &,
+  :global(.rt-Text) {
+    color: var(--violet-12);
+  }
+
+  .hint :global(.rt-Text) {
+    color: var(--violet-11);
+  }
+
+  :global(.rt-AvatarRoot),
+  .team {
+    box-shadow: 0 0 0 1.5px var(--color-panel-solid);
+  }
+}
+
+.row {
+  height: 32px;
+  min-width: 0;
+  color: var(--gray-12);
+}
+
+.highlighted {
+  @include mentionHighlight;
+}
+
+.team {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-2);
+  background: var(--gray-a3);
+  color: var(--gray-11);
+}
+
+.hint {
+  flex: none;
+  margin-left: auto;
+  padding-left: 8px;
+
+  :global(.rt-Text) {
+    font-size: var(--font-size-1);
+    color: var(--gray-11);
+  }
+}
+
+// The textarea editor's picker; the rich text editor's lives in
+// ui/RichTextEditorMentions.module.scss.
+.dropdown:global(.rta__autocomplete) {
+  margin-top: 22px;
+  min-width: 240px;
+  max-width: 320px;
+  padding: 4px;
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-3);
+  background: var(--color-panel-solid);
+  box-shadow: var(--shadow-5);
+}
+
+.list:global(.rta__list) {
+  border: none;
+}
+
+.list :global(.rta__item) {
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-2);
+  background: transparent;
+}
+
+.list :global(.rta__entity) {
+  display: block;
+  padding: 0 8px;
+  background: transparent;
+  color: inherit;
+}
+
+.list :global(.rta__item--selected) {
+  background: var(--violet-3);
+
+  .row {
+    @include mentionHighlight;
+  }
+}

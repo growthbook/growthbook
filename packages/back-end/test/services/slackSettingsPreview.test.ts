@@ -1,4 +1,4 @@
-import { previewNotificationEventNames } from "shared/notifications";
+import { previewEventNames } from "shared/events";
 import { sendEventWebhook } from "back-end/src/events/handlers/webhooks/sendEventWebhook";
 import { renderNotificationCard } from "back-end/src/services/notificationCards/renderNotificationCard";
 import { ReqContext } from "back-end/types/request";
@@ -63,7 +63,7 @@ const context = {
   },
 } as unknown as ReqContext;
 beforeEach(() => jest.clearAllMocks());
-it.each(previewNotificationEventNames)(
+it.each(previewEventNames)(
   "renders a real Slack message for sample %s",
   async (event) => {
     const preview = await buildSlackSettingsPreview(context, event, {
@@ -146,7 +146,7 @@ it("falls back to the same text sample if the image upload fails", async () => {
 it.each(["digest:scorecard", "digest:feature"])(
   "rejects the removed digest preview %s",
   async (name) => {
-    expect(previewNotificationEventNames).not.toContain(name);
+    expect(previewEventNames).not.toContain(name);
     await expect(
       buildSlackSettingsPreview(context, name, { type: "text" }),
     ).rejects.toThrow("Unsupported test event");

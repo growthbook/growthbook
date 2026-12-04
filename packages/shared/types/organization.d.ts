@@ -29,6 +29,7 @@ import {
   member,
   memberRoleInfo,
   memberRoleWithProjects,
+  OrgNotificationSettings,
   pendingMember,
   projectMemberRole,
   SdkPayloadSizeAlert,
@@ -356,6 +357,8 @@ export interface OrganizationSettings {
   // live version (or whose approval has gone stale) must be rebased
   // ("Rebase with live") before it can be published.
   requireRebaseBeforePublish?: boolean;
+  // An org can pin a push channel off for everyone; in-app is always on.
+  notifications?: OrgNotificationSettings;
   // When enabled, anyone with publish permission can revert to a previously
   // published revision and publish it immediately, even when approvals are
   // otherwise required. Reverts restore an already-reviewed state, so the

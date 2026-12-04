@@ -5,6 +5,7 @@ import type {
 import type { TeamInterface } from "../../../types/team";
 import {
   getRevisionKey,
+  getLiveRevision,
   canUserReviewEntity,
   checkMergeConflicts,
   getRevisionUpdatableFields,
@@ -1693,5 +1694,58 @@ describe("reviewCoverageProjects", () => {
         { op: "replace", path: "/projects", value: ["b"] },
       ]),
     ).toEqual(["a"]);
+  });
+});
+
+describe("getLiveRevision", () => {
+  const merged = (
+    id: string,
+    mergedAt: string | null,
+    dateUpdated: string,
+    version?: number,
+  ) => ({
+    id,
+    status: "merged" as const,
+    dateUpdated: new Date(dateUpdated),
+    ...(version !== undefined ? { version } : {}),
+    ...(mergedAt
+      ? {
+          resolution: {
+            action: "merged" as const,
+            userId: "u_1",
+            dateCreated: new Date(mergedAt),
+          },
+        }
+      : {}),
+  });
+
+  it("is the latest merge, whatever was written to older ones since", () => {
+    // v1 was merged first, then took a comment after v2 landed.
+    expect(
+      getLiveRevision([
+        merged("v1", "2026-01-01", "2026-03-01", 1),
+        merged("v2", "2026-02-01", "2026-02-01", 2),
+      ])?.id,
+    ).toBe("v2");
+  });
+
+  it("breaks a tie on the merge date by version, as the landing engine does", () => {
+    expect(
+      getLiveRevision([
+        merged("v3", "2026-02-01", "2026-02-01", 3),
+        merged("v4", "2026-02-01", "2026-01-01", 4),
+      ])?.id,
+    ).toBe("v4");
+  });
+
+  it("falls back to dateUpdated for a merge without a resolution", () => {
+    expect(
+      getLiveRevision([
+        merged("old", null, "2026-01-01"),
+        merged("new", null, "2026-02-01"),
+        { id: "draft", status: "draft" as const, dateUpdated: new Date() },
+      ])?.id,
+    ).toBe("new");
+    expect(getLiveRevision([])).toBeUndefined();
   });
 });

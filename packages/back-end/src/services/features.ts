@@ -4987,16 +4987,21 @@ export async function getFeatureReviewFootprint({
   context,
   feature,
   revision,
+  loaded,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  // Live and the draft's base, when the caller has read them already.
+  loaded?: { live: FeatureRevisionInterface; base: FeatureRevisionInterface };
 }): Promise<ReviewAuthorityFootprint> {
-  const { live, base } = await getLiveAndBaseRevisionsForFeature({
-    context,
-    feature,
-    revision,
-  });
+  const { live, base } =
+    loaded ??
+    (await getLiveAndBaseRevisionsForFeature({
+      context,
+      feature,
+      revision,
+    }));
 
   return getReviewAuthorityFootprint({
     revision,
@@ -5056,12 +5061,15 @@ export async function getFeatureReviewApproverProjects({
   context,
   feature,
   revision,
+  loadedLive,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  loadedLive?: FeatureRevisionInterface;
 }): Promise<string[]> {
-  const live = await getLiveRevisionForFeature(context, feature);
+  const live =
+    loadedLive ?? (await getLiveRevisionForFeature(context, feature));
   return (
     getRevisionReviewRequirement({
       feature,

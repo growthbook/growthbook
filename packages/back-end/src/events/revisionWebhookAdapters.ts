@@ -8,6 +8,10 @@ import type { Context } from "back-end/src/models/BaseModel";
 import { dispatchSavedGroupRevisionEvent } from "back-end/src/services/savedGroupRevisionEvents";
 import { dispatchConstantRevisionEvent } from "back-end/src/services/constantRevisionEvents";
 import { dispatchConfigRevisionEvent } from "back-end/src/services/configRevisionEvents";
+import type {
+  CommentInput,
+  ReviewersChange,
+} from "back-end/src/events/reviewSnapshots";
 import { dispatchSdkConnectionRevisionEvent } from "back-end/src/services/sdkConnectionRevisionEvents";
 
 /**
@@ -52,7 +56,7 @@ export function revisionEventProjects(
 // can statically import each entity's event-dispatch service safely.
 //
 // To add webhook events for a new approval type, add one entry to `registry`
-// below (plus its dispatch service + notificationEvents). The generic revision
+// below (plus its dispatch service + eventRegistry). The generic revision
 // controller dispatches via `getRevisionWebhookAdapter` and never names a
 // specific entity type.
 
@@ -99,7 +103,14 @@ export type RevisionLifecycleAction =
   // Recall returns an active review to draft; reopen revives discarded work.
   | { type: "recalled" }
   // Lifecycle transitions must not reuse content-diff events.
-  | { type: "reviewRetracted" }
+  | {
+      type: "reviewRetracted";
+      previousDecision?: "approve" | "request-changes" | null;
+    }
+  // Review activity: notification-only events.
+  | ({ type: "reviewersChanged" } & ReviewersChange)
+  | { type: "commentEdited"; before: CommentInput; after: CommentInput }
+  | { type: "commentDeleted"; comment: CommentInput }
   | { type: "publishScheduleChanged" }
   // Reverted fires for direct and approval-gated landings.
   | { type: "reverted" };

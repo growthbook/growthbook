@@ -1,6 +1,5 @@
 import {
   assertTargetingDestination,
-  canCommentOnRevisionEntity,
   canStageArchiveDraft,
   holdsMoveDestination,
   metadataTouchesPayload,
@@ -17,8 +16,6 @@ import {
   SDKLanguage,
 } from "shared/types/sdk-connection";
 import {
-  featureReviewCandidateProjects,
-  ANY_REVIEW_FOOTPRINT,
   MergeResultChanges,
   MergeStrategy,
   assertSchemaMatchesValueType,
@@ -39,7 +36,6 @@ import {
   getRevertTargetHoldout,
   featureRuleMergeConfig,
   resolveDraftEdit,
-  getReviewSetting,
   getRulesForEnvironment,
   isFeatureStale,
   liveRevisionFromFeature,
@@ -77,6 +73,8 @@ import {
   RevisionRampUpdateAction,
   SafeRolloutInterface,
   SafeRolloutRule,
+  reviewerInputListSchema,
+  reviewAnchorSchema,
 } from "shared/validators";
 import { FeatureUsageLookback } from "shared/types/integrations";
 import {
@@ -108,6 +106,14 @@ import {
 } from "shared/types/feature-rule";
 import { getValidDate } from "shared/dates";
 import type { GroupMap } from "shared/types/saved-group";
+import { prepareFeatureReviewRequest } from "back-end/src/reviews/featureReviewRequest";
+import {
+  canCommentOnFeatureReview,
+  featureBlocksSelfApproval,
+  featureVerdictFacts,
+  holdsAnyFeatureReview,
+  verdictRefusals,
+} from "back-end/src/reviews/rights";
 import { canWriteArchiveIntoDraft } from "back-end/src/revisions/landAuthority";
 import { isArmedWithAuthorizedPublisher } from "back-end/src/revisions/approveAndPublish";
 import {
@@ -166,8 +172,6 @@ import {
   getSavedGroupMap,
   getSavedGroupMapForFeatureRevision,
   getLiveAndBaseRevisionsForFeature,
-  getFeatureReviewFootprint,
-  getFeatureReviewApproverProjects,
   getLiveRevisionForFeature,
   getDraftRevision,
   assertCanAutoPublish,
@@ -216,8 +220,10 @@ import {
   auditDetailsUpdate,
 } from "back-end/src/services/audit";
 import {
+  deleteFeatureRevisionComment,
   dispatchFeatureRevisionEvent,
   dispatchRevisionReviewEvent,
+  editFeatureRevisionComment,
   getPublishedRevisionForEvents,
   recordRevisionUpdate,
 } from "back-end/src/services/featureRevisionEvents";
@@ -1174,6 +1180,8 @@ export async function postFeatureRequestReview(
       scheduledPublishAt?: string | null;
       scheduledPublishLockEdits?: boolean;
       scheduledPublishLockOthers?: boolean;
+      reviewers?: unknown;
+      allowNonApprovers?: boolean;
     },
     { id: string; version: string }
   >,
@@ -1188,6 +1196,7 @@ export async function postFeatureRequestReview(
     scheduledPublishLockEdits,
     scheduledPublishLockOthers,
   } = req.body;
+  const reviewers = reviewerInputListSchema.parse(req.body.reviewers ?? []);
   const feature = await getFeature(context, id);
   if (!feature) {
     throw new NotFoundError("Could not find feature");
@@ -1226,6 +1235,14 @@ export async function postFeatureRequestReview(
     await assertArmDoesNotLaunchExperiments(context, feature, revision);
   }
 
+  const requestedReviewers = await prepareFeatureReviewRequest({
+    context,
+    feature,
+    revision,
+    reviewers,
+    allowNonApprovers: !!req.body.allowNonApprovers,
+  });
+
   await markRevisionAsReviewRequested(
     context,
     revision,
@@ -1236,6 +1253,7 @@ export async function postFeatureRequestReview(
       scheduledPublishAt: scheduledDate,
       scheduledPublishLockEdits,
       scheduledPublishLockOthers,
+      requestedReviewers,
     },
   );
 
@@ -1294,6 +1312,7 @@ export async function postFeatureReviewOrComment(
     {
       comment: string;
       review?: ReviewSubmittedType;
+      anchor?: unknown;
     },
     { id: string; version: string }
   >,
@@ -1302,39 +1321,21 @@ export async function postFeatureReviewOrComment(
   const context = getContextFromReq(req);
   const { id, version } = req.params;
   const { comment, review = "Comment" } = req.body;
+  const anchor = reviewAnchorSchema
+    .nullable()
+    .optional()
+    .parse(req.body.anchor);
   const feature = await getFeature(context, id);
   if (!feature) {
     throw new NotFoundError("Could not find feature");
   }
 
   // A verdict is the review atom; a plain comment is participation, so the
-  // comment atom carries it — review implies it but must not gate it. Uses the
-  // shared predicate so all four entities answer identically, narrowed to the
-  // primary project to match `canReviewFeatureDrafts`.
-  //
-  // Known structural divergence: the other three engines judge this on
-  // `revision.target.snapshot`; feature revisions carry no origin snapshot
-  // (`metadata.project` is the DESTINATION a draft stages), so this engine can
-  // only ask about live.
-  const canCommentHere = canCommentOnRevisionEntity(
-    context.permissions,
-    "feature",
-    null,
-    { project: feature.project },
-  );
-  if (review === "Comment" && !canCommentHere) {
+  // comment atom carries it — review implies it but must not gate it.
+  if (review === "Comment" && !canCommentOnFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
-  // Coarse pre-fetch gate so callers without the review atom cannot probe
-  // which revision versions exist; the footprint check below still runs.
-  if (
-    review !== "Comment" &&
-    !context.permissions.canReviewFeatureDrafts(
-      feature,
-      ANY_REVIEW_FOOTPRINT,
-      featureReviewCandidateProjects(feature, context.org.settings),
-    )
-  ) {
+  if (review !== "Comment" && !holdsAnyFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
 
@@ -1349,66 +1350,39 @@ export async function postFeatureReviewOrComment(
     throw new NotFoundError("Could not find feature revision");
   }
 
-  // A verdict is judged against what the draft changes, so it waits on the
-  // revision. Comments keep their pre-fetch refusal.
-  if (review !== "Comment") {
-    const footprint = await getFeatureReviewFootprint({
-      context,
-      feature,
-      revision,
-    });
-    if (
-      !context.permissions.canReviewFeatureDrafts(
-        feature,
-        footprint,
-        await getFeatureReviewApproverProjects({ context, feature, revision }),
-      )
-    ) {
-      context.permissions.throwPermissionError();
-    }
-  }
   // Verdicts may stand alone, but a plain comment must have a body.
   if (review === "Comment" && !comment?.trim()) {
     throw new Error("Comment cannot be empty");
   }
 
-  if (
-    eventUserIdentity(revision.createdBy) === context.actorId &&
-    review !== "Comment"
-  ) {
-    throw Error("cannot submit a review for yourself");
-  }
-
-  // Block contributors from self-approving when the org setting is enabled.
-  // Note: contributors[] is only populated on drafts created after contributor tracking was
-  // deployed. Legacy drafts with no contributors[] bypass this check — there is no way to
-  // retroactively determine co-authors without reading revision logs.
-  const requireReviews = context.org.settings?.requireReviews;
-  const blockSelfApproval = Array.isArray(requireReviews)
-    ? !!getReviewSetting(requireReviews, feature)?.blockSelfApproval
-    : false;
-  // The early, clear refusal. Re-applied inside the verdict's CAS against the row it
-  // writes, because this reads a copy the contributor list can outrun.
-  if (review === "Approved" && blockSelfApproval) {
-    const isSelfApproval = (revision.contributors ?? []).some(
-      (id) => id === context.userId,
+  // The review view offers each verdict from these same facts.
+  if (review !== "Comment") {
+    const refused = verdictRefusals(
+      review === "Approved" ? "approve" : "request-changes",
+      await featureVerdictFacts(
+        context,
+        feature,
+        revision,
+        await getLiveAndBaseRevisionsForFeature({ context, feature, revision }),
+      ),
     );
-    if (isSelfApproval) {
+    if (refused.includes("no-review-authority")) {
+      context.permissions.throwPermissionError();
+    }
+    if (refused.includes("own-draft")) {
+      throw Error("cannot submit a review for yourself");
+    }
+    // The early, clear refusal. Re-applied inside the verdict's CAS against the
+    // row it writes, because this reads a copy the contributor list can outrun.
+    if (refused.includes("blocked-contributor")) {
       throw new Error("You cannot approve a draft you contributed to.");
     }
+    if (refused.includes("not-in-review")) {
+      throw new Error("Can only review if review is requested");
+    }
   }
-  // dont allow review unless you are adding a comment
-  if (
-    !(
-      revision.status === "changes-requested" ||
-      revision.status === "pending-review" ||
-      revision.status === "approved"
-    ) &&
-    review !== "Comment"
-  ) {
-    throw new Error("Can only review if review is requested");
-  }
-  const { applied } = await submitReviewAndComments(
+  const blockSelfApproval = featureBlocksSelfApproval(context, feature);
+  const { applied, logId } = await submitReviewAndComments(
     context,
     revision,
     res.locals.eventAudit,
@@ -1418,6 +1392,7 @@ export async function postFeatureReviewOrComment(
     // can detect when the approval has gone stale.
     feature.version,
     blockSelfApproval,
+    anchor,
   );
   if (!applied) {
     // The verdict did not persist: a concurrent recall, discard or publish moved
@@ -1444,6 +1419,7 @@ export async function postFeatureReviewOrComment(
     finalRevision,
     review,
     comment,
+    { id: logId, anchor },
   );
 
   if (review === "Approved") {
@@ -1474,13 +1450,7 @@ export async function postFeatureApproveAndPublish(
   if (!feature) throw new NotFoundError("Could not find feature");
 
   // Coarse refusal first: no review rights should 403, not 404 on a bad version.
-  if (
-    !context.permissions.canReviewFeatureDrafts(
-      feature,
-      ANY_REVIEW_FOOTPRINT,
-      featureReviewCandidateProjects(feature, context.org.settings),
-    )
-  ) {
+  if (!holdsAnyFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
 
@@ -1493,41 +1463,25 @@ export async function postFeatureApproveAndPublish(
   });
   if (!revision) throw new NotFoundError("Could not find feature revision");
 
-  // Granting the approval, so judge it against what the draft would change.
-  const approveFootprint = await getFeatureReviewFootprint({
+  const { live, base } = await getLiveAndBaseRevisionsForFeature({
     context,
     feature,
     revision,
   });
-  if (
-    !context.permissions.canReviewFeatureDrafts(
-      feature,
-      approveFootprint,
-      await getFeatureReviewApproverProjects({ context, feature, revision }),
-    )
-  ) {
+  const refused = verdictRefusals(
+    "approve",
+    await featureVerdictFacts(context, feature, revision, { live, base }),
+  );
+  if (refused.includes("no-review-authority")) {
     context.permissions.throwPermissionError();
   }
-
-  if (eventUserIdentity(revision.createdBy) === context.actorId) {
+  if (refused.includes("own-draft")) {
     throw Error("Cannot approve a draft you created");
   }
-
-  if (revision.contributors?.some((cid) => cid === context.userId)) {
-    const requireReviews = context.org.settings?.requireReviews;
-    const reviewSetting = Array.isArray(requireReviews)
-      ? getReviewSetting(requireReviews, feature)
-      : undefined;
-    if (reviewSetting?.blockSelfApproval) {
-      throw new Error("You cannot approve a draft you contributed to.");
-    }
+  if (refused.includes("blocked-contributor")) {
+    throw new Error("You cannot approve a draft you contributed to.");
   }
-
-  if (
-    !["pending-review", "changes-requested", "approved"].includes(
-      revision.status,
-    )
-  ) {
+  if (refused.includes("not-in-review")) {
     throw new Error(
       `Can only approve when review has been requested (status is "${revision.status}")`,
     );
@@ -1543,11 +1497,6 @@ export async function postFeatureApproveAndPublish(
     allEnvironments,
     feature,
   ).map((e) => e.id);
-  const { live, base } = await getLiveAndBaseRevisionsForFeature({
-    context,
-    feature,
-    revision,
-  });
   await repairFeatureDriftIfNeeded(
     context,
     feature,
@@ -1724,7 +1673,7 @@ export async function postFeatureApproveAndPublish(
     }
   }
 
-  const { applied } = await submitReviewAndComments(
+  const { applied, logId } = await submitReviewAndComments(
     context,
     revision,
     res.locals.eventAudit,
@@ -1757,6 +1706,7 @@ export async function postFeatureApproveAndPublish(
     finalApproved,
     "Approved",
     comment,
+    { id: logId },
   );
 
   if (armedApproval) {
@@ -1924,7 +1874,11 @@ export async function postFeatureUndoReview(
     revision,
     user: res.locals.eventAudit,
   });
-  const newStatus = await undoReview(context, revision, res.locals.eventAudit);
+  const { status: newStatus, previousDecision } = await undoReview(
+    context,
+    revision,
+    res.locals.eventAudit,
+  );
 
   const afterUndo =
     (await getRevision({
@@ -1942,6 +1896,7 @@ export async function postFeatureUndoReview(
     afterUndo,
     "revision.reviewRetracted",
     {},
+    { review: { verb: "reviewRetracted", previousDecision } },
   );
 
   // Undoing a "changes-requested" verdict can flip the revision to "approved"
@@ -1959,7 +1914,7 @@ export async function postFeatureUndoReview(
 // review requests, and other audit-trail entries are immutable.
 export async function putFeatureRevisionLogComment(
   req: AuthRequest<
-    { comment: string },
+    { comment: string; anchor?: unknown },
     { id: string; version: string; logId: string }
   >,
   res: Response,
@@ -1967,14 +1922,20 @@ export async function putFeatureRevisionLogComment(
   const context = getContextFromReq(req);
   const { id, version, logId } = req.params;
   const { comment } = req.body;
+  const anchor = reviewAnchorSchema
+    .nullable()
+    .optional()
+    .parse(req.body.anchor);
   if (!comment?.trim()) {
     throw new Error("Comment cannot be empty");
   }
   const feature = await getFeature(context, id);
   if (!feature) throw new NotFoundError("Could not find feature");
-  await context.models.featureRevisionLogs.updateCommentText(logId, comment, {
-    featureId: feature.id,
+  await editFeatureRevisionComment(context, feature, {
+    logId,
     version: parseInt(version),
+    comment,
+    anchor,
   });
   res.status(200).json({ status: 200 });
 }
@@ -1993,8 +1954,8 @@ export async function deleteFeatureRevisionLogEntry(
   const { id, version, logId } = req.params;
   const feature = await getFeature(context, id);
   if (!feature) throw new NotFoundError("Could not find feature");
-  await context.models.featureRevisionLogs.deleteOwnedEntry(logId, {
-    featureId: feature.id,
+  await deleteFeatureRevisionComment(context, feature, {
+    logId,
     version: parseInt(version),
   });
   res.status(200).json({ status: 200 });
@@ -3827,11 +3788,7 @@ export async function putRevisionComment(
 
   // Editing a comment is commenting, judged by the same shared predicate as posting
   // one — see the POST route above for why it is shared rather than restated.
-  if (
-    !canCommentOnRevisionEntity(context.permissions, "feature", null, {
-      project: feature.project,
-    })
-  ) {
+  if (!canCommentOnFeatureReview(context, feature)) {
     context.permissions.throwPermissionError();
   }
 

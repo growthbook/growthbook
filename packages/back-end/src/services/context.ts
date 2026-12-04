@@ -115,6 +115,8 @@ import { LearningModel } from "back-end/src/models/LearningModel";
 import { EventForwarderConfigModel } from "back-end/src/models/EventForwarderConfigModel";
 import { PresentationThemeModel } from "back-end/src/models/PresentationThemeModel";
 import { WatchModel } from "back-end/src/models/WatchModel";
+import { NotificationModel } from "back-end/src/models/NotificationModel";
+import { UserNotificationSettingsModel } from "back-end/src/models/UserNotificationSettingsModel";
 import { FigmaConnectionModel } from "back-end/src/models/FigmaConnectionModel";
 import { SlackWorkspaceConnectionModel } from "back-end/src/models/SlackWorkspaceConnectionModel";
 import { SlackUserLinkModel } from "back-end/src/models/SlackUserLinkModel";
@@ -181,6 +183,8 @@ export type ModelName =
   | "presentationThemes"
   | "revisions"
   | "watch"
+  | "notifications"
+  | "userNotificationSettings"
   | "figmaConnections"
   | "slackWorkspaceConnections"
   | "slackUserLinks"
@@ -252,6 +256,8 @@ export const modelClasses = {
   revisions: RevisionModel,
   presentationThemes: PresentationThemeModel,
   watch: WatchModel,
+  notifications: NotificationModel,
+  userNotificationSettings: UserNotificationSettingsModel,
   figmaConnections: FigmaConnectionModel,
   slackWorkspaceConnections: SlackWorkspaceConnectionModel,
   slackUserLinks: SlackUserLinkModel,
@@ -457,6 +463,8 @@ export class ReqContextClass {
       revisions: new RevisionModel(this),
       presentationThemes: new PresentationThemeModel(this),
       watch: new WatchModel(this),
+      notifications: new NotificationModel(this),
+      userNotificationSettings: new UserNotificationSettingsModel(this),
       figmaConnections: new FigmaConnectionModel(this),
       slackWorkspaceConnections: new SlackWorkspaceConnectionModel(this),
       slackUserLinks: new SlackUserLinkModel(this),

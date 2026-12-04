@@ -611,6 +611,7 @@ function DiffCommentCell({
           <Box style={{ width: 560 }}>
             <CommentComposer
               placeholder="Comment on this line…"
+              mentions
               initialValue={`${formatDiffRef(refObj, getSnapshot())}\n\n`}
               // The quoted lines take the first rows, so the text needs room below.
               height="lg"
@@ -676,6 +677,7 @@ export function ExpandableDiff({
   rightTitle,
   anchorKey,
   comments,
+  headerAction,
 }: {
   title: string;
   a: string;
@@ -688,6 +690,8 @@ export function ExpandableDiff({
   // enabled only when both anchorKey and comments are provided.
   anchorKey?: string;
   comments?: DiffCommentsProps;
+  // Beside the title; clicking it does not fold the section.
+  headerAction?: React.ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   // refId of the spot whose comment popover is open. Lifted here so both the
@@ -904,7 +908,17 @@ export function ExpandableDiff({
       >
         <Text mr="2">Changed:</Text>
         <Text weight="semibold">{title}</Text>
-        <Box style={{ marginLeft: "auto" }}>
+        {headerAction && (
+          <Flex
+            align="center"
+            ml="auto"
+            mr="2"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {headerAction}
+          </Flex>
+        )}
+        <Box style={{ marginLeft: headerAction ? undefined : "auto" }}>
           {open ? <FaAngleDown /> : <FaAngleRight />}
         </Box>
       </Flex>

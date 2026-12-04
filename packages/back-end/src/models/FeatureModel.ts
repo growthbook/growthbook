@@ -1086,6 +1086,38 @@ export async function getFeatureProjectsByIds(
   return new Map(features.map((f) => [f.id, f.project || undefined]));
 }
 
+// The fields a read check consults, for the readable features among `ids`:
+// what a listing needs to decide visibility without loading whole features.
+export async function getFeatureReadScopesByIds(
+  context: ReqContext | ApiReqContext,
+  ids: string[],
+): Promise<
+  Pick<
+    FeatureInterface,
+    "id" | "project" | "targetingProjects" | "targetingAllProjects"
+  >[]
+> {
+  if (!ids.length) return [];
+  const docs = await FeatureModel.find(
+    { organization: context.org.id, id: { $in: ids } },
+    {
+      _id: 0,
+      id: 1,
+      project: 1,
+      targetingProjects: 1,
+      targetingAllProjects: 1,
+    },
+  ).lean<
+    Pick<
+      FeatureInterface,
+      "id" | "project" | "targetingProjects" | "targetingAllProjects"
+    >[]
+  >();
+  return docs.filter((doc) =>
+    context.permissions.canReadTargetingScopedResource(doc),
+  );
+}
+
 /**
  * The environments each named rule CURRENTLY serves, keyed by rampRuleEnvKey.
  *

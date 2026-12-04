@@ -1,7 +1,7 @@
 import { Revision } from "shared/enterprise";
 import {
   ResourceEvents,
-  NotificationEventPayloadSchemaType,
+  EventPayloadSchemaType,
 } from "shared/types/events/base-types";
 import { revisionEventRouting } from "back-end/src/services/revisionEventRouting";
 import {
@@ -106,7 +106,7 @@ export async function dispatchSdkConnectionRevisionEvent(
 
     const emit = async <T extends SdkConnectionRevisionEvent>(
       event: T,
-      object: NotificationEventPayloadSchemaType<"sdkConnection", T>,
+      object: EventPayloadSchemaType<"sdkConnection", T>,
     ): Promise<void> => {
       await createEvent<"sdkConnection", T>({
         context,
@@ -195,6 +195,11 @@ export async function dispatchSdkConnectionRevisionEvent(
         break;
       case "publishScheduleChanged":
         await emit("revision.publishScheduleChanged", payload);
+        break;
+      // SDK Connections have no review notification events yet.
+      case "reviewersChanged":
+      case "commentEdited":
+      case "commentDeleted":
         break;
       case "reverted": {
         const source = revision.revertedFrom

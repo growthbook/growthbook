@@ -880,15 +880,22 @@ const byDateCreatedAsc = <T extends Pick<Revision, "dateCreated">>(
 /**
  * The "live" revision is the most-recently-published (merged) one. Returns
  * `undefined` when nothing has been published yet.
+ *
+ * Merge order is the landing engine's (`getLatestMergedByTarget`): the saved
+ * merge date, then the version. `dateUpdated` is only a fallback, since every
+ * later write to a merged revision (a comment) moves it.
  */
 export function getLiveRevision<
-  T extends Pick<Revision, "status" | "dateUpdated">,
+  T extends Pick<Revision, "status" | "dateUpdated"> &
+    Partial<Pick<Revision, "resolution" | "version">>,
 >(revisions: T[]): T | undefined {
+  const mergedAt = (r: T) =>
+    new Date(r.resolution?.dateCreated ?? r.dateUpdated).getTime();
   return [...revisions]
     .filter((r) => r.status === "merged")
     .sort(
       (a, b) =>
-        new Date(b.dateUpdated).getTime() - new Date(a.dateUpdated).getTime(),
+        mergedAt(b) - mergedAt(a) || (b.version ?? -1) - (a.version ?? -1),
     )[0];
 }
 

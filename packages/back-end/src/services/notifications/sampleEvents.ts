@@ -1,7 +1,7 @@
 // Synthetic notification events for previews and test sends.
-import type { PreviewNotificationEventName } from "shared/notifications";
+import type { PreviewEventName } from "shared/events";
 import { DiffResult } from "shared/types/events/diff";
-import { NotificationEvent } from "shared/types/events/notification-events";
+import { EventEnvelope } from "shared/types/events/notification-events";
 import {
   ApiExperiment,
   EventUser,
@@ -667,21 +667,21 @@ const sampleEvents = {
     },
   }),
 } satisfies {
-  [Name in PreviewNotificationEventName]: () => Pick<
-    Extract<NotificationEvent, { event: Name }>,
+  [Name in PreviewEventName]: () => Pick<
+    Extract<EventEnvelope, { event: Name }>,
     "event" | "object" | "data"
   >;
 };
 
-export const sampleNotificationEventNames = Object.keys(sampleEvents);
+export const sampleEventNames = Object.keys(sampleEvents);
 
 export const getSampleEventPayload = ({
   context,
   eventName,
 }: {
   context: SampleContext;
-  eventName: PreviewNotificationEventName;
-}): NotificationEvent => ({
+  eventName: PreviewEventName;
+}): EventEnvelope => ({
   ...sampleEvents[eventName](),
   api_version: API_VERSION,
   created: Date.now(),

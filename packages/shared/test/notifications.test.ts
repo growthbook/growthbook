@@ -1,14 +1,13 @@
 import { z } from "zod";
-import {
-  notificationEventNames,
-  zodNotificationEventNamesEnum,
-} from "../src/validators/events";
+import { eventNames, zodEventNamesEnum } from "../src/validators/events";
 import {
   defaultSlackNotificationEvents,
-  notificationEventMetadata,
-  publicNotificationEventNames,
-  previewNotificationEventNames,
-  cardNotificationEventNames,
+  eventMetadata,
+  publicEventNames,
+  notificationOnlyEventNames,
+  isNotificationOnlyEvent,
+  previewEventNames,
+  cardEventNames,
   initiallyEnabledNotificationCategories,
   notificationCategories,
   NotificationEventCategory,
@@ -19,15 +18,13 @@ import {
   applyNotificationLevel,
   notificationEventSelection,
   toggleNotificationEvents,
-} from "../src/notifications";
+} from "../src/events/metadata";
 
 describe("Notification event subscriptions", () => {
   it("only offers events supported by the notification registry", () => {
     const offered = notificationEventOptions.flatMap((option) => option.events);
     expect(
-      offered.every((event) =>
-        notificationEventNames.some((name) => name === event),
-      ),
+      offered.every((event) => eventNames.some((name) => name === event)),
     ).toBe(true);
     expect(offered).not.toContain("experiment.health.noData");
     expect(offered).not.toContain("experiment.started");
@@ -251,20 +248,41 @@ it("keeps the current Default memberships explicit", () => {
   ]);
 });
 
-it("describes every valid event and hides only internal events from public lists", () => {
-  expect(Object.keys(notificationEventMetadata).sort()).toEqual(
-    [...notificationEventNames].sort(),
+it("describes every valid event and hides internal and notification-only events from public lists", () => {
+  expect(Object.keys(eventMetadata).sort()).toEqual([...eventNames].sort());
+  const reviewActivity = [
+    "reviewersChanged",
+    "commentEdited",
+    "commentDeleted",
+  ].flatMap((verb) =>
+    ["feature", "savedGroup", "constant", "config"].map(
+      (resource) => `${resource}.revision.${verb}`,
+    ),
   );
-  expect(publicNotificationEventNames).toEqual(
-    notificationEventNames.filter((name) => name !== "webhook.test"),
+  expect([...notificationOnlyEventNames].sort()).toEqual(reviewActivity.sort());
+  expect(publicEventNames).toEqual(
+    eventNames.filter(
+      (name) =>
+        name !== "webhook.test" && !notificationOnlyEventNames.includes(name),
+    ),
   );
-  expect(publicNotificationEventNames).toContain("user.login");
-  expect(notificationEventMetadata["webhook.test"].internal).toBe(true);
-  expect(z.enum(zodNotificationEventNamesEnum).parse("webhook.test")).toBe(
-    "webhook.test",
+  expect(
+    eventNames.filter(
+      (name) => (eventMetadata[name] as { internal?: boolean }).internal,
+    ),
+  ).toEqual(["webhook.test"]);
+  expect(isNotificationOnlyEvent("feature.revision.reviewersChanged")).toBe(
+    true,
   );
-  expect(previewNotificationEventNames).not.toContain("webhook.test");
-  expect(cardNotificationEventNames).toEqual([
+  expect(isNotificationOnlyEvent("feature.revision.approved")).toBe(false);
+  expect(isNotificationOnlyEvent("webhook.test")).toBe(false);
+  expect(isNotificationOnlyEvent("not.an.event")).toBe(false);
+  expect(previewEventNames).not.toContain("feature.revision.commentEdited");
+  expect(publicEventNames).toContain("user.login");
+  expect(eventMetadata["webhook.test"].internal).toBe(true);
+  expect(z.enum(zodEventNamesEnum).parse("webhook.test")).toBe("webhook.test");
+  expect(previewEventNames).not.toContain("webhook.test");
+  expect(cardEventNames).toEqual([
     "experiment.warning",
     "experiment.status.started",
     "experiment.status.stopped",
@@ -274,7 +292,7 @@ it("describes every valid event and hides only internal events from public lists
 it.each(Object.keys(notificationCategories) as NotificationEventCategory[])(
   "%s groups and All preset cover all public events in that category exactly once",
   (category) => {
-    const expected = publicNotificationEventNames.filter((name) =>
+    const expected = publicEventNames.filter((name) =>
       name.startsWith(`${category}.`),
     );
     const offered = notificationEventOptions
@@ -311,7 +329,7 @@ it.each([
         `${category}.revision.reverted`,
       ]),
     );
-    const draftEvents = publicNotificationEventNames.filter(
+    const draftEvents = publicEventNames.filter(
       (event) =>
         event.startsWith(`${category}.revision.`) &&
         event !== `${category}.revision.published` &&

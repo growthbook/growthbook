@@ -1,4 +1,4 @@
-import type { NotificationEvent } from "shared/types/events/notification-events";
+import type { EventEnvelope } from "shared/types/events/notification-events";
 
 const base = {
   experimentId: "exp-checkout",
@@ -7,7 +7,7 @@ const base = {
 
 export const notificationCardSamples: {
   name: string;
-  event: NotificationEvent;
+  event: EventEnvelope;
 }[] = [
   {
     name: "started",
@@ -30,7 +30,7 @@ export const notificationCardSamples: {
           ],
         },
       },
-    } as NotificationEvent,
+    } as EventEnvelope,
   },
   {
     name: "stopped",
@@ -47,7 +47,7 @@ export const notificationCardSamples: {
             "Pause while investigating instrumentation. No winner was selected; the original checkout remains active during the investigation.",
         },
       },
-    } as NotificationEvent,
+    } as EventEnvelope,
   },
   {
     name: "stopped-winner",
@@ -107,7 +107,7 @@ export const notificationCardSamples: {
           },
         },
       },
-    } as NotificationEvent,
+    } as EventEnvelope,
   },
   {
     name: "stopped-lost-frequentist",
@@ -152,14 +152,14 @@ export const notificationCardSamples: {
           },
         },
       },
-    } as NotificationEvent,
+    } as EventEnvelope,
   },
   {
     name: "srm (legacy payload)",
     event: {
       event: "experiment.warning",
       data: { object: { ...base, type: "srm", threshold: 0.001 } },
-    } as NotificationEvent,
+    } as EventEnvelope,
   },
   {
     name: "srm",
@@ -178,6 +178,6 @@ export const notificationCardSamples: {
           ],
         },
       },
-    } as NotificationEvent,
+    } as EventEnvelope,
   },
 ];

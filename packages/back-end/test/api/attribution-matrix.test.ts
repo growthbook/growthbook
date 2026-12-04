@@ -4,7 +4,7 @@ import request from "supertest";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
 import type { ApiKeyWithRole } from "shared/types/apikey";
-import { notificationEvents } from "shared/validators";
+import { eventRegistry } from "shared/validators";
 import type { ZodType } from "zod";
 import { ReqContextClass } from "back-end/src/services/context";
 import { apiKeyEventUser } from "back-end/src/util/api-key.util";
@@ -71,7 +71,7 @@ const org = {
 // The documented payload schema for an event, to check what was actually sent.
 const payloadSchema = (resource: string, event: string) =>
   (
-    notificationEvents as unknown as Record<
+    eventRegistry as unknown as Record<
       string,
       Record<string, { schema: ZodType }>
     >

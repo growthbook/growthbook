@@ -1,7 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
-import { NotificationEventName } from "shared/types/events/event";
+import { EventName } from "shared/types/events/event";
 import { PiCaretDown, PiMagnifyingGlass, PiX } from "react-icons/pi";
-import { notificationEventNames } from "@/components/EventWebHooks/utils";
+import { eventNames } from "@/components/EventWebHooks/utils";
 import { capitalizeFirstLetter } from "@/services/utils";
 import { Popover } from "@/ui/Popover";
 import Checkbox from "@/ui/Checkbox";
@@ -27,13 +27,10 @@ const AREA_LABELS: Record<string, string> = {
 
 // Grouped by the first segment, e.g. feature.* under Feature Flags.
 const GROUPS = Object.entries(
-  notificationEventNames.reduce<Record<string, NotificationEventName[]>>(
-    (groups, name) => {
-      (groups[name.split(".")[0]] ??= []).push(name);
-      return groups;
-    },
-    {},
-  ),
+  eventNames.reduce<Record<string, EventName[]>>((groups, name) => {
+    (groups[name.split(".")[0]] ??= []).push(name);
+    return groups;
+  }, {}),
 ).map(([area, names]) => ({
   area,
   label: AREA_LABELS[area] ?? capitalizeFirstLetter(area),
@@ -44,8 +41,8 @@ export default function EventTypeFilter({
   value,
   setValue,
 }: {
-  value: NotificationEventName[];
-  setValue: (value: NotificationEventName[]) => void;
+  value: EventName[];
+  setValue: (value: EventName[]) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -87,7 +84,7 @@ export default function EventTypeFilter({
     return () => observer.disconnect();
   }, [value]);
   const selected = new Set(value);
-  const toggle = (names: NotificationEventName[], on: boolean) =>
+  const toggle = (names: EventName[], on: boolean) =>
     setValue(
       on
         ? [...value, ...names.filter((n) => !selected.has(n))]

@@ -865,7 +865,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     // reopenAfterFailedApply (releaseClaim is NOT mocked here): the constant
     // claims and applies, then during the feature apply a concurrent actor
     // reopens and re-publishes the constant's revision (a fresh merge → new
-    // dateUpdated, status still "merged"). When the feature apply throws,
+    // merge date, status still "merged"). When the feature apply throws,
     // compensation's fingerprinted reopen must MISS — leaving the concurrent
     // publish intact and reporting the item still-published, rather than
     // clobbering it back open.
@@ -927,9 +927,10 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
       },
     ]);
 
-    // The concurrent re-publish: bump our published constant revision's
-    // dateUpdated (scoped to its version — a constant has other, base
-    // revisions) while it stays "merged", so our claim stamp no longer matches.
+    // The concurrent re-publish: a fresh merge of our published constant
+    // revision (scoped to its version — a constant has other, base revisions)
+    // writes a new merge date while it stays "merged", so our claim no longer
+    // matches.
     const restampedAt = new Date(now.getTime() + 999999);
     mockFailFeatureApply = true;
     mockBeforeFeatureApply = async () => {
@@ -939,7 +940,12 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
           "target.type": "constant",
           version: constVersion,
         },
-        { $set: { dateUpdated: restampedAt } },
+        {
+          $set: {
+            dateUpdated: restampedAt,
+            "resolution.dateCreated": restampedAt,
+          },
+        },
       );
     };
 
@@ -965,7 +971,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     expect(byId["restamp-feat"]).toBe("rolled-back");
 
     // The concurrent publisher's revision is untouched: still merged, still
-    // carrying the re-stamped dateUpdated (compensation did NOT reopen it).
+    // carrying the re-stamped merge date (compensation did NOT reopen it).
     const constRevision = await mongoose.connection
       .collection("revisions")
       .findOne({
@@ -974,7 +980,9 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
         version: constVersion,
       });
     expect(constRevision?.status).toBe("merged");
-    expect(constRevision?.dateUpdated?.getTime()).toBe(restampedAt.getTime());
+    expect(constRevision?.resolution?.dateCreated?.getTime()).toBe(
+      restampedAt.getTime(),
+    );
 
     // The still-merged constant's notice says it was not rolled back.
     const failed = await mongoose.connection
@@ -987,6 +995,194 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     expect(constantNotice?.data?.data?.object?.failureReason).toContain(
       "could NOT be rolled back",
     );
+  });
+
+  describe("a write to the claimed generic revision during compensation", () => {
+    // A constant and a feature released together; the feature apply throws
+    // after `during` has written to the constant's claimed revision.
+    async function releaseWithFailingFeature(
+      key: string,
+      during: (revisionFilter: Record<string, unknown>) => Promise<void>,
+      // Runs on the staged draft, before the release.
+      before?: (revisionFilter: Record<string, unknown>) => Promise<void>,
+    ) {
+      setReqContext(makeContext());
+      const now = new Date();
+      await mongoose.connection.collection("constants").insertOne({
+        id: `const_${key}`,
+        organization: ORG_ID,
+        key,
+        name: key,
+        owner: "",
+        type: "string",
+        value: "before",
+        dateCreated: now,
+        dateUpdated: now,
+      });
+      const stageRes = await request(app)
+        .put(`/api/v1/constants-revisions/${key}/new/value`)
+        .send({ value: "after" })
+        .set("Authorization", "Bearer foo");
+      expect(stageRes.status).toBe(200);
+      const revisionFilter = {
+        organization: ORG_ID,
+        "target.type": "constant",
+        "target.id": `const_${key}`,
+        version: stageRes.body.revision.version,
+      };
+
+      await mongoose.connection.collection("features").insertOne({
+        id: `${key}-feat`,
+        organization: ORG_ID,
+        owner: "",
+        valueType: "string",
+        defaultValue: "live",
+        version: 1,
+        environmentSettings: {},
+        dateCreated: now,
+        dateUpdated: now,
+      });
+      await mongoose.connection.collection("featurerevisions").insertMany([
+        {
+          organization: ORG_ID,
+          featureId: `${key}-feat`,
+          version: 1,
+          baseVersion: 0,
+          status: "published",
+          defaultValue: "live",
+          rules: [],
+          dateCreated: now,
+          dateUpdated: now,
+          datePublished: now,
+        },
+        {
+          organization: ORG_ID,
+          featureId: `${key}-feat`,
+          version: 2,
+          baseVersion: 1,
+          status: "draft",
+          defaultValue: "new-value",
+          rules: [],
+          dateCreated: now,
+          dateUpdated: now,
+        },
+      ]);
+
+      await before?.(revisionFilter);
+      mockFailFeatureApply = true;
+      mockBeforeFeatureApply = () => during(revisionFilter);
+      const res = await request(app)
+        .post("/api/v1/releases/publish-revisions")
+        .send({
+          revisions: [
+            { entityType: "constant", key, version: revisionFilter.version },
+            { entityType: "feature", id: `${key}-feat`, version: 2 },
+          ],
+        })
+        .set("Authorization", "Bearer foo");
+      expect(res.status).toBe(500);
+      const items = Object.fromEntries(
+        (res.body.items as { id: string; status: string }[]).map((item) => [
+          item.id,
+          item.status,
+        ]),
+      );
+      const revision = await mongoose.connection
+        .collection("revisions")
+        .findOne(revisionFilter);
+      const constant = await mongoose.connection
+        .collection("constants")
+        .findOne({ organization: ORG_ID, key });
+      return { status: items[key], revision, constant };
+    }
+
+    it("still rolls back after a comment, which moves only dateUpdated", async () => {
+      const { status, revision, constant } = await releaseWithFailingFeature(
+        "commented",
+        async (revisionFilter) => {
+          const at = new Date(Date.now() + 1000);
+          await mongoose.connection
+            .collection("revisions")
+            .updateOne(revisionFilter, {
+              $set: { dateUpdated: at },
+              $push: {
+                reviews: {
+                  id: "rev_comment",
+                  userId: "u_reviewer",
+                  decision: "comment",
+                  comment: "Looks fine",
+                  dateCreated: at,
+                },
+                activityLog: {
+                  id: "act_comment",
+                  userId: "u_reviewer",
+                  action: "commented",
+                  description: "Looks fine",
+                  dateCreated: at,
+                },
+              },
+            } as Record<string, unknown>);
+        },
+      );
+      expect(status).toBe("rolled-back");
+      expect(constant?.value).toBe("before");
+      expect(revision?.status).not.toBe("merged");
+      expect(revision?.resolution).toBeUndefined();
+      expect(
+        (revision?.reviews as { id: string }[]).map((r) => r.id),
+      ).toContain("rev_comment");
+    });
+
+    it("stays merged when a recovery claimed the merge", async () => {
+      const { status, revision } = await releaseWithFailingFeature(
+        "recovered",
+        async (revisionFilter) => {
+          const at = new Date(Date.now() + 1000);
+          await mongoose.connection
+            .collection("revisions")
+            .updateOne(revisionFilter, {
+              $set: { dateUpdated: at },
+              $push: {
+                activityLog: {
+                  id: "rvl_recovery",
+                  userId: "u_operator",
+                  action: "merge-recovered",
+                  description: "Re-published a merge that never landed",
+                  dateCreated: at,
+                },
+              },
+            } as Record<string, unknown>);
+        },
+      );
+      expect(status).toBe("published");
+      expect(revision?.status).toBe("merged");
+    });
+
+    it("still rolls back when the draft kept a lease from an earlier merge", async () => {
+      const { status, revision } = await releaseWithFailingFeature(
+        "old-lease",
+        async () => undefined,
+        // A recovery read an earlier merge, which then rolled back, and its
+        // claim landed on the draft.
+        async (revisionFilter) => {
+          await mongoose.connection
+            .collection("revisions")
+            .updateOne(revisionFilter, {
+              $push: {
+                activityLog: {
+                  id: "rvl_earlier",
+                  userId: "u_operator",
+                  action: "merge-recovered",
+                  description: "Re-published a merge that never landed",
+                  dateCreated: new Date(),
+                },
+              },
+            } as Record<string, unknown>);
+        },
+      );
+      expect(status).toBe("rolled-back");
+      expect(revision?.status).not.toBe("merged");
+    });
   });
 
   it("reports a generic item not-applied when its apply wrote nothing", async () => {

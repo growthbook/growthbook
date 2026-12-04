@@ -14834,6 +14834,45 @@ paths:
                   type: boolean
                 scheduledPublishLockOthers:
                   type: boolean
+                reviewers:
+                  maxItems: 50
+                  type: array
+                  items:
+                    oneOf:
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: user
+                          userId:
+                            type: string
+                            minLength: 1
+                        required:
+                          - type
+                          - userId
+                        additionalProperties: false
+                      - type: object
+                        properties:
+                          type:
+                            type: string
+                            const: team
+                          teamId:
+                            type: string
+                            minLength: 1
+                        required:
+                          - type
+                          - teamId
+                        additionalProperties: false
+                  description: >-
+                    Members (`type: "user"`) or teams (`type: "team"`) to ask
+                    for a review. Required Approver teams from the review policy
+                    are added automatically. Asking someone does not give them
+                    approval rights.
+                allowNonApprovers:
+                  type: boolean
+                  description: >-
+                    Ask members who cannot approve this draft anyway. Without
+                    it, naming one responds with `400`.
               additionalProperties: false
       responses:
         '200':
@@ -78722,6 +78761,59 @@ components:
             attribution but no longer count as an active approval or
             change-request.
           type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
         dateCreated:
           type: string
           format: date-time
@@ -80183,6 +80275,59 @@ components:
             attribution but no longer count as an active approval or
             change-request.
           type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
         dateCreated:
           type: string
           format: date-time
@@ -80877,6 +81022,59 @@ components:
             attribution but no longer count as an active approval or
             change-request.
           type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
         dateCreated:
           type: string
           format: date-time
@@ -81639,6 +81837,59 @@ components:
             attribution but no longer count as an active approval or
             change-request.
           type: boolean
+        anchor:
+          oneOf:
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: comment
+                id:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - id
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: rule
+                env:
+                  type: string
+                  minLength: 1
+                ruleId:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - env
+                - ruleId
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: field
+                field:
+                  type: string
+                  minLength: 1
+              required:
+                - type
+                - field
+              additionalProperties: false
+            - type: object
+              properties:
+                type:
+                  type: string
+                  const: path
+                path:
+                  type: string
+              required:
+                - type
+                - path
+              additionalProperties: false
         dateCreated:
           type: string
           format: date-time

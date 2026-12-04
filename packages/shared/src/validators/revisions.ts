@@ -3,6 +3,7 @@ import { eventUser, actorIdField } from "./event-user";
 import { savedGroupValidator } from "./saved-group";
 import { constantValidator } from "./constant";
 import { configValidator } from "./config";
+import { reviewAnchorSchema, reviewRequestFields } from "./review-requests";
 import { sdkConnectionSnapshotValidator } from "./sdk-connections";
 
 export const revisionStatus = [
@@ -39,6 +40,7 @@ export const reviewValidator = z.object({
     description:
       "True if a later review cycle (re-submit, approval reset, recall, or reopen) superseded this verdict. Stale verdicts are kept for attribution but no longer count as an active approval or change-request.",
   }),
+  anchor: reviewAnchorSchema.optional(),
 });
 export type Review = z.infer<typeof reviewValidator>;
 
@@ -258,6 +260,7 @@ export const revisionValidator = z.object({
   // re-arm/cancel.
   armAcknowledgments: z.record(z.string(), z.array(z.string())).optional(),
   activityLog: z.array(activityLogEntryValidator),
+  ...reviewRequestFields,
   resolution: z
     .object({
       action: z.enum(["merged", "discarded"]),
