@@ -219,8 +219,19 @@ function AiMessage({
   );
 }
 
-// The rail's width (DashboardBuilder.module.scss).
-const RAIL_WIDTH = "380px";
+// A docked panel's width (DashboardBuilder.module.scss).
+export const DOCKED_PANEL_WIDTH = 380;
+
+// Full-height panels beside the page, as the global AI Assistant: the page leaves `width` for them.
+export function useDockedPanels(width: number): boolean {
+  const { docked } = useAgentPanel();
+  useIsomorphicLayoutEffect(() => {
+    if (!docked || !width) return;
+    setRootProperty(ROOT_PROPERTY.agentRailWidth, `${width}px`);
+    return () => removeRootProperty(ROOT_PROPERTY.agentRailWidth);
+  }, [docked, width]);
+  return docked;
+}
 
 export default function DashboardBuilderRail({
   dashboardTitle,
@@ -242,6 +253,7 @@ export default function DashboardBuilderRail({
   onDecide,
   onCancel,
   onClose,
+  beside = 0,
   scrollContainerRef,
   messagesEndRef,
   onScroll,
@@ -266,6 +278,8 @@ export default function DashboardBuilderRail({
   onDecide: (decision: "confirm" | "cancel") => void;
   onCancel: () => void;
   onClose: () => void;
+  // Width of a panel docked to its right.
+  beside?: number;
   scrollContainerRef: RefObject<HTMLDivElement>;
   messagesEndRef: RefObject<HTMLDivElement>;
   onScroll: () => void;
@@ -294,16 +308,13 @@ export default function DashboardBuilderRail({
   );
   const hasActive = activeCalls.length > 0 || activeTexts.length > 0;
 
-  // Docked like the global panel: full height, and the page leaves it room.
-  const { docked } = useAgentPanel();
-  useIsomorphicLayoutEffect(() => {
-    if (!docked) return;
-    setRootProperty(ROOT_PROPERTY.agentRailWidth, RAIL_WIDTH);
-    return () => removeRootProperty(ROOT_PROPERTY.agentRailWidth);
-  }, [docked]);
+  const docked = useDockedPanels(DOCKED_PANEL_WIDTH + beside);
 
   return (
-    <div className={clsx(styles.rail, docked && styles.railDocked)}>
+    <div
+      className={clsx(styles.rail, docked && styles.docked)}
+      style={docked && beside ? { right: beside } : undefined}
+    >
       <Flex align="center" gap="2" px="3" py="3" className={styles.railHeader}>
         <Box flexGrow="1">
           <AIAnalystLabel label="AI Assistant" mb="0" />
