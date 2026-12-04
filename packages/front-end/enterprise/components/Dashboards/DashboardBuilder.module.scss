@@ -10,20 +10,21 @@
 }
 
 // Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
-.railDocked {
+.docked {
   position: fixed;
   top: 0;
   right: 0;
   bottom: 0;
   z-index: 1020;
-  animation: railIn var(--agent-dock-duration) var(--agent-dock-easing);
+  transition: right var(--agent-dock-duration) var(--agent-dock-easing);
+  animation: dockIn var(--agent-dock-duration) var(--agent-dock-easing);
 
   @media (prefers-reduced-motion: reduce) {
     animation: none;
   }
 }
 
-@keyframes railIn {
+@keyframes dockIn {
   from {
     transform: translateX(100%);
   }
