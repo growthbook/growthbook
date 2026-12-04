@@ -44,7 +44,14 @@ import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { FactTableMap } from "back-end/src/models/FactTableModel";
 import { updateReport } from "back-end/src/models/ReportModel";
 import { parseDimension } from "back-end/src/services/experiments";
-import { cancelExperimentSnapshot } from "back-end/src/services/snapshotCancellation";
+import {
+  markDimensionFindingsFailedForBreakdown,
+  writeDimensionFindingsForBreakdown,
+} from "back-end/src/enterprise/services/dimensionFindings";
+import {
+  cancelExperimentSnapshot,
+  SNAPSHOT_INTERRUPTED_ERROR,
+} from "back-end/src/services/snapshotCancellation";
 import { analyzeExperimentResults } from "back-end/src/services/stats";
 import { assertIncrementalRefreshPrerequisites } from "back-end/src/enterprise/services/data-pipeline";
 import { ExperimentIncrementalPipelineRequiresFullRefreshError } from "back-end/src/util/errors";
@@ -497,6 +504,18 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       await cancelExperimentSnapshot(this.context, this.model, {
         interruptedByWriter: true,
       });
+      // This cancel concludes the snapshot without going through updateModel,
+      // so the entry is recorded here rather than left pending.
+      await markDimensionFindingsFailedForBreakdown({
+        context: this.context,
+        snapshot: this.model,
+        error: SNAPSHOT_INTERRUPTED_ERROR,
+      }).catch((e) =>
+        this.context.logger.warn(
+          e,
+          "Failed to mark dimension findings failed on interrupted breakdown",
+        ),
+      );
     }
   }
 
@@ -574,6 +593,16 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
             "Failed to release incremental refresh lock on shutdown error",
           ),
         );
+      await markDimensionFindingsFailedForBreakdown({
+        context: this.context,
+        snapshot: this.model,
+        error,
+      }).catch((e) =>
+        this.context.logger.warn(
+          e,
+          "Failed to mark dimension findings failed on shutdown error",
+        ),
+      );
     }
   }
 
@@ -635,9 +664,31 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
         );
     }
 
-    return {
-      ...this.model,
-      ...updates,
-    };
+    // updates, not this.model, carries the results this run just produced.
+    const updated = { ...this.model, ...updates };
+    if (updates.status === "success") {
+      await writeDimensionFindingsForBreakdown({
+        context: this.context,
+        snapshot: updated,
+        metricMap: this.metricMap,
+      }).catch((e) =>
+        this.context.logger.warn(e, "Failed to write dimension findings"),
+      );
+    } else if (updates.status === "error") {
+      await markDimensionFindingsFailedForBreakdown({
+        context: this.context,
+        snapshot: updated,
+        // A cancelled breakdown reaches here with a blank error.
+        error:
+          error ||
+          (failureCause === "cancelled"
+            ? "The breakdown was cancelled"
+            : "The breakdown failed"),
+      }).catch((e) =>
+        this.context.logger.warn(e, "Failed to mark dimension findings failed"),
+      );
+    }
+
+    return updated;
   }
 }

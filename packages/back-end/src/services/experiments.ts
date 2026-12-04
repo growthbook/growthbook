@@ -274,6 +274,7 @@ import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { ExperimentIncrementalRefreshQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { getSignedImageUrl } from "back-end/src/services/files";
 import { updateExperimentDashboards } from "back-end/src/enterprise/services/dashboards";
+import { createDimensionFindingsForUpdate } from "back-end/src/enterprise/services/dimensionFindings";
 import { ExperimentIncrementalRefreshExploratoryQueryRunner } from "back-end/src/queryRunners/ExperimentIncrementalRefreshExploratoryQueryRunner";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import {
@@ -2687,7 +2688,21 @@ async function createQueuedSnapshots({
   if (!plan.dag) return;
 
   // Create the DAG before any snapshots that it contains start
-  await context.models.dags.create({ status: "active", ...plan.dag });
+  const dag = await context.models.dags.create({
+    status: "active",
+    ...plan.dag,
+  });
+  // The findings document has to exist before a breakdown runner fills it in.
+  await createDimensionFindingsForUpdate({
+    context,
+    experimentId: plan.main.snapshot.experiment,
+    snapshot: plan.main.snapshot,
+    dagId: dag.id,
+    // Every node but the root is named for the dimension it computes.
+    dimensionIds: plan.dag.nodes
+      .filter((node) => node.id !== "main")
+      .map((node) => node.id),
+  });
   for (const data of plan.queuedSnapshots) {
     try {
       await createExperimentSnapshotModel({ context, data });

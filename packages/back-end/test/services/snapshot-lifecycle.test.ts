@@ -1,3 +1,7 @@
+import {
+  DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
+  getPendingDimensionFindingsEntry,
+} from "shared/enterprise";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { DataSourceInterface } from "shared/types/datasource";
 import { ExperimentInterface } from "shared/types/experiment";
@@ -151,6 +155,7 @@ function makeContext(): ApiReqContext {
       id: "org_123",
       settings: {},
     },
+    hasPremiumFeature: jest.fn().mockReturnValue(true),
     logger: {
       info: jest.fn(),
       warn: jest.fn(),
@@ -170,6 +175,9 @@ function makeContext(): ApiReqContext {
         getLockedBySnapshotId: jest.fn().mockResolvedValue(null),
       },
       dags: {
+        create: jest.fn().mockResolvedValue({ id: "dag_123" }),
+      },
+      dimensionFindings: {
         create: jest.fn().mockResolvedValue(undefined),
       },
     },
@@ -311,6 +319,14 @@ const makeQueued = (): Pick<
         previousTargetIds: [],
         maxAttempts: 1,
       },
+      ...["dim_a", "dim_b"].map((dimension) => ({
+        id: dimension,
+        dependsOn: ["main"],
+        type: "experiment-snapshot" as const,
+        targetId: `snp_${dimension}`,
+        previousTargetIds: [],
+        maxAttempts: 3,
+      })),
     ],
   },
 });
@@ -812,6 +828,73 @@ describe("snapshot lifecycle", () => {
           createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
         );
         expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+      });
+
+      it("records the planned dimensions after the DAG and before the breakdowns", async () => {
+        const context = makeContext();
+        const plan = updatePlan();
+
+        await startPlannedResultsUpdate({ plan, ...args(context) });
+
+        const create = context.models.dimensionFindings.create as jest.Mock;
+        expect(create).toHaveBeenCalledWith({
+          experiment: "exp_123",
+          phase: plan.main.snapshot.phase,
+          snapshotId: plan.main.snapshot.id,
+          dagId: "dag_123",
+          settings: DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
+          dimensions: {
+            dim_a: getPendingDimensionFindingsEntry(),
+            dim_b: getPendingDimensionFindingsEntry(),
+          },
+        });
+        expect(
+          (context.models.dags.create as jest.Mock).mock.invocationCallOrder[0],
+        ).toBeLessThan(create.mock.invocationCallOrder[0]);
+        expect(create.mock.invocationCallOrder[0]).toBeLessThan(
+          createExperimentSnapshotModelMock.mock.invocationCallOrder[1],
+        );
+      });
+
+      it.each([
+        ["rejects", () => Promise.reject(new Error("Mongo unavailable"))],
+        [
+          "throws synchronously",
+          () => {
+            throw new Error("Your organization does not have access.");
+          },
+        ],
+      ])(
+        "queues every breakdown when storing the findings %s",
+        async (_label, impl) => {
+          const context = makeContext();
+          (
+            context.models.dimensionFindings.create as jest.Mock
+          ).mockImplementation(impl);
+          const plan = updatePlan();
+
+          await startPlannedResultsUpdate({ plan, ...args(context) });
+
+          expect(
+            createExperimentSnapshotModelMock.mock.calls.map(
+              ([{ data }]) => data,
+            ),
+          ).toEqual([plan.main.snapshot, ...plan.queuedSnapshots]);
+          expect(incrementalQueryRunnerMock).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it("records nothing without the dimension findings feature", async () => {
+        const context = makeContext();
+        (context.hasPremiumFeature as jest.Mock).mockReturnValue(false);
+        const plan = updatePlan();
+
+        await startPlannedResultsUpdate({ plan, ...args(context) });
+
+        expect(context.models.dimensionFindings.create).not.toHaveBeenCalled();
+        expect(createExperimentSnapshotModelMock).toHaveBeenCalledTimes(
+          1 + plan.queuedSnapshots.length,
+        );
       });
 
       it("refuses a run of a breakdown that is already queued", async () => {
