@@ -139,8 +139,8 @@ export default function WhatsNew(): ReactElement {
                   href={slide.href}
                   external={slide.external}
                   color="inherit"
-                  underline="none"
-                  className={styles.slideCta}
+                  weight="bold"
+                  underline="always"
                 >
                   {slide.cta}
                 </Link>

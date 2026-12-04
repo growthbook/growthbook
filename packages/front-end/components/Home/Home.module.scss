@@ -133,21 +133,6 @@ $landmark: #1f2d5c;
   color: var(--mint-11);
 }
 
-.slideCta {
-  display: inline-flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--gray-a11);
-  border-radius: var(--radius-2);
-  background: var(--black-a5);
-  font-weight: 600;
-
-  &:hover {
-    background: var(--white-a3);
-  }
-}
-
 .slideControls {
   position: absolute;
   inset: auto 0 0;
