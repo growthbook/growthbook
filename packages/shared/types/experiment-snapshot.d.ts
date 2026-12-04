@@ -207,9 +207,10 @@ export interface ExperimentSnapshotSettings {
   // gets their own query
   precomputedUnitDimensionIds?: string[];
 
-  // Snapshots created after #7917 landed also have the assignment-query
-  // dimensions their queries read. The runners used to compute these; a
-  // snapshot without the field reads none and runs no health query.
+  // The assignment-query dimensions this snapshot's queries read, decided
+  // when the update is planned. A snapshot without the field (a report, a
+  // queued breakdown, or one stored before the field existed) reads none
+  // and runs no health query.
   exposureDimensions?: ExposureDimensionsForSnapshot;
 
   metricSettings: MetricForSnapshot[];
