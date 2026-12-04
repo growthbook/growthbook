@@ -2,13 +2,23 @@
 title: "Roll out a backend change to a few customers"
 sidebarTitle: "Pilot a FastAPI change"
 description: "Pilot a checkout change for two FastAPI customer workspaces, test concurrent requests, and rehearse turning it off without redeploying."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "Python 3.12.10"
+  - "GrowthBook Python SDK 4.1.0"
+  - "FastAPI 0.165.0"
+  - "HTTPX 0.29.0"
+  - "pytest 9.2.0"
 ---
 
 ## TL;DR
 
-“Let two customers try the new checkout. Everyone else should keep the current version, and we need a way to turn it off without deploying again.” Put a single decision at the point where the backend chooses the checkout implementation. Evaluate it against the workspace that owns the checkout, after the application has authenticated the caller and authorized access. A FastAPI worker can share one GrowthBook client for configuration while supplying a fresh workspace context for each request.
+“Let two customers try the new checkout, and give us a way to switch it off without redeploying.” Put one decision in the FastAPI route that previews checkout. Use the workspace the caller is already authorized to access.
 
-Start with a checkout _preview_ that cannot place an order. Prove that two pilot workspaces receive the new behavior, that an ordinary workspace keeps its existing response, and that disabling the staging rule restores the existing response for all three. Production traffic, payment processing and experiment measurement have their own approval and verification steps. The work here produces a tested application change and a rehearsed control for future requests.
+Start with a read-only preview. Two synthetic pilot workspaces should see the new steps. A third should keep the original response. Disable the staging rule and verify that every sampled worker serves control again.
+
+_Give this guide to your coding agent with the checkout repository. Ask it to return the three-workspace request matrix, the permission check and the observed rollback time._
 
 ## Guide map
 
@@ -40,7 +50,9 @@ actual customer exposure, deployments or calls that can place or charge an order
 
 ## Find one decision that belongs to the backend
 
-Trace a request from the first authenticated route into the object that represents a cart, quote or checkout session. Where does the application decide how to calculate or display the preview? That is usually a better integration point than a middleware flag on every request. A liveness check, an unauthenticated storefront hit and a request to another service should not all count as opportunities to exercise checkout. If a frontend fetches a plan from the backend and then independently chooses an implementation, identify which response is authoritative before introducing another decision.
+Trace a request from the first authenticated route into the object that represents a cart, quote or checkout session. Where does the application decide how to calculate or display the preview? That is usually a better integration point than a middleware flag on every request.
+
+A liveness check, an unauthenticated storefront hit and a request to another service should not all count as opportunities to exercise checkout. If a frontend fetches a plan from the backend and then independently chooses an implementation, identify which response is authoritative before introducing another decision.
 
 In a local clone, start by reading the service's dependency manifest and how its application is constructed. These example searches locate likely entry points. Adjust paths and naming to the repository. Check whether the team already has a flag wrapper, an established FastAPI lifespan manager, fixture identities and a way to test checkout without contacting a provider.
 
@@ -51,19 +63,43 @@ rg -n 'workspace_id|organization_id|tenant_id|request.state|Depends\(' --glob '*
 rg -n 'GrowthBook|feature.flag|release.toggle' --glob '*.py'
 ```
 
-Write down the existing input, response and side effects for one ordinary checkout. Use a synthetic cart, capture the status code and relevant contractual fields, and note where shipping, discounts, inventory or payment state can change. A pure quote calculation may still contact tax or shipping services. Stub external systems the way the repository's existing tests do. Validate that the control path returns identical totals, currency and rounding for your chosen cart before you let a pilot change the implementation. A label saying “legacy” is a useful fixture signal. In a real application you need a check against the actual calculation or rendered shape as well.
+### Capture the control and the pilot identities
 
-Identify how a caller comes to own the workspace in the request. Some services derive membership from a session and a selected workspace. Others load a cart and check that the principal has rights to the cart's tenant. If a person belongs to two workspaces, their user ID alone cannot distinguish the pilot checkout from their ordinary checkout. Derive the flag attribute from the already authorized object. A client-supplied workspace header, an email domain, a display name, or a billing email is a poor substitute for that relationship. Keep the existing rejection for a user who asks for another workspace's cart. A flag should never grant membership or override a billing entitlement.
+1. **Record the baseline.** Write down the existing input, response and side effects for one ordinary checkout. Use a synthetic cart, capture the status code and relevant contractual fields, and note where shipping, discounts, inventory or payment state can change. A pure quote calculation may still contact tax or shipping services. Stub external systems the way the repository's existing tests do.
+2. **Check what a preview promises.** Validate that the control path returns identical totals, currency and rounding for your chosen cart before you let a pilot change the implementation. A label saying “legacy” is a useful fixture signal. In a real application you need a check against the actual calculation or rendered shape as well.
+3. **Find the authorization boundary.** Identify how a caller comes to own the workspace in the request. Some services derive membership from a session and a selected workspace. Others load a cart and check that the principal has rights to the cart's tenant. If a person belongs to two workspaces, their user ID alone cannot distinguish the pilot checkout from their ordinary checkout.
+4. **Pass the verified workspace to the flag.** Derive the flag attribute from the already authorized object. A client-supplied workspace header, an email domain, a display name, or a billing email is a poor substitute for that relationship. Keep the existing rejection for a user who asks for another workspace's cart. A flag should never grant membership or override a billing entitlement.
 
-Find the owner of the two pilot accounts and the operational owner of checkout. Confirm what “two customers” actually denotes in the model. A customer may have multiple stores or subsidiaries. Using a parent account ID could enroll all of them. A staging workspace can also have a different opaque ID from its production counterpart. Record the field name, its type and its scope. The reference uses two distinct string workspace IDs and compares exact values. No randomized assignment or exposure event is involved. If the request is instead to compare conversion rates, design an experiment with an appropriate unit and measurement path before claiming any causal effect.
+**Before testing the two customers:** confirm who owns pilot eligibility and who can stop checkout traffic. Pin the approved **workspace** alias for each test. The two-customer scenario depends on what one customer means in this application's data model.
+
+- **Check account scope.** A customer may have multiple stores or subsidiaries. Using a parent account ID could enroll all of them. A staging workspace can also have a different opaque ID from its production counterpart.
+- **Match the identifier exactly.** Record the field name, its type and its scope. The reference uses two distinct string workspace IDs and compares exact values.
+- **Separate release and measurement.** No randomized assignment or exposure event is involved. If the request is instead to compare conversion rates, design an experiment with an appropriate unit and measurement path before claiming any causal effect.
+
+Return the exact authorization dependency, feature-evaluation call site and fixture cart in the preflight note. A reviewer should be able to replay an unauthorized cart request and compare the HTTP status with the unmodified baseline before considering any change to a rule.
 
 ## Decide what changes when the switch moves
 
-Make the control path explicit in the code. A false Boolean runs the existing implementation. A true Boolean enables the candidate for that request. An unknown feature, a missing SDK connection, an error while evaluating the flag or a value of the wrong type must leave the ordinary checkout usable. For a route that requires membership, a missing authenticated workspace still returns the application's authorization error. Falling back to control applies to an authorized request whose feature decision cannot be made. It does not turn a missing credential into a successful request.
+Use these expected responses to verify the switch.
 
-This distinction matters as a checkout grows from a preview to a workflow. A request might create a checkout session, a later request may confirm it, and a background job may reconcile it hours later. Re-evaluating a switch independently on every leg can move one in-flight order between incompatible implementations. Before expanding the pilot beyond the preview, decide where the workflow commits to its route. For example, an existing order record may already store its provider choice. Read that recorded choice during retries and refunds, even after new orders have returned to control. Exercise the repository's idempotency guarantees. A remote switch cannot reverse an authorization that reached a payment provider.
+| Request state                                                           | Expected response                                  | Reason                                                                                |
+| ----------------------------------------------------------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Authorized workspace, Boolean `true`                                    | Candidate preview for this request                 | Eligibility was evaluated after normal membership checks.                             |
+| Authorized workspace, Boolean `false`                                   | Existing checkout                                  | The application has an explicit default-off path.                                     |
+| Authorized workspace, missing key, failed evaluation or wrong flag type | Existing checkout with the same contractual fields | A configuration failure must leave checkout usable.                                   |
+| Caller lacks workspace access                                           | Existing authorization error                       | The application's authorization dependency handles this before the flag is evaluated. |
 
-For a one-time preview on a developer laptop, an injected set of two workspace IDs may be the cheapest useful proof. It shows the application boundary with very little machinery. It becomes less suitable when operations needs to move the cohort across multiple processes without redeploying code, or when several teams need the same reviewed rule and history. GrowthBook supplies the centrally managed rules and environment-specific delivery. Your application still owns authentication, deployment compatibility, stale-configuration behavior, and the semantics of a checkout that began before a switch changed. Reuse an existing release system if it already provides those controls.
+### Identify the first irreversible action
+
+This distinction matters as a checkout grows from a preview to a workflow. A request might create a checkout session, a later request may confirm it, and a background job may reconcile it hours later. Re-evaluating a switch independently on every leg can move one in-flight order between incompatible implementations.
+
+Before expanding the pilot beyond the preview, decide where the workflow commits to its route. For example, an existing order record may already store its provider choice. Read that recorded choice during retries and refunds, even after new orders have returned to control. Exercise the repository's idempotency guarantees. A remote switch cannot reverse an authorization that reached a payment provider.
+
+### Choose the smallest control that meets the release requirement
+
+- **Local proof.** For a one-time preview on a developer laptop, an injected set of two workspace IDs may be the cheapest useful proof. It shows the application boundary with very little machinery.
+- **Pilot operated across workers.** It becomes less suitable when operations needs to move the cohort across multiple processes without redeploying code, or when several teams need the same reviewed rule and history. GrowthBook supplies the centrally managed rules and environment-specific delivery.
+- **Responsibilities that stay with the service.** Your application still owns authentication, deployment compatibility, stale-configuration behavior, and the semantics of a checkout that began before a switch changed. Reuse an existing release system if it already provides those controls.
 
 ## Phase 0 — Build a default-off preview
 
@@ -169,15 +205,28 @@ def create_app(client_lifespan=configured_client, record=record_preview):
 app = create_app()
 ```
 
-The client lives for the worker's lifespan. Initializing a remote SDK inside every route would add a network dependency and duplicated configuration work to each request. Conversely, passing the first user's attributes into a global client would make later requests depend on who arrived first. Here one worker keeps the configuration while each evaluation receives a new `UserContext`. Multiple worker processes each have a lifespan and a copy of the payload. A client shared among requests within one worker is not a shared cache across containers or processes.
+### Inspect worker state before the first test
 
-The strict Boolean check also covers configuration drift. A string value containing the letters `true` does not satisfy `value is True`. A misconfigured string flag should send ordinary traffic down the existing path and trigger investigation. Application and configuration reviews should check the flag key, Boolean type and default together. A new feature key with correct rules cannot influence a service that still evaluates the old name. If an internal wrapper normalizes or prefixes feature names, check the final wire key.
+- **One client per lifespan.** The client lives for the worker's lifespan. Initializing a remote SDK inside every route would add a network dependency and duplicated configuration work to each request.
+- **One context per request.** Conversely, passing the first user's attributes into a global client would make later requests depend on who arrived first. Here one worker keeps the configuration while each evaluation receives a new `UserContext`.
+- **One payload per process.** Multiple worker processes each have a lifespan and a copy of the payload. A client shared among requests within one worker is not a shared cache across containers or processes.
 
-The three-second startup budget in this fixture is an example policy. Pick a budget suited to your readiness and process supervisor settings. A worker whose initial load fails will serve control until it is restarted with working configuration. The example does not mark a failed client ready later. A worker which successfully initialized can keep its previous rules during a later delivery interruption. Those are different failure modes. The application owner must decide whether continued use of a last-known pilot rule is acceptable. If an operator needs a strict maximum time to revert even during a network partition, add and test an independent control or enforce payload freshness before enrolling customers.
+The strict Boolean check also covers configuration drift. A string value containing the letters `true` does not satisfy `value is True`. A misconfigured string flag should send ordinary traffic down the existing path and trigger investigation.
+
+Application and configuration reviews should check the flag key, Boolean type and default together. A new feature key with correct rules cannot influence a service that still evaluates the old name. If an internal wrapper normalizes or prefixes feature names, check the final wire key.
+
+The fixture gives startup three seconds. Set the real budget against the application's readiness checks and process supervisor. Test both failure modes.
+
+| Failure                                        | What the worker serves                                                    | What the operator verifies                                                                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Initial load never succeeds                    | Control until the worker restarts with working configuration.             | Capture startup diagnostics and verify a probe still returns classic. This implementation does not promote a failed client later.                          |
+| Delivery fails after successful initialization | The worker can retain its previous rules, including the last-known pilot. | Compare this worker with a connected one. If rollback needs a hard upper bound during an outage, enforce a tested freshness budget or an independent stop. |
 
 ## Phase 1 — Exercise both pilot accounts and the ordinary checkout
 
-Create `test_checkout_pilot.py` beside the application file. The test supplies an SDK feature payload in memory. The actual Python SDK still interprets the rules. No network connection or organizational credentials are needed. A deliberately narrow test dependency maps three synthetic fixture identities to their authorized workspaces. Sending an arbitrary workspace name as a parameter cannot opt a request in. Calling the app outside this test does not install the dependency override.
+Create `test_checkout_pilot.py` beside the application file. The test supplies an SDK feature payload in memory. The actual Python SDK still interprets the rules. No network connection or organizational credentials are needed.
+
+A deliberately narrow test dependency maps three synthetic fixture identities to their authorized workspaces. Sending an arbitrary workspace name as a parameter cannot opt a request in. Calling the app outside this test does not install the dependency override.
 
 ```python
 import asyncio
@@ -263,55 +312,115 @@ Run the files as written before adapting them. Ordinary output from the followin
 python -m pytest -q test_checkout_pilot.py
 ```
 
-Read the assertions as a small contract. With no feature, the first pilot identity sees classic. After the local payload changes, both invited workspaces see the new sequence while the ordinary workspace retains the delivery step. The concurrent requests all share the same client. Repeating the matrix across several requests makes it harder for a sticky global workspace or a response cache to pass by accident. Permission failure, an incorrect flag type, an evaluator exception and an unavailable client each have their own expected behavior. Replacing the rule with a forced false value restores classic without rebuilding the app or recreating its client.
+### Read the local request matrix
 
-This verifies local evaluation and HTTP behavior, including the rule update inside one process. It leaves two production-specific questions unanswered. How does the application establish the actual current workspace? How long does the configuration take to reach the worker serving a particular request? Add an application integration test using your real authentication fixtures, including a member of two workspaces and a user without access. Verify that switching workspaces changes the decision when appropriate and that making the same request over a different session does not change the experience for the same workspace. A passing test with an overridden dependency cannot answer either question about the real middleware.
+| Request or injected fault                                                | Expected result                                                                                                      |
+| ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| Pilot identity before rules load                                         | The original `classic` response includes the delivery step.                                                          |
+| Two invited workspaces and one ordinary workspace with the rule active   | The 32 concurrent requests share one SDK client. In each group of four the paths are pilot, classic, pilot, classic. |
+| Unknown caller puts a pilot workspace ID in the query string             | HTTP 403. No request parameter can confer access.                                                                    |
+| Rule returns the string `"true"`, evaluator throws, or client is missing | The authorized request uses classic. Only the actual Boolean value `True` selects the pilot.                         |
+| Telemetry raises during preview                                          | Status, private cache header and checkout steps retain their expected values.                                        |
+| Target rule changes to false                                             | All three workspaces serve classic from the existing app and client.                                                 |
+
+Keep the response steps as well as its label. The overlapping request sequence is designed to expose a sticky global identity or cached pilot response used by an ordinary account. A single invited request followed by a successful status code would miss both faults.
+
+The fixture overrides the authorization dependency. Resolve two questions before interpreting it as evidence about the deployed service:
+
+1. **How does real middleware establish the workspace?.** Add an application integration test using your real authentication fixtures, including a member of two workspaces and a user without access. Verify that switching workspaces changes the decision when appropriate and that making the same request over a different session does not change the experience for the same workspace.
+2. **Which worker returned this response?.** Correlate the build, worker and configuration revision with the request. One correct response from a warmed process does not establish propagation across the pool.
 
 ### Rehearse a staging rule with a real SDK connection
 
-Have the operator identify an isolated environment and project and a server-side SDK connection that can read their features. Use the SDK connection's configured host and key through the service's usual secret/configuration mechanism. A server API key used to manage flags is unrelated to reading the SDK payload. Avoid printing payloads from populated organizations into a public ticket: targeting rules can contain account identifiers. The reference reads optional encrypted payload credentials separately from the connection key.
+Confirm these prerequisites with the operator.
 
-In the authorized staging environment, create a Boolean feature named `checkout-preview-v2` with a default value of false. At this point the application should still serve the old flow everywhere. Add a targeting rule that serves true when the string attribute `workspaceId` matches either of the two staging workspace IDs. Verify the spelling and capitalization against the attribute actually passed by your adapter. Limit the rule to staging, inspect the order of the rules, publish the approved staging change, and read it back. An earlier unrestricted rule could take precedence over the pilot, and a feature excluded from this connection's payload cannot match regardless of how correct the condition looks. Review [feature rules](/features/rules) and [targeting conditions](/features/targeting) when using an existing flag with other rules.
+- **Project and connection.** Have the operator identify an isolated environment and project and a server-side SDK connection that can read their features. Use the SDK connection's configured host and key through the service's usual secret/configuration mechanism.
+- **Credential type.** A server API key used to manage flags is unrelated to reading the SDK payload. The reference reads the optional decryption secret separately from the SDK connection key.
+- **Safe observations.** Keep staging tokens, customer IDs and complete targeting payloads out of shared tickets. Give the reviewer an internal reference they are permitted to inspect.
 
-Exercise the preview through the same entry point the approved accounts use. A load balancer, service worker, CDN or internal response cache might otherwise answer before the request reaches the decision. An authenticated cart preview is private. Respect existing cache policy and check the actual response headers at the client boundary. Capture a new response for pilot A, ordinary C and pilot B, then repeat the ordinary request after a pilot request. A fixed ordering with only one visitor gives shared caching and shared mutable context very little opportunity to reveal themselves.
+Use the same three synthetic workspaces throughout the staging pilot.
 
-Use a short opaque request correlation value and identify the staging worker through your existing internal tracing or logs. Save the dispatch path, response shape, serving build, worker and time for each synthetic request. Limit access to the record and avoid tokens, complete customer IDs, cart contents, full SDK payloads or payment details. A receipt that says “rule active” shows control-plane state. It does not show what a warmed process returned to a customer. A receipt from an application hit shows one served response. It does not prove that all other workers have received the new revision. Both pieces of evidence matter when the operator decides to continue.
+1. **Start with an explicit default.** In the authorized staging environment, create a Boolean feature named `checkout-preview-v2` with a default value of false. At this point the application should still serve the old flow everywhere.
+2. **Target the workspace attribute.** Add a targeting rule that serves true when the string attribute `workspaceId` matches either of the two staging workspace IDs. Verify the spelling and capitalization against the attribute actually passed by your adapter.
+3. **Read back the effective configuration.** Limit the rule to staging, inspect the order of the rules, publish the approved staging change, and read it back. An earlier unrestricted rule could take precedence over the pilot, and a feature excluded from this connection's payload cannot match regardless of how correct the condition looks. Review [feature rules](/features/rules) and [targeting conditions](/features/targeting) when using an existing flag with other rules.
+4. **Call the real preview route.** Exercise the preview through the same entry point the approved accounts use. A load balancer, service worker, CDN or internal response cache might otherwise answer before the request reaches the decision. An authenticated cart preview is private. Respect existing cache policy and check the actual response headers at the client boundary.
+5. **Alternate invited and ordinary requests.** Capture a new response for pilot A, ordinary C and pilot B, then repeat the ordinary request after a pilot request. A fixed ordering with only one visitor gives shared caching and shared mutable context very little opportunity to reveal themselves.
+
+Capture the distinction between publishing a rule and serving it. Use a short opaque request correlation value from the service's existing logs or tracing. A successful control-plane readback records the rule revision. The corresponding application trace records the response the caller actually received.
+
+- **Request record.** Save the dispatch path, response shape, serving build, worker and time for each synthetic request. Limit access to the record and avoid tokens, complete customer IDs, cart contents, full SDK payloads or payment details.
+- **Configuration record.** Record the rule order, payload scope and publish time in the same restricted handoff. If the served response disagrees, the worker or a cache may still be using an older revision.
+- **Sampling limit.** One application hit proves one served response. Name the builds and workers you actually reached, especially before widening the audience.
 
 ## Phase 100 — Rehearse rollback before widening the audience
 
-Start the rollback clock when the operator publishes the staging change. Disable the pilot targeting rule or change its forced value to false. Where the feature has other rules, inspect the next matching rule and the feature default first. Removing a top-priority pilot rule can reveal a lower rule that still serves true. The end condition is a classic response for both pilot workspaces and the ordinary workspace. The operator should also be able to explain which rule produces this result. Save the previous revision identifier in your existing change record so the team can reconstruct the staging exercise.
+### Time the stop across workers
 
-Route fresh read-only requests to each serving worker through an approved staging mechanism, or use service-side traces to establish which workers you sampled. Compare arrival times at different workers and account for a process that was idle during the rollback. Start a clean instance after the change and confirm its first successful requests serve control as well. Record the longest observed delay along with the number of instances verified. If you can sample only the public load balancer, report that limitation. Repeated requests pinned by a sticky session can make a single healthy worker look like complete coverage.
+1. **Inspect the post-stop match.** Where the feature has other rules, inspect the next matching rule and the feature default first. Removing a top-priority pilot rule can reveal a lower rule that still serves true. Check that the two pilot workspaces and the ordinary account will all match control.
+2. **Publish the rollback.** Start the rollback clock when the operator publishes the staging change. Disable the pilot targeting rule or change its forced value to false. Save the previous revision and identify the changed rule in the staging record.
+3. **Send new requests to each serving worker.** Route fresh read-only requests to each serving worker through an approved staging mechanism, or use service-side traces to establish which workers you sampled. Compare arrival times at different workers and account for a process that was idle during the rollback.
+4. **Check the next cold start.** Start a clean instance after the change and confirm its first successful requests serve control as well. Record the longest observed delay along with the number of instances verified.
 
-A stale worker may continue serving a last-known pilot rule while a connected worker serves control. Rehearse this with an isolated staging instance: allow it to receive the pilot, interrupt its access to its configuration host using the team's staging test mechanism, and then disable the rule on the connected control plane. Observe which path the isolated worker returns. Restore connectivity, refresh or recycle according to the deployment's operational policy, and check responses again. If the team cannot tolerate the measured interval, keep production targeting disabled until there is an alternative way to stop the rollout within the agreed window. The local fixture changes its payload in memory, so its immediate rollback time is meaningless as a network propagation estimate.
+If you can sample only the public load balancer, report that limitation. Repeated requests pinned by a sticky session can make a single healthy worker look like complete coverage.
 
-Before approving customer traffic, rehearse how operators distinguish a flag problem from a checkout defect. If a pilot gets the intended route but sees an incorrect tax total, the targeting mechanism worked and the checkout change needs attention. If the ordinary account receives the pilot response, prevent further exposure and investigate identity, cache keys, feature type and rule ordering. If nobody sees the pilot and no startup configuration loaded, look at connection scope and worker initialization before editing the eligibility list. Change one thing at a time. Keep a corresponding control request in each comparison.
+Record the publication time, first observed classic response and worker identifier. If a worker still serves pilot, preserve the actual observed state and timestamp while the operator checks its payload age and refresh policy.
+
+### Rehearse a disconnected worker
+
+1. **Prime an isolated instance.** Let the staging worker fetch the active pilot. Make a fresh request as an invited workspace and confirm the candidate steps.
+2. **Interrupt its configuration delivery.** Use the team's existing staging test mechanism. Disable the rule on the connected control plane, then request the preview on both the isolated and connected workers.
+3. **Restore delivery.** Restore connectivity, refresh or recycle according to the deployment's operational policy, and check responses again. If the team cannot tolerate the measured interval, keep production targeting disabled until there is an alternative way to stop the rollout within the agreed window. The local fixture changes its payload in memory, so its immediate rollback time is meaningless as a network propagation estimate.
+
+Use the observed failure to choose the next action. Keep one ordinary control request alongside each pilot request.
+
+| Observation                                                            | What to inspect                                                                                                            |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| An invited workspace reaches the pilot but tax is wrong                | Targeting selected the intended route. Compare the candidate calculation and contractual fields with the recorded control. |
+| An ordinary workspace receives the pilot                               | Stop further exposure. Inspect authorized identity, cache keys, flag type and rule ordering.                               |
+| No workspace sees the pilot and the initial configuration never loaded | Check connection scope, environment and worker startup before changing the list of eligible IDs.                           |
 
 ### What to monitor through the two-customer pilot
 
-Pick measures that can be interpreted at a cohort of two. A per-version error count, the ratio of preview failures to attempts, and the time taken for a preview are useful operational signals. Describe how the on-call engineer will find an affected request from the existing trace or log system. A raw error count without traffic context can exaggerate an active workspace's problems. Comparing conversion rates between two hand-picked customers and their unrelated peers is also vulnerable to differences in volume, contract, geography or workflow. Treat customer feedback and errors as release evidence. Use a separately designed experiment to answer a causal business question.
+- **Preview health.** Pick measures that can be interpreted at a cohort of two. A per-version error count, the ratio of preview failures to attempts, and the time taken for a preview are useful operational signals. Describe how the on-call engineer will find an affected request from the existing trace or log system. A raw error count without traffic context can exaggerate an active workspace's problems.
+- **Customer feedback.** Comparing conversion rates between two hand-picked customers and their unrelated peers is also vulnerable to differences in volume, contract, geography or workflow. Treat customer feedback and errors as release evidence. Use a separately designed experiment to answer a causal business question.
 
-The reference's telemetry sink only receives the chosen version. A production metric can use a stable feature key and implementation label, exposed through the service's usual low-cardinality dimensions. Keep per-customer drill-down inside approved operational tools. If your exporter is synchronous or remote, enqueue through the existing bounded, nonblocking telemetry mechanism. Catching an exception avoids failing checkout when a sink throws. It cannot bound the latency of an exporter that blocks without returning. Simulate both an exporter outage and a full buffer before selecting a pipeline for the request path. Confirm that fallback traffic is visible to operators even if the primary analytics destination is temporarily down.
+The reference's telemetry sink only receives the chosen version. A production metric can use a stable feature key and implementation label, exposed through the service's usual low-cardinality dimensions. Keep per-customer drill-down inside approved operational tools.
 
-If the team later wants a gradual percentage release, that is a new targeting decision. Name the eligibility population and choose which unit should move together. A random percentage by individual user could produce different checkout behavior for two teammates. Use the team's workspace identity when the product promise is workspace-level consistency. For a release with existing operational monitoring, decide whether a staged expansion, a [ramp schedule](/features/ramp-schedules) or a [monitored safe rollout](/features/safe-rollouts) is appropriate. A deterministic pilot for two named customers does not activate statistical monitoring or automatic rollback by itself. The baseline for this guide is an operator who can restore the prior path and verify what was served.
+If your exporter is synchronous or remote, enqueue through the existing bounded, nonblocking telemetry mechanism. Catching an exception avoids failing checkout when a sink throws. It cannot bound the latency of an exporter that blocks without returning. Simulate both an exporter outage and a full buffer before selecting a pipeline for the request path. Confirm that fallback traffic is visible to operators even if the primary analytics destination is temporarily down.
 
-## Close the pilot and preserve the rollback boundary
+### Decide whether a wider release fits
 
-Set a review date with the team who owns checkout. A successful preview can justify a wider read-only cohort. It does not establish that charging, refunds, webhooks, asynchronous jobs and retries can switch implementations at any point in their lifecycle. For each new action identify its first externally visible side effect and the recovery policy for work already in flight. A common sequence is a quote under one path, a checkout session bound to that choice, and a retry that reads the stored decision. Test a retry on an old session after the flag is turned off before calling the payment path ready.
+If the team later wants a gradual percentage release, that is a new targeting decision. Name the eligibility population and choose which unit should move together. A random percentage by individual user could produce different checkout behavior for two teammates. Use the team's workspace identity when the product promise is workspace-level consistency.
 
-When the release is complete, choose which branch the service should keep and ship an ordinary code change that preserves the approved behavior. Inventory API workers, background processes, mobile clients or sibling services that may read the same key. Keep the flag configuration available while old deployments can still depend on it, including those that might be restored during an application rollback. Clean up the old backend branch after its rollback window expires and after the owner has confirmed the last dependent deployment. Removing a flag early can make an older binary silently fall back to the path you meant to retire.
+For a release with existing operational monitoring, decide whether a staged expansion, a [ramp schedule](/features/ramp-schedules) or a [monitored safe rollout](/features/safe-rollouts) is appropriate. A deterministic pilot for two named customers does not activate statistical monitoring or automatic rollback by itself. The baseline for this guide is an operator who can restore the prior path and verify what was served.
+
+## Decide when to expand or retire the pilot
+
+Set a review date with the team who owns checkout. A successful preview can justify a wider read-only cohort. It does not establish that charging, refunds, webhooks, asynchronous jobs and retries can switch implementations at any point in their lifecycle.
+
+For each new action identify its first externally visible side effect and the recovery policy for work already in flight. A common sequence is a quote under one path, a checkout session bound to that choice, and a retry that reads the stored decision. Test a retry on an old session after the flag is turned off before calling the payment path ready.
+
+### Retire the temporary decision
+
+1. **Choose the supported behavior.** When the release is complete, choose which branch the service should keep and ship an ordinary code change that preserves the approved behavior.
+2. **Check remaining readers.** Inventory API workers, background processes, mobile clients or sibling services that may read the same key. Keep the flag configuration available while old deployments can still depend on it, including those that might be restored during an application rollback.
+3. **Remove the retired path.** Clean up the old backend branch after its rollback window expires and after the owner has confirmed the last dependent deployment. Removing a flag early can make an older binary silently fall back to the path you meant to retire.
+
+## Definition of done
 
 Return the following evidence as a short review note. Redact real identities and preserve UTC timestamps for shared operational records. A skipped staging step should name its missing prerequisite so the operator can pick up the rehearsal from that point.
 
-- The original request path, authenticated workspace source, verified baseline and the single backend decision that changed.
-- The SDK, framework and application versions, the actual test command and its output, and the synthetic account results for control, both pilots and permission failure.
-- The observed response when the feature is missing, malformed, unavailable or stale, and what happens when telemetry fails.
-- The staging feature’s environment, default and rule ordering, plus the served results before and after rollback, sampling coverage and the longest observed rollback delay.
-- The operations owner, the remaining production action, and the treatment of checkouts already in progress when the switch moves.
+- [ ] The original request path, authenticated workspace source, verified baseline and the single backend decision that changed.
+- [ ] The SDK, framework and application versions, the actual test command and its output, and the synthetic account results for control, both pilots and permission failure.
+- [ ] The observed response when the feature is missing, malformed, unavailable or stale, and what happens when telemetry fails.
+- [ ] The staging feature’s environment, default and rule ordering, plus the served results before and after rollback, sampling coverage and the longest observed rollback delay.
+- [ ] The operations owner, the remaining production action, and the treatment of checkouts already in progress when the switch moves.
 
 ## Sources and freshness
 
-The local fixture was checked with Python 3.12.10, GrowthBook Python SDK 4.1.0, FastAPI 0.165.0, HTTPX 0.29.0 and pytest 9.2.0 on December 2, 2026. GrowthBook documentation paths were checked against revision `212337263e262fbd1555a85890f8b9a4143b74ff`. Recheck the initialization return value, client shutdown, payload replacement, targeting operator and framework lifespan handling when upgrading. Local in-memory configuration exercises the evaluator. Timing, tenant authorization and configuration delivery in your own service require the staging rehearsal above.
+The local fixture was checked with Python 3.12.10, GrowthBook Python SDK 4.1.0, FastAPI 0.165.0, HTTPX 0.29.0 and pytest 9.2.0 on December 2, 2026. GrowthBook documentation paths were checked against revision `212337263e262fbd1555a85890f8b9a4143b74ff`. Recheck the initialization return value, client shutdown, payload replacement, targeting operator and framework lifespan handling when upgrading.
+
+Local in-memory configuration exercises the evaluator. Timing, tenant authorization and configuration delivery in your own service require the staging rehearsal above.
 
 - [GrowthBook Python SDK](/lib/python) and [the published Python package](https://pypi.org/project/growthbook/4.1.0/) for the shared async client, request-specific context and tested release.
 - [Targeting conditions](/features/targeting) and [feature rule precedence](/features/rules) for selecting two workspaces and identifying what happens when a rule is removed.
