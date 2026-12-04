@@ -595,7 +595,7 @@ export async function getPayloadParamsFromApiKey(
       !req.get("user-agent")?.startsWith("GrowthBook Proxy")
     ) {
       throw new UnrecoverableApiError(
-        "You must use cdn.growthbook.io or a GrowthBook Proxy to access this endpoint",
+        "You must use cdn.growthbook.io or a GrowthBook Proxy to access this endpoint. If this request comes from a GrowthBook Proxy, turn on Use GrowthBook Proxy in this SDK Connection's settings.",
       );
     }
 
