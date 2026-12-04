@@ -127,7 +127,7 @@ export const postEventWebhookValidator = {
   responseSchema: webhookResponse,
   summary: "Create an event webhook",
   description:
-    "The URL and header values can reference webhook secrets as `{{ KEY }}`, which are filled in at send time. A `datadog` webhook must use `POST` and send its API key in a `DD-API-KEY` header; see [Send changes to Datadog](https://docs.growthbook.io/integrations/datadog#send-changes-to-datadog).",
+    "The URL and header values can reference webhook secrets as `{{ KEY }}`, which are filled in at send time. A `datadog` webhook must use `POST` and send its API key in a `DD-API-KEY` header; see [Send changes to Datadog](/integrations/datadog#send-changes-to-datadog).",
   confirmation: ["settings.webhooks"] as const,
   operationId: "postEventWebhook",
   tags: ["event-webhooks"],

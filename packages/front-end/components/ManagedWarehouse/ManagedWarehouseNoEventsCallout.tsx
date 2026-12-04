@@ -1,9 +1,6 @@
-import {
-  MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE,
-  MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL,
-} from "shared/util";
+import { MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE } from "shared/util";
+import { DocLink } from "@/components/DocLink";
 import Callout from "@/ui/Callout";
-import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 
 export default function ManagedWarehouseNoEventsCallout({
@@ -15,13 +12,7 @@ export default function ManagedWarehouseNoEventsCallout({
     <Callout status="info" size={size}>
       <Text size={size}>
         {MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE} Read{" "}
-        <Link
-          href={MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL}
-          target="_blank"
-          rel="noreferrer"
-        >
-          our full docs
-        </Link>{" "}
+        <DocLink docSection="managedWarehouseTracking">our full docs</DocLink>{" "}
         with instructions on how to send events from your app to GrowthBook.
       </Text>
     </Callout>

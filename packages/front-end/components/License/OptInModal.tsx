@@ -6,6 +6,8 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { useUser } from "@/services/UserContext";
 import Checkbox from "@/ui/Checkbox";
+import { DocLink } from "@/components/DocLink";
+import Link from "@/ui/Link";
 
 // hard coded agreements for now:
 const agreements: Record<
@@ -31,29 +33,17 @@ const agreements: Record<
         data analysis.
         <Box mt="2">
           For more information about how your data is used, please see our{" "}
-          <a
-            href="https://docs.growthbook.io/integrations/ai"
-            target="_blank"
-            rel="noreferrer"
-          >
-            AI docs
-          </a>
-          , review our{" "}
-          <a
+          <DocLink docSection="aiIntegrations">AI docs</DocLink>, review our{" "}
+          <Link
             href="https://www.growthbook.io/legal/privacy-policy/06-19-2025"
-            target="_blank"
-            rel="noreferrer"
+            external
           >
             privacy notice
-          </a>{" "}
+          </Link>{" "}
           and OpenAI&apos;s{" "}
-          <a
-            href="https://openai.com/enterprise-privacy/"
-            target="_blank"
-            rel="noreferrer"
-          >
+          <Link href="https://openai.com/enterprise-privacy/" external>
             privacy policy
-          </a>
+          </Link>
           . You can disable these features at any time in your account settings.
         </Box>
       </>
