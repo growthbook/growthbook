@@ -35,6 +35,13 @@ import ChatComposer from "@/enterprise/components/AIChat/Composer/ChatComposer";
 import type { MentionItem } from "@/enterprise/components/AIChat/Composer/extensions/metricMention";
 import type { ActiveTurnItem } from "@/enterprise/hooks/useAIChat";
 import useBottomBarClearance from "@/hooks/useBottomBarClearance";
+import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
+import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
+import {
+  removeRootProperty,
+  ROOT_PROPERTY,
+  setRootProperty,
+} from "@/components/Layout/rootState";
 import {
   BuilderChange,
   builderChanges,
@@ -212,6 +219,9 @@ function AiMessage({
   );
 }
 
+// The rail's width (DashboardBuilder.module.scss).
+const RAIL_WIDTH = "380px";
+
 export default function DashboardBuilderRail({
   dashboardTitle,
   datasourceName,
@@ -284,8 +294,16 @@ export default function DashboardBuilderRail({
   );
   const hasActive = activeCalls.length > 0 || activeTexts.length > 0;
 
+  // Docked like the global panel: full height, and the page leaves it room.
+  const { docked } = useAgentPanel();
+  useIsomorphicLayoutEffect(() => {
+    if (!docked) return;
+    setRootProperty(ROOT_PROPERTY.agentRailWidth, RAIL_WIDTH);
+    return () => removeRootProperty(ROOT_PROPERTY.agentRailWidth);
+  }, [docked]);
+
   return (
-    <div className={styles.rail}>
+    <div className={clsx(styles.rail, docked && styles.railDocked)}>
       <Flex align="center" gap="2" px="3" py="3" className={styles.railHeader}>
         <Box flexGrow="1">
           <AIAnalystLabel label="AI Assistant" mb="0" />

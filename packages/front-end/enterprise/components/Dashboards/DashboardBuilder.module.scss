@@ -9,6 +9,26 @@
   background: color-mix(in srgb, var(--violet-3) 35%, var(--color-panel-solid));
 }
 
+// Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
+.railDocked {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1020;
+  animation: railIn var(--agent-dock-duration) var(--agent-dock-easing);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes railIn {
+  from {
+    transform: translateX(100%);
+  }
+}
+
 .railHeader,
 .railFooter {
   flex-shrink: 0;

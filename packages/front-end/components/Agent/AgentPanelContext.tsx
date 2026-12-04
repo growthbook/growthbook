@@ -179,13 +179,13 @@ export function AgentPanelProvider({
 }
 
 /**
- * The panel is docked and shown beside the page, from the moment it starts
+ * The panel (or a page's own assistant) is docked and shown beside the page, from the moment it starts
  * sliding in until it starts sliding out: what the page's own layout reads
  * to make room for it. Always false in the old shell.
  */
 export function useAgentPanelBesidePage(): boolean {
-  const { docked, presence } = useAgentPanel();
-  return docked && presence === "open";
+  const { docked, presence, pageAssistant } = useAgentPanel();
+  return docked && (presence === "open" || !!pageAssistant?.open);
 }
 
 export function useAgentPanel(): AgentPanelContextValue {
