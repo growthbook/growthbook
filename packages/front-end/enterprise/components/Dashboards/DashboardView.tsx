@@ -48,6 +48,7 @@ export default function DashboardView(
 
   return (
     <DashboardSnapshotProvider
+      key={dashboard?.id}
       dashboard={dashboard}
       experiment={experimentData?.experiment}
       mutateDefinitions={() => undefined}
