@@ -1,0 +1,360 @@
+import mongoose from "mongoose";
+import {
+  ExperimentFindingsDimension,
+  experimentFindingsDimension,
+  getPendingDimensionFindingsEntry,
+} from "shared/enterprise";
+import {
+  connectTestMongo,
+  disconnectTestMongo,
+} from "back-end/test/test-helpers";
+import {
+  COLLECTION_NAME,
+  DimensionFindingsModel,
+} from "back-end/src/enterprise/models/DimensionFindingsModel";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
+import type { Context } from "back-end/src/models/BaseModel";
+
+const canReadSingleProjectResource = jest.fn();
+const hasPremiumFeature = jest.fn();
+const context = {
+  org: { id: "org_1" },
+  hasPremiumFeature,
+  populateForeignRefs: jest.fn().mockResolvedValue(undefined),
+  foreignRefs: {
+    experiment: new Map([["exp_1", { id: "exp_1", project: "prj_1" }]]),
+  },
+  permissions: { canReadSingleProjectResource },
+  models: {},
+} as unknown as Context;
+
+const succeededEntry: ExperimentFindingsDimension = {
+  status: "succeeded",
+  snapshotId: "snp_a",
+  testsRun: 1,
+  testsByMetric: { met_1: 1 },
+  findings: [
+    {
+      metricId: "met_1",
+      variationId: "1",
+      value: "US",
+      unitShare: 0.4,
+      z: 2.5,
+      gap: 0.01,
+      lift: 0.05,
+      ciLower: 0.01,
+      ciUpper: 0.09,
+    },
+  ],
+};
+
+describe("DimensionFindingsModel", () => {
+  let model: DimensionFindingsModel;
+
+  const collection = () => mongoose.connection.db!.collection(COLLECTION_NAME);
+
+  const seed = (
+    id: string,
+    overrides: {
+      organization?: string;
+      snapshotId?: string;
+      dimensions?: Record<string, ExperimentFindingsDimension>;
+    } = {},
+  ) =>
+    collection().insertOne({
+      id,
+      organization: "org_1",
+      dateCreated: new Date(),
+      dateUpdated: new Date(),
+      experiment: "exp_1",
+      phase: 0,
+      snapshotId: "snp_main",
+      dagId: "dag_1",
+      settings: { fdrHigh: 0.01, fdrSome: 0.05 },
+      dimensions: { dim_country: getPendingDimensionFindingsEntry() },
+      ...overrides,
+    });
+
+  const readDimensions = async (id: string) =>
+    (await collection().findOne({ id }))?.dimensions;
+
+  beforeAll(async () => {
+    await connectTestMongo();
+  }, 60000);
+
+  afterAll(async () => {
+    await disconnectTestMongo();
+  });
+
+  beforeEach(async () => {
+    canReadSingleProjectResource.mockReturnValue(true);
+    hasPremiumFeature.mockReturnValue(true);
+    model = new DimensionFindingsModel(context);
+    await waitForIndexes();
+  });
+
+  afterEach(async () => {
+    await collection().deleteMany({});
+  });
+
+  describe("setDimensionFindingsEntry", () => {
+    it("replaces a planned entry", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.setDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          succeededEntry,
+        ),
+      ).toBe(true);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: succeededEntry,
+      });
+    });
+
+    it("writes nothing for a dimension that was not planned", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.setDimensionFindingsEntry(
+          "snp_main",
+          "dim_browser",
+          succeededEntry,
+        ),
+      ).toBe(false);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: getPendingDimensionFindingsEntry(),
+      });
+    });
+
+    it("does not touch another organization's document", async () => {
+      await seed("dfnd_other", { organization: "org_2" });
+
+      expect(
+        await model.setDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          succeededEntry,
+        ),
+      ).toBe(false);
+      expect(await readDimensions("dfnd_other")).toEqual({
+        dim_country: getPendingDimensionFindingsEntry(),
+      });
+    });
+
+    it("keeps both entries when two dimensions are written back to back", async () => {
+      await seed("dfnd_1", {
+        dimensions: {
+          dim_country: getPendingDimensionFindingsEntry(),
+          dim_browser: getPendingDimensionFindingsEntry(),
+        },
+      });
+
+      const [first, second] = await Promise.all([
+        model.setDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          succeededEntry,
+        ),
+        model.setDimensionFindingsEntry("snp_main", "dim_browser", {
+          ...succeededEntry,
+          snapshotId: "snp_b",
+        }),
+      ]);
+
+      expect([first, second]).toEqual([true, true]);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: succeededEntry,
+        dim_browser: { ...succeededEntry, snapshotId: "snp_b" },
+      });
+    });
+
+    it("throws on an unsafe key", async () => {
+      await seed("dfnd_1");
+
+      await expect(
+        model.setDimensionFindingsEntry("snp_main", "a.b", succeededEntry),
+      ).rejects.toThrow("Unsafe dimension key");
+    });
+
+    it("throws on a snapshot id that is not a string", async () => {
+      await seed("dfnd_1");
+
+      await expect(
+        model.setDimensionFindingsEntry(
+          { $ne: null } as unknown as string,
+          "dim_country",
+          succeededEntry,
+        ),
+      ).rejects.toThrow("must be a string");
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: getPendingDimensionFindingsEntry(),
+      });
+    });
+
+    it("throws on an entry that fails validation", async () => {
+      await seed("dfnd_1");
+
+      await expect(
+        model.setDimensionFindingsEntry("snp_main", "dim_country", {
+          ...succeededEntry,
+          testsRun: "two",
+        } as unknown as ExperimentFindingsDimension),
+      ).rejects.toThrow();
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: getPendingDimensionFindingsEntry(),
+      });
+    });
+  });
+
+  describe("markDimensionFindingsFailed", () => {
+    it("marks a pending entry failed", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+          breakdownSnapshotId: "snp_a",
+          error: "query failed",
+        }),
+      ).toBe(true);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: {
+          status: "failed",
+          snapshotId: "snp_a",
+          error: "query failed",
+          testsRun: 0,
+          testsByMetric: {},
+          findings: null,
+        },
+      });
+    });
+
+    it("does not change a succeeded entry", async () => {
+      await seed("dfnd_1", { dimensions: { dim_country: succeededEntry } });
+
+      expect(
+        await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+          error: "late failure from an earlier attempt",
+        }),
+      ).toBe(false);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: succeededEntry,
+      });
+    });
+
+    it("leaves the breakdown snapshot id out rather than storing null", async () => {
+      await seed("dfnd_1");
+
+      await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+        error: "no breakdown ran",
+      });
+
+      const entry = (await readDimensions("dfnd_1")).dim_country;
+      expect("snapshotId" in entry).toBe(false);
+      expect(experimentFindingsDimension.safeParse(entry).success).toBe(true);
+    });
+
+    it("truncates a long error", async () => {
+      await seed("dfnd_1");
+
+      await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+        error: "x".repeat(900),
+      });
+
+      const dimensions = await readDimensions("dfnd_1");
+      expect(dimensions.dim_country.error).toHaveLength(500);
+    });
+  });
+
+  describe("reads", () => {
+    it("returns the document for a snapshot", async () => {
+      await seed("dfnd_1");
+
+      expect(await model.getBySnapshotId("snp_main")).toMatchObject({
+        id: "dfnd_1",
+      });
+      expect(canReadSingleProjectResource).toHaveBeenCalledWith("prj_1");
+    });
+
+    it("returns null when canRead is false", async () => {
+      await seed("dfnd_1");
+      canReadSingleProjectResource.mockReturnValue(false);
+
+      expect(await model.getBySnapshotId("snp_main")).toBeNull();
+    });
+
+    it("returns null for a snapshot id that is not a string", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.getBySnapshotId({ $ne: null } as unknown as string),
+      ).toBeNull();
+    });
+
+    it("returns nothing for an empty list of ids", async () => {
+      await seed("dfnd_1");
+
+      expect(await model.getBySnapshotIds([])).toEqual([]);
+    });
+
+    it("returns only the caller's organization's documents", async () => {
+      await seed("dfnd_1");
+      await seed("dfnd_other", {
+        organization: "org_2",
+        snapshotId: "snp_other",
+      });
+
+      const docs = await model.getBySnapshotIds(["snp_main", "snp_other"]);
+      expect(docs.map((d) => d.id)).toEqual(["dfnd_1"]);
+    });
+  });
+
+  it("allows only one document per organization and snapshot", async () => {
+    await seed("dfnd_1");
+
+    await expect(seed("dfnd_2")).rejects.toThrow(/duplicate key/);
+  });
+
+  it("is only created for an organization with the feature", async () => {
+    const props = {
+      experiment: "exp_1",
+      phase: 0,
+      snapshotId: "snp_main",
+      settings: { fdrHigh: 0.01, fdrSome: 0.05 },
+      dimensions: { dim_country: getPendingDimensionFindingsEntry() },
+    };
+
+    expect(await model.create(props)).toMatchObject({ snapshotId: "snp_main" });
+    expect(hasPremiumFeature).toHaveBeenCalledWith("dimension-findings");
+
+    // The premium gate throws before create() returns a promise.
+    hasPremiumFeature.mockReturnValue(false);
+    expect(() => model.create({ ...props, snapshotId: "snp_other" })).toThrow(
+      "does not have access",
+    );
+  });
+
+  it("refuses to create a document with an unsafe dimension key", async () => {
+    await expect(
+      model.create({
+        experiment: "exp_1",
+        phase: 0,
+        snapshotId: "snp_main",
+        settings: { fdrHigh: 0.01, fdrSome: 0.05 },
+        dimensions: { "a.b": getPendingDimensionFindingsEntry() },
+      }),
+    ).rejects.toThrow("Unsafe dimension keys");
+  });
+
+  it("deletes only the caller's organization's documents", async () => {
+    await seed("dfnd_1");
+    await seed("dfnd_other", { organization: "org_2" });
+
+    await model.deleteBySnapshotIds(["snp_main"]);
+
+    expect((await collection().find({}).toArray()).map((d) => d.id)).toEqual([
+      "dfnd_other",
+    ]);
+  });
+});
