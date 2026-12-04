@@ -11,6 +11,7 @@ import type { ImperativePanelHandle } from "react-resizable-panels";
 import { PiArrowsClockwise, PiChartLineUp, PiDotsSix } from "react-icons/pi";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import Button from "@/ui/Button";
 import {
   explorerMainPresentation,
@@ -108,10 +109,11 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
       ? null
       : loading
         ? "loading"
-        : timedOut
-          ? "timeout"
-          : isStale
-            ? "stale"
+        : // Edits after a timeout make Retry run the new draft, so stale wins.
+          isStale
+          ? "stale"
+          : timedOut
+            ? "timeout"
             : null;
   const banner =
     bannerMode === "loading"
@@ -121,8 +123,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
           action: null,
           text: slowJourneyLoading
             ? "Taking longer than expected…"
-            : "Loading...",
-          title: undefined,
+            : "Loading…",
+          title: null,
         }
       : bannerMode === "timeout"
         ? {
@@ -130,8 +132,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
             icon: undefined,
             // The timed-out run may still finish server-side; reuse it.
             action: { label: "Retry", force: false },
-            text: "Query timed out",
-            title: undefined,
+            text: "Query is taking longer than expected",
+            title: null,
           }
         : {
             status: "info" as const,
@@ -286,9 +288,15 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                 ) : undefined
               }
             >
-              <Text size="sm" title={banner.title}>
-                {banner.text}
-              </Text>
+              {banner.title ? (
+                <Tooltip content={banner.title}>
+                  <span tabIndex={0}>
+                    <Text size="sm">{banner.text}</Text>
+                  </span>
+                </Tooltip>
+              ) : (
+                <Text size="sm">{banner.text}</Text>
+              )}
             </Callout>
           </Box>
         )}
