@@ -39,8 +39,12 @@ interface AgentPanelContextValue {
   closePanel: () => void;
   togglePanel: () => void;
   toggleExpanded: () => void;
-  setHidden: (hidden: boolean) => void;
+  /** A page's own assistant, which the AI Assistant button drives instead. */
+  pageAssistant: PageAssistant | null;
+  setPageAssistant: (assistant: PageAssistant | null) => void;
 }
+
+type PageAssistant = { open: boolean; setOpen: (open: boolean) => void };
 
 const AgentPanelContext = createContext<AgentPanelContextValue | null>(null);
 
@@ -69,10 +73,10 @@ export function AgentPanelProvider({
 }) {
   const { hasCommercialFeature } = useUser();
   const { aiEnabled } = useAISettings();
-  // A page with its own assistant, such as the dashboard builder, hides this one.
-  const [hidden, setHidden] = useState(false);
-  const available =
-    hasCommercialFeature("ai-suggestions") && aiEnabled && !hidden;
+  const available = hasCommercialFeature("ai-suggestions") && aiEnabled;
+  const [pageAssistant, setPageAssistant] = useState<PageAssistant | null>(
+    null,
+  );
 
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -81,27 +85,40 @@ export function AgentPanelProvider({
   openRef.current = open;
 
   const openPanel = useCallback(() => {
+    if (pageAssistant) return pageAssistant.setOpen(true);
     if (!openRef.current) {
       track("AI Assistant Panel Opened");
     }
     setOpen(true);
-  }, []);
+  }, [pageAssistant]);
 
   const closePanel = useCallback(() => {
+    if (pageAssistant) return pageAssistant.setOpen(false);
     if (openRef.current) {
       track("AI Assistant Panel Closed");
     }
     setOpen(false);
-  }, []);
+  }, [pageAssistant]);
 
   const togglePanel = useCallback(() => {
+    if (pageAssistant) return pageAssistant.setOpen(!pageAssistant.open);
     track(
       openRef.current
         ? "AI Assistant Panel Closed"
         : "AI Assistant Panel Opened",
     );
     setOpen((prev) => !prev);
-  }, []);
+  }, [pageAssistant]);
+
+  // Landing on such a page with this panel open swaps it for the page's.
+  const hasPageAssistant = !!pageAssistant;
+  useEffect(() => {
+    if (!hasPageAssistant || !openRef.current) return;
+    setOpen(false);
+    pageAssistant?.setOpen(true);
+    // Runs on arrival only, not each time the page's assistant opens or closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPageAssistant]);
 
   const toggleExpanded = useCallback(() => {
     setExpanded((prev) => !prev);
@@ -152,7 +169,8 @@ export function AgentPanelProvider({
         closePanel,
         togglePanel,
         toggleExpanded,
-        setHidden,
+        pageAssistant,
+        setPageAssistant,
       }}
     >
       {children}
@@ -178,13 +196,18 @@ export function useAgentPanel(): AgentPanelContextValue {
   return ctx;
 }
 
-// Hides the site-wide assistant while the calling page shows its own.
-export function useHideAgentPanel(hide: boolean) {
-  const { setHidden, closePanel } = useAgentPanel();
+// Points the AI Assistant button at the calling page's own assistant.
+export function usePageAssistant(
+  enabled: boolean,
+  open: boolean,
+  setOpen: (open: boolean) => void,
+) {
+  const { setPageAssistant } = useAgentPanel();
   useEffect(() => {
-    if (!hide) return;
-    closePanel();
-    setHidden(true);
-    return () => setHidden(false);
-  }, [hide, setHidden, closePanel]);
+    if (enabled) setPageAssistant({ open, setOpen });
+  }, [enabled, open, setOpen, setPageAssistant]);
+  useEffect(() => {
+    if (!enabled) return;
+    return () => setPageAssistant(null);
+  }, [enabled, setPageAssistant]);
 }

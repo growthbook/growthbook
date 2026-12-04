@@ -18,9 +18,11 @@ export default function AiAssistantButton({
 }) {
   const {
     available: agentAvailable,
-    open: agentOpen,
+    open: panelOpen,
+    pageAssistant,
     togglePanel: toggleAgentPanel,
   } = useAgentPanel();
+  const agentOpen = pageAssistant ? pageAssistant.open : panelOpen;
   const besidePanel = useAgentPanelBesidePage();
 
   if (!agentAvailable) return null;

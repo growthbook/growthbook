@@ -20,7 +20,7 @@ import {
   DashboardInterface,
   DashboardVersionInterface,
 } from "shared/enterprise";
-import { useHideAgentPanel } from "@/components/Agent/AgentPanelContext";
+import { usePageAssistant } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import PageHead from "@/components/Layout/PageHead";
@@ -141,8 +141,8 @@ export default function DashboardBuilderView({
   const { apiCall } = useAuth();
   // Off when the flag or AI was turned off after this draft was started.
   const assistantOn = useDashboardBuilderEnabled();
-  useHideAgentPanel(assistantOn);
   const [railOpen, setRailOpen] = useState(true);
+  usePageAssistant(assistantOn, railOpen, setRailOpen);
   const [publishOpen, setPublishOpen] = useState(false);
   const published = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -354,15 +354,6 @@ export default function DashboardBuilderView({
               </Text>
             </Flex>
           </Flex>
-          {assistantOn && !railOpen ? (
-            <Button
-              variant="outline"
-              icon={<PiSparkle />}
-              onClick={() => setRailOpen(true)}
-            >
-              AI Assistant
-            </Button>
-          ) : null}
           <Tooltip
             enabled={loading || blockCount === 0}
             content={
