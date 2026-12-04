@@ -4,11 +4,11 @@ import type { FeatureMetaInfo } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { SafeRolloutInterface } from "shared/types/safe-rollout";
 import useApi from "@/hooks/useApi";
-import { useExperiments } from "@/hooks/useExperiments";
 import { useExperimentStatusIndicator } from "@/hooks/useExperimentStatusIndicator";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
+import { useAllExperiments } from "./useAllExperiments";
 import type { Loadable } from "./HomeCard";
 import {
   buildNeedsAttention,
@@ -22,7 +22,7 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const indicatorFor = useExperimentStatusIndicator();
   const [now] = useState(() => Date.now());
 
-  const experiments = useExperiments("", true);
+  const experiments = useAllExperiments();
   const featureMeta = useFeatureMetaInfo();
   const revisions = useApi<{
     revisions: (FeatureRevisionInterface & { featureMeta?: FeatureMetaInfo })[];
