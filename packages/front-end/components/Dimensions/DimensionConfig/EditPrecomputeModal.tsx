@@ -154,7 +154,7 @@ export default function EditPrecomputeModal({
         )}
 
         {editable.length > 0 ? (
-          <Table variant="list" roundedCorners>
+          <Table variant="list" stickyHeader={false} roundedCorners>
             <TableHeader>
               <TableRow>
                 <TableColumnHeader style={{ width: 44 }}>
