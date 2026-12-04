@@ -228,4 +228,5 @@ export async function removeProjectFromDimensions(
     { organization, projects: project },
     { $pull: { projects: project }, $set: { dateUpdated: new Date() } },
   );
+  await touchDefinitionsVersion(organization);
 }
