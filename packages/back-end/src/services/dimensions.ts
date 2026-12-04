@@ -1,4 +1,6 @@
+import { isEqual } from "lodash";
 import {
+  Dimension,
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
@@ -407,6 +409,23 @@ export function getExperimentDimensionsWithSlices(
     id: d.id,
     specifiedSlices: d.slices ?? [],
   }));
+}
+
+// One GROUP BY in the results runner's metric queries serves both its
+// `precomputed:` breakdowns and post-stratification, so it cannot
+// post-stratify by any other list than the one those queries run with.
+export function assertResultsRunnerPostStratification(
+  planned: ExposureDimensionsForSnapshot["postStratification"] | undefined,
+  metricQueryDimensions: Dimension[],
+): void {
+  if (
+    planned &&
+    !isEqual(getExperimentDimensionsWithSlices(planned), metricQueryDimensions)
+  ) {
+    throw new Error(
+      "The planned post-stratification dimensions do not match the dimensions of the snapshot's metric queries.",
+    );
+  }
 }
 
 const withSlices = (d: ExperimentDimensionWithSpecifiedSlices) => ({

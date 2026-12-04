@@ -10,6 +10,7 @@ import {
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
 import {
+  assertResultsRunnerPostStratification,
   countDimensionLevels,
   getDimensionsWithSpecifiedSlices,
   planSnapshotDimensions,
@@ -127,6 +128,46 @@ describe("getDimensionsWithSpecifiedSlices", () => {
     expect(result).toEqual<ExperimentDimensionWithSpecifiedSlices[]>([
       { type: "experiment", id: "country", specifiedSlices: ["US"] },
     ]);
+  });
+});
+
+describe("assertResultsRunnerPostStratification", () => {
+  const country: ExperimentDimensionWithSpecifiedSlices = {
+    type: "experiment",
+    id: "country",
+    specifiedSlices: ["US"],
+  };
+  const planned = [{ id: "country", slices: ["US"] }];
+
+  it("accepts the dimensions the metric queries run with", () => {
+    expect(() =>
+      assertResultsRunnerPostStratification(planned, [country]),
+    ).not.toThrow();
+    expect(() => assertResultsRunnerPostStratification([], [])).not.toThrow();
+  });
+
+  it("does not check a snapshot stored without planned dimensions", () => {
+    expect(() =>
+      assertResultsRunnerPostStratification(undefined, [country]),
+    ).not.toThrow();
+  });
+
+  it.each([
+    { name: "a dimension the queries lack", planned, queried: [] },
+    {
+      name: "a dimension that was not planned",
+      planned: [],
+      queried: [country],
+    },
+    {
+      name: "other slices",
+      planned: [{ id: "country", slices: ["CA"] }],
+      queried: [country],
+    },
+  ])("refuses $name", ({ planned, queried }) => {
+    expect(() =>
+      assertResultsRunnerPostStratification(planned, queried),
+    ).toThrow("post-stratification dimensions do not match");
   });
 });
 

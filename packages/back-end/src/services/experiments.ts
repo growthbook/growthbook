@@ -2771,22 +2771,29 @@ export async function startPlannedResultsUpdate({
   const newMetricsUpdate = getNewMetricsUpdate(main.snapshot);
   const sideEffects = getSnapshotSideEffects(main.snapshot);
   try {
-    // Planning read the units table's dimensions before the lock was held.
-    const unitsQueryDimensions = (
-      main.snapshot.settings.exposureDimensions?.unitsQuery ?? []
-    ).map((d) => d.id);
-    if (
-      main.snapshot.runnerKind === "incremental-update" &&
-      unitsQueryDimensions.length > 0
-    ) {
+    // Planning read the units table's dimensions before the lock was held. An
+    // update that writes fewer of them than the table now holds would drop
+    // the rest until the next full refresh.
+    if (main.snapshot.runnerKind === "incremental-update") {
       const state =
         await context.models.incrementalRefresh.getLockedBySnapshotId(
           experiment.id,
           main.snapshot.id,
         );
       const unitsTableDimensions = state?.unitsDimensions ?? [];
+      const exposureQuery = datasource.settings.queries?.exposure?.find(
+        (q) => q.id === experiment.exposureQueryId,
+      );
+      const unitsQueryDimensions = (
+        main.snapshot.settings.exposureDimensions?.unitsQuery ?? []
+      ).map((d) => d.id);
       if (
-        unitsQueryDimensions.some((id) => !unitsTableDimensions.includes(id))
+        !isEqual(
+          unitsQueryDimensions,
+          (exposureQuery?.dimensions ?? []).filter((id) =>
+            unitsTableDimensions.includes(id),
+          ),
+        )
       ) {
         throw new Error(
           "The units table's dimensions changed after this update was planned. Run the update again.",

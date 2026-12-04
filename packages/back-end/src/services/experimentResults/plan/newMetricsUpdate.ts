@@ -376,12 +376,12 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   dimensions: "refuses_off_results_pipeline",
   lookbackOverride: "refuses_off_results_pipeline",
   precomputedUnitDimensionIds: "refuses_off_results_pipeline",
-  // TODO(dimensions): refuse off the Results pipeline once every parent has
-  // the field. Until then the Incremental Pipeline misses a changed
-  // `postStratification`, as it did when the runner derived it.
+  // TODO(dimensions): on the Incremental Pipeline, `postStratification`
+  // changes metric results, so a change to it should refuse a copy. Switch to
+  // "refuses_off_results_pipeline" once no parent snapshot lacks this field.
   exposureDimensions: {
     ignoredBecause:
-      "a parent planned before it was stored has none, and no copied number on the Results pipeline reads it",
+      "snapshots created before this field existed lack it, so comparing would refuse every update on top of one; the results runner uses it only for the units and health queries, not metric results",
   },
   attributionModel: { ignoredBecause: OUTDATED_REASON_REFUSES },
   exposureQueryIdentifierType: { ignoredBecause: OUTDATED_REASON_REFUSES },

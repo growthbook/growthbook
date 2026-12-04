@@ -45,7 +45,10 @@ import {
   findSnapshotById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
-import { getExperimentDimensionsWithSlices } from "back-end/src/services/dimensions";
+import {
+  assertResultsRunnerPostStratification,
+  getExperimentDimensionsWithSlices,
+} from "back-end/src/services/dimensions";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import {
   getFactMetricGroups,
@@ -171,6 +174,14 @@ export const startExperimentResultQueries = async (
   const parentSnapshotDimensions: Dimension[] = parsedSnapshotDimensions
     .filter((d) => !isolatedDimensionIds.has(d.id))
     .map((d) => d.dimension);
+  // Only Overall Results are post-stratified. Any other snapshot is grouped
+  // by the breakdown it was asked for.
+  if (snapshotType === "standard") {
+    assertResultsRunnerPostStratification(
+      snapshotSettings.exposureDimensions?.postStratification,
+      parentSnapshotDimensions,
+    );
+  }
   const isolatedSnapshotDimensions = parsedSnapshotDimensions.filter((d) =>
     isolatedDimensionIds.has(d.id),
   );

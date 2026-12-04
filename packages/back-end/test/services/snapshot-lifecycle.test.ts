@@ -167,6 +167,7 @@ function makeContext(): ApiReqContext {
         releaseLock: jest.fn().mockResolvedValue(undefined),
         getByExperimentIdAndPhase: jest.fn().mockResolvedValue(null),
         getLegacyByExperimentIdWithoutPhase: jest.fn().mockResolvedValue(null),
+        getLockedBySnapshotId: jest.fn().mockResolvedValue(null),
       },
       dags: {
         create: jest.fn().mockResolvedValue(undefined),
@@ -639,8 +640,12 @@ describe("snapshot lifecycle", () => {
     );
 
     it.each([
-      { unitsDimensions: ["country", "device"], refused: true },
-      { unitsDimensions: ["country", "browser", "device"], refused: false },
+      { unitsDimensions: ["country", "browser"], refused: false },
+      // A column the assignment query no longer has is not written either way
+      { unitsDimensions: ["country", "browser", "removed"], refused: false },
+      { unitsDimensions: ["country"], refused: true },
+      // Writing fewer than the table holds would drop the rest from it
+      { unitsDimensions: ["country", "browser", "device"], refused: true },
     ])(
       "checks an update's planned dimensions against the locked units table $unitsDimensions",
       async ({ unitsDimensions, refused }) => {
@@ -650,7 +655,18 @@ describe("snapshot lifecycle", () => {
             .fn()
             .mockResolvedValue({ unitsDimensions }),
         });
-        const experiment = makeExperiment();
+        getDataSourceByIdMock.mockResolvedValue(
+          makeDatasource({
+            settings: {
+              queries: {
+                exposure: [
+                  { id: "eq_1", dimensions: ["country", "browser", "device"] },
+                ],
+              },
+            },
+          } as Partial<DataSourceInterface>),
+        );
+        const experiment = makeExperiment({ exposureQueryId: "eq_1" });
         const plan = makePlan({
           runnerKind: "incremental-update",
           snapshot: {
