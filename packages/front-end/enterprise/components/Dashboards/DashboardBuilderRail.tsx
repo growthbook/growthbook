@@ -117,6 +117,9 @@ function AiMessage({
   collapsed?: boolean;
 }) {
   const steps = builderSteps(calls);
+  // What a finished turn lists: planned steps that never ran are left out.
+  const ran = steps.filter((step) => step.state !== "pending");
+  const doneCount = ran.filter((step) => step.state === "done").length;
   const changes = builderChanges(calls);
   const editing = calls.some(isBuilderWrite);
   return (
@@ -142,13 +145,13 @@ function AiMessage({
           }
         />
       </Flex>
-      <ExpandableBlock maxHeight={CLAMP_PX} clamp={collapsed}>
+      <ExpandableBlock maxHeight={CLAMP_PX} clamp={collapsed} animate>
         <Flex direction="column" gap="2">
-          {steps.length > 0 && !active ? (
+          {doneCount > 0 && !active ? (
             <Box className={styles.stepsDone}>
               <CollapsedSteps
-                count={steps.length}
-                items={steps.map((step) => ({
+                count={doneCount}
+                items={ran.map((step) => ({
                   key: step.key,
                   kind: "tool",
                   label: `${step.label} ${step.detail}`.trim(),
