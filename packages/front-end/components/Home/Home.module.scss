@@ -28,16 +28,24 @@
 }
 
 // Every list row on Home, including its loading skeleton, is this tall.
+$row-height: 46px;
+
 .row {
   display: flex;
   align-items: center;
-  min-height: 46px;
+  min-height: $row-height;
   padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--gray-a4);
 }
 
 .rows {
   flex: 1;
+
+  // A short last page keeps a full page's height, so the pager stays put.
+  // 6 is NEEDS_ATTENTION_PAGE_SIZE.
+  &.paged {
+    min-height: 6 * $row-height;
+  }
 }
 
 .naRow {
