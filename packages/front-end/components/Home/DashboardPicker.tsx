@@ -199,12 +199,20 @@ export default function DashboardPicker({
             </Box>
           ) : (
             <Box px="3" py="4" role="status">
-              <Text as="p" color="text-high">
-                No dashboards match &quot;{query.trim()}&quot;
-              </Text>
-              <Text as="p" size="sm" color="text-mid">
-                Try a different name or owner.
-              </Text>
+              {query.trim() ? (
+                <>
+                  <Text as="p" color="text-high">
+                    No dashboards match &quot;{query.trim()}&quot;
+                  </Text>
+                  <Text as="p" size="sm" color="text-mid">
+                    Try a different name or owner.
+                  </Text>
+                </>
+              ) : (
+                <Text as="p" color="text-high">
+                  No dashboards yet
+                </Text>
+              )}
             </Box>
           )}
           {onSetDefault ? (
