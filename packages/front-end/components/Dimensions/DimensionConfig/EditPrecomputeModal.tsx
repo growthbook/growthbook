@@ -79,7 +79,7 @@ export default function EditPrecomputeModal({
     }
     if (checked(row)) return null;
     if (!hasPipeline) {
-      return "Pre-computing a SQL dimension requires ephemeral Pipeline Mode on this Data Source.";
+      return "Turn on Pipeline Mode for this Data Source to pre-compute SQL dimensions.";
     }
     if (
       (sqlCounts.get(dimension.userIdType) ?? 0) >=

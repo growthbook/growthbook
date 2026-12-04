@@ -43,7 +43,13 @@ function makeContext(role: "admin" | "engineer") {
   });
 }
 
-async function seed({ sqlPrecomputed }: { sqlPrecomputed: string[] }) {
+async function seed({
+  sqlPrecomputed,
+  mode = "ephemeral",
+}: {
+  sqlPrecomputed: string[];
+  mode?: "ephemeral" | "incremental";
+}) {
   await datasources().insertOne({
     id: DS_ID,
     organization: ORG_ID,
@@ -54,7 +60,7 @@ async function seed({ sqlPrecomputed }: { sqlPrecomputed: string[] }) {
     settings: {
       pipelineSettings: {
         allowWriting: true,
-        mode: "ephemeral",
+        mode,
         writeDataset: "gb",
       },
       queries: {
@@ -159,6 +165,14 @@ describe("saveDimensionConfig", () => {
     await save("admin", [{ dimension: "a", precompute: false }]);
 
     expect((await stored()).precomputed).toEqual(["b", "c", "d", "e"]);
+  });
+
+  it("pre-computes SQL dimensions on the Incremental Pipeline", async () => {
+    await seed({ sqlPrecomputed: [], mode: "incremental" });
+
+    await save("admin", [{ dimension: "a", precompute: true }]);
+
+    expect((await stored()).precomputed).toEqual(["a"]);
   });
 
   it("needs permission to edit the Data Source's settings for column flags", async () => {

@@ -812,10 +812,10 @@ export async function saveDimensionConfig(
   const turnedOn = sqlUpdates.filter((u) => u.precompute);
   if (
     turnedOn.length &&
-    !datasourceHasWritableEphemeralPipeline({ context, datasource })
+    !datasourceHasWritablePipeline({ context, datasource })
   ) {
     throw new BadRequestError(
-      "Pre-computing a SQL dimension requires a Data Source with ephemeral Pipeline Mode enabled",
+      "Pre-computing a dimension requires a Data Source with Pipeline Mode enabled",
     );
   }
   // Counted on the result of the whole save, so turning on several at once

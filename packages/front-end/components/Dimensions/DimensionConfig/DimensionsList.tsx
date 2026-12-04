@@ -11,7 +11,7 @@ import { useUser } from "@/services/UserContext";
 import { hasFileConfig } from "@/services/env";
 import { useSearch } from "@/services/search";
 import {
-  datasourceHasWritableEphemeralPipeline,
+  datasourceHasWritablePipeline,
   getIsExperimentIncludedInIncrementalRefresh,
 } from "@/services/experiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
@@ -156,7 +156,7 @@ export default function DimensionsList() {
   const canEditColumns =
     canEditPrecompute &&
     permissionsUtil.canUpdateDataSourceSettings(datasource);
-  const hasPipeline = datasourceHasWritableEphemeralPipeline(
+  const hasPipeline = datasourceHasWritablePipeline(
     datasource,
     hasCommercialFeature("pipeline-mode"),
   );
@@ -247,7 +247,7 @@ export default function DimensionsList() {
                         router.push(`/datasources/${datasource.id}#settings`);
                       }}
                     >
-                      Edit Data Pipeline
+                      Change Pipeline
                     </DropdownMenuItem>
                   )}
                 </DropdownMenu>
