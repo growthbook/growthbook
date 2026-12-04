@@ -134,16 +134,20 @@ describe("rebaseDraft", () => {
     });
   });
 
-  it("keeps a newer change inside the same setting", () => {
-    const prior = { override: true, proper: true, mean: 0, stddev: 0.3 };
-    const draft = { ...base, priorSettings: { ...prior, mean: 0.1 } };
-    const current = { ...base, priorSettings: { ...prior, stddev: 0.5 } };
-    expect(
-      rebaseDraft({ ...base, priorSettings: prior }, draft, current),
-    ).toEqual({
-      ...current,
-      priorSettings: { ...prior, mean: 0.1, stddev: 0.5 },
-    });
+  it("carries an edited setting whole", () => {
+    const capped = {
+      ...base,
+      cappingSettings: { type: "percentile" as const, value: 0.99 },
+    };
+    const draft = {
+      ...capped,
+      cappingSettings: { type: "percentile" as const, value: 0.95 },
+    };
+    const current = {
+      ...capped,
+      cappingSettings: { type: "absolute" as const, value: 100 },
+    };
+    expect(rebaseDraft(capped, draft, current)).toEqual(draft);
   });
 
   it("carries the draft's whole definition, data source included", () => {
@@ -153,6 +157,17 @@ describe("rebaseDraft", () => {
       ...base,
       datasource: "ds2",
       numerator: { ...base.numerator, factTableId: "ft9" },
+    };
+    expect(rebaseDraft(base, draft, current)).toEqual(draft);
+  });
+
+  it("keeps the auto slices with the definition they were chosen for", () => {
+    const denominator = { ...base.denominator!, factTableId: "ft3" };
+    const draft = { ...base, denominator };
+    const current = {
+      ...base,
+      numerator: { ...base.numerator, factTableId: "ft9" },
+      metricAutoSlices: ["country"],
     };
     expect(rebaseDraft(base, draft, current)).toEqual(draft);
   });

@@ -1,7 +1,6 @@
 import { createContext, useContext } from "react";
 import cloneDeep from "lodash/cloneDeep";
 import get from "lodash/get";
-import isPlainObject from "lodash/isPlainObject";
 import set from "lodash/set";
 import { isEmptyInlineFilterPlaceholder } from "shared/experiments";
 import { sameCanonicalValue } from "shared/util";
@@ -74,6 +73,7 @@ const WINDOW_PATHS = [
   "windowSettings.windowValue",
   "windowSettings.windowUnit",
 ];
+const DELAY_PATHS = ["windowSettings.delayValue", "windowSettings.delayUnit"];
 const OWN_PATHS = new Set([
   "name",
   "description",
@@ -119,45 +119,34 @@ export function getMetricChanges(
     {
       id: "advanced",
       label: "Advanced settings",
-      paths: [
-        ...advanced,
-        "windowSettings.delayValue",
-        "windowSettings.delayUnit",
-      ],
+      paths: [...advanced, ...DELAY_PATHS],
     },
   ];
   return all.filter((change) => pathsChanged(before, after, change.paths));
 }
 
-// The deepest fields under a path that differ, so settings like the prior
-// carry over one field at a time.
-function changedLeaves(
-  before: FormValues,
-  after: FormValues,
-  path: string,
-): string[] {
-  if (!pathsChanged(before, after, [path])) return [];
-  const [a, b] = [get(before, path), get(after, path)];
-  if (!isPlainObject(a) || !isPlainObject(b)) return [path];
-  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
-    changedLeaves(before, after, `${path}.${key}`),
-  );
-}
-
 // A draft's own edits over the metric as it's saved now, so a teammate's later
-// change to another field survives the draft's save. The definition moves as
-// one, since its fact tables belong to its data source.
+// change to another setting survives the draft's save. Each setting moves
+// whole, and the definition moves with its auto slices, since its fact tables
+// belong to its data source and the slices to its fact table.
 export function rebaseDraft(
   base: FormValues,
   draft: FormValues,
   current: FormValues,
 ): FormValues {
   const next = cloneDeep(current);
-  const paths = getMetricChanges(base, draft).flatMap((change) =>
-    DEFINITION_PATHS.includes(change.paths[0])
-      ? DEFINITION_PATHS
-      : change.paths.flatMap((path) => changedLeaves(base, draft, path)),
-  );
+  const paths = getMetricChanges(base, draft).flatMap((change) => {
+    if (DEFINITION_PATHS.includes(change.paths[0]) || change.id === "slices") {
+      return [...DEFINITION_PATHS, "metricAutoSlices"];
+    }
+    if (change.id !== "advanced") return change.paths;
+    const settings = change.paths
+      .filter((path) => !DELAY_PATHS.includes(path))
+      .map((path) => [path]);
+    return [...settings, DELAY_PATHS]
+      .filter((setting) => pathsChanged(base, draft, setting))
+      .flat();
+  });
   for (const path of new Set(paths)) {
     set(next, path, cloneDeep(get(draft, path)));
   }
