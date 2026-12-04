@@ -214,6 +214,23 @@ describe("mergeDataSourceParams", () => {
     expect(merged).toEqual({ username: "growthbook", caCert: "ca" });
   });
 
+  it("removes a stored public param when the update sets it to null", () => {
+    const merged = mergeDataSourceParams(
+      "mssql",
+      {
+        server: "sql.example.com",
+        requestTimeout: 30000,
+        defaultSchema: "dbo",
+      },
+      { requestTimeout: null, defaultSchema: "sales" },
+    );
+
+    expect(merged).toEqual({
+      server: "sql.example.com",
+      defaultSchema: "sales",
+    });
+  });
+
   it("preserves a stored legacy secret alias when the update leaves it blank", () => {
     const merged = mergeDataSourceParams(
       "mysql",
