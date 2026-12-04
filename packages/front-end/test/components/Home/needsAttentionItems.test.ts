@@ -78,6 +78,28 @@ describe("fromExperiment", () => {
     expect(rollback?.status).toBe("rollback-now");
   });
 
+  it("maps a result that is ready for review to Needs decision, not Ship now", () => {
+    for (const status of [
+      "ready-for-review",
+      "scheduled-end-review",
+    ] as const) {
+      const item = fromExperiment(
+        experiment(),
+        () => ({
+          needsAttention: true,
+          decisionCategory: "ready-for-action",
+          detailedStatus: "Ready for review",
+          resultStatus: { status },
+        }),
+        ME,
+      );
+      expect(item).toMatchObject({
+        status: "needs-decision",
+        reason: "Ready for review",
+      });
+    }
+  });
+
   it("skips running experiments that are still collecting data", () => {
     expect(
       fromExperiment(
@@ -279,6 +301,39 @@ describe("fromSafeRollout", () => {
       status: "needs-decision",
       reason: "Reached its planned duration",
     });
+  });
+
+  it("maps a losing guardrail to Roll back now", () => {
+    const sr = safeRollout({
+      analysisSummary: {
+        snapshotId: "snp_1",
+        health: { srm: 0.5, multipleExposures: 0, totalUsers: 20000 },
+        resultsStatus: {
+          settings: { sequentialTesting: true },
+          variations: [
+            {
+              variationId: "1",
+              guardrailMetrics: { met_1: { status: "lost" } },
+            },
+          ],
+        },
+      },
+    });
+    expect(fromSafeRollout(sr, flagMeta, health, NOW)).toMatchObject({
+      status: "rollback-now",
+      reason: "A guardrail metric is failing",
+      summary: "A guardrail metric is failing. Roll this Safe Rollout back.",
+    });
+  });
+
+  it("never asks for a decision on a ramp schedule's monitoring", () => {
+    // Ramp schedules store a placeholder duration, long since passed here.
+    const sr = safeRollout({
+      rampScheduleId: "rs_1",
+      startedAt: new Date("2026-08-01T12:00:00.000Z"),
+      maxDuration: { amount: 90, unit: "days" },
+    });
+    expect(fromSafeRollout(sr, flagMeta, health, NOW)).toBeNull();
   });
 
   it("honors the duration unit", () => {
