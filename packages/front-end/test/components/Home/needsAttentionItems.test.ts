@@ -6,7 +6,7 @@ import {
   fromRevision,
   fromSafeRollout,
   paginate,
-} from "@/components/Home/needsAttention";
+} from "@/components/Home/needsAttentionItems";
 
 const ME = "u_me";
 

@@ -10,7 +10,10 @@ import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import type { Loadable } from "./HomeCard";
-import { buildNeedsAttention, type NeedsAttentionItem } from "./needsAttention";
+import {
+  buildNeedsAttention,
+  type NeedsAttentionItem,
+} from "./needsAttentionItems";
 
 export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const { project } = useDefinitions();
