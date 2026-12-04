@@ -33,9 +33,10 @@ export function FunnelStepTitle({
   );
 }
 
+// Opaque, so a dragged card hides what it passes over.
 export function FunnelStepCard({ children }: { children: ReactNode }) {
   return (
-    <Frame mb="0" px="4" py="2" style={{ backgroundColor: "var(--gray-a2)" }}>
+    <Frame mb="0" px="4" py="2" style={{ backgroundColor: "var(--gray-2)" }}>
       {children}
     </Frame>
   );
