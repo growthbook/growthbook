@@ -23,16 +23,11 @@ import styles from "./Home.module.scss";
 const ADVANCE_MS = 6000;
 const slides = WHATS_NEW_SLIDES;
 
-// A tabbed carousel (WAI-ARIA APG): autoplay shows each slide once, pauses
-// while hovered or while keyboard focus is inside, and stays off under reduced
-// motion until the user presses Play.
 export default function WhatsNew(): ReactElement {
   const id = useId();
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [index, setIndex] = useState(0);
-  // null until the user presses Play/Pause or picks a slide.
   const [playing, setPlaying] = useState<boolean | null>(null);
-  // The slide this pass of autoplay started on; it stops one slide before it.
   const [start, setStart] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -51,7 +46,6 @@ export default function WhatsNew(): ReactElement {
     return () => clearTimeout(timer);
   }, [advancing, index, start]);
 
-  // Choosing a slide by hand stops autoplay.
   const show = (i: number) => {
     setPlaying(false);
     setIndex((i + slides.length) % slides.length);
@@ -63,7 +57,6 @@ export default function WhatsNew(): ReactElement {
     }
     setStart(index);
     setPlaying(true);
-    // An explicit Play overrides the hover and focus pause.
     setHovered(false);
     setFocused(false);
   };
@@ -102,7 +95,6 @@ export default function WhatsNew(): ReactElement {
           if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
         }}
       >
-        {/* The design shows no card title; this gives the slide h3s a parent. */}
         <VisuallyHidden>
           <Heading as="h2">What&apos;s New</Heading>
         </VisuallyHidden>

@@ -1,6 +1,5 @@
 import { nextSlide } from "@/components/Home/content";
 
-// Every slide autoplay shows, starting on `start`, until it stops.
 function autoplay(start: number, count: number): number[] {
   const shown = [start];
   for (let i = nextSlide(start, count, start); i !== null; ) {
