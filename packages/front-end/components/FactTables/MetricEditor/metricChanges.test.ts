@@ -161,6 +161,18 @@ describe("rebaseDraft", () => {
     expect(rebaseDraft(base, draft, current)).toEqual(draft);
   });
 
+  it("carries edited auto slices alone on the same fact table", () => {
+    const draft = { ...base, metricAutoSlices: ["country"] };
+    const current = {
+      ...base,
+      numerator: { ...base.numerator, column: "amount" },
+    };
+    expect(rebaseDraft(base, draft, current)).toEqual({
+      ...current,
+      metricAutoSlices: ["country"],
+    });
+  });
+
   it("keeps the auto slices with the definition they were chosen for", () => {
     const denominator = { ...base.denominator!, factTableId: "ft3" };
     const draft = { ...base, denominator };

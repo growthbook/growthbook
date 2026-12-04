@@ -128,14 +128,19 @@ export function getMetricChanges(
 // A draft's own edits over the metric as it's saved now, so a teammate's later
 // change to another setting survives the draft's save. Each setting moves
 // whole, and the definition moves with its auto slices, since its fact tables
-// belong to its data source and the slices to its fact table.
+// belong to its data source and the slices to its fact table. Slices alone
+// move alone while that fact table is unchanged.
 export function rebaseDraft(
   base: FormValues,
   draft: FormValues,
   current: FormValues,
 ): FormValues {
   const next = cloneDeep(current);
+  const sameTable =
+    current.datasource === base.datasource &&
+    current.numerator?.factTableId === base.numerator?.factTableId;
   const paths = getMetricChanges(base, draft).flatMap((change) => {
+    if (change.id === "slices" && sameTable) return change.paths;
     if (DEFINITION_PATHS.includes(change.paths[0]) || change.id === "slices") {
       return [...DEFINITION_PATHS, "metricAutoSlices"];
     }
