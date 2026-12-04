@@ -251,13 +251,21 @@ The scoped `id` still identifies the actor for other features. Only this experim
 
 Save `dashboard-route.mjs` beside the evaluator. Wire these dependencies to the contracts already used by the authenticated dashboard.
 
-- **Read access.** `findMembership` resolves the requested resource against the authenticated actor. `canReadDashboard` applies the read policy and `loadDashboard` fetches only the authorized model. Keep the application's denial status and response shape.
-- **Presentation.** `renderDashboard` renders the selected shell over that model. Return HTML through the existing renderer so untrusted values are escaped.
-- **Collection.** `canTrack` applies the collection policy. `enqueueExposure` uses the existing analytics transport. These application operations must be supplied to the handler.
+- **Read access.** After `findMembership` verifies the actor and workspace, await `canReadDashboard`. Only an explicit `true` allows the route to load the model. A denial, unavailable policy or unexpected return value gets the application's ordinary denial response.
+- **Presentation.** Await `workspaceEligible` for the authorized workspace. If it declines or fails, render the ordinary classic dashboard without enrollment. Render both layouts with the application's existing escaping template.
+- **Collection.** Await `canTrack` for the request. An explicit `true` permits registering the delivery observation. A denial or policy error suppresses the event and the authorized dashboard still renders. Keep policy lookup failures observable through the application's existing policy monitoring.
 
 ```js
 import { randomUUID } from "node:crypto";
 import { chooseDashboard } from "./workspace-assignment.mjs";
+
+async function explicitlyAllowed(check, ...args) {
+  try {
+    return (await check(...args)) === true;
+  } catch {
+    return false;
+  }
+}
 
 export function dashboardRoute({ config, findMembership, canReadDashboard,
   workspaceEligible, loadDashboard, renderDashboard, canTrack, enqueueExposure,
@@ -268,14 +276,16 @@ export function dashboardRoute({ config, findMembership, canReadDashboard,
       if (!userId) return res.sendStatus(401);
       const member = await findMembership(userId, req.params.workspace);
       if (!member || member.userId !== userId || !member.active ||
-          !canReadDashboard(member)) return res.sendStatus(404);
+          !(await explicitlyAllowed(canReadDashboard, member))) return res.sendStatus(404);
       const model = await loadDashboard(member);
-      const choice = workspaceEligible(member.workspaceId)
+      const eligible = await explicitlyAllowed(workspaceEligible, member.workspaceId);
+      const choice = eligible
         ? chooseDashboard(config.current(), member)
         : { layout: "classic", exposure: null };
       const html = await renderDashboard(choice.layout, model);
       res.set("Cache-Control", "private, no-store");
-      if (req.method === "GET" && choice.exposure && canTrack(req, member)) {
+      if (req.method === "GET" && choice.exposure &&
+          await explicitlyAllowed(canTrack, req, member)) {
         const fields = { ...choice.exposure };
         const eventId = randomUUID();
         res.once("finish", () => {
@@ -293,7 +303,7 @@ export function dashboardRoute({ config, findMembership, canReadDashboard,
 
 ### Wire the route and select a delivery boundary
 
-1. **Register the handler.** Attach it to the authenticated `GET /workspaces/:workspace/dashboard` route. Pass the real resolver, visibility-aware loaders and instantiated configuration manager. Preload policy or entitlement fields during membership lookup if the actual service is asynchronous. The example's `workspaceEligible` is synchronous.
+1. **Register the handler.** Attach it to the authenticated `GET /workspaces/:workspace/dashboard` route. Pass the real resolver, visibility-aware loaders and instantiated configuration manager. All three policy callbacks can return a Boolean or a promise of one. Map richer policy responses to an explicit Boolean in the application adapter.
 2. **Choose eligible requests.** The callback requires a successful GET. A HEAD probe produces no exposure. Exclude prefetch, health checks and automated traffic under the declared policy. If the app cannot distinguish prefetch from navigation, choose a boundary it can observe.
 3. **Read what the platform reports.** The Node response's `finish` event marks server delivery. A requirement for a painted dashboard needs an observed client event with the assignment supplied by this route. [Express response methods](https://expressjs.com/en/api.html) · [Node response lifecycle](https://nodejs.org/api/http.html#event-finish)
 
@@ -310,6 +320,84 @@ Attach a fresh event ID per genuine delivery and reuse it for transport retries 
 A member can receive a dashboard in A and save a view in B. Those are two legitimate business events. Reading a mutable last-active workspace after the save could incorrectly credit A with a conversion from B. Layout-specific rendering or collection failures can also change who appears in each measured group.
 
 ## Run overlapping requests in the local fixture
+
+### Exercise read access, eligibility and tracking through the route
+
+Save `dashboard-route.test.mjs` beside the route and evaluator. The test calls the actual handler with an active member whose workspace ordinarily receives compact. It observes the HTTP result, whether workspace data was loaded, whether the experiment ran, and how many events were enqueued after a simulated response finish.
+
+```js
+import assert from "node:assert/strict";
+import { EventEmitter } from "node:events";
+import test from "node:test";
+import { setImmediate as afterFinish } from "node:timers/promises";
+import { dashboardRoute } from "./dashboard-route.mjs";
+import { fixturePayload, makeClient } from "./workspace-assignment.mjs";
+
+test("policy results control access, assignment and collection independently", async (t) => {
+  const client = makeClient(fixturePayload);
+  const allowed = async () => true;
+  const member = { userId: "alice", workspaceId: "fixture-south", active: true };
+
+  async function exercise(policies, expected) {
+    let loads = 0, evaluations = 0;
+    const events = [];
+    const route = dashboardRoute({
+      config: { current() { evaluations++; return client; } },
+      findMembership: async () => member, canReadDashboard: allowed,
+      workspaceEligible: allowed, canTrack: allowed,
+      loadDashboard: async () => { loads++; return member.workspaceId; },
+      renderDashboard: async (layout, workspace) => layout + "/" + workspace,
+      enqueueExposure: async event => events.push(event), onTrackingError: assert.fail,
+      ...policies,
+    });
+    const res = Object.assign(new EventEmitter(), {
+      status(code) { this.statusCode = code; return this; },
+      sendStatus(code) { return this.status(code); },
+      set() { return this; }, type() { return this; },
+      send(body) { this.body = body; return this; },
+    });
+    await route({ method: "GET", auth: { userId: "alice" }, params: { workspace: "south" } },
+      res, assert.fail);
+    assert.equal(events.length, 0);
+    res.emit("finish");
+    await afterFinish();
+    assert.deepEqual([res.statusCode, res.body, loads, evaluations, events.length], expected);
+    if (events.length) {
+      assert.equal(events[0].workspace_id, member.workspaceId);
+      assert.equal(events[0].variation_id, "1");
+    }
+  }
+
+  try {
+    for (const [name, check] of [
+      ["async false", async () => false],
+      ["rejected promise", async () => { throw new Error("policy unavailable"); }],
+      ["truthy non-boolean", async () => "true"],
+      ["synchronous error", () => { throw new Error("policy unavailable"); }],
+    ]) {
+      await t.test(name, async () => {
+        await exercise({ canReadDashboard: check }, [404, undefined, 0, 0, 0]);
+        await exercise({ workspaceEligible: check }, [200, "classic/fixture-south", 1, 0, 0]);
+        await exercise({ canTrack: check }, [200, "compact/fixture-south", 1, 1, 0]);
+      });
+    }
+    await t.test("explicit true", async () => {
+      const expected = [200, "compact/fixture-south", 1, 1, 1];
+      await exercise({}, expected);
+      const yes = () => true;
+      await exercise({ canReadDashboard: yes, workspaceEligible: yes, canTrack: yes }, expected);
+    });
+  } finally { client.destroy(); }
+});
+```
+
+```bash
+node --test dashboard-route.test.mjs
+```
+
+A read-policy failure should produce `404` with zero model loads. An eligibility failure gives the authorized member classic with zero SDK evaluations. A tracking failure keeps compact with zero events. With all three decisions true, one event follows the finished response.
+
+### Exercise overlapping workspace assignments
 
 Save `workspace-assignment.test.mjs` beside `workspace-assignment.mjs`. The test uses the real SDK with an in-memory payload and synthetic memberships.
 
@@ -553,7 +641,7 @@ The experiment path earns its overhead when the team wants to decide on a rollou
 - [ ] Link the dashboard and save handlers, the membership resolver and the current read policy. Show which canonical workspace each supplies.
 - [ ] Return SDK and rule revisions. Show the scope actor, `hashAttribute: workspaceId`, hash value and matching layout/variation for both synthetic workspaces.
 - [ ] Attach the four rehearsal rows with status, shell and delivery observation. Include the delayed north response after a switch to south and a request after a revoked membership.
-- [ ] Match one eligible delivery and one committed save to their resource workspaces. Include a denied or failed request and what was absent from its event trace.
+- [ ] Match one eligible delivery and one committed save to their resource workspaces. Attach the route regression showing a read denial before model load, classic on eligibility failure, and an authorized dashboard with no event on tracking failure.
 - [ ] Return local counts `(0, 2, 1)` and `(1, 2, 1)`, the conflicting `w-d` and invalid `w-g`, and the immature `w-f`. For a connected readout, record the phase, SQL revision, cutoff and redacted mature denominators.
 - [ ] Name the rollback owner and report the last observed experiment delivery and first fresh ordinary responses after the rule change. Verify a saved view still opens and the denied request still fails.
 
