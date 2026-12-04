@@ -8,6 +8,7 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Callout from "@/ui/Callout";
+import ScrollArea from "@/ui/ScrollArea";
 import HelperText from "@/ui/HelperText";
 import Code from "@/components/SyntaxHighlighting/Code";
 import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
@@ -83,7 +84,7 @@ export default function PreviewPanel({
           />
         </Flex>
 
-        <Box className={styles.content} width="100%">
+        <ScrollArea className={styles.content}>
           {view === "sql" ? (
             <Box className={styles.sqlPreview}>
               {previewSql?.sql ? (
@@ -166,7 +167,7 @@ export default function PreviewPanel({
               />
             )}
           </Box>
-        </Box>
+        </ScrollArea>
       </Flex>
     </Frame>
   );
