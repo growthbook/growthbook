@@ -36,8 +36,8 @@ export function DetailsPageTitleBar({
   title: ReactNode;
   // What renaming starts from.
   name?: string;
-  // What a rename writes to, e.g. the revision in view; an open rename closes
-  // when it changes.
+  // What a rename writes to, e.g. the record and revision in view; an open
+  // rename closes when it changes.
   renameTarget?: string;
   // The title's hover pencil, as the experiment page's; none without one.
   onRename?: ((name: string) => Promise<void>) | null;

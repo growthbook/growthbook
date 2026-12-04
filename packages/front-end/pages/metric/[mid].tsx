@@ -981,6 +981,7 @@ function MetricPageContent() {
           </>
         }
         name={metric.name}
+        renameTarget={metric.id}
         onRename={canEditMetric ? (name) => update({ name }) : null}
         onRenamingChange={setRenaming}
         badges={

@@ -391,6 +391,7 @@ export default function FactMetricPage() {
           </>
         }
         name={factMetric.name}
+        renameTarget={factMetric.id}
         onRename={
           canEdit
             ? async (name) => {

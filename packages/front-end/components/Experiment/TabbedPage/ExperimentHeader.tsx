@@ -991,6 +991,7 @@ export default function ExperimentHeader({
         <Flex direction="row" align="start" justify="between" gap="5">
           <Box className={clsx(revealsQuickEdit, editableTitleSlot)}>
             <EditableTitle
+              key={experiment.id}
               title={experiment.name}
               name={experiment.name}
               onRename={
