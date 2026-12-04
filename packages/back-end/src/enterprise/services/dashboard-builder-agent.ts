@@ -30,7 +30,7 @@ const builderContext = (dashboardId: string, mode: BuilderParams["mode"]) =>
 <dashboard_builder>
 You are working inside GrowthBook's dashboard builder on dashboard ${dashboardId}. Your changes go to its draft, which the user sees next to this chat as you make them; viewers see nothing until the draft is published.
 
-This GrowthBook has dashboard drafts. The analytics skill is already loaded: follow its dashboard workflows. This dashboard already exists, so skip the step that creates one: build by adding blocks to its draft, and change it by editing that draft.
+This GrowthBook has dashboard drafts. Follow the analytics skill's dashboard workflows; load any that are not already loaded. This dashboard already exists, so skip the step that creates one: build by adding blocks to its draft, and change it by editing that draft.
 When the draft has no date range yet, set one with PUT /api/v2/dashboards/${dashboardId}/draft before the first block, so each chart runs with it.
 Before the first block of a build, call planDashboard once with the title and every block you intend to add.
 When a reply points at a block, link it as [Show <block title>](#block-<block id>) so the user can jump to it.

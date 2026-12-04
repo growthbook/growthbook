@@ -141,7 +141,7 @@ export default function DashboardBuilderView({
   const { apiCall } = useAuth();
   // Off when the flag or AI was turned off after this draft was started.
   const assistantOn = useDashboardBuilderEnabled();
-  useHideAgentPanel();
+  useHideAgentPanel(assistantOn);
   const [railOpen, setRailOpen] = useState(true);
   const [publishOpen, setPublishOpen] = useState(false);
   const published = useRef(false);
@@ -275,18 +275,24 @@ export default function DashboardBuilderView({
               published.current = true;
             }
             // After publishing: a draft is only readable by its owner, so a new owner would lock this out.
-            await post(
-              "",
-              "PUT",
-              pick(data, [
-                "editLevel",
-                "shareLevel",
-                "enableAutoUpdates",
-                "updateSchedule",
-                "projects",
-                "userId",
-              ]),
-            );
+            try {
+              await post(
+                "",
+                "PUT",
+                pick(data, [
+                  "editLevel",
+                  "shareLevel",
+                  "enableAutoUpdates",
+                  "updateSchedule",
+                  "projects",
+                  "userId",
+                ]),
+              );
+            } catch (e) {
+              throw new Error(
+                `Published, but the settings were not saved: ${e instanceof Error ? e.message : String(e)} Save again, or cancel to open the dashboard.`,
+              );
+            }
             await mutate();
           }}
         />
