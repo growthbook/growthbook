@@ -75,7 +75,7 @@ export function getUnitConflict(
   if (!lockedUnit || !metricSupportsUnitSelection(metric)) return null;
   if (getMetricIdentifierTypes(metric, getFactTableById).includes(lockedUnit))
     return null;
-  return `This metric's Fact Table has no ${lockedUnit} identifier type. Change the identifier type to use it.`;
+  return `This metric's Fact Table has no ${lockedUnit} identifier type. Change Counted by to use it.`;
 }
 
 /** The chart-level unit of a metric dataset, read across its values. */

@@ -153,8 +153,9 @@ export default function ExperimentPopulationFields({
       )}
       {!selectedFits && (
         <Callout status="warning">
-          This experiment can&apos;t be used with the {unit} identifier type on
-          this Data Source. Choose another experiment or identifier type.
+          This experiment can&apos;t be used with the <Text mono>{unit}</Text>{" "}
+          identifier type on this Data Source. Choose another experiment or
+          change Counted by.
         </Callout>
       )}
       {selected && selected.phases.length > 1 && (

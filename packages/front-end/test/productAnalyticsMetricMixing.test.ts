@@ -69,7 +69,7 @@ describe("getUnitConflict", () => {
     expect(
       getUnitConflict(metrics.get("signups")!, "device_id", getFactTableById),
     ).toBe(
-      "This metric's Fact Table has no device_id identifier type. Change the identifier type to use it.",
+      "This metric's Fact Table has no device_id identifier type. Change Counted by to use it.",
     );
   });
 
