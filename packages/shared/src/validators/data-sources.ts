@@ -245,14 +245,12 @@ const dataSourceSettingsInput = {
     ),
 };
 
-// `null` removes a stored secret on update
-const optionalSecret = () => z.string().nullable().optional();
-
+// On update an optional field left out keeps its stored value, and `null` removes it
 const tlsFields = {
-  ssl: z.boolean().optional(),
-  caCert: optionalSecret(),
-  clientCert: optionalSecret(),
-  clientKey: optionalSecret(),
+  ssl: z.boolean().nullable().optional(),
+  caCert: z.string().nullable().optional(),
+  clientCert: z.string().nullable().optional(),
+  clientKey: z.string().nullable().optional(),
 };
 
 const postgresFields = {
@@ -261,7 +259,7 @@ const postgresFields = {
   database: z.string(),
   user: z.string(),
   password: z.string(),
-  defaultSchema: z.string().optional(),
+  defaultSchema: z.string().nullable().optional(),
   ...tlsFields,
 };
 
@@ -294,88 +292,100 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
     database: z.string(),
     user: z.string(),
     password: z.string(),
-    defaultSchema: z.string().optional(),
-    requestTimeout: z.number().int().optional(),
+    defaultSchema: z.string().nullable().optional(),
+    requestTimeout: z.number().int().nullable().optional(),
     options: z
       .strictObject({
         encrypt: z.boolean().optional(),
         trustServerCertificate: z.boolean().optional(),
       })
+      .nullable()
       .optional(),
   }),
   connection("snowflake", "Snowflake", {
     account: z.string(),
-    accessUrl: z.string().optional(),
+    accessUrl: z.string().nullable().optional(),
     username: z.string(),
-    password: optionalSecret().describe("For `password` auth"),
+    password: z.string().nullable().optional().describe("For `password` auth"),
     database: z.string(),
     schema: z.string(),
-    role: z.string().optional(),
-    warehouse: z.string().optional(),
+    role: z.string().nullable().optional(),
+    warehouse: z.string().nullable().optional(),
     authMethod: z
       .enum(["password", "key-pair", "workload-identity"])
+      .nullable()
       .optional(),
-    privateKey: optionalSecret(),
-    privateKeyPassword: optionalSecret(),
-    workloadIdentityProvider: z.enum(["AWS", "AZURE", "GCP"]).optional(),
+    privateKey: z.string().nullable().optional(),
+    privateKeyPassword: z.string().nullable().optional(),
+    workloadIdentityProvider: z
+      .enum(["AWS", "AZURE", "GCP"])
+      .nullable()
+      .optional(),
   }),
   connection("bigquery", "BigQuery", {
     authType: z
       .enum(["auto", "json"])
+      .nullable()
       .optional()
       .describe("`auto` uses the server's own credentials: self-hosted only"),
-    projectId: z.string().optional(),
-    clientEmail: z.string().optional(),
-    privateKey: optionalSecret(),
-    apiEndpoint: z.string().optional(),
-    reservation: z.string().optional(),
+    projectId: z.string().nullable().optional(),
+    clientEmail: z.string().nullable().optional(),
+    privateKey: z.string().nullable().optional(),
+    apiEndpoint: z.string().nullable().optional(),
+    reservation: z.string().nullable().optional(),
     defaultProject: z.string(),
     defaultDataset: z.string(),
   }),
   connection("athena", "Athena", {
     authType: z
       .enum(["auto", "accessKey", "assumeRole"])
+      .nullable()
       .optional()
       .describe("`auto` uses the server's own credentials: self-hosted only"),
-    accessKeyId: optionalSecret(),
-    secretAccessKey: optionalSecret(),
-    assumeRoleARN: z.string().optional(),
-    roleSessionName: z.string().optional(),
-    durationSeconds: z.number().int().optional(),
-    externalId: z.string().optional(),
+    accessKeyId: z.string().nullable().optional(),
+    secretAccessKey: z.string().nullable().optional(),
+    assumeRoleARN: z.string().nullable().optional(),
+    roleSessionName: z.string().nullable().optional(),
+    durationSeconds: z.number().int().nullable().optional(),
+    externalId: z.string().nullable().optional(),
     region: z.string(),
-    database: z.string().optional(),
+    database: z.string().nullable().optional(),
     bucketUri: z.string(),
-    workGroup: z.string().optional(),
-    catalog: z.string().optional(),
-    resultReuseMaxAgeInMinutes: z.string().optional(),
+    workGroup: z.string().nullable().optional(),
+    catalog: z.string().nullable().optional(),
+    resultReuseMaxAgeInMinutes: z.string().nullable().optional(),
   }),
   connection("presto", "Presto", {
     engine: z.enum(["presto", "trino"]),
     authType: z
       .enum(["basicAuth", "none", "customAuth", "kerberos"])
+      .nullable()
       .optional(),
     host: z.string(),
     port: z.number().int(),
-    user: z.string().optional().describe("Presto only"),
-    trinoUser: z.string().optional().describe("Trino only"),
-    username: z.string().optional().describe("For basicAuth"),
-    password: optionalSecret().describe("For basicAuth"),
-    customAuth: optionalSecret(),
-    kerberosServicePrincipal: z.string().optional(),
-    kerberosClientPrincipal: z.string().optional(),
-    kerberosUser: z.string().optional(),
-    source: z.string().optional(),
+    user: z.string().nullable().optional().describe("Presto only"),
+    trinoUser: z.string().nullable().optional().describe("Trino only"),
+    username: z.string().nullable().optional().describe("For basicAuth"),
+    password: z.string().nullable().optional().describe("For basicAuth"),
+    customAuth: z.string().nullable().optional(),
+    kerberosServicePrincipal: z.string().nullable().optional(),
+    kerberosClientPrincipal: z.string().nullable().optional(),
+    kerberosUser: z.string().nullable().optional(),
+    source: z.string().nullable().optional(),
     catalog: z.string(),
     schema: z.string(),
-    requestTimeout: z.number().int().optional(),
+    requestTimeout: z.number().int().nullable().optional(),
     ...tlsFields,
   }),
   connection("databricks", "Databricks", {
     authType: z.enum(["pat", "oauth-m2m"]),
-    token: optionalSecret().describe("For pat"),
-    oauthClientId: z.string().optional().describe("For oauth-m2m"),
-    oauthClientSecret: optionalSecret().describe("For oauth-m2m"),
+    token: z.string().nullable().optional().describe("For pat"),
+    oauthClientId: z.string().nullable().optional().describe("For oauth-m2m"),
+    oauthClientSecret: z
+      .string()
+      .nullable()
+      .optional()
+      .describe("For oauth-m2m"),
     host: z.string(),
     port: z.number().int(),
     path: z.string(),
@@ -384,16 +394,17 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
   connection("clickhouse", "ClickHouse", {
     url: z.string(),
     port: z.number().int(),
-    username: z.string().optional(),
+    username: z.string().nullable().optional(),
     password: z.string(),
     database: z.string(),
-    maxExecutionTime: z.number().int().optional(),
+    maxExecutionTime: z.number().int().nullable().optional(),
     ...tlsFields,
-    caCertPath: z.string().optional(),
-    clientCertPath: z.string().optional(),
-    clientKeyPath: z.string().optional(),
+    caCertPath: z.string().nullable().optional(),
+    clientCertPath: z.string().nullable().optional(),
+    clientKeyPath: z.string().nullable().optional(),
     clientCertChainPath: z
       .string()
+      .nullable()
       .optional()
       .describe(
         "The `*Path` fields read PEM files on the GrowthBook server: self-hosted with a single organization only",
@@ -403,7 +414,7 @@ export const apiDataSourceConnectionValidator = z.discriminatedUnion("type", [
     username: z.string(),
     secret: z.string(),
     projectId: z.string(),
-    server: z.enum(["standard", "eu"]).optional(),
+    server: z.enum(["standard", "eu"]).nullable().optional(),
   }),
   connection(
     "adobe_experience_platform_query_service",
@@ -455,7 +466,7 @@ export const updateDataSourceValidator = {
       connection: apiDataSourceConnectionValidator
         .optional()
         .describe(
-          "Same shape as on create; `type` must match. Optional fields left out keep their stored values and an empty secret keeps the stored one, while `null` removes an optional secret. However a new host, port or account drops the stored secrets. Tested before it's saved.",
+          "Same shape as on create; `type` must match. Optional fields left out keep their stored values and an empty secret keeps the stored one, while `null` removes an optional field. However a new host, port or account drops the stored secrets. Tested before it's saved.",
         ),
       ...dataSourceSettingsInput,
     })

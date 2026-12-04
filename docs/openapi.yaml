@@ -25090,7 +25090,7 @@ paths:
                   description: >-
                     Same shape as on create; `type` must match. Optional fields
                     left out keep their stored values and an empty secret keeps
-                    the stored one, while `null` removes an optional secret.
+                    the stored one, while `null` removes an optional field.
                     However a new host, port or account drops the stored
                     secrets. Tested before it's saved.
                   oneOf:
@@ -78669,9 +78669,13 @@ components:
         password:
           type: string
         defaultSchema:
-          type: string
+          type:
+            - string
+            - 'null'
         ssl:
-          type: boolean
+          type:
+            - boolean
+            - 'null'
         caCert:
           type:
             - string
@@ -78709,9 +78713,13 @@ components:
         password:
           type: string
         defaultSchema:
-          type: string
+          type:
+            - string
+            - 'null'
         ssl:
-          type: boolean
+          type:
+            - boolean
+            - 'null'
         caCert:
           type:
             - string
@@ -78749,9 +78757,13 @@ components:
         password:
           type: string
         defaultSchema:
-          type: string
+          type:
+            - string
+            - 'null'
         ssl:
-          type: boolean
+          type:
+            - boolean
+            - 'null'
         caCert:
           type:
             - string
@@ -78789,7 +78801,9 @@ components:
         password:
           type: string
         ssl:
-          type: boolean
+          type:
+            - boolean
+            - 'null'
         caCert:
           type:
             - string
@@ -78827,17 +78841,23 @@ components:
         password:
           type: string
         defaultSchema:
-          type: string
+          type:
+            - string
+            - 'null'
         requestTimeout:
-          type: integer
+          type:
+            - integer
+            - 'null'
         options:
-          type: object
-          properties:
-            encrypt:
-              type: boolean
-            trustServerCertificate:
-              type: boolean
-          additionalProperties: false
+          anyOf:
+            - type: object
+              properties:
+                encrypt:
+                  type: boolean
+                trustServerCertificate:
+                  type: boolean
+              additionalProperties: false
+            - type: 'null'
       required:
         - type
         - server
@@ -78855,7 +78875,9 @@ components:
         account:
           type: string
         accessUrl:
-          type: string
+          type:
+            - string
+            - 'null'
         username:
           type: string
         password:
@@ -78868,15 +78890,21 @@ components:
         schema:
           type: string
         role:
-          type: string
+          type:
+            - string
+            - 'null'
         warehouse:
-          type: string
+          type:
+            - string
+            - 'null'
         authMethod:
-          type: string
-          enum:
-            - password
-            - key-pair
-            - workload-identity
+          anyOf:
+            - type: string
+              enum:
+                - password
+                - key-pair
+                - workload-identity
+            - type: 'null'
         privateKey:
           type:
             - string
@@ -78886,11 +78914,13 @@ components:
             - string
             - 'null'
         workloadIdentityProvider:
-          type: string
-          enum:
-            - AWS
-            - AZURE
-            - GCP
+          anyOf:
+            - type: string
+              enum:
+                - AWS
+                - AZURE
+                - GCP
+            - type: 'null'
       required:
         - type
         - account
@@ -78906,22 +78936,32 @@ components:
           const: bigquery
         authType:
           description: '`auto` uses the server''s own credentials: self-hosted only'
-          type: string
-          enum:
-            - auto
-            - json
+          anyOf:
+            - type: string
+              enum:
+                - auto
+                - json
+            - type: 'null'
         projectId:
-          type: string
+          type:
+            - string
+            - 'null'
         clientEmail:
-          type: string
+          type:
+            - string
+            - 'null'
         privateKey:
           type:
             - string
             - 'null'
         apiEndpoint:
-          type: string
+          type:
+            - string
+            - 'null'
         reservation:
-          type: string
+          type:
+            - string
+            - 'null'
         defaultProject:
           type: string
         defaultDataset:
@@ -78939,11 +78979,13 @@ components:
           const: athena
         authType:
           description: '`auto` uses the server''s own credentials: self-hosted only'
-          type: string
-          enum:
-            - auto
-            - accessKey
-            - assumeRole
+          anyOf:
+            - type: string
+              enum:
+                - auto
+                - accessKey
+                - assumeRole
+            - type: 'null'
         accessKeyId:
           type:
             - string
@@ -78953,25 +78995,41 @@ components:
             - string
             - 'null'
         assumeRoleARN:
-          type: string
+          type:
+            - string
+            - 'null'
         roleSessionName:
-          type: string
+          type:
+            - string
+            - 'null'
         durationSeconds:
-          type: integer
+          type:
+            - integer
+            - 'null'
         externalId:
-          type: string
+          type:
+            - string
+            - 'null'
         region:
           type: string
         database:
-          type: string
+          type:
+            - string
+            - 'null'
         bucketUri:
           type: string
         workGroup:
-          type: string
+          type:
+            - string
+            - 'null'
         catalog:
-          type: string
+          type:
+            - string
+            - 'null'
         resultReuseMaxAgeInMinutes:
-          type: string
+          type:
+            - string
+            - 'null'
       required:
         - type
         - region
@@ -78989,25 +79047,33 @@ components:
             - presto
             - trino
         authType:
-          type: string
-          enum:
-            - basicAuth
-            - none
-            - customAuth
-            - kerberos
+          anyOf:
+            - type: string
+              enum:
+                - basicAuth
+                - none
+                - customAuth
+                - kerberos
+            - type: 'null'
         host:
           type: string
         port:
           type: integer
         user:
           description: Presto only
-          type: string
+          type:
+            - string
+            - 'null'
         trinoUser:
           description: Trino only
-          type: string
+          type:
+            - string
+            - 'null'
         username:
           description: For basicAuth
-          type: string
+          type:
+            - string
+            - 'null'
         password:
           description: For basicAuth
           type:
@@ -79018,21 +79084,33 @@ components:
             - string
             - 'null'
         kerberosServicePrincipal:
-          type: string
+          type:
+            - string
+            - 'null'
         kerberosClientPrincipal:
-          type: string
+          type:
+            - string
+            - 'null'
         kerberosUser:
-          type: string
+          type:
+            - string
+            - 'null'
         source:
-          type: string
+          type:
+            - string
+            - 'null'
         catalog:
           type: string
         schema:
           type: string
         requestTimeout:
-          type: integer
+          type:
+            - integer
+            - 'null'
         ssl:
-          type: boolean
+          type:
+            - boolean
+            - 'null'
         caCert:
           type:
             - string
@@ -79071,7 +79149,9 @@ components:
             - 'null'
         oauthClientId:
           description: For oauth-m2m
-          type: string
+          type:
+            - string
+            - 'null'
         oauthClientSecret:
           description: For oauth-m2m
           type:
@@ -79104,15 +79184,21 @@ components:
         port:
           type: integer
         username:
-          type: string
+          type:
+            - string
+            - 'null'
         password:
           type: string
         database:
           type: string
         maxExecutionTime:
-          type: integer
+          type:
+            - integer
+            - 'null'
         ssl:
-          type: boolean
+          type:
+            - boolean
+            - 'null'
         caCert:
           type:
             - string
@@ -79126,16 +79212,24 @@ components:
             - string
             - 'null'
         caCertPath:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCertPath:
-          type: string
+          type:
+            - string
+            - 'null'
         clientKeyPath:
-          type: string
+          type:
+            - string
+            - 'null'
         clientCertChainPath:
           description: >-
             The `*Path` fields read PEM files on the GrowthBook server:
             self-hosted with a single organization only
-          type: string
+          type:
+            - string
+            - 'null'
       required:
         - type
         - url
@@ -79156,10 +79250,12 @@ components:
         projectId:
           type: string
         server:
-          type: string
-          enum:
-            - standard
-            - eu
+          anyOf:
+            - type: string
+              enum:
+                - standard
+                - eu
+            - type: 'null'
       required:
         - type
         - username
