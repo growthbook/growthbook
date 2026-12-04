@@ -19,7 +19,7 @@ export default function CompoundComponentsDisplay({
       {compoundSettings.components.map((component, i) => (
         <Fragment key={i}>
           {i > 0 && <CompoundAndGap />}
-          <PartCard label={`Component ${i + 1}`}>
+          <PartCard label={i === 0 ? "Components" : null}>
             <SetupFieldRow label="Fact table" content="text">
               <FactTableLink id={component.factTableId} />
             </SetupFieldRow>

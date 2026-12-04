@@ -57,7 +57,7 @@ function CompoundComponentInput({
   const path = `compoundSettings.components.${index}`;
 
   return (
-    <PartCard label={`Component ${index + 1}`}>
+    <PartCard label={index === 0 ? "Components" : null}>
       <SetupFieldRow
         label="Fact table"
         labelAlign="center"
