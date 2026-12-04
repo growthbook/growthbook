@@ -220,6 +220,7 @@ export default function DashboardBuilderEmptyState() {
         key={mode}
         variant="hero"
         minRows={asking ? 2 : 4}
+        dense
         autoFocus
         placeholder={
           asking
@@ -256,103 +257,104 @@ export default function DashboardBuilderEmptyState() {
           <>
             {/* Once planning has started, Build dashboard is the way on. */}
             {asking && planned ? null : (
-              <Popover
-                open={resumeOpen}
-                onOpenChange={setResumeOpen}
-                anchorOnly
-                side="bottom"
-                align="start"
-                // Past the Build half, so it opens under Ask.
-                alignOffset={56}
-                content={
-                  <Flex direction="column" gap="3" width="320px">
-                    <Flex align="center" justify="between" gap="3">
-                      <Text weight="semibold">Earlier Planning Chats</Text>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          newChat();
-                          setResumeOpen(false);
-                          switchMode("ask");
-                        }}
-                      >
-                        Start new
-                      </Button>
-                    </Flex>
-                    <Flex
-                      direction="column"
-                      gap="3"
-                      className={styles.planList}
-                    >
-                      {plans.map((plan) => (
-                        <Flex
-                          key={plan.id}
-                          align="center"
-                          justify="between"
-                          gap="3"
-                        >
-                          <Flex direction="column" minWidth="0">
-                            <Text size="sm">
-                              <span className={styles.clamp}>{plan.text}</span>
-                            </Text>
-                            <Text size="sm" color="text-low">
-                              {ago(new Date(plan.at))}
-                            </Text>
-                          </Flex>
-                          <Box flexShrink="0">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              onClick={() => {
-                                void loadConversation(plan.id);
-                                setResumeOpen(false);
-                                switchMode("ask");
-                              }}
-                            >
-                              Reopen
-                            </Button>
-                          </Box>
+              <div className={styles.modeToggle}>
+                <SegmentedControl
+                  aria-label="Mode"
+                  size="sm"
+                  value={mode}
+                  setValue={(next) =>
+                    next === "ask" && plans.length
+                      ? setResumeOpen(true)
+                      : switchMode(next)
+                  }
+                  options={[
+                    {
+                      value: "build",
+                      label: (
+                        <Flex align="center" gap="1">
+                          <PiLayout />
+                          Build
                         </Flex>
-                      ))}
+                      ),
+                    },
+                    {
+                      value: "ask",
+                      label: (
+                        <Flex align="center" gap="1">
+                          <PiChatText />
+                          Ask
+                        </Flex>
+                      ),
+                    },
+                  ]}
+                />
+                <Popover
+                  open={resumeOpen}
+                  onOpenChange={setResumeOpen}
+                  anchorOnly
+                  triggerAsChild
+                  side="bottom"
+                  align="start"
+                  content={
+                    <Flex direction="column" gap="3" width="320px">
+                      <Flex align="center" justify="between" gap="3">
+                        <Text weight="semibold">Earlier Planning Chats</Text>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            newChat();
+                            setResumeOpen(false);
+                            switchMode("ask");
+                          }}
+                        >
+                          Start new
+                        </Button>
+                      </Flex>
+                      <Flex
+                        direction="column"
+                        gap="3"
+                        className={styles.planList}
+                      >
+                        {plans.map((plan) => (
+                          <Flex
+                            key={plan.id}
+                            align="center"
+                            justify="between"
+                            gap="3"
+                          >
+                            <Flex direction="column" minWidth="0">
+                              <Text size="sm">
+                                <span className={styles.clamp}>
+                                  {plan.text}
+                                </span>
+                              </Text>
+                              <Text size="sm" color="text-low">
+                                {ago(new Date(plan.at))}
+                              </Text>
+                            </Flex>
+                            <Box flexShrink="0">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  void loadConversation(plan.id);
+                                  setResumeOpen(false);
+                                  switchMode("ask");
+                                }}
+                              >
+                                Reopen
+                              </Button>
+                            </Box>
+                          </Flex>
+                        ))}
+                      </Flex>
                     </Flex>
-                  </Flex>
-                }
-                trigger={
-                  <div>
-                    <SegmentedControl
-                      aria-label="Mode"
-                      size="sm"
-                      value={mode}
-                      setValue={(next) =>
-                        next === "ask" && plans.length
-                          ? setResumeOpen(true)
-                          : switchMode(next)
-                      }
-                      options={[
-                        {
-                          value: "build",
-                          label: (
-                            <Flex align="center" gap="1">
-                              <PiLayout />
-                              Build
-                            </Flex>
-                          ),
-                        },
-                        {
-                          value: "ask",
-                          label: (
-                            <Flex align="center" gap="1">
-                              <PiChatText />
-                              Ask
-                            </Flex>
-                          ),
-                        },
-                      ]}
-                    />
-                  </div>
-                }
-              />
+                  }
+                  // Over the Ask half, so the arrow points at it.
+                  trigger={<span className={styles.askAnchor} />}
+                />
+              </div>
             )}
             <Flex align="center" gap="2">
               <Text color="text-mid" size="sm">
