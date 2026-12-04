@@ -44,8 +44,8 @@ export function PageSection({
   return (
     <>
       {first ? null : <Separator size="4" my="2" />}
-      {/* A bare row ends closer to the rule below, as its own padding spaces it. */}
-      <Box pt="4" pb={title ? "4" : "2"} {...sectionTransitionProps(name)}>
+      {/* Bare rows space themselves, as the experiment page's description. */}
+      <Box py={title ? "4" : "0"} {...sectionTransitionProps(name)}>
         {title ? (
           <Heading color="text-high" as="h4" size="sm" mb="1">
             {title}

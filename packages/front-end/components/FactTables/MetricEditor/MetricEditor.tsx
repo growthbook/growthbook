@@ -535,7 +535,8 @@ export default function MetricEditor({
   );
 
   return (
-    <>
+    // A block, so its sections space themselves as the experiment page's do.
+    <Box>
       {isNew ? (
         <PageSection name="details" title="Details" first>
           <SetupFieldRow
@@ -898,6 +899,6 @@ export default function MetricEditor({
           />,
           previewEl,
         )}
-    </>
+    </Box>
   );
 }
