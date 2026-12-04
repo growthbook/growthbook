@@ -124,7 +124,7 @@ export default function HomeDashboard({
       </Flex>
       {shown ? (
         <Box p="3">
-          <DashboardView key={shown.id} dashboard={shown} />
+          <DashboardView dashboard={shown} />
         </Box>
       ) : null}
       {settingDefault ? (
