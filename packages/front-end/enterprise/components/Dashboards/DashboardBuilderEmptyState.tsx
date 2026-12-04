@@ -357,7 +357,16 @@ export default function DashboardBuilderEmptyState() {
                 variant="outline"
                 color="gray"
                 wrap
-                icon={<Icon size={16} />}
+                icon={
+                  // One text line tall, so the icon centers on the first line.
+                  <Flex
+                    align="center"
+                    flexShrink="0"
+                    height="var(--line-height-2)"
+                  >
+                    <Icon size={16} />
+                  </Flex>
+                }
                 disabled={creating}
                 onClick={() => setInput(suggestion)}
                 style={{

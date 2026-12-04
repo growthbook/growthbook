@@ -46,6 +46,12 @@
   }
 }
 
+// A finished turn's steps: one collapsed line, ruled off from the reply.
+.stepsDone {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--slate-a4);
+}
+
 .card {
   background: var(--color-panel-solid);
   border: 1px solid var(--slate-a4);
