@@ -31,7 +31,7 @@ export const apiWebhookSecretValidator = namedSchema(
     allowedOrigins: z
       .array(z.string())
       .optional()
-      .describe("Origins the secret may be sent to. Empty allows none."),
+      .describe("Origins the secret may be sent to. Empty allows any."),
   }),
 );
 
@@ -48,11 +48,12 @@ export const apiUpdateWebhookSecretBody = apiCreateWebhookSecretBody.partial();
 export type CreateWebhookSecretProps = CreateProps<WebhookSecretInterface>;
 export type UpdateWebhookSecretProps = UpdateProps<WebhookSecretInterface>;
 
-// A secret is only sent to the origins it lists.
+// A secret with allowed origins may only be sent to those.
 export const webhookSecretAllowsOrigin = (
   secret: { allowedOrigins?: string[] },
   origin: string,
-): boolean => !!secret.allowedOrigins?.includes(origin);
+): boolean =>
+  !secret.allowedOrigins?.length || secret.allowedOrigins.includes(origin);
 
 // A secret reference in a webhook's endpoint or headers: `{{ KEY }}`, with
 // optional square brackets as in `{{[key with spaces]}}`. This is the whole

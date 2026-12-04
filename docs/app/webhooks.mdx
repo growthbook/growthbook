@@ -73,11 +73,9 @@ https://api.example.com/webhook?secret={{SECRET_TOKEN}}
 
 The secret value will be swapped in right before sending the request and will never be visible within the GrowthBook UI or logs.
 
-### Allowed Origins
+### Restricted Origins
 
-Each secret lists the origins it may be sent to, such as `https://api.example.com`. A webhook only gets the secret when its destination URL matches one of them, and a secret with no allowed origins isn't sent at all.
-
-Secrets created before allowed origins were required were given the origins of the webhooks already using them.
+For better security, you can restrict the origins where a webhook secret can be used. When enabled, the secret will only be available for webhooks where the destination URL matches one of the allowed origins.
 
 ## Notable Mentions
 

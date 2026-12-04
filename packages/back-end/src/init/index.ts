@@ -1,7 +1,6 @@
 import { logger } from "back-end/src/util/logger";
 import { ensureDefinitionsVersionIndex } from "back-end/src/models/DefinitionsVersionModel";
 import { backfillAutoExperimentSettings } from "back-end/src/services/autoExperimentsBackfill";
-import { backfillWebhookSecretOrigins } from "back-end/src/services/webhookSecretOriginsBackfill";
 import { IS_CLOUD } from "back-end/src/util/secrets";
 import mongoInit from "./mongo";
 import { queueInit } from "./queue";
@@ -23,12 +22,6 @@ export async function init() {
         } catch (e) {
           logger.error(e, "Failed to backfill auto experiment settings");
         }
-      }
-      // A failure leaves those secrets unsent, so it must not stop the server.
-      try {
-        await backfillWebhookSecretOrigins();
-      } catch (e) {
-        logger.error(e, "Failed to backfill webhook secret origins");
       }
       await queueInit();
     })();

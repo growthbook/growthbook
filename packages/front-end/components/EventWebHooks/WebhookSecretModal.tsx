@@ -43,20 +43,20 @@ export default function WebhookSecretModal({
       trackingEventModalType={`webhook_secret_${existingId ? "edit" : "add"}`}
       header={existingId ? "Edit Secret" : "Add Secret"}
       submit={validatedSubmit(form, async (data) => {
-        if (!data.allowedOrigins?.length) {
-          throw new Error("Add at least one allowed origin");
-        }
-        if (!data.allowedOrigins.every((o) => o.startsWith("http"))) {
-          throw new Error("All origins must start with http or https");
-        }
+        // Validation for allowed origins
+        if (data.allowedOrigins?.length) {
+          if (!data.allowedOrigins.every((o) => o.startsWith("http"))) {
+            throw new Error("All origins must start with http or https");
+          }
 
-        // Make sure all origins are valid and normalized
-        data.allowedOrigins = data.allowedOrigins.map(
-          (origin) => new URL(origin).origin,
-        );
+          // Make sure all origins are valid and normalized
+          data.allowedOrigins = data.allowedOrigins.map(
+            (origin) => new URL(origin).origin,
+          );
 
-        // Remove duplicates
-        data.allowedOrigins = [...new Set(data.allowedOrigins)];
+          // Remove duplicates
+          data.allowedOrigins = [...new Set(data.allowedOrigins)];
+        }
 
         if (existingId) {
           const body: UpdateWebhookSecretProps = {
@@ -91,7 +91,6 @@ export default function WebhookSecretModal({
         {...form.register("key")}
         label="Key"
         required
-        markRequired
         disabled={!!existingId}
         helpText="This is what you reference within your webhook endpoint or headers"
       />
@@ -101,7 +100,6 @@ export default function WebhookSecretModal({
         {...form.register("value")}
         label="Value"
         required={!existingId}
-        markRequired={!existingId}
         placeholder={existingId ? KEEP_EXISTING_PLACEHOLDER : ""}
       />
       <Field
@@ -115,10 +113,8 @@ export default function WebhookSecretModal({
         legacyHeight
         value={form.watch("allowedOrigins")}
         onChange={(value) => form.setValue("allowedOrigins", value)}
-        label="Allowed origins"
-        required
-        markRequired
-        helpText="This secret is only sent in requests to these origins, such as https://example.com"
+        label="Restrict to Specific Origins"
+        helpText="Only allow using this secret in requests to the specified origins. Leave empty for no origin restrictions."
       />
     </ModalStandard>
   );

@@ -401,7 +401,6 @@ export const syncVercelSdkConnection = async (organization: string) => {
         await context.models.webhookSecrets.create({
           key: VERCEL_WEBHOOK_TOKEN_SECRET_NAME(sdkConnection.id),
           value: nativeIntegration.upsertData.payload.credentials.access_token,
-          allowedOrigins: [VERCEL_URL],
         });
 
         // Webhook needs to fire after returning so that vercel

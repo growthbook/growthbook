@@ -10,7 +10,6 @@ import {
   secretsReplacer,
 } from "back-end/src/util/secrets";
 import { webhookSecretApiSpec } from "back-end/src/api/specs/webhook-secret.spec";
-import { BadRequestError } from "back-end/src/util/errors";
 import { MakeModelClass } from "./BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -53,14 +52,6 @@ export class WebhookSecretDataModel extends BaseClass {
 
   protected canDelete(): boolean {
     return this.context.permissions.canManageWebhookSecrets();
-  }
-
-  protected async customValidation(doc: WebhookSecretInterface) {
-    if (!doc.allowedOrigins?.length) {
-      throw new BadRequestError(
-        "Add at least one allowed origin for this secret",
-      );
-    }
   }
 
   // Readable app-wide for webhook setup, but over REST only with some webhook access
