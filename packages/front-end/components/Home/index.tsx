@@ -29,8 +29,6 @@ export default function HomePage(): ReactElement {
         <WhatsNew />
         <QuickLinks />
       </Flex>
-      {/* The one commercial check: without it Home never fetches /dashboards.
-          Keyed by org and Project so a switch re-reads that Dashboard Pick. */}
       {orgId && hasCommercialFeature("product-analytics-dashboards") ? (
         <HomeDashboard key={`dashboard:${orgId}:${project}`} orgId={orgId} />
       ) : null}
