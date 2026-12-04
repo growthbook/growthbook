@@ -6,6 +6,7 @@ import { Flex, Box } from "@radix-ui/themes";
 import track from "@/services/track";
 import Text from "@/ui/Text";
 import { getApiHost } from "@/services/env";
+import { readAuthJson } from "@/services/readAuthJson";
 import Field from "@/components/Forms/Field";
 import Button, { WhiteButton } from "@/ui/Button";
 import Heading from "@/ui/Heading";
@@ -107,15 +108,7 @@ export default function Welcome({
             token: string;
             message?: string;
             projectId?: string;
-          } = await res.json().catch(() => ({
-            // A proxy in front of GrowthBook may reply with HTML or plain text
-            status: res.ok ? 500 : res.status,
-            token: "",
-            message:
-              res.status === 429
-                ? "Too many requests. Wait a few minutes and try again."
-                : undefined,
-          }));
+          } = await readAuthJson(res);
           if (json.status > 200) {
             throw new Error(
               json.message || "An error occurred. Please try again.",

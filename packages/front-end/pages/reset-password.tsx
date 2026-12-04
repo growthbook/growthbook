@@ -5,6 +5,7 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import Modal from "@/components/Modal";
 import { getApiHost, usingSSO } from "@/services/env";
 import { trackPageView } from "@/services/track";
+import { readAuthJson } from "@/services/readAuthJson";
 import Callout from "@/ui/Callout";
 
 export default function ResetPasswordPage(): ReactElement {
@@ -26,17 +27,10 @@ export default function ResetPasswordPage(): ReactElement {
 
     // Check if token is valid
     fetch(getApiHost() + "/auth/reset/" + token, { credentials: "include" })
-      // A proxy in front of GrowthBook may reply with HTML or plain text
       .then((res) =>
-        res.json().catch(() => ({
-          status: res.ok ? 500 : res.status,
-          message:
-            res.status === 429
-              ? "Too many requests. Wait a few minutes and try again."
-              : undefined,
-        })),
+        readAuthJson<{ status: number; message?: string; email?: string }>(res),
       )
-      .then((json: { status: number; message?: string; email?: string }) => {
+      .then((json) => {
         if (json.status > 200) {
           setError(json.message || "Invalid reset token");
           setLoading(false);
@@ -44,6 +38,10 @@ export default function ResetPasswordPage(): ReactElement {
         }
 
         setEmail(json.email || "");
+        setLoading(false);
+      })
+      .catch(() => {
+        setError("An error occurred. Please try again.");
         setLoading(false);
       });
   }, [token, router.isReady]);
@@ -86,13 +84,7 @@ export default function ResetPasswordPage(): ReactElement {
               const json: {
                 status: number;
                 message?: string;
-              } = await res.json().catch(() => ({
-                status: res.ok ? 500 : res.status,
-                message:
-                  res.status === 429
-                    ? "Too many requests. Wait a few minutes and try again."
-                    : undefined,
-              }));
+              } = await readAuthJson(res);
               if (json.status > 200) {
                 throw new Error(json.message || "An error occurred");
               }
