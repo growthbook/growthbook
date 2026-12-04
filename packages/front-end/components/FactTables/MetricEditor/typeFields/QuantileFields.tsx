@@ -12,6 +12,7 @@ import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
 import HelperText from "@/ui/HelperText";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import { getPercentileLabel } from "@/services/metrics";
 import ShapeSelect from "@/components/FactTables/MetricEditor/ShapeSelect";
 import ColumnSelect, {
@@ -68,6 +69,7 @@ export default function QuantileFields({
   // FactMetricModal's QuantileSelector).
   const [showCustom, setShowCustom] = useState(!isPresetQuantile);
   const isCustomQuantile = showCustom || !isPresetQuantile;
+  const changed = useUnsavedChanges();
 
   if (!canEdit) {
     return (
@@ -100,7 +102,11 @@ export default function QuantileFields({
 
   return (
     <>
-      <SetupFieldRow label="Across" labelAlign="center">
+      <SetupFieldRow
+        label="Across"
+        labelAlign="center"
+        changed={changed("quantileSettings.type")}
+      >
         <Box width={FIELD_WIDTH}>
           <Select
             aria-label="Across"
@@ -121,7 +127,11 @@ export default function QuantileFields({
         </Box>
       </SetupFieldRow>
 
-      <SetupFieldRow label="Value" content="field">
+      <SetupFieldRow
+        label="Value"
+        content="field"
+        changed={changed("numerator.column", "numerator.aggregation")}
+      >
         <Flex gap="3" align="center" wrap="wrap">
           {scope === "unit" && (
             <ShapeSelect
@@ -152,7 +162,14 @@ export default function QuantileFields({
         </Flex>
       </SetupFieldRow>
 
-      <SetupFieldRow label="Percentile" content="field">
+      <SetupFieldRow
+        label="Percentile"
+        content="field"
+        changed={changed(
+          "quantileSettings.quantile",
+          "quantileSettings.ignoreZeros",
+        )}
+      >
         <Flex gap="3" align="center" wrap="wrap">
           <Box width={isCustomQuantile ? HALF_WIDTH : FIELD_WIDTH}>
             <Select

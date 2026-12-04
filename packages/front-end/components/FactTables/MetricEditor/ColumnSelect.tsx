@@ -45,6 +45,7 @@ export default function ColumnSelect({
   row = false,
   canEdit = true,
   showUnavailableWarning = true,
+  changed = false,
 }: {
   shape: RatioShape;
   factTable: FactTableDefinition | null;
@@ -58,6 +59,8 @@ export default function ColumnSelect({
   row?: boolean;
   canEdit?: boolean;
   showUnavailableWarning?: boolean;
+  // Marks its row for an unsaved change.
+  changed?: boolean;
 }) {
   if (!canEdit) {
     if (!shapeNeedsColumn(shape)) return null;
@@ -109,7 +112,7 @@ export default function ColumnSelect({
 
   if (!row || !control) return control;
   return (
-    <SetupFieldRow label={label} labelAlign="center">
+    <SetupFieldRow label={label} labelAlign="center" changed={changed}>
       {control}
     </SetupFieldRow>
   );

@@ -13,6 +13,7 @@ import { Select, SelectItem } from "@/ui/Select";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   CardPart,
   FIELD_WIDTH,
@@ -32,12 +33,14 @@ export function CompoundAndDivider() {
 }
 
 function CompoundComponentInput({
+  index,
   component,
   factTableOptions,
   canRemove,
   update,
   remove,
 }: {
+  index: number;
   component: CompoundComponent;
   factTableOptions: { label: string; value: string }[];
   canRemove: boolean;
@@ -46,10 +49,16 @@ function CompoundComponentInput({
 }) {
   const { getFactTableById } = useDefinitions();
   const { factTable } = useFullFactTable(component.factTableId || null);
+  const changed = useUnsavedChanges();
+  const path = `compoundSettings.components.${index}`;
 
   return (
     <CardPart>
-      <SetupFieldRow label="Fact table" labelAlign="center">
+      <SetupFieldRow
+        label="Fact table"
+        labelAlign="center"
+        changed={changed(`${path}.factTableId`)}
+      >
         <Flex align="center" gap="3">
           <Box width={FIELD_WIDTH}>
             <Select
@@ -94,6 +103,7 @@ function CompoundComponentInput({
         onChange={(rowFilters) => update({ rowFilters })}
         factTable={factTable}
         canEdit
+        changed={changed(`${path}.rowFilters`)}
       />
     </CardPart>
   );
@@ -169,6 +179,7 @@ export default function CompoundComponentsInput({
         <Fragment key={i}>
           {i > 0 && <CompoundAndDivider />}
           <CompoundComponentInput
+            index={i}
             component={component}
             factTableOptions={factTableOptions}
             canRemove={value.components.length > 2}

@@ -17,6 +17,7 @@ import { Select, SelectItem } from "@/ui/Select";
 import SectionFrame from "@/components/SectionFrame";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import { MetricCappingSettingsForm } from "@/components/Metrics/MetricForm/MetricCappingSettingsForm";
 import {
   cappingOk,
@@ -90,6 +91,7 @@ export default function AdvancedSettings({
   const orgSettings = useOrgSettings();
   const { metricDefaults } = useOrganizationMetricDefaults();
   const [open, setOpen] = useState(false);
+  const changed = useUnsavedChanges();
 
   const metricType = form.watch("metricType");
   const datasource = getDatasourceById(form.watch("datasource"));
@@ -242,7 +244,7 @@ export default function AdvancedSettings({
   return (
     <AdvancedCard open={open} setOpen={setOpen}>
       <CardPart title="Analysis">
-        <SetupFieldRow label="Metric goal">
+        <SetupFieldRow label="Metric goal" changed={changed("inverse")}>
           <Box width={FIELD_WIDTH}>
             <Select
               aria-label="Metric goal"
@@ -255,7 +257,14 @@ export default function AdvancedSettings({
           </Box>
         </SetupFieldRow>
         {windowOk(formType) ? (
-          <SetupFieldRow label="Metric delay" htmlFor={IDS.delay}>
+          <SetupFieldRow
+            label="Metric delay"
+            htmlFor={IDS.delay}
+            changed={changed(
+              "windowSettings.delayValue",
+              "windowSettings.delayUnit",
+            )}
+          >
             <Flex align="center" gap="3" wrap="wrap">
               <Box width={HALF_WIDTH}>
                 <TextField
@@ -299,6 +308,7 @@ export default function AdvancedSettings({
         ) : null}
         <SetupFieldRow
           label="Target MDE"
+          changed={changed("targetMDE")}
           tooltip={targetMDETip}
           htmlFor={IDS.targetMDE}
         >
@@ -312,7 +322,12 @@ export default function AdvancedSettings({
             />
           </Box>
         </SetupFieldRow>
-        <SetupFieldRow label="Prior" tooltip={priorTip} content="text">
+        <SetupFieldRow
+          label="Prior"
+          tooltip={priorTip}
+          content="text"
+          changed={changed("priorSettings")}
+        >
           <Flex direction="column" gap="2" align="start">
             <Checkbox
               label="Override organization default"
@@ -383,7 +398,15 @@ export default function AdvancedSettings({
           </Flex>
         </SetupFieldRow>
         {formType !== "quantile" ? (
-          <SetupFieldRow label="CUPED" content="text">
+          <SetupFieldRow
+            label="CUPED"
+            content="text"
+            changed={changed(
+              "regressionAdjustmentOverride",
+              "regressionAdjustmentEnabled",
+              "regressionAdjustmentDays",
+            )}
+          >
             <Flex direction="column" gap="2" align="start">
               <Checkbox
                 label={
@@ -438,6 +461,7 @@ export default function AdvancedSettings({
       <CardPart title="Display" divided>
         <SetupFieldRow
           label={minSampleSizeLabel}
+          changed={changed("minSampleSize")}
           tooltip={minSampleSizeTip}
           htmlFor={IDS.minSampleSize}
         >
@@ -451,6 +475,7 @@ export default function AdvancedSettings({
         </SetupFieldRow>
         <SetupFieldRow
           label="Max percent change"
+          changed={changed("maxPercentChange")}
           tooltip={maxChangeTip}
           htmlFor={IDS.maxChange}
         >
@@ -468,6 +493,7 @@ export default function AdvancedSettings({
         </SetupFieldRow>
         <SetupFieldRow
           label="Min percent change"
+          changed={changed("minPercentChange")}
           tooltip={minChangeTip}
           htmlFor={IDS.minChange}
         >
@@ -484,7 +510,11 @@ export default function AdvancedSettings({
           </Box>
         </SetupFieldRow>
         {showPercentage ? (
-          <SetupFieldRow label="Format" content="text">
+          <SetupFieldRow
+            label="Format"
+            content="text"
+            changed={changed("displayAsPercentage")}
+          >
             <Checkbox
               label="Show as a percentage"
               weight="regular"

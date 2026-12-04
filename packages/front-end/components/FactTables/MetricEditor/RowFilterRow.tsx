@@ -10,11 +10,13 @@ export default function RowFilterRow({
   onChange,
   factTable,
   canEdit,
+  changed = false,
 }: {
   value: RowFilter[];
   onChange: (value: RowFilter[]) => void;
   factTable: FactTableDefinition | null;
   canEdit: boolean;
+  changed?: boolean;
 }) {
   if (!canEdit) {
     return (
@@ -32,6 +34,7 @@ export default function RowFilterRow({
     // Level with the first filter, or with the add actions when there's none.
     <SetupFieldRow
       label="Row filter"
+      changed={changed}
       {...(value.length
         ? { content: "field" as const }
         : { labelAlign: "center" as const })}

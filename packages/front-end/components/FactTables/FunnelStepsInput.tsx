@@ -45,6 +45,7 @@ import useSortableItem from "@/hooks/useSortableItem";
 import Text from "@/ui/Text";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   CardPart,
   FIELD_WIDTH,
@@ -337,6 +338,8 @@ function FunnelStepRowsInput({
   const pinned = index === 0;
   const setConversionWindow = (update: Partial<ConversionWindow> | null) =>
     updateStep(index, conversionWindowUpdate(step, update));
+  const changed = useUnsavedChanges();
+  const path = `funnelSettings.steps.${index}`;
 
   const factTableSelect = (
     <Box width={FIELD_WIDTH}>
@@ -416,7 +419,11 @@ function FunnelStepRowsInput({
           }
         >
           {index > 0 ? (
-            <SetupFieldRow label="Fact table" content="text">
+            <SetupFieldRow
+              label="Fact table"
+              content="text"
+              changed={changed(`${path}.factTableId`)}
+            >
               <Flex direction="column" gap="2" align="start">
                 <Checkbox
                   label="Keep fact table from previous step"
@@ -428,7 +435,11 @@ function FunnelStepRowsInput({
               </Flex>
             </SetupFieldRow>
           ) : (
-            <SetupFieldRow label="Fact table" labelAlign="center">
+            <SetupFieldRow
+              label="Fact table"
+              labelAlign="center"
+              changed={changed(`${path}.factTableId`)}
+            >
               {factTableSelect}
             </SetupFieldRow>
           )}
@@ -439,8 +450,13 @@ function FunnelStepRowsInput({
                 onChange={(rowFilters) => updateStep(index, { rowFilters })}
                 factTable={fullFactTable}
                 canEdit
+                changed={changed(`${path}.rowFilters`)}
               />
-              <SetupFieldRow label="Conversion window" content="field">
+              <SetupFieldRow
+                label="Conversion window"
+                content="field"
+                changed={changed(`${path}.conversionWindow`)}
+              >
                 <Flex direction="column" gap="2" align="start">
                   <Box width={FIELD_WIDTH}>
                     <Select
@@ -495,7 +511,11 @@ function FunnelStepRowsInput({
                   ) : null}
                 </Flex>
               </SetupFieldRow>
-              <SetupFieldRow label="Optional" content="text">
+              <SetupFieldRow
+                label="Optional"
+                content="text"
+                changed={changed(`${path}.optional`)}
+              >
                 <Checkbox
                   label="Users can skip this step without breaking the funnel"
                   weight="regular"

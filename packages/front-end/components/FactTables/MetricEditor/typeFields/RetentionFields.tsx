@@ -8,6 +8,7 @@ import { Select, SelectItem } from "@/ui/Select";
 import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
   onRetentionDelayOrModeChange,
   retentionEnd,
@@ -59,9 +60,17 @@ export default function RetentionFields({
   windowSettings = normalizeRetentionWindow(windowSettings);
   const mode = retentionModeFromWindow(windowSettings);
   const hasThreshold = !!threshold.aggregateFilterColumn;
+  const changed = useUnsavedChanges();
 
   const thresholdRow = canEdit ? (
-    <SetupFieldRow label="Threshold" content="text">
+    <SetupFieldRow
+      label="Threshold"
+      content="text"
+      changed={changed(
+        "numerator.aggregateFilter",
+        "numerator.aggregateFilterColumn",
+      )}
+    >
       <Flex direction="column" gap="2" align="start">
         <Checkbox
           label="Require a minimum amount"
@@ -118,7 +127,11 @@ export default function RetentionFields({
 
   return (
     <>
-      <SetupFieldRow label="Retention period" content="field">
+      <SetupFieldRow
+        label="Retention period"
+        content="field"
+        changed={changed("windowSettings")}
+      >
         <Flex
           direction="column"
           gap="2"

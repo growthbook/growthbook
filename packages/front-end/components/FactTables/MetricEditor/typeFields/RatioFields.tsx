@@ -8,6 +8,7 @@ import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import ThresholdBasisRow from "@/components/FactTables/MetricEditor/typeFields/ThresholdBasisRow";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import ShapeSelect from "@/components/FactTables/MetricEditor/ShapeSelect";
 import ColumnSelect, {
   ColumnValue,
@@ -37,6 +38,7 @@ const RATIO_SHAPES: readonly RatioShape[] = [
 
 function RatioPart({
   label,
+  path,
   value,
   onChange,
   factTable,
@@ -46,6 +48,8 @@ function RatioPart({
   canEdit = true,
 }: {
   label: string;
+  // Where the side is in the form.
+  path: "numerator" | "denominator";
   value: ColumnRef;
   onChange: (value: ColumnRef) => void;
   factTable: FactTableDefinition | null;
@@ -56,12 +60,17 @@ function RatioPart({
   canEdit?: boolean;
 }) {
   const shape = shapeFromColumnRef(value) ?? "sum";
+  const changed = useUnsavedChanges();
 
   return (
     <CardPart title={label}>
       {canEdit ? (
         factTableSelect ? (
-          <SetupFieldRow label="Fact table" labelAlign="center">
+          <SetupFieldRow
+            label="Fact table"
+            labelAlign="center"
+            changed={changed(`${path}.factTableId`)}
+          >
             <Box width={FIELD_WIDTH}>{factTableSelect}</Box>
           </SetupFieldRow>
         ) : null
@@ -76,9 +85,14 @@ function RatioPart({
         onChange={(rowFilters) => onChange({ ...value, rowFilters })}
         factTable={factTable}
         canEdit={canEdit}
+        changed={changed(`${path}.rowFilters`)}
       />
       {canEdit ? (
-        <SetupFieldRow label="Value" content="field">
+        <SetupFieldRow
+          label="Value"
+          content="field"
+          changed={changed(`${path}.column`, `${path}.aggregation`)}
+        >
           <Flex gap="3" align="center" wrap="wrap">
             <ShapeSelect
               label="Aggregation"
@@ -146,6 +160,7 @@ export default function RatioFields({
   canEdit?: boolean;
 }) {
   const denominatorShape = shapeFromColumnRef(denominator) ?? "sum";
+  const changed = useUnsavedChanges();
   // getFactTableById (still used below, for onFactTableChange's own column
   // refit) returns the slim definitions-endpoint shape - fine for that, but
   // this specific value renders the denominator's own column/filter pickers,
@@ -161,7 +176,14 @@ export default function RatioFields({
   const hasUserFilter = !!numerator.aggregateFilterColumn;
   const userFilter =
     numerator.column !== "$$distinctUsers" ? undefined : canEdit ? (
-      <SetupFieldRow label="Threshold" content="text">
+      <SetupFieldRow
+        label="Threshold"
+        content="text"
+        changed={changed(
+          "numerator.aggregateFilter",
+          "numerator.aggregateFilterColumn",
+        )}
+      >
         <Flex direction="column" gap="2" align="start">
           <Checkbox
             label="Only count users who meet a threshold"
@@ -202,6 +224,7 @@ export default function RatioFields({
     <>
       <RatioPart
         label="Numerator"
+        path="numerator"
         factTableSelect={numeratorFactTableSelect}
         value={numerator}
         onChange={onNumeratorChange}
@@ -213,6 +236,7 @@ export default function RatioFields({
       <RatioDivider />
       <RatioPart
         label="Denominator"
+        path="denominator"
         value={denominator}
         onChange={onDenominatorChange}
         factTable={denominatorFactTable}

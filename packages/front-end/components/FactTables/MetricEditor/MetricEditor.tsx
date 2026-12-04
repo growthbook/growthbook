@@ -9,6 +9,7 @@ import {
   getInitialInlineFilters,
 } from "@/services/metrics";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
 import { useUser } from "@/services/UserContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
@@ -142,6 +143,7 @@ export default function MetricEditor({
     projects,
     getProjectById,
   } = useDefinitions();
+  const changed = useUnsavedChanges();
   const { hasCommercialFeature } = useUser();
   const permissionsUtil = usePermissionsUtil();
   const projectOptions = useProjectOptions(
@@ -521,6 +523,7 @@ export default function MetricEditor({
               <SetupFieldRow
                 id="metric-name-row"
                 label="Name"
+                changed={changed("name")}
                 htmlFor="metric-name"
                 labelAlign="center"
                 required
@@ -537,6 +540,7 @@ export default function MetricEditor({
               <SetupFieldRow
                 id="metric-description-row"
                 label="Description"
+                changed={changed("description")}
                 content="editor"
               >
                 <AIRichTextField
@@ -556,6 +560,7 @@ export default function MetricEditor({
                 <SetupFieldRow
                   id="metric-tags-row"
                   label="Tags"
+                  changed={changed("tags")}
                   htmlFor="metric-tags"
                 >
                   <TagsInput
@@ -577,6 +582,7 @@ export default function MetricEditor({
                 <SetupFieldRow
                   id="metric-projects-row"
                   label="Projects"
+                  changed={changed("projects")}
                   htmlFor="metric-projects"
                 >
                   <MultiSelectField
@@ -594,6 +600,7 @@ export default function MetricEditor({
                 <SetupFieldRow
                   id="metric-owner-row"
                   label="Owner"
+                  changed={changed("owner")}
                   htmlFor="metric-owner"
                   labelAlign="center"
                 >
@@ -768,7 +775,11 @@ export default function MetricEditor({
         <SectionFrame title="Definition" slim>
           {!isRatioOrFunnel &&
             (canEdit ? (
-              <SetupFieldRow label="Fact table" labelAlign="center">
+              <SetupFieldRow
+                label="Fact table"
+                labelAlign="center"
+                changed={changed("numerator.factTableId")}
+              >
                 <Box width={FIELD_WIDTH}>{primaryFactTableSelect}</Box>
               </SetupFieldRow>
             ) : (
@@ -785,12 +796,17 @@ export default function MetricEditor({
               }
               factTable={factTable}
               canEdit={canEdit}
+              changed={changed("numerator.rowFilters")}
             />
           )}
           {formType === "threshold" && (
             <SetupFieldRow
               label="Threshold"
               content={canEdit ? "field" : "text"}
+              changed={changed(
+                "numerator.aggregateFilter",
+                "numerator.aggregateFilterColumn",
+              )}
             >
               <ThresholdBasisRow
                 inline
@@ -827,6 +843,7 @@ export default function MetricEditor({
                 form.setValue("numerator", { ...refit, column });
               }}
               canEdit={canEdit}
+              changed={changed("numerator.column", "numerator.aggregation")}
             />
           )}
 

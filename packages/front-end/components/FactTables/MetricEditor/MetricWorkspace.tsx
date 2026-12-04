@@ -1,10 +1,12 @@
 import { quantileSettingsValidator } from "shared/validators";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/router";
-import { isEmptyInlineFilterPlaceholder } from "shared/experiments";
 import { ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import omit from "lodash/omit";
+import cloneDeep from "lodash/cloneDeep";
+import get from "lodash/get";
+import set from "lodash/set";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   CreateFactMetricProps,
@@ -36,6 +38,10 @@ import MetricEditor from "@/components/FactTables/MetricEditor/MetricEditor";
 import TemplateFieldMapping from "@/components/FactTables/MetricEditor/TemplateFieldMapping";
 import { FactMetricSeed } from "@/components/FactTables/MetricEditor/templateMetric";
 import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
+import {
+  StagedChange,
+  StagedChangesPopover,
+} from "@/components/StagedEdits/StagedChanges";
 
 import styles from "./MetricWorkspace.module.scss";
 
@@ -67,6 +73,13 @@ export function RibbonPage({
   );
 }
 import { createNavigationCancellation } from "./navigationCancellation";
+import {
+  comparableFormValues,
+  getMetricChanges,
+  MetricChange,
+  pathsChanged,
+  UnsavedChangesProvider,
+} from "./metricChanges";
 
 type DefaultsContext = Pick<
   Parameters<typeof getDefaultFactMetricProps>[0],
@@ -265,20 +278,22 @@ export default function MetricWorkspace({
   // which MetricEditor adds on its own when editing starts.
   const router = useRouter();
   const baseline = useRef("");
+  // The same, as values, to list and mark what changed.
+  const [baselineValues, setBaselineValues] =
+    useState<CreateFactMetricFormProps | null>(null);
   const leaving = useRef(false);
   // Runs once the user confirms they want to drop unsaved changes.
   const [confirmLeave, setConfirmLeave] = useState<(() => void) | null>(null);
-  const snapshot = () =>
-    JSON.stringify(form.getValues(), (key, value) =>
-      key === "rowFilters" && Array.isArray(value)
-        ? value.filter((rf) => !isEmptyInlineFilterPlaceholder(rf))
-        : value,
-    );
+  const snapshot = () => JSON.stringify(comparableFormValues(form.getValues()));
+  const resetBaseline = () => {
+    baseline.current = snapshot();
+    setBaselineValues(JSON.parse(baseline.current));
+  };
   const isDirty = () => !leaving.current && snapshot() !== baseline.current;
   useEffect(() => {
     if (!isEditing) return;
     leaving.current = false;
-    baseline.current = snapshot();
+    resetBaseline();
     const cancellation = createNavigationCancellation();
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty()) e.preventDefault();
@@ -305,7 +320,7 @@ export default function MetricWorkspace({
 
   function resync(source: FactMetricSeed | null) {
     form.reset(buildFormDefaults(source, defaultsCtx));
-    baseline.current = snapshot();
+    resetBaseline();
   }
 
   // useForm's defaultValues are only read once, at mount - view mode would
@@ -441,6 +456,32 @@ export default function MetricWorkspace({
     }
   }
 
+  const values = comparableFormValues(form.watch());
+  const changes =
+    isEditing && baselineValues ? getMetricChanges(baselineValues, values) : [];
+  const [changesOpen, setChangesOpen] = useState(false);
+  const changed = (...paths: string[]) =>
+    isEditing && !!existing && !!baselineValues
+      ? pathsChanged(baselineValues, values, paths)
+      : false;
+  const pickPaths = (from: CreateFactMetricFormProps, paths: string[]) =>
+    Object.fromEntries(paths.map((path) => [path, get(from, path)]));
+  const reviewChange = (change: MetricChange) =>
+    baselineValues
+      ? {
+          before: pickPaths(baselineValues, change.paths),
+          after: pickPaths(values, change.paths),
+        }
+      : null;
+  function discardChange(change: MetricChange) {
+    if (!baselineValues) return;
+    const next = cloneDeep(form.getValues());
+    for (const path of change.paths) {
+      set(next, path, cloneDeep(get(baselineValues, path)));
+    }
+    form.reset(next);
+  }
+
   function handleDiscard() {
     if (isDirty()) setConfirmLeave(() => discard);
     else discard();
@@ -494,9 +535,29 @@ export default function MetricWorkspace({
   const ribbon = (
     <StagedEditsBar
       changes={
-        <Text weight="medium">
-          {existing ? "Unsaved changes" : "New Fact Metric"}
-        </Text>
+        !existing ? (
+          <Text weight="medium">New Fact Metric</Text>
+        ) : changes.length ? (
+          <StagedChangesPopover
+            open={changesOpen}
+            onOpenChange={setChangesOpen}
+            count={changes.length}
+          >
+            {changes.map((change) => (
+              <StagedChange
+                key={change.id}
+                label={change.label}
+                review={reviewChange(change)}
+                discard={() => discardChange(change)}
+                keepMine={null}
+                incompatible={null}
+                saving={saving}
+              />
+            ))}
+          </StagedChangesPopover>
+        ) : (
+          <Text color="text-mid">No unsaved changes</Text>
+        )
       }
       saving={saving}
       saveDisabled={!detailsOnly && (!representable || !hasFactTables)}
@@ -514,15 +575,17 @@ export default function MetricWorkspace({
           {error}
         </Callout>
       )}
-      <MetricEditor
-        detailRows={detailRows}
-        onEditDetails={onEditDetails}
-        existingMetric={existing}
-        form={form}
-        canEdit={isEditing && !detailsOnly}
-        canEditDetails={isEditing}
-        onRepresentableChange={setRepresentable}
-      />
+      <UnsavedChangesProvider value={changed}>
+        <MetricEditor
+          detailRows={detailRows}
+          onEditDetails={onEditDetails}
+          existingMetric={existing}
+          form={form}
+          canEdit={isEditing && !detailsOnly}
+          canEditDetails={isEditing}
+          onRepresentableChange={setRepresentable}
+        />
+      </UnsavedChangesProvider>
     </Flex>
   );
 }

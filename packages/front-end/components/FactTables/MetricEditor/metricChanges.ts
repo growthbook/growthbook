@@ -1,0 +1,114 @@
+import { createContext, useContext } from "react";
+import get from "lodash/get";
+import { isEmptyInlineFilterPlaceholder } from "shared/experiments";
+import { sameCanonicalValue } from "shared/util";
+import { CreateFactMetricFormProps } from "@/services/metrics";
+
+type FormValues = CreateFactMetricFormProps;
+
+export type MetricChange = {
+  id: string;
+  label: string;
+  // Form paths, restored together on discard.
+  paths: string[];
+};
+
+// The form's values as compared for changes: a plain copy without the
+// unfilled inline-filter prompts the editor adds on its own.
+export function comparableFormValues(values: FormValues): FormValues {
+  return JSON.parse(
+    JSON.stringify(values, (key, value) =>
+      key === "rowFilters" && Array.isArray(value)
+        ? value.filter((rf) => !isEmptyInlineFilterPlaceholder(rf))
+        : value,
+    ),
+  );
+}
+
+export function pathsChanged(
+  before: FormValues,
+  after: FormValues,
+  paths: string[],
+) {
+  return paths.some(
+    (path) => !sameCanonicalValue(get(before, path), get(after, path)),
+  );
+}
+
+const DEFINITION_PATHS = [
+  "metricType",
+  "datasource",
+  "numerator",
+  "denominator",
+  "quantileSettings",
+  "funnelSettings",
+  "compoundSettings",
+];
+const WINDOW_PATHS = [
+  "windowSettings.type",
+  "windowSettings.windowValue",
+  "windowSettings.windowUnit",
+];
+const OWN_PATHS = new Set([
+  "name",
+  "description",
+  "tags",
+  "projects",
+  "owner",
+  "metricAutoSlices",
+  "windowSettings",
+  ...DEFINITION_PATHS,
+]);
+
+// The form's edits by the part of the page they're made in, in page order.
+// A new metric type rewrites the definition, so it's one change with it.
+export function getMetricChanges(
+  before: FormValues,
+  after: FormValues,
+): MetricChange[] {
+  const definition: MetricChange[] =
+    before.metricType !== after.metricType
+      ? [{ id: "type", label: "Metric type", paths: DEFINITION_PATHS }]
+      : after.metricType === "ratio"
+        ? [
+            {
+              id: "numerator",
+              label: "Numerator",
+              paths: DEFINITION_PATHS.filter((p) => p !== "denominator"),
+            },
+            { id: "denominator", label: "Denominator", paths: ["denominator"] },
+          ]
+        : [{ id: "definition", label: "Definition", paths: DEFINITION_PATHS }];
+  const advanced = [
+    ...new Set([...Object.keys(before), ...Object.keys(after)]),
+  ].filter((key) => !OWN_PATHS.has(key));
+  const all: MetricChange[] = [
+    { id: "name", label: "Name", paths: ["name"] },
+    { id: "description", label: "Description", paths: ["description"] },
+    { id: "tags", label: "Tags", paths: ["tags"] },
+    { id: "projects", label: "Projects", paths: ["projects"] },
+    { id: "owner", label: "Owner", paths: ["owner"] },
+    ...definition,
+    { id: "window", label: "Metric window", paths: WINDOW_PATHS },
+    { id: "slices", label: "Auto slices", paths: ["metricAutoSlices"] },
+    {
+      id: "advanced",
+      label: "Advanced settings",
+      paths: [
+        ...advanced,
+        "windowSettings.delayValue",
+        "windowSettings.delayUnit",
+      ],
+    },
+  ];
+  return all.filter((change) => pathsChanged(before, after, change.paths));
+}
+
+// Whether any of a field's form paths has an unsaved change.
+const UnsavedChangesContext = createContext<(...paths: string[]) => boolean>(
+  () => false,
+);
+export const UnsavedChangesProvider = UnsavedChangesContext.Provider;
+export function useUnsavedChanges() {
+  return useContext(UnsavedChangesContext);
+}

@@ -6,6 +6,7 @@ import { Select, SelectItem } from "@/ui/Select";
 import TextField from "@/ui/TextField";
 import Text from "@/ui/Text";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import { FIELD_WIDTH, HALF_WIDTH, Muted } from "./cardLayout";
 
 const NONE = "none";
@@ -31,6 +32,7 @@ export default function MetricWindowRow({
 }) {
   const windowSettings = form.watch("windowSettings");
   const type = windowSettings.type;
+  const changed = useUnsavedChanges();
 
   if (!canEdit) {
     return (
@@ -53,6 +55,11 @@ export default function MetricWindowRow({
   return (
     <SetupFieldRow
       label="Metric window"
+      changed={changed(
+        "windowSettings.type",
+        "windowSettings.windowValue",
+        "windowSettings.windowUnit",
+      )}
       htmlFor="metric-window"
       content="field"
     >

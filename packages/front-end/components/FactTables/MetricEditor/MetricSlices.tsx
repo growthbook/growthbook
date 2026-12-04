@@ -6,6 +6,7 @@ import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 
 const AUTO_SLICES_ID = "metric-auto-slices";
 
@@ -27,6 +28,7 @@ export default function MetricSlices({
       !factTable.userIdTypes.includes(c.column),
   );
   const selected = form.watch("metricAutoSlices") || [];
+  const changed = useUnsavedChanges();
   const noColumns = (
     <Text color="text-mid">
       No slice columns on this fact table.{" "}
@@ -42,7 +44,11 @@ export default function MetricSlices({
     >
       {canEdit ? (
         sliceColumns.length ? (
-          <SetupFieldRow label="Columns" htmlFor={AUTO_SLICES_ID}>
+          <SetupFieldRow
+            label="Columns"
+            htmlFor={AUTO_SLICES_ID}
+            changed={changed("metricAutoSlices")}
+          >
             <MultiSelectField
               id={AUTO_SLICES_ID}
               aria-label="Columns"
