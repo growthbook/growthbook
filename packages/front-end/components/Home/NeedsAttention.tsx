@@ -42,14 +42,16 @@ export default function NeedsAttention(): ReactElement {
         );
         return (
           <>
-            <Box className={styles.rows}>
+            <Box
+              className={clsx(styles.rows, { [styles.paged]: pageCount > 1 })}
+            >
               {rows.map((item) => (
                 <NeedsAttentionRow key={item.key} item={item} />
               ))}
             </Box>
             <Flex align="center" justify="between" className={styles.pager}>
               <Text size="sm" color="text-mid">
-                {first}–{last} of {total}
+                {first === last ? first : `${first}–${last}`} of {total}
               </Text>
               <Flex gap="1">
                 <Button
