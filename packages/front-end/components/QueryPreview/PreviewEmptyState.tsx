@@ -29,17 +29,19 @@ export default function PreviewEmptyState({
       py={placeholder ? "0" : "6"}
     >
       {placeholder ? (
-        <>
+        <div className={styles.placeholder}>
           <div className={styles.placeholderBars} aria-hidden="true">
             {PLACEHOLDER_BARS.map((height, i) => (
               <span key={i} style={{ height: `${height}%` }} />
             ))}
           </div>
-          {/* The bars say what will appear; the line says how. */}
-          <Text color="text-mid" align="center">
-            {description}
-          </Text>
-        </>
+          {/* The bars say what will appear; the line over them says how. */}
+          <div className={styles.placeholderMessage}>
+            <Text color="text-mid" align="center">
+              {description}
+            </Text>
+          </div>
+        </div>
       ) : (
         <EmptyStateMessage
           icon={icon}

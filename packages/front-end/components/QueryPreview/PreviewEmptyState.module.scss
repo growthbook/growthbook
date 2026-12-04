@@ -1,3 +1,22 @@
+.placeholder {
+  position: relative;
+  width: 100%;
+}
+
+.placeholderMessage {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+
+  > * {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-3);
+    background: color-mix(in srgb, var(--color-panel-solid) 80%, transparent);
+  }
+}
+
 .placeholderBars {
   display: flex;
   align-items: flex-end;
