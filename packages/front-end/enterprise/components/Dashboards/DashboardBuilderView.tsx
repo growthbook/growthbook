@@ -240,6 +240,7 @@ export default function DashboardBuilderView({
           mode="edit"
           type="general"
           dashboardFirstSave
+          publish
           initial={{
             title: content.title,
             editLevel: dashboard.editLevel,

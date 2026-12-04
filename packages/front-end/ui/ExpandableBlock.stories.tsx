@@ -41,6 +41,14 @@ export default function ExpandableBlockStories() {
           <Text size="2">{longText}</Text>
         </ExpandableBlock>
       </Flex>
+      <Flex direction="column" gap="2">
+        <Text size="2" weight="bold">
+          Animated. Snaps under reduced motion.
+        </Text>
+        <ExpandableBlock maxHeight={80} animate>
+          <Text size="2">{longText}</Text>
+        </ExpandableBlock>
+      </Flex>
     </Flex>
   );
 }
