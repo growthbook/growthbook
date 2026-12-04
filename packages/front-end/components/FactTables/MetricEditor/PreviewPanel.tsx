@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { ReactNode, useState } from "react";
+import { Box, Flex, Separator } from "@radix-ui/themes";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { CreateFactMetricFormProps } from "@/services/metrics";
 import Text from "@/ui/Text";
@@ -35,8 +35,11 @@ export default function PreviewPanel({
   draft,
   previewSql,
   metric,
+  details = null,
 }: {
   metric?: FactMetricInterface | null;
+  // Under the preview, on its tab.
+  details?: ReactNode;
   draft: CreateFactMetricFormProps | null;
   previewSql: MetricPreviewSql | null;
 }) {
@@ -174,6 +177,17 @@ export default function PreviewPanel({
             />
           )}
         </Box>
+        {details && view === "preview" ? (
+          <>
+            <Separator size="4" />
+            <Box
+              className={styles.previewContent}
+              style={{ maxWidth: PREVIEW_RAIL_WIDTH }}
+            >
+              {details}
+            </Box>
+          </>
+        ) : null}
       </ScrollArea>
     </Tabs>
   );

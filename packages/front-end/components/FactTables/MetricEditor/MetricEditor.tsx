@@ -34,13 +34,6 @@ import PreviewPanel from "@/components/FactTables/MetricEditor/PreviewPanel";
 import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
 import AIRichTextField from "@/components/Markdown/AIRichTextField";
 import Markdown from "@/components/Markdown/Markdown";
-import MultiSelectField from "@/ui/MultiSelectField";
-import SelectOwner from "@/components/Owner/SelectOwner";
-import Owner from "@/components/Avatar/Owner";
-import SortedTags from "@/components/Tags/SortedTags";
-import { tagLinkProps } from "@/services/search";
-import useProjectOptions from "@/hooks/useProjectOptions";
-import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { QuickEditRow } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import {
@@ -84,15 +77,6 @@ const UNREPRESENTABLE_REASON_COPY: Record<UnrepresentableReason, string> = {
     "its threshold comparison uses a column or basis that isn't supported here",
 };
 
-type DetailField = "name" | "description" | "tags" | "projects" | "owner";
-const DETAIL_FIELD_IDS: Record<DetailField, string> = {
-  name: "metric-name",
-  description: "metric-description",
-  tags: "metric-tags",
-  projects: "metric-projects",
-  owner: "metric-owner",
-};
-
 // An add action as the experiment page draws them: a plus, then its name.
 function AddLink({
   onClick,
@@ -116,16 +100,16 @@ export default function MetricEditor({
   canEditDetails = canEdit,
   onRepresentableChange,
   existingMetric,
-  detailRows = null,
+  railDetails = null,
   onEditDetails = null,
   previewEl,
 }: {
   existingMetric?: FactMetricInterface | null;
   // Where the preview goes: the page's right rail.
   previewEl: HTMLElement | null;
-  // More rows for the Details card, after the form's own.
-  detailRows?: ReactNode;
-  // Opens details editing from a view-mode pencil; null without edit access.
+  // Under the rail's preview, for a saved metric's details.
+  railDetails?: ReactNode;
+  // Opens description editing from view mode; null without edit access.
   onEditDetails?: (() => void) | null;
   form: UseFormReturn<CreateFactMetricFormProps>;
   canEdit: boolean;
@@ -143,16 +127,9 @@ export default function MetricEditor({
     factTables,
     datasources,
     project,
-    projects,
-    getProjectById,
   } = useDefinitions();
   const changed = useUnsavedChanges();
   const { hasCommercialFeature } = useUser();
-  const permissionsUtil = usePermissionsUtil();
-  const projectOptions = useProjectOptions(
-    (p) => permissionsUtil.canUpdateFactMetric({ projects: [p] }, {}),
-    existingMetric?.projects ?? [],
-  );
   const suggestDescription = useSuggestMetricDescription(
     existingMetric?.id ?? null,
   );
@@ -163,17 +140,15 @@ export default function MetricEditor({
   );
   const description = form.watch("description");
   const tags = form.watch("tags") ?? [];
-  // A view-mode row or link opens details editing with its field focused, and
-  // its row kept where it was on screen.
+  // The view-mode description opens its editor focused, kept where it was on
+  // screen.
   const jump = useRef<{ focusId: string; top: number | null } | null>(null);
-  const quickEdit = onEditDetails
-    ? (field: DetailField) => () => {
-        if (field === "description") setShowDescription(true);
-        if (field === "tags") setShowTags(true);
-        const focusId = DETAIL_FIELD_IDS[field];
-        const row = document.getElementById(`${focusId}-row`);
+  const editDescription = onEditDetails
+    ? () => {
+        setShowDescription(true);
+        const row = document.getElementById("metric-description-row");
         jump.current = {
-          focusId,
+          focusId: "metric-description",
           top: row ? row.getBoundingClientRect().top : null,
         };
         onEditDetails();
@@ -544,208 +519,68 @@ export default function MetricEditor({
     form.setValue("numerator", { ...numerator, ...v });
   const valueShape = shapeForValueType(formType);
 
+  const descriptionEditor = (
+    <AIRichTextField
+      value={description || ""}
+      onChange={(v) => form.setValue("description", v)}
+      autoFocus={showDescription}
+      height="xs"
+      collapsibleToolbar
+      aiSuggestFunction={existingMetric ? suggestDescription : undefined}
+      aiButtonText="Suggest description"
+      trackingSource="fact-metric-page"
+    />
+  );
+
   return (
     <>
-      <PageSection name="details" title="Details" first>
-        {canEditDetails ? (
-          <>
-            <SetupFieldRow
-              id="metric-name-row"
-              label="Name"
-              changed={changed("name")}
-              htmlFor="metric-name"
-              labelAlign="center"
+      {isNew ? (
+        <PageSection name="details" title="Details" first>
+          <SetupFieldRow
+            id="metric-name-row"
+            label="Name"
+            htmlFor="metric-name"
+            labelAlign="center"
+            required
+          >
+            <TextField
+              id="metric-name"
+              autoFocus
+              value={form.watch("name")}
+              onChange={(e) => form.setValue("name", e.target.value)}
               required
-            >
-              <TextField
-                id="metric-name"
-                // Editing an existing metric keeps the page where it is.
-                autoFocus={!existingMetric}
-                value={form.watch("name")}
-                onChange={(e) => form.setValue("name", e.target.value)}
-                required
-              />
-            </SetupFieldRow>
+            />
+          </SetupFieldRow>
+          <SetupFieldRow
+            id="metric-description-row"
+            label="Description"
+            content="editor"
+          >
+            {descriptionEditor}
+          </SetupFieldRow>
+          {showTags || tags.length ? (
             <SetupFieldRow
-              id="metric-description-row"
-              label="Description"
-              changed={changed("description")}
-              content="editor"
+              id="metric-tags-row"
+              label="Tags"
+              htmlFor="metric-tags"
             >
-              <AIRichTextField
-                value={description || ""}
-                onChange={(v) => form.setValue("description", v)}
-                autoFocus={showDescription}
-                height="xs"
-                collapsibleToolbar
-                aiSuggestFunction={
-                  existingMetric ? suggestDescription : undefined
-                }
-                aiButtonText="Suggest description"
-                trackingSource="fact-metric-page"
-              />
+              <Box width={WIDE_FIELD_WIDTH}>
+                <TagsInput
+                  id="metric-tags"
+                  autoFocus={showTags}
+                  value={tags}
+                  onChange={(tags) => {
+                    setShowTags(true);
+                    form.setValue("tags", tags);
+                  }}
+                />
+              </Box>
             </SetupFieldRow>
-            {showTags || tags.length ? (
-              <SetupFieldRow
-                id="metric-tags-row"
-                label="Tags"
-                changed={changed("tags")}
-                htmlFor="metric-tags"
-              >
-                <Box width={WIDE_FIELD_WIDTH}>
-                  <TagsInput
-                    id="metric-tags"
-                    autoFocus={showTags}
-                    value={tags}
-                    onChange={(tags) => {
-                      setShowTags(true);
-                      form.setValue("tags", tags);
-                    }}
-                  />
-                </Box>
-              </SetupFieldRow>
-            ) : (
-              <SetupFieldRow label="Tags" content="text">
-                <AddLink onClick={() => setShowTags(true)}>Add tags</AddLink>
-              </SetupFieldRow>
-            )}
-            {existingMetric && projects.length > 0 && (
-              <SetupFieldRow
-                id="metric-projects-row"
-                label="Projects"
-                changed={changed("projects")}
-                htmlFor="metric-projects"
-              >
-                <Box width={WIDE_FIELD_WIDTH}>
-                  <MultiSelectField
-                    id="metric-projects"
-                    legacyHeight
-                    aria-label="Projects"
-                    placeholder="All Projects"
-                    value={form.watch("projects") || []}
-                    options={projectOptions}
-                    onChange={(v) => form.setValue("projects", v)}
-                  />
-                </Box>
-              </SetupFieldRow>
-            )}
-            {existingMetric && (
-              <SetupFieldRow
-                id="metric-owner-row"
-                label="Owner"
-                changed={changed("owner")}
-                htmlFor="metric-owner"
-                labelAlign="center"
-              >
-                <Box width={WIDE_FIELD_WIDTH}>
-                  <SelectOwner
-                    id="metric-owner"
-                    label={null}
-                    value={form.watch("owner") || ""}
-                    onChange={(v) => form.setValue("owner", v)}
-                  />
-                </Box>
-              </SetupFieldRow>
-            )}
-          </>
-        ) : (
-          <>
-            <SetupFieldRow id="metric-name-row" label="Name" content="text">
-              <QuickEditRow
-                label="Edit name"
-                onEdit={quickEdit?.("name")}
-                align="center"
-              >
-                <Text>{form.watch("name")}</Text>
-              </QuickEditRow>
+          ) : (
+            <SetupFieldRow label="Tags" content="text">
+              <AddLink onClick={() => setShowTags(true)}>Add tags</AddLink>
             </SetupFieldRow>
-            {description ? (
-              <SetupFieldRow
-                id="metric-description-row"
-                label="Description"
-                content="text"
-              >
-                <QuickEditRow
-                  label="Edit description"
-                  onEdit={quickEdit?.("description")}
-                >
-                  <Box minWidth="0">
-                    <Markdown>{description}</Markdown>
-                  </Box>
-                </QuickEditRow>
-              </SetupFieldRow>
-            ) : null}
-            {tags.length ? (
-              <SetupFieldRow id="metric-tags-row" label="Tags" content="text">
-                <QuickEditRow
-                  label="Edit tags"
-                  onEdit={quickEdit?.("tags")}
-                  align="center"
-                >
-                  <SortedTags
-                    tags={tags}
-                    {...tagLinkProps("metrics")}
-                    useFlex
-                    shouldShowEllipsis={false}
-                  />
-                </QuickEditRow>
-              </SetupFieldRow>
-            ) : null}
-            {quickEdit && (!description || !tags.length) ? (
-              // What's missing, as links into edit mode, under the values.
-              <SetupFieldRow label="" content="text">
-                <Flex gap="4" wrap="wrap">
-                  {!description && (
-                    <AddLink onClick={quickEdit("description")}>
-                      Add description
-                    </AddLink>
-                  )}
-                  {!tags.length && (
-                    <AddLink onClick={quickEdit("tags")}>Add tags</AddLink>
-                  )}
-                </Flex>
-              </SetupFieldRow>
-            ) : null}
-            {projects.length > 0 && (
-              <SetupFieldRow
-                id="metric-projects-row"
-                label="Projects"
-                content="text"
-              >
-                <QuickEditRow
-                  label="Edit projects"
-                  onEdit={quickEdit?.("projects")}
-                  align="center"
-                >
-                  {form.watch("projects")?.length ? (
-                    <Text>
-                      {form
-                        .watch("projects")
-                        .map((p) => getProjectById(p)?.name || p)
-                        .join(", ")}
-                    </Text>
-                  ) : (
-                    <Text fontStyle="italic">All Projects</Text>
-                  )}
-                </QuickEditRow>
-              </SetupFieldRow>
-            )}
-            <SetupFieldRow id="metric-owner-row" label="Owner" content="text">
-              <QuickEditRow
-                label="Edit owner"
-                onEdit={quickEdit?.("owner")}
-                align="center"
-              >
-                {form.watch("owner") ? (
-                  <Owner ownerId={form.watch("owner")} gap="1" />
-                ) : (
-                  <Text color="text-low">None</Text>
-                )}
-              </QuickEditRow>
-            </SetupFieldRow>
-          </>
-        )}
-        {isNew ? (
+          )}
           <SetupFieldRow label="Data source" labelAlign="center">
             <Box width={WIDE_FIELD_WIDTH}>
               <Select
@@ -767,10 +602,39 @@ export default function MetricEditor({
               </Select>
             </Box>
           </SetupFieldRow>
-        ) : (
-          detailRows
-        )}
-      </PageSection>
+        </PageSection>
+      ) : (
+        // A saved metric's other details are in the rail, under the preview.
+        <PageSection name="details" first>
+          <SetupFieldRow
+            id="metric-description-row"
+            label="Description"
+            labelSize="lg"
+            changed={changed("description")}
+            content={canEditDetails ? "control" : "text"}
+            // One line with its pencil, so the label centres on it.
+            labelAlign={!canEditDetails && !description ? "center" : "top"}
+          >
+            {canEditDetails ? (
+              descriptionEditor
+            ) : description ? (
+              <QuickEditRow label="Edit description" onEdit={editDescription}>
+                <Box minWidth="0">
+                  <Markdown>{description}</Markdown>
+                </Box>
+              </QuickEditRow>
+            ) : onEditDetails ? (
+              <AddLink onClick={() => editDescription?.()}>
+                Add description
+              </AddLink>
+            ) : (
+              <Text color="text-low" fontStyle="italic">
+                No description
+              </Text>
+            )}
+          </SetupFieldRow>
+        </PageSection>
+      )}
       {pendingDatasource ? (
         <ModalStandard
           trackingEventModalType=""
@@ -1020,6 +884,7 @@ export default function MetricEditor({
             draft={canEdit ? form.watch() : null}
             previewSql={previewSql}
             metric={existingMetric}
+            details={railDetails}
           />,
           previewEl,
         )}

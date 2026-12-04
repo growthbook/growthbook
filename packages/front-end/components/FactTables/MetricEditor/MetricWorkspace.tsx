@@ -137,14 +137,14 @@ export default function MetricWorkspace({
   ribbonEl,
   previewEl,
   source,
-  detailRows = null,
+  railDetails = null,
   detailsOnly = false,
   onEditDetails = null,
 }: {
   existing: FactMetricInterface | null;
-  // More rows for the Details card, after the form's own.
-  detailRows?: ReactNode;
-  // Only the Details card is editable, and only its fields are saved.
+  // Under the preview in the rail, for a saved metric's details.
+  railDetails?: ReactNode;
+  // Only the description is editable, and only it is saved.
   detailsOnly?: boolean;
   // Opens details editing from a view-mode pencil; null without edit access.
   onEditDetails?: (() => void) | null;
@@ -343,14 +343,8 @@ export default function MetricWorkspace({
 
   async function handleSave() {
     if (existing && detailsOnly) {
-      const { name, description, tags, projects, owner } = form.getValues();
-      if (!name.trim()) throw new Error("Name is required");
       const details: UpdateFactMetricProps = {
-        name,
-        description,
-        tags,
-        projects,
-        owner,
+        description: form.getValues("description"),
       };
       await apiCall(`/fact-metrics/${existing.id}`, {
         method: "PUT",
@@ -572,11 +566,11 @@ export default function MetricWorkspace({
       )}
       <UnsavedChangesProvider value={changed}>
         <MetricEditor
-          detailRows={detailRows}
           onEditDetails={onEditDetails}
           existingMetric={existing}
           form={form}
           canEdit={isEditing && !detailsOnly}
+          railDetails={railDetails}
           canEditDetails={isEditing}
           onRepresentableChange={setRepresentable}
           previewEl={previewEl}

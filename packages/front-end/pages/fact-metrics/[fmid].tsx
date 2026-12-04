@@ -4,7 +4,6 @@ import { isFactFunnelMetric } from "shared/experiments";
 import { ExperimentWithSnapshot } from "shared/types/experiment-snapshot";
 
 import { Box, Flex } from "@radix-ui/themes";
-import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
@@ -14,7 +13,6 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useAuth } from "@/services/auth";
 import PageHead from "@/components/Layout/PageHead";
-import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
@@ -48,10 +46,9 @@ import {
   REST_API_ONLY_EDIT_MESSAGE,
 } from "@/services/factMetrics";
 import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
-import {
-  ReplacedByCallout,
-  ReplacedMetricLinks,
-} from "@/components/Metrics/MetricReplacement";
+import MetricDetailsRail from "@/components/FactTables/MetricEditor/MetricDetailsRail";
+import EditNameModal from "@/components/FactTables/MetricEditor/EditNameModal";
+import { ReplacedByCallout } from "@/components/Metrics/MetricReplacement";
 
 export default function FactMetricPage() {
   const router = useRouter();
@@ -75,6 +72,7 @@ export default function FactMetricPage() {
   const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
 
   const [auditModal, setAuditModal] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(false);
   const [showConvertToOfficialModal, setShowConvertToOfficialModal] =
@@ -195,27 +193,14 @@ export default function FactMetricPage() {
     canEdit &&
     permissionsUtil.canCreateOfficialResources(factMetric) &&
     hasCommercialFeature("manage-official-resources");
+  // While a draft is open, a direct save would be lost under it.
+  const quickEditBlockedReason = isEditing
+    ? "Save or discard your changes first"
+    : editBlockedReason;
   const closeMenuAnd = (action: () => void) => () => {
     setOpenDropdown(false);
     action();
   };
-
-  const detailRows = (
-    <>
-      <SetupFieldRow label="Data source" content="text">
-        <Link href={`/datasources/${factMetric.datasource}`}>
-          {datasource?.name || "Unknown"}
-        </Link>
-      </SetupFieldRow>
-      {factMetric.replaces?.length ? (
-        <SetupFieldRow label="Replaces" content="text">
-          <Text>
-            <ReplacedMetricLinks replaces={factMetric.replaces} />
-          </Text>
-        </SetupFieldRow>
-      ) : null}
-    </>
-  );
 
   const menu = (
     <DetailsPageMenu
@@ -333,6 +318,19 @@ export default function FactMetricPage() {
   return (
     <>
       {metricModal}
+      {renaming && (
+        <EditNameModal
+          name={factMetric.name}
+          close={() => setRenaming(false)}
+          save={async (name) => {
+            await apiCall(`/fact-metrics/${factMetric.id}`, {
+              method: "PUT",
+              body: JSON.stringify({ name }),
+            });
+            await mutateDefinitions();
+          }}
+        />
+      )}
       {auditModal && (
         <Modal
           trackingEventModalType=""
@@ -405,6 +403,8 @@ export default function FactMetricPage() {
             />
           </>
         }
+        onRename={canEdit ? () => setRenaming(true) : null}
+        renameBlockedReason={quickEditBlockedReason}
         badges={
           factMetric.archived ? <Badge label="Archived" color="gray" /> : null
         }
@@ -469,7 +469,13 @@ export default function FactMetricPage() {
               }
               mutate={mutateDefinitions}
               source={editSource}
-              detailRows={detailRows}
+              railDetails={
+                <MetricDetailsRail
+                  metric={factMetric}
+                  canEdit={canEdit}
+                  blockedReason={quickEditBlockedReason}
+                />
+              }
               onEditDetails={editBlockedReason ? null : startEditingDetails}
             />
           </Box>

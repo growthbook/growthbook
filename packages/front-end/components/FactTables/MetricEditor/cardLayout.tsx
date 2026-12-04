@@ -27,7 +27,7 @@ export const sectionTransitionProps = (name: string) =>
   viewTransitionProps(`metric-section-${name}`);
 
 // A section of the page as the experiment page draws one: under its heading,
-// ruled off from the section above unless it's the first.
+// if any, ruled off from the section above unless it's the first.
 export function PageSection({
   name,
   title,
@@ -36,7 +36,7 @@ export function PageSection({
   children,
 }: {
   name: string;
-  title: ReactNode;
+  title?: ReactNode;
   description?: ReactNode;
   first?: boolean;
   children: ReactNode;
@@ -45,9 +45,11 @@ export function PageSection({
     <>
       {first ? null : <Separator size="4" my="2" />}
       <Box py="4" {...sectionTransitionProps(name)}>
-        <Heading color="text-high" as="h4" size="sm" mb="1">
-          {title}
-        </Heading>
+        {title ? (
+          <Heading color="text-high" as="h4" size="sm" mb="1">
+            {title}
+          </Heading>
+        ) : null}
         {description ? (
           <Text as="p" color="text-low" mb="2">
             {description}
