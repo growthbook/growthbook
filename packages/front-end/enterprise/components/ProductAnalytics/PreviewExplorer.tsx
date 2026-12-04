@@ -109,7 +109,14 @@ function PreviewBody({
   useEffect(() => {
     if (config) setDraftExploreState(config);
   }, [config, setDraftExploreState]);
-  const outdated = !!exploration && (!config || isStale || needsFetch);
+  const stale = !!exploration && (!config || isStale || needsFetch);
+  // A stale empty result says nothing about the draft, so the draft reads as
+  // never run instead.
+  const result =
+    stale && !exploration.result?.rows?.some((row) => row.values?.length)
+      ? null
+      : exploration;
+  const outdated = stale && !!result;
   const disabled = loading || !config || !isSubmittable;
 
   if (managedWarehouseUnavailable) {
@@ -124,20 +131,20 @@ function PreviewBody({
 
   return (
     <Flex direction="column" gap="3" minHeight="0" aria-busy={loading}>
-      {(config || exploration) && controls}
+      {(config || result) && controls}
       {error && !loading ? (
         <Callout status="error" size="sm">
           {error}
         </Callout>
-      ) : loading && !exploration ? (
+      ) : loading && !result ? (
         <Flex p="4" align="center" justify="center">
           <LoadingSpinner />
         </Flex>
-      ) : exploration ? (
+      ) : result ? (
         renderChart({
-          exploration,
+          exploration: result,
           // Label the result with the config that produced it, never the draft.
-          submittedExploreState: submittedExploreState ?? exploration.config,
+          submittedExploreState: submittedExploreState ?? result.config,
         })
       ) : (
         <PreviewEmptyState
@@ -159,15 +166,15 @@ function PreviewBody({
                   : "Definition incomplete"}
               </HelperText>
             ) : null}
-            {exploration && !outdated ? (
-              <Tooltip content={datetime(exploration.dateUpdated)}>
+            {result && !outdated ? (
+              <Tooltip content={datetime(result.dateUpdated)}>
                 <Text size="sm" color="text-mid">
-                  Updated {abbreviateAgo(exploration.dateUpdated)}
+                  Updated {abbreviateAgo(result.dateUpdated)}
                 </Text>
               </Tooltip>
             ) : null}
           </Flex>
-          {exploration && !outdated ? (
+          {result && !outdated ? (
             // Once results are current, re-running is a quiet refresh.
             <Button
               variant="ghost"
