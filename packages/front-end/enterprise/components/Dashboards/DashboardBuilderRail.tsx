@@ -14,6 +14,7 @@ import {
 import type { IconType } from "react-icons";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
 import { getMessageText } from "shared/ai-chat";
+import CollapsedSteps from "@/enterprise/components/AIChat/CollapsedSteps";
 import { AGENT_PANEL_Z_INDEX } from "@/components/Agent/AgentPanelContext";
 import Markdown from "@/components/Markdown/Markdown";
 import ConfirmActionCard, {
@@ -101,9 +102,12 @@ function StepIcon({ state }: { state: BuilderStep["state"] }) {
 function AiMessage({
   calls,
   texts,
+  active = false,
 }: {
   calls: BuilderToolCall[];
   texts: string[];
+  // The turn still running: it keeps its steps open and its accent border.
+  active?: boolean;
 }) {
   const steps = builderSteps(calls);
   const changes = builderChanges(calls);
@@ -112,7 +116,10 @@ function AiMessage({
     <Flex
       direction="column"
       gap="2"
-      className={clsx(styles.aiMessage, !editing && styles.answer)}
+      className={clsx(
+        active && styles.aiMessage,
+        active && !editing && styles.answer,
+      )}
     >
       <Flex align="center" gap="2">
         <AIAnalystLabel label="AI Assistant" mb="0" />
@@ -128,7 +135,20 @@ function AiMessage({
           }
         />
       </Flex>
-      {steps.length > 0 ? (
+      {steps.length > 0 && !active ? (
+        <Box className={styles.stepsDone}>
+          <CollapsedSteps
+            count={steps.length}
+            items={steps.map((step) => ({
+              key: step.key,
+              kind: "tool",
+              label: `${step.label} ${step.detail}`.trim(),
+              status: step.state === "done" ? "done" : "error",
+            }))}
+          />
+        </Box>
+      ) : null}
+      {steps.length > 0 && active ? (
         <Flex direction="column" gap="1" p="2" className={styles.card}>
           {steps.map((step) => (
             <Flex key={step.key} align="start" gap="2">
@@ -292,7 +312,7 @@ export default function DashboardBuilderRail({
             ),
           )}
           {hasActive ? (
-            <AiMessage calls={activeCalls} texts={activeTexts} />
+            <AiMessage active calls={activeCalls} texts={activeTexts} />
           ) : null}
           {loading && !hasActive ? <ThinkingBubble label="Thinking…" /> : null}
           {confirmPrompt && !confirmPrompt.resolved ? (
