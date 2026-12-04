@@ -1,4 +1,4 @@
-import { ReactElement, useMemo } from "react";
+import { ReactElement, useId, useMemo } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import clsx from "clsx";
 import { ago, datetime } from "shared/dates";
@@ -106,6 +106,7 @@ export default function JumpBackIn(): ReactElement {
 function RecentRow({ item }: { item: RecentItem }): ReactElement {
   const { getProjectById } = useDefinitions();
   const { label, Icon, mono } = ITEM_TYPES[item.type];
+  const descriptionId = useId();
   const projectName =
     item.projectId === null ? "" : (getProjectById(item.projectId)?.name ?? "");
 
@@ -116,27 +117,31 @@ function RecentRow({ item }: { item: RecentItem }): ReactElement {
       meta={[projectName, `Last activity ${datetime(new Date(item.at))}`]
         .filter(Boolean)
         .join(" · ")}
+      descriptionId={descriptionId}
     >
       <Link
         href={item.href}
         color="inherit"
         underline="none"
-        className={clsx(styles.row, styles.recentRow)}
+        block
+        aria-describedby={descriptionId}
       >
-        <Icon role="img" aria-label={label} className={styles.typeIcon} />
-        <Flex direction="column" minWidth="0">
-          <Text weight="medium" color="text-high" mono={mono} truncate>
-            {item.name}
-          </Text>
-          {projectName ? (
-            <Text size="sm" color="text-mid" truncate>
-              {projectName}
+        <Box className={clsx(styles.row, styles.recentRow)}>
+          <Icon role="img" aria-label={label} className={styles.typeIcon} />
+          <Flex direction="column" minWidth="0">
+            <Text weight="medium" color="text-high" mono={mono} truncate>
+              {item.name}
             </Text>
-          ) : null}
-        </Flex>
-        <Text size="sm" color="text-mid" whiteSpace="nowrap">
-          {ago(new Date(item.at))}
-        </Text>
+            {projectName ? (
+              <Text size="sm" color="text-mid" truncate>
+                {projectName}
+              </Text>
+            ) : null}
+          </Flex>
+          <Text size="sm" color="text-mid" whiteSpace="nowrap">
+            {ago(new Date(item.at))}
+          </Text>
+        </Box>
       </Link>
     </ItemSummary>
   );

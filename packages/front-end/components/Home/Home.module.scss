@@ -48,7 +48,6 @@ $row-height: 46px;
 .naRow,
 .recentRow {
   &:hover,
-  &:focus-visible,
   :focus-visible > & {
     background: var(--gray-a2);
   }
