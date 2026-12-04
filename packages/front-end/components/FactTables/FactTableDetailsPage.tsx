@@ -410,8 +410,10 @@ export default function FactTableDetailsPage({
               >
                 We recommend creating{" "}
                 <strong>{recommendedMetrics.length}</strong>{" "}
-                {recommendedMetrics.length === 1 ? "metric" : "metrics"} for
-                this Fact Table.
+                {recommendedMetrics.length === 1
+                  ? "Fact Metric"
+                  : "Fact Metrics"}{" "}
+                for this Fact Table.
               </Callout>
             )}
             {metricsEvent ? (
