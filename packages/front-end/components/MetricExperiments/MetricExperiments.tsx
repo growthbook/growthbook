@@ -1,5 +1,4 @@
 import React, { FC, useEffect, useMemo, useState } from "react";
-import { PiTrophyDuotone } from "react-icons/pi";
 import clsx from "clsx";
 import { Flex } from "@radix-ui/themes";
 import { date, datetime } from "shared/dates";
@@ -29,7 +28,7 @@ import VariationLabel from "@/ui/VariationLabel";
 import useApi from "@/hooks/useApi";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
 import ChangeColumn from "@/components/Experiment/ChangeColumn";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import ResultsIndicator from "@/components/Experiment/ResultsIndicator";
 import Pagination from "@/components/Pagination";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useConfidenceLevels from "@/hooks/useConfidenceLevels";
@@ -248,7 +247,10 @@ function MetricExperimentResultTab({
             variationResults: variationResults[i],
             lift: variationResults[i].uplift?.mean ?? undefined,
             users: variationResults[i].users,
-            shipped: e.results === "won" && e.winner == i,
+            // Only a stopped experiment has a winner; a restarted one may
+            // still carry its old result.
+            shipped:
+              e.status === "stopped" && e.results === "won" && e.winner === i,
             significant: significant,
             resultsStatus: resultsStatus,
             directionalStatus: directionalStatus,
@@ -316,11 +318,7 @@ function MetricExperimentResultTab({
                 name={e.variationName}
                 maxWidth="200px"
               />
-              {e.shipped ? (
-                <Tooltip body={"Variation marked as the winner"}>
-                  <PiTrophyDuotone />
-                </Tooltip>
-              ) : null}
+              {e.shipped ? <ResultsIndicator results="won" size="sm" /> : null}
             </Flex>
           </TableCell>
         );
@@ -344,7 +342,11 @@ function MetricExperimentResultTab({
           </TableCell>
         );
       case "users":
-        return <TableCell>{e.users ? formatNumber(e.users) : ""}</TableCell>;
+        return (
+          <TableCell justify="end">
+            {e.users ? formatNumber(e.users) : ""}
+          </TableCell>
+        );
       case "lift":
         return e.variationResults ? (
           <ChangeColumn
@@ -371,13 +373,13 @@ function MetricExperimentResultTab({
             showPlusMinus={false}
             statsEngine={e.statsEngine}
             differenceType={e.differenceType}
-            showCI={true}
+            showCI={false}
             // ChangeColumn renders its own <td>; this gives it the table's
             // cell padding.
             className={clsx(resultsHighlightClassname, "rt-TableCell")}
           />
         ) : (
-          <TableCell>
+          <TableCell justify="end">
             <Text color="text-mid">No results</Text>
           </TableCell>
         );
@@ -423,7 +425,16 @@ function MetricExperimentResultTab({
               Experiment
             </SortableTableColumnHeader>
             {visibleColumns.map((c) => (
-              <SortableTableColumnHeader key={c.id} field={c.id}>
+              <SortableTableColumnHeader
+                key={c.id}
+                field={c.id}
+                // Numbers line up on the right, under their header.
+                style={
+                  c.id === "users" || c.id === "lift"
+                    ? { textAlign: "right" }
+                    : undefined
+                }
+              >
                 {c.label}
               </SortableTableColumnHeader>
             ))}
