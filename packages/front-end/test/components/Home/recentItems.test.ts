@@ -1,0 +1,128 @@
+import { Lookup, recentItems } from "@/components/Home/recentItems";
+
+// A lookup that knows the given ids; anything else reads as deleted.
+function known(items: Record<string, { name: string; projectId?: string }>) {
+  const lookup: Lookup = (id) =>
+    items[id]
+      ? { name: items[id].name, projectId: items[id].projectId ?? "" }
+      : undefined;
+  return lookup;
+}
+
+const none: Lookup = () => undefined;
+
+function event(object: string, id: string, dateCreated: string) {
+  return { entity: { object, id }, dateCreated };
+}
+
+describe("recentItems", () => {
+  it("keeps the newest event for an item edited more than once", () => {
+    const items = recentItems(
+      [
+        event("feature", "checkout-v2", "2026-12-03T10:00:00.000Z"),
+        event("experiment", "exp_1", "2026-12-03T09:00:00.000Z"),
+        event("feature", "checkout-v2", "2026-12-02T08:00:00.000Z"),
+      ],
+      {
+        experiment: known({
+          exp_1: { name: "Pricing page", projectId: "prj_a" },
+        }),
+        feature: known({ "checkout-v2": { name: "checkout-v2" } }),
+        metric: none,
+        savedGroup: none,
+      },
+    );
+    expect(items).toEqual([
+      {
+        key: "feature:checkout-v2",
+        type: "feature-flag",
+        name: "checkout-v2",
+        href: "/features/checkout-v2",
+        projectId: "",
+        at: Date.parse("2026-12-03T10:00:00.000Z"),
+      },
+      {
+        key: "experiment:exp_1",
+        type: "experiment",
+        name: "Pricing page",
+        href: "/experiment/exp_1",
+        projectId: "prj_a",
+        at: Date.parse("2026-12-03T09:00:00.000Z"),
+      },
+    ]);
+  });
+
+  it("stops at six items", () => {
+    const flags = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`flag-${i}`, { name: `flag-${i}` }]),
+    );
+    const items = recentItems(
+      Array.from({ length: 8 }, (_, i) =>
+        event("feature", `flag-${i}`, `2026-12-0${8 - i}T00:00:00.000Z`),
+      ),
+      {
+        experiment: none,
+        feature: known(flags),
+        metric: none,
+        savedGroup: none,
+      },
+    );
+    expect(items.map((i) => i.name)).toEqual([
+      "flag-0",
+      "flag-1",
+      "flag-2",
+      "flag-3",
+      "flag-4",
+      "flag-5",
+    ]);
+  });
+
+  it("skips objects it can't link to and items that were deleted, without spending a slot", () => {
+    const items = recentItems(
+      [
+        event("datasource", "ds_1", "2026-12-03T06:00:00.000Z"),
+        event("experiment", "exp_gone", "2026-12-03T05:00:00.000Z"),
+        event("savedGroup", "grp_1", "2026-12-03T04:00:00.000Z"),
+      ],
+      {
+        experiment: none,
+        feature: none,
+        metric: none,
+        savedGroup: known({ grp_1: { name: "Beta testers" } }),
+      },
+      1,
+    );
+    expect(items).toEqual([
+      {
+        key: "savedGroup:grp_1",
+        type: "saved-group",
+        name: "Beta testers",
+        href: "/saved-groups/grp_1",
+        projectId: "",
+        at: Date.parse("2026-12-03T04:00:00.000Z"),
+      },
+    ]);
+  });
+
+  it("links a fact metric to its own page", () => {
+    const items = recentItems(
+      [
+        event("metric", "fact__revenue", "2026-12-03T02:00:00.000Z"),
+        event("metric", "met_signups", "2026-12-03T01:00:00.000Z"),
+      ],
+      {
+        experiment: none,
+        feature: none,
+        metric: known({
+          fact__revenue: { name: "Revenue" },
+          met_signups: { name: "Signups" },
+        }),
+        savedGroup: none,
+      },
+    );
+    expect(items.map((i) => [i.type, i.href])).toEqual([
+      ["metric", "/fact-metrics/fact__revenue"],
+      ["metric", "/metric/met_signups"],
+    ]);
+  });
+});
