@@ -416,14 +416,14 @@ export default function LegacyMetricSections({
               {i > 0 && <Text>AND</Text>}
               <Box flexGrow="1" minWidth="0">
                 <TextField
-                  aria-label="Column"
+                  aria-label={`Condition ${i + 1} column`}
                   placeholder="Column"
                   {...form.register(`conditions.${i}.column`)}
                 />
               </Box>
               <Box flexGrow="1" minWidth="0">
                 <Select
-                  aria-label="Operator"
+                  aria-label={`Condition ${i + 1} operator`}
                   value={values.conditions[i]?.operator ?? "="}
                   setValue={(v) =>
                     form.setValue(`conditions.${i}.operator`, v as Operator)
@@ -438,7 +438,7 @@ export default function LegacyMetricSections({
               </Box>
               <Box flexGrow="1" minWidth="0">
                 <TextField
-                  aria-label="Value"
+                  aria-label={`Condition ${i + 1} value`}
                   placeholder="Value"
                   {...form.register(`conditions.${i}.value`)}
                 />
@@ -447,7 +447,7 @@ export default function LegacyMetricSections({
                 type="button"
                 variant="ghost"
                 color="gray"
-                aria-label="Remove condition"
+                aria-label={`Remove condition ${i + 1}`}
                 ml="1"
                 onClick={() => conditions.remove(i)}
               >
@@ -637,7 +637,7 @@ export default function LegacyMetricSections({
             setValue={(v) => form.setValue("queryFormat", v)}
             options={[
               { value: "sql", label: "SQL" },
-              { value: "builder", label: "Query Builder" },
+              { value: "builder", label: "Query builder" },
             ]}
           />
         </SetupFieldRow>
@@ -659,7 +659,7 @@ export default function LegacyMetricSections({
                 form.setValue("denominator", v === NONE ? "" : v)
               }
             >
-              <SelectItem value={NONE}>All Experiment Users</SelectItem>
+              <SelectItem value={NONE}>All experiment users</SelectItem>
               {denominatorOptions.map((m) => (
                 <SelectItem key={m.id} value={m.id}>
                   {m.name}
@@ -675,7 +675,7 @@ export default function LegacyMetricSections({
               {getMetricById(metric.denominator)?.name || "Unknown"}
             </Link>
           ) : (
-            "All Experiment Users"
+            "All experiment users"
           )}
         </ValueRow>
       )}

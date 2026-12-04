@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { useForm, useWatch } from "react-hook-form";
 import get from "lodash/get";
 import isEqual from "lodash/isEqual";
+import pick from "lodash/pick";
 import { MetricInterface } from "shared/types/metric";
 import { IdeaInterface } from "shared/types/idea";
 import { abbreviateAgo, datetime } from "shared/dates";
@@ -20,6 +21,7 @@ import Switch from "@/ui/Switch";
 import Tooltip from "@/ui/Tooltip";
 import HelperText from "@/ui/HelperText";
 import ConfirmDialog from "@/ui/ConfirmDialog";
+import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import {
   DropdownMenuGroup,
   DropdownMenuItem,
@@ -181,7 +183,6 @@ export default function MetricPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [changesOpen, setChangesOpen] = useState(false);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
   const form = useForm<MetricSettingsFormValues>();
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
@@ -221,6 +222,19 @@ export default function MetricPage() {
 
   const orgMetricDefaults = useOrganizationMetricDefaults();
   const values = useWatch({ control: form.control });
+  const changed = (...paths: string[]) =>
+    !!baseline &&
+    paths.some((path) => !isEqual(get(values, path), get(baseline, path)));
+  const changes = LEGACY_METRIC_CHANGES.filter((c) => changed(...c.paths));
+  const stopEditing = () =>
+    withViewTransition(() => {
+      setEditMode(null);
+      setBaseline(null);
+    });
+  const navigationGuard = useUnsavedChangesGuard(
+    changes.length > 0,
+    stopEditing,
+  );
 
   if (error) {
     return <Callout status="error">{error.message}</Callout>;
@@ -283,38 +297,70 @@ export default function MetricPage() {
     // Sections grow or shrink into place as editing starts and ends.
     withViewTransition(() => setEditMode(mode));
   };
-  const stopEditing = () => {
-    setConfirmDiscard(false);
-    withViewTransition(() => {
-      setEditMode(null);
-      setBaseline(null);
-    });
-  };
-  const changed = (...paths: string[]) =>
-    !!baseline &&
-    paths.some((path) => !isEqual(get(values, path), get(baseline, path)));
-  const changes = LEGACY_METRIC_CHANGES.filter((c) => changed(...c.paths));
+
+  // Inputs outside a <form> skip the browser's checks, so they're made here.
+  const { priorSettings: prior, windowSettings: metricWindow } = values;
+  const saveBlockedReason =
+    changed("priorSettings") &&
+    prior?.override &&
+    prior.proper &&
+    !((prior.stddev ?? NaN) > 0)
+      ? "Prior standard deviation must be above 0"
+      : changed("windowSettings.type", "windowSettings.windowValue") &&
+          metricWindow?.type &&
+          !((metricWindow.windowValue ?? NaN) >= 1)
+        ? "Metric window must be at least 1"
+        : changed("windowSettings.delayValue") &&
+            !Number.isFinite(metricWindow?.delayValue)
+          ? "Enter a metric delay"
+          : changed(
+                "regressionAdjustmentOverride",
+                "regressionAdjustmentDays",
+              ) &&
+              values.regressionAdjustmentOverride &&
+              !((values.regressionAdjustmentDays ?? NaN) >= 0)
+            ? "CUPED lookback must be 0 days or more"
+            : null;
 
   const save = async () => {
     const next = form.getValues();
     setSaveError(null);
     try {
-      validateQuerySettings(
-        !!datasource?.properties?.hasSettings,
-        supportsSQL && next.queryFormat === "sql",
-        {
-          ...next,
-          templateVariables: {
-            eventName: next.eventName,
-            valueColumn: next.valueColumn,
+      if (
+        changed(
+          "type",
+          "queryFormat",
+          "sql",
+          "table",
+          "eventName",
+          "valueColumn",
+          "userIdTypes",
+        )
+      ) {
+        validateQuerySettings(
+          !!datasource?.properties?.hasSettings,
+          supportsSQL && next.queryFormat === "sql",
+          {
+            ...next,
+            templateVariables: {
+              eventName: next.eventName,
+              valueColumn: next.valueColumn,
+            },
           },
-        },
-      );
-      if (!isEqual(next.cappingSettings, metric.cappingSettings)) {
+        );
+      }
+      if (changed("cappingSettings")) {
         validateCappingSettingsValueEntered(next.cappingSettings, false);
       }
+      // Only what changed, so the rest keeps following organization defaults.
+      const keys = new Set(
+        changes.flatMap((c) => c.paths.map((path) => path.split(".")[0])),
+      );
+      if (keys.has("eventName") || keys.has("valueColumn")) {
+        keys.add("templateVariables");
+      }
       setSaving(true);
-      await update(metricFormPayload(next));
+      await update(pick(metricFormPayload(next), [...keys]));
       stopEditing();
     } catch (e) {
       setSaveError(e.message);
@@ -761,16 +807,15 @@ export default function MetricPage() {
         )
       }
       saving={saving}
+      saveDisabled={!!saveBlockedReason}
       notes={
-        saveError ? (
+        saveBlockedReason || saveError ? (
           <HelperText status="error" size="sm">
-            {saveError}
+            {saveBlockedReason ?? saveError}
           </HelperText>
         ) : null
       }
-      onDiscard={() =>
-        changes.length ? setConfirmDiscard(true) : stopEditing()
-      }
+      onDiscard={() => navigationGuard.confirmThen(stopEditing)}
       onSave={save}
     />
   );
@@ -778,17 +823,28 @@ export default function MetricPage() {
   return (
     <>
       {isEditing && footerEl && createPortal(ribbon, footerEl)}
-      {confirmDiscard && (
+      {navigationGuard.pendingHref || navigationGuard.confirmingSwitch ? (
         <ConfirmDialog
-          title="Discard unsaved changes?"
-          content="Your changes to this metric will be lost."
-          yesText="Discard"
-          noText="Keep editing"
-          color="red"
-          onConfirm={stopEditing}
-          onCancel={() => setConfirmDiscard(false)}
+          title={
+            navigationGuard.pendingHref
+              ? "Leave without saving?"
+              : "Discard unsaved changes?"
+          }
+          content={
+            navigationGuard.pendingHref
+              ? "You have unsaved changes to this metric. Leaving this page discards them."
+              : "Your changes to this metric will be lost."
+          }
+          // Staying is the primary action; leaving is the secondary one.
+          yesText="Keep editing"
+          noText={
+            navigationGuard.pendingHref ? "Leave page" : "Discard changes"
+          }
+          onConfirm={navigationGuard.cancelNavigation}
+          onCancel={navigationGuard.confirmNavigation}
+          onDismiss={navigationGuard.cancelNavigation}
         />
-      )}
+      ) : null}
       {duplicateModalOpen && (
         <MetricModal
           mode="duplicate"

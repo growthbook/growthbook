@@ -834,7 +834,7 @@ const MetricForm: FC<MetricFormProps> = ({
                       setValue={(v) => form.setValue("queryFormat", v)}
                       options={[
                         { value: "sql", label: "SQL" },
-                        { value: "builder", label: "Query Builder" },
+                        { value: "builder", label: "Query builder" },
                       ]}
                     />
                   </Flex>
@@ -959,7 +959,7 @@ const MetricForm: FC<MetricFormProps> = ({
                           size="legacy"
                           label="Denominator"
                           options={denominatorOptions}
-                          initialOption="All Experiment Users"
+                          initialOption="All experiment users"
                           value={value.denominator}
                           onChange={(denominator) => {
                             form.setValue("denominator", denominator);
