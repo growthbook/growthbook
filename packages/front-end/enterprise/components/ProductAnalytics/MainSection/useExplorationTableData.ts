@@ -40,10 +40,10 @@ import {
   type RenderOpts,
 } from "@/enterprise/components/ProductAnalytics/util";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { useCurrency } from "@/hooks/useCurrency";
+import { useExplorerValueFormats } from "@/enterprise/components/ProductAnalytics/useExplorerValueFormats";
 import {
   getExplorationColumnFormat,
-  getExplorerValueFormats,
+  type ExplorerValueFormat,
 } from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 // In compare mode only metric columns split into current and previous (a
@@ -547,7 +547,6 @@ export default function useExplorationTableData(
   },
 ): ExplorationTableData {
   const { getFactMetricById, getFactTableById } = useDefinitions();
-  const displayCurrency = useCurrency();
   const compareEnabled = options?.compareEnabled ?? false;
   const comparisonExploration = options?.comparisonExploration ?? null;
   const serverTableTrendsByRow = options?.serverTableTrendsByRow ?? null;
@@ -586,15 +585,9 @@ export default function useExplorationTableData(
     [submittedExploreState, getFactMetricById],
   );
 
-  const valueFormats = useMemo(
-    () =>
-      getExplorerValueFormats(
-        submittedExploreState,
-        renderOpts,
-        getFactMetricById,
-        getFactTableById,
-      ),
-    [submittedExploreState, renderOpts, getFactMetricById, getFactTableById],
+  const { valueFormats, displayCurrency } = useExplorerValueFormats(
+    submittedExploreState,
+    renderOpts,
   );
 
   const columns = useMemo(
@@ -887,42 +880,30 @@ export default function useExplorationTableData(
   const columnFormats = useMemo(() => {
     const textKeys: string[] = [];
     const numberKeyGroups: string[][] = [];
+    const groupValueFormats: ExplorerValueFormat[] = [];
     for (const col of columns) {
       if (col.kind === "dimension") {
         textKeys.push(col.key);
-      } else if (tableCompareActive && col.kind === "metric") {
+        continue;
+      }
+      if (tableCompareActive && col.kind === "metric") {
+        if (!isComparedMetricColumn(col)) continue;
         // Current and previous share decimals so the pair reads consistently.
-        if (isComparedMetricColumn(col)) {
-          numberKeyGroups.push([`${col.key}__curr`, `${col.key}__prev`]);
-        }
+        numberKeyGroups.push([`${col.key}__curr`, `${col.key}__prev`]);
       } else {
         numberKeyGroups.push([col.key]);
       }
+      groupValueFormats.push(getExplorationColumnFormat(col, valueFormats));
     }
     if (tableCompareActive && firstDimensionIsDate) {
       textKeys.push(PREV_BUCKET_DATE_KEY);
     }
-    const formats = buildExplorationTableColumnFormats(
+    return buildExplorationTableColumnFormats(
       rowData,
       textKeys,
       numberKeyGroups,
+      { groupValueFormats, currency: displayCurrency },
     );
-    for (const col of columns) {
-      const format = getExplorationColumnFormat(col, valueFormats);
-      if (format === null) continue;
-      for (const key of [col.key, `${col.key}__curr`, `${col.key}__prev`]) {
-        const numberFormat = formats[key];
-        if (numberFormat?.type === "number") {
-          formats[key] = {
-            type: "value",
-            format,
-            currency: displayCurrency,
-            fractionDigits: numberFormat.fractionDigits,
-          };
-        }
-      }
-    }
-    return formats;
   }, [
     columns,
     rowData,

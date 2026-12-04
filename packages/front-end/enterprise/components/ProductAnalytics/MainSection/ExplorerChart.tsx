@@ -79,10 +79,9 @@ import {
   formatExplorerAxisTick,
   formatExplorerValue,
   getAxisTitleWithUnit,
-  getExplorerValueFormats,
   getValueAxisFormat,
 } from "@/enterprise/components/ProductAnalytics/valueFormat";
-import { useCurrency } from "@/hooks/useCurrency";
+import { useExplorerValueFormats } from "@/enterprise/components/ProductAnalytics/useExplorerValueFormats";
 import ComparisonTrendLabel from "@/enterprise/components/ProductAnalytics/ComparisonTrendLabel";
 import ComparisonChartLegend from "@/enterprise/components/ProductAnalytics/ComparisonChartLegend";
 import {
@@ -178,8 +177,7 @@ function ExplorerChartPanel({
   const chartsContext = useDashboardCharts();
   // Distinct per chart so separate charts and dashboard blocks each link
   const chartId = useId();
-  const { getFactMetricById, getFactTableById } = useDefinitions();
-  const displayCurrency = useCurrency();
+  const { getFactMetricById } = useDefinitions();
 
   // ECharts only auto-resizes on window resize, not when its parent container
   // changes (e.g. a dashboard block being resized via react-grid-layout or the
@@ -223,15 +221,9 @@ function ExplorerChartPanel({
     () => getExplorationRenderOpts(submittedExploreState, getFactMetricById),
     [submittedExploreState, getFactMetricById],
   );
-  const valueFormats = useMemo(
-    () =>
-      getExplorerValueFormats(
-        submittedExploreState,
-        renderOpts,
-        getFactMetricById,
-        getFactTableById,
-      ),
-    [submittedExploreState, renderOpts, getFactMetricById, getFactTableById],
+  const { valueFormats, displayCurrency } = useExplorerValueFormats(
+    submittedExploreState,
+    renderOpts,
   );
 
   // Empty string hides the axis name; unset falls back to the inferred default.
@@ -807,7 +799,7 @@ function ExplorerChartPanel({
     const formatSeriesValue = (value: number, valueIndex: number | null) =>
       formatExplorerValue(
         value,
-        valueIndex !== null ? (valueFormats[valueIndex]?.value ?? null) : null,
+        valueIndex !== null ? (valueFormats[valueIndex]?.value ?? "") : "",
         { currency: displayCurrency, formatPlain: formatNumber },
       );
     // A lone series without a date axis keeps ECharts' default tooltip, which
@@ -816,7 +808,7 @@ function ExplorerChartPanel({
       seriesValueIndexes.length === 1 ? (seriesValueIndexes[0] ?? null) : null;
     const loneValueHasFormat =
       loneValueIndex !== null &&
-      (valueFormats[loneValueIndex]?.value ?? null) !== null;
+      (valueFormats[loneValueIndex]?.value ?? "") !== "";
 
     const tooltipFormatter = buildExplorerChartTooltipFormatter({
       chartType,
@@ -1198,7 +1190,7 @@ function ExplorerChartPanel({
                     formatter={(value) =>
                       formatExplorerValue(
                         value,
-                        valueFormats[metricIndex]?.value ?? null,
+                        valueFormats[metricIndex]?.value ?? "",
                         {
                           currency: displayCurrency,
                           compact: true,

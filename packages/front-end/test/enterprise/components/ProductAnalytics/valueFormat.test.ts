@@ -101,7 +101,7 @@ describe("getExplorerValueFormats", () => {
       { metric: mean(ref("quantity")), showAs: "total" },
     ]);
     expect(time.value).toBe("time:seconds");
-    expect(plain.value).toBeNull();
+    expect(plain.value).toBe("");
   });
 
   it("keeps counts plain: proportions, row counts and distinct counts of a currency column", () => {
@@ -117,14 +117,14 @@ describe("getExplorerValueFormats", () => {
       { metric: mean(ref("$$count")), showAs: "total" },
       { metric: mean(ref("amount", "count distinct")), showAs: "per_unit" },
     ]);
-    expect(formats.map((f) => f.value)).toEqual([null, null, null]);
+    expect(formats.map((f) => f.value)).toEqual(["", "", ""]);
   });
 
   it("keeps % of Population plain whatever the metric", () => {
     const [format] = formatsFor([
       { metric: mean(ref("amount")), showAs: "percent_of_population" },
     ]);
-    expect(format.value).toBeNull();
+    expect(format.value).toBe("");
   });
 
   it("keeps a value plain when its metric or Fact Table isn't found", () => {
@@ -135,7 +135,7 @@ describe("getExplorerValueFormats", () => {
         showAs: "total",
       },
     ]);
-    expect(formats.map((f) => f.value)).toEqual([null, null]);
+    expect(formats.map((f) => f.value)).toEqual(["", ""]);
   });
 
   it("formats a quantile like its column", () => {
@@ -159,7 +159,7 @@ describe("getExplorerValueFormats", () => {
       expect(format).toEqual({
         value: "currency",
         numerator: "currency",
-        denominator: null,
+        denominator: "",
       });
     });
 
@@ -168,7 +168,7 @@ describe("getExplorerValueFormats", () => {
         { metric: ratio(ref("amount"), ref("cost")) },
       ]);
       expect(format).toEqual({
-        value: null,
+        value: "",
         numerator: "currency",
         denominator: "currency",
       });
@@ -186,7 +186,7 @@ describe("getExplorerValueFormats", () => {
       const [format] = formatsFor([
         { metric: ratio(ref("$$count"), ref("amount")) },
       ]);
-      expect(format.value).toBeNull();
+      expect(format.value).toBe("");
       expect(format.denominator).toBe("currency");
     });
   });
@@ -206,12 +206,12 @@ describe("getValueAxisFormat", () => {
   const currency: ExplorerValueFormats = {
     value: "currency",
     numerator: "currency",
-    denominator: null,
+    denominator: "",
   };
   const plain: ExplorerValueFormats = {
-    value: null,
-    numerator: null,
-    denominator: null,
+    value: "",
+    numerator: "",
+    denominator: "",
   };
   const opts = (axes: ValueAxis[]) =>
     ({
@@ -235,7 +235,7 @@ describe("getValueAxisFormat", () => {
         opts(["primary", "primary"]),
         "primary",
       ),
-    ).toBeNull();
+    ).toBe("");
   });
 
   it("ignores values drawn on the other axis", () => {
@@ -243,15 +243,15 @@ describe("getValueAxisFormat", () => {
     expect(getValueAxisFormat([currency, plain], renderOpts, "primary")).toBe(
       "currency",
     );
-    expect(
-      getValueAxisFormat([currency, plain], renderOpts, "secondary"),
-    ).toBeNull();
+    expect(getValueAxisFormat([currency, plain], renderOpts, "secondary")).toBe(
+      "",
+    );
   });
 });
 
 describe("getExplorationColumnFormat", () => {
   const formats: ExplorerValueFormats[] = [
-    { value: null, numerator: "currency", denominator: "time:seconds" },
+    { value: "", numerator: "currency", denominator: "time:seconds" },
   ];
   const metricCol = (sub: "numerator" | "denominator" | "value" | "single") =>
     ({ kind: "metric", key: "k", label: "l", metricIndex: 0, sub }) as const;
@@ -263,25 +263,25 @@ describe("getExplorationColumnFormat", () => {
     expect(getExplorationColumnFormat(metricCol("denominator"), formats)).toBe(
       "time:seconds",
     );
-    expect(getExplorationColumnFormat(metricCol("value"), formats)).toBeNull();
+    expect(getExplorationColumnFormat(metricCol("value"), formats)).toBe("");
   });
 
   it("keeps dimension and Population count columns plain", () => {
     const currencyFormats: ExplorerValueFormats[] = [
-      { value: "currency", numerator: "currency", denominator: null },
+      { value: "currency", numerator: "currency", denominator: "" },
     ];
     expect(
       getExplorationColumnFormat(
         { kind: "dimension", key: "d", label: "Date", dimIndex: 0 },
         currencyFormats,
       ),
-    ).toBeNull();
+    ).toBe("");
     expect(
       getExplorationColumnFormat(
         { kind: "populationCount", key: "p", label: "Population count" },
         currencyFormats,
       ),
-    ).toBeNull();
+    ).toBe("");
   });
 });
 
@@ -292,7 +292,7 @@ describe("formatExplorerValue", () => {
   };
 
   it("leaves plain numbers to the surface's formatter", () => {
-    expect(formatExplorerValue(1234.5, null, plainOpts)).toBe("plain 1234.5");
+    expect(formatExplorerValue(1234.5, "", plainOpts)).toBe("plain 1234.5");
   });
 
   it("formats currency in the organization's display currency", () => {
@@ -389,7 +389,7 @@ describe("value axis ticks", () => {
 
   it("leaves titles alone when the ticks carry the unit", () => {
     expect(getAxisTitleWithUnit("Revenue", "currency", false)).toBe("Revenue");
-    expect(getAxisTitleWithUnit("Orders", null, false)).toBe("Orders");
+    expect(getAxisTitleWithUnit("Orders", "", false)).toBe("Orders");
     expect(formatExplorerAxisTick(0.25, "percent", opts)).toBe("25%");
   });
 });

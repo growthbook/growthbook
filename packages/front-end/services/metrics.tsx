@@ -1,6 +1,5 @@
 import { MetricType } from "shared/types/metric";
 import {
-  ColumnInterface,
   ColumnRef,
   FactTableDefinition,
   FactMetricInterface,
@@ -632,28 +631,19 @@ export function getNumberFormatFormatter(
   }
 }
 
-export function getColumnFormatter(
-  column: ColumnInterface,
-): (value: number, options?: Intl.NumberFormatOptions) => string {
-  return getNumberFormatFormatter(column.numberFormat);
-}
-
 type NumberFormatFactTable = Pick<FactTableDefinition, "columns">;
-type GetColumnRefNumberFormat = (
-  columnRef: ColumnRef | null,
-  getFactTableById: (id: string) => NumberFormatFactTable | null,
-) => NumberFormat;
 
 /** A column ref's number format; "" (a plain number) for counts. */
-export const getColumnRefNumberFormat: GetColumnRefNumberFormat = (
-  columnRef,
-  getFactTableById,
-) => {
+export function getColumnRefNumberFormat(
+  columnRef: ColumnRef | null,
+  getFactTableById: (id: string) => NumberFormatFactTable | null,
+): NumberFormat {
   if (
     !columnRef ||
     columnRef.column === "$$count" ||
     columnRef.column === "$$distinctUsers" ||
-    columnRef.column === "$$distinctDates"
+    columnRef.column === "$$distinctDates" ||
+    columnRef.aggregation === "count distinct"
   ) {
     return "";
   }
@@ -661,7 +651,7 @@ export const getColumnRefNumberFormat: GetColumnRefNumberFormat = (
     (c) => c.column === columnRef.column,
   );
   return column?.numberFormat ?? "";
-};
+}
 
 export function getColumnRefFormatter(
   columnRef: ColumnRef | null,
@@ -674,8 +664,7 @@ export function getColumnRefFormatter(
 
 /**
  * The format of a mean, quantile or ratio metric's value, shared by experiment
- * results and the Product Analytics Explorer. `getRefNumberFormat` lets a
- * caller decide a column ref's format differently.
+ * results and the Product Analytics Explorer.
  */
 export function getFactMetricValueNumberFormat(
   metric: Pick<
@@ -683,15 +672,20 @@ export function getFactMetricValueNumberFormat(
     "metricType" | "numerator" | "denominator" | "displayAsPercentage"
   >,
   getFactTableById: (id: string) => NumberFormatFactTable | null,
-  getRefNumberFormat: GetColumnRefNumberFormat = getColumnRefNumberFormat,
 ): MetricValueNumberFormat {
-  const numerator = getRefNumberFormat(metric.numerator, getFactTableById);
+  const numerator = getColumnRefNumberFormat(
+    metric.numerator,
+    getFactTableById,
+  );
   if (metric.metricType !== "ratio") return numerator;
 
   if (metric.displayAsPercentage) return "percent";
 
   // The same unit cancels out: profit / revenue = $ / $ = a plain number.
-  const denominator = getRefNumberFormat(metric.denominator, getFactTableById);
+  const denominator = getColumnRefNumberFormat(
+    metric.denominator,
+    getFactTableById,
+  );
   if (numerator === denominator) return "";
 
   return numerator;

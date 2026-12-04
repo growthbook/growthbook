@@ -1583,7 +1583,7 @@ export type ExplorationTableColumnFormat =
   | { type: "number"; fractionDigits: number }
   | {
       type: "value";
-      format: Exclude<ExplorerValueFormat, null>;
+      format: Exclude<ExplorerValueFormat, "">;
       currency: string;
       /** The column's shared decimal count, for currency and percentages. */
       fractionDigits: number;
@@ -1607,7 +1607,6 @@ export function formatExplorationTableCell(
     return formatExplorerValue(value, format.format, {
       currency: format.currency,
       fractionDigits: format.fractionDigits,
-      formatPlain: String,
     });
   }
   if (
@@ -1627,16 +1626,18 @@ export function formatExplorationTableCell(
  * Column formats for a result table. `textKeys` are label columns. Each group
  * in `numberKeyGroups` shares one decimal count (two when any of its values
  * has a fraction, otherwise none) so a column, or a current/previous pair,
- * reads consistently.
+ * reads consistently. `valueFormats.groupValueFormats` is index-aligned with
+ * `numberKeyGroups`: a group with a format shows it instead of plain numbers.
  */
 export function buildExplorationTableColumnFormats(
   rowData: Record<string, unknown>[],
   textKeys: string[],
   numberKeyGroups: string[][],
+  valueFormats?: { groupValueFormats: ExplorerValueFormat[]; currency: string },
 ): Record<string, ExplorationTableColumnFormat> {
   const formats: Record<string, ExplorationTableColumnFormat> = {};
   for (const key of textKeys) formats[key] = { type: "text" };
-  for (const group of numberKeyGroups) {
+  numberKeyGroups.forEach((group, groupIndex) => {
     const hasFraction = rowData.some((row) =>
       group.some((key) => {
         const v = row[key];
@@ -1645,10 +1646,20 @@ export function buildExplorationTableColumnFormats(
         );
       }),
     );
+    const fractionDigits = hasFraction ? 2 : 0;
+    const format = valueFormats?.groupValueFormats[groupIndex] ?? "";
     for (const key of group) {
-      formats[key] = { type: "number", fractionDigits: hasFraction ? 2 : 0 };
+      formats[key] =
+        valueFormats && format !== ""
+          ? {
+              type: "value",
+              format,
+              currency: valueFormats.currency,
+              fractionDigits,
+            }
+          : { type: "number", fractionDigits };
     }
-  }
+  });
   return formats;
 }
 

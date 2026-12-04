@@ -1,8 +1,6 @@
 import type {
-  ColumnRef,
   FactMetricInterface,
   FactTableInterface,
-  NumberFormat,
 } from "shared/types/fact-table";
 import type {
   ExplorationColumn,
@@ -13,17 +11,19 @@ import { datasetHasValues } from "shared/validators";
 import type { ExplorationConfig } from "shared/validators";
 import {
   formatCurrency,
+  formatNumber,
   formatPercent,
   getColumnRefNumberFormat,
   getFactMetricValueNumberFormat,
   getNumberFormatFormatter,
+  type MetricValueNumberFormat,
 } from "@/services/metrics";
 
 /**
- * How a value's numbers display beyond a plain number: its Fact Table
- * column's format, or a percentage. Null is a plain number.
+ * How a value's numbers display: its Fact Table column's format, a percentage,
+ * or "" for a plain number.
  */
-export type ExplorerValueFormat = Exclude<NumberFormat, ""> | "percent" | null;
+export type ExplorerValueFormat = MetricValueNumberFormat;
 
 /** The formats of one dataset value's numbers. */
 export type ExplorerValueFormats = {
@@ -35,9 +35,9 @@ export type ExplorerValueFormats = {
 };
 
 const PLAIN: ExplorerValueFormats = {
-  value: null,
-  numerator: null,
-  denominator: null,
+  value: "",
+  numerator: "",
+  denominator: "",
 };
 
 type FormatFactTable = Pick<FactTableInterface, "columns">;
@@ -46,15 +46,6 @@ type FormatMetric = Pick<
   "metricType" | "numerator" | "denominator" | "displayAsPercentage"
 >;
 
-// Unlike experiment results, a count of distinct amounts stays a count.
-function getColumnRefNumberFormatForExplorer(
-  columnRef: ColumnRef | null,
-  getFactTableById: (id: string) => FormatFactTable | null,
-): NumberFormat {
-  if (columnRef?.aggregation === "count distinct") return "";
-  return getColumnRefNumberFormat(columnRef, getFactTableById);
-}
-
 function getMetricValueFormats(
   metric: FormatMetric,
   getFactTableById: (id: string) => FormatFactTable | null,
@@ -62,22 +53,15 @@ function getMetricValueFormats(
   switch (metric.metricType) {
     case "mean":
     case "quantile":
-    case "ratio": {
-      const refFormat = (columnRef: ColumnRef | null) =>
-        getColumnRefNumberFormatForExplorer(columnRef, getFactTableById) ||
-        null;
+    case "ratio":
       return {
-        value:
-          getFactMetricValueNumberFormat(
-            metric,
-            getFactTableById,
-            getColumnRefNumberFormatForExplorer,
-          ) || null,
-        numerator: refFormat(metric.numerator),
+        value: getFactMetricValueNumberFormat(metric, getFactTableById),
+        numerator: getColumnRefNumberFormat(metric.numerator, getFactTableById),
         denominator:
-          metric.metricType === "ratio" ? refFormat(metric.denominator) : null,
+          metric.metricType === "ratio"
+            ? getColumnRefNumberFormat(metric.denominator, getFactTableById)
+            : "",
       };
-    }
     // Counts of units or days.
     case "proportion":
     case "retention":
@@ -126,9 +110,9 @@ export function getValueAxisFormat(
   const onAxis = formats.filter(
     (_format, i) => (renderOpts.values[i]?.valueAxis ?? "primary") === axis,
   );
-  if (!onAxis.length) return null;
+  if (!onAxis.length) return "";
   const first = onAxis[0].value;
-  return onAxis.every((format) => format.value === first) ? first : null;
+  return onAxis.every((format) => format.value === first) ? first : "";
 }
 
 /** The format of a result-table column's cells. */
@@ -136,9 +120,9 @@ export function getExplorationColumnFormat(
   col: ExplorationColumn,
   formats: ExplorerValueFormats[],
 ): ExplorerValueFormat {
-  if (col.kind !== "metric") return null;
+  if (col.kind !== "metric") return "";
   const valueFormats = formats[col.metricIndex];
-  if (!valueFormats) return null;
+  if (!valueFormats) return "";
   if (col.sub === "numerator") return valueFormats.numerator;
   if (col.sub === "denominator") return valueFormats.denominator;
   return valueFormats.value;
@@ -170,56 +154,45 @@ export function formatExplorerValue(
     currency,
     compact = false,
     fractionDigits,
-    formatPlain,
+    formatPlain = formatNumber,
   }: {
     currency: string;
     compact?: boolean;
     fractionDigits?: number;
-    formatPlain: (value: number) => string;
+    formatPlain?: (value: number) => string;
   },
 ): string {
-  switch (format) {
-    case null:
-      return formatPlain(value);
-    case "currency":
-      if (compact && (value === 0 || Math.abs(value) >= 1000)) {
-        return formatCompactCurrency(value, currency);
-      }
-      return formatCurrency(value, {
-        currency,
-        ...(fractionDigits !== undefined
-          ? {
-              minimumFractionDigits: fractionDigits,
-              maximumFractionDigits: fractionDigits,
-            }
-          : {}),
-      });
-    case "percent":
-      if (fractionDigits === undefined) return formatPercent(value);
-      return formatPercent(value, {
-        maximumSignificantDigits: undefined,
-        minimumFractionDigits: fractionDigits,
-        maximumFractionDigits: fractionDigits,
-      });
-    case "time:seconds":
-    case "time:milliseconds":
-    case "memory:bytes":
-    case "memory:kilobytes":
-      return getNumberFormatFormatter(format)(value);
-    default: {
-      const exhaustiveCheck: never = format;
-      return exhaustiveCheck;
+  if (format === "") return formatPlain(value);
+  if (format === "currency") {
+    if (compact && (value === 0 || Math.abs(value) >= 1000)) {
+      return formatCompactCurrency(value, currency);
     }
+    return formatCurrency(value, {
+      currency,
+      ...(fractionDigits !== undefined
+        ? {
+            minimumFractionDigits: fractionDigits,
+            maximumFractionDigits: fractionDigits,
+          }
+        : {}),
+    });
   }
+  if (format === "percent" && fractionDigits !== undefined) {
+    return formatPercent(value, {
+      maximumSignificantDigits: undefined,
+      minimumFractionDigits: fractionDigits,
+      maximumFractionDigits: fractionDigits,
+    });
+  }
+  return getNumberFormatFormatter(format)(value);
 }
 
-const AXIS_UNITS: Partial<Record<Exclude<ExplorerValueFormat, null>, string>> =
-  {
-    "time:seconds": "seconds",
-    "time:milliseconds": "milliseconds",
-    "memory:bytes": "bytes",
-    "memory:kilobytes": "kilobytes",
-  };
+const AXIS_UNITS: Partial<Record<ExplorerValueFormat, string>> = {
+  "time:seconds": "seconds",
+  "time:milliseconds": "milliseconds",
+  "memory:bytes": "bytes",
+  "memory:kilobytes": "kilobytes",
+};
 
 /**
  * Formats a value-axis tick so every tick on the axis reads in one notation.
@@ -235,7 +208,7 @@ export function formatExplorerAxisTick(
   }: { currency: string; formatPlain: (value: number) => string },
 ): string {
   if (format === "currency") return formatCompactCurrency(value, currency);
-  if (format !== null && AXIS_UNITS[format]) return formatPlain(value);
+  if (AXIS_UNITS[format]) return formatPlain(value);
   return formatExplorerValue(value, format, { currency, formatPlain });
 }
 
@@ -248,7 +221,7 @@ export function getAxisTitleWithUnit(
   format: ExplorerValueFormat,
   titleHidden: boolean,
 ): string {
-  const unit = format !== null ? AXIS_UNITS[format] : undefined;
+  const unit = AXIS_UNITS[format];
   if (!unit || titleHidden) return title;
   if (!title) return unit.charAt(0).toUpperCase() + unit.slice(1);
   return `${title} (${unit})`;
