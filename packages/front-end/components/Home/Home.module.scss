@@ -156,6 +156,35 @@ $slide-duration: 500ms;
   }
 }
 
+.pickerTrigger {
+  max-width: 320px;
+}
+
+.pickerList {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-bottom: var(--space-1);
+}
+
+.pickerOption {
+  min-height: 40px;
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+
+  &.active {
+    background: var(--violet-a3);
+  }
+}
+
+.pickerCheck {
+  flex-shrink: 0;
+  color: var(--violet-11);
+}
+
+.pickerFooter {
+  border-top: 1px solid var(--gray-a4);
+}
+
 .quickLinks {
   margin: 0;
   list-style: none;

@@ -15,6 +15,7 @@ import { useDashboards } from "@/hooks/useDashboards";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
 import styles from "./Home.module.scss";
 
@@ -25,7 +26,7 @@ export default function HomeDashboard(): ReactElement | null {
   const { orgId } = useAuth();
   const { project, getProjectById } = useDefinitions();
   const currentProject = project ? (getProjectById(project) ?? null) : null;
-  const [pickId] = useSessionStorage<string | null>(
+  const [pickId, setPickId] = useSessionStorage<string | null>(
     dashboardPickKey(orgId ?? "", project),
     null,
   );
@@ -56,11 +57,13 @@ export default function HomeDashboard(): ReactElement | null {
         <Heading as="h2" size="xs">
           Dashboard
         </Heading>
-        <Box maxWidth="320px" minWidth="0">
-          <Text weight="semibold" truncate>
-            {shown.title}
-          </Text>
-        </Box>
+        <DashboardPicker
+          dashboards={dashboards}
+          project={currentProject}
+          selected={shown}
+          onPick={setPickId}
+          onSetDefault={null}
+        />
         {isProjectDefault && currentProject ? (
           <Tooltip
             content={`Everyone in ${currentProject.name} sees this dashboard on Home.`}
