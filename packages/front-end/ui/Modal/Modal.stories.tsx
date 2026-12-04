@@ -79,6 +79,8 @@ function ModalPagedStory({ close }: { close: () => void }) {
           id: "kind",
           label: "Kind",
           blocked: !kind && "Pick a kind",
+          // Picking a kind starts its own tracked flow, so Next counts as a submit.
+          trackNext: true,
           content: (
             <RadioGroup
               value={kind}

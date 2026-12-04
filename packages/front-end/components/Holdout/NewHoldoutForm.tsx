@@ -433,7 +433,8 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
               ? !selectedProjects.length && availableProjects.length > 0
                 ? "Select a Project to continue"
                 : "You don't have permission to create holdouts"
-              : !hasSDKWithPrerequisites,
+              : !hasSDKWithPrerequisites &&
+                "Add an SDK Connection that supports Prerequisites",
             content: (
               <div className="px-2">
                 {msg && <Callout status="info">{msg}</Callout>}

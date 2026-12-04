@@ -16,7 +16,7 @@ export type ModalPage = {
   blocked?: CtaBlocked;
   // Runs before leaving the page forward; throw to stay and show the error.
   onNext?: () => void | Promise<void>;
-  // Tracks Next as a submit, for a page that hands off to another tracked flow.
+  // Tracks Next as a submit, for a page that opens another tracked modal.
   trackNext?: boolean;
   aboveFooterContent?: ReactNode;
   size?: Size;
