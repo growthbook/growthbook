@@ -1034,12 +1034,10 @@ export function toDataSourceApiInterface(
       sql: q.query,
       includesNameColumns: !!q.hasNameCol,
       dimensionColumns: q.dimensions,
-      postStratificationDimensions: q.postStratificationDimensions || [],
       error: q.error,
       projects: q.projects || [],
       ...(q.columnMapping ? { columnMapping: q.columnMapping } : {}),
     })),
-    dimensionSettings: settings?.dimensionSettings || [],
     identifierJoinQueries: (settings?.queries?.identityJoins || []).map(
       (q) => ({
         identifierTypes: q.ids,

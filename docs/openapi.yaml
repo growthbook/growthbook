@@ -78740,15 +78740,6 @@ components:
                 type: array
                 items:
                   type: string
-              postStratificationDimensions:
-                type: array
-                items:
-                  type: string
-                description: >-
-                  Ordered dimension keys (`exp:` followed by a dimension column)
-                  this query uses for post-stratification. Derived from the
-                  query's saved dimension values until the Data Source's
-                  dimension settings are saved in the app.
               projects:
                 type: array
                 items:
@@ -78791,28 +78782,8 @@ components:
               - sql
               - includesNameColumns
               - dimensionColumns
-              - postStratificationDimensions
               - projects
             additionalProperties: false
-        dimensionSettings:
-          type: array
-          items:
-            type: object
-            properties:
-              dimension:
-                type: string
-              precompute:
-                type: boolean
-            required:
-              - dimension
-              - precompute
-            additionalProperties: false
-          description: >-
-            Whether each dimension is pre-computed in experiments on this Data
-            Source. `dimension` is a dimension key: `exp:` followed by an
-            assignment query dimension column. Derived from the dimension values
-            saved on each assignment query until the dimension settings are
-            saved in the app.
         identifierJoinQueries:
           type: array
           items:
@@ -78901,7 +78872,6 @@ components:
         - eventTracker
         - identifierTypes
         - assignmentQueries
-        - dimensionSettings
         - identifierJoinQueries
       additionalProperties: false
     PostgresConnection:

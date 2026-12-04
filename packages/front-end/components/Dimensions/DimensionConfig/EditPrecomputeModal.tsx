@@ -1,10 +1,7 @@
 import { useState } from "react";
 import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
 import { PiInfo } from "react-icons/pi";
-import {
-  countPrecomputedSqlDimensions,
-  DimensionConfigRow,
-} from "shared/experiments";
+import { countPrecomputedSqlDimensions } from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -23,6 +20,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import { DimensionConfigRow } from "./dimensionConfigRows";
 
 export type PrecomputeRow = DimensionConfigRow & {
   sourceLabel: string;

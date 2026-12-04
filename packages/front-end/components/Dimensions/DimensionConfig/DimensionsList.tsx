@@ -2,11 +2,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCheck, PiInfo } from "react-icons/pi";
-import {
-  DimensionConfigRow,
-  getDimensionConfigRows,
-  MAX_PRECOMPUTED_DIMENSION_CELLS,
-} from "shared/experiments";
+import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -51,6 +47,10 @@ import Table, {
   TableRow,
 } from "@/ui/Table";
 import LoadingOverlay from "@/components/LoadingOverlay";
+import {
+  DimensionConfigRow,
+  getDimensionConfigRows,
+} from "./dimensionConfigRows";
 import useSelectedDatasource from "./useSelectedDatasource";
 import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
 
