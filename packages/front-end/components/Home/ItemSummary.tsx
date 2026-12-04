@@ -31,11 +31,8 @@ export default function ItemSummary({
       open={open}
       onOpenChange={setOpen}
       anchorOnly
-      trigger={
-        <Box className={styles.summaryAnchor} {...triggerProps}>
-          {children}
-        </Box>
-      }
+      anchorDisplay="block"
+      trigger={<Box {...triggerProps}>{children}</Box>}
       side="bottom"
       align="start"
       showArrow={false}
