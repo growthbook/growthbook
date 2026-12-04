@@ -1,7 +1,5 @@
-// Full width when the panel sets --preview-footer-bleed to its own padding.
 .footer {
-  --bleed: var(--preview-footer-bleed, 0px);
-  margin: var(--space-1) calc(-1 * var(--bleed)) calc(-1 * var(--bleed));
-  padding: var(--space-3) var(--bleed) min(var(--bleed), var(--space-3));
+  margin-top: var(--space-1);
+  padding-top: var(--space-3);
   border-top: 1px solid var(--gray-a5);
 }
