@@ -22,6 +22,7 @@ import {
   onShapeChange,
   RatioShape,
   shapeFromColumnRef,
+  shapeNeedsColumn,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
 
 const RATIO_SHAPES: readonly RatioShape[] = [
@@ -82,7 +83,7 @@ function RatioPart({
           <Flex gap="3" align="center" wrap="wrap">
             <ShapeSelect
               label="Aggregation"
-              width={HALF_WIDTH}
+              width={shapeNeedsColumn(shape) ? HALF_WIDTH : FIELD_WIDTH}
               value={shape}
               shapes={RATIO_SHAPES}
               factTable={factTable}

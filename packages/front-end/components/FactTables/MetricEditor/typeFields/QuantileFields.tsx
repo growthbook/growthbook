@@ -27,6 +27,7 @@ import {
   onQuantileScopeChange,
   onShapeChange,
   shapeFromColumnRef,
+  shapeNeedsColumn,
   SHAPES,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
 
@@ -126,7 +127,7 @@ export default function QuantileFields({
           {scope === "unit" && (
             <ShapeSelect
               label="Per-user aggregation"
-              width={HALF_WIDTH}
+              width={shapeNeedsColumn(shape) ? HALF_WIDTH : FIELD_WIDTH}
               value={shape}
               shapes={SHAPES}
               factTable={factTable}
