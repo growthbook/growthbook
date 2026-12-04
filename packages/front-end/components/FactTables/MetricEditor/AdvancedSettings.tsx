@@ -102,9 +102,6 @@ export default function AdvancedSettings({
         {value}
       </ValueRow>
     );
-    const orDefault = (text: string, overridden: boolean) => (
-      <OrgDefault text={text} overridden={overridden} />
-    );
     const percent = (value: number | undefined, fallback: number) =>
       value === undefined ? percentFormatter.format(fallback) : `${value}%`;
 
@@ -152,19 +149,23 @@ export default function AdvancedSettings({
           )}
           {row(
             "Prior",
-            orDefault(
-              priorSummary(prior.override ? prior : orgPrior),
-              prior.override,
-            ),
+            <OrgDefault
+              text={priorSummary(prior.override ? prior : orgPrior)}
+              overridden={prior.override}
+            />,
             PRIOR_TIP,
           )}
           {formType !== "quantile"
             ? row(
                 "CUPED",
-                orDefault(
-                  cupedOverride ? cupedText(cupedEnabled, cupedDays) : orgCuped,
-                  cupedOverride,
-                ),
+                <OrgDefault
+                  text={
+                    cupedOverride
+                      ? cupedText(cupedEnabled, cupedDays)
+                      : orgCuped
+                  }
+                  overridden={cupedOverride}
+                />,
               )
             : null}
         </SettingsCard>

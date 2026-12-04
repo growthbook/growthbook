@@ -318,18 +318,18 @@ export function NumberSettingRow({
 // A cleared or partial number keeps the last one, so a save never sends NaN,
 // and the box shows that number again once it loses focus.
 function PriorNumberField({
-  label,
+  id,
   value,
   setValue,
 }: {
-  label: string;
+  id: string;
   value: number;
   setValue: (value: number) => void;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <TextField
-      aria-label={label}
+      id={id}
       type="number"
       step="any"
       value={draft ?? String(value)}
@@ -383,18 +383,22 @@ export function PriorRow({
             {prior.proper ? (
               <>
                 <Flex align="center" gap="3" wrap="wrap">
-                  <Text>Mean</Text>
+                  <Text as="label" mb="0" htmlFor="metric-prior-mean">
+                    Mean
+                  </Text>
                   <Box width={HALF_WIDTH}>
                     <PriorNumberField
-                      label="Prior mean"
+                      id="metric-prior-mean"
                       value={prior.mean}
                       setValue={(mean) => setPrior({ ...prior, mean })}
                     />
                   </Box>
-                  <Text>Standard deviation</Text>
+                  <Text as="label" mb="0" htmlFor="metric-prior-stddev">
+                    Standard deviation
+                  </Text>
                   <Box width={HALF_WIDTH}>
                     <PriorNumberField
-                      label="Prior standard deviation"
+                      id="metric-prior-stddev"
                       value={prior.stddev}
                       setValue={(stddev) => setPrior({ ...prior, stddev })}
                     />
@@ -478,10 +482,12 @@ export function CupedRow({
                 disabled={!hasCuped}
               />
               <Flex align="center" gap="3">
-                <Text>Pre-exposure lookback</Text>
+                <Text as="label" mb="0" htmlFor="metric-cuped-days">
+                  Pre-exposure lookback
+                </Text>
                 <Box width={HALF_WIDTH}>
                   <TextField
-                    aria-label="Pre-exposure lookback"
+                    id="metric-cuped-days"
                     type="number"
                     min="0"
                     append="days"
