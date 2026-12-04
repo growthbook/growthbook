@@ -21,8 +21,6 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const indicatorFor = useExperimentStatusIndicator();
   const [now] = useState(() => Date.now());
 
-  // All Projects: the Project filter runs once, in buildNeedsAttention, which
-  // also drops archived ones. Archived are included to share Jump Back In's key.
   const experiments = useExperiments("", true);
   const featureMeta = useFeatureMetaInfo();
   const revisions = useApi<{

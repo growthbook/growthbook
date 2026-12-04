@@ -4,7 +4,6 @@ import {
   soleProject,
 } from "@/components/Home/recentItems";
 
-// A lookup that knows the given ids; anything else reads as deleted.
 function known(items: Record<string, { name: string; projectId?: string }>) {
   const lookup: Lookup = (id) =>
     items[id]
