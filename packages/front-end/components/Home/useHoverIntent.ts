@@ -1,11 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { FocusEvent, PointerEvent, useEffect, useRef, useState } from "react";
 
-// Touch screens have no hover, so a tap just follows the link.
-const noHover = () => window.matchMedia("(hover: none)").matches;
-
-// Opens after the pointer rests for `openMs` (or at once on keyboard focus) and
-// closes `closeMs` after it leaves. Spread `triggerProps` on both the trigger
-// and the popover content, so moving between them keeps it open.
+// Opens after the pointer rests for `openMs`, or after the same delay on
+// keyboard focus, and closes `closeMs` after it leaves. Spread `triggerProps` on
+// both the trigger and the popover content, so moving between them keeps it
+// open. Touch and mouse-click focus never open it: a tap just follows the link.
 export function useHoverIntent(
   openMs = 300,
   closeMs = 150,
@@ -13,9 +11,9 @@ export function useHoverIntent(
   open: boolean;
   setOpen: (open: boolean) => void;
   triggerProps: {
-    onPointerEnter: () => void;
-    onPointerLeave: () => void;
-    onFocus: () => void;
+    onPointerEnter: (e: PointerEvent) => void;
+    onPointerLeave: (e: PointerEvent) => void;
+    onFocus: (e: FocusEvent) => void;
     onBlur: () => void;
   };
 } {
@@ -38,18 +36,18 @@ export function useHoverIntent(
       setOpen(next);
     },
     triggerProps: {
-      onPointerEnter: () => {
-        if (noHover()) return;
+      onPointerEnter: (e) => {
+        if (e.pointerType === "touch") return;
         if (open) clear();
         else later(true, openMs);
       },
-      onPointerLeave: () => {
-        if (!noHover()) later(false, closeMs);
+      onPointerLeave: (e) => {
+        if (e.pointerType !== "touch") later(false, closeMs);
       },
-      onFocus: () => {
-        if (noHover()) return;
-        clear();
-        setOpen(true);
+      onFocus: (e) => {
+        if (!e.target.matches(":focus-visible")) return;
+        if (open) clear();
+        else later(true, openMs);
       },
       onBlur: () => later(false, closeMs),
     },
