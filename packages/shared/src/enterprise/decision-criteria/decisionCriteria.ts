@@ -1106,17 +1106,24 @@ export function getSafeRolloutResultStatus({
   }
 }
 
-export function resolveDecisionCriteria(
-  id: string | undefined,
-  getCustom: (id: string) => DecisionCriteriaData | undefined,
-  orgDefaultId?: string,
-): DecisionCriteriaData {
-  for (const candidate of [id, orgDefaultId]) {
-    if (!candidate) continue;
-    const preset = PRESET_DECISION_CRITERIAS.find((dc) => dc.id === candidate);
-    if (preset) return preset;
-    const custom = getCustom(candidate);
-    if (custom) return custom;
+// Resolution order: the experiment's own criteria, then the org default, then
+// the main preset. An id that matches neither a preset nor a custom criteria
+// (e.g. one that was deleted) falls through to the next candidate.
+export function resolveDecisionCriteria({
+  experimentCriteriaId,
+  orgDefaultCriteriaId,
+  customCriteria,
+}: {
+  experimentCriteriaId: string | undefined;
+  orgDefaultCriteriaId: string | undefined;
+  customCriteria: DecisionCriteriaData[];
+}): DecisionCriteriaData {
+  for (const id of [experimentCriteriaId, orgDefaultCriteriaId]) {
+    if (!id) continue;
+    const criteria =
+      PRESET_DECISION_CRITERIAS.find((dc) => dc.id === id) ??
+      customCriteria.find((dc) => dc.id === id);
+    if (criteria) return criteria;
   }
   return PRESET_DECISION_CRITERIA;
 }

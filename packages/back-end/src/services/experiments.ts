@@ -192,9 +192,7 @@ import { ExperimentQueryMetadata } from "shared/types/query";
 import {
   isExperimentCoveredByIncrementalPipeline,
   getUnsupportedIncrementalExperimentTypeReason,
-  PRESET_DECISION_CRITERIAS,
   resolveDecisionCriteria,
-  DecisionCriteriaInterface,
   getHealthSettings,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
@@ -382,40 +380,16 @@ export async function getExperimentMetricById(
   return getMetricById(context, actualMetricId);
 }
 
-// Resolve the decision criteria that governs an experiment: its own configured
-// criteria, else the org default, else the main preset.
 export async function getExperimentDecisionCriteria(
   context: Context,
   experiment: Pick<ExperimentInterface, "decisionFrameworkSettings">,
 ) {
-  const experimentId = experiment.decisionFrameworkSettings?.decisionCriteriaId;
-  const orgDefaultId = context.org.settings?.defaultDecisionCriteriaId;
-
-  const customById = new Map<string, DecisionCriteriaInterface>();
-  const idsToLoad = [experimentId, orgDefaultId].filter(
-    (id): id is string =>
-      !!id && !PRESET_DECISION_CRITERIAS.some((dc) => dc.id === id),
-  );
-  for (const id of idsToLoad) {
-    if (customById.has(id)) continue;
-    try {
-      const dc = await context.models.decisionCriteria.getById(id);
-      if (dc) customById.set(id, dc);
-    } catch (e) {
-      // Degrade to the fallback rather than failing the caller (e.g. the
-      // enhanced experiment API response) on a transient lookup error.
-      logger.warn(
-        e,
-        `Failed to load decision criteria ${id}; falling back to default/preset`,
-      );
-    }
-  }
-
-  return resolveDecisionCriteria(
-    experimentId,
-    (id) => customById.get(id),
-    orgDefaultId,
-  );
+  return resolveDecisionCriteria({
+    experimentCriteriaId:
+      experiment.decisionFrameworkSettings?.decisionCriteriaId,
+    orgDefaultCriteriaId: context.org.settings?.defaultDecisionCriteriaId,
+    customCriteria: await context.models.decisionCriteria.getAll(),
+  });
 }
 
 export async function getExperimentMetricsByIds(

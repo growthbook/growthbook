@@ -6,7 +6,6 @@ import {
 } from "shared/enterprise";
 import {
   DecisionCriteriaData,
-  DecisionCriteriaInterface,
   ExperimentDataForStatusStringDates,
   ExperimentHealthSettings,
 } from "shared/types/experiment";
@@ -14,22 +13,6 @@ import { MetricGroupInterface } from "shared/types/metric-groups";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
-
-function getExperimentDecisionCriteria({
-  orgCustomDecisionCriterias,
-  experimentDecisionCriteriaId,
-  defaultDecisionCriteriaId,
-}: {
-  orgCustomDecisionCriterias: DecisionCriteriaInterface[];
-  experimentDecisionCriteriaId?: string;
-  defaultDecisionCriteriaId?: string;
-}): DecisionCriteriaData {
-  return resolveDecisionCriteria(
-    experimentDecisionCriteriaId,
-    (id) => orgCustomDecisionCriterias.find((dc) => dc.id === id),
-    defaultDecisionCriteriaId,
-  );
-}
 
 export function useRunningExperimentStatus() {
   const { hasCommercialFeature } = useUser();
@@ -40,13 +23,15 @@ export function useRunningExperimentStatus() {
     hasCommercialFeature("decision-framework"),
   );
 
+  const getDecisionCriteria = (experimentCriteriaId?: string) =>
+    resolveDecisionCriteria({
+      experimentCriteriaId,
+      orgDefaultCriteriaId: settings?.defaultDecisionCriteriaId,
+      customCriteria: decisionCriteria,
+    });
+
   return {
-    getDecisionCriteria: (experimentDecisionCriteriaId?: string) =>
-      getExperimentDecisionCriteria({
-        orgCustomDecisionCriterias: decisionCriteria,
-        experimentDecisionCriteriaId,
-        defaultDecisionCriteriaId: settings?.defaultDecisionCriteriaId,
-      }),
+    getDecisionCriteria,
     getRunningExperimentResultStatus: (
       experimentData: ExperimentDataForStatusStringDates,
     ) =>
@@ -54,12 +39,9 @@ export function useRunningExperimentStatus() {
         experimentData,
         healthSettings,
         metricGroups,
-        decisionCriteria: getExperimentDecisionCriteria({
-          orgCustomDecisionCriterias: decisionCriteria,
-          experimentDecisionCriteriaId:
-            experimentData.decisionFrameworkSettings?.decisionCriteriaId,
-          defaultDecisionCriteriaId: settings?.defaultDecisionCriteriaId,
-        }),
+        decisionCriteria: getDecisionCriteria(
+          experimentData.decisionFrameworkSettings?.decisionCriteriaId,
+        ),
       }),
   };
 }
@@ -82,11 +64,11 @@ export function useExperimentStatusIndicator() {
       experimentData,
       skipArchived,
       healthSettings,
-      decisionCriteria: getExperimentDecisionCriteria({
-        orgCustomDecisionCriterias: decisionCriteria,
-        experimentDecisionCriteriaId:
+      decisionCriteria: resolveDecisionCriteria({
+        experimentCriteriaId:
           experimentData.decisionFrameworkSettings?.decisionCriteriaId,
-        defaultDecisionCriteriaId: settings?.defaultDecisionCriteriaId,
+        orgDefaultCriteriaId: settings?.defaultDecisionCriteriaId,
+        customCriteria: decisionCriteria,
       }),
       metricGroups,
       resolveMetricName: (metricId) =>

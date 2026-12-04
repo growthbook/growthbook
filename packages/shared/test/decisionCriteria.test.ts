@@ -2734,71 +2734,92 @@ describe("resolveDecisionCriteria", () => {
     rules: [],
     defaultAction: "review",
   };
-  const getCustom = (id: string) => (id === custom.id ? custom : undefined);
+  const otherCustom: DecisionCriteriaData = {
+    ...custom,
+    id: "deccrit__other",
+    name: "Other",
+  };
+  const customCriteria = [custom, otherCustom];
+  const deletedId = "deccrit__deleted";
 
-  it("falls back to the main preset when no id is provided", () => {
-    expect(resolveDecisionCriteria(undefined, getCustom)).toEqual(
+  // Rows: [experiment criteria id, org default id, expected criteria]
+  it.each([
+    ["nothing set", undefined, undefined, PRESET_DECISION_CRITERIA],
+    [
+      "no experiment id, preset org default",
+      undefined,
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    ["no experiment id, custom org default", undefined, custom.id, custom],
+    [
+      "no experiment id, deleted org default",
+      undefined,
+      deletedId,
       PRESET_DECISION_CRITERIA,
-    );
-  });
-
-  it("resolves a preset id without consulting custom criteria", () => {
-    const getCustomSpy = jest.fn(getCustom);
-    expect(
-      resolveDecisionCriteria(DO_NO_HARM_DECISION_CRITERIA.id, getCustomSpy),
-    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
-    expect(getCustomSpy).not.toHaveBeenCalled();
-  });
-
-  it("resolves a custom id via the lookup", () => {
-    expect(resolveDecisionCriteria(custom.id, getCustom)).toEqual(custom);
-  });
-
-  it("falls back to the main preset when a custom id is unknown", () => {
-    expect(resolveDecisionCriteria("deccrit__missing", getCustom)).toEqual(
+    ],
+    [
+      "empty experiment id is treated as unset",
+      "",
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    [
+      "preset experiment id, no org default",
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      undefined,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    [
+      "preset experiment id wins over a custom org default",
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      custom.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    ["custom experiment id, no org default", custom.id, undefined, custom],
+    [
+      "custom experiment id wins over a preset org default",
+      custom.id,
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      custom,
+    ],
+    [
+      "custom experiment id wins over a custom org default",
+      custom.id,
+      otherCustom.id,
+      custom,
+    ],
+    [
+      "deleted experiment id, no org default",
+      deletedId,
+      undefined,
       PRESET_DECISION_CRITERIA,
-    );
-  });
-
-  it("falls back to a preset org default when the experiment's custom id is unresolved", () => {
+    ],
+    [
+      "deleted experiment id falls back to a preset org default",
+      deletedId,
+      DO_NO_HARM_DECISION_CRITERIA.id,
+      DO_NO_HARM_DECISION_CRITERIA,
+    ],
+    [
+      "deleted experiment id falls back to a custom org default",
+      deletedId,
+      custom.id,
+      custom,
+    ],
+    [
+      "deleted experiment id and deleted org default",
+      deletedId,
+      "deccrit__gone",
+      PRESET_DECISION_CRITERIA,
+    ],
+  ])("%s", (_name, experimentCriteriaId, orgDefaultCriteriaId, expected) => {
     expect(
-      resolveDecisionCriteria(
-        "deccrit__missing",
-        getCustom,
-        DO_NO_HARM_DECISION_CRITERIA.id,
-      ),
-    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
-  });
-
-  it("falls back to a custom org default when the experiment's custom id is unresolved", () => {
-    expect(
-      resolveDecisionCriteria("deccrit__missing", getCustom, custom.id),
-    ).toEqual(custom);
-  });
-
-  it("prefers the experiment's own id over the org default when it resolves", () => {
-    expect(
-      resolveDecisionCriteria(
-        DO_NO_HARM_DECISION_CRITERIA.id,
-        getCustom,
-        custom.id,
-      ),
-    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
-  });
-
-  it("falls back to the main preset when both the experiment id and org default are unresolved", () => {
-    expect(
-      resolveDecisionCriteria("deccrit__missing", getCustom, "deccrit__gone"),
-    ).toEqual(PRESET_DECISION_CRITERIA);
-  });
-
-  it("uses a preset org default when no experiment id is set", () => {
-    expect(
-      resolveDecisionCriteria(
-        DO_NO_HARM_DECISION_CRITERIA.id,
-        getCustom,
-        DO_NO_HARM_DECISION_CRITERIA.id,
-      ),
-    ).toEqual(DO_NO_HARM_DECISION_CRITERIA);
+      resolveDecisionCriteria({
+        experimentCriteriaId,
+        orgDefaultCriteriaId,
+        customCriteria,
+      }),
+    ).toBe(expected);
   });
 });
