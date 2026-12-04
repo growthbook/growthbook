@@ -36,6 +36,8 @@ export type TextFieldProps = {
   markRequired?: boolean;
   error?: string;
   errorLevel?: "error" | "warning";
+  /** Error outline and `aria-invalid` without a message, for a message shown elsewhere. */
+  invalid?: boolean;
   helpText?: ReactNode;
   size?: TextFieldSize;
   variant?: "classic" | "surface" | "soft";
@@ -44,6 +46,8 @@ export type TextFieldProps = {
   containerClassName?: string;
   inputClassName?: string;
   type?: TextFieldType;
+  /** Hides the browser's picker button on date and time inputs (Chromium and Safari). */
+  hideNativePicker?: boolean;
   multiline?: boolean;
 } & Omit<
   React.ComponentPropsWithoutRef<typeof RadixTextField.Root>,
@@ -62,10 +66,12 @@ export const TextField = forwardRef<
     markRequired,
     error,
     errorLevel = "error",
+    invalid = false,
     helpText,
     size = "md",
     variant = "surface",
     type = "text",
+    hideNativePicker = false,
     prepend,
     append,
     containerClassName,
@@ -88,7 +94,11 @@ export const TextField = forwardRef<
   const inputId = id ?? generatedId;
 
   const statusClass =
-    error && errorLevel === "warning" ? "warning" : error ? "error" : undefined;
+    error && errorLevel === "warning"
+      ? "warning"
+      : error || invalid
+        ? "error"
+        : undefined;
 
   return (
     <Flex
@@ -152,6 +162,7 @@ export const TextField = forwardRef<
       ) : (
         <RadixTextField.Root
           {...inputProps}
+          aria-invalid={invalid || inputProps["aria-invalid"]}
           id={inputId}
           ref={ref as Ref<HTMLInputElement>}
           type={type}
@@ -159,6 +170,7 @@ export const TextField = forwardRef<
           variant={variant}
           className={clsx(
             "gb-field-indicator-host",
+            hideNativePicker && styles.hideNativePicker,
             className,
             inputClassName,
             statusClass,

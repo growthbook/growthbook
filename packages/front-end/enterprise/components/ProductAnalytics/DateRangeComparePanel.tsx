@@ -22,7 +22,6 @@ import {
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
 import { getValidDate, getValidDateOffsetByUTC } from "shared/dates";
-import clsx from "clsx";
 import Button from "@/ui/Button";
 import DatePicker from "@/components/DatePicker";
 import Field from "@/components/Forms/Field";
@@ -39,7 +38,6 @@ import {
   DATE_RANGE_PREDEFINED_LABELS,
   LOOKBACK_UNIT_LABELS,
 } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
-import styles from "./DateRangeComparePanel.module.scss";
 
 export type DateRangeCompareValue = {
   dateRange: ExplorationDateRange;
@@ -104,28 +102,30 @@ function TypedDateField({
   }
 
   return (
-    <TextField
-      id={id}
-      aria-label={ariaLabel}
-      type="date"
-      min={`${MIN_TYPED_YEAR}-01-01`}
-      max={`${MAX_TYPED_YEAR}-12-31`}
-      size="md"
-      inputClassName={clsx(styles.typedDate, hasError && "error")}
-      disabled={disabled}
-      aria-invalid={hasError || undefined}
-      aria-describedby={hasError ? errorId : undefined}
-      value={text}
-      onChange={(e) => {
-        const next = e.target.value;
-        setText(next);
-        if (!next) onChange(null);
-        else if (isTypedDateInRange(next)) onChange(next);
-      }}
-      onBlur={() => {
-        if (text && !isTypedDateInRange(text)) onOutOfRange();
-      }}
-    />
+    <Box width="130px">
+      <TextField
+        id={id}
+        aria-label={ariaLabel}
+        type="date"
+        min={`${MIN_TYPED_YEAR}-01-01`}
+        max={`${MAX_TYPED_YEAR}-12-31`}
+        size="md"
+        hideNativePicker
+        invalid={hasError}
+        disabled={disabled}
+        aria-describedby={hasError ? errorId : undefined}
+        value={text}
+        onChange={(e) => {
+          const next = e.target.value;
+          setText(next);
+          if (!next) onChange(null);
+          else if (isTypedDateInRange(next)) onChange(next);
+        }}
+        onBlur={() => {
+          if (text && !isTypedDateInRange(text)) onOutOfRange();
+        }}
+      />
+    </Box>
   );
 }
 
@@ -564,7 +564,7 @@ export default function DateRangeComparePanel({
                     />
                   </Flex>
                   {typedRangeError ? (
-                    <Box id={typedRangeErrorId}>
+                    <Box id={typedRangeErrorId} role="alert">
                       <HelperText status="error">{typedRangeError}</HelperText>
                     </Box>
                   ) : null}
