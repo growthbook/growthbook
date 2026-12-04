@@ -12,9 +12,9 @@ tested_stack:
 
 “Can we A/B test a shorter onboarding flow without breaking older app builds?” Choose a flow once per new attempt, after checking the installed build, consent and assignment. Keep the original screens available for unsupported builds and fresh offline installs.
 
-Prove the decision and restart behavior locally. Then use a signed staging build to trace one actual screen presentation and its analytics event. A completed handoff explains both what a new attempt receives and how an interrupted one resumes after a rollback.
+Prove the decision and restart behavior locally. Then trace the shared welcome screen and the first visible difference on a signed staging build. Only the latter releases the exposure. A completed handoff explains both what a new attempt receives and how an interrupted one resumes after a rollback.
 
-_Give this guide to your coding agent with your mobile checkout. Ask for the local restart tests and a separate device record showing which screen appeared, which event arrived, and which build produced them._
+_Give this guide to your coding agent with your mobile checkout. Ask for a side-by-side screen map, zero events on the shared welcome screen, and one event at the first visible difference in each assigned flow._
 
 ## Guide map
 
@@ -36,7 +36,10 @@ documentation. Check installed versions before adapting the example.
 Stop and ask for the complete Markdown if the guide is unavailable or truncated.
 Reject the design if these flows cannot be assigned or measured consistently.
 
-Work in a branch with synthetic fixtures. Keep the current flow available.
+Compare both real screen sequences before coding. A shared welcome emits zero
+in both arms, even when focused. Identify the first actual difference for each
+arm and show its focused, visible content emits once. Include an executable
+regression that advances beyond welcome. Work in a branch with synthetic fixtures.
 Do not invent install IDs for real people, permissions, success events, app
 build numbers, production rules or credentials. Get explicit authorization
 before updating remote configuration, sending analytics, installing on another
@@ -52,7 +55,8 @@ SDK-only checks and device or service checks distinctly.
 
 1. **Locate the first decision.** Find the first place the app decides whether to show onboarding, resume an unfinished attempt or open the signed-in home screen. This decision often lives in a startup coordinator outside the onboarding component.
 2. **Trace three entry paths.** Follow a fresh installation, a restored installation and an invited user through the router. Which path actually presents the first screen? If a deep link can skip past it, decide whether that visitor belongs in this experiment.
-3. **Record who can enroll.** A test that assigns everyone during general app startup counts users who never encountered the change. Define the first distinctive screen shared by eligible attempts and the point at which its route is actually focused.
+3. **Compare the actual presentations.** Write down the route, heading, controls and next transition in both flows, starting at entry. Mark every identical presentation shared. A different assigned value, route identifier or navigation target is not evidence that the current view differs.
+4. **Select a boundary for each arm.** Find the first content users can actually distinguish. If both arms render Welcome with the same Continue button, keep both receipts waiting through that screen and button tap. Follow each transition until different content is focused, laid out and foregrounded.
 
 ### Inspect the saved progress format
 
@@ -218,38 +222,82 @@ The production selector above treats a forced value as a preview outside the exp
 
 For a screenshot of the shorter UI, render the short screen directly in a story or a designated QA route. Redirecting a tester with a forced flag can validate layout. The absence of an ordinary randomized exposure is the expected observation for that preview.
 
-## Attach the decision to the existing onboarding entry
+## Record the first visible difference between the flows
 
-Save `OnboardingEntry.jsx` and supply it from the existing onboarding coordinator. Its session belongs to one logical attempt. Use the actual route focus and native app activity along with the first distinctive screen's layout.
+### Map the routes and contents before adding a tracker
 
-Derive `firstDistinctive` from the current screen and pinned flow. If a resumed attempt opens on a later screen, the wrapper cannot establish a first presentation there. Route components keep their normal navigation and progress behavior.
+Here is a worked comparison. Both installations see exactly the same Welcome heading and Continue button. The classic journey next asks for preferences. The short journey skips that step and goes to account review. Replace these three route names and content identifiers with what the application actually renders.
+
+| Presentation               | Assigned classic                                          | Assigned short                                 | Expected exposure                                                                                          |
+| -------------------------- | --------------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Entry                      | `Welcome`, “Welcome”, Continue                            | `Welcome`, “Welcome”, Continue                 | Zero for both, including focus, layout and repeated visits.                                                |
+| Immediately after Continue | `NextSteps`, “Choose your next steps”, preference choices | `Review`, “Review and finish”, account summary | One for the matching assigned arm, after its content is visible.                                           |
+| Later visit or resume      | Review can appear here too                                | Review can regain focus                        | No second exposure. A classic visit to Review cannot stand in for a missed classic NextSteps presentation. |
+
+If both arms use the same route with different forms, use the actual rendered form or content identifier to distinguish them. If the short route exits onboarding directly, measure its destination only while it belongs to the active, eligible transition for this attempt. An unrelated home-screen visit cannot establish exposure.
+
+If the only difference is an invisible navigation change, or the treatment changes who reaches the measurement point, agree on the experiment question with the owner. A count starting at the first differing presentation describes users who reached it. An effect on everyone assigned needs a separate assignment-based denominator.
+
+### Bind the observation to content that has actually laid out
+
+Save `onboarding-presentation.mjs`. Its two allowed route/content pairs describe what appears in the worked flows. Use real, stable semantic identifiers for the rendered elements, independent of localization. The same keyed content may appear later in the other flow.
+
+```js
+const firstDifference = {
+  classic: { routeName: "NextSteps", contentId: "preference-choices" },
+  short: { routeName: "Review", contentId: "account-review" },
+};
+
+export async function observeOnboardingContent(session, view, at) {
+  const target = firstDifference[view.flow];
+  if (!target || view.routeName !== target.routeName || view.contentId !== target.contentId) return;
+  if (!view.laidOut || !view.focused || view.activity !== "active") return;
+  await session.present(at);
+}
+```
+
+Save `OnboardingEntry.jsx`. A content marker wraps the distinctive native content. Its layout state belongs to that marker and resets when the route or content changes. Rendering a shell, preloading the next route or laying out the common welcome cannot release the receipt.
 
 ```jsx
 import React, { useEffect, useState } from "react";
 import { AppState, View } from "react-native";
+import { observeOnboardingContent } from "./onboarding-presentation.mjs";
 
-export function OnboardingEntry({ session, focused, firstDistinctive, Classic, Short, Loading, Recovery }) {
-  const [decision, setDecision] = useState(null);
-  const [failed, setFailed] = useState(false);
+function MeasuredContent({ session, flow, routeName, contentId, focused, children }) {
   const [laidOut, setLaidOut] = useState(false);
   const [activity, setActivity] = useState(AppState.currentState);
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", setActivity);
+    setActivity(AppState.currentState);
+    return () => subscription.remove();
+  }, []);
+  useEffect(() => {
+    observeOnboardingContent(session, { flow, routeName, contentId, laidOut, focused, activity },
+      new Date().toISOString()).catch(session.reportError);
+  }, [session, flow, routeName, contentId, laidOut, focused, activity]);
+  return <View onLayout={() => setLaidOut(true)}>{children}</View>;
+}
+
+export function OnboardingEntry({ session, routeName, focused, screens, Loading, Recovery }) {
+  const [decision, setDecision] = useState(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let active = true;
     session.decision.then(value => { if (active) setDecision(value); },
       () => { if (active) setFailed(true); });
-    const listener = AppState.addEventListener("change", setActivity);
-    setActivity(AppState.currentState);
-    return () => { active = false; listener.remove(); };
+    return () => { active = false; };
   }, [session]);
-  useEffect(() => {
-    if (decision && firstDistinctive && laidOut && focused && activity === "active") {
-      session.present(new Date().toISOString()).catch(session.reportError);
-    }
-  }, [decision, firstDistinctive, laidOut, focused, activity, session]);
   if (failed) return <Recovery />;
   if (!decision) return <Loading />;
-  const Flow = decision.flow === "short" ? Short : Classic;
-  return <View style={{ flex: 1 }} onLayout={() => setLaidOut(true)}><Flow /></View>;
+  const Screen = screens[decision.flow]?.[routeName];
+  if (!Screen) return <Recovery />;
+  const markContent = (contentId, children) => (
+    <MeasuredContent key={routeName + ":" + contentId} session={session}
+      flow={decision.flow} routeName={routeName} contentId={contentId} focused={focused}>
+      {children}
+    </MeasuredContent>
+  );
+  return <Screen markContent={markContent} />;
 }
 ```
 
@@ -352,25 +400,33 @@ On consent withdrawal, immediately switch the live permission gate, then clear m
 
 Storage or queue failures retain the last durably observed state. If the OS stops the app before presentation is durably recorded, a later screen cannot establish which earlier screen was visible. Record that measurement limit. [React Native AppState](https://reactnative.dev/docs/appstate)
 
-The existing route binds the screens, current screen key and first distinctive screen predicate. Key the wrapper by attempt and screen so a layout measurement from an earlier screen cannot carry forward. The session itself stays stable across rerenders and focus changes.
+### Connect the existing navigation and screen components
+
+The router supplies the currently focused route and the attempt session. Wrap the real welcome, preference controls and account review at the point where that content is rendered. The example assumes existing screen bodies own navigation, validation and submission unchanged. If a component displays a loader first, mount its marker only when its actual content replaces that loader.
 
 ```jsx
 import React from "react";
 import { OnboardingEntry } from "./OnboardingEntry";
+import { WelcomeBody, PreferenceChoices, AccountReview, Loading, Recovery } from "./screens";
 
-export function OnboardingRoute({ attemptSession, isFocused, screenKey, firstDistinctive, screens }) {
-  return (
-    <OnboardingEntry key={attemptSession.id + ":" + screenKey} session={attemptSession}
-      focused={isFocused} firstDistinctive={firstDistinctive}
-      Classic={screens.Classic} Short={screens.Short} Loading={screens.Loading}
-      Recovery={screens.Recovery} />
-  );
+const Welcome = ({ markContent }) => markContent("welcome", <WelcomeBody />);
+const NextSteps = ({ markContent }) => markContent("preference-choices", <PreferenceChoices />);
+const Review = ({ markContent }) => markContent("account-review", <AccountReview />);
+const screens = {
+  classic: { Welcome, NextSteps, Review },
+  short: { Welcome, Review },
+};
+
+export function OnboardingRoute({ attemptSession, route, isFocused }) {
+  return <OnboardingEntry key={attemptSession.id + ":" + route.key}
+    session={attemptSession} routeName={route.name} focused={isFocused}
+    screens={screens} Loading={Loading} Recovery={Recovery} />;
 }
 ```
 
 ### Rehearse interruptions before focus and after queue acceptance
 
-Save `onboarding-session.test.mjs` beside the session module. It simulates durable records shared by new session instances. The test covers three interruptions:
+Save `onboarding-session.test.mjs` beside the session and presentation modules. It checks the screen boundary in both flows and then simulates durable records shared by new session instances across three interruptions.
 
 - **Before first focus.** Save selection and restart before presentation. The installation and variant survive. The next confirmed presentation supplies the occurrence time.
 - **After outbox acceptance.** Lose the acknowledgment after the insert and retry. The outbox receives the original event ID and time rather than a second event.
@@ -380,6 +436,54 @@ Save `onboarding-session.test.mjs` beside the session module. It simulates durab
 import assert from "node:assert/strict";
 import test from "node:test";
 import { beginOnboardingSession } from "./onboarding-session.mjs";
+import { observeOnboardingContent } from "./onboarding-presentation.mjs";
+
+test("shared welcome emits zero in both arms; each first differing presentation emits once", async () => {
+  const cases = [
+    { flow: "classic", variation: "0", route: "NextSteps", content: "preference-choices" },
+    { flow: "short", variation: "1", route: "Review", content: "account-review" },
+  ];
+  for (const { flow, variation, route, content } of cases) {
+    let saved = {};
+    const accepted = [];
+    const session = beginOnboardingSession({
+      id: "attempt-" + flow, canRunShort: true, canMeasure: () => true,
+      choose: async () => ({ flow, exposure: {
+        experiment_id: "short-onboarding", variation_id: variation, install_id: "install-" + flow,
+      }}),
+      recoverFlow: async () => flow, reportError: assert.fail,
+      progress: {
+        read: async () => saved,
+        update: async (_id, transform) => { saved = transform(saved); return saved; },
+      },
+      enqueueOnce: async event => { accepted.push(event); return true; },
+    });
+    await session.decision;
+    const view = { flow, focused: true, activity: "active", laidOut: true };
+    const show = (routeName, contentId, at, changes = {}) =>
+      observeOnboardingContent(session, { ...view, routeName, contentId, ...changes }, at);
+    const early = "2026-12-01T09:59:00Z";
+    await show("Welcome", "welcome", early);
+    await show("Welcome", "welcome", early);
+    await show(route, "loading", early);
+    await show(route, content, early, { focused: false });
+    await show(route, content, early, { activity: "background" });
+    await show(route, content, early, { laidOut: false });
+    if (flow === "classic") await show("Review", "account-review", early);
+    assert.deepEqual(accepted, []);
+    assert.equal(saved.receipt.state, "waiting");
+    const firstVisible = "2026-12-01T10:00:00Z";
+    await show(route, content, firstVisible);
+    await show(route, content, "2026-12-01T10:05:00Z");
+    await show("Review", "account-review", "2026-12-01T10:10:00Z");
+    assert.deepEqual(accepted, [{
+      event: "experiment_viewed", event_id: "attempt-" + flow + ":exposure",
+      experiment_id: "short-onboarding", variation_id: variation, install_id: "install-" + flow,
+      occurred_at: firstVisible,
+    }]);
+    assert.equal(saved.receipt.state, "accepted");
+  }
+});
 
 test("resume before focus and retry a lost acknowledgement with the original event", async () => {
   let saved = {};
@@ -466,7 +570,7 @@ Run the session regression with Node in the fixture directory.
 node --test onboarding-session.test.mjs
 ```
 
-Expect one passing test. A failure here identifies an attempt-store or outbox contract to resolve before testing the same interruption on a native build.
+Expect two passing tests. The first asserts zero events for both assigned flows on the common welcome and one event at each flow's different presentation. The second verifies a pending attempt survives restart and a lost outbox acknowledgment reuses the original event ID and time. Repeat both traces through the real navigator on a signed test build.
 
 ## Run the SDK cache proof in separate processes
 
@@ -590,9 +694,9 @@ Check what happens when a returning user opens the main app tomorrow. If that al
 
 ### Follow a single installation from first screen to the warehouse
 
-1. **Capture what the build rendered.** In staging, trace an attempt with a synthetic eligible installation. Write down the identifier on the exposure, the assigned variation, the build that actually rendered the flow, and the time of the first visible screen. Complete the flow and find the corresponding completion event.
+1. **Capture what the build rendered.** In staging, trace an attempt with a synthetic eligible installation. Record the common welcome with zero events, then the first differing route, its visible contents and occurrence time. Record the installation, assigned variation and build that rendered it. Complete the flow and find the corresponding completion event.
 2. **Verify the assignment unit.** The identifier used for analysis must match on both sides or resolve through an identity mapping your team already maintains. A user ID added after signup cannot retroactively identify an anonymous exposure by itself. Use only the attributes necessary to establish the match. An exposure payload containing an entire session profile makes a difficult artifact to check or share. [React Native experiment tracking](/lib/react-native#experimentation-a/b-testing)
-3. **Interrupt delivery.** Repeat the trace with connectivity interrupted after the first screen. Record when each action occurred on the device and when its event reached the collector. A client may flush both events later, in a different order or more than once. Verify how your analytics library persists events, identifies retries, and handles an app being terminated before reconnection.
+3. **Interrupt delivery.** Repeat the trace with connectivity interrupted after the first differing presentation. Record when each action occurred on the device and when its event reached the collector. A client may flush both events later, in a different order or more than once. Verify how your analytics library persists events, identifies retries, and handles an app being terminated before reconnection.
 4. **Replay a redelivery.** If the queue promises at-least-once delivery, replay one event using the same event ID. The warehouse check should still find one eligible installation and at most one completion for that installation. If the stack discards events while offline, record that boundary and quantify how many eligible attempts it could affect before using the results.
 
 For the reviewer, preserve the **occurrence time** on the device, the time the store marked the event **accepted**, and the time the destination actually received it. These answer three distinct questions. A durable outbox can accept two events in order and deliver them in reverse when connectivity returns.
@@ -629,21 +733,22 @@ Return three trace records. Pair the visible behavior with the row that the conf
 - **Start another attempt.** Clearing only the saved attempt starts onboarding over while leaving the configuration cache intact.
 - **Reinstall and inspect storage.** An uninstall followed by a reinstall may restore application data through a platform backup. Confirm the fixture has no stored payload, attempt or restored installation identifier before calling it a fresh offline install. Keep evidence limited to synthetic IDs, transitions and event timestamps. [Android Auto Backup](https://developer.android.com/identity/data/autobackup)
 
-| Device condition                                       | Exercise                                                                                         | Expected observation                                                                                                                                                                                                                           |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Candidate build, fresh storage, offline                | Open onboarding, wait beyond the configured initialization budget, then finish the first screen. | The original flow starts within the budget. The missing payload generates no experiment exposure.                                                                                                                                              |
-| Candidate build, usable disk cache, offline cold start | Warm a known staging payload, end the process, disconnect the device and start a new attempt.    | An eligible installation can use its cached assignment. If the route is presented, its exposure follows the agreed consent and queue policy.                                                                                                   |
-| Candidate build, cache past the allowed age, offline   | Use a staging-only shortened cache lifespan or a prepared expired cache, then cold-start.        | The original flow starts. Record the expired-cache decision without synthesizing a control assignment.                                                                                                                                         |
-| Older supported build, online and offline              | Use its actual binary against the same staging project, then repeat without connectivity.        | The old screen works, no unsupported route loads, and the legacy build contributes no exposure to this new test.                                                                                                                               |
-| Candidate build, active attempt, network changes       | Enter a screen, disconnect, background and resume, then reconnect after the remote rule changes. | The in-progress attempt follows the documented resume policy. Its chosen branch and exposure do not change simply because a payload arrived.                                                                                                   |
-| Candidate build, eligible but left immediately         | Make initialization finish, then navigate away before the assigned first screen is presented.    | A layout event without a focused, foreground screen does not release the held exposure. An abandoned attempt emits nothing. Resuming the same attempt can release the pending receipt when the first distinctive screen is actually presented. |
+| Device condition                                         | Exercise                                                                                                                                     | Expected observation                                                                                                                                                                                                                           |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Candidate build, normally assigned control and treatment | Record the Welcome heading and Continue button on both. Continue into preferences on classic and account review on short, then refocus each. | Both shared screens have zero events. The first differing content in each arm releases one event, with its own variation and time. Refocus adds none.                                                                                          |
+| Candidate build, fresh storage, offline                  | Open onboarding, wait beyond the configured initialization budget, then finish the first screen.                                             | The original flow starts within the budget. The missing payload generates no experiment exposure.                                                                                                                                              |
+| Candidate build, usable disk cache, offline cold start   | Warm a known staging payload, end the process, disconnect the device and start a new attempt.                                                | An eligible installation can use its cached assignment. If the route is presented, its exposure follows the agreed consent and queue policy.                                                                                                   |
+| Candidate build, cache past the allowed age, offline     | Use a staging-only shortened cache lifespan or a prepared expired cache, then cold-start.                                                    | The original flow starts. Record the expired-cache decision without synthesizing a control assignment.                                                                                                                                         |
+| Older supported build, online and offline                | Use its actual binary against the same staging project, then repeat without connectivity.                                                    | The old screen works, no unsupported route loads, and the legacy build contributes no exposure to this new test.                                                                                                                               |
+| Candidate build, active attempt, network changes         | Enter a screen, disconnect, background and resume, then reconnect after the remote rule changes.                                             | The in-progress attempt follows the documented resume policy. Its chosen branch and exposure do not change simply because a payload arrived.                                                                                                   |
+| Candidate build, eligible but left immediately           | Make initialization finish, then navigate away before the assigned first screen is presented.                                                | A layout event without a focused, foreground screen does not release the held exposure. An abandoned attempt emits nothing. Resuming the same attempt can release the pending receipt when the first distinctive screen is actually presented. |
 
 ### Interpret cached and assigned control
 
 - **Cache age.** For the warm-cache test, record when the payload was obtained on the device and the expiration policy the build actually uses. In the [React Native SDK](/lib/react-native), memory caching is enabled by default. Persistent caching needs a configured storage adapter. The SDK distinguishes a soft threshold after which it can refresh data from a hard maximum age after which cached data is ignored.
 - **Cold-start verification.** An offline start may use an older payload that still falls within the permitted window. Use separate runs on opposite sides of the hard limit. Leaving the app in the foreground across both runs proves little about persistence. Terminate it between runs.
 
-Start one more attempt online with a staging configuration that demonstrably assigns the installation to classic under the short-onboarding experiment. Both this case and the cold offline fallback show the same original screen. Only the assigned control case should produce the experiment exposure when its screen is presented and consent permits tracking.
+Start one more attempt online with a staging configuration that demonstrably assigns the installation to classic under the short-onboarding experiment. Both this case and the cold offline fallback show the same original screen. On common Welcome both must remain at zero. Continue into classic's first differing content. Only its assigned, consenting control can then release an experiment exposure.
 
 Follow a treatment run through the same analytics pipeline. Drop connectivity before queue delivery, reconnect and look for the original event ID and presentation time in the test destination. Distinguish a queue accepting a record from final destination readback. If the app lacks approved durable offline analytics, quantify the missing observations before treating the offline audience as measurable.
 
@@ -684,7 +789,7 @@ Give the release owner and analyst these checks with the files changed, actual d
 - [ ] **Compatibility.** The first capable build on each supported platform and its required native dependencies are identified. Older tested builds still complete classic onboarding.
 - [ ] **Local tests.** The SDK cache probe covers cold, warm and forced cases. The session test proves restoration before focus, idempotent retry after lost acknowledgment and no new exposure on refocus.
 - [ ] **Device evidence.** The signed-build matrix records platform, build, payload revision, cache age and route shown. Identify any device or offline condition the team still needs to run.
-- [ ] **Measured presentation.** An assigned control and treatment each have one qualifying first-screen observation and eventual exposure. The outside-experiment classic case has none. The paired traces identify the unit, variation and first observed time.
+- [ ] **Measured presentation.** For both assigned flows, attach the screen comparison and zero events on shared Welcome, then the first differing route and visible content with exactly one exposure after refocus. Include the unit, variation and original occurrence time. The outside-experiment classic case has none.
 - [ ] **Rollback.** A freshly connected attempt follows the stopped configuration. An interrupted treatment attempt resumes its compatible checkpoint. Record elapsed time, cached offline behavior and remaining gaps.
 - [ ] **Decision and cleanup.** The owner records the chosen design or next decision, the oldest supported build, the late-event horizon and the checkpoint migration required before retiring either flow.
 
@@ -692,7 +797,7 @@ Leave the historical experiment key and metric definition available to analysts 
 
 ## Sources and freshness
 
-- **Local runtime.** The SDK fixture used Node.js 24.12.0 and GrowthBook JS 2.0.0. It exercised two assigned variations, an empty cache, warm disk cache across processes, a forced value, and the consent, identity, build and capability gates. A separate portable session test exercised interruption before presentation, loss of the outbox acknowledgment and a repeated first-screen focus. The printed selection function was also exercised with 32 synthetic eligible installations covering both variations and five excluded cases.
+- **Local runtime.** The SDK fixture used Node.js 24.12.0 and GrowthBook JS 2.0.0. It exercised two assigned variations, an empty cache, warm disk cache across processes, a forced value, and the consent, identity, build and capability gates. The portable presentation and session tests exercised both arms on the common welcome, the first differing route/content, interruption before presentation, loss of the outbox acknowledgment and repeated focus. The printed selection function was also exercised with 32 synthetic eligible installations covering both variations and five excluded cases.
 - **Simulated boundaries.** Node's file adapter stood in for AsyncStorage, and fetch and the native identity provider were simulated.
 - **Environment checks.** The package snapshot did not exercise Hermes, a signed iOS or Android binary, physical layout, an external collector, or connected GrowthBook analysis. Record those separately when executing the guide in your own repository.
 
