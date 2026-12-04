@@ -6,6 +6,7 @@ import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
+import Tooltip from "@/ui/Tooltip";
 import TruncatedText from "@/ui/TruncatedText";
 import { useUser } from "@/services/UserContext";
 import {
@@ -213,20 +214,26 @@ export default function DashboardPicker({
                 )}
               </Box>
             )}
-            {onSetDefault ? (
-              <Flex justify="end" p="2" className={styles.pickerFooter}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setOpenAndReset(false);
-                    onSetDefault();
-                  }}
-                >
-                  Set Project default…
-                </Button>
-              </Flex>
-            ) : null}
+            <Flex justify="end" p="2" className={styles.pickerFooter}>
+              <Tooltip
+                content="You need permission to edit a Project to set its default dashboard."
+                enabled={!onSetDefault}
+              >
+                <span tabIndex={onSetDefault ? undefined : 0}>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={!onSetDefault}
+                    onClick={() => {
+                      setOpenAndReset(false);
+                      onSetDefault?.();
+                    }}
+                  >
+                    Set Project default…
+                  </Button>
+                </span>
+              </Tooltip>
+            </Flex>
           </Flex>
         }
       />
