@@ -17,6 +17,10 @@
   padding: var(--space-5);
 }
 
+.previewContent {
+  --preview-footer-bleed: var(--space-5);
+}
+
 // As a slim SectionFrame's header, over a rule across the card.
 .header {
   flex-shrink: 0;
