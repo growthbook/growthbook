@@ -144,97 +144,101 @@ export default function DashboardPicker({
     ) : null;
 
   return (
-    <Popover
-      open={open}
-      onOpenChange={setOpenAndReset}
-      align="start"
-      sideOffset={4}
-      showArrow={false}
-      ariaLabel="Choose a dashboard"
-      contentStyle={{ padding: 0, width: "min(380px, calc(100vw - 32px))" }}
-      trigger={
-        <Button
-          variant="outline"
-          color="gray"
-          aria-label={
-            selected ? `Dashboard: ${selected.title}` : "Choose a dashboard"
-          }
-          icon={<PiSquaresFour />}
-          className={styles.pickerTrigger}
-        >
-          <Flex align="center" gap="2" minWidth="0">
-            <Text weight={selected ? "semibold" : "regular"} truncate>
-              {selected?.title ?? "Choose a dashboard"}
-            </Text>
-            <PiCaretDown aria-hidden />
-          </Flex>
-        </Button>
-      }
-      content={
-        <Flex direction="column">
-          <Box p="2">
-            <TextField
-              role="combobox"
-              aria-label="Search dashboards"
-              aria-expanded
-              aria-controls={options.length ? `${id}-listbox` : undefined}
-              aria-autocomplete="list"
-              aria-activedescendant={
-                options[active] ? optionId(active) : undefined
-              }
-              placeholder="Search dashboards"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActive(-1);
-              }}
-              onKeyDown={onKeyDown}
-            />
-          </Box>
-          {options.length ? (
-            <Box
-              id={`${id}-listbox`}
-              role="listbox"
-              aria-label="Dashboards"
-              className={styles.pickerList}
-            >
-              {renderGroup("defaults", "Defaults", defaults, 0)}
-              {renderGroup("all", "All dashboards", all, defaults.length)}
-            </Box>
-          ) : (
-            <Box px="3" py="4" role="status">
-              {query.trim() ? (
-                <>
-                  <Text as="p" color="text-high">
-                    No dashboards match &quot;{query.trim()}&quot;
-                  </Text>
-                  <Text as="p" size="sm" color="text-mid">
-                    Try a different name or owner.
-                  </Text>
-                </>
-              ) : (
-                <Text as="p" color="text-high">
-                  No dashboards yet
-                </Text>
-              )}
-            </Box>
-          )}
-          {onSetDefault ? (
-            <Flex justify="end" p="2" className={styles.pickerFooter}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setOpenAndReset(false);
-                  onSetDefault();
-                }}
-              >
-                Set Project default…
-              </Button>
+    // Caps the trigger, which truncates the title to fit.
+    <Box maxWidth="320px" minWidth="0">
+      <Popover
+        open={open}
+        onOpenChange={setOpenAndReset}
+        align="start"
+        sideOffset={4}
+        showArrow={false}
+        ariaLabel="Choose a dashboard"
+        flush
+        width={380}
+        trigger={
+          <Button
+            variant="outline"
+            color="gray"
+            aria-label={
+              selected ? `Dashboard: ${selected.title}` : "Choose a dashboard"
+            }
+            icon={<PiSquaresFour />}
+            truncate
+          >
+            <Flex align="center" gap="2" minWidth="0">
+              <Text weight={selected ? "semibold" : "regular"} truncate>
+                {selected?.title ?? "Choose a dashboard"}
+              </Text>
+              <PiCaretDown aria-hidden />
             </Flex>
-          ) : null}
-        </Flex>
-      }
-    />
+          </Button>
+        }
+        content={
+          <Flex direction="column">
+            <Box p="2">
+              <TextField
+                role="combobox"
+                aria-label="Search dashboards"
+                aria-expanded
+                aria-controls={options.length ? `${id}-listbox` : undefined}
+                aria-autocomplete="list"
+                aria-activedescendant={
+                  options[active] ? optionId(active) : undefined
+                }
+                placeholder="Search dashboards"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setActive(-1);
+                }}
+                onKeyDown={onKeyDown}
+              />
+            </Box>
+            {options.length ? (
+              <Box
+                id={`${id}-listbox`}
+                role="listbox"
+                aria-label="Dashboards"
+                className={styles.pickerList}
+              >
+                {renderGroup("defaults", "Defaults", defaults, 0)}
+                {renderGroup("all", "All dashboards", all, defaults.length)}
+              </Box>
+            ) : (
+              <Box px="3" py="4" role="status">
+                {query.trim() ? (
+                  <>
+                    <Text as="p" color="text-high">
+                      No dashboards match &quot;{query.trim()}&quot;
+                    </Text>
+                    <Text as="p" size="sm" color="text-mid">
+                      Try a different name or owner.
+                    </Text>
+                  </>
+                ) : (
+                  <Text as="p" color="text-high">
+                    No dashboards yet
+                  </Text>
+                )}
+              </Box>
+            )}
+            {onSetDefault ? (
+              <Flex justify="end" p="2" className={styles.pickerFooter}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setOpenAndReset(false);
+                    onSetDefault();
+                  }}
+                >
+                  Set Project default…
+                </Button>
+              </Flex>
+            ) : null}
+          </Flex>
+        }
+      />
+    </Box>
   );
 }
