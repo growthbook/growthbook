@@ -37,6 +37,10 @@ export default function HomeDashboard({
     null,
   );
   const { dashboards } = useDashboards(false);
+  // The one list of Projects this user can set a default for.
+  const editable = projects.filter((p) =>
+    permissionsUtil.canUpdateProject(p.id),
+  );
 
   // Hidden while loading or on error too: nothing resolves yet, and a
   // skeleton for a block that may not show would shift the page.
@@ -68,11 +72,7 @@ export default function HomeDashboard({
           project={currentProject}
           selected={shown}
           onPick={setPickId}
-          onSetDefault={
-            projects.some((p) => permissionsUtil.canUpdateProject(p.id))
-              ? () => setSettingDefault(true)
-              : null
-          }
+          onSetDefault={editable.length ? () => setSettingDefault(true) : null}
         />
         {isProjectDefault && currentProject ? (
           <Tooltip
@@ -101,6 +101,7 @@ export default function HomeDashboard({
       {settingDefault ? (
         <SetProjectDefaultModal
           initialProjectId={project || null}
+          editable={editable}
           dashboards={dashboards}
           onClose={() => setSettingDefault(false)}
           onSaved={(savedProjectId) => {

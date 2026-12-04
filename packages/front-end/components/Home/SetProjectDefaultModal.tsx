@@ -8,30 +8,29 @@ import Checkbox from "@/ui/Checkbox";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
-import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSetProjectDefaultDashboard } from "@/hooks/useSetProjectDefaultDashboard";
-import { useDefinitions } from "@/services/DefinitionsContext";
-import type { HomeDashboardItem } from "./dashboard";
+import {
+  type HomeDashboardItem,
+  type HomeProject,
+  compareDashboardTitles,
+} from "./dashboard";
 
 // Sets a Project's default dashboard for everyone in it. Only Projects the
 // user can update are offered; the server checks the same permission.
 export default function SetProjectDefaultModal({
   initialProjectId,
+  editable,
   dashboards,
   onClose,
   onSaved,
 }: {
   initialProjectId: string | null;
+  editable: readonly (HomeProject & { name: string })[];
   dashboards: readonly HomeDashboardItem[];
   onClose: () => void;
   onSaved: (projectId: string) => void;
 }): ReactElement {
-  const { projects } = useDefinitions();
-  const permissionsUtil = usePermissionsUtil();
   const setProjectDefaultDashboard = useSetProjectDefaultDashboard();
-  const editable = projects.filter((p) =>
-    permissionsUtil.canUpdateProject(p.id),
-  );
 
   const currentDefaultId = (projectId: string) => {
     const p = editable.find((e) => e.id === projectId);
@@ -55,7 +54,7 @@ export default function SetProjectDefaultModal({
   const defaultName = dashboards.find((d) => d.id === defaultId)?.title;
   const eligible = dashboards
     .filter((d) => isDashboardEligibleAsProjectDefault(d, projectId))
-    .sort((a, b) => a.title.localeCompare(b.title));
+    .sort(compareDashboardTitles);
 
   return (
     <ModalStandard
