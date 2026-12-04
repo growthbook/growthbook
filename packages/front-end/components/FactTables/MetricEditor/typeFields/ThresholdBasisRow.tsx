@@ -65,21 +65,28 @@ function comparisonText(aggregateFilter: string): string {
 function ComparisonInput({
   value,
   onChange,
-  width,
 }: {
   value: string;
   onChange: (value: string) => void;
-  width?: string;
 }) {
   const { conditions, invalid } = parseAggregateFilter(value);
-  const [operator, setOperator] = useState(
-    operatorFor(conditions[0]?.operator ?? "")?.value ?? DEFAULT_OPERATOR,
-  );
-  const [amount, setAmount] = useState(conditions[0]?.value ?? "");
+  const savedOperator =
+    operatorFor(conditions[0]?.operator ?? "")?.value ?? DEFAULT_OPERATOR;
+  const savedAmount = conditions[0]?.value ?? "";
+  const [operator, setOperator] = useState(savedOperator);
+  const [amount, setAmount] = useState(savedAmount);
+  // The value last written from here; any other came from outside, such as
+  // a discarded change, and replaces what's shown.
+  const [written, setWritten] = useState(value);
+  if (value !== written) {
+    setWritten(value);
+    setOperator(savedOperator);
+    setAmount(savedAmount);
+  }
 
   if (conditions.length > 1 || invalid.length) {
     return (
-      <Box width={width}>
+      <Box width={HALF_WIDTH}>
         <TextField
           aria-label="Comparison"
           value={value}
@@ -89,12 +96,13 @@ function ComparisonInput({
     );
   }
 
-  const write = (nextOperator: string, nextAmount: string) =>
-    onChange(
-      AMOUNT.test(nextAmount)
-        ? `${OPERATOR_SQL[nextOperator]}${nextAmount}`
-        : "",
-    );
+  const write = (nextOperator: string, nextAmount: string) => {
+    const next = AMOUNT.test(nextAmount)
+      ? `${OPERATOR_SQL[nextOperator]}${nextAmount}`
+      : "";
+    setWritten(next);
+    onChange(next);
+  };
 
   return (
     <>
@@ -116,7 +124,7 @@ function ComparisonInput({
           }}
         />
       </Box>
-      <Box width={width}>
+      <Box width={HALF_WIDTH}>
         <TextField
           aria-label="Amount"
           type="number"
@@ -173,6 +181,12 @@ export function ThresholdBasisRow({
   }
 
   const width = inline ? HALF_WIDTH : undefined;
+  const comparison = (
+    <ComparisonInput
+      value={value.aggregateFilter || ""}
+      onChange={(aggregateFilter) => onChange({ ...value, aggregateFilter })}
+    />
+  );
   return (
     <Flex
       gap={inline ? "3" : "2"}
@@ -211,26 +225,14 @@ export function ThresholdBasisRow({
         }
       />
       {inline ? (
-        <ComparisonInput
-          width={width}
-          value={value.aggregateFilter || ""}
-          onChange={(aggregateFilter) =>
-            onChange({ ...value, aggregateFilter })
-          }
-        />
+        comparison
       ) : (
         <Flex direction="column">
           <Text as="label" weight="semibold">
             Comparison
           </Text>
           <Flex gap="2" align="center">
-            <ComparisonInput
-              width={HALF_WIDTH}
-              value={value.aggregateFilter || ""}
-              onChange={(aggregateFilter) =>
-                onChange({ ...value, aggregateFilter })
-              }
-            />
+            {comparison}
           </Flex>
         </Flex>
       )}
