@@ -42,7 +42,7 @@ function SingleDashboardPage() {
     dashboard?.projects,
   );
   const isOwner = !!dashboard?.userId && userId === dashboard.userId;
-  const isAdmin = permissionsUtil.canManageOrgSettings();
+  const isAdmin = permissionsUtil.canSuperDeleteReport();
   const canManage = isOwner || isAdmin;
   const canEdit =
     canManage || (dashboard?.editLevel === "published" && canUpdateDashboards);

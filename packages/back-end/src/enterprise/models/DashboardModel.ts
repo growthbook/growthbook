@@ -244,7 +244,7 @@ export class DashboardModel extends BaseClass {
   private isOwnerOrAdmin(doc: DashboardInterface): boolean {
     return (
       (!!doc.userId && doc.userId === this.context.userId) ||
-      this.context.permissions.canManageOrgSettings()
+      this.context.permissions.canSuperDeleteReport()
     );
   }
 

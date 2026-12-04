@@ -263,7 +263,7 @@ function DashboardEditor({
     DashboardSnapshotContext,
   );
   const isOwner = dashboardOwnerId === userId;
-  const isAdmin = permissionsUtil.canManageOrgSettings();
+  const isAdmin = permissionsUtil.canSuperDeleteReport();
   let canEdit = permissionsUtil.canUpdateGeneralDashboards(
     { projects: projects || [] },
     {},
