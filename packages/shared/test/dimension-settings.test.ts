@@ -10,7 +10,6 @@ import {
   countDimensionLevels,
   deriveDimensionSettings,
   derivePostStratificationDimensions,
-  getDimensionConfigRows,
   getDimensionsWithSpecifiedSlices,
   getExposureQueryDimensions,
   getExposureQueryEligibleDimensions,
@@ -442,62 +441,5 @@ describe("queries without a dimensions list", () => {
     applyDerivedDimensionSettings(settings);
     expect(settings.dimensionSettings).toEqual([]);
     expect(query.postStratificationDimensions).toEqual([]);
-    expect(getDimensionConfigRows({ settings, dimensions: [] })).toEqual([]);
-  });
-});
-
-describe("getDimensionConfigRows", () => {
-  it("reports flagged columns with no values or past the budget", () => {
-    const settings: DataSourceSettings = {
-      dimensionSettingsConfirmed: true,
-      dimensionSettings: [
-        { dimension: "exp:a", precompute: true },
-        { dimension: "exp:big", precompute: true },
-        { dimension: "exp:c", precompute: true },
-        { dimension: "exp:off", precompute: false },
-      ],
-      queries: {
-        exposure: [
-          makeQuery(
-            "q1",
-            [
-              ["a", 20],
-              ["big", 20],
-              ["c", 20],
-              ["off", 0],
-            ],
-            { postStratificationDimensions: ["exp:a"] },
-          ),
-          makeQuery("q2", [["c", 0]], { userIdTypes: ["anonymous_id"] }),
-        ],
-      },
-    };
-    const rows = getDimensionConfigRows({
-      settings,
-      dimensions: [
-        { id: "dim_1", name: "Plan", userIdType: "user_id", precompute: true },
-      ],
-    });
-
-    expect(rows.find((r) => r.dimension === "exp:a")).toMatchObject({
-      source: "exposureQuery",
-      precompute: true,
-      postStratificationExposureQueryIds: ["q1"],
-      problems: [],
-    });
-    expect(rows.find((r) => r.dimension === "exp:c")).toMatchObject({
-      exposureQueryIds: ["q1", "q2"],
-      identifierTypes: ["user_id", "anonymous_id"],
-      problems: [
-        { type: "over-budget", exposureQueryId: "q1" },
-        { type: "no-values", exposureQueryId: "q2" },
-      ],
-    });
-    expect(rows.find((r) => r.dimension === "exp:off")?.problems).toEqual([]);
-    expect(rows.find((r) => r.dimension === "dim_1")).toMatchObject({
-      source: "sql",
-      identifierTypes: ["user_id"],
-      precompute: true,
-    });
   });
 });

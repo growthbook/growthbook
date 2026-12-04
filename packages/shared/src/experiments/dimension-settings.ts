@@ -9,7 +9,6 @@ import {
   ExposureQuery,
 } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
-import { getExposureQueryIdentifierTypes } from "../util/exposure-queries";
 import { isProjectListValidForProject } from "../util";
 
 export const MAX_PRECOMPUTED_DIMENSION_CELLS = 1000;
@@ -302,99 +301,4 @@ export function syncDimensionSettingsWithSavedValues({
       }
     });
   return { dimensionSettings, postStratificationDimensions };
-}
-
-export type DimensionConfigProblem = {
-  type: "no-values" | "over-budget";
-  exposureQueryId: string;
-};
-
-export type DimensionConfigRow = {
-  // Dimension key for assignment query columns, dimension id for SQL dimensions
-  dimension: string;
-  name: string;
-  source: "exposureQuery" | "sql";
-  // Assignment queries that have the column; empty for SQL dimensions
-  exposureQueryIds: string[];
-  identifierTypes: string[];
-  precompute: boolean;
-  // Assignment queries whose post-stratification list includes the dimension
-  postStratificationExposureQueryIds: string[];
-  problems: DimensionConfigProblem[];
-};
-
-// Expects settings as returned by the API, where unconfirmed settings are
-// already derived.
-export function getDimensionConfigRows({
-  settings,
-  dimensions,
-}: {
-  settings: DataSourceSettings;
-  dimensions: Pick<
-    DimensionInterface,
-    "id" | "name" | "userIdType" | "precompute"
-  >[];
-}): DimensionConfigRow[] {
-  const exposureQueries = settings.queries?.exposure ?? [];
-  const flags = getPrecomputeFlags(settings.dimensionSettings);
-  const columns = [
-    ...new Set(exposureQueries.flatMap((q) => q.dimensions ?? [])),
-  ];
-
-  const columnRows = columns.map((column): DimensionConfigRow => {
-    const dimension = getExperimentDimensionKey(column);
-    const queries = exposureQueries.filter((q) =>
-      (q.dimensions ?? []).includes(column),
-    );
-    const precompute = flags.has(dimension);
-    const problems = precompute
-      ? queries.flatMap((q): DimensionConfigProblem[] => {
-          if (!getColumnsWithValues(q).has(column)) {
-            return [{ type: "no-values", exposureQueryId: q.id }];
-          }
-          const { eligibleDimensionsWithSlicesUnderMaxCells: underBudget } =
-            getExposureQueryEligibleDimensions({
-              exposureQuery: q,
-              datasourceSettings: {
-                ...settings,
-                dimensionSettingsConfirmed: true,
-              },
-              unitsTableDimensions: null,
-              nVariations: DIMENSION_SETTINGS_BUDGET_VARIATIONS,
-            });
-          return underBudget.some((d) => d.id === column)
-            ? []
-            : [{ type: "over-budget", exposureQueryId: q.id }];
-        })
-      : [];
-    return {
-      dimension,
-      name: column,
-      source: "exposureQuery",
-      exposureQueryIds: queries.map((q) => q.id),
-      identifierTypes: [
-        ...new Set(queries.flatMap(getExposureQueryIdentifierTypes)),
-      ],
-      precompute,
-      postStratificationExposureQueryIds: queries
-        .filter((q) => q.postStratificationDimensions?.includes(dimension))
-        .map((q) => q.id),
-      problems,
-    };
-  });
-
-  const sqlRows = dimensions.map(
-    (d): DimensionConfigRow => ({
-      dimension: d.id,
-      name: d.name,
-      source: "sql",
-      exposureQueryIds: [],
-      identifierTypes: [d.userIdType],
-      precompute: !!d.precompute,
-      postStratificationExposureQueryIds: [],
-      problems: [],
-    }),
-  );
-
-  return [...columnRows, ...sqlRows];
 }
