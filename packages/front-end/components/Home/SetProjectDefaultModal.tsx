@@ -15,8 +15,6 @@ import {
   compareDashboardTitles,
 } from "./dashboard";
 
-// Sets a Project's default dashboard for everyone in it. Only Projects the
-// user can update are offered; the server checks the same permission.
 export default function SetProjectDefaultModal({
   initialProjectId,
   editable,

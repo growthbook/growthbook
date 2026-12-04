@@ -21,9 +21,6 @@ import HomeCard from "./HomeCard";
 import SetProjectDefaultModal from "./SetProjectDefaultModal";
 import styles from "./Home.module.scss";
 
-// The Dashboard block. index.tsx mounts it only with the commercial feature
-// and keys it by org and Project, so a switch re-reads the Dashboard Pick.
-// This is the only writer of the Pick.
 export default function HomeDashboard({
   orgId,
 }: {
@@ -38,16 +35,12 @@ export default function HomeDashboard({
     null,
   );
   const { dashboards, loading, error, mutateDashboards } = useDashboards(false);
-  // The one list of Projects this user can set a default for.
   const editable = projects.filter((p) =>
     permissionsUtil.canUpdateProject(p.id),
   );
   const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
 
-  // A failed background refresh keeps the dashboards it already has.
   if (loading || (error && !dashboards.length)) {
-    // Show the wait or failure only when a dashboard is expected; otherwise
-    // the block may not show at all, and a skeleton would shift the page.
     if (!pickId && !currentProject?.defaultDashboardId) return null;
     return (
       <Box className={styles.full}>
@@ -71,8 +64,6 @@ export default function HomeDashboard({
     project: currentProject,
     pickId,
   });
-  // Nothing resolves: Project editors get a slim header to pick or set a
-  // default; everyone else sees no block.
   if (!shown && !onSetDefault) return null;
 
   const isProjectDefault =
@@ -133,7 +124,6 @@ export default function HomeDashboard({
       </Flex>
       {shown ? (
         <Box p="3">
-          {/* Keyed so each dashboard gets a fresh snapshot provider. */}
           <DashboardView key={shown.id} dashboard={shown} />
         </Box>
       ) : null}
@@ -144,7 +134,6 @@ export default function HomeDashboard({
           dashboards={dashboards}
           onClose={() => setSettingDefault(false)}
           onSaved={(savedProjectId) => {
-            // The new default shows, with its pill, instead of the pick.
             if (savedProjectId === project) setPickId(null);
           }}
         />
