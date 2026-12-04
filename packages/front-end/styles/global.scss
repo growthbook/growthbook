@@ -695,22 +695,27 @@ pre {
   }
 }
 
-// The page's background, which the page and anything pinned over it read.
-// Experiment pages are white (the panel color, dark in dark mode).
-// The app header takes the page's, unless the page starts with a bar of
-// another color that runs up under it: data-header-bg on that bar paints the
-// bar and the header alike.
 .radix-themes {
+  // The whole page's background, which the page and anything pinned over it
+  // read.
   --page-bg: var(--color-background);
+  // The app header's alone. It follows the page's unless a rule below says
+  // otherwise.
   --header-bg: var(--page-bg);
+  // Experiment pages are the panel color (white, dark in dark mode) from top
+  // to bottom, so the header is too.
   &:has(> .main:is(.experiment, .bandit, .holdout)),
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
+  // A page that keeps its own background but starts with a panel-colored bar
+  // running up under the header (DetailsPageHeader.tsx): only the header
+  // changes, to match that bar.
   &:has([data-header-bg="panel"]) {
     --header-bg: var(--color-panel-solid);
   }
 }
+// The bar itself, painted by the same attribute that sets the header's color.
 [data-header-bg="panel"] {
   background-color: var(--color-panel-solid);
 }
