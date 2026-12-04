@@ -128,7 +128,12 @@ export function RowFilterSampleRowsModal({
       dismissible={!hasUnsavedChanges}
     >
       <Modal.Header>
-        <Modal.Title>{tableName} – sample rows</Modal.Title>
+        <Modal.Title>
+          {tableName}{" "}
+          <Text size="inherit" weight="regular" color="text-mid">
+            – sample rows
+          </Text>
+        </Modal.Title>
       </Modal.Header>
       <Modal.Body>
         {columnSource ? (
