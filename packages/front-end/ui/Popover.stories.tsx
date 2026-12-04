@@ -122,7 +122,7 @@ export default function PopoverStories() {
           <Text weight="medium">Anchor that fills its row</Text>
         </Box>
         <Popover
-          trigger={<Box className="box p-2">The whole row is the anchor</Box>}
+          trigger={<Box p="2">The whole row is the anchor</Box>}
           anchorOnly
           anchorDisplay="block"
           openOnHover
