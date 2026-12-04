@@ -541,7 +541,7 @@ export default function MetricEditor({
     form.setValue("numerator", { ...numerator, ...v });
   const valueShape = shapeForValueType(formType);
 
-  const sections = (
+  return (
     <>
       <PageSection title="Details" first>
         {canEditDetails ? (
@@ -736,7 +736,24 @@ export default function MetricEditor({
             </SetupFieldRow>
           </>
         )}
-        {detailRows}
+        {isNew ? (
+          <SetupFieldRow label="Data source" labelAlign="center">
+            <DataSourcePicker
+              value={datasourceId}
+              options={datasourceOptions}
+              onChange={changeDatasource}
+              // Switching clears the chosen fact tables, so confirm once there are any.
+              confirmMessage={
+                hasChosenFactTable
+                  ? (name) =>
+                      `Changing the Data Source clears the fact tables you've chosen. Switch to "${name}"?`
+                  : null
+              }
+            />
+          </SetupFieldRow>
+        ) : (
+          detailRows
+        )}
       </PageSection>
 
       <PageSection title="Definition">
@@ -975,26 +992,5 @@ export default function MetricEditor({
           previewEl,
         )}
     </>
-  );
-
-  if (!isNew) return sections;
-  return (
-    <Flex direction="column" gap="3">
-      <Flex mt="-2">
-        <DataSourcePicker
-          value={datasourceId}
-          options={datasourceOptions}
-          onChange={changeDatasource}
-          // Switching clears the chosen fact tables, so confirm once there are any.
-          confirmMessage={
-            hasChosenFactTable
-              ? (name) =>
-                  `Changing the Data Source clears the fact tables you've chosen. Switch to "${name}"?`
-              : null
-          }
-        />
-      </Flex>
-      {sections}
-    </Flex>
   );
 }

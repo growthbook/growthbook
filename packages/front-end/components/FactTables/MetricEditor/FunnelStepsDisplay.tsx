@@ -9,7 +9,7 @@ import { PartCard } from "@/components/FactTables/MetricEditor/cardLayout";
 import {
   conversionWindowText,
   FunnelStepGap,
-  FunnelStepLabel,
+  FunnelStepTitle,
 } from "@/components/FactTables/MetricEditor/funnelStepParts";
 
 export default function FunnelStepsDisplay({
@@ -27,11 +27,16 @@ export default function FunnelStepsDisplay({
           <Fragment key={i}>
             {i > 0 && <FunnelStepGap />}
             <PartCard
-              label={<FunnelStepLabel index={i} />}
+              label={i === 0 ? "Steps" : null}
               title={
-                <Text weight="semibold" color="text-high">
-                  {step.name || `Step ${i + 1}`}
-                </Text>
+                <FunnelStepTitle
+                  index={i}
+                  name={
+                    <Text weight="semibold" color="text-high">
+                      {step.name || `Step ${i + 1}`}
+                    </Text>
+                  }
+                />
               }
             >
               <SetupFieldRow label="Fact table" content="text">

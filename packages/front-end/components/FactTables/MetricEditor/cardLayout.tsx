@@ -75,7 +75,7 @@ export function PartCard({
       </Box>
       <Frame
         mb="0"
-        px="4"
+        px="5"
         py="2"
         flexGrow="1"
         flexBasis="0"

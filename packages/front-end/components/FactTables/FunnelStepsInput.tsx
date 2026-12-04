@@ -55,7 +55,7 @@ import {
 import {
   conversionWindowEnd,
   FunnelStepGap,
-  FunnelStepLabel,
+  FunnelStepTitle,
 } from "@/components/FactTables/MetricEditor/funnelStepParts";
 import FunnelStepActionsMenu from "./FunnelStepActionsMenu";
 import FunnelStepDragHandle from "./FunnelStepDragHandle";
@@ -387,28 +387,32 @@ function FunnelStepRowsInput({
       style={pinned ? undefined : style}
     >
       <PartCard
-        label={
-          <FunnelStepLabel
+        label={index === 0 ? "Steps" : null}
+        title={
+          <FunnelStepTitle
             index={index}
-            after={
+            before={
               pinned ? undefined : (
-                <FunnelStepDragHandle
-                  handleProps={handle}
-                  label={step.name || `step ${index + 1}`}
-                />
+                // Hangs in the card's padding, so every number lines up.
+                <Box ml="-20px" mr="-2px">
+                  <FunnelStepDragHandle
+                    handleProps={handle}
+                    label={step.name || `step ${index + 1}`}
+                  />
+                </Box>
               )
             }
-          />
-        }
-        title={
-          <TextField
-            aria-label={`Step ${index + 1} name`}
-            placeholder={`Step ${index + 1}`}
-            value={step.name}
-            onChange={(e) => updateStep(index, { name: e.target.value })}
-            required
-            className={styles.stepName}
-            containerClassName={styles.stepNameContainer}
+            name={
+              <TextField
+                aria-label={`Step ${index + 1} name`}
+                placeholder={`Step ${index + 1}`}
+                value={step.name}
+                onChange={(e) => updateStep(index, { name: e.target.value })}
+                required
+                className={styles.stepName}
+                containerClassName={styles.stepNameContainer}
+              />
+            }
           />
         }
         actions={
@@ -432,7 +436,7 @@ function FunnelStepRowsInput({
           >
             <Flex direction="column" gap="2" align="start">
               <Checkbox
-                label="Keep fact table from previous step"
+                label="Same as previous step"
                 weight="regular"
                 value={inheritTable}
                 setValue={(v) => setInheritTable(v === true)}

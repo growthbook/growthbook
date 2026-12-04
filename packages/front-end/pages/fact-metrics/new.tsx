@@ -10,7 +10,11 @@ import { duplicateFactMetric } from "@/services/metrics";
 import { getSafeReturnUrl } from "@/services/returnUrl";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
-import { DetailsPageTitleBar } from "@/components/Layout/DetailsPageHeader";
+import {
+  DetailsPageTabs,
+  DetailsPageTitleBar,
+} from "@/components/Layout/DetailsPageHeader";
+import { TabsTrigger } from "@/ui/Tabs";
 import Badge from "@/ui/Badge";
 import PageHead from "@/components/Layout/PageHead";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -21,7 +25,6 @@ import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
-import { DetailsPanelToggle } from "@/components/CollapsiblePanelLayout";
 import {
   parseMetricTemplate,
   parseRowFiltersParam,
@@ -180,13 +183,15 @@ export default function NewFactMetricPage() {
         badges={
           <Badge label="Draft" color="pink" variant="solid" radius="full" />
         }
-        actions={
-          <DetailsPanelToggle
-            open={preview.open}
-            setOpen={preview.toggle}
-            name="preview"
-          />
-        }
+      />
+      {/* Its other tabs show what a saved metric is used in. */}
+      <DetailsPageTabs
+        value="overview"
+        onValueChange={() => {}}
+        triggers={<TabsTrigger value="overview">Overview</TabsTrigger>}
+        detailsOpen={preview.open}
+        setDetailsOpen={preview.toggle}
+        panelName="preview"
       />
       <DetailsPanelLayout
         details={preview}
@@ -200,7 +205,7 @@ export default function NewFactMetricPage() {
           />
         }
       >
-        <Box className="details-column" pt="5">
+        <Box className="details-column" pt="2">
           {!canCreate ? (
             <Callout status="error">
               You don&apos;t have permission to create Fact Metrics in this
