@@ -106,9 +106,11 @@ export function RowFilterInput({
         columnSource={columnSource}
         dateInputWidth={260}
       />
-      <RowFilterActions onAdd={(filter) => setValue([...value, filter])}>
+      {/* Right after the add actions, not across a wide row from them. */}
+      <Flex align="center" gap="4" wrap="wrap">
+        <RowFilterActions onAdd={(filter) => setValue([...value, filter])} />
         {hideLabel ? sampleRows : null}
-      </RowFilterActions>
+      </Flex>
     </Flex>
   );
 }
