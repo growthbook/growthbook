@@ -1,10 +1,10 @@
-import mutate, { DeclarativeMutation } from "dom-mutator";
 import type {
   ApplyDomChangesCallback,
   AutoExperimentVariation,
   Plugin,
 } from "../types/growthbook";
 import { addAutoExperimentHandler } from "./utils/auto-experiments";
+import { applyDOMMutation } from "./utils/dom-mutations";
 
 export type VisualEditorPluginOptions = {
   /**
@@ -58,10 +58,7 @@ function applyDOMChanges(
         ? mutation.selector
         : withoutScripts(mutation.selector);
       if (!selector) return;
-      undo.push(
-        mutate.declarative({ ...mutation, selector } as DeclarativeMutation)
-          .revert,
-      );
+      undo.push(applyDOMMutation({ ...mutation, selector }));
     });
   }
   return () => {
