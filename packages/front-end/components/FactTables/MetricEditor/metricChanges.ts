@@ -104,6 +104,27 @@ export function getMetricChanges(
   return all.filter((change) => pathsChanged(before, after, change.paths));
 }
 
+// Whether a field has an unsaved change. After a new metric type only the
+// type is marked, not the definition fields it rewrote.
+export function fieldChanged(
+  before: FormValues,
+  after: FormValues,
+  paths: string[],
+) {
+  const typeChanged = before.metricType !== after.metricType;
+  return pathsChanged(
+    before,
+    after,
+    typeChanged
+      ? paths.filter(
+          (path) =>
+            path === "metricType" ||
+            !DEFINITION_PATHS.includes(path.split(".")[0]),
+        )
+      : paths,
+  );
+}
+
 // Whether any of a field's form paths has an unsaved change.
 const UnsavedChangesContext = createContext<(...paths: string[]) => boolean>(
   () => false,

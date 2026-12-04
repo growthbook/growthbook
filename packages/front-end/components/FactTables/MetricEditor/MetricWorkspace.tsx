@@ -76,8 +76,8 @@ import { createNavigationCancellation } from "./navigationCancellation";
 import {
   comparableFormValues,
   getMetricChanges,
+  fieldChanged,
   MetricChange,
-  pathsChanged,
   UnsavedChangesProvider,
 } from "./metricChanges";
 
@@ -462,7 +462,7 @@ export default function MetricWorkspace({
   const [changesOpen, setChangesOpen] = useState(false);
   const changed = (...paths: string[]) =>
     isEditing && !!existing && !!baselineValues
-      ? pathsChanged(baselineValues, values, paths)
+      ? fieldChanged(baselineValues, values, paths)
       : false;
   const pickPaths = (from: CreateFactMetricFormProps, paths: string[]) =>
     Object.fromEntries(paths.map((path) => [path, get(from, path)]));

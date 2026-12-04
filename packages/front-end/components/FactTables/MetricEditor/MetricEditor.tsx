@@ -44,6 +44,7 @@ import { tagLinkProps } from "@/services/search";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import UnsavedDot from "@/components/UnsavedDot";
 import { QuickEditRow } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import {
   getFunnelPreviewSQL,
@@ -715,15 +716,18 @@ export default function MetricEditor({
 
         <SectionFrame title="Metric Type" slim>
           {canEdit ? (
-            <MetricTypeSelect
-              value={formType}
-              onChange={changeFormType}
-              hasRetentionMetrics={hasCommercialFeature("retention-metrics")}
-              hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
-              hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
-              hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
-              quantileAvailableForDatasource={quantileAvailableForDatasource}
-            />
+            <Box position="relative">
+              {changed("metricType") ? <UnsavedDot /> : null}
+              <MetricTypeSelect
+                value={formType}
+                onChange={changeFormType}
+                hasRetentionMetrics={hasCommercialFeature("retention-metrics")}
+                hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
+                hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
+                hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
+                quantileAvailableForDatasource={quantileAvailableForDatasource}
+              />
+            </Box>
           ) : (
             <Flex align="center" gap="2">
               <MetricTypeIcon type={formType} small />

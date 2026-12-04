@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { CreateFactMetricFormProps } from "@/services/metrics";
 import {
   comparableFormValues,
+  fieldChanged,
   getMetricChanges,
   pathsChanged,
 } from "./metricChanges";
@@ -85,5 +86,20 @@ describe("comparableFormValues", () => {
         "numerator.rowFilters",
       ]),
     ).toBe(false);
+  });
+});
+
+describe("fieldChanged", () => {
+  it("marks only the type after a type change", () => {
+    const after = {
+      ...base,
+      metricType: "mean",
+      denominator: null,
+    } as CreateFactMetricFormProps;
+    expect(fieldChanged(base, after, ["metricType"])).toBe(true);
+    expect(fieldChanged(base, after, ["denominator.column"])).toBe(false);
+    expect(fieldChanged(base, { ...after, inverse: true }, ["inverse"])).toBe(
+      true,
+    );
   });
 });
