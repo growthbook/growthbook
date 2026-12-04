@@ -67,6 +67,7 @@ export type AppFeatures = {
   "hide-optional-get-started-steps": boolean;
   holdouts_feature: boolean;
   "home-marketing-banner": Record<string, unknown>;
+  "home-v13": boolean;
   "hubspot-license-sync": boolean;
   "ideas-feature": boolean;
   "import-from-statsig": boolean;
