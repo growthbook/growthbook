@@ -7,8 +7,11 @@ import {
   ensureIndexOnce,
   isDuplicateKeyErrorForIndex,
 } from "back-end/src/util/mongo.util";
-import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { MakeModelClass } from "./BaseModel";
+
+// The query runner renews an import's heartbeat every 30 seconds, so this
+// allows a few missed renewals before the import counts as dead.
+export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000;
 
 // At most one running import per group. Starting one is inserting into this.
 const RUNNING_IMPORT_INDEX = "organization_1_savedGroupId_1_running";

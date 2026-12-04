@@ -21,6 +21,7 @@ import {
 import {
   assertWarehouseImportSlotFree,
   deleteStagedImportFile,
+  logUnrecordedImportVersion,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
   BadRequestError,
@@ -234,15 +235,7 @@ async function logIfVersionPublishedUnrecorded(
       warehouseImport.stagingKey,
     );
     if (!upload) return;
-    context.logger.error(
-      {
-        importId: warehouseImport.id,
-        savedGroupId: warehouseImport.savedGroupId,
-        uploadVersion: upload.version,
-        status: warehouseImport.status,
-      },
-      "Warehouse import published a Saved Group version after it was no longer running",
-    );
+    logUnrecordedImportVersion(context, warehouseImport, upload.version);
   } catch (e) {
     context.logger.error(
       e,

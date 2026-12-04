@@ -46,10 +46,6 @@ export async function withWarehouseImportSlot<T>(
   }
 }
 
-// The query runner renews an import's heartbeat every 30 seconds, so this
-// allows a few missed renewals before the import counts as dead.
-export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000;
-
 /**
  * A remote Saved Group CSV of the given ids. The first line is the attribute
  * name, which the parser reads as a header, so an id equal to it isn't
@@ -93,5 +89,22 @@ export async function deleteStagedImportFile(
       err,
       "Could not delete a failed warehouse import's staged file",
     ),
+  );
+}
+
+/** A version the import created but couldn't record, so nothing points to it. */
+export function logUnrecordedImportVersion(
+  context: Context,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+  uploadVersion: number,
+): void {
+  context.logger.error(
+    {
+      importId: warehouseImport.id,
+      savedGroupId: warehouseImport.savedGroupId,
+      uploadVersion,
+      status: warehouseImport.status,
+    },
+    "Warehouse import published a Saved Group version after it was no longer running",
   );
 }

@@ -5,7 +5,7 @@ import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
 import { getWarehouseImport } from "back-end/src/services/savedGroupWarehouseImports";
-import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/services/savedGroupWarehouseImports.util";
+import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),

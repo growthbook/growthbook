@@ -20,6 +20,7 @@ import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedG
 import {
   deleteStagedImportFile,
   importStatusForQuery,
+  logUnrecordedImportVersion,
   MAX_WAREHOUSE_IMPORT_ID_LENGTH,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
   toMembersCsv,
@@ -81,10 +82,11 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   async startQueries(
     params: SavedGroupWarehouseImportParams,
   ): Promise<Queries> {
-    if (!(this.integration instanceof SqlIntegration)) {
+    const integration = this.integration;
+    if (!(integration instanceof SqlIntegration)) {
       throw new Error("Populations only support SQL Data Sources");
     }
-    const sql = this.integration.getPopulationMembersQuery(
+    const sql = integration.getPopulationMembersQuery(
       params.population,
       params.factTableMap,
       params.dateRange,
@@ -97,7 +99,13 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         dependencies: [],
         run: (query, setExternalId, queryMetadata) =>
           withWarehouseImportSlot(() =>
-            this.writeMembers(params, query, setExternalId, queryMetadata),
+            this.writeMembers(
+              integration,
+              params,
+              query,
+              setExternalId,
+              queryMetadata,
+            ),
           ),
         queryType: "populationImport",
       }),
@@ -105,14 +113,17 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   }
 
   private async writeMembers(
+    integration: SqlIntegration,
     params: SavedGroupWarehouseImportParams,
     query: string,
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse<{ memberCount: number }[]>> {
-    const { rows, statistics } = await (
-      this.integration as SqlIntegration
-    ).runQuery(query, setExternalId, queryMetadata);
+    const { rows, statistics } = await integration.runQuery(
+      query,
+      setExternalId,
+      queryMetadata,
+    );
     if (rows.length > MAX_WAREHOUSE_IMPORT_MEMBERS) {
       throw new Error(
         `This Population has more than ${MAX_WAREHOUSE_IMPORT_MEMBERS.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
@@ -217,15 +228,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!updated) {
       const latest = await this.getLatestModel();
       if (result?.uploadVersion !== undefined) {
-        this.context.logger.error(
-          {
-            importId: this.model.id,
-            savedGroupId: this.model.savedGroupId,
-            uploadVersion: result.uploadVersion,
-            status: latest.status,
-          },
-          "Warehouse import published a Saved Group version after it was no longer running",
-        );
+        logUnrecordedImportVersion(this.context, latest, result.uploadVersion);
       }
       return latest;
     }
