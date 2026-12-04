@@ -1,3 +1,4 @@
+import { ReactNode } from "react";
 import { Flex } from "@radix-ui/themes";
 import { PiChartBar } from "react-icons/pi";
 import EmptyStateMessage from "@/components/EmptyStateMessage";
@@ -6,24 +7,34 @@ import styles from "./PreviewEmptyState.module.scss";
 // Relative heights of the placeholder bars, as a percent of the tallest.
 const PLACEHOLDER_BARS = [62, 68, 54, 75, 83, 46, 100];
 
-// Shown in place of a preview chart before the first run.
+// Shown in place of a preview chart: before the first run, over placeholder
+// bars, or when there is nothing to chart.
 export default function PreviewEmptyState({
+  title = "Preview will appear here",
   description,
+  icon = <PiChartBar size={20} />,
+  placeholder = true,
 }: {
-  description: string;
+  title?: string;
+  description: ReactNode;
+  icon?: ReactNode;
+  placeholder?: boolean;
 }) {
   return (
-    <Flex direction="column" align="center" gap="3" pb="2">
-      <div className={styles.placeholderBars} aria-hidden="true">
-        {PLACEHOLDER_BARS.map((height, i) => (
-          <span key={i} style={{ height: `${height}%` }} />
-        ))}
-      </div>
-      <EmptyStateMessage
-        icon={<PiChartBar size={20} />}
-        title="Preview will appear here"
-        description={description}
-      />
+    <Flex
+      direction="column"
+      align="center"
+      gap="4"
+      py={placeholder ? "0" : "6"}
+    >
+      {placeholder ? (
+        <div className={styles.placeholderBars} aria-hidden="true">
+          {PLACEHOLDER_BARS.map((height, i) => (
+            <span key={i} style={{ height: `${height}%` }} />
+          ))}
+        </div>
+      ) : null}
+      <EmptyStateMessage icon={icon} title={title} description={description} />
     </Flex>
   );
 }

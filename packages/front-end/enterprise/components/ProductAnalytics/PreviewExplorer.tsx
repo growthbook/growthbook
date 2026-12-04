@@ -11,6 +11,7 @@ import LoadingSpinner from "@/components/LoadingSpinner";
 import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
 import Text from "@/ui/Text";
 import Tooltip from "@/ui/Tooltip";
 import { ExplorerProvider, useExplorerContext } from "./ExplorerContext";
@@ -26,7 +27,7 @@ type PreviewExplorerProps = {
   /** Null while the definition is incomplete; only the footer is interactive. */
   config: ExplorationConfig | null;
   trackingSource: string;
-  /** Rendered in the header row, left of the date range note. */
+  /** Rendered above the chart. */
   controls?: ReactNode;
   emptyDescription: string;
   /** Empty-state copy when `config` is null. Defaults to `emptyDescription`. */
@@ -109,28 +110,22 @@ function PreviewBody({
   const disabled = loading || !config || !isSubmittable;
 
   if (managedWarehouseUnavailable) {
-    return <Text color="text-mid">{warehouseUnavailableText}</Text>;
+    return (
+      <PreviewEmptyState
+        title="Preview not available yet"
+        description={warehouseUnavailableText}
+        placeholder={false}
+      />
+    );
   }
 
   return (
     <Flex direction="column" gap="3" minHeight="0" aria-busy={loading}>
-      {outdated && (
-        <Callout status="warning" size="sm">
-          {config
-            ? "Changes not applied. Run the query to refresh."
-            : "Complete the definition, then run the query."}
-        </Callout>
-      )}
-      {(config || exploration) && (
-        <Flex align="center" justify="between" gap="2" wrap="wrap">
-          {controls}
-          <Text size="sm" color="text-mid">
-            Last 7 complete days (UTC)
-          </Text>
-        </Flex>
-      )}
+      {(config || exploration) && controls}
       {error && !loading ? (
-        <Callout status="error">{error}</Callout>
+        <Callout status="error" size="sm">
+          {error}
+        </Callout>
       ) : loading && !exploration ? (
         <Flex p="4" align="center" justify="center">
           <LoadingSpinner />
@@ -151,14 +146,26 @@ function PreviewBody({
         />
       )}
       <PreviewFooter>
-        {exploration && !outdated ? (
-          // Once results are current, re-running is a quiet refresh.
-          <Flex justify="end" align="center" gap="3">
-            <Tooltip content={datetime(exploration.dateUpdated)}>
-              <Text size="sm" color="text-mid">
-                Updated {ago(exploration.dateUpdated)}
-              </Text>
-            </Tooltip>
+        <Flex justify="between" align="center" gap="3">
+          <Flex direction="column" minWidth="0">
+            {outdated ? (
+              <HelperText status="warning" size="sm">
+                {config ? "Changes not applied" : "Definition incomplete"}
+              </HelperText>
+            ) : null}
+            <Text size="sm" color="text-mid">
+              Last 7 complete days (UTC)
+            </Text>
+            {exploration && !outdated ? (
+              <Tooltip content={datetime(exploration.dateUpdated)}>
+                <Text size="sm" color="text-mid">
+                  Updated {ago(exploration.dateUpdated)}
+                </Text>
+              </Tooltip>
+            ) : null}
+          </Flex>
+          {exploration && !outdated ? (
+            // Once results are current, re-running is a quiet refresh.
             <Button
               variant="ghost"
               icon={<PiArrowClockwise />}
@@ -167,14 +174,12 @@ function PreviewBody({
             >
               {loading ? "Refreshing…" : "Refresh"}
             </Button>
-          </Flex>
-        ) : (
-          <Flex justify="end">
+          ) : (
             <Button disabled={disabled} onClick={() => handleSubmit()}>
               Run query
             </Button>
-          </Flex>
-        )}
+          )}
+        </Flex>
       </PreviewFooter>
     </Flex>
   );

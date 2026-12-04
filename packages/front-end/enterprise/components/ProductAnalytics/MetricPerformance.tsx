@@ -8,7 +8,7 @@ import {
 } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import PermissionBlocker from "@/ui/PermissionBlocker";
-import Text from "@/ui/Text";
+import Callout from "@/ui/Callout";
 import {
   getMetricPreviewConfig,
   getMetricPreviewUnits,
@@ -60,6 +60,7 @@ export default function MetricPerformance({
   const denominatorFactTable = getFactTableById(
     metric?.denominator?.factTableId ?? "",
   );
+  const isRatio = metric?.metricType === "ratio";
   const dateRange = usePreviewDateRange();
   const config = useMemo(
     () =>
@@ -77,11 +78,11 @@ export default function MetricPerformance({
   const datasource = getDatasourceById(datasourceId);
   if (!datasource)
     return (
-      <DisabledPreview description="Select a fact table to see live sample data for the last 7 days." />
+      <DisabledPreview description="Select a fact table to see live sample data for the last 7 days" />
     );
   if (!permissions.canRunMetricQueries(datasource))
     return (
-      <DisabledPreview description="Live sample data for the last 7 days appears here.">
+      <DisabledPreview description="Live sample data for the last 7 days appears here">
         <PermissionBlocker>
           You don’t have permission to load this metric’s performance.
         </PermissionBlocker>
@@ -92,84 +93,38 @@ export default function MetricPerformance({
       <PreviewExplorer
         config={config}
         trackingSource="metric-preview"
-        emptyDescription="Run the query to see live sample data for the last 7 days."
-        incompleteDescription="Complete the metric definition to see live sample data for the last 7 days."
-        warehouseUnavailableText="Metric performance will be available when the warehouse is ready."
+        emptyDescription="Run the query to see live sample data for the last 7 days"
+        incompleteDescription="Complete the metric definition to see live sample data for the last 7 days"
+        warehouseUnavailableText="Metric performance will be available when the warehouse is ready"
         renderChart={(state) => <MetricPreviewChart {...state} />}
         controls={
-          <Flex
-            direction="column"
-            gap="3"
-            width={
-              metric?.metricType === "ratio" || metric?.metricType === "funnel"
-                ? "100%"
-                : undefined
-            }
-            minWidth="0"
-          >
-            {metric?.metricType === "ratio" && (
-              <Flex direction="column" gap="1">
-                <Text size="sm" weight="semibold" color="text-mid">
-                  Numerator
-                </Text>
-                <Text size="sm" color="text-mid">
-                  {numeratorFactTable?.name ||
-                    metric.numerator.factTableId ||
-                    "Select a fact table"}
-                </Text>
-              </Flex>
-            )}
+          <Flex direction="column" gap="3" width="100%" minWidth="0">
             {units.numerator.length > 0 && (
               <PreviewUnitSelect
                 units={units.numerator}
                 value={unit}
                 setValue={setSelectedUnit}
                 factTable={numeratorFactTable}
-                size={
-                  metric?.metricType === "ratio" ||
-                  metric?.metricType === "funnel"
-                    ? "md"
-                    : "sm"
-                }
-                aria-label={
-                  metric?.metricType === "ratio"
-                    ? "Numerator unit"
-                    : metric?.metricType === "funnel"
-                      ? "Shared unit for all steps"
-                      : "Unit"
-                }
+                label={isRatio ? "Numerator unit" : "Unit"}
               />
             )}
             {metric?.metricType === "funnel" &&
               units.numerator.length === 0 && (
-                <Text size="sm" color="text-mid">
-                  The steps need a shared identifier to preview this funnel.
-                </Text>
+                <Callout status="info" size="sm">
+                  The steps need a shared identifier to preview this funnel
+                </Callout>
               )}
-            {metric?.metricType === "ratio" && (
+            {isRatio && units.denominator.length > 0 && (
               <>
                 <RatioDivider />
-                <Flex direction="column" gap="1">
-                  <Text size="sm" weight="semibold" color="text-mid">
-                    Denominator
-                  </Text>
-                  <Text size="sm" color="text-mid">
-                    {denominatorFactTable?.name ||
-                      metric.denominator?.factTableId ||
-                      "Select a fact table"}
-                  </Text>
-                </Flex>
+                <PreviewUnitSelect
+                  units={units.denominator}
+                  value={denominatorUnit}
+                  setValue={setSelectedDenominatorUnit}
+                  factTable={denominatorFactTable}
+                  label="Denominator unit"
+                />
               </>
-            )}
-            {units.denominator.length > 0 && (
-              <PreviewUnitSelect
-                units={units.denominator}
-                value={denominatorUnit}
-                setValue={setSelectedDenominatorUnit}
-                factTable={denominatorFactTable}
-                size="md"
-                aria-label="Denominator unit"
-              />
             )}
           </Flex>
         }

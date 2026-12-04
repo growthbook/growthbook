@@ -105,8 +105,8 @@ export default function EventActivityCard({
           <PreviewExplorer
             config={config}
             trackingSource={trackingSource}
-            emptyDescription="Run the query to see daily event counts for the last 7 complete days."
-            warehouseUnavailableText="Event counts will be available when the warehouse is ready."
+            emptyDescription="Run the query to see daily event counts for the last 7 complete days"
+            warehouseUnavailableText="Event counts will be available when the warehouse is ready"
             renderChart={({ exploration }) => (
               <EventsChart
                 exploration={exploration}
@@ -116,7 +116,7 @@ export default function EventActivityCard({
             )}
           />
         ) : (
-          <DisabledPreview description="Daily event counts for the last 7 complete days appear here.">
+          <DisabledPreview description="Daily event counts for the last 7 complete days appear here">
             <PermissionBlocker>
               You don’t have permission to run queries on this Data Source.
             </PermissionBlocker>

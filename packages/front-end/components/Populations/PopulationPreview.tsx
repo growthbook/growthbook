@@ -98,7 +98,7 @@ export default function PopulationPreview({
       {!datasource ? (
         <Callout status="error">The Data Source is unavailable.</Callout>
       ) : !permissions.canRunMetricQueries(datasource) ? (
-        <DisabledPreview description="Daily member counts for the last 7 complete days appear here.">
+        <DisabledPreview description="Daily member counts for the last 7 complete days appear here">
           <PermissionBlocker>
             You don’t have permission to run queries on this Data Source.
           </PermissionBlocker>
@@ -107,9 +107,9 @@ export default function PopulationPreview({
         <PreviewExplorer
           config={config}
           trackingSource="population-preview"
-          emptyDescription="Run the query to see daily member counts for the last 7 complete days."
-          incompleteDescription="Complete the definition to preview members."
-          warehouseUnavailableText="The preview will be available when the warehouse is ready."
+          emptyDescription="Run the query to see daily member counts for the last 7 complete days"
+          incompleteDescription="Complete the definition to preview members"
+          warehouseUnavailableText="The preview will be available when the warehouse is ready"
           renderChart={({ exploration, submittedExploreState }) => (
             <MembersChart
               exploration={exploration}

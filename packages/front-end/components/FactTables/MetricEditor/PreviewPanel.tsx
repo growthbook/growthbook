@@ -13,6 +13,7 @@ import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
 import { MetricPreviewSql } from "@/components/FactTables/MetricEditor/previewSql";
 import MetricPerformance from "@/enterprise/components/ProductAnalytics/MetricPerformance";
+import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import styles from "./PreviewPanel.module.scss";
 import { getPreviewDraftMetric } from "./metricPreview";
 import {
@@ -34,15 +35,19 @@ export default function PreviewPanel({
   const [view, setView] = useState<"preview" | "sql">("preview");
   const liveDraftMetric = draft ? getDraftMetricPreview(draft) : null;
   // Only the query-relevant fields count as a change.
-  const debouncedDraftMetric = useDebouncedValue(
-    liveDraftMetric
-      ? JSON.stringify(getPreviewDraftMetric(liveDraftMetric))
-      : "",
-    liveDraftMetric,
-  );
+  const draftKey = liveDraftMetric
+    ? JSON.stringify(getPreviewDraftMetric(liveDraftMetric))
+    : "";
+  const debouncedDraftMetric = useDebouncedValue(draftKey, liveDraftMetric);
+  // The draft as editing began, when it still matched the saved metric.
+  const [baselineKey, setBaselineKey] = useState<string | null>(null);
+  if (!draft && baselineKey !== null) setBaselineKey(null);
+  if (draft && metric && baselineKey === null) setBaselineKey(draftKey);
+  // An unchanged draft previews the saved metric, so its results stay current.
+  const draftChanged = !!draft && (!metric || draftKey !== baselineKey);
   // An incomplete draft disables the preview at once instead of after the
   // delay, so a half-filled filter can't run the query from before the edit.
-  const previewMetric = draft
+  const previewMetric = draftChanged
     ? liveDraftMetric && debouncedDraftMetric
     : (metric ?? null);
   const currentMetric = draft ?? metric;
@@ -82,7 +87,7 @@ export default function PreviewPanel({
             <Box className={styles.sqlPreview}>
               {previewSql?.sql ? (
                 <Flex direction="column" gap="4">
-                  <Text size="sm" color="text-mid" as="div">
+                  <Text color="text-mid" as="div">
                     Illustrative SQL showing how experiments calculate this
                     metric. The Preview tab runs a simpler daily query without
                     exposure, metric windows, or per-unit capping.
@@ -135,14 +140,11 @@ export default function PreviewPanel({
             }}
           >
             {unavailableReason ? (
-              <Flex direction="column" gap="3">
-                <Text weight="semibold">
-                  Preview not available for this metric
-                </Text>
-                <Text size="sm" color="text-mid">
-                  {unavailableReason}
-                </Text>
-              </Flex>
+              <PreviewEmptyState
+                title="Preview not available"
+                description={unavailableReason}
+                placeholder={false}
+              />
             ) : (
               <Flex direction="column" gap="3" minHeight="0">
                 {caveat && (
@@ -156,7 +158,7 @@ export default function PreviewPanel({
                   key={currentMetric?.metricType}
                   metric={previewMetric}
                   datasourceId={currentMetric?.datasource ?? ""}
-                  draft={!!draft}
+                  draft={draftChanged}
                 />
               </Flex>
             )}

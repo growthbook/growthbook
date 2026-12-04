@@ -387,7 +387,7 @@ export default function FactMetricPage() {
           </>
         }
         badges={
-          <>{factMetric.archived && <Badge label="Archived" color="gray" />}</>
+          factMetric.archived ? <Badge label="Archived" color="gray" /> : null
         }
         actions={<DetailsPageActions newDraft={headerButtons} menu={menu} />}
       >

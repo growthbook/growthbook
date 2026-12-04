@@ -920,7 +920,7 @@ export default function MetricEditor({
         <PreviewPanel
           draft={canEdit ? form.watch() : null}
           previewSql={previewSql}
-          metric={canEdit ? null : existingMetric}
+          metric={existingMetric}
         />
       </Flex>
     </Grid>
