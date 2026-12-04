@@ -483,9 +483,6 @@ export function isIncrementalOverallUpdate(
   );
 }
 
-// Decides every dimension list of a snapshot once its runner is chosen. The
-// settings fields are stored for the runner to read; the queued lists run as
-// breakdowns after an Overall Results update on the Incremental Pipeline.
 export async function planSnapshotDimensions({
   context,
   experiment,

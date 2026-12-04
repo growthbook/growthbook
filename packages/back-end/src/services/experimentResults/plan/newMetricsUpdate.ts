@@ -338,9 +338,6 @@ type CopiedResultsSettingRule =
 const OUTDATED_REASON_REFUSES =
   "an Outdated reason refuses on a change, reading a value the parent never stored as the default";
 
-const PLANNED_DIMENSIONS_IGNORED =
-  "a parent planned before it was stored has none, and a change that reaches a copied result also changes `dimensions`, which is compared";
-
 export const COPIED_RESULTS_SETTING_RULES: Record<
   keyof ExperimentSnapshotSettings,
   CopiedResultsSettingRule
@@ -379,10 +376,13 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   dimensions: "refuses_off_results_pipeline",
   lookbackOverride: "refuses_off_results_pipeline",
   precomputedUnitDimensionIds: "refuses_off_results_pipeline",
-  // TODO(dimensions): refuse off the Results pipeline once its
-  // `postStratification` can differ from the `precomputed:` entries in
-  // `dimensions`.
-  exposureDimensions: { ignoredBecause: PLANNED_DIMENSIONS_IGNORED },
+  // TODO(dimensions): refuse off the Results pipeline once every parent has
+  // the field. Until then the Incremental Pipeline misses a changed
+  // `postStratification`, as it did when the runner derived it.
+  exposureDimensions: {
+    ignoredBecause:
+      "a parent planned before it was stored has none, and no copied number on the Results pipeline reads it",
+  },
   attributionModel: { ignoredBecause: OUTDATED_REASON_REFUSES },
   exposureQueryIdentifierType: { ignoredBecause: OUTDATED_REASON_REFUSES },
   regressionAdjustmentEnabled: {

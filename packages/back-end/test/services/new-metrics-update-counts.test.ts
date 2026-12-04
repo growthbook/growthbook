@@ -82,7 +82,6 @@ const planFullUpdate = (e: ExperimentInterface) => ({
   settings: getSnapshotSettings({
     experiment: e,
     phaseIndex: 0,
-    snapshotType: "standard",
     dimension: null,
     regressionAdjustmentEnabled: false,
     orgPriorSettings: undefined,

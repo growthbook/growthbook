@@ -1432,7 +1432,6 @@ describe("getChangedCopiedResultsSettings", () => {
           ...experiment,
         } as Partial<ExperimentInterface>),
         phaseIndex: 0,
-        snapshotType: "standard",
         dimension: null,
         regressionAdjustmentEnabled: false,
         orgPriorSettings: undefined,
@@ -2643,7 +2642,6 @@ describe("getComputableNewMetricIds matches the snapshot planner", () => {
     const planned = getSnapshotSettings({
       experiment,
       phaseIndex: 0,
-      snapshotType: "standard",
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,

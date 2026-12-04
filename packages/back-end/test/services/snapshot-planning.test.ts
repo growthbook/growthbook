@@ -353,7 +353,6 @@ function settingsHashForPhase({
     getSnapshotSettings({
       experiment,
       phaseIndex,
-      snapshotType: "standard",
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,
@@ -616,7 +615,6 @@ describe("snapshot planning", () => {
       const snapshotSettings = getSnapshotSettings({
         experiment,
         phaseIndex: 0,
-        snapshotType: "standard",
         dimension: null,
         regressionAdjustmentEnabled: false,
         orgPriorSettings: undefined,
@@ -651,7 +649,6 @@ describe("snapshot planning", () => {
     const snapshotSettings = getSnapshotSettings({
       experiment,
       phaseIndex: 0,
-      snapshotType: "standard",
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,
@@ -703,7 +700,6 @@ describe("snapshot planning", () => {
       const snapshotSettings = getSnapshotSettings({
         experiment,
         phaseIndex: 0,
-        snapshotType: "standard",
         dimension: null,
         regressionAdjustmentEnabled: false,
         orgPriorSettings: undefined,
@@ -748,7 +744,6 @@ describe("snapshot planning", () => {
     const snapshotSettings = getSnapshotSettings({
       experiment,
       phaseIndex: 0,
-      snapshotType: "standard",
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,
@@ -1419,7 +1414,6 @@ describe("snapshot planning", () => {
     const snapshotSettings = getSnapshotSettings({
       experiment,
       phaseIndex: 0,
-      snapshotType: "standard",
       dimension: null,
       regressionAdjustmentEnabled: false,
       orgPriorSettings: undefined,

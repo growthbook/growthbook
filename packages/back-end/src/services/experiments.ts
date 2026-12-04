@@ -757,7 +757,6 @@ export function createMetricEligibilityResolver(params: {
 type SnapshotSettingsArgs = {
   experiment: ExperimentInterface;
   phaseIndex: number;
-  snapshotType: SnapshotType;
   dimension: string | null;
   regressionAdjustmentEnabled: boolean;
   orgPriorSettings: MetricPriorSettings | undefined;
@@ -771,9 +770,6 @@ type SnapshotSettingsArgs = {
   cutoff?: Date | null;
 };
 
-// What is analyzed, whichever runner runs it. Its only dimension is the one
-// the snapshot is a breakdown by; planSnapshotDimensions plans the rest once
-// the runner is chosen.
 export function getSnapshotSettings({
   experiment,
   phaseIndex,
@@ -1907,7 +1903,6 @@ type RunnableSnapshot = ExperimentSnapshotInterface & {
   runnerKind: SnapshotQueryRunnerKind;
 };
 
-// One snapshot and how launch starts it
 export type PlannedSnapshot = {
   snapshot: RunnableSnapshot;
   useCache: boolean;
@@ -1917,7 +1912,6 @@ export type PlannedSnapshot = {
   fullRefreshReason: string | null;
 };
 
-// Everything one update launches
 export type PlannedResultsUpdate = {
   main: PlannedSnapshot;
   // Stored as queued. The DAG starts each once the main snapshot succeeds.
@@ -1999,7 +1993,6 @@ async function getSnapshotSettingsArgs({
     experiment,
     phaseIndex,
     orgPriorSettings: organization.settings?.metricDefaults?.priorSettings,
-    snapshotType: type,
     dimension,
     regressionAdjustmentEnabled: !!defaultAnalysisSettings.regressionAdjusted,
     settingsForSnapshotMetrics,
@@ -2367,9 +2360,6 @@ export async function planResultsUpdate({
   });
 }
 
-// Plans everything an update launches from the plan of its main snapshot: the
-// queued breakdowns as full snapshots and the DAG that starts them. Each
-// breakdown runs with `queuedSettings` and its one dimension.
 export function planUpdateSnapshots({
   main,
   queuedDimensions,
