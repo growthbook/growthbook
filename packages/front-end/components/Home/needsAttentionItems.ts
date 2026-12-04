@@ -162,6 +162,13 @@ type RevisionInput = Pick<
   >;
 };
 
+export function predatesCurrentFlag(
+  meta: Pick<FeatureMetaInfo, "dateCreated">,
+  created: Date | string,
+): boolean {
+  return new Date(meta.dateCreated) > new Date(created);
+}
+
 const OWN_DRAFT_REASON: Partial<
   Record<FeatureRevisionInterface["status"], string>
 > = {
@@ -176,7 +183,7 @@ export function fromRevision(
 ): NeedsAttentionItem | null {
   const meta = r.featureMeta;
   if (!meta || meta.archived) return null;
-  if (new Date(meta.dateCreated) > new Date(r.dateCreated)) return null;
+  if (predatesCurrentFlag(meta, r.dateCreated)) return null;
 
   const ownReason =
     userId !== null && eventUserPersonId(r.createdBy) === userId
@@ -246,7 +253,7 @@ export function fromSafeRollout(
   now: number,
 ): NeedsAttentionItem | null {
   if (sr.status !== "running" || !meta || meta.archived) return null;
-  if (new Date(meta.dateCreated) > new Date(sr.dateCreated)) return null;
+  if (predatesCurrentFlag(meta, sr.dateCreated)) return null;
   const daysLeft = safeRolloutDaysLeft(sr, now);
   const result = getSafeRolloutResultStatus({
     safeRollout: sr,
