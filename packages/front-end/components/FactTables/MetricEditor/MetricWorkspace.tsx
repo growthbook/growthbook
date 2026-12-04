@@ -32,6 +32,7 @@ import track from "@/services/track";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePageTop from "@/hooks/usePageTop";
+import useSessionStagedState from "@/hooks/useSessionStagedState";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import MetricEditor from "@/components/FactTables/MetricEditor/MetricEditor";
@@ -292,10 +293,39 @@ export default function MetricWorkspace({
     setBaselineValues(comparableFormValues(form.getValues()));
   };
   const isDirty = () => !leaving.current && snapshot() !== baseline.current;
+
+  // A saved metric's unsaved edits wait in the session, so leaving the page
+  // keeps them instead of asking first.
+  const [draft, setDraft, clearDraft] = useSessionStagedState<{
+    values: CreateFactMetricFormProps;
+    base: CreateFactMetricFormProps;
+  } | null>(existing ? `factMetricEdits:${existing.id}:values` : null, null);
+  const stopEditing = () => {
+    clearDraft();
+    setIsEditing(false);
+  };
+  useEffect(() => {
+    if (!isEditing || !existing || !baselineValues) return;
+    const { unsubscribe } = form.watch(() => {
+      if (isDirty())
+        setDraft({ values: form.getValues(), base: baselineValues });
+      else clearDraft();
+    });
+    return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditing, existing, baselineValues]);
+
   useEffect(() => {
     if (!isEditing) return;
     leaving.current = false;
-    resetBaseline();
+    if (draft) {
+      form.reset(draft.values);
+      baseline.current = JSON.stringify(savedFormValues(draft.base));
+      setBaselineValues(draft.base);
+    } else {
+      resetBaseline();
+    }
+    if (existing) return;
     const cancellation = createNavigationCancellation();
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty()) e.preventDefault();
@@ -358,7 +388,7 @@ export default function MetricWorkspace({
         getFactMetricTrackProps(existing, source, "page"),
       );
       await mutate();
-      setIsEditing(false);
+      stopEditing();
       return;
     }
     const values = fromFactMetricFormValues(form.getValues());
@@ -394,7 +424,7 @@ export default function MetricWorkspace({
       );
       // Await so view mode doesn't resync from the pre-edit metric.
       await mutate();
-      setIsEditing(false);
+      stopEditing();
     } else {
       // New metrics have no Projects field of their own yet (matches
       // FactMetricModal's own create payload) - default to the numerator
@@ -487,7 +517,7 @@ export default function MetricWorkspace({
     }
     resync(seedSource);
     setError(null);
-    setIsEditing(false);
+    stopEditing();
   }
 
   // A template with no fact table yet: complete the seed before showing the

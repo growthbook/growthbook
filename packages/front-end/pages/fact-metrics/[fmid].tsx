@@ -24,6 +24,7 @@ import { OfficialBadge } from "@/components/Metrics/MetricName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MetricExperiments from "@/components/MetricExperiments/MetricExperiments";
 import { TabsTrigger } from "@/ui/Tabs";
+import useSessionStagedState from "@/hooks/useSessionStagedState";
 import HistoryTable from "@/components/HistoryTable";
 import Modal from "@/components/Modal";
 import OpenInExplorerButton from "@/enterprise/components/ProductAnalytics/OpenInExplorerButton";
@@ -56,7 +57,10 @@ export default function FactMetricPage() {
   const { fmid } = router.query;
 
   // Details: the Details card alone, from its pencils. Full: everything.
-  const [editMode, setEditMode] = useState<"details" | "full" | null>(null);
+  // Kept for the session, with the edits themselves, so leaving keeps them.
+  const [editMode, setEditMode] = useSessionStagedState<
+    "details" | "full" | null
+  >(typeof fmid === "string" ? `factMetricEdits:${fmid}:mode` : null, null);
   const isEditing = editMode !== null;
   // Tracking source for an edit started from another page's Edit link.
   const [editSource, setEditSource] = useState("fact-metric");
@@ -78,7 +82,7 @@ export default function FactMetricPage() {
       setEditSource(source);
       setEditMode("full");
     },
-    [setTab],
+    [setTab, setEditMode],
   );
   const {
     edit: editMetric,
@@ -424,7 +428,7 @@ export default function FactMetricPage() {
           {/* Stays mounted so switching tabs keeps unsaved edits. */}
           <Box display={activeTab === "overview" ? undefined : "none"}>
             <MetricWorkspace
-              ribbonEl={ribbonEl}
+              ribbonEl={activeTab === "overview" ? ribbonEl : null}
               existing={factMetric}
               isEditing={isEditing}
               detailsOnly={editMode === "details"}
