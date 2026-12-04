@@ -173,6 +173,15 @@ describe("rebaseDraft", () => {
     });
   });
 
+  it("drops edited auto slices once their fact table has changed", () => {
+    const draft = { ...base, metricAutoSlices: ["country"] };
+    const current = {
+      ...base,
+      numerator: { ...base.numerator, factTableId: "ft9" },
+    };
+    expect(rebaseDraft(base, draft, current)).toEqual(current);
+  });
+
   it("keeps the auto slices with the definition they were chosen for", () => {
     const denominator = { ...base.denominator!, factTableId: "ft3" };
     const draft = { ...base, denominator };

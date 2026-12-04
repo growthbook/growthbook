@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { Select, SelectItem } from "@/ui/Select";
 import Text from "@/ui/Text";
@@ -23,18 +24,25 @@ export default function PreviewUnitSelect({
   factTable: UnitLabelFactTable;
   label?: string;
 }) {
+  const id = useId();
   return (
     // A label column wide enough for "Denominator unit", so stacked selects line up.
     <Flex align="center" gap="3">
       <Box flexShrink="0" width="120px">
-        <Text size="sm" weight="medium" color="text-high">
+        <Text
+          as="label"
+          htmlFor={id}
+          size="sm"
+          weight="medium"
+          color="text-high"
+        >
           {label}
         </Text>
       </Box>
       <Box flexGrow="1" minWidth="0">
         <Select
+          id={id}
           size="sm"
-          aria-label={label}
           triggerClassName={styles.trigger}
           value={value ?? ""}
           setValue={setValue}

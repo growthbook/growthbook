@@ -36,6 +36,7 @@ function EnvironmentDot({ on, tip }: { on: boolean; tip?: ReactNode }) {
       color={stateColor(on)}
       role="img"
       aria-label={on ? "On" : "Off"}
+      tabIndex={tip ? 0 : undefined}
     />
   );
   return tip ? <Tooltip content={tip}>{dot}</Tooltip> : dot;

@@ -57,9 +57,9 @@ export default function MetricWindowRow({
       content="field"
     >
       <Flex direction="column" gap="2" align="start">
-        <Box id="metric-window" width={WIDE_FIELD_WIDTH}>
+        <Box width={WIDE_FIELD_WIDTH}>
           <Select
-            aria-label="Metric window"
+            id="metric-window"
             value={type || NONE}
             setValue={(v) =>
               form.setValue(
