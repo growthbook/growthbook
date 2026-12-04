@@ -21,6 +21,7 @@ import {
   isManagedWarehouseMigrating,
   isManagedWarehouseUnavailable,
   isManagedWarehousePendingQueryError,
+  keepManagedWarehouseOwnedSettings,
   MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE,
   MANAGED_WAREHOUSE_PENDING_ERROR_CODE,
   MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL,
@@ -35,6 +36,44 @@ describe("isManagedWarehouse", () => {
     expect(isManagedWarehouse({ type: "clickhouse" })).toBe(false);
     expect(isManagedWarehouse({ type: "bigquery" })).toBe(false);
     expect(isManagedWarehouse({ type: "snowflake" })).toBe(false);
+  });
+});
+
+describe("keepManagedWarehouseOwnedSettings", () => {
+  const stored: GrowthbookClickhouseSettings = {
+    hasBeenProvisioned: true,
+    migratedIdentifiers: [],
+    userIdTypes: [{ userIdType: "user_id", description: "" }],
+    queryCacheTTLMins: "60",
+  };
+  const requested: GrowthbookClickhouseSettings = {
+    hasBeenProvisioned: false,
+    migratedIdentifiers: ["probe"],
+    userIdTypes: [{ userIdType: "probe", description: "" }],
+    queryCacheTTLMins: "5",
+    askData: { enabled: true },
+  };
+
+  it("takes only the member-owned settings of a Managed Warehouse from the request", () => {
+    expect(
+      keepManagedWarehouseOwnedSettings(
+        { type: "growthbook_clickhouse", settings: stored },
+        requested,
+      ),
+    ).toEqual({
+      ...stored,
+      queryCacheTTLMins: "5",
+      askData: { enabled: true },
+    });
+  });
+
+  it("saves any other data source's settings as sent", () => {
+    expect(
+      keepManagedWarehouseOwnedSettings(
+        { type: "clickhouse", settings: stored },
+        requested,
+      ),
+    ).toBe(requested);
   });
 });
 

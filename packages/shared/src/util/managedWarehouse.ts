@@ -1,3 +1,4 @@
+import pick from "lodash/pick";
 import type {
   DataSourceInterface,
   DataSourceSettings,
@@ -167,6 +168,29 @@ export function isManagedWarehouseUnavailable(
     isManagedWarehouseAwaitingProvisioning(datasource) ||
     isManagedWarehouseMigrating(datasource)
   );
+}
+
+// An allowlist, so a setting added later stays GrowthBook's until it's listed.
+const MANAGED_WAREHOUSE_EDITABLE_SETTINGS = [
+  "askData",
+  "maxConcurrentQueries",
+  "queryCacheTTLMins",
+] as const satisfies readonly (keyof DataSourceSettings)[];
+
+/**
+ * GrowthBook maintains a Managed Warehouse's settings itself (provisioning
+ * state, identifiers, generated SQL), so a save from a caller keeps the stored
+ * ones apart from the few a member owns. Other data sources save as sent.
+ */
+export function keepManagedWarehouseOwnedSettings(
+  datasource: Pick<DataSourceInterface, "type" | "settings">,
+  requested: DataSourceSettings,
+): DataSourceSettings {
+  if (!isManagedWarehouse(datasource)) return requested;
+  return {
+    ...datasource.settings,
+    ...pick(requested, MANAGED_WAREHOUSE_EDITABLE_SETTINGS),
+  };
 }
 
 // Managed Warehouse JSON-columns model (replaces materialized columns). Per-org

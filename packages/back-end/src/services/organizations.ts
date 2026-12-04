@@ -3,7 +3,11 @@ import { z } from "zod";
 import { freeEmailDomains } from "free-email-domains-typescript";
 import { cloneDeep, omitBy } from "lodash";
 import { Request } from "express";
-import { PermissionError, secretParamKeys } from "shared/util";
+import {
+  keepManagedWarehouseOwnedSettings,
+  PermissionError,
+  secretParamKeys,
+} from "shared/util";
 import {
   areAdditionalRolesValid,
   areProjectRolesValid,
@@ -1595,7 +1599,7 @@ export async function importConfig(
               name: ds.name || existing.name,
               description: ds.description || existing.description,
               params,
-              settings: {
+              settings: keepManagedWarehouseOwnedSettings(existing, {
                 ...existing.settings,
                 ...ds.settings,
                 queries: {
@@ -1606,7 +1610,7 @@ export async function importConfig(
                   ...existing.settings?.events,
                   ...ds.settings?.events,
                 },
-              },
+              }),
             };
             await updateDataSource(context, existing, updates);
           } else {

@@ -7,6 +7,7 @@ import {
   getEventForwarderDatasourceParams,
   getSavedQueriesSharingId,
   getEventForwarderEventsFactTableId,
+  keepManagedWarehouseOwnedSettings,
 } from "shared/util";
 import {
   DataSourceInterface,
@@ -214,20 +215,23 @@ export async function updateDataSourceWithChecks(
   changes: DataSourceChanges,
 ) {
   const { name, type, params, projects, eventForwarderConfig } = changes;
-  const settings = changes.settings?.queries?.exposure
+  const requested =
+    changes.settings &&
+    keepManagedWarehouseOwnedSettings(datasource, changes.settings);
+  const settings = requested?.queries?.exposure
     ? {
-        ...changes.settings,
+        ...requested,
         queries: {
-          ...changes.settings.queries,
+          ...requested.queries,
           exposure: assignServerIdsToAddedExposureQueries(
             datasource.settings?.queries?.exposure ?? [],
-            changes.settings.queries.exposure,
+            requested.queries.exposure,
             context.permissions.canUpdateDataSourceSettings(datasource),
             () => uniqid("exq_"),
           ),
         },
       }
-    : changes.settings;
+    : requested;
 
   assertCanUpdateDataSource(
     context,
