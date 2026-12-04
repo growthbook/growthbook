@@ -46,6 +46,10 @@ import {
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import { CreateURLRedirectProps } from "shared/types/url-redirect";
 import {
+  toPublicExperiment,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
+import {
   ContextualBanditChangesetOwner,
   ExperimentChangesetOwner,
   contextualBanditVisualChangesBlocked,
@@ -74,7 +78,7 @@ import {
   getLinkedFeatureInfo,
   resetExperimentBanditSettings,
   SnapshotAnalysisParams,
-  createExperimentSnapshot,
+  startExperimentResultsUpdate,
   updateExperimentBanditSettings,
   validateVariationIds,
   validateExperimentData,
@@ -996,13 +1000,18 @@ export async function getExperimentPublic(
     organization: experiment.organization,
     project: experiment.project,
     snapshot,
+    listedMetricIds: [
+      ...experiment.goalMetrics,
+      ...experiment.secondaryMetrics,
+      ...experiment.guardrailMetrics,
+    ],
   });
 
   // Counts only: the changes themselves can hold drafts and URLs.
   res.status(200).json({
     status: 200,
-    experiment,
-    snapshot,
+    experiment: toPublicExperiment(experiment),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     linkedFeatureCount: linkedFeatures.length,
     visualChangesetCount: visualChangesets.length,
     urlRedirectCount: urlRedirects.length,
@@ -1621,7 +1630,7 @@ export async function postExperiments(
 
     if (datasource && req.query.autoRefreshResults && metricIds.length > 0) {
       try {
-        await createExperimentSnapshot({
+        await startExperimentResultsUpdate({
           context,
           experiment,
           datasource,
@@ -2682,7 +2691,7 @@ export async function postSnapshot(
     datasource,
     phase: phaseIndex,
     updateAllMetrics: () =>
-      createExperimentSnapshot({
+      startExperimentResultsUpdate({
         context,
         experiment,
         datasource,
@@ -2842,7 +2851,7 @@ export async function postBanditSnapshot(
   let snapshot: ExperimentSnapshotInterface | undefined = undefined;
 
   try {
-    const { queryRunner } = await createExperimentSnapshot({
+    const { queryRunner } = await startExperimentResultsUpdate({
       context,
       experiment,
       datasource,

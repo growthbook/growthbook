@@ -1106,14 +1106,26 @@ export function getSafeRolloutResultStatus({
   }
 }
 
-export function getPresetDecisionCriteriaForOrg(
-  settings?: OrganizationSettings,
-) {
-  return !settings?.defaultDecisionCriteriaId
-    ? PRESET_DECISION_CRITERIA
-    : PRESET_DECISION_CRITERIAS.find(
-        (dc) => dc.id === settings.defaultDecisionCriteriaId,
-      );
+// Resolution order: the experiment's own criteria, then the org default, then
+// the main preset. An id that matches neither a preset nor a custom criteria
+// (e.g. one that was deleted) falls through to the next candidate.
+export function resolveDecisionCriteria({
+  experimentCriteriaId,
+  orgDefaultCriteriaId,
+  customCriteria,
+}: {
+  experimentCriteriaId: string | undefined;
+  orgDefaultCriteriaId: string | undefined;
+  customCriteria: DecisionCriteriaData[];
+}): DecisionCriteriaData {
+  for (const id of [experimentCriteriaId, orgDefaultCriteriaId]) {
+    if (!id) continue;
+    const criteria =
+      PRESET_DECISION_CRITERIAS.find((dc) => dc.id === id) ??
+      customCriteria.find((dc) => dc.id === id);
+    if (criteria) return criteria;
+  }
+  return PRESET_DECISION_CRITERIA;
 }
 
 // Pure mapping of a snapshot dimension's variations to their tiebreaker-metric

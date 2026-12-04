@@ -105,89 +105,6 @@ export function countDimensionLevels(
   return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
 }
 
-type DimensionSettingsFields = Pick<
-  DataSourceSettings,
-  "dimensionSettings" | "dimensionSettingsConfirmed"
->;
-
-type EligibleDimensions = {
-  eligibleDimensions: ExperimentDimension[];
-  // Use for traffic analysis
-  eligibleDimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[];
-  // Use for pre-computing/post-stratification
-  eligibleDimensionsWithSlicesUnderMaxCells: ExperimentDimensionWithSpecifiedSlices[];
-};
-
-function getPrecomputeFlags(
-  dimensionSettings: DimensionSetting[] | undefined,
-): Set<string> {
-  return new Set(
-    (dimensionSettings ?? [])
-      .filter((s) => s.precompute)
-      .map((s) => s.dimension),
-  );
-}
-
-// Post-stratification order first, so those dimensions get the budget before
-// the other flagged ones.
-function orderFlaggedDimensions(
-  dimensionsWithSlices: ExperimentDimensionWithSpecifiedSlices[],
-  exposureQuery: ExposureQuery,
-  dimensionSettings: DimensionSetting[] | undefined,
-): ExperimentDimensionWithSpecifiedSlices[] {
-  const flags = getPrecomputeFlags(dimensionSettings);
-  const flagged = dimensionsWithSlices.filter((d) =>
-    flags.has(getExperimentDimensionKey(d.id)),
-  );
-  const listed = [
-    ...new Set(exposureQuery.postStratificationDimensions ?? []),
-  ].flatMap((key) =>
-    flagged.filter((d) => getExperimentDimensionKey(d.id) === key).slice(0, 1),
-  );
-  return [...listed, ...flagged.filter((d) => !listed.includes(d))];
-}
-
-export function getExposureQueryEligibleDimensions({
-  exposureQuery,
-  datasourceSettings,
-  unitsTableDimensions,
-  nVariations,
-}: {
-  exposureQuery: ExposureQuery;
-  datasourceSettings: DimensionSettingsFields | undefined;
-  // The dimensions in the Incremental Pipeline's units table, which limit an
-  // incremental update. Null for any other run.
-  unitsTableDimensions: string[] | null;
-  nVariations: number;
-}): EligibleDimensions {
-  const allDimensions = getExposureQueryDimensions({ exposureQuery });
-  const eligibleDimensions = unitsTableDimensions
-    ? allDimensions.filter((d) => unitsTableDimensions.includes(d.id))
-    : allDimensions;
-  const eligibleDimensionsWithSlices = getDimensionsWithSpecifiedSlices({
-    dimensions: eligibleDimensions,
-    exposureQuery,
-  });
-  // Unconfirmed settings are derived, and applying them here would not match
-  // the trim below for every data source, so they must not be read.
-  const eligibleDimensionsWithSlicesUnderMaxCells =
-    trimPrecomputedDimensionsToMaxCells(
-      datasourceSettings?.dimensionSettingsConfirmed
-        ? orderFlaggedDimensions(
-            eligibleDimensionsWithSlices,
-            exposureQuery,
-            datasourceSettings.dimensionSettings,
-          )
-        : eligibleDimensionsWithSlices,
-      nVariations,
-    );
-  return {
-    eligibleDimensions,
-    eligibleDimensionsWithSlices,
-    eligibleDimensionsWithSlicesUnderMaxCells,
-  };
-}
-
 function getDimensionsWithSlicesUnderBudget(
   exposureQuery: ExposureQuery,
 ): ExperimentDimensionWithSpecifiedSlices[] {
@@ -272,7 +189,7 @@ export function syncDimensionSettingsWithSavedValues({
   previous,
   updated,
 }: {
-  settings: DimensionSettingsFields;
+  settings: Pick<DataSourceSettings, "dimensionSettings">;
   previous: ExposureQuery;
   updated: ExposureQuery;
 }): {

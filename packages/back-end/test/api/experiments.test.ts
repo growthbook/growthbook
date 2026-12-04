@@ -102,7 +102,7 @@ describe("experiments API", () => {
           getCustomFieldsBySectionAndProject: jest.fn().mockResolvedValue([]),
         },
         decisionCriteria: {
-          getById: jest.fn().mockResolvedValue(null),
+          getAll: jest.fn().mockResolvedValue([]),
         },
         projects: {
           getById: jest.fn().mockResolvedValue(null),
@@ -1407,7 +1407,7 @@ describe("experiments API", () => {
         organization: orgWithSetting,
         models: {
           decisionCriteria: {
-            getById: jest.fn().mockResolvedValue(null),
+            getAll: jest.fn().mockResolvedValue([]),
           },
           projects: {
             getById: jest.fn().mockResolvedValue(null),
@@ -1502,7 +1502,7 @@ describe("experiments API", () => {
         organization: org,
         models: {
           decisionCriteria: {
-            getById: jest.fn().mockResolvedValue(null),
+            getAll: jest.fn().mockResolvedValue([]),
           },
           projects: {
             getById: jest.fn().mockResolvedValue(null),
