@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { Flex, IconButton } from "@radix-ui/themes";
 import { PiLink } from "react-icons/pi";
 import { useExplorerContext } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
 import { stripExplorerDraftFields } from "@/enterprise/components/ProductAnalytics/util";
@@ -82,14 +82,9 @@ export default function ExplorerPageActions() {
             enabled={!!saveToDashboardDisabledReason}
           >
             {/* A disabled button takes no focus and fires no hover events, so
-                the tooltip sits on this wrapper, which is focusable while the
+                the tooltip sits on this span, which is focusable while the
                 button is disabled. */}
-            <Box
-              tabIndex={saveToDashboardDisabledReason ? 0 : undefined}
-              aria-label={
-                saveToDashboardDisabledReason ? "Save to dashboard" : undefined
-              }
-            >
+            <span tabIndex={saveToDashboardDisabledReason ? 0 : undefined}>
               <Button
                 size="md"
                 // The badge renders nothing when the feature is available, but a
@@ -114,7 +109,7 @@ export default function ExplorerPageActions() {
               >
                 Save to dashboard
               </Button>
-            </Box>
+            </span>
           </Tooltip>
         ) : null}
         <ShareUrlPopover

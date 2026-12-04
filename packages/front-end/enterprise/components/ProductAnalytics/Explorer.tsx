@@ -111,12 +111,10 @@ export function ExplorerContent({
   height = "calc(100vh - var(--page-top-offset) - var(--explorer-frame-y, 16px))",
   hideDataSourceSelector = false,
   hideHeaderActions = false,
-  headerActions,
 }: {
   height?: string;
   hideDataSourceSelector?: boolean;
   hideHeaderActions?: boolean;
-  headerActions?: React.ReactNode;
 }) {
   const {
     managedWarehouseUnavailable,
@@ -128,9 +126,31 @@ export function ExplorerContent({
   const isFunnel = draftExploreState.type === "funnel";
   // Page-level actions sit in a header above the resizable panels, not in the
   // sidebar, so they keep their size however narrow the sidebar is dragged.
-  const pageActions = hideHeaderActions
-    ? null
-    : (headerActions ?? <ExplorerPageActions />);
+  const pageActions = hideHeaderActions ? null : <ExplorerPageActions />;
+
+  // The Data Source row both explorer layouts share. SQL puts its page actions
+  // in the tab bar instead, so it renders this row without them.
+  const headerRow = (actions: React.ReactNode) =>
+    !hideDataSourceSelector || actions ? (
+      <Flex
+        align="center"
+        justify="between"
+        wrap="wrap"
+        gap="2"
+        px="2"
+        mt="1"
+        flexShrink="0"
+        // Min, not fixed, so the actions can wrap onto a second line.
+        minHeight="32px"
+      >
+        {hideDataSourceSelector ? null : <DataSourceDropdown />}
+        {actions ? (
+          <Flex align="center" gap="2" ml="auto">
+            {actions}
+          </Flex>
+        ) : null}
+      </Flex>
+    ) : null;
 
   const explorerBody = (
     <PanelGroup direction="horizontal">
@@ -209,13 +229,7 @@ export function ExplorerContent({
       ) : null}
       {isSql && sqlEditorContext ? (
         <>
-          <Flex direction="column" gap="1" px="2" flexShrink="0">
-            {!hideDataSourceSelector ? (
-              <Flex align="center" height="32px" mt="1">
-                <DataSourceDropdown />
-              </Flex>
-            ) : null}
-          </Flex>
+          {headerRow(null)}
           <Tabs
             value={sqlEditorContext.viewMode}
             onValueChange={(value) => {
@@ -285,29 +299,7 @@ export function ExplorerContent({
         </>
       ) : (
         <>
-          {/* SQL explorations get these from the tabbed header above, so
-              keep them off here if a SQL one renders without that context. */}
-          {!isSql && (!hideDataSourceSelector || pageActions) ? (
-            <Flex
-              align="center"
-              justify="between"
-              wrap="wrap"
-              gap="2"
-              px="2"
-              mt="1"
-              flexShrink="0"
-              // Same height as the SQL explorer's Data Source row; min, not
-              // fixed, so the actions can wrap onto a second line.
-              minHeight="32px"
-            >
-              {hideDataSourceSelector ? null : <DataSourceDropdown />}
-              {pageActions ? (
-                <Flex align="center" gap="2" ml="auto">
-                  {pageActions}
-                </Flex>
-              ) : null}
-            </Flex>
-          ) : null}
+          {headerRow(pageActions)}
           <Box flexGrow="1" minHeight="0">
             {explorerBody}
           </Box>
@@ -392,13 +384,11 @@ export default function Explorer({
   datasourceId,
   lockDatasource = false,
   height,
-  headerActions,
 }: {
   type: DatasetType;
   datasourceId?: string;
   lockDatasource?: boolean;
   height?: string;
-  headerActions?: React.ReactNode;
 }) {
   return (
     <NuqsAdapter>
@@ -407,7 +397,6 @@ export default function Explorer({
         datasourceId={datasourceId}
         lockDatasource={lockDatasource}
         height={height}
-        headerActions={headerActions}
       />
     </NuqsAdapter>
   );
@@ -418,13 +407,11 @@ function ExplorerInner({
   datasourceId: lockedDatasourceId,
   lockDatasource = false,
   height,
-  headerActions,
 }: {
   type: DatasetType;
   datasourceId?: string;
   lockDatasource?: boolean;
   height?: string;
-  headerActions?: React.ReactNode;
 }) {
   const router = useRouter();
   const defaultDataSourceId = useDefaultDataSourceId();
@@ -685,7 +672,6 @@ function ExplorerInner({
               <ExplorerContent
                 hideDataSourceSelector={lockDatasource}
                 height={height}
-                headerActions={headerActions}
               />
             </div>
           </>
