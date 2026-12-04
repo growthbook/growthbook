@@ -192,8 +192,7 @@ import { ExperimentQueryMetadata } from "shared/types/query";
 import {
   isExperimentCoveredByIncrementalPipeline,
   getUnsupportedIncrementalExperimentTypeReason,
-  PRESET_DECISION_CRITERIA,
-  getPresetDecisionCriteriaForOrg,
+  resolveDecisionCriteria,
   getHealthSettings,
 } from "shared/enterprise";
 import { ExperimentChangesetOwner } from "back-end/src/services/changesetOwner";
@@ -249,7 +248,7 @@ import {
 import { LegacyMetricAnalysisQueryRunner } from "back-end/src/queryRunners/LegacyMetricAnalysisQueryRunner";
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { generateExperimentResultQuerySql } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
-import { getQueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { getQueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
   FactTableMap,
   getFactTableMap,
@@ -381,33 +380,16 @@ export async function getExperimentMetricById(
   return getMetricById(context, actualMetricId);
 }
 
-// Resolve the decision criteria that governs an experiment: its own configured
-// criteria, else the org default, else the org/global preset. Shared so the
-// scheduling verdict and the API's enhanced status resolve it identically.
 export async function getExperimentDecisionCriteria(
   context: Context,
   experiment: Pick<ExperimentInterface, "decisionFrameworkSettings">,
 ) {
-  const id =
-    experiment.decisionFrameworkSettings?.decisionCriteriaId ??
-    context.org.settings?.defaultDecisionCriteriaId;
-  if (id) {
-    try {
-      const dc = await context.models.decisionCriteria.getById(id);
-      if (dc) return dc;
-    } catch (e) {
-      // Degrade to the preset rather than failing the caller (e.g. the enhanced
-      // experiment API response) on a transient lookup error.
-      logger.warn(
-        e,
-        `Failed to load decision criteria ${id}; falling back to preset`,
-      );
-    }
-  }
-  return (
-    getPresetDecisionCriteriaForOrg(context.org.settings) ??
-    PRESET_DECISION_CRITERIA
-  );
+  return resolveDecisionCriteria({
+    experimentCriteriaId:
+      experiment.decisionFrameworkSettings?.decisionCriteriaId,
+    orgDefaultCriteriaId: context.org.settings?.defaultDecisionCriteriaId,
+    customCriteria: await context.models.decisionCriteria.getAll(),
+  });
 }
 
 export async function getExperimentMetricsByIds(
