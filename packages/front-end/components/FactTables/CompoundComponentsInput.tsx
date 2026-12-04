@@ -27,7 +27,7 @@ import {
 export function CompoundAndGap() {
   return (
     <PartGap>
-      <PartDivider label="and" iconOnly>
+      <PartDivider label="and">
         <Text size="sm" weight="medium" textTransform="uppercase">
           and
         </Text>

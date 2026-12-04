@@ -1,16 +1,8 @@
 .partDivider {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  justify-content: center;
   color: var(--gray-11);
-
-  &::before,
-  &::after {
-    content: "";
-    flex: 1;
-    height: 1px;
-    background: var(--gray-a5);
-  }
 
   > span {
     display: grid;
@@ -21,18 +13,16 @@
     border: 1px solid var(--gray-a5);
     border-radius: 999px;
     background: var(--gray-a2);
+
+    // A circle for an icon, a pill for a word.
+    &:has(> svg) {
+      padding: 0;
+    }
   }
 }
 
-// Just the icon, for parts that are already set apart, such as cards.
+// Just the icon, where the layout already says how the parts relate.
 .iconOnly {
-  justify-content: center;
-
-  &::before,
-  &::after {
-    display: none;
-  }
-
   > span {
     border: 0;
     background: none;

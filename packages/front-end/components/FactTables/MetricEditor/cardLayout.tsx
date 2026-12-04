@@ -84,7 +84,7 @@ export const PART_ICON_SIZE = 18;
 
 export function RatioDivider() {
   return (
-    <PartDivider label="divided by" iconOnly>
+    <PartDivider label="divided by">
       <PiDivideBold size={PART_ICON_SIZE} />
     </PartDivider>
   );
