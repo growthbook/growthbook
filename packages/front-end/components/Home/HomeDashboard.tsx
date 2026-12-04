@@ -47,7 +47,9 @@ function PickedDashboard({
   const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
 
   if (loading || (error && !dashboards.length)) {
-    if (!pickId && !currentProject?.defaultDashboardId) return null;
+    const expectsCard =
+      pickId || currentProject?.defaultDashboardId || (error && onSetDefault);
+    if (!expectsCard) return null;
     return (
       <Box className={styles.full}>
         <HomeCard
