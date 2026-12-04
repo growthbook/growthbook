@@ -20,6 +20,8 @@ import {
   isManagedWarehouseUnavailable,
   isManagedWarehouseNoEventsGuidanceMessage,
   isManagedWarehousePendingQueryError,
+  keepSavedDimensionSettings,
+  MANAGED_WAREHOUSE_DEFAULT_DIMENSIONS,
   MANAGED_WAREHOUSE_NO_EVENTS_MESSAGE,
   MANAGED_WAREHOUSE_PENDING_ERROR_CODE,
   MANAGED_WAREHOUSE_SENDING_EVENTS_DOC_URL,
@@ -386,6 +388,72 @@ describe("buildManagedWarehouseExposureQueries", () => {
       expect(q.dimensions).toContain("plan"); // preserved breakdown
       expect(q.dimensions).toContain("revenue");
     });
+  });
+});
+
+describe("keepSavedDimensionSettings", () => {
+  const plan = migratedDims.filter((c) => c.columnName === "plan");
+  const revenue = migratedDims.filter((c) => c.columnName === "revenue");
+
+  it("carries saved slices and metadata over by query id", () => {
+    const [userId, deviceId] =
+      buildManagedWarehouseExposureQueries(defaultSchema);
+    const metadata = [{ dimension: "geo_country", specifiedSlices: ["US"] }];
+    const stored = [
+      {
+        ...userId,
+        dimensionSlicesId: "dimslice_1",
+        dimensionMetadata: metadata,
+      },
+      deviceId,
+      { ...userId, id: "company_id", dimensionSlicesId: "dimslice_2" },
+    ];
+
+    const result = keepSavedDimensionSettings(
+      stored,
+      buildManagedWarehouseExposureQueries(defaultSchema),
+    );
+
+    expect(result.map((q) => q.id)).toEqual(["user_id", "device_id"]);
+    expect(result[0].dimensionSlicesId).toBe("dimslice_1");
+    expect(result[0].dimensionMetadata).toEqual(metadata);
+    expect(result[1].dimensionSlicesId).toBeUndefined();
+    expect(result[1].dimensionMetadata).toBeUndefined();
+  });
+
+  it("keeps the saved order, drops removed columns and appends new ones", () => {
+    const [stored] = buildManagedWarehouseExposureQueries(
+      defaultSchema,
+      [],
+      revenue,
+    );
+    const savedOrder = [
+      "revenue",
+      "utm_campaign",
+      "geo_country",
+      ...MANAGED_WAREHOUSE_DEFAULT_DIMENSIONS.filter(
+        (d) => d !== "utm_campaign" && d !== "geo_country",
+      ),
+    ];
+
+    const [result] = keepSavedDimensionSettings(
+      [
+        {
+          ...stored,
+          dimensions: savedOrder,
+          dimensionMetadata: [
+            { dimension: "revenue", specifiedSlices: ["100"] },
+            { dimension: "geo_country", specifiedSlices: ["US"] },
+          ],
+        },
+      ],
+      buildManagedWarehouseExposureQueries(defaultSchema, [], plan),
+    );
+
+    expect(result.dimensions).toEqual([...savedOrder.slice(1), "plan"]);
+    expect(result.dimensionMetadata).toEqual([
+      { dimension: "geo_country", specifiedSlices: ["US"] },
+    ]);
   });
 });
 
