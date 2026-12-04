@@ -121,7 +121,7 @@ function RecentRow({ item }: { item: RecentItem }): ReactElement {
       type={item.type}
       name={item.name}
       // The summary carries the exact time, so the row needs no native tooltip.
-      meta={`Last edited ${datetime(new Date(item.at))}`}
+      meta={`Last activity ${datetime(new Date(item.at))}`}
     >
       <Link
         href={item.href}
