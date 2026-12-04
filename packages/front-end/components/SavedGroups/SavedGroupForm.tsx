@@ -35,7 +35,7 @@ import { Flex, Text } from "@radix-ui/themes";
 import { useIncrementer } from "@/hooks/useIncrementer";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
-import { useAttributeSchema } from "@/services/features";
+import { useAttributeSchema, useEnvironments } from "@/services/features";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
@@ -206,6 +206,7 @@ const SavedGroupForm: FC<{
   );
 
   const attributeSchema = useAttributeSchema();
+  const environments = useEnvironments();
 
   // Use controlled or internal state for selected revision
   const currentRevision =
@@ -565,10 +566,16 @@ const SavedGroupForm: FC<{
         : "Choose a version to continue.";
     }
     if (editUploadOnly) {
-      if (!uploadChoiceMade) {
-        return "Choose an environment that doesn't use this version yet.";
+      if (uploadTarget.environments === null) {
+        return `Version ${useUploadVersion} is already the default. To pin environments to it, choose "For specific environments".`;
       }
-      return `Version ${useUploadVersion} is already the default. Choose environments to override instead.`;
+      return environments.every(
+        ({ id }) =>
+          uploadBase.current.environmentOverrides[id]?.uploadVersion ===
+          useUploadVersion,
+      )
+        ? "Every environment already uses this version."
+        : "Choose an environment that doesn't use this version yet.";
     }
     if (editConditionOnly) {
       return form.watch("condition")
