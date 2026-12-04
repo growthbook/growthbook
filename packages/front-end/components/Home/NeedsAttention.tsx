@@ -1,13 +1,12 @@
-import { CSSProperties, ReactElement, ReactNode, useState } from "react";
+import { CSSProperties, ReactElement, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiCheckCircle } from "react-icons/pi";
 import clsx from "clsx";
-import { ago, datetime } from "shared/dates";
+import { datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import HomeCard from "./HomeCard";
@@ -102,22 +101,13 @@ function NeedsAttentionRow({
   const ownerName = getOwnerDisplay(item.ownerId) || "";
   const owner = isMine ? "You" : shortName(ownerName);
   const ownedBy = isMine ? "you" : ownerName;
-  const date = new Date(item.updated);
-  const updated = (
-    <Tooltip content={datetime(date)}>
-      <span>{ago(date)}</span>
-    </Tooltip>
-  );
+  const updated = datetime(new Date(item.updated));
   const showProject = !project;
   const projectName =
     item.projectId === null ? "" : (getProjectById(item.projectId)?.name ?? "");
-  const ownerAndTime: ReactNode = ownedBy ? (
-    <>
-      Owned by {ownedBy} · updated {updated}
-    </>
-  ) : (
-    <>Updated {updated}</>
-  );
+  const ownerAndTime = ownedBy
+    ? `Owned by ${ownedBy} · updated ${updated}`
+    : `Updated ${updated}`;
 
   return (
     <ItemSummary
@@ -126,13 +116,9 @@ function NeedsAttentionRow({
       badge={status}
       summary={item.summary}
       meta={
-        showProject && projectName ? (
-          <>
-            {projectName} · {ownerAndTime}
-          </>
-        ) : (
-          ownerAndTime
-        )
+        showProject && projectName
+          ? `${projectName} · ${ownerAndTime}`
+          : ownerAndTime
       }
     >
       <Link
