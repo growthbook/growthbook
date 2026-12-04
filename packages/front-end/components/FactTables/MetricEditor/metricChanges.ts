@@ -138,7 +138,9 @@ export function rebaseDraft(
   const next = cloneDeep(current);
   for (const change of getMetricChanges(base, draft)) {
     for (const path of change.paths) {
-      set(next, path, cloneDeep(get(draft, path)));
+      if (pathsChanged(base, draft, [path])) {
+        set(next, path, cloneDeep(get(draft, path)));
+      }
     }
   }
   return next;

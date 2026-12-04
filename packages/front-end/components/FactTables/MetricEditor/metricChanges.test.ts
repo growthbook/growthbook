@@ -124,4 +124,13 @@ describe("rebaseDraft", () => {
       minSampleSize: 200,
     });
   });
+
+  it("keeps a newer change to another field in the same section", () => {
+    const draft = { ...base, minSampleSize: 200 };
+    const current = { ...base, inverse: true };
+    expect(rebaseDraft(base, draft, current)).toEqual({
+      ...current,
+      minSampleSize: 200,
+    });
+  });
 });
