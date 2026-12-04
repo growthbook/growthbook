@@ -5,8 +5,7 @@ import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Button from "@/ui/Button";
 import Text from "@/ui/Text";
 
-// Ghost-button Data Source menu shared by the Product Analytics Explorer and
-// the new-metric page.
+// Ghost-button Data Source menu, for toolbars such as the Explorer's.
 export default function DataSourcePicker({
   value,
   options,

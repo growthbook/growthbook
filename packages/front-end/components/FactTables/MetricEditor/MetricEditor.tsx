@@ -29,7 +29,7 @@ import MetricSlices from "@/components/FactTables/MetricEditor/MetricSlices";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
 import FunnelStepsDisplay from "@/components/FactTables/MetricEditor/FunnelStepsDisplay";
 import CompoundComponentsDisplay from "@/components/FactTables/MetricEditor/CompoundComponentsDisplay";
-import DataSourcePicker from "@/components/DataSourcePicker";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import PreviewPanel from "@/components/FactTables/MetricEditor/PreviewPanel";
 import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
 import AIRichTextField from "@/components/Markdown/AIRichTextField";
@@ -158,6 +158,9 @@ export default function MetricEditor({
   );
   const [showDescription, setShowDescription] = useState(false);
   const [showTags, setShowTags] = useState(false);
+  const [pendingDatasource, setPendingDatasource] = useState<string | null>(
+    null,
+  );
   const description = form.watch("description");
   const tags = form.watch("tags") ?? [];
   // A view-mode row or link opens details editing with its field focused, and
@@ -738,23 +741,46 @@ export default function MetricEditor({
         )}
         {isNew ? (
           <SetupFieldRow label="Data source" labelAlign="center">
-            <DataSourcePicker
-              value={datasourceId}
-              options={datasourceOptions}
-              onChange={changeDatasource}
-              // Switching clears the chosen fact tables, so confirm once there are any.
-              confirmMessage={
-                hasChosenFactTable
-                  ? (name) =>
-                      `Changing the Data Source clears the fact tables you've chosen. Switch to "${name}"?`
-                  : null
-              }
-            />
+            <Box width={FIELD_WIDTH}>
+              <Select
+                aria-label="Data source"
+                placeholder="Select a Data Source"
+                value={datasourceId}
+                setValue={(id) =>
+                  // Switching clears the chosen fact tables, so confirm once there are any.
+                  hasChosenFactTable
+                    ? setPendingDatasource(id)
+                    : changeDatasource(id)
+                }
+              >
+                {datasourceOptions.map((ds) => (
+                  <SelectItem key={ds.id} value={ds.id}>
+                    {ds.name}
+                  </SelectItem>
+                ))}
+              </Select>
+            </Box>
           </SetupFieldRow>
         ) : (
           detailRows
         )}
       </PageSection>
+      {pendingDatasource ? (
+        <ModalStandard
+          trackingEventModalType=""
+          header="Change Data Source"
+          open
+          close={() => setPendingDatasource(null)}
+          cta="Change"
+          ctaColor="violet"
+          submit={() => changeDatasource(pendingDatasource)}
+        >
+          Changing the Data Source clears the fact tables you&apos;ve chosen.
+          Switch to &quot;
+          {datasourceOptions.find((d) => d.id === pendingDatasource)?.name}
+          &quot;?
+        </ModalStandard>
+      ) : null}
 
       <PageSection title="Definition">
         <Box mb="3">
