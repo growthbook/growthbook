@@ -2,6 +2,7 @@ import { ReactElement, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiCheckCircle } from "react-icons/pi";
 import clsx from "clsx";
+import { ago } from "shared/dates";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
@@ -9,6 +10,7 @@ import Text from "@/ui/Text";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import HomeCard from "./HomeCard";
+import ItemSummary from "./ItemSummary";
 import { shortName } from "./greeting";
 import { ITEM_TYPES } from "./itemTypes";
 import {
@@ -93,37 +95,50 @@ function NeedsAttentionRow({
   const { userId, getOwnerDisplay } = useUser();
   const { label: typeLabel, Icon, mono } = ITEM_TYPES[item.type];
   const status = NEEDS_ATTENTION_STATUS[item.status];
-  const owner =
-    item.ownerId === userId
-      ? "You"
-      : shortName(getOwnerDisplay(item.ownerId) || "");
+  const isMine = item.ownerId === userId;
+  const ownerName = getOwnerDisplay(item.ownerId) || "";
+  const owner = isMine ? "You" : shortName(ownerName);
+  const ownedBy = isMine ? "you" : ownerName;
+  const updated = ago(new Date(item.updated));
   const showProject = !project;
 
   return (
-    <Link
-      href={item.href}
-      color="inherit"
-      underline="none"
-      className={clsx(styles.row, styles.naRow, {
-        [styles.withProject]: showProject,
-      })}
+    <ItemSummary
+      type={item.type}
+      name={item.name}
+      badge={status}
+      summary={item.summary}
+      meta={
+        ownedBy
+          ? `Owned by ${ownedBy} · updated ${updated}`
+          : `Updated ${updated}`
+      }
     >
-      <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
-      <Flex direction="column" minWidth="0">
-        <Text weight="medium" color="text-high" mono={mono} truncate>
-          {item.name}
-        </Text>
-        <Text size="sm" color="text-mid" truncate>
-          {owner ? `${item.reason} · ${owner}` : item.reason}
-        </Text>
-      </Flex>
-      {showProject ? (
-        <Text size="sm" color="text-mid" truncate>
-          {getProjectById(item.projectId)?.name ?? ""}
-        </Text>
-      ) : null}
-      <Badge label={status.label} color={status.color} variant="soft" />
-    </Link>
+      <Link
+        href={item.href}
+        color="inherit"
+        underline="none"
+        className={clsx(styles.row, styles.naRow, {
+          [styles.withProject]: showProject,
+        })}
+      >
+        <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
+        <Flex direction="column" minWidth="0">
+          <Text weight="medium" color="text-high" mono={mono} truncate>
+            {item.name}
+          </Text>
+          <Text size="sm" color="text-mid" truncate>
+            {owner ? `${item.reason} · ${owner}` : item.reason}
+          </Text>
+        </Flex>
+        {showProject ? (
+          <Text size="sm" color="text-mid" truncate>
+            {getProjectById(item.projectId)?.name ?? ""}
+          </Text>
+        ) : null}
+        <Badge label={status.label} color={status.color} variant="soft" />
+      </Link>
+    </ItemSummary>
   );
 }
 
