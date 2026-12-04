@@ -1,0 +1,490 @@
+---
+title: "Find out why an experiment shows zero users"
+sidebarTitle: "Trace an experiment with zero users"
+description: "Follow one eligible checkout through the JavaScript SDK, your analytics pipeline and the GrowthBook results query. Find the first missing assignment and test a repair."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "@growthbook/growthbook 2.0.0"
+  - "Node.js 24.12.0"
+  - "PGlite 0.6.1 for the warehouse diagnostic"
+---
+
+## TL;DR
+
+“Checkout shows the new summary, but the experiment still says zero users. Where are they going missing?” Follow one eligible request to the first place where its assignment disappears or changes. In this example, checkout renders the right variant and the warehouse stores the event under the wrong experiment key.
+
+Use this trace for a Node service whose SDK supplies the assignment and whose GrowthBook data source reads a warehouse. If nobody qualified, or the last successful snapshot predates ingestion, the owner may need a timestamped explanation rather than a code change.
+
+## Guide map
+
+| Step            | Action                                                                               |
+| --------------- | ------------------------------------------------------------------------------------ |
+| Baseline        | Identify the saved zero, its population and the last successful query.               |
+| Trace           | Follow one eligible unit through the serving decision, transport and source filters. |
+| Verify recovery | Check a fresh observation against the intended report after ingestion.               |
+
+## Give this guide to your coding agent
+
+Replace `REPO_PATH` with the authorized checkout and `GUIDE_URL` with this guide's full URL. Provide the existing staging experiment link and the name of the environment you want investigated. If available, include an approved staging request reference and the UTC time when you observed zero.
+
+```text
+Our checkout experiment shows zero users. In REPO_PATH, read GUIDE_URL in
+full and inspect the repository's local instructions. If the page is incomplete
+or inaccessible, stop and request the Markdown. Use operator scope and actual
+repository contracts first, current official documentation next, and this guide
+as a reference. Revalidate the SDK, event fields and results configuration.
+
+Use a branch, local fixtures and existing read-only observations. Trace one
+eligible staging unit from SDK evaluation through event capture, warehouse
+assignment and the matching results snapshot. Identify the first disagreement
+or explain why the observed zero is expected. Reject this path if the app
+uses a different source of assignments. Never invent IDs, consent, traffic,
+credentials, metrics or event history. Get explicit approval before sending
+external events, changing a shared source or experiment, refreshing results,
+deploying, or touching live traffic. Return files, commands, tests, observed
+receipts, the smallest justified repair, deviations, rollback and remaining
+manual or production steps. Mark the first boundary you could not verify.
+```
+
+## Establish which number is zero
+
+From the screen where the reporter saw zero, record the experiment or report link, phase, date range, selected segment or dimension, displayed unit label and last completed analysis time. Read back the tracking key and variation IDs. Similar experiment names and reused features make a screenshot an ambiguous identifier.
+
+### Choose the right investigation
+
+| Observation                                                        | What to check next                                                                                                                                                |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 41 assigned users and zero completed orders                        | Assignments exist. Trace the order event, identifier and conversion window from the metric definition.                                                            |
+| One variation has users and the other is empty                     | Record both counts and expected weights. [Investigate the split](/guides-for-agents/investigate-sample-ratio-mismatch) rather than treating both arms as missing. |
+| No completed snapshot or failed query                              | Read job history and the error or last successful run before interpreting a population count.                                                                     |
+| A successful snapshot shows zero assigned units in every variation | Identify an eligible checkout and follow it through SDK, consent, transport, warehouse and report.                                                                |
+
+### Put three clocks on the trace
+
+- **Event time.** An eligible shopper reaches checkout at 10:00 UTC. Verify which release and phase owned that instant.
+- **Source availability.** The event becomes queryable at 11:02. A materialized view refreshed at 09:55 can still hide it. Record the watermark for the table or view the experiment actually reads.
+- **Successful analysis.** A report computed at 10:05 predates that row. Record the next scheduled source load or analysis and its owner before generating more diagnostic traffic.
+
+Verify that an ordinary eligible request reached the surface during the interval. If nobody did, zero may be the correct count. Use an approved existing staging trace or reproduce locally.
+
+## Inspect the actual evaluation and event owners
+
+From the repository root, start with file names so you can review the relevant code without dumping configuration or event payloads into a ticket. These searches are examples for a Git checkout that has ripgrep available. Run the package-manager command in the service owning the checkout route, using the project's equivalent if it has a different lockfile.
+
+```sh
+git rev-parse --short HEAD
+rg --files -g 'package.json' -g '*lock*' -g '*checkout*'
+rg -l 'checkout-summary|trackingCallback|GrowthBookClient|createScopedInstance' --glob '!**/node_modules/**'
+rg -l 'experiment_id|variation_id|Experiment Viewed|experiment_viewed' --glob '!**/node_modules/**'
+node --version
+npm ls @growthbook/growthbook
+```
+
+1. **Identify the served decision.** Find the exact line that chooses the response. Record which process evaluated the flag, its staging build, feature configuration source and callback owner.
+2. **Trace forward to analytics.** Follow the returned value into the rendered summary and the original evaluation into the analytics adapter. A second browser evaluation on hydration can generate its own record.
+3. **Confirm this is the assignment source.** If another service or browser integration owns the only assignment, hand the runtime reproduction to its owner and carry on from its actual exposure record.
+
+Trace the value used for hashing through login and into the selected warehouse identifier. If two systems represent it differently, verify the existing identity mapping.
+
+### Write down the names that must agree
+
+| Field                         | Worked example                                     | Where to verify it                                                                                                                |
+| ----------------------------- | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Feature key and product value | `checkout-summary` returns `classic` or `compact`. | The checkout's single serving evaluation.                                                                                         |
+| Experiment tracking key       | `checkout-summary-v1`                              | The callback's experiment key, the persisted `experiment_id` and the filter on the selected phase. An API resource ID may differ. |
+| Tracking variation            | `0` or `1` as a string                             | The callback's `result.key` and stored `variation_id`. Use actual phase keys when configured.                                     |
+| Assignment unit               | SDK attribute `id`, warehouse column `user_id`     | The value used during assignment and its documented representation in the source.                                                 |
+
+## Check the rule actually used by the checkout service
+
+### Read the loaded payload
+
+1. **Identify scope.** Record the staging build, project and SDK connection. Inspect the feature and rule the serving process loaded. An unserved draft or another environment's configuration may differ.
+2. **Record freshness.** Capture a revision, checksum or last-fetch time and initialization outcome for the request. Keep client keys and unrelated feature definitions inside their system.
+3. **Check fallout.** A missing key may be outside connection scope, a refresh failure may leave a warm process on old rules, and a cold service may return classic. Record which state this process experienced. [SDK environments](/features/environments) · [Feature rules](/features/rules)
+
+Use the process observation from the time of the checkout. A later successful fetch from a developer laptop cannot establish what the service had loaded when it chose the summary.
+
+### Look past the visible layout
+
+- **Forced preview.** A rule that forces `compact` before the experiment can show the treatment layout without enrolling the visitor. The fixture's plain force returns `source: force` with no callback.
+- **Experimental control.** `classic` can be a genuine assignment or the application's missing-feature fallback. Capture the evaluation source, experiment key and variation key to distinguish them.
+- **Eligibility.** Review namespaces, prerequisites, rollout coverage, sticky assignments and preview or QA attributes. Keep the visitor's ordinary assignment intact. [Feature flag experiments](/features/feature-flag-experiments) · [Targeting attributes](/features/targeting)
+
+Use the evaluation that actually drives the response. On a shared Node client, attach attributes to the request-scoped instance. Record the experiment key, variation and unit from that same call.
+
+## Trace a consented event through transport
+
+### Apply the existing consent boundary
+
+Check permission at the application's collection boundary. If consent arrives after evaluation, follow the existing policy. Avoid issuing a second evaluation just to manufacture the missing event.
+
+### Follow the delivery receipts in order
+
+1. **Adapter.** Was the callback registered on the serving client, and did the existing consent-aware adapter accept this event? A process-local buffer can accept an event just before shutdown.
+2. **Collector.** Inspect the exact event or batch acknowledgment and per-record validation. An HTTP success may precede validation or persistence.
+3. **Worker and destination.** Check the queue or outbox, retries, schema mapping and rejected fields. A staging event may land in a different destination or lose a property to an allowlist.
+4. **Queryable source.** Locate the row by event ID after the relevant partition has completed. Keep a private pointer or aggregate receipt when the next hop belongs to a different team.
+
+Record the retry ID so repeated delivery can be distinguished from another genuine request. Where a boundary is unavailable, identify the owner and last confirmed checkpoint.
+
+## Reproduce the incorrect event locally
+
+Create a new Node scratch directory outside the application repository. Install the pinned SDK there. The fixture uses synthetic records and needs no SDK key.
+
+```sh
+npm init -y
+npm install --save-exact --ignore-scripts @growthbook/growthbook@2.0.0
+```
+
+### Save the service as `zero-users-trace.mjs`
+
+The fixture checks consent before enrollment and returns classic when tracking is unavailable. For an eligible request, it captures the callback during evaluation and forwards the event after selecting the checkout summary.
+
+Use the consent and exposure boundaries the application already enforces. A service that counts a completed response or visible render also needs to test an abandoned response and the actual display event in its own runtime.
+
+```js
+import { GrowthBookClient } from "@growthbook/growthbook";
+
+export const flagKey = "checkout-summary";
+export const experimentKey = "checkout-summary-v1";
+const experimentRule = {
+  key: experimentKey,
+  hashAttribute: "id",
+  hashVersion: 2,
+  variations: ["classic", "compact"],
+  weights: [0.5, 0.5],
+};
+
+export function newStore() {
+  return { accepted: [], persisted: [] };
+}
+export function traceRequest(
+  store,
+  {
+    eventId,
+    unit = "unit-stage-17",
+    hasConsent = true,
+    ruleMode = "experiment",
+    fieldMapping = "correct",
+    delivery = "persist",
+    occurredAt = "2026-12-01T10:00:00Z",
+  },
+) {
+  if (!eventId)
+    throw Error("Supply a distinct synthetic event ID for this request");
+  const callbacks = [];
+  if (!hasConsent)
+    return { rendered: "classic", source: "consent-gate", callbacks };
+  const rules =
+    ruleMode === "force-first"
+      ? [{ force: "compact" }, experimentRule]
+      : [experimentRule];
+  const features =
+    ruleMode === "absent"
+      ? {}
+      : { [flagKey]: { defaultValue: "classic", rules } };
+  const gb = new GrowthBookClient().initSync({ payload: { features } });
+  try {
+    const scope = gb.createScopedInstance({
+      attributes: unit ? { id: unit } : {},
+      trackingCallback(experiment, result, user) {
+        callbacks.push({
+          key: experiment.key,
+          variation: result.key,
+          unit: user.attributes.id,
+        });
+      },
+    });
+    const decision = scope.evalFeature(flagKey);
+    // This fixture treats a successful render as the point at which the app sends its exposure.
+    const rendered = decision.value === "compact" ? "compact" : "classic";
+    for (const call of callbacks) {
+      const event = {
+        event_id: eventId,
+        environment: "staging",
+        user_id: call.unit,
+        experiment_id: fieldMapping === "feature-key" ? flagKey : call.key,
+        variation_id: call.variation,
+        occurred_at: occurredAt,
+      };
+      if (delivery === "reject") continue;
+      store.accepted.push({ ...event }); // Simulated transport acknowledgment.
+      if (delivery === "persist") store.persisted.push({ ...event }); // Separate durable-row stand-in.
+    }
+    return { rendered, source: decision.source, callbacks };
+  } finally {
+    gb.destroy();
+  }
+}
+```
+
+### Save the tests as `zero-users-trace.test.mjs`
+
+The three tests isolate a serializer repair, a working checkout without an assignment and rejection by the consent-aware adapter.
+
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  experimentKey,
+  flagKey,
+  newStore,
+  traceRequest,
+} from "./zero-users-trace.mjs";
+
+const countUsers = (store) =>
+  new Set(
+    store.persisted
+      .filter(
+        (row) =>
+          row.environment === "staging" && row.experiment_id === experimentKey,
+      )
+      .map((row) => row.user_id),
+  ).size;
+const callback = { key: experimentKey, variation: "1", unit: "unit-stage-17" };
+
+test("repair the broken field mapping and repeat with the same eligible unit", () => {
+  const store = newStore();
+  const before = traceRequest(store, {
+    eventId: "evt-before",
+    fieldMapping: "feature-key",
+  });
+  assert.deepEqual(before, {
+    rendered: "compact",
+    source: "experiment",
+    callbacks: [callback],
+  });
+  assert.equal(store.accepted.length, 1);
+  assert.deepEqual(store.persisted[0], {
+    event_id: "evt-before",
+    environment: "staging",
+    user_id: "unit-stage-17",
+    experiment_id: flagKey,
+    variation_id: "1",
+    occurred_at: "2026-12-01T10:00:00Z",
+  });
+  assert.equal(countUsers(store), 0);
+  const after = traceRequest(store, { eventId: "evt-after" });
+  assert.deepEqual(after, before);
+  assert.deepEqual(store.persisted[1], {
+    ...store.persisted[0],
+    event_id: "evt-after",
+    experiment_id: experimentKey,
+  });
+  assert.equal(countUsers(store), 1);
+});
+
+test("a forced preview can look identical and still have no experimental exposure", () => {
+  for (const [options, rendered, source] of [
+    [{ ruleMode: "force-first" }, "compact", "force"],
+    [{ ruleMode: "absent" }, "classic", "unknownFeature"],
+    [{ unit: "" }, "classic", "defaultValue"],
+    [{ hasConsent: false }, "classic", "consent-gate"],
+  ]) {
+    const store = newStore();
+    const observed = traceRequest(store, { eventId: "evt-probe", ...options });
+    assert.deepEqual(observed, { rendered, source, callbacks: [] });
+    assert.equal(store.accepted.length, 0);
+  }
+});
+
+test("an SDK callback, a transport acknowledgment and a queryable row are different receipts", () => {
+  for (const [delivery, accepted] of [
+    ["reject", 0],
+    ["ack-only", 1],
+    ["persist", 1],
+  ]) {
+    const store = newStore();
+    assert.deepEqual(
+      traceRequest(store, { eventId: "evt-probe", delivery }).callbacks,
+      [callback],
+    );
+    assert.equal(store.accepted.length, accepted);
+    assert.equal(countUsers(store), delivery === "persist" ? 1 : 0);
+  }
+});
+```
+
+```sh
+node --test zero-users-trace.test.mjs
+```
+
+Expect **3 passing tests**.
+
+### Match the two SDK decisions to their persisted records
+
+| Receipt                                  | Before                                             | After the serializer repair             |
+| ---------------------------------------- | -------------------------------------------------- | --------------------------------------- |
+| Request, unit, layout                    | `evt-before`, `unit-stage-17`, `compact`           | `evt-after`, same unit and layout       |
+| Evaluation and callback                  | `experiment`, `checkout-summary-v1`, variation `1` | Identical experiment and variation keys |
+| Accepted and stored event                | `experiment_id=checkout-summary`                   | `experiment_id=checkout-summary-v1`     |
+| Distinct units matching the expected key | 0                                                  | 1                                       |
+
+## Find the first warehouse filter that loses the exposure
+
+### Find the raw event before filtering on the experiment key
+
+1. **Start with the callback receipt.** Keep experiment key, variation, declared unit, staging environment, event ID and UTC event time. A serialized event or collector acknowledgment is a later, separate observation.
+2. **Locate the raw row.** Bound the read by partition and time and find the known event ID or scoped request reference. Include its actual event name when several types share a table. Leave the expected tracking-key filter off this first diagnostic.
+3. **Compare the stored fields.** Read the persisted identity, experiment key, variation and timestamp. Keep sensitive fields in the approved environment. If the collector has the event but the completed destination load does not, give the ingestion owner that precise boundary.
+
+For `checkout-summary-v1` the assignment query must return `user_id`, `timestamp`, `experiment_id` and `variation_id`. The worked query aliases `occurred_at` to `timestamp`. A workspace-randomized experiment would need its verified workspace column. Renaming an unrelated user or account field can populate a report while counting the wrong unit. [Experiment assignment queries](/app/datasources) · [Experiment tracking key](/app/experiment-configuration)
+
+### Replay the six filters in PostgreSQL
+
+In the same external scratch directory install the embedded PostgreSQL runtime:
+
+```sh
+npm install --save-exact @electric-sql/pglite@0.6.1
+```
+
+Save `run-sql.mjs` in that directory. It creates a fresh in-memory database for each invocation and executes the named files in order.
+
+```js
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+const db = new PGlite();
+try {
+  for (const file of process.argv.slice(2)) {
+    const sql = await readFile(file, "utf8");
+    for (const result of await db.exec(sql)) {
+      if (result.fields.length > 0) console.table(result.rows);
+    }
+  }
+} finally {
+  await db.close();
+}
+```
+
+Save the following query as `zero-users.sql`. Each case generates its own event and report settings.
+
+Cases 1 and 2 use one request before the adapter fix and one later request by the same unit. The other cases replay the repaired row under a different environment, phase, identity projection or variation. Each case is independent. [PostgreSQL common table expressions](https://www.postgresql.org/docs/current/queries-with.html)
+
+```sql
+WITH raw_events(event_id, environment, user_id, experiment_id, variation_id, occurred_at) AS (
+  VALUES
+    ('evt-before', 'staging', 'unit-stage-17', 'checkout-summary',    '1', timestamptz '2026-12-01 10:00:00+00'),
+    ('evt-after',  'staging', 'unit-stage-17', 'checkout-summary-v1', '1', timestamptz '2026-12-01 10:00:00+00')
+),
+cases(step, event_id, selected_env, phase_start) AS (
+  VALUES
+    (1, 'evt-before', 'staging',    timestamptz '2026-12-01 00:00:00+00'),
+    (2, 'evt-after',  'staging',    timestamptz '2026-12-01 00:00:00+00'),
+    (3, 'evt-after',  'production', timestamptz '2026-12-01 00:00:00+00'),
+    (4, 'evt-after',  'staging',    timestamptz '2026-12-01 10:01:00+00'),
+    (5, 'evt-after',  'staging',    timestamptz '2026-12-01 00:00:00+00'),
+    (6, 'evt-after',  'staging',    timestamptz '2026-12-01 00:00:00+00')
+),
+projected AS (
+  SELECT c.step, c.event_id, c.selected_env, c.phase_start,
+         r.environment, r.experiment_id, r.occurred_at AS timestamp,
+         CASE WHEN c.step = 5 THEN '' ELSE r.user_id END AS user_id,
+         CASE WHEN c.step = 6 THEN 'compact' ELSE r.variation_id END AS variation_id
+  FROM cases c
+  JOIN raw_events r ON r.event_id = c.event_id
+),
+diagnosed AS (
+  SELECT *,
+         CASE
+           WHEN environment IS DISTINCT FROM selected_env THEN 'environment mismatch'
+           WHEN experiment_id IS DISTINCT FROM 'checkout-summary-v1' THEN 'experiment key mismatch'
+           WHEN timestamp IS NULL OR timestamp < phase_start
+             OR timestamp >= timestamptz '2026-12-02 00:00:00+00' THEN 'outside phase'
+           WHEN NULLIF(btrim(user_id), '') IS NULL THEN 'missing unit'
+           WHEN variation_id IS NULL OR variation_id NOT IN ('0', '1') THEN 'unrecognized variation'
+           ELSE 'included'
+         END AS diagnosis
+  FROM projected
+)
+SELECT step, event_id, user_id, experiment_id, variation_id, timestamp, diagnosis,
+       CASE WHEN diagnosis = 'included' THEN 1 ELSE 0 END AS included_units
+FROM diagnosed
+ORDER BY step
+```
+
+```sh
+node run-sql.mjs zero-users.sql
+```
+
+Expect `included_units` to read `0, 1, 0, 0, 0, 0` in step order. Inspect the diagnosis as well.
+
+- **Steps 1 and 2.** `experiment key mismatch` then `included`. Both events belong to `unit-stage-17`. The after event retains `variation_id=1` and the callback's tracking key.
+- **Steps 3 and 4.** `environment mismatch` then `outside phase`. The stored event is unchanged. A different source or reporting window can hide a valid assignment.
+- **Steps 5 and 6.** `missing unit` then `unrecognized variation`. A populated but wrong identity requires a value-level comparison or the documented pseudonymization map. Presence alone only catches blanks.
+
+### Inspect the query behind the real result
+
+1. **Read the source and generated query.** Open the selected source's assignment SQL. In the experiment's Results tab, choose **View Queries** for the snapshot being diagnosed. Locate the assignment projection and outer report filters.
+2. **Preserve the report conditions.** Use a bounded read-only excerpt with the true environment, ID mapping, partition and phase. Compare UTC instants and offsets. A local-midnight conversion can move a valid row outside the intended phase.
+3. **Isolate the first lost row.** Keep the single-unit or event-ID predicate in an outer diagnostic. Leaving a synthetic user or fixed tracking key in a shared assignment query would restrict other experiments. [Troubleshoot experiment results](/kb/experiments/troubleshooting-experiments)
+
+Preserve each exposure in the source. Two requests from the same user can produce two rows and one assigned user. If the same unit appears under two variations, keep both visible for investigation. Reducing to a first row can hide a problem that the experiment's health checks need to see. [Assignment query row shape](/app/datasources) · [Experiment health checks](/app/experiment-results)
+
+## Compare the warehouse receipt with the result snapshot
+
+When the assignment projection includes the row but the saved population still reads zero, work through the report's inputs.
+
+1. **Compare availability.** Record event time, completed source load and last successful analysis. A 10:15 result may correctly exclude a 10:00 event that arrived at 11:02.
+2. **Match the report.** Confirm data source, phase window, saved report, selected segment or dimension and any required activation. Test each restriction against that unit.
+3. **Read the actual saved count.** Keep the report's snapshot ID, status and filters. A successful narrow diagnostic alone establishes eligibility for its own query. [Experiment results](/app/experiment-results) · [Troubleshooting](/kb/experiments/troubleshooting-experiments)
+
+An assigned nonbuyer still belongs in the ordinary experiment denominator. If activation is required, verify the witness satisfied it inside the window. Record when the corrected row became queryable and the first successful saved analysis that can include it. Check the configured refresh strategy for late or historical data.
+
+## Decide what to change at the first failed check
+
+Repair the first boundary at which the fields disagree. Here the serializer must use the callback's experiment key. If the feature key supports separate operational reporting, preserve that field and its existing meaning.
+
+| Last passing check                                           | Next observation                                                     | Owner and action                                                                                                                |
+| ------------------------------------------------------------ | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| The route served a checkout summary.                         | Evaluation returned the default or a forced rule.                    | The checkout owner inspects the served payload, authenticated identity, prerequisites and rule ordering for this request.       |
+| The SDK returned the expected experiment and variation keys. | The consent-aware adapter never accepted the event.                  | The instrumentation owner confirms the applicable policy and inspects the callback registration, dispatcher and delivery error. |
+| A collector acknowledged the exact event.                    | No warehouse row is visible after the ingestion watermark covers it. | The pipeline owner follows that event ID through batch validation, rejected records and the destination mapping.                |
+| The warehouse row contains the correct fields.               | The configured assignment query or applied phase filters exclude it. | The data source owner compares projections and filters using the real query for that snapshot.                                  |
+| The event qualifies for the selected analysis.               | The saved result predates ingestion or its query failed.             | The analysis owner inspects job history and the next appropriate refresh before interpreting the population.                    |
+
+If other events vanished at the same time, trace the shared queue or ingestion path. If access ends at a boundary, give its owner the event reference, window and specific next check.
+
+## Verify the repair without contaminating the experiment
+
+### Re-run one ordinary staging request
+
+1. **Select the post-repair trace.** Prefer an existing, authorized, naturally occurring assignment. Otherwise use an ordinary eligible staging visit only if its analytics effects are approved. Writing directly to the collector bypasses the defect.
+2. **Read it at the same boundaries.** Record served build and payload, request reference, evaluation source and callback keys, serialized event, acknowledgment and first queryable time.
+3. **Wait for the matching result.** Check both variations' emitted schema under ordinary traffic and read back the actual saved population for the intended interval. One deterministic staging unit proves its path. Distribution and historical counts need separate evidence.
+
+Keep the staging observation in its own dataset. If a later boundary still drops the corrected row, continue the trace and record the second discrepancy.
+
+### Account for the missing interval
+
+- **Independent enrollment records exist.** The analyst can propose a scoped, deduplicated reconstruction with a separate historical readback for review.
+- **No reliable enrollment record exists.** Preserve the gap and analytical limitations. A screenshot of a checkout layout cannot say which rule assigned or forced it.
+- **The experiment may need a new phase.** Give the owner the affected deployment interval, known population and uncertainty. A restart or phase change alters the design. [Changing a running experiment](/app/making-experiment-changes)
+
+## Roll back a repair and close the investigation
+
+1. **Adapter rollback.** Record the known build and mapping before release. If the fix changes checkout, double-emits or routes events incorrectly, use the regular reviewed revert or previous deployment. Keep classic as the known fallback and timestamp any restored undercount.
+2. **Shared SQL rollback.** If an authorized source owner changed the query, retain its previous revision and affected experiments. Restore through the same process if the edit excludes valid exposures or changes other populations.
+3. **Already accepted records.** Identify the affected window and event IDs. Accepted messages can still be in flight, and saved snapshots describe earlier inputs. Review any data repair separately from the code or SQL rollback.
+
+When a scheduled load explains the zero, return the next eligible snapshot time and owner.
+
+## Definition of done
+
+- [ ] Attach the experiment tracking key, phase, reporting unit, selected source, population and UTC time of the last successful snapshot. Note whether the reported zero was assignments or outcomes.
+- [ ] Record the serving build, SDK and loaded configuration, eligibility, applicable consent decision and evaluation source. Show whether the original serving call yielded the expected callback.
+- [ ] Compare the raw and serialized experiment and variation keys, transport acknowledgment, persisted row, assignment-query output and saved snapshot. Mark the first missing or changed field and its owner.
+- [ ] Name the changed file or query, commands and observed regression results. Supply the last correct receipt before the fault and the first passing receipt for the same boundary after the fix.
+- [ ] Return the post-repair snapshot time and count or the pending source load or report update with its owner and check time. Record rollback revision, historical measurement gap and any remaining production readback.
+
+## Sources and freshness
+
+Verified December 2, 2026 against the public GrowthBook docs at revision `212337263e262fbd1555a85890f8b9a4143b74ff`. The JavaScript examples use Node.js 24.12.0 and `@growthbook/growthbook` 2.0.0. Three local tests checked genuine SDK results under the experiment, a forced value, missing identity, absent feature, consent gate and simulated delivery failures.
+
+Recheck callback arguments, rule behavior and the application's exact exposure boundary when upgrading the SDK or moving evaluation between runtimes. [Node SDK reference](/lib/node) · [GrowthBook SDK release history](https://github.com/growthbook/growthbook/blob/212337263e262fbd1555a85890f8b9a4143b74ff/packages/sdk-js/CHANGELOG.md) · [Node.js test runner](https://nodejs.org/api/test.html)
+
+The PostgreSQL diagnostic ran in a read-only transaction against a local PGlite 0.6.1 instance reporting PostgreSQL 19.0. Its six cases verify the filters in the example. They do not exercise an organization's ingestion scheduler or any hosted GrowthBook snapshot.
+
+Recheck source permissions, deduplication, identifier types, timestamps and report settings after changes to a collector, warehouse model, tracking key or experiment phase. Close an operational incident only with readback from its own environment or a documented reason the observed zero was expected. [Data source configuration](/app/datasources) · [PostgreSQL aggregate functions](https://www.postgresql.org/docs/current/functions-aggregate.html)

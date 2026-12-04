@@ -1,0 +1,390 @@
+---
+title: "Investigate a sample ratio mismatch in an A/B test"
+sidebarTitle: "Investigate a sample ratio mismatch"
+description: "Trace a skewed 50/50 experiment from assignment to analysis, find where the counts diverge and decide whether the result can support a release."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "PostgreSQL 19.0 via PGlite 0.6.1"
+  - "Python 3.12.10"
+---
+
+## TL;DR
+
+“We set the experiment to 50/50. Why does the report have 1,000 control users and only 800 treatment users?” Hold the lift-based decision while you compare the split at assignment, collector acceptance and analysis. A warning tells you which count looks unusual. Independent records can show where those users disappeared.
+
+This guide follows a two-arm, user-randomized experiment across two phases with known weights. Use its read-only PostgreSQL fixture and local Python calculation to reproduce the warning, then compare the assumptions with the actual allocation and reporting population.
+
+## Guide map
+
+| Step     | Action                                                                    |
+| -------- | ------------------------------------------------------------------------- |
+| Design   | Recover the unit, effective weights and first-assignment window.          |
+| Trace    | Compare the same units at assignment, acceptance and storage.             |
+| Decision | Test a repair locally and decide whether the original estimate is usable. |
+
+## Give this guide to your coding agent
+
+Replace `GUIDE_URL` with this guide’s URL, `REPO_PATH` with the application checkout and `EXPERIMENT_KEY` with the experiment tracking key from the saved analysis. Supply the specific result and read-only staging or warehouse access the investigator may use. The feature that turned on an experiment can have a different key from the experiment itself.
+
+```text
+We set EXPERIMENT_KEY to 50/50, but the report shows more control users. In
+REPO_PATH, trace where the split changed and tell me whether we can use the result.
+Read GUIDE_URL in full and read the repository-local instructions. Stop and request
+the complete Markdown if the guide is unavailable. Follow the operator's scope,
+the actual repository/configuration, then current official docs. Revalidate SDK,
+query, analysis, phase, weights, unit and alert threshold against observed versions.
+Reject the fixed two-arm calculation if the actual design or denominators differ.
+
+Use a local fixture and authorized read-only, bounded queries. Preserve the
+original result. Never invent events, identities, infrastructure, phase history
+or permission. Do not edit weights, traffic, data, experiments, thresholds,
+dashboards or production without separate explicit authorization. Return files,
+commands, tests, expected/observed units by arm and checkpoint, deviations,
+failure/rollback boundaries, remaining gaps and a supported trust decision.
+```
+
+## Identify the population behind the warning
+
+Capture the result before opening the lift estimate. Record the following from the saved analysis:
+
+- **Result.** Experiment tracking key, environment, snapshot or revision and last successful update time. Include any selected segment or required activation.
+- **Time and unit.** Phase start and end with offsets, analysis identifier type and which timestamp defines entry.
+- **Counts.** Record both observed arm counts and exact variation IDs. A report may label treatment “compact checkout” while the assignment table stores `1`. Check joins against the stored IDs.
+
+Write down what was randomized and where inclusion occurs. A session, device or reload is a different unit from a unique assigned person.
+
+### Check that a two-arm test fits
+
+This guide fits a conventional single-experiment split with two known probabilities throughout the examined phase. An adaptive bandit, interleaving experiment, randomized cluster with a member-level report, mutually exclusive experiment layer or audience-specific policy may need a different model of who was eligible at which moment. Recover the actual policy, then ask the experiment owner which count it predicts.
+
+A report with zero participants calls for tracing an individual exposure before testing a ratio. [Trace an experiment with zero users](/guides-for-agents/trace-an-experiment-with-zero-users)
+
+### Find the revision that served those users
+
+Run these searches in the approved application checkout. Match the call site and downstream query to the build that served the saved result.
+
+```sh
+git rev-parse HEAD
+rg -n -F -e 'checkout-layout-v2' .
+rg -n 'trackingCallback|experiment_viewed|experiment_id|variation_id' .
+rg -n 'activation|experiment assignment|hashAttribute|stickyBucket' .
+```
+
+Walk one eligible checkout through its original decision, render and measurement.
+
+1. **Assignment.** Identify which process made the draw and where a durable record could establish it independently of a displayed view.
+2. **Delivery.** A server may assign before the browser paints. Find out what happens on redirects, closed windows, withdrawn consent and failed renders. Does one variation pass through a different recorder?
+3. **Storage.** Record the unit, variation, timestamp and owner for each durable boundary. For a retry check whether the transport preserves the event ID. Follow the existing consent policy.
+
+## Recover the split that applied at assignment time
+
+### Separate coverage from weights
+
+| Configuration change                                    | Expected effect on counts                                                                                                                                |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Increase coverage from 20% to 80%, retain 50/50 weights | More eligible units enter the experiment. Inside either interval, half are expected in each arm. Units left outside the experiment do not enter control. |
+| Change the weights from 90/10 to 50/50                  | The expected split **among assigned units** changes at the effective boundary. Check propagation across the services that assign traffic.                |
+
+Recover the published revision and its effective time for each cohort.
+
+### Apply the weight in effect for each cohort
+
+1. Split the history at changes to probability or eligibility. Identify when new rules reached each cohort.
+2. Assign each new unit its effective phase and weight. Check returning units against the sticky-bucketing or re-randomization policy.
+3. Test each homogeneous phase separately. If eligibility or first-assignment records are missing, say which comparison remains unknown.
+
+## Interpret the balance check before looking at outcomes
+
+GrowthBook documents a chi-squared goodness-of-fit check. The default warning threshold at the cited revision is a p-value below `0.001`. Record the actual threshold on the affected result because organizations may configure it. [Experiment balance health check](/app/experiment-results)
+
+A small p-value means a split at least this discrepant would be unusual under the specified probabilities and counting assumptions. It neither estimates the probability of a software defect nor estimates lift.
+
+### Calculate the expected counts
+
+1. **Start with the observed units.** For the checkpoint under review, multiply its distinct-unit total by each fixed arm probability. At 50/50 both expected counts equal half the total.
+2. **Compute the discrepancy.** For each arm take the squared observed-minus-expected difference divided by its expected count. Sum the terms. Two arms with prespecified probabilities give one degree of freedom.
+3. **Check the approximation.** Six versus four can occur readily in ten independent draws. A similar fractional gap in thousands is more unusual. With small expected cells, use an exact or otherwise appropriate small-sample method. [NIST goodness-of-fit test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm)
+
+Use distinct randomized units. Repeated delivery can hide missing users. Dropping users whose behavior depends on treatment can bias the lift estimate even when a downstream metric is statistically significant.
+
+## Locate the first checkpoint that loses a variation
+
+Compare assignment with its planned weights, then follow the assigned units through acknowledgment and storage.
+
+### Reconcile the two weeks in PostgreSQL
+
+Use Node.js 24 and npm in a new scratch directory outside the application repository. Install the embedded PostgreSQL runtime there:
+
+```sh
+npm init -y
+npm install --save-exact @electric-sql/pglite@0.6.1
+```
+
+Save `run-sql.mjs` in that directory. It creates a fresh in-memory database for each invocation and executes the named files in order.
+
+```js
+import { readFile } from "node:fs/promises";
+import { PGlite } from "@electric-sql/pglite";
+
+const db = new PGlite();
+try {
+  for (const file of process.argv.slice(2)) {
+    const sql = await readFile(file, "utf8");
+    for (const result of await db.exec(sql)) {
+      if (result.fields.length > 0) console.table(result.rows);
+    }
+  }
+} finally {
+  await db.close();
+}
+```
+
+Save the following query as `srm-counts.sql`. It generates its own data.
+
+- **Design.** `checkout-layout-v2` randomizes users. `user_id` is the unit, `0` is control and `1` is treatment. Phase 1 plans 50/50 and phase 2 plans 80/20.
+- **Window.** Use half-open UTC intervals. A visit exactly at midnight November 8 enters phase 2. The fixture makes new entrant IDs disjoint across the two weeks.
+- **Known answers.** The fixture's serial-number rule generates exact arm counts for testing. The actual investigation needs the deployed randomizer, its recorded weights and a rule for returning users. [PostgreSQL series generation](https://www.postgresql.org/docs/current/functions-srf.html)
+
+The query includes one ineligible visit and ten repeated route records per week.
+
+```sql
+WITH phases(phase, starts_at, ends_at, control_weight) AS (
+  VALUES
+    (1, timestamptz '2026-11-01 00:00+00', timestamptz '2026-11-08 00:00+00', 0.50),
+    (2, timestamptz '2026-11-08 00:00+00', timestamptz '2026-11-15 00:00+00', 0.80)
+),
+visits AS (
+  SELECT 'checkout-layout-v2' AS experiment_id,
+         'p' || phase || '-u' || n AS user_id, n AS serial,
+         starts_at + (n - 1) * interval '1 second' AS seen_at,
+         n <= 2000 AS eligible
+  FROM phases CROSS JOIN generate_series(1, 2001) AS g(n)
+),
+route_records AS (
+  SELECT * FROM visits
+  UNION ALL
+  SELECT * FROM visits WHERE serial <= 10
+),
+eligible_units AS (
+  SELECT p.phase, r.user_id, r.serial, p.control_weight
+  FROM route_records r
+  JOIN phases p ON r.seen_at >= p.starts_at AND r.seen_at < p.ends_at
+  WHERE r.eligible AND r.experiment_id = 'checkout-layout-v2'
+  GROUP BY p.phase, r.user_id, r.serial, p.control_weight
+),
+assignment_log AS (
+  SELECT *, 'assigned-' || user_id AS event_id,
+         CASE WHEN serial <= 2000 * control_weight THEN '0' ELSE '1' END AS arm
+  FROM eligible_units
+),
+collector_acks AS (
+  SELECT * FROM assignment_log
+  WHERE NOT (phase = 1 AND arm = '1' AND serial > 1800)
+),
+warehouse_rows AS (
+  SELECT * FROM collector_acks
+  UNION ALL
+  SELECT * FROM collector_acks WHERE phase = 1 AND serial BETWEEN 1001 AND 1200
+),
+checkpoints AS (
+  SELECT phase, arm, user_id, 'assigned' AS stage FROM assignment_log
+  UNION ALL
+  SELECT phase, arm, user_id, 'accepted' FROM collector_acks
+  UNION ALL
+  SELECT phase, arm, user_id, 'warehouse' FROM warehouse_rows
+)
+SELECT p.phase, a.arm, CASE WHEN a.arm = '0' THEN p.control_weight
+                            ELSE 1 - p.control_weight END AS expected_share,
+       (SELECT count(*) FROM eligible_units e WHERE e.phase = p.phase) AS eligible_phase_units,
+       count(DISTINCT user_id) FILTER (WHERE stage = 'assigned') AS assigned_units,
+       count(DISTINCT user_id) FILTER (WHERE stage = 'accepted') AS accepted_units,
+       count(DISTINCT user_id) FILTER (WHERE stage = 'warehouse') AS stored_units,
+       count(*) FILTER (WHERE stage = 'warehouse') AS stored_rows
+FROM phases p
+CROSS JOIN (VALUES ('0'), ('1')) AS a(arm)
+LEFT JOIN checkpoints c ON c.phase = p.phase AND c.arm = a.arm
+GROUP BY p.phase, a.arm, p.control_weight
+ORDER BY p.phase, a.arm
+```
+
+Run the query from the scratch directory. Expect four rows. The eligible count describes the entire phase and repeats for each variation.
+
+```sh
+node run-sql.mjs srm-counts.sql
+```
+
+| Phase and variation | Planned share | Assigned users | Accepted users | Stored users | Stored event rows |
+| ------------------- | ------------: | -------------: | -------------: | -----------: | ----------------: |
+| Phase 1 control     |           50% |          1,000 |          1,000 |        1,000 |             1,000 |
+| Phase 1 treatment   |           50% |          1,000 |            800 |          800 |             1,000 |
+| Phase 2 control     |           80% |          1,600 |          1,600 |        1,600 |             1,600 |
+| Phase 2 treatment   |           20% |            400 |            400 |          400 |               400 |
+
+### Find where the counts split
+
+1. Phase 1 treatment loses 200 users between assignment and acceptance. All accepted event IDs reach storage.
+2. Two hundred repeated treatment deliveries hide the loss in raw totals. Use a unit-level trace to distinguish a lost assignment from a retry.
+3. If the exposure table is the first surviving record, the counts alone cannot distinguish assignment skew from measurement loss.
+
+### Audit unusable and conflicting records
+
+- **Blank identity.** Count null or empty IDs before grouping. A distinct count can omit nulls. Check the actual hash unit against the warehouse identity.
+- **Unexpected variation.** List unknown variation values separately. In a stable phase, group by unit and flag IDs with more than one distinct assigned arm.
+- **Multiple deliveries.** Group by event ID as well as unit and arm to distinguish retries, repeat visits and crossovers. Keep legitimate repeated exposures in the underlying source and use randomized units for this diagnostic. [Assignment queries](/app/datasources) · [Experiment health checks](/app/experiment-results)
+
+Check phase 2 against its own 80/20 weights. In a live run, verify how returning units crossed the boundary before pooling either phase.
+
+### Rehearse and undo a collector repair
+
+1. **Remove only the synthetic loss.** In `collector_acks` replace `WHERE NOT (phase = 1 AND arm = '1' AND serial > 1800)` with `WHERE TRUE` in a copy of the query and rerun it.
+2. **Read the repaired row.** Phase 1 treatment now has 1,000 assigned, accepted and stored users. The independent duplicate-delivery behavior leaves 1,200 raw rows. This is the acceptance criterion for preserving distinct units.
+3. **Restore the original predicate.** Run the original file again. It should return 800 stored treatment users and 1,000 raw deliveries. Compare both readings to show the selective loss and retry behavior are independent.
+
+This rehearsal uses generated records. It cannot reconstruct which people the real collector missed. Preserve existing incident data if the application needs a repair.
+
+## Reproduce the phase 1 warning with a local calculation
+
+The 1,800 observed users imply 900/900 expected at a 50/50 split. Separately, the assignment ledger shows 1,000 treatment assignments and 800 acknowledgments.
+
+Save `check_srm.py` in the directory with the query. For two fixed arms, Python's complementary error function supplies the upper-tail probability from the one-degree-of-freedom chi-squared distribution.
+
+The script labels fewer than 16 total units as insufficient traffic to illustrate the default minimum at the pinned GrowthBook revision. A total across both arms cannot guarantee adequate expected counts with extreme weights. Check the actual alert settings and query status. [Python mathematical functions](https://docs.python.org/3/library/math.html#math.erfc) · [GrowthBook health check implementation](https://github.com/growthbook/growthbook/blob/212337263e262fbd1555a85890f8b9a4143b74ff/packages/shared/src/health/health.ts)
+
+```python
+import argparse
+from math import erfc, sqrt
+
+def summarize(control, treatment, control_pct, threshold=0.001):
+    if min(control, treatment) < 0 or control + treatment == 0:
+        raise ValueError("supply nonnegative unit counts with a positive total")
+    if not 0 < control_pct < 100 or not 0 < threshold < 1:
+        raise ValueError("check the control allocation and the p-value threshold")
+
+    total = control + treatment
+    expected = (total * control_pct / 100, total * (100 - control_pct) / 100)
+    statistic = sum((o - e) ** 2 / e for o, e in zip((control, treatment), expected))
+    # Two fixed arms give one degree of freedom.
+    p_value = erfc(sqrt(statistic / 2))
+    if total < 16:
+        status = "insufficient traffic"
+    else:
+        status = "below threshold" if p_value < threshold else "above or at threshold"
+    return expected, statistic, p_value, status
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Check one fixed, two-arm split.")
+    parser.add_argument("control", type=int)
+    parser.add_argument("treatment", type=int)
+    parser.add_argument("control_pct", type=float)
+    parser.add_argument("--threshold", type=float, default=0.001)
+    args = parser.parse_args()
+    try:
+        expected, statistic, p, status = summarize(**vars(args))
+    except ValueError as error:
+        parser.error(str(error))
+    print(f"expected={expected[0]:g}/{expected[1]:g} chi2={statistic:.6g} df=1 p={p:.6g} ({status})")
+```
+
+### Run one calculation per phase and checkpoint
+
+The arguments are observed control users, observed treatment users and planned control percentage. Enter the unique counts from the intended boundary. Use `--threshold` to reproduce the organization's observed setting where it differs from the example.
+
+```sh
+python3 check_srm.py 1000 800 50
+python3 check_srm.py 1000 1000 50
+python3 check_srm.py 1600 400 80
+```
+
+| Input                            | Expected, statistic and p-value            | Interpretation                                                                                                 |
+| -------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Phase 1 stored, `1000 800 50`    | `900/900`, `chi2=22.2222`, `p=2.42847e-06` | Below the example's `0.001` threshold. Examine selective loss between the ledger and the first acknowledgment. |
+| Phase 1 assigned, `1000 1000 50` | `1000/1000`, `chi2=0`, `p=1`               | The generated assignment ledger matches its planned weights.                                                   |
+| Phase 2 stored, `1600 400 80`    | `1600/400`, `chi2=0`, `p=1`                | The second week matches **its own** 80/20 allocation.                                                          |
+
+Exact phase matches come from the synthetic data; real assignments fluctuate.
+
+## Trace a missing treatment unit and a duplicated one
+
+In phase 1 both `p1-u1801` and `p1-u1001` were assigned treatment. Compare them to distinguish a lost person from a repeated delivery. A second copy of another person's event cannot recover the missing user's outcome.
+
+Copy `srm-counts.sql` to `srm-witnesses.sql`. Keep the common table expressions through `checkpoints` and replace the final `SELECT` with this query. It counts each checkpoint independently to avoid multiplying deliveries.
+
+```sql
+SELECT a.phase, a.user_id, a.arm, a.event_id,
+       (SELECT count(*) FROM collector_acks k
+        WHERE k.phase = a.phase AND k.event_id = a.event_id) AS ack_rows,
+       (SELECT count(*) FROM warehouse_rows w
+        WHERE w.phase = a.phase AND w.event_id = a.event_id) AS stored_rows,
+       (SELECT count(DISTINCT w.arm) FROM warehouse_rows w
+        WHERE w.phase = a.phase AND w.user_id = a.user_id) AS stored_arms
+FROM assignment_log a
+WHERE a.phase = 1 AND a.user_id IN ('p1-u1001', 'p1-u1801')
+ORDER BY a.user_id
+```
+
+```sh
+node run-sql.mjs srm-witnesses.sql
+```
+
+- **`p1-u1001`.** Expect one acknowledgment, two stored rows and one stored arm. Match event IDs on both rows to distinguish delivery retries from separate legitimate views.
+- **`p1-u1801`.** Expect zero acknowledgments, stored rows and stored arms. The independent assignment still establishes that this unit entered treatment.
+- **A unit on two arms.** This is a crossover or identity question distinct from a duplicated event. Inspect its assignment history before collapsing the unit.
+
+Return aggregate counts and redacted observations to the operator. Keep individual user histories in the approved analysis environment.
+
+## Reproduce the failure at the first divergent checkpoint
+
+The controlled fixture establishes the first loss between assignment and transport acknowledgment. Counts alone cannot tell whether a renderer failed, a browser buffer never flushed, consent changed or the collector rejected an event. Use the assigned-but-missing and duplicated units to narrow the next test.
+
+### Reproduce the difference before fixing it
+
+1. **Hold the inputs constant.** Use a disposable checkout and local sink or approved staging. Choose preverified control and treatment assignments with the same synthetic request shape, timing, browser conditions and consent state.
+2. **Exercise the suspected interruption.** Close or redirect both views at the point suggested by the incident. Compare assignment, visible state, enqueue and acknowledgment, and whether the retry kept its event ID.
+3. **Confirm the repair's boundary.** Show the affected path fails before the change and passes after. Repeat with an unassigned and an unconsented request to verify the fix cannot manufacture an exposure.
+
+### Test identity, fallback and filters
+
+- **Missing or stale payload.** A control-looking fallback is not proof of assignment. Check whether the SDK entered the unit into the experiment and which config revision the process used.
+- **Changing identity.** Trace the original identifier through login, reloads, redirects and cached responses. Check sticky assignments and possible merges. Re-evaluating today's ID with today's rules cannot recreate yesterday's decision.
+- **Post-assignment selection.** A completed render, signup, consent grant or click can depend on the assigned experience. Reconcile the predefined eligible cohort against the report filter before conditioning on that later event. [Experiment troubleshooting](/kb/experiments/troubleshooting-experiments)
+
+Use pre-assignment attributes such as build, browser or entry route to locate a reproducible difference. Small slices and repeated looks can produce extreme results by chance. A balanced total can also hide different types of missing users. Keep the recorded alert threshold and verify the event path independently.
+
+## Decide what can be used and what needs a fresh run
+
+For the fixture, hold the release decision based on phase 1's exposure-based lift. Two hundred assigned treatment users disappeared before the measured boundary. Observation can depend on the experience and on outcomes.
+
+Collecting more users may dilute the numerical imbalance without recovering the missing history. Multiplying retained treatment rows by a constant can repair a margin. It cannot establish which outcomes were missed or why.
+
+### Assess whether a separate analysis is supportable
+
+1. **Verify the original population.** Require an independently complete assignment ledger and a prespecified assignment-based eligibility rule. Reconcile IDs, timestamps, delayed data and crossovers on both arms.
+2. **Check outcome coverage.** Establish that outcomes were observed comparably for every assigned unit, including people who never rendered the UI. Rule out the possibility that the same transport loss affected outcomes.
+3. **Name the estimand.** An assignment-based comparison estimates the effect of assigning that experience, including nonviewers. Keep it separate from a screen-viewer comparison. Have the experiment and data owners review it and retain the original affected snapshot.
+
+### Choose a fresh run when missing data cannot be recovered
+
+- **Enrollment.** Define eligibility before treatment can affect it, log the same boundary under the existing consent policy, and name actual views or engagement separately.
+- **Design.** Record randomization unit, key, weights, start time and acceptance checks in advance. Account for sticky units and carryover if a fresh phase proposes rerandomization.
+- **Authorization.** A restart or rollout can change returning users' experience and live state. Give the experiment owner the evidence and planned readback for a separate decision. [Changes to a running experiment](/app/making-experiment-changes)
+
+### Separate telemetry rollback from a product rollback
+
+An SRM alert cannot identify a harmful variation. The release owner can keep serving traffic while the measurement is investigated, or roll back for an independently observed customer-impact incident. Record the known-good telemetry build, configuration revision, affected phase and interval.
+
+If a telemetry rollback is authorized, test both arms from eligible assignment through actual rendering, collector acceptance and stored identities after deployment. Report when collection recovered. Old exposures cannot be recreated by redeploying an earlier build.
+
+## Definition of done
+
+- [ ] Identify the saved result, key, phase, UTC boundaries, analysis unit, effective weights, reporting filters and freshness. Explain how returning assignments are handled and why the two-arm model fits.
+- [ ] Attach observed and expected unique units, test method, degrees of freedom, actual threshold and p-value at the named checkpoint. Quantify repeated deliveries, conflicting assignments and missing or invalid fields separately.
+- [ ] Return the assignment, accepted and stored counts per phase and arm. For the example, show where the 200 phase 1 treatment users disappear and why 1,000 raw treatment rows conceal that loss.
+- [ ] Include a redacted missing-unit trace and a separate retry trace. For a live incident, name the last independently observed boundary and which reproduction or record could distinguish the remaining causes.
+- [ ] State whether the original lift supports release, whether the evidence supports a separate assignment-based result, or whether fresh measurement is needed. Record the release owner, repair criteria, rollback build and remaining authorization or data gap.
+
+## Sources and revalidation
+
+The fixture targets PostgreSQL 19.0 through PGlite 0.6.1 and Python 3.12.10. For a real result, verify warehouse timestamp and distinct-count semantics, the deployed GrowthBook release, health-check method and organizational threshold.
+
+The published SRM diagnosis taxonomy includes concrete examples of failures in assignment, execution and analysis that can produce the same final symptom. Use those examples to prioritize tests of a specific incident. [Experiment balance health checks](/app/experiment-results) · [SRM diagnosis research](https://www.microsoft.com/en-us/research/publication/diagnosing-sample-ratio-mismatch-in-online-controlled-experiments-a-taxonomy-and-rules-of-thumb-for-practitioners/)

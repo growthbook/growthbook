@@ -1,0 +1,451 @@
+---
+title: "Remove a release flag after the rollout is finished"
+sidebarTitle: "Remove a release flag"
+description: "Identify the checkout behavior to keep, test the before-and-after code and prepare a cleanup PR that accounts for old clients, outages and rollback."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "@growthbook/growthbook 2.0.0"
+  - "Node.js 24.12.0"
+---
+
+## TL;DR
+
+“Everyone has the new checkout. Can we delete the old path?” Start with the proposed permanent behavior, then check an order that would cost a different amount if you kept the wrong branch. Include a cold start, an exception audience and the oldest build the team still supports.
+
+The local checkout fixture compares the served price, stored order and retry behavior across two builds. An old release that changes the buyer's total blocks the patch. Keep the flag available while supported readers or rollback images need it.
+
+## Guide map
+
+| Step       | Action                                                                         |
+| ---------- | ------------------------------------------------------------------------------ |
+| Baseline   | Trace the published values and missing-key behavior for each supported caller. |
+| Patch      | Compare the proposed checkout with its released baseline, including retries.   |
+| Retirement | Rehearse mixed releases and rollback before requesting archival.               |
+
+## Give this guide to your coding agent
+
+Replace `REPO_PATH` with the application checkout and `GUIDE_URL` with this guide’s URL. Replace `FLAG_KEY` with the exact single key selected by the owner. Authorization to propose a PR comes from the operator. Remote settings, deployment and archive actions require their own authorization.
+
+```text
+In REPO_PATH, everyone seems to be on the new checkout. Can we remove FLAG_KEY
+without changing what an order costs, what gets stored or how a retry behaves?
+Read GUIDE_URL in full and the repo's instructions. Follow the operator's scope,
+serving code and current official docs. Check the SDK version and published
+rule revision. If the full page is missing or truncated, ask for the Markdown.
+Reject the candidate if a supported caller needs classic or a missing, malformed
+or disabled feature changes the observable result.
+
+Use a branch, local fixtures and authorized read-only evidence. Never invent
+access, customer settings, an experiment outcome, a rollback window or permission.
+Do not change live flags, merge, deploy, archive or delete anything externally
+without separate explicit authorization. Return the evidence matrix, changed
+files, commands, tests, observed receipts, deviations, rollback and outstanding
+owners. Keep customer identities and credentials out of the change.
+```
+
+## Inspect the purpose of the flag
+
+Check the release decision and incident runbook. If on-call still uses this flag as an emergency stop, test its replacement before removing that control. Record the exact key, project, type, environment, revision and owner. Confirm whether a non-Boolean value still supplies runtime configuration. [Flag cleanup playbook](https://github.com/growthbook/skills/blob/main/skills/feature-flags/references/flag-cleanup.md) · [Stale status](/features/stale-detection)
+
+## Establish which value is actually permanent
+
+### Read the configuration the application receives
+
+1. **Record the environment and snapshot.** Use an authorized readback of the published SDK configuration for each service, including staging if it deliberately exercises classic. Note the published revision or date, key presence, feature default and any loaded snapshot revision.
+2. **Trace the ordered rules.** Record targeting conditions, prerequisites, experiments, holdouts, rollout state and value for each material context. Include an ordinary synthetic buyer and one context per exception.
+3. **Compare pending changes.** If a draft differs or a scheduled change reinstates a holdback, record both states. The currently serving process follows the payload it has received. [Environments](/features/environments) · [Feature rules](/features/rules)
+
+Replay a synthetic context for every applicable exception and another for the default. Include the actual attribute builder and any earlier rule that overrides the proposed permanent value.
+
+### Replay missing configuration on the serving build
+
+Compare an ordinary healthy payload, an explicit configured off result and the caller's actual missing/unusable-config fallback. Do this separately for every supported deployment; a worker or rollback image can choose a different path than today's web build.
+
+| Caller and condition                    | What the evidence might show                                                             | What follows for the proposed cleanup                                                |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Current web checkout, eligible customer | The published default or ordered rule serves v2 and the code runs its v2 branch.         | Candidate for equivalence testing.                                                   |
+| Same deployment, missing payload        | The helper supplies false and invokes classic, even though normal requests receive true. | Surface the behavioral change and keep merge blocked until the contract is resolved. |
+| Same key in a refund worker             | No repository evidence yet for the context or SDK connection.                            | Ask the worker owner to establish its behavior before making a whole-fleet claim.    |
+| Older supported app or rollback image   | It still reads the key and may use an incompatible fallback after archival.              | Keep the configuration available or establish an approved retirement plan.           |
+
+### Check dependencies in both directions
+
+- **Other features.** Inspect the checkout key's prerequisites and find other flags that require it. Test eligibility on both sides of the dependency. [Prerequisite features](/features/prerequisites)
+- **Release controls.** Look for live experiments, winner rollout rules, schedules, holdouts and incident runbooks. Ask each owner whether the use has ended. [Feature flag experiments](/features/feature-flag-experiments)
+- **Analytics.** Find any alert or dashboard driven by evaluation events. Verify which business event or operational metric will still fire after removal.
+
+## Find the code that reads and acts on the decision
+
+Start with a literal search and an independently configured reference index. A literal search is useful because you control which revision it examined. GrowthBook code references can cover repositories and languages outside the current working copy when their scanners are configured.
+
+Record the repository set, branch and scan time. Neither source covers an old binary still installed from an earlier release, and both can miss dynamic key construction. [Code references](/features/code-references)
+
+```sh
+git rev-parse HEAD
+git grep -n -F -e 'new-checkout' -- .
+rg -n 'newCheckout|NEW_CHECKOUT|checkoutV1|checkoutV2|legacyCheckout' .
+rg -n 'getFeatureValue|evalFeature|isOn|featureKeys|checkoutFlags' .
+git log -S'new-checkout' --oneline -- .
+```
+
+### Classify references before editing
+
+- **Serving reads.** Follow literal keys, aliases, wrapper calls, dynamically assembled keys and exported SDK payloads into deployed applications. Record the release and SDK connection.
+- **Generated and test references.** A generated catalog can return on the next build. Find its source and check whether mocks forcing classic still protect a supported exception.
+- **Operational or historical references.** An old migration note may need to stay. An evaluation-monitoring dashboard can lose its input when the last serving read disappears. Review deployment files, tests, client bundles and the relevant owners. [Git's tracked-content search](https://git-scm.com/docs/git-grep)
+
+### Trace the money and inventory effects
+
+Trace the selected branch through validation, shipping, stock, payment, fulfillment and retries. Record observable responses, committed records, messages and errors. Identify other users of every shared helper or SDK initializer before removing it.
+
+## Propose a patch against a specific release
+
+Both versions charge 500 cents per unit. Classic adds 300 cents for shipping; v2 waives shipping for orders of at least two units. Use a two-unit order to distinguish the paths.
+
+The diff proposes unconditional v2 for a build whose SDK fallback is false. Hold it if that build can accept an order before a valid payload arrives.
+
+```diff
+--- a/checkout.mjs
++++ b/checkout.mjs
+@@ -3,22 +3,3 @@
+-function previousQuote(units) {
+-  return units * 500 + 300;
+-}
+-
+-// The fixture can replay two known builds. Inspect the literal fallback in each real build.
+-export function checkoutFromBuild(documentedCodeFallback) {
+-  return function submitCheckout(context, order) {
+-    const value = context.flags.getFeatureValue(
+-      "new-checkout",
+-      documentedCodeFallback,
+-      {
+-        attributes: { id: context.userId, workspaceId: context.workspaceId },
+-      },
+-    );
+-    return submitUsing(
+-      value === true ? currentQuote : previousQuote,
+-      context,
+-      order,
+-    );
+-  };
+-}
+-export const submitCheckout = checkoutFromBuild(false);
++export function submitCheckout(context, order) {
++  return submitUsing(currentQuote, context, order);
++}
+```
+
+### Determine which baseline the diff applies to
+
+- **Current build uses false.** A healthy true rule is insufficient. Preserve the cold-start counterexample. Moving the fallback to true would be its own behavioral release with its own approval.
+- **Previously released build uses true.** Only compare against that actual released version. Confirm that each supported context resolves to Boolean true, missing configuration still selects v2 and no pending holdback reinstates classic.
+- **Rollback or older clients use false.** Record those versions independently. Their callers can still require the live key after a v2-only application patch ships.
+
+Preserve the entry point, validation, transaction and shared SDK initialization. Check the callers before removing any parameter.
+
+## Run the checkout comparison locally
+
+Create a new scratch directory outside the application checkout. Install the pinned SDK there and save the following four files together. Use the real application's lockfile when adapting the comparison.
+
+```sh
+npm init -y
+npm install --save-exact @growthbook/growthbook@2.0.0
+```
+
+### Create the shared validator and both checkout versions
+
+Save `checkout-logic.mjs`. Both versions call the same validator and store method. Only the quote selection changes. The store in the test records the observable effect of confirming an order.
+
+```js
+// Shared synthetic checkout code. All prices are integer cents.
+export function currentQuote(units) {
+  return units * 500 + (units >= 2 ? 0 : 300);
+}
+
+export function submitUsing(quote, { store }, { orderId, units }) {
+  if (!orderId || !Number.isSafeInteger(units) || units < 1 || units > 20)
+    throw new Error("invalid-order");
+  return store.commit({ orderId, units, totalCents: quote(units) });
+}
+```
+
+Save `checkout.before.mjs`. The exported `submitCheckout` represents the actual false-fallback build in this example. The replay helper can model a separate release whose source already supplies true. In an app PR, link the real deployed revision for each claimed baseline.
+
+```js
+import { currentQuote, submitUsing } from "./checkout-logic.mjs";
+
+function previousQuote(units) {
+  return units * 500 + 300;
+}
+
+// The fixture can replay two known builds. Inspect the literal fallback in each real build.
+export function checkoutFromBuild(documentedCodeFallback) {
+  return function submitCheckout(context, order) {
+    const value = context.flags.getFeatureValue(
+      "new-checkout",
+      documentedCodeFallback,
+      {
+        attributes: { id: context.userId, workspaceId: context.workspaceId },
+      },
+    );
+    return submitUsing(
+      value === true ? currentQuote : previousQuote,
+      context,
+      order,
+    );
+  };
+}
+export const submitCheckout = checkoutFromBuild(false);
+```
+
+Save the proposed replacement as `checkout.after.mjs`. Its entry point still accepts the context and order. It no longer chooses a quote from feature state and no longer defines the old shipping calculation.
+
+```js
+import { currentQuote, submitUsing } from "./checkout-logic.mjs";
+
+export function submitCheckout(context, order) {
+  return submitUsing(currentQuote, context, order);
+}
+```
+
+### Create the order and retry test
+
+Save `cleanup.test.mjs`. Start each run with three units of stock and no orders. The test replays five requests in the same order so inventory and idempotency differences are visible.
+
+| Request                | Expected result with v2 | What should remain in the store                                                 |
+| ---------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| Zero units             | `invalid-order`         | Stock 3, zero orders or confirmations.                                          |
+| First order, two units | 1,000 cents             | One order and one `order-confirmed` event with the same ID and amount. Stock 1. |
+| Same ID and units      | The recorded order      | Still one order, one confirmation and one unit.                                 |
+| Same ID, one unit      | `idempotency-conflict`  | The original two-unit order survives.                                           |
+| New ID, two units      | `out-of-stock`          | No second order, reservation or confirmation.                                   |
+
+```js
+import test from "node:test";
+import assert from "node:assert/strict";
+import { GrowthBookClient } from "@growthbook/growthbook";
+import {
+  checkoutFromBuild,
+  submitCheckout as oldBuild,
+} from "./checkout.before.mjs";
+import { submitCheckout as candidate } from "./checkout.after.mjs";
+
+const keptOn = { defaultValue: true };
+const forcedOn = { defaultValue: false, rules: [{ force: true }] };
+const exception = {
+  defaultValue: true,
+  rules: [
+    { condition: { workspaceId: "holdback" }, force: false },
+    { force: true },
+  ],
+};
+function run(checkout, feature, workspaceId = "shop") {
+  const flags = new GrowthBookClient().initSync({
+    payload: { features: feature ? { "new-checkout": feature } : {} },
+  });
+  let stock = 3;
+  const orders = new Map(),
+    notifications = [];
+  // In-memory stand-in for one stock/order/outbox transaction, including its retry policy.
+  const store = {
+    commit(order) {
+      if (orders.has(order.orderId)) {
+        const existing = orders.get(order.orderId);
+        if (existing.units !== order.units)
+          throw new Error("idempotency-conflict");
+        return existing;
+      }
+      if (order.units > stock) throw new Error("out-of-stock");
+      stock -= order.units;
+      orders.set(order.orderId, order);
+      notifications.push({
+        event: "order-confirmed",
+        orderId: order.orderId,
+        totalCents: order.totalCents,
+      });
+      return order;
+    },
+  };
+  try {
+    const context = { flags, store, userId: "synthetic-buyer", workspaceId };
+    const attempts = [
+      ["bad", 0],
+      ["first", 2],
+      ["first", 2],
+      ["first", 1],
+      ["second", 2],
+    ];
+    const replies = attempts.map(([orderId, units]) => {
+      try {
+        return checkout(context, { orderId, units });
+      } catch (error) {
+        return { error: error.message };
+      }
+    });
+    return { replies, stock, orders: [...orders.values()], notifications };
+  } finally {
+    flags.destroy();
+  }
+}
+
+test("retain checkout behavior in the explicitly covered contexts", () => {
+  const expected = run(candidate);
+  const confirmed = { orderId: "first", units: 2, totalCents: 1000 };
+  assert.deepEqual(expected, {
+    replies: [
+      { error: "invalid-order" },
+      confirmed,
+      confirmed,
+      { error: "idempotency-conflict" },
+      { error: "out-of-stock" },
+    ],
+    stock: 1,
+    orders: [confirmed],
+    notifications: [
+      { event: "order-confirmed", orderId: "first", totalCents: 1000 },
+    ],
+  });
+  for (const feature of [keptOn, forcedOn, exception])
+    assert.deepEqual(run(oldBuild, feature, "shop"), expected);
+  // A different, previously verified build already used true as its missing-key fallback.
+  for (const feature of [keptOn, forcedOn, undefined])
+    assert.deepEqual(run(checkoutFromBuild(true), feature), expected);
+});
+
+test("observable counterexamples stop the cleanup", () => {
+  const expected = run(candidate);
+  for (const [feature, workspace] of [
+    [undefined, "shop"],
+    [{ defaultValue: false }, "shop"],
+    [exception, "holdback"],
+    [{ defaultValue: "true" }, "shop"],
+  ]) {
+    const before = run(oldBuild, feature, workspace);
+    assert.equal(before.replies[1].totalCents, 1300);
+    assert.equal(before.notifications[0].totalCents, 1300);
+    assert.notDeepEqual(before, expected);
+  }
+  // Deliberately simulate keeping the other branch in an approved true cohort.
+  const wrong = run(
+    (ctx, order) =>
+      oldBuild({ ...ctx, flags: { getFeatureValue: () => false } }, order),
+    keptOn,
+  );
+  assert.notDeepEqual(wrong, run(oldBuild, keptOn));
+});
+```
+
+### Read both test results
+
+```sh
+node --test cleanup.test.mjs
+```
+
+Expect **2 passing tests**. The first checks the retained checkout against independently specified orders, stock and confirmations. The second passes by detecting counterexamples: the absent key on the false-fallback build, explicit false, an ordered false exception and a string value. It also verifies that a deliberately wrong candidate fails the comparison. A passing counterexample blocks removal for the affected release.
+
+## Inject failures at the actual serving boundary
+
+### Compare first request, warm cache and current payload
+
+1. **Cold process.** In an approved isolated staging setup, start checkout with no usable feature snapshot. Make the first synthetic order before a normal refresh. If the server refuses to start, verify that readiness behavior instead.
+2. **Warm process.** Replay the same input with the last usable cache, then with the current published payload. Compare chosen path, buyer quote, stored total and confirmation. A warm cache can hide a failure that lasts an entire cold process.
+3. **Record the boundary.** The local test builds an empty feature map after synchronous SDK initialization. Only a test through the actual startup and caching path establishes what the deployment serves.
+
+### Exercise the request, queue and oldest consumer
+
+- **Request context.** Remove the workspace field from a synthetic request and use the real builder. Does the exception match? Does the request fail before evaluation? Repeat with a caller who lacks permission. Preserve the app's authentication, tenant and price checks.
+- **Analytics failures.** Use a test sink with the analytics transport unavailable. An order must still obey its existing transaction and confirmation contract. If monitoring depends on evaluation counts, verify the agreed replacement signal before removing its input.
+- **Transactional outbox.** Inspect the stored message before the worker runs. Retry against a test consumer and compare acknowledgments, IDs and counts. The local test models the entry in memory. A broker or accounting integration requires its own readback.
+
+Run the repository's build, typecheck, lint and integration checks for each consumer package. Verify that the stored order and fulfillment message agree after retry.
+
+## Give the reviewer the cleanup PR
+
+Replace the bracketed fields with evidence from the release under review.
+
+```text
+Remove the completed checkout release branch
+
+The checkout now calls the implementation selected for the approved release
+cohort. [Owner and dated configuration review] confirms the intended behavior
+in [affected environments]. [Link to internal evidence] records the evaluated
+result for ordinary and exceptional contexts and the behavior if config is absent.
+
+The before/after example [test path and command] exercises [observable output]
+and [persisted operation or downstream call]. Reverting the chosen branch in
+the fixture made [specific assertion] fail. [Existing regression suite] passed.
+
+The patch changes [list the actual callers]. [Deployment evidence] identifies
+the oldest remaining reader and the last rollback image that still consults
+the key. Keep serving the recorded flag configuration for those readers.
+
+If the release is reverted, [previous revision] reads [key] with [fallback].
+[Owner] will check that revision against the retained configuration.
+Archive can be considered after [observable retirement condition].
+```
+
+## Decide when each consumer can stop reading the flag
+
+List each deployed reader and rollback image, including builds outside the current checkout. Record its owner, release and fallback. Use [Code References](/features/code-references) and verify the oldest deployed version separately.
+
+| Consumer or dependency                | Evidence to request                                                                                                                        | Decision while it still exists                                                                                                                               |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Checkout web or API service           | Serving commit, runtime pools, current v2 behavior and a staging request through each relevant path.                                       | Prepare the v2-only PR once every affected audience is supposed to receive v2. Keep the live key while prior images are serving.                             |
+| Old supported native app              | Oldest supported build, a test device using that binary, what it chooses on an absent key, and whether an offline cache survives restarts. | Retain the live definition if a later refresh would send the old binary to v1. A device that works with a warm payload hasn't tested the missing-key path.   |
+| Worker, scheduled task or retry queue | Image/release and execution cadence, queued job lifetime, persisted checkout version and one retry spanning the change.                    | Drain old workers or run a compatibility rehearsal. A quiet hour says little about a weekly job.                                                             |
+| Emergency rollback artifact           | Previous deployable image or mobile recovery policy and its actual fallback, plus the operator who can restore it.                         | Preserve the configuration that artifact expects until its rollback window closes or a replacement recovery path passes its test.                            |
+| Other flag, experiment or holdout     | Both directions of the dependency graph, environment rules, linked experiments and any temporary rollout that serves a winner.             | Hold archival if removing this key would change another feature’s eligibility or interrupt an active experiment. Resolve that behavior with its owner first. |
+
+Check reverse dependencies as well as the flag's own prerequisites. If reverse coverage is unavailable, name the owner who can verify it.
+
+## Rehearse the code deployment and rollback separately
+
+### Compare old, new and mixed versions in staging
+
+1. **Keep the old image and flag.** Record a restorable baseline image, published flag revision and contexts. Exercise ordinary, restricted and exception cases through the old image.
+2. **Deploy only the code change.** When authorized, release the candidate in staging with the same flag configuration. Repeat the inputs and compare quotes, persisted stock, saved order, event count and errors.
+3. **Retry across the change.** Send the first synthetic checkout through the old version and its identical retry through the candidate. Use a test gateway or idempotent fixture. Confirm one charge-equivalent operation, reservation and notification.
+
+### Restore the old image before considering archival
+
+1. **Roll the code back.** Restore the baseline while the key is available. Request the same order and a representative retry and record which value the older code selected.
+2. **Open a v2 record.** If v2 writes a different durable format, have the old image read and process a checkout created by the candidate. Verify any required backward-compatible migration.
+3. **Account for external effects.** A restored application can process future work. It cannot undo a delivered webhook or reverse a charge by toggling a flag. Identify existing compensating procedures if the real change needs them.
+
+### Test an old client after its next refresh
+
+A server cleanup can look healthy while a supported phone still depends on the key. For example, an old app uses false as its fallback. With a cached force-true rule it shows v2. After receiving a payload without `new-checkout`, or starting cold without the key, it can redisplay classic.
+
+In isolated staging, test the exact supported build with its warm payload, after refresh, and on a cold start with the key absent. Record the actual value, visible screen and SDK environment. If the result is incompatible, retain the key or follow an approved retirement plan.
+
+## Archive only after the release owner can verify it
+
+Choose the release state that the evidence supports.
+
+- **Block the code change.** A supported caller changes the price, the committed order or a downstream side effect.
+- **Ship the code and keep the key.** The covered build is equivalent, but an older mobile release, worker, rollback image or dependent feature still reads the key. Record the condition that retires that dependency.
+- **Request archival.** Only after deployment, compatible rollback and verified consumer retirement, name the operator authorized to publish the archival revision. A pending approval is an open action. If the flag changed during review, check the new published rules and dependency graph first. [GrowthBook flag cleanup playbook](https://github.com/growthbook/skills/blob/main/skills/feature-flags/references/flag-cleanup.md)
+
+### Verify a separately approved archive
+
+1. **Read the saved revision.** After authorized archive and publication, inspect the revision ID and the SDK payload or evaluation on a fresh connection. Recheck checkout and dependent features. Record builds, environments and actual times.
+2. **Recover the right layer.** If an old reader needs the key, restore the approved configuration using the normal process and verify that reader after refresh. If the new code caused the defect, use the tested application rollback.
+3. **Retain the history.** Keep the historical flag and revisions for investigation. Permanent deletion is a separate operation.
+
+## Definition of done
+
+- [ ] Attach the flag owner, type, published revision, SDK and affected build. Show the actual result for an ordinary request, an exception and a missing payload, with the caller's default.
+- [ ] Attach the focused diff, files and test commands. Show the two-unit quote, one stored order, stock of one and one matching confirmation after a retry. Include the rejected conflicting and out-of-stock requests.
+- [ ] Mark any affected false-fallback release blocked. Attach its counterexample and identify any separately released true-fallback baseline.
+- [ ] Inventory old app builds, worker schedules, retry windows, dependent flags, experiment history, evaluation-based alerts and the emergency image. Give each unresolved reader an owner and check date.
+- [ ] Record the staging release and rollback image, approved configuration and results for an order and a retry spanning versions. Identify device or queue checks that still need an operator.
+- [ ] State whether the code is blocked, prepared, or deployed with the key retained. For any approved archive, attach the published revision, fresh payload, dependent feature readback and timestamp.
+
+## Sources and revalidation
+
+The example was run with Node.js 24.12.0 and `@growthbook/growthbook` 2.0.0. Its local assertions cover the included valid and invalid orders, retry effects, synthetic rule ordering, strict Boolean interpretation and explicit missing-key fallbacks.
+
+Review the installed SDK and the evaluator used by each active runtime before applying the example in another codebase. The reference does not use real orders or evaluate the settings of an actual GrowthBook organization. [GrowthBook JavaScript SDK](/lib/js) · [Node.js test runner](https://nodejs.org/api/test.html)
+
+Recheck the release decision after a rule, dependency, deployment or rollback-image change.
