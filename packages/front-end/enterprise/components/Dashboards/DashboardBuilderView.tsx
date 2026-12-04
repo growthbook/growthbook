@@ -483,11 +483,7 @@ export default function DashboardBuilderView({
       </Box>
 
       {assistantOn && railOpen ? (
-        <DashboardBuilderRail
-          {...rail}
-          dashboardTitle={content.title}
-          onClose={() => setRailOpen(false)}
-        />
+        <DashboardBuilderRail {...rail} onClose={() => setRailOpen(false)} />
       ) : null}
     </Flex>
   );

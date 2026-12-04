@@ -5,8 +5,8 @@
   flex-direction: column;
   min-height: 0;
   border-left: 1px solid var(--slate-a5);
-  // The design tints the rail so it reads as the assistant's space.
-  background: color-mix(in srgb, var(--violet-3) 35%, var(--color-panel-solid));
+  // As the global AI Assistant panel.
+  background: var(--color-panel-solid);
 }
 
 // Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
@@ -51,13 +51,6 @@
 }
 
 .aiMessage {
-  padding-left: var(--space-3);
-  border-left: 2px solid var(--violet-9);
-
-  &.answer {
-    border-left-color: var(--blue-9);
-  }
-
   // Markdown paragraphs carry their own bottom margin.
   :global(p:last-child) {
     margin-bottom: 0;
@@ -148,17 +141,49 @@
   }
 }
 
-// A long first question is cut at three lines.
-.clamp {
+// One earlier chat: the whole row reopens it.
+.planRow {
+  all: unset;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-2);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-2);
+  cursor: pointer;
+
+  &:hover,
+  &:focus-visible {
+    background: var(--slate-a3);
+  }
+}
+
+.planIcon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-text-low);
+}
+
+// A long question is cut at two lines.
+.planText {
   display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 // Earlier planning chats scroll past a few rows.
 .planList {
   max-height: 200px;
+  // Rows pad themselves, so their icons line up with the heading.
+  margin: 0 calc(-1 * var(--space-2));
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--slate-a4);
   overflow-y: auto;
 }
 
