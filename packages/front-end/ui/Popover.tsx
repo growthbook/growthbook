@@ -41,8 +41,14 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   showArrow?: boolean;
   disableDismiss?: boolean;
   anchorOnly?: boolean;
+  /** With anchorOnly: "block" makes the anchor fill its row, e.g. a list item. */
+  anchorDisplay?: "inline-flex" | "block";
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
+  /** No padding: the content sets its own spacing, e.g. a list edge to edge. */
+  flush?: boolean;
+  /** Fixed width in px, narrowed to fit a small screen. */
+  width?: number;
   /** Past this height, or the room on screen, the content scrolls. */
   maxHeight?: number | string;
   /** Called when focus moves outside — call e.preventDefault() to keep the popover open. */
@@ -89,8 +95,11 @@ export function Popover({
   showArrow = true,
   disableDismiss = false,
   anchorOnly = false,
+  anchorDisplay = "inline-flex",
   contentStyle,
   contentClassName,
+  flush = false,
+  width,
   maxHeight,
   onFocusOutside,
   onInteractOutside,
@@ -181,9 +190,15 @@ export function Popover({
 
   // A scrolling popover scrolls inside its padding, so the box itself never
   // overflows: that would clip its arrow and show a bar for the arrow alone.
-  const { padding = "15px 20px", ...boxStyle } = contentStyle ?? {};
+  const { padding = flush ? 0 : "15px 20px", ...boxStyle } = contentStyle ?? {};
   const scrolls = maxHeight !== undefined;
-  const appliedContentStyle = { padding: scrolls ? 0 : padding, ...boxStyle };
+  const appliedContentStyle = {
+    padding: scrolls ? 0 : padding,
+    ...(width === undefined
+      ? {}
+      : { width: `min(${width}px, calc(100vw - 32px))` }),
+    ...boxStyle,
+  };
   const body = scrolls ? (
     <ScrollArea
       style={{
@@ -216,7 +231,10 @@ export function Popover({
         <RadixPopover.Anchor
           ref={setTriggerNode}
           asChild={triggerAsChild}
-          className={styles.UnstyledTrigger}
+          className={clsx(
+            styles.UnstyledTrigger,
+            anchorDisplay === "block" && styles.Block,
+          )}
           {...hoverHandlers}
         >
           {clonedTrigger}

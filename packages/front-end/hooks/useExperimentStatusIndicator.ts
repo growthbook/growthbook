@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from "react";
 import {
   getHealthSettings,
   getExperimentResultStatus,
@@ -47,33 +48,42 @@ export function useRunningExperimentStatus() {
 }
 
 export function useExperimentStatusIndicator() {
-  const { hasCommercialFeature } = useUser();
+  const { settings, hasCommercialFeature } = useUser();
+  const hasDecisionFramework = hasCommercialFeature("decision-framework");
   const { decisionCriteria, metricGroups, getExperimentMetricById } =
     useDefinitions();
-  const settings = useOrgSettings();
-  const healthSettings = getHealthSettings(
-    settings,
-    hasCommercialFeature("decision-framework"),
+  const healthSettings = useMemo(
+    () => getHealthSettings(settings, hasDecisionFramework),
+    [settings, hasDecisionFramework],
   );
 
-  return (
-    experimentData: ExperimentDataForStatusStringDates,
-    skipArchived: boolean = false,
-  ) =>
-    getStatusIndicatorData({
-      experimentData,
-      skipArchived,
-      healthSettings,
-      decisionCriteria: resolveDecisionCriteria({
-        experimentCriteriaId:
-          experimentData.decisionFrameworkSettings?.decisionCriteriaId,
-        orgDefaultCriteriaId: settings?.defaultDecisionCriteriaId,
-        customCriteria: decisionCriteria,
+  return useCallback(
+    (
+      experimentData: ExperimentDataForStatusStringDates,
+      skipArchived: boolean = false,
+    ) =>
+      getStatusIndicatorData({
+        experimentData,
+        skipArchived,
+        healthSettings,
+        decisionCriteria: resolveDecisionCriteria({
+          experimentCriteriaId:
+            experimentData.decisionFrameworkSettings?.decisionCriteriaId,
+          orgDefaultCriteriaId: settings?.defaultDecisionCriteriaId,
+          customCriteria: decisionCriteria,
+        }),
+        metricGroups,
+        resolveMetricName: (metricId) =>
+          getExperimentMetricById(metricId)?.name ?? metricId,
       }),
+    [
+      healthSettings,
+      decisionCriteria,
+      settings?.defaultDecisionCriteriaId,
       metricGroups,
-      resolveMetricName: (metricId) =>
-        getExperimentMetricById(metricId)?.name ?? metricId,
-    });
+      getExperimentMetricById,
+    ],
+  );
 }
 
 function getRunningExperimentResultStatus({
