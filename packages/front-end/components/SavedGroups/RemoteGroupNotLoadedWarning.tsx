@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import { getEnvironmentsUsingUpload, getUsedUploadVersions } from "shared/util";
 import { ApiSavedGroupUpload } from "shared/validators";
 import useApi from "@/hooks/useApi";
+import { useEnvironments } from "@/services/features";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
@@ -19,7 +20,12 @@ export default function RemoteGroupNotLoadedWarning({
 }) {
   const { getSavedGroupById } = useDefinitions();
   const group = getSavedGroupById(groupId);
-  const versions = group?.type === "remote" ? getUsedUploadVersions(group) : [];
+  const environmentIds = useEnvironments().map((e) => e.id);
+  // Overrides on deleted environments aren't loaded, so they don't count
+  const versions =
+    group?.type === "remote"
+      ? getUsedUploadVersions(group, environmentIds)
+      : [];
   const { data } = useApi<{ uploads: ApiSavedGroupUpload[] }>(
     `/saved-groups/${groupId}/uploads?versions=${versions.join(",")}`,
     { shouldRun: () => versions.length > 0 },

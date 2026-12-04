@@ -374,13 +374,23 @@ export function getEnvironmentUploadVersion(
   return group.currentUploadVersion ?? null;
 }
 
-/** Every upload the group uses: the default and each environment's. */
-export function getUsedUploadVersions(group: RemoteGroupUploads): number[] {
+/**
+ * Every upload the group uses: the default and each environment's.
+ * @param environments When given, only overrides for these environments
+ * count, so one left on a deleted environment is ignored.
+ */
+export function getUsedUploadVersions(
+  group: RemoteGroupUploads,
+  environments?: string[],
+): number[] {
   const versions = new Set<number>();
   if (group.currentUploadVersion !== undefined) {
     versions.add(group.currentUploadVersion);
   }
-  for (const override of Object.values(group.environmentOverrides ?? {})) {
+  for (const [environment, override] of Object.entries(
+    group.environmentOverrides ?? {},
+  )) {
+    if (environments && !environments.includes(environment)) continue;
     if (override.uploadVersion !== null) versions.add(override.uploadVersion);
   }
   return [...versions];

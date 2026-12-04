@@ -50,6 +50,11 @@ describe("getUsedUploadVersions", () => {
   it("is empty for a group without uploads", () => {
     expect(getUsedUploadVersions({})).toEqual([]);
   });
+
+  it("ignores overrides for environments not in the list", () => {
+    expect(getUsedUploadVersions(group, ["production", "qa"])).toEqual([12]);
+    expect(getUsedUploadVersions(group, ["dev"]).sort()).toEqual([12, 13]);
+  });
 });
 
 describe("getEnvironmentsUsingUpload", () => {

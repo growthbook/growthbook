@@ -18,7 +18,9 @@ import {
   JsonPatchOperation,
   getApprovalFlowSettings,
 } from "shared/enterprise";
+import { savedGroupEnvironmentOverridesValidator } from "shared/validators";
 import { useForm } from "react-hook-form";
+import { z } from "zod";
 import { useRouter } from "next/router";
 import {
   draftValuesEqual,
@@ -73,6 +75,17 @@ import SavedGroupDraftSelectorForChanges, {
 
 import useProjectOptions from "@/hooks/useProjectOptions";
 import { draftModeCta } from "@/components/DraftSelector";
+
+/** The uploads in a 409 response's `conflict.current`. */
+const conflictUploadsValidator = z.object({
+  current: z
+    .object({
+      currentUploadVersion: z.number().nullable().optional(),
+      environmentOverrides: savedGroupEnvironmentOverridesValidator.optional(),
+    })
+    .nullable()
+    .optional(),
+});
 
 // The uploads are form values so resolving a conflict can change them.
 type SavedGroupFormValues = CreateSavedGroupProps &
@@ -326,7 +339,7 @@ const SavedGroupForm: FC<{
   const [uploadTarget, setUploadTarget] = useState<UploadTarget>({
     environments: null,
   });
-  const [environmentChoice, setEnvironmentChoice] =
+  const [chosenEnvironmentUpload, setChosenEnvironmentUpload] =
     useState<EnvironmentUploadChoice>(() =>
       environmentUploadChoice(
         editEnvironment
@@ -334,6 +347,17 @@ const SavedGroupForm: FC<{
           : undefined,
       ),
     );
+  // Read from the form, so a conflict resolution shows in the dialog. Only an
+  // override with no version picked yet isn't in the form.
+  const editedOverride = editEnvironment
+    ? form.watch("environmentOverrides")?.[editEnvironment]
+    : undefined;
+  const environmentChoice: EnvironmentUploadChoice =
+    chosenEnvironmentUpload.type === "own" &&
+    chosenEnvironmentUpload.version === null &&
+    editedOverride === undefined
+      ? chosenEnvironmentUpload
+      : environmentUploadChoice(editedOverride);
   const applyUploadTarget = (target: UploadTarget) => {
     setUploadTarget(target);
     if (useUploadVersion === undefined) return;
@@ -346,7 +370,7 @@ const SavedGroupForm: FC<{
     form.setValue("environmentOverrides", next.environmentOverrides);
   };
   const applyEnvironmentChoice = (choice: EnvironmentUploadChoice) => {
-    setEnvironmentChoice(choice);
+    setChosenEnvironmentUpload(choice);
     if (!editEnvironment) return;
     form.setValue(
       "environmentOverrides",
@@ -357,6 +381,27 @@ const SavedGroupForm: FC<{
       ),
     );
   };
+  /**
+   * The overrides an upload change saves: `uploadBase`'s, with only the
+   * environments this dialog edits taken from the form. Keeping your version
+   * after a conflict then doesn't drop someone else's change to another
+   * environment.
+   */
+  const editedOverrides = (
+    formOverrides: SavedGroupEnvironmentOverrides | undefined,
+  ) =>
+    (editEnvironment
+      ? [editEnvironment]
+      : (uploadTarget.environments ?? [])
+    ).reduce(
+      (overrides, environment) =>
+        withEnvironmentOverride(
+          overrides,
+          environment,
+          formOverrides?.[environment] ?? null,
+        ),
+      uploadBase.current.environmentOverrides,
+    );
   /** Rebuilds the upload fields from `uploadBase` plus the user's choice. */
   const reapplyUploadChoice = () => {
     if (useUploadVersion !== undefined) {
@@ -532,7 +577,7 @@ const SavedGroupForm: FC<{
     form.watch("currentUploadVersion") !==
       uploadBase.current.currentUploadVersion ||
     !draftValuesEqual(
-      form.watch("environmentOverrides") ?? {},
+      editedOverrides(form.watch("environmentOverrides")),
       uploadBase.current.environmentOverrides,
     );
   const isValid = editUploadOnly
@@ -683,15 +728,18 @@ const SavedGroupForm: FC<{
             // Compared with the chosen target's uploads, which the form is
             // rebased on when the target changes
             const base = uploadBase.current;
+            const environmentOverrides = editedOverrides(
+              value.environmentOverrides,
+            );
             payload = {
               ...(value.currentUploadVersion !== base.currentUploadVersion
                 ? { currentUploadVersion: value.currentUploadVersion }
                 : {}),
               ...(!draftValuesEqual(
-                value.environmentOverrides ?? {},
+                environmentOverrides,
                 base.environmentOverrides,
               )
-                ? { environmentOverrides: value.environmentOverrides }
+                ? { environmentOverrides }
                 : {}),
             };
           } else if (editConditionOnly) {
@@ -768,7 +816,27 @@ const SavedGroupForm: FC<{
                 method: "PUT",
                 body: JSON.stringify({ ...payload, baseline: submitBaseline }),
               },
-              guard.onError,
+              (responseData) => {
+                guard.onError(responseData);
+                // Later choices build on the server's uploads, so they keep
+                // the change that caused the conflict
+                const latest = conflictUploadsValidator.safeParse(
+                  responseData?.status === 409 ? responseData.conflict : null,
+                );
+                const server = latest.success ? latest.data.current : null;
+                // It only has the fields the request sent
+                if (server) {
+                  uploadBase.current = {
+                    currentUploadVersion:
+                      "currentUploadVersion" in server
+                        ? (server.currentUploadVersion ?? undefined)
+                        : uploadBase.current.currentUploadVersion,
+                    environmentOverrides:
+                      server.environmentOverrides ??
+                      uploadBase.current.environmentOverrides,
+                  };
+                }
+              },
             ),
           );
           conflict.clear();

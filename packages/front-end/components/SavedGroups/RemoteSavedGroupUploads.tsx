@@ -18,7 +18,7 @@ import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { getUploadMethod } from "@/services/env";
 import { uploadToSignedUrl } from "@/services/files";
-import { useAttributeSchema } from "@/services/features";
+import { useAttributeSchema, useEnvironments } from "@/services/features";
 import { DocLink } from "@/components/DocLink";
 import RemoteSavedGroupUploadDetailsModal, {
   LoadSummary,
@@ -466,7 +466,9 @@ export default function RemoteSavedGroupUploads({
   const [page, setPage] = useState(1);
   const defaultVersion = savedGroup.currentUploadVersion;
   // The live default and each environment's chosen upload
-  const usedVersions = getUsedUploadVersions(savedGroup);
+  const environmentIds = useEnvironments().map((e) => e.id);
+  // Overrides on deleted environments aren't loaded, so they don't count
+  const usedVersions = getUsedUploadVersions(savedGroup, environmentIds);
   // Uploads are checked in the background, and data stores report on the
   // versions in use after that, so poll until both are done. Only versions in
   // use wait for loads; loaders skip the others.

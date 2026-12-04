@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Flex, Grid } from "@radix-ui/themes";
 import {
   ApiSavedGroupUpload,
@@ -12,6 +13,11 @@ import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import HelperText from "@/ui/HelperText";
 import { Select, SelectItem } from "@/ui/Select";
+import Button from "@/ui/Button";
+import { useAuth } from "@/services/auth";
+
+/** How many uploads the version picker loads at a time. */
+const UPLOADS_PAGE = 50;
 
 /** Where a new upload is used: as the default, or in some environments. */
 export type UploadTarget = { environments: string[] | null };
@@ -135,19 +141,32 @@ export function EnvironmentUploadFields({
   const { data, error } = useApi<{
     uploads: ApiSavedGroupUpload[];
     total: number;
-  }>(`/saved-groups/${savedGroupId}/uploads?limit=50&offset=0`);
-  // The list has the newest 50, so an older chosen version is loaded on its own
+  }>(`/saved-groups/${savedGroupId}/uploads?limit=${UPLOADS_PAGE}&offset=0`);
+  const { apiCall } = useAuth();
+  const [olderError, setOlderError] = useState<string | null>(null);
+  // Pages after the newest, loaded when the user asks for them
+  const [older, setOlder] = useState<ApiSavedGroupUpload[]>([]);
+  // Once per version, in case the first page refreshed after a newer upload
+  const loaded = [...(data?.uploads ?? []), ...older].filter(
+    (u, i, all) => all.findIndex((o) => o.version === u.version) === i,
+  );
+  const hasOlder = !!data && data.total > loaded.length;
+  const loadOlder = async () => {
+    const page = await apiCall<{ uploads: ApiSavedGroupUpload[] }>(
+      `/saved-groups/${savedGroupId}/uploads?limit=${UPLOADS_PAGE}&offset=${loaded.length}`,
+    );
+    setOlder((o) => [...o, ...page.uploads]);
+  };
+  // An older chosen version that isn't loaded yet is fetched on its own
   const chosen = choice.type === "own" ? choice.version : null;
   const chosenMissing =
-    chosen !== null &&
-    !!data &&
-    !data.uploads.some((u) => u.version === chosen);
+    chosen !== null && !!data && !loaded.some((u) => u.version === chosen);
   const { data: chosenData } = useApi<{ uploads: ApiSavedGroupUpload[] }>(
     `/saved-groups/${savedGroupId}/uploads?versions=${chosen}`,
     { shouldRun: () => chosenMissing },
   );
   const valid = [
-    ...(data?.uploads ?? []),
+    ...loaded,
     ...(chosenMissing ? (chosenData?.uploads ?? []) : []),
   ].filter((u) => u.status.type === "valid");
   const label = (u: ApiSavedGroupUpload) =>
@@ -224,6 +243,23 @@ export function EnvironmentUploadFields({
                       </SelectItem>
                     ))}
                   </Select>
+                )}
+                {hasOlder && (
+                  <Flex mt="2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={loadOlder}
+                      setError={setOlderError}
+                    >
+                      Load older versions
+                    </Button>
+                  </Flex>
+                )}
+                {olderError && (
+                  <HelperText status="error" size="sm" mt="1">
+                    Could not load older versions: {olderError}
+                  </HelperText>
                 )}
               </Flex>
             ),

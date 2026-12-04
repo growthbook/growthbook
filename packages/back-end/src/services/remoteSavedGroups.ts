@@ -800,7 +800,10 @@ export async function deleteRemoteSavedGroupUpload(
         "This is the group's current version, so it can't be deleted.",
       );
     }
-    if (getUsedUploadVersions(group).includes(version)) {
+    // Overrides left on deleted environments don't block the delete, since
+    // nothing in the app can clear them
+    const environments = getEnvironmentIdsFromOrg(context.org);
+    if (getUsedUploadVersions(group, environments).includes(version)) {
       throw new BadRequestError(
         "An environment uses this version, so it can't be deleted.",
       );
@@ -816,6 +819,7 @@ export async function deleteRemoteSavedGroupUpload(
       );
       return getUsedUploadVersions(
         proposed as Partial<SavedGroupInterface>,
+        environments,
       ).includes(version);
     });
     if (inDraft) {

@@ -1,5 +1,6 @@
 import { putSavedGroupRevisionUploadVersionValidator } from "shared/validators";
 import { withEnvironmentOverride } from "shared/util";
+import { Revision } from "shared/enterprise";
 import { createApiRequestHandler } from "back-end/src/util/handler";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import {
@@ -87,21 +88,21 @@ export const putSavedGroupRevisionUploadVersion = createApiRequestHandler(
       );
     }
 
-    let patchOps;
-    if ("environment" in body) {
-      // Stacked on the draft's overrides, so other environments' are kept
-      patchOps = buildPatchOps({
-        environmentOverrides: withEnvironmentOverride(
-          applyRevisionToSnapshot(revision).environmentOverrides,
-          body.environment,
-          body.override,
-        ),
-      });
-    } else {
-      patchOps = buildPatchOps({
-        currentUploadVersion: body.currentUploadVersion,
-      });
-    }
+    // Built from the row being written, so a concurrent edit to another
+    // environment's override is kept on a retry
+    const patchOps =
+      "environment" in body
+        ? (row: Revision | null) =>
+            buildPatchOps({
+              environmentOverrides: withEnvironmentOverride(
+                applyRevisionToSnapshot(row ?? revision).environmentOverrides,
+                body.environment,
+                body.override,
+              ),
+            })
+        : buildPatchOps({
+            currentUploadVersion: body.currentUploadVersion,
+          });
 
     const updated = await createOrUpdateRevision(
       req.context,

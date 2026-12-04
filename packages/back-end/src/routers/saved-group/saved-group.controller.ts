@@ -1362,15 +1362,15 @@ export const getSavedGroupUploads = async (
   const { limit, offset } = validatePagination(
     z.object(paginationQueryFields).parse(omit(req.query, "versions")),
   );
+  // Checked by the router as comma-separated numbers
+  const versions = req.query.versions?.split(",").map(Number);
   const { uploads, total } = await listRemoteSavedGroupUploads(
     context,
     req.params.id,
-    {
-      limit,
-      offset,
-      // Checked by the router as comma-separated numbers
-      versions: req.query.versions?.split(",").map(Number),
-    },
+    // Asking for specific versions returns all of them, not one page
+    versions
+      ? { limit: versions.length, offset: 0, versions }
+      : { limit, offset },
   );
   return res.status(200).json({ status: 200, uploads, total });
 };
