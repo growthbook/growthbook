@@ -290,7 +290,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
             >
               {banner.title ? (
                 <Tooltip content={banner.title}>
-                  <span tabIndex={0}>
+                  <span tabIndex={0} aria-label={banner.text}>
                     <Text size="sm">{banner.text}</Text>
                   </span>
                 </Tooltip>
