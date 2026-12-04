@@ -868,44 +868,41 @@ export default function MetricEditor({
             />
           )}
 
-          {isFunnel && (
-            <Box py="2">
-              {canEdit ? (
-                <FunnelStepsInput
-                  value={funnelSettings ?? { steps: [] }}
-                  setValue={(v) => form.setValue("funnelSettings", v)}
-                  datasource={datasourceId}
-                  project={project}
-                />
-              ) : (
-                <FunnelStepsDisplay
-                  funnelSettings={funnelSettings ?? { steps: [] }}
-                />
-              )}
-            </Box>
-          )}
+          {isFunnel &&
+            (canEdit ? (
+              <FunnelStepsInput
+                layout="rows"
+                value={funnelSettings ?? { steps: [] }}
+                setValue={(v) => form.setValue("funnelSettings", v)}
+                datasource={datasourceId}
+                project={project}
+              />
+            ) : (
+              <FunnelStepsDisplay
+                funnelSettings={funnelSettings ?? { steps: [] }}
+              />
+            ))}
 
-          {isCompound && (
-            <Box py="2">
-              {canEdit ? (
-                <CompoundComponentsInput
-                  value={compoundSettings ?? { components: [] }}
-                  setValue={(v) => form.setValue("compoundSettings", v)}
-                  datasource={datasourceId}
-                  project={project}
-                />
-              ) : (
-                <CompoundComponentsDisplay
-                  compoundSettings={compoundSettings ?? { components: [] }}
-                />
-              )}
-            </Box>
-          )}
+          {isCompound &&
+            (canEdit ? (
+              <CompoundComponentsInput
+                value={compoundSettings ?? { components: [] }}
+                setValue={(v) => form.setValue("compoundSettings", v)}
+                datasource={datasourceId}
+                project={project}
+              />
+            ) : (
+              <CompoundComponentsDisplay
+                compoundSettings={compoundSettings ?? { components: [] }}
+              />
+            ))}
 
           {windowOk(formType) && (
             <>
-              {/* Ruled off from the ratio's parts, as it applies to both. */}
-              {formType === "ratio" ? <Separator size="4" my="2" /> : null}
+              {/* Ruled off from the metric's parts, as it applies to all. */}
+              {formType === "ratio" || isFunnel || isCompound ? (
+                <Separator size="4" my="2" />
+              ) : null}
               <MetricWindowRow form={form} canEdit={canEdit} />
             </>
           )}

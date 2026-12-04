@@ -16,6 +16,7 @@ import {
   CardPart,
   FIELD_WIDTH,
   HALF_WIDTH,
+  RatioDivider,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import {
   onFactTableChange,
@@ -36,7 +37,6 @@ const RATIO_SHAPES: readonly RatioShape[] = [
 
 function RatioPart({
   label,
-  divided = false,
   value,
   onChange,
   factTable,
@@ -46,7 +46,6 @@ function RatioPart({
   canEdit = true,
 }: {
   label: string;
-  divided?: boolean;
   value: ColumnRef;
   onChange: (value: ColumnRef) => void;
   factTable: FactTableDefinition | null;
@@ -59,7 +58,7 @@ function RatioPart({
   const shape = shapeFromColumnRef(value) ?? "sum";
 
   return (
-    <CardPart title={label} divided={divided}>
+    <CardPart title={label}>
       {canEdit ? (
         factTableSelect ? (
           <SetupFieldRow label="Fact table" labelAlign="center">
@@ -211,9 +210,9 @@ export default function RatioFields({
         canEdit={canEdit}
         after={userFilter}
       />
+      <RatioDivider />
       <RatioPart
         label="Denominator"
-        divided
         value={denominator}
         onChange={onDenominatorChange}
         factTable={denominatorFactTable}

@@ -14,7 +14,7 @@ import {
   getMetricPreviewUnits,
 } from "@/components/FactTables/MetricEditor/metricPreview";
 import { usePreviewDateRange } from "@/components/QueryPreview/previewUtils";
-import styles from "@/components/FactTables/MetricEditor/PreviewPanel.module.scss";
+import { RatioDivider } from "@/components/FactTables/MetricEditor/cardLayout";
 import PreviewUnitSelect from "@/components/QueryPreview/PreviewUnitSelect";
 import MetricPreviewChart from "./MainSection/MetricPreviewChart";
 import PreviewExplorer, { DisabledPreview } from "./PreviewExplorer";
@@ -148,9 +148,7 @@ export default function MetricPerformance({
               )}
             {metric?.metricType === "ratio" && (
               <>
-                <div className={styles.ratioDivider} aria-hidden="true">
-                  <span>÷</span>
-                </div>
+                <RatioDivider />
                 <Flex direction="column" gap="1">
                   <Text size="sm" weight="semibold" color="text-mid">
                     Denominator
