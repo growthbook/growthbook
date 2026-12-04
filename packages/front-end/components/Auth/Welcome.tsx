@@ -37,7 +37,7 @@ function getSubmitLabel(state: WelcomeState): string | null {
     case "register":
       return "Create Account";
     case "forgot":
-      return "Look up";
+      return "Send reset link";
     case "firsttime":
       return "Sign up";
     case "forgotSuccess":

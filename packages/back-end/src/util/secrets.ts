@@ -402,13 +402,6 @@ export const EXPERIMENT_BULK_RESULTS_RATE_LIMIT_MAX = parseEnvInt(
   { min: 1, name: "EXPERIMENT_BULK_RESULTS_RATE_LIMIT_MAX" },
 );
 
-// Requests per client IP per 15 minutes to the email/password sign-in routes
-export const LOCAL_AUTH_RATE_LIMIT_MAX = parseEnvInt(
-  process.env.LOCAL_AUTH_RATE_LIMIT_MAX,
-  50,
-  { min: 1, name: "LOCAL_AUTH_RATE_LIMIT_MAX" },
-);
-
 // Defines the User-Agent header for all requests made by the API
 export const API_USER_AGENT =
   process.env.API_USER_AGENT ||

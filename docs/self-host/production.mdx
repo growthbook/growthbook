@@ -135,6 +135,29 @@ Hitting the GrowthBook instance directly from our SDKs can work fine at a small 
 
 3. Use **SDK Webhooks** to send your feature payload to a publicly accessible place (e.g. an S3 bucket) and point the SDKs there instead. This bypasses the issue by switching GrowthBook from a "pull" model to a "push" model.
 
+## Rate Limiting Sign-In
+
+If you use email and password login (no SSO), GrowthBook slows down repeated failed password attempts on each account, but it does not limit requests per client IP. We recommend adding a per-IP limit on the sign-in, registration and password reset routes in your reverse proxy or load balancer.
+
+Limit only these routes on the API host. Other `/auth/` routes, such as `/auth/refresh`, run on every page load and should not be limited this tightly. For example, with nginx:
+
+```nginx
+# In the http block: 10 requests per minute per client IP
+limit_req_zone $binary_remote_addr zone=gb_auth:10m rate=10r/m;
+
+server {
+  # ...your existing GrowthBook API server block
+
+  location ~ ^/auth/(login|register|firsttime|forgot|reset/) {
+    limit_req zone=gb_auth burst=10 nodelay;
+    limit_req_status 429;
+    proxy_pass http://growthbook_api;
+  }
+}
+```
+
+Replace `http://growthbook_api` with the upstream your other API locations use, and copy any `proxy_set_header` lines from them. If nginx sits behind another proxy or load balancer, use the [real IP module](https://nginx.org/en/docs/http/ngx_http_realip_module.html) so `$binary_remote_addr` is the client's address rather than the load balancer's.
+
 ## Observability and Logging
 
 The GrowthBook API is instrumented with OpenTelemetry to publish observability metrics, traces, and logs.

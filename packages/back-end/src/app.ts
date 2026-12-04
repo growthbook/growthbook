@@ -11,7 +11,6 @@ import express, {
 } from "express";
 import cors from "cors";
 import asyncHandler from "express-async-handler";
-import rateLimit from "express-rate-limit";
 import compression from "compression";
 import * as Sentry from "@sentry/node";
 import { parseEnvInt, stringToBoolean } from "shared/util";
@@ -29,7 +28,6 @@ import {
   ENVIRONMENT,
   EXPRESS_TRUST_PROXY_OPTS,
   IS_CLOUD,
-  LOCAL_AUTH_RATE_LIMIT_MAX,
   OAUTH_AS_ENABLED,
   SENTRY_DSN,
 } from "./util/secrets";
@@ -529,44 +527,12 @@ const useSSO = usingOpenId();
 
 // Pre-auth requests when not using SSO
 if (!useSSO) {
-  if (!EXPRESS_TRUST_PROXY_OPTS) {
-    logger.warn(
-      "EXPRESS_TRUST_PROXY_OPTS is not set. If GrowthBook runs behind a proxy or load balancer, set it, or all users share one sign-in rate limit.",
-    );
-  }
-  // Per client IP and per process (the default MemoryStore isn't shared)
-  const localAuthRateLimit = rateLimit({
-    windowMs: 15 * 60 * 1000,
-    max: LOCAL_AUTH_RATE_LIMIT_MAX,
-    standardHeaders: true,
-    legacyHeaders: false,
-    message: {
-      status: 429,
-      message: "Too many requests. Try again in up to 15 minutes.",
-    },
-  });
-  app.post("/auth/login", localAuthRateLimit, authController.postLogin);
-  app.post("/auth/register", localAuthRateLimit, authController.postRegister);
-  app.post(
-    "/auth/firsttime",
-    localAuthRateLimit,
-    authController.postFirstTimeRegister,
-  );
-  app.post(
-    "/auth/forgot",
-    localAuthRateLimit,
-    authController.postForgotPassword,
-  );
-  app.get(
-    "/auth/reset/:token",
-    localAuthRateLimit,
-    authController.getResetPassword,
-  );
-  app.post(
-    "/auth/reset/:token",
-    localAuthRateLimit,
-    authController.postResetPassword,
-  );
+  app.post("/auth/login", authController.postLogin);
+  app.post("/auth/register", authController.postRegister);
+  app.post("/auth/firsttime", authController.postFirstTimeRegister);
+  app.post("/auth/forgot", authController.postForgotPassword);
+  app.get("/auth/reset/:token", authController.getResetPassword);
+  app.post("/auth/reset/:token", authController.postResetPassword);
 }
 // Pre-auth requests when using SSO
 else {
