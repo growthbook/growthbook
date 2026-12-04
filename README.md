@@ -20,6 +20,10 @@ Then visit http://localhost:3000. View the full [Self-Hosting Instructions](http
 
 This pulls our prebuilt public Docker image and needs no registry credentials. If you instead build the image from the `Dockerfile` in this repo, its hardened base images come from Docker's `dhi.io` registry, which requires a one-time `docker login dhi.io` with any free Docker account — see [Building from source](https://docs.growthbook.io/self-host#building-from-source).
 
+You can also deploy it on your own server with Appdonia:
+
+[![Deploy on Appdonia](https://appdonia.com/images/badges/deploy-on-appdonia.svg)](https://appdonia.com/self-host/growthbook)
+
 [![GrowthBook Screenshot](/features-screenshot.png)](https://www.growthbook.io)
 
 ## Our Philosophy
