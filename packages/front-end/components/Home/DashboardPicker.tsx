@@ -26,7 +26,8 @@ export default function DashboardPicker({
 }: {
   dashboards: readonly HomeDashboardItem[];
   project: HomeProject | null;
-  selected: HomeDashboardItem;
+  // null when nothing resolves: the trigger asks for a choice.
+  selected: HomeDashboardItem | null;
   onPick: (dashboardId: string) => void;
   // null hides the footer: the user can't update any Project.
   onSetDefault: (() => void) | null;
@@ -97,7 +98,7 @@ export default function DashboardPicker({
         </Box>
         {items.map((d, i) => {
           const index = offset + i;
-          const isSelected = d.id === selected.id;
+          const isSelected = d.id === selected?.id;
           const owner = getOwnerDisplay(d.userId);
           return (
             <Flex
@@ -150,13 +151,15 @@ export default function DashboardPicker({
         <Button
           variant="outline"
           color="gray"
-          aria-label={`Dashboard: ${selected.title}`}
+          aria-label={
+            selected ? `Dashboard: ${selected.title}` : "Choose a dashboard"
+          }
           icon={<PiSquaresFour />}
           className={styles.pickerTrigger}
         >
           <Flex align="center" gap="2" minWidth="0">
-            <Text weight="semibold" truncate>
-              {selected.title}
+            <Text weight={selected ? "semibold" : "regular"} truncate>
+              {selected?.title ?? "Choose a dashboard"}
             </Text>
             <PiCaretDown aria-hidden />
           </Flex>
