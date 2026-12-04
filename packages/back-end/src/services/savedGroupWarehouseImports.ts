@@ -15,12 +15,12 @@ import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { SavedGroupWarehouseImportQueryRunner } from "back-end/src/queryRunners/SavedGroupWarehouseImportQueryRunner";
 import {
   getRemoteSavedGroup,
+  deleteStagedFile,
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
 import {
   assertWarehouseImportSlotFree,
-  deleteStagedImportFile,
   logUnrecordedImportVersion,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
@@ -154,7 +154,7 @@ export async function startWarehouseImport(
       status: "error",
       error: e.message,
     });
-    await deleteStagedImportFile(context, record);
+    await deleteStagedFile(record.stagingKey);
     throw e;
   }
 }
@@ -215,7 +215,7 @@ async function onImportExpired(
   context: ReqContext,
   expired: SavedGroupWarehouseImportInterface,
 ): Promise<void> {
-  await deleteStagedImportFile(context, expired);
+  await deleteStagedFile(expired.stagingKey);
   await logIfVersionPublishedUnrecorded(context, expired);
 }
 

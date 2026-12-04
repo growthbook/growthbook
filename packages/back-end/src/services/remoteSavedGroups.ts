@@ -356,7 +356,7 @@ export async function createRemoteSavedGroupUpload(
   return finishUpload(context, upload);
 }
 
-async function deleteStagedFile(sourceKey: string): Promise<void> {
+export async function deleteStagedFile(sourceKey: string): Promise<void> {
   await deleteFile(sourceKey).catch((err) =>
     logger.warn({ err }, "Could not delete a staged Saved Group upload"),
   );

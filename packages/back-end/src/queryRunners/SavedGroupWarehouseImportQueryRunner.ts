@@ -16,9 +16,11 @@ import type {
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { uploadFile } from "back-end/src/services/files";
-import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
-  deleteStagedImportFile,
+  createRemoteSavedGroupUpload,
+  deleteStagedFile,
+} from "back-end/src/services/remoteSavedGroups";
+import {
   importStatusForQuery,
   logUnrecordedImportVersion,
   MAX_WAREHOUSE_IMPORT_ID_LENGTH,
@@ -214,7 +216,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     // Also when the update is lost: a runner that outlived its import's
     // expiry may have staged the file after the expiry deleted it.
     if (importStatus === "error") {
-      await deleteStagedImportFile(this.context, this.model);
+      await deleteStagedFile(this.model.stagingKey);
     }
 
     const updated =
