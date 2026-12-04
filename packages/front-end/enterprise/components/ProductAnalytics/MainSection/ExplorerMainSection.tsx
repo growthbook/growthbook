@@ -66,6 +66,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     submittedExploreState,
     loading,
     error,
+    timedOut,
     isStale,
     needsFetch,
     query,
@@ -100,6 +101,46 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     !hasSubmittablePayload(submittedExploreState);
   const suppressStaleFloatingCallout =
     sqlEmptyCanvas || (!loading && needsFetch && !isSubmittable);
+  const submitDisabled =
+    !hasSubmittablePayload(draftExploreState) || !isSubmittable;
+  const bannerMode: "loading" | "timeout" | "stale" | null =
+    suppressStaleFloatingCallout
+      ? null
+      : loading
+        ? "loading"
+        : timedOut
+          ? "timeout"
+          : isStale
+            ? "stale"
+            : null;
+  const banner =
+    bannerMode === "loading"
+      ? {
+          status: "info" as const,
+          icon: <LoadingSpinner style={{ width: "12px", height: "12px" }} />,
+          action: null,
+          text: slowJourneyLoading
+            ? "Taking longer than expected…"
+            : "Loading...",
+          title: undefined,
+        }
+      : bannerMode === "timeout"
+        ? {
+            status: "error" as const,
+            icon: undefined,
+            // The timed-out run may still finish server-side; reuse it.
+            action: { label: "Retry", force: false },
+            text: "Query timed out",
+            title: undefined,
+          }
+        : {
+            status: "info" as const,
+            icon: undefined,
+            action: { label: "Refresh", force: true },
+            text: "Latest changes not applied",
+            title:
+              "Some configuration changes require running a new SQL query against your data source",
+          };
 
   return (
     <Flex
@@ -197,9 +238,8 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                   exploration={exploration}
                   error={error}
                   submittedExploreState={submittedExploreState}
-                  loading={loading}
                   hasChart={showChart}
-                  isStale={isStale}
+                  reserveBannerSpace={bannerMode !== null}
                   query={query}
                   compareEnabled={compareEnabled}
                   comparisonExploration={comparisonExploration}
@@ -214,8 +254,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
         ) : (
           emptyState
         )}
-
-        {(isStale || loading) && !suppressStaleFloatingCallout && (
+        {bannerMode !== null && (
           <Box
             style={{
               position: "absolute",
@@ -228,44 +267,28 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
             }}
           >
             <Callout
-              status="info"
+              status={banner.status}
               size="sm"
-              icon={
-                loading ? (
-                  <LoadingSpinner style={{ width: "12px", height: "12px" }} />
-                ) : undefined
-              }
+              contentAlign="center"
+              icon={banner.icon}
               action={
-                loading ? undefined : (
+                banner.action ? (
                   <Button
                     color="inherit"
                     size="sm"
                     variant="solid"
-                    disabled={
-                      !hasSubmittablePayload(draftExploreState) ||
-                      !isSubmittable
-                    }
-                    onClick={() => handleSubmit({ force: true })}
+                    disabled={submitDisabled}
+                    onClick={() => handleSubmit({ force: banner.action.force })}
+                    icon={<PiArrowsClockwise />}
                   >
-                    <Flex align="center" gap="2">
-                      <PiArrowsClockwise />
-                      Refresh
-                    </Flex>
+                    {banner.action.label}
                   </Button>
-                )
+                ) : undefined
               }
             >
-              {loading ? (
-                slowJourneyLoading ? (
-                  "Taking longer than expected…"
-                ) : (
-                  "Loading..."
-                )
-              ) : (
-                <Text title="Some configuration changes require running a new SQL query against your data source">
-                  Latest changes not applied
-                </Text>
-              )}
+              <Text size="sm" title={banner.title}>
+                {banner.text}
+              </Text>
             </Callout>
           </Box>
         )}

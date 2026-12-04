@@ -330,7 +330,6 @@ function TileBody({
           serverTableTrendsByRow={comparisonPayload?.tableTrendsByRow ?? null}
           error={error}
           submittedExploreState={submittedConfig ?? exploration.config}
-          loading={false}
           hasChart={false}
           query={result?.query ?? null}
         />
