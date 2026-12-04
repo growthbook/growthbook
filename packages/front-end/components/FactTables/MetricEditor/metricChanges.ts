@@ -129,19 +129,21 @@ export function getMetricChanges(
 }
 
 // A draft's own edits over the metric as it's saved now, so a teammate's later
-// change to another field survives the draft's save.
+// change to another field survives the draft's save. The definition moves as
+// one, since its fact tables belong to its data source.
 export function rebaseDraft(
   base: FormValues,
   draft: FormValues,
   current: FormValues,
 ): FormValues {
   const next = cloneDeep(current);
-  for (const change of getMetricChanges(base, draft)) {
-    for (const path of change.paths) {
-      if (pathsChanged(base, draft, [path])) {
-        set(next, path, cloneDeep(get(draft, path)));
-      }
-    }
+  const paths = getMetricChanges(base, draft).flatMap((change) =>
+    DEFINITION_PATHS.includes(change.paths[0])
+      ? DEFINITION_PATHS
+      : change.paths.filter((path) => pathsChanged(base, draft, [path])),
+  );
+  for (const path of new Set(paths)) {
+    set(next, path, cloneDeep(get(draft, path)));
   }
   return next;
 }

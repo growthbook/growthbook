@@ -133,4 +133,15 @@ describe("rebaseDraft", () => {
       minSampleSize: 200,
     });
   });
+
+  it("carries the draft's whole definition, data source included", () => {
+    const denominator = { ...base.denominator!, factTableId: "ft3" };
+    const draft = { ...base, denominator };
+    const current = {
+      ...base,
+      datasource: "ds2",
+      numerator: { ...base.numerator, factTableId: "ft9" },
+    };
+    expect(rebaseDraft(base, draft, current)).toEqual(draft);
+  });
 });
