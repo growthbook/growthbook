@@ -22,7 +22,9 @@ import PageHead from "@/components/Layout/PageHead";
 import { tagLinkProps } from "@/services/search";
 import SortedTags from "@/components/Tags/SortedTags";
 import EditTagsForm from "@/components/Tags/EditTagsForm";
-import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import MetricWorkspace, {
+  MetricActionsSlot,
+} from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Tooltip from "@/ui/Tooltip";
 import MetricName from "@/components/Metrics/MetricName";
@@ -472,12 +474,9 @@ export default function FactMetricPage() {
               </DropdownMenuItem>
             )}
           </DropdownMenu>
-          {/* Centers the portaled Cancel/Save on the row if this box grows. */}
-          <Flex
-            ref={setActionsContainer}
-            align="center"
-            minHeight={isEditing ? "32px" : "0"}
-            minWidth="1px"
+          <MetricActionsSlot
+            slotRef={setActionsContainer}
+            reserveSpace={isEditing}
           />
         </Flex>
       </Flex>
