@@ -16,8 +16,6 @@ import {
 } from "./dashboard";
 import styles from "./Home.module.scss";
 
-// A searchable combobox for picking the dashboard Home shows. Controlled: the
-// pick goes up through onPick, and HomeDashboard stores it.
 export default function DashboardPicker({
   dashboards,
   project,
@@ -27,10 +25,8 @@ export default function DashboardPicker({
 }: {
   dashboards: readonly HomeDashboardItem[];
   project: HomeProject | null;
-  // null when nothing resolves: the trigger asks for a choice.
   selected: HomeDashboardItem | null;
   onPick: (dashboardId: string) => void;
-  // null hides the footer: the user can't update any Project.
   onSetDefault: (() => void) | null;
 }): ReactElement {
   const id = useId();
@@ -49,7 +45,6 @@ export default function DashboardPicker({
       }),
     [dashboards, project, query, getOwnerDisplay],
   );
-  // One flat list for the keyboard; the Project default can be in both groups.
   const options = [
     ...defaults.map((d) => ({ key: `default-${d.id}`, dashboard: d })),
     ...all.map((d) => ({ key: `all-${d.id}`, dashboard: d })),
@@ -81,7 +76,6 @@ export default function DashboardPicker({
       e.preventDefault();
       pick(options[active].dashboard.id);
     }
-    // Esc is Radix's: it closes and returns focus to the trigger.
   };
 
   const renderGroup = (
@@ -113,7 +107,6 @@ export default function DashboardPicker({
                 [styles.active]: index === active,
               })}
               onPointerMove={() => setActive(index)}
-              // Keeps focus in the search box.
               onPointerDown={(e) => e.preventDefault()}
               onClick={() => pick(d.id)}
             >
@@ -122,7 +115,6 @@ export default function DashboardPicker({
                   text={d.title}
                   weight={isSelected ? "semibold" : "regular"}
                   color="text-high"
-                  // The search box keeps focus; options are never tab stops.
                   focusable={false}
                 />
                 {owner ? (
@@ -144,7 +136,6 @@ export default function DashboardPicker({
     ) : null;
 
   return (
-    // Caps the trigger, which truncates the title to fit.
     <Box maxWidth="320px" minWidth="0">
       <Popover
         open={open}
