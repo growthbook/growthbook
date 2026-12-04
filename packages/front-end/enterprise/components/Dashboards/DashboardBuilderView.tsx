@@ -144,6 +144,7 @@ export default function DashboardBuilderView({
   useHideAgentPanel();
   const [railOpen, setRailOpen] = useState(true);
   const [publishOpen, setPublishOpen] = useState(false);
+  const published = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const {
@@ -248,41 +249,45 @@ export default function DashboardBuilderView({
             projects: dashboard.projects ?? [],
             userId: dashboard.userId,
           }}
-          close={() => setPublishOpen(false)}
+          close={() => {
+            setPublishOpen(false);
+            // Published but the settings failed: leave the builder all the same.
+            if (published.current) mutate();
+          }}
           submit={async (data) => {
             const post = (path: string, method: string, body: unknown) =>
               apiCall<{ draft?: DashboardVersionInterface }>(
                 `/dashboards/${dashboard.id}${path}`,
                 { method, body: JSON.stringify(body) },
               );
-            // The draft as it is on screen: one changed since is refused, not published unseen.
-            let seen = draft?.dateUpdated;
-            if (data.title !== content.title) {
-              const renamed = await post("/draft/ops", "POST", {
-                op: "set-settings",
-                settings: { title: data.title },
-              });
-              seen = renamed.draft?.dateUpdated ?? seen;
+            // A retry after the settings failed must not publish again.
+            if (!published.current) {
+              // The draft as it is on screen: one changed since is refused, not published unseen.
+              let seen = draft?.dateUpdated;
+              if (data.title !== content.title) {
+                const renamed = await post("/draft/ops", "POST", {
+                  op: "set-settings",
+                  settings: { title: data.title },
+                });
+                seen = renamed.draft?.dateUpdated ?? seen;
+              }
+              await post("/draft/publish", "POST", { dateUpdated: seen });
+              published.current = true;
             }
-            await post("/draft/publish", "POST", { dateUpdated: seen });
             // After publishing: a draft is only readable by its owner, so a new owner would lock this out.
-            try {
-              await post(
-                "",
-                "PUT",
-                pick(data, [
-                  "editLevel",
-                  "shareLevel",
-                  "enableAutoUpdates",
-                  "updateSchedule",
-                  "projects",
-                  "userId",
-                ]),
-              );
-            } finally {
-              // Published either way: leave the builder so a retry cannot publish again.
-              await mutate();
-            }
+            await post(
+              "",
+              "PUT",
+              pick(data, [
+                "editLevel",
+                "shareLevel",
+                "enableAutoUpdates",
+                "updateSchedule",
+                "projects",
+                "userId",
+              ]),
+            );
+            await mutate();
           }}
         />
       ) : null}
