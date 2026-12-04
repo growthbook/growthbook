@@ -360,7 +360,11 @@ export default function DashboardBuilderEmptyState() {
                 icon={<Icon size={16} />}
                 disabled={creating}
                 onClick={() => setInput(suggestion)}
-                style={{ justifyContent: "flex-start", textAlign: "left" }}
+                style={{
+                  justifyContent: "flex-start",
+                  alignItems: "flex-start",
+                  textAlign: "left",
+                }}
               >
                 {suggestion}
               </Button>
