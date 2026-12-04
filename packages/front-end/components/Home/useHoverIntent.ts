@@ -15,6 +15,7 @@ export function useHoverIntent(
     onPointerLeave: (e: PointerEvent) => void;
     onFocus: (e: FocusEvent) => void;
     onBlur: () => void;
+    onPointerDown: () => void;
   };
 } {
   const [open, setOpen] = useState(false);
@@ -50,6 +51,10 @@ export function useHoverIntent(
         else later(true, openMs);
       },
       onBlur: () => later(false, closeMs),
+      // A click navigates away, so a pending open is dropped.
+      onPointerDown: () => {
+        if (!open) clear();
+      },
     },
   };
 }
