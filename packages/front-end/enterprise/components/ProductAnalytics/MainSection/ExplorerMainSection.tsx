@@ -132,7 +132,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
             icon: undefined,
             // The timed-out run may still finish server-side; reuse it.
             action: { label: "Retry", force: false },
-            text: "Query is taking longer than expected",
+            text: "Results didn't load in time",
             title: null,
           }
         : {
