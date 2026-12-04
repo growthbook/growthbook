@@ -381,7 +381,7 @@ function FunnelStepRowsInput({
               before={
                 pinned ? undefined : (
                   // Hangs in the card's padding, so every number lines up.
-                  <Box ml="-14px" mr="-8px">
+                  <Box ml="-20px" mr="-2px">
                     <FunnelStepDragHandle
                       handleProps={handle}
                       label={step.name || `step ${index + 1}`}

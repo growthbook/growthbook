@@ -12,7 +12,7 @@
     background: var(--gray-a5);
   }
 
-  span {
+  > span {
     display: grid;
     place-items: center;
     min-width: 28px;
@@ -21,5 +21,20 @@
     border: 1px solid var(--gray-a5);
     border-radius: 999px;
     background: var(--gray-a2);
+  }
+}
+
+// Just the icon, for parts that are already set apart, such as cards.
+.iconOnly {
+  justify-content: center;
+
+  &::before,
+  &::after {
+    display: none;
+  }
+
+  > span {
+    border: 0;
+    background: none;
   }
 }

@@ -8,7 +8,7 @@ import { PART_ICON_SIZE, PartDivider } from "./cardLayout";
 
 export function FunnelThenDivider() {
   return (
-    <PartDivider label="then">
+    <PartDivider label="then" iconOnly>
       <PiArrowDownBold size={PART_ICON_SIZE} />
     </PartDivider>
   );
@@ -36,7 +36,7 @@ export function FunnelStepTitle({
 // Opaque, so a dragged card hides what it passes over.
 export function FunnelStepCard({ children }: { children: ReactNode }) {
   return (
-    <Frame mb="0" px="4" py="2" style={{ backgroundColor: "var(--gray-2)" }}>
+    <Frame mb="0" px="5" py="2" style={{ backgroundColor: "var(--gray-2)" }}>
       {children}
     </Frame>
   );

@@ -1,6 +1,7 @@
 import { ReactNode } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { PiDivideBold } from "react-icons/pi";
+import clsx from "clsx";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
 import styles from "./cardLayout.module.scss";
@@ -45,13 +46,19 @@ export function CardPart({
 // components) with what relates them, such as ÷.
 export function PartDivider({
   label,
+  iconOnly = false,
   children,
 }: {
   label: string;
+  iconOnly?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className={styles.partDivider} role="separator" aria-label={label}>
+    <div
+      className={clsx(styles.partDivider, iconOnly && styles.iconOnly)}
+      role="separator"
+      aria-label={label}
+    >
       <span aria-hidden="true">{children}</span>
     </div>
   );
