@@ -4,6 +4,7 @@ import clsx from "clsx";
 import useBottomBarClearance from "@/hooks/useBottomBarClearance";
 import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import Button from "@/ui/Button";
+import Tooltip from "@/ui/Tooltip";
 import styles from "./StagedEditsBar.module.scss";
 
 export const EDITS_BLOCKED_REASON = "Save or discard your changes first.";
@@ -27,7 +28,8 @@ export default function StagedEditsBar({
   // Where Save writes, before the buttons.
   target?: ReactNode;
   saving: boolean;
-  saveDisabled?: boolean;
+  // A reason shows on the disabled Save.
+  saveDisabled?: boolean | string;
   // On Settings pages: pinned to the window's bottom, across the Settings nav.
   pinned?: boolean;
   onDiscard: () => void;
@@ -65,9 +67,14 @@ export default function StagedEditsBar({
           >
             Discard changes
           </Button>
-          <Button disabled={saving || saveDisabled} onClick={onSave}>
-            {saving ? "Saving..." : "Save"}
-          </Button>
+          <Tooltip
+            content={typeof saveDisabled === "string" ? saveDisabled : ""}
+            enabled={typeof saveDisabled === "string" && !saving}
+          >
+            <Button disabled={saving || !!saveDisabled} onClick={onSave}>
+              {saving ? "Saving..." : "Save"}
+            </Button>
+          </Tooltip>
         </Flex>
       </div>
     </>

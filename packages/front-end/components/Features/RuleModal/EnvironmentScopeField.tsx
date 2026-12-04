@@ -201,8 +201,8 @@ export default function RuleEnvironmentScopeField({
   ];
   // Only the actions that would change something.
   const actions = [
-    !unlockedIds.every(isOn) && { label: "Turn all ON", value: ALL_ON },
-    unlockedIds.some(isOn) && { label: "Turn all OFF", value: ALL_OFF },
+    !unlockedIds.every(isOn) && { label: "Turn all on", value: ALL_ON },
+    unlockedIds.some(isOn) && { label: "Turn all off", value: ALL_OFF },
     defaultEnvironmentIds &&
       unlockedIds.some(
         (id) => isOn(id) !== defaultEnvironmentIds.includes(id),

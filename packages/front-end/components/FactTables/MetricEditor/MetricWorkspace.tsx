@@ -548,7 +548,13 @@ export default function MetricWorkspace({
         )
       }
       saving={saving}
-      saveDisabled={!detailsOnly && (!representable || !hasFactTables)}
+      saveDisabled={
+        detailsOnly
+          ? false
+          : !representable
+            ? "This definition can't be edited here"
+            : !hasFactTables && "Choose a fact table for each part"
+      }
       onDiscard={handleDiscard}
       onSave={save}
     />
