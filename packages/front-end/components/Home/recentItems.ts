@@ -41,6 +41,11 @@ export type RecentItem = {
 
 export const RECENT_ITEMS_MAX = 6;
 
+// A metric or Saved Group shows a Project only when it belongs to exactly one.
+export function soleProject(projects: readonly string[] | undefined): string {
+  return projects?.length === 1 ? projects[0] : "";
+}
+
 function isRecentSource(object: string): object is RecentSource {
   return Object.hasOwn(RECENT_LINKS, object);
 }
