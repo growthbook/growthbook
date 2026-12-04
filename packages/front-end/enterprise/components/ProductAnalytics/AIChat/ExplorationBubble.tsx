@@ -143,7 +143,6 @@ export default function ExplorationBubble({
             exploration={chartData.exploration}
             error={chartData.exploration?.error ?? null}
             submittedExploreState={chartData.config}
-            loading={false}
           />
         </Flex>
       ) : isTable ? (
