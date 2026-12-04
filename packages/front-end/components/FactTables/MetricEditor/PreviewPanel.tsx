@@ -88,7 +88,9 @@ export default function PreviewPanel({
               {previewSql?.sql ? (
                 <Flex direction="column" gap="4">
                   <Text size="sm" color="text-mid" as="div">
-                    How experiments calculate this metric
+                    How experiments calculate this metric. The preview runs a
+                    lighter daily query, without exposure, metric windows or
+                    capping.
                   </Text>
                   <div>
                     <Text size="sm" weight="medium" as="div" mb="1">
