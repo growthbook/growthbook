@@ -213,7 +213,8 @@ export async function getEligiblePrecomputedUnitDimensionIds({
   return dimensions.map((dimension) => dimension.id);
 }
 
-export function datasourceHasWritableEphemeralPipeline({
+// Either Pipeline Mode
+export function datasourceHasWritablePipeline({
   context,
   datasource,
 }: {
@@ -225,9 +226,21 @@ export function datasourceHasWritableEphemeralPipeline({
   return (
     !!integration.getSourceProperties().supportsWritingTables &&
     !!pipelineSettings?.allowWriting &&
-    pipelineSettings?.mode === "ephemeral" &&
     !!pipelineSettings?.writeDataset &&
     orgHasPremiumFeature(context.org, "pipeline-mode")
+  );
+}
+
+export function datasourceHasWritableEphemeralPipeline({
+  context,
+  datasource,
+}: {
+  context: ReqContext;
+  datasource: DataSourceInterface;
+}): boolean {
+  return (
+    datasource.settings.pipelineSettings?.mode === "ephemeral" &&
+    datasourceHasWritablePipeline({ context, datasource })
   );
 }
 
@@ -378,10 +391,11 @@ export async function assertDimensionWriteAllowed(
   if (!dimension.precompute || !precomputeChanged) return;
 
   // Pre-computing a SQL dimension adds warehouse queries to every experiment
-  // refresh, so it is capped like the experiment-level list.
-  if (!datasourceHasWritableEphemeralPipeline({ context, datasource })) {
+  // refresh, so it is capped like the experiment-level list. The Incremental
+  // Pipeline runs each one as a breakdown after the Overall Results update.
+  if (!datasourceHasWritablePipeline({ context, datasource })) {
     throw new Error(
-      "Pre-computing a dimension requires a Data Source with ephemeral Pipeline Mode enabled",
+      "Pre-computing a dimension requires a Data Source with Pipeline Mode enabled",
     );
   }
   const precomputed = (
