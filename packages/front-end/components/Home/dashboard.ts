@@ -38,6 +38,14 @@ export function dashboardPickKey(orgId: string, project: string): string {
   return `home:dashboard-pick:${orgId}:${project || "all"}`;
 }
 
+// A-Z by title, ignoring case and accents. Shared by the picker and the dialog.
+export function compareDashboardTitles(
+  a: Pick<HomeDashboardItem, "title">,
+  b: Pick<HomeDashboardItem, "title">,
+): number {
+  return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
+}
+
 // The picker's groups for a search: "Defaults" holds only the Project
 // default, "All dashboards" holds every match A-Z. Matches title or owner.
 export function filterDashboards<D extends HomeDashboardItem>(input: {
@@ -57,9 +65,7 @@ export function filterDashboards<D extends HomeDashboardItem>(input: {
     defaults: project
       ? matches.filter((d) => isProjectDefaultDashboard(project, d))
       : [],
-    all: [...matches].sort((a, b) =>
-      a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
-    ),
+    all: [...matches].sort(compareDashboardTitles),
   };
 }
 
