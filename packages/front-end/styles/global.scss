@@ -697,12 +697,22 @@ pre {
 
 // The page's background, which the page and anything pinned over it read.
 // Experiment pages are white (the panel color, dark in dark mode).
+// The app header takes the page's, unless the page starts with a bar of
+// another color that runs up under it: data-header-bg on that bar paints the
+// bar and the header alike.
 .radix-themes {
   --page-bg: var(--color-background);
+  --header-bg: var(--page-bg);
   &:has(> .main:is(.experiment, .bandit, .holdout)),
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
+  &:has([data-header-bg="panel"]) {
+    --header-bg: var(--color-panel-solid);
+  }
+}
+[data-header-bg="panel"] {
+  background-color: var(--color-panel-solid);
 }
 
 // Same reason as above, but interleaving keeps the default content width: it

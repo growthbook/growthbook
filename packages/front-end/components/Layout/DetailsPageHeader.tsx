@@ -51,9 +51,10 @@ export function DetailsPageTitleBar({
 }) {
   return (
     <PageBleed
+      // Its background, which the app header over it takes too (global.scss).
+      data-header-bg="panel"
       style={{
         position: "relative",
-        background: "var(--color-panel-solid)",
         // From the app header down: it holds the page's top padding itself.
         marginTop: "calc(-1 * var(--page-top-padding))",
         paddingTop: "var(--page-top-padding)",
