@@ -49,13 +49,15 @@ export default function AiAssistantButton({
         icon={<PiSparkleBold />}
         onClick={toggleAgentPanel}
         aria-label={
-          agentOpen
-            ? "Close GrowthBook AI assistant"
-            : "Open GrowthBook AI assistant"
+          pageAssistant
+            ? `${agentOpen ? "Close" : "Open"} ${pageAssistant.label}`
+            : agentOpen
+              ? "Close GrowthBook AI assistant"
+              : "Open GrowthBook AI assistant"
         }
         aria-pressed={agentOpen}
       >
-        AI Assistant
+        {pageAssistant?.label ?? "AI Assistant"}
       </Button>
     </span>
   );

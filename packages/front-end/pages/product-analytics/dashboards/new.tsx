@@ -4,6 +4,7 @@ import {
   DEFAULT_DASHBOARD_GLOBAL_CONTROLS,
   DashboardBlockInterface,
   DashboardBlockInterfaceOrData,
+  DashboardBlockType,
   DashboardInterface,
 } from "shared/enterprise";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -18,6 +19,7 @@ import {
 import PremiumCallout from "@/ui/PremiumCallout";
 import { useDashboards } from "@/hooks/useDashboards";
 import { useDashboardBuilderEnabled } from "@/enterprise/components/Dashboards/useDashboardBuilderChat";
+import { BLOCK_TYPE_INFO } from "@/enterprise/components/Dashboards/DashboardEditor/dashboardBlockTypes";
 import DashboardBuilderEmptyState from "@/enterprise/components/Dashboards/DashboardBuilderEmptyState";
 
 export function createTemporaryDashboard(
@@ -52,6 +54,7 @@ function BlankDashboardPage() {
   const { apiCall } = useAuth();
   const router = useRouter();
   const { mutateDashboards } = useDashboards(false);
+  const { block } = router.query;
 
   const [dashboard, setDashboard] = useState<DashboardInterface>(() =>
     createTemporaryDashboard(userId, project),
@@ -156,6 +159,11 @@ function BlankDashboardPage() {
         submitDashboard={handleSubmitDashboard}
         close={handleClose}
         dashboardFirstSave={true}
+        initialBlockType={
+          typeof block === "string" && block in BLOCK_TYPE_INFO
+            ? (block as DashboardBlockType)
+            : undefined
+        }
         updateTemporaryDashboard={(update: {
           blocks?: DashboardBlockInterfaceOrData<DashboardBlockInterface>[];
           globalControls?: DashboardInterface["globalControls"];

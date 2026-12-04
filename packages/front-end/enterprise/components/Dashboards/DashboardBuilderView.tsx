@@ -38,7 +38,7 @@ import DashboardModal from "./DashboardModal";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
 } from "./DashboardSnapshotProvider";
-import DashboardBuilderRail from "./DashboardBuilderRail";
+import DashboardBuilderRail, { BUILDER_NAME } from "./DashboardBuilderRail";
 import {
   useDashboardBuilderChat,
   useDashboardBuilderEnabled,
@@ -142,7 +142,7 @@ export default function DashboardBuilderView({
   // Off when the flag or AI was turned off after this draft was started.
   const assistantOn = useDashboardBuilderEnabled();
   const [railOpen, setRailOpen] = useState(true);
-  usePageAssistant(assistantOn, railOpen, setRailOpen);
+  usePageAssistant(assistantOn, railOpen, setRailOpen, BUILDER_NAME);
   const [publishOpen, setPublishOpen] = useState(false);
   const published = useRef(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -350,7 +350,9 @@ export default function DashboardBuilderView({
                 {blockCount} {blockCount === 1 ? "block" : "blocks"}
               </Text>
               <Text size="sm" color="text-low">
-                {building ? "AI Assistant is building…" : "Draft autosaved"}
+                {building
+                  ? "AI Dashboard Builder is building…"
+                  : "Draft autosaved"}
               </Text>
             </Flex>
           </Flex>
@@ -358,7 +360,7 @@ export default function DashboardBuilderView({
             enabled={loading || blockCount === 0}
             content={
               loading
-                ? "Wait for the AI Assistant to finish."
+                ? "Wait for the AI Dashboard Builder to finish."
                 : "Add at least one block to publish."
             }
           >
@@ -377,8 +379,8 @@ export default function DashboardBuilderView({
 
         {!assistantOn && blockCount > 0 ? (
           <Callout status="info" mb="3">
-            The AI Assistant is not available, so this draft cannot be changed
-            here. Publish it to keep editing it as a regular dashboard.
+            The AI Dashboard Builder is not available, so this draft cannot be
+            changed here. Publish it to keep editing it as a regular dashboard.
           </Callout>
         ) : null}
         {actionError ? (
@@ -442,10 +444,10 @@ export default function DashboardBuilderView({
             </Text>
             <Text color="text-low" size="sm">
               {building
-                ? "Blocks appear here one at a time as the AI Assistant builds them."
+                ? "Blocks appear here one at a time as the AI Dashboard Builder builds them."
                 : assistantOn
-                  ? "Describe what you want in the AI Assistant panel to start building."
-                  : "The AI Assistant is not available, so this draft cannot be built here."}
+                  ? "Describe what you want in the AI Dashboard Builder panel to start building."
+                  : "The AI Dashboard Builder is not available, so this draft cannot be built here."}
             </Text>
             {!assistantOn ? (
               <LinkButton
@@ -471,7 +473,7 @@ export default function DashboardBuilderView({
               <Flex align="center" gap="2">
                 <PiSparkle className={styles.pulse} color="var(--violet-11)" />
                 <Text color="text-low" size="sm">
-                  AI Assistant is building this block…
+                  AI Dashboard Builder is building this block…
                 </Text>
               </Flex>
               <div className={styles.shimmer} />
