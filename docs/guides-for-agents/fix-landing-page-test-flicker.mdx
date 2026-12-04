@@ -2,13 +2,20 @@
 title: "Fix a landing-page test that flashes the original headline"
 sidebarTitle: "Fix a flashing headline"
 description: "Serve the assigned headline in the first HTML response with a Cloudflare Worker. Verify visitor bucketing, exposure tracking and a warm shared cache."
+last_verified: "2026-12-02"
+last_verified_growthbook_commit: "212337263e262fbd1555a85890f8b9a4143b74ff"
+tested_stack:
+  - "Node.js 24.12.0 and GrowthBook JavaScript SDK 2.0.0"
+  - "esbuild 0.27.7, Miniflare 4.20260730.0 and workerd 1.20260730.1"
 ---
 
 ## TL;DR
 
-“When I refresh our landing page, I see the old headline for a split second before the test headline appears.” Find out what the server actually sent and what JavaScript later changed. If the document ships with the original headline and the experiment replaces it in the browser, move this one decision into the request that serves the HTML. A visitor whose assignment is treatment should receive treatment text even with JavaScript turned off.
+“Our landing page flashes the old headline before showing the test headline.” Inspect the H1 in the document response and compare it with the settled, visible heading. If the browser replaces the server's original copy, move the decision to the request that serves the HTML.
 
-Use a Cloudflare Worker to cache one anonymous source document, evaluate the GrowthBook flag for the current visitor and rewrite one heading. Send the personalized document with private, no-store headers. A tiny observer can record a visible impression after the page arrives. It never decides which headline to show. The local exercise runs on workerd and uses synthetic visitors. Running the same checks against a real site requires permission for its staging route, SDK payload, analytics and cache settings.
+A Cloudflare Worker can cache one anonymous template and send each visitor a private response with the assigned H1 already in it. The observer records a visible impression. JavaScript can be disabled and the visitor will still see the assigned headline.
+
+_Give this guide to your coding agent with the site checkout. Ask for the two visitors' raw H1s, their final visible H1s, and the contents of the shared cache entry._
 
 ## Guide map
 
@@ -28,8 +35,8 @@ landing page. Read all of GUIDE_URL and the repository instructions first. If
 the guide is missing or truncated, request the full Markdown. Respect the
 operator's scope, actual framework and cache configuration, and current
 official SDK/runtime contracts. Show the initial HTML and final DOM for a
-known assignment. If the issue is a client overwrite, font or layout shift,
-explain that finding and fix it at its source. Start in a branch and a local
+known assignment. If a client overwrite, font or layout shift explains the
+flash, skip the Worker and fix the cause. Start in a branch and a local
 Worker runtime. Keep a control fallback; isolate assignments, identity,
 analytics and cache entries. Test both warm-up orders, repeat visits and
 failure cases. Return files, commands, observed receipts, deviations,
@@ -40,11 +47,26 @@ invent credentials, consent, accounts, thresholds or measurements.
 
 ## Find out when the wrong headline appears
 
-Open the affected URL with the same browser identity twice. In DevTools, inspect the **document** response in the Network panel and locate the actual heading element in the returned HTML. Searching the whole response for the headline can be misleading: both possible strings may be present in a script, JSON payload or template that the browser never displays. Then inspect the visible heading in Elements after the page settles. Record the response text, the final visible text and whether the flash occurs on a full navigation, client-side navigation, or both. Use a known treatment assignment so a perfectly ordinary control response cannot pass the test.
+1. **Choose a known treatment identity.** Open the affected URL with the same browser identity twice. Keep the same URL and visitor for both observations. A control visitor can appear to pass while every treatment visitor sees a flash.
+2. **Read the initial H1.** In DevTools, inspect the **document** response in the Network panel and locate the actual heading element in the returned HTML. Searching the whole response for the headline can be misleading: both possible strings may be present in a script, JSON payload or template that the browser never displays.
+3. **Read the settled H1.** Then inspect the visible heading in Elements after the page settles. Record the response text, the final visible text and whether the flash occurs on a full navigation, client-side navigation, or both.
 
-Those observations narrow the work. If the document contains the control heading and the user ultimately sees treatment, find the browser code that performs the swap. If the document already contains treatment but the heading reverts to control, trace the client render or hydration step that owns it. Moving evaluation to a Worker fixes the first response. It does not stop a frontend component from subsequently replacing the heading with its own initial state. If both readings show the same text, investigate what actually flashes: a web font, a layout shift or a loading placeholder can look like a rewritten headline in a screen recording. Keep the original URL and the amount of browser throttling consistent while reproducing the symptom. [Browser guidance on flicker in experimentation](https://developer.chrome.com/docs/modern-web-guidance/guides/performance/flicker-free-client-side-ab-testing)
+Use the two readings to locate the first change.
 
-For a repeatable acceptance check, run this test in an existing Playwright suite against an authorized staging URL. `OFFER_URL` points at the exact landing page. `OFFER_STORAGE_STATE` is a local Playwright storage-state file for a synthetic browser whose assignment has already been observed. Keep it out of source control. `OFFER_EXPECTED_HEADLINE` is the actual visible copy for that assignment. `OFFER_READY_SELECTOR` is a marker your application exposes **after** any scripts or framework hydration that could mutate the headline. A static page can use its fully initialized page marker. Checking as soon as the first heading exists would miss a later overwrite.
+| First document H1         | Settled visible H1 | Next inspection                                                                                                                |
+| ------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Original                  | Treatment          | Trace the browser code that swaps the copy. Rendering treatment in the initial document can fix this path.                     |
+| Treatment                 | Original           | Trace the component that renders after hydration. An edge decision cannot prevent a later writer from overwriting the heading. |
+| Same correct text in both | Same correct text  | Review the filmstrip for a font swap, loading placeholder or transient layout change between observations.                     |
+
+Keep the URL, storage state and browser throttling consistent between runs. A short screen recording alone cannot identify which layer wrote the wrong text. [Browser guidance on flicker in experimentation](https://developer.chrome.com/docs/modern-web-guidance/guides/performance/flicker-free-client-side-ab-testing)
+
+Use the existing Playwright suite against an approved staging route. Supply the following environment values to the acceptance test.
+
+- **Target.** `OFFER_URL` points to the exact affected page.
+- **Identity.** `OFFER_STORAGE_STATE` names a local state file for a synthetic browser with an observed assignment. Keep it out of source control.
+- **Expected copy.** `OFFER_EXPECTED_HEADLINE` is the exact H1 for that assignment.
+- **Settled point.** `OFFER_READY_SELECTOR` identifies an application marker set after the last script or hydration step that could mutate this H1. A static page can use its fully initialized page marker.
 
 ```js
 import { expect, test } from "@playwright/test";
@@ -77,13 +99,19 @@ test("the assigned headline survives the first response and client startup", asy
 });
 ```
 
-Run the check with a known control browser and a known treatment browser against the same URL. Then disable JavaScript in a new browser context using the same storage state. The assigned headline should remain readable, including when the exposure tracker cannot run. Inspect its heading level in the accessibility tree and verify that it is present only once. Hiding a second styled copy can give the visual impression of success while assistive technology still announces both versions.
+1. **Exercise both identities.** Run the check with a known control browser and a known treatment browser against the same URL.
+2. **Disable JavaScript.** Then disable JavaScript in a new browser context using the same storage state. The assigned headline should remain readable, including when the exposure tracker cannot run.
+3. **Check accessibility.** Inspect its heading level in the accessibility tree and verify that it is present only once. Hiding a second styled copy can give the visual impression of success while assistive technology still announces both versions.
 
-This test checks two defined points in time. Use a browser performance recording with screenshots during the interval to investigate a reported transient redraw that disappears before either assertion. If the first document and the final render both look right but the filmstrip still shows control between them, find the second writer before accepting the change. Keep the filmstrip, the two heading readings and the cache state together so the next engineer can reproduce the exact discrepancy.
+This test checks two defined points in time. Use a browser performance recording with screenshots during the interval to investigate a reported transient redraw that disappears before either assertion.
+
+If the first document and the final render both look right but the filmstrip still shows control between them, find the second writer before accepting the change. Keep the filmstrip, the two heading readings and the cache state together so the next engineer can reproduce the exact discrepancy.
 
 ## Decide whether the Worker owns this response
 
-Follow one external request from the public host into the framework or asset that renders the H1. Search the site's server templates, client components, experiment initialization, tag manager and editing tools for references to the element or either headline. Check whether a visual experiment injects code into this page, and whether an existing edge component is already changing the markup. If two experiments own the same heading, moving one of them to the edge will still leave a race over what a visitor sees. Capture a baseline over a normal navigation and over a client-side navigation from another page on the site.
+Follow one external request from the public host into the framework or asset that renders the H1. Search the site's server templates, client components, experiment initialization, tag manager and editing tools for references to the element or either headline. Check whether a visual experiment injects code into this page, and whether an existing edge component is already changing the markup.
+
+If two experiments own the same heading, moving one of them to the edge will still leave a race over what a visitor sees. Capture a baseline over a normal navigation and over a client-side navigation from another page on the site.
 
 ```bash
 rg --files -g 'wrangler*' -g 'package.json' -g '*middleware*' -g '*proxy*'
@@ -91,15 +119,27 @@ rg -n 'offer-headline|growthbook|trackingCallback|dataLayer|HTMLRewriter' .
 rg -n 'Cache-Control|caches.default|cacheEverything|s-maxage|stale-while-revalidate' .
 ```
 
-Confirm which headers a successful response must preserve. The self-contained page below has no authentication or pricing content, redirects or form tokens. A real site's document may carry a Content Security Policy, security headers, language negotiation, resource links, cache validators or a canonical URL. Preserve the headers that belong to the final page, with the site's reviewed security settings. Drop validators or lengths that described a different body. If an upstream 404, maintenance page or redirect does not contain the heading, preserve its original HTTP semantics and skip the experiment. A proxy that returns 200 for every origin response can hide a broken site while its headline test stays green.
+### Verify what a rewritten document must preserve
 
-Decide which visitor identity the repeat promise covers. The example assigns an opaque first-party browser ID after an explicit fixture consent signal. It makes no cross-device or cross-browser promise. An existing application might already have a consented anonymous analytics ID, a logged-in identity or a mechanism to keep an anonymous visitor stable at sign-in. Use one decision boundary for the experiment. If changing from a browser ID to an account ID would reassign the same person halfway through the test, preserve the original assignment unit for this experiment and document how downstream outcomes join to it. An identifier used for a copy test must not double as a credential or confer access.
+- **Document headers.** Confirm which headers a successful response must preserve. The self-contained page below has no authentication or pricing content, redirects or form tokens. A real site's document may carry a Content Security Policy, security headers, language negotiation, resource links, cache validators or a canonical URL. Preserve the headers that belong to the final page, with the site's reviewed security settings.
+- **Body-dependent metadata.** Drop validators or lengths that described a different body.
+- **Origin failures and redirects.** If an upstream 404, maintenance page or redirect does not contain the heading, preserve its original HTTP semantics and skip the experiment. A proxy that returns 200 for every origin response can hide a broken site while its headline test stays green.
 
-Choose whether HTML at the edge is even the best place to solve the problem. If the application already renders a request-specific landing page on the origin, evaluating there and serializing the same result for hydration may be simpler. If the issue occurs only when navigating between client routes, fix the route transition or hydration state. Edge rewriting is a good fit for an otherwise static public page served before the application executes, with an existing Cloudflare route and a clear way to carry one assignment into analytics. The [Cloudflare integration](/lib/edge/cloudflare) supports both a turnkey Edge App and custom logic using the JavaScript SDK. This example uses the custom approach because the complete decision, eligibility and cache behavior for one H1 can be read and tested in one place.
+Decide which visitor identity the repeat promise covers. The example assigns an opaque first-party browser ID after an explicit fixture consent signal. It makes no cross-device or cross-browser promise. An existing application might already have a consented anonymous analytics ID, a logged-in identity or a mechanism to keep an anonymous visitor stable at sign-in.
+
+Use one decision boundary for the experiment. If changing from a browser ID to an account ID would reassign the same person halfway through the test, preserve the original assignment unit for this experiment and document how downstream outcomes join to it. An identifier used for a copy test must not double as a credential or confer access.
+
+### Choose the implementation boundary
+
+- **Already personalized on the origin.** If the application already renders a request-specific landing page on the origin, evaluating there and serializing the same result for hydration may be simpler.
+- **Flash only on client navigation.** If the issue occurs only when navigating between client routes, fix the route transition or hydration state.
+- **Static public page behind Cloudflare.** Edge rewriting is a good fit for an otherwise static public page served before the application executes, with an existing Cloudflare route and a clear way to carry one assignment into analytics. The [Cloudflare integration](/lib/edge/cloudflare) supports both a turnkey Edge App and custom logic using the JavaScript SDK. This example uses the custom approach because the complete decision, eligibility and cache behavior for one H1 can be read and tested in one place.
 
 ## Build one edge decision for a public template
 
-Create a new directory for these fixture files. The example uses the real GrowthBook JavaScript SDK inside a Cloudflare Worker and a synthetic SDK payload in local Workers KV. It owns a single static marketing page. The source template is an immutable string bundled with the Worker. A worker fetches it from the common cache where possible and can always reconstruct it locally when the cache is empty. This makes the privacy boundary inspectable: no cookies, user attributes, payments, query strings, forms, preferences or account-specific content ever enter the shared source.
+Create a new directory for these fixture files. The example uses the real GrowthBook JavaScript SDK inside a Cloudflare Worker and a synthetic SDK payload in local Workers KV. It owns a single static marketing page.
+
+The source template is an immutable string bundled with the Worker. A worker fetches it from the common cache where possible and can always reconstruct it locally when the cache is empty. This makes the privacy boundary inspectable: no cookies, user attributes, payments, query strings, forms, preferences or account-specific content ever enter the shared source.
 
 Create `worker.mjs` with the following contents. The fixed copy dictionary and the single H1 selector keep a configuration mistake from injecting arbitrary markup. Only an actual experiment assignment for this flag and the expected experiment key may change the text or attach exposure metadata. An experiment-assigned original headline and an ordinary fallback look the same to the visitor, but only the former receives an exposure marker.
 
@@ -209,7 +249,9 @@ export default {
 };
 ```
 
-Create `impression.js.txt`. Its file contents are browser JavaScript. The bundler imports them as text so the Worker can serve a small external script with its own content type. The observer checks the page's visibility, intersection with the viewport, and current demo consent. The SDK has already chosen and rendered the headline. Scrolling it into view or switching tabs can release a measurement but cannot change the text.
+Create `impression.js.txt`. Its file contents are browser JavaScript. The bundler imports them as text so the Worker can serve a small external script with its own content type.
+
+The observer checks the page's visibility, intersection with the viewport, and current demo consent. The SDK has already chosen and rendered the headline. Scrolling it into view or switching tabs can release a measurement but cannot change the text.
 
 ```js
 (() => {
@@ -246,7 +288,9 @@ Create `impression.js.txt`. Its file contents are browser JavaScript. The bundle
 
 ## Run the Worker with a local KV namespace and real cache
 
-Create a clean directory with the Worker and observer files above. Install the pinned local tools, then save the test below as `worker.test.mjs` in the same directory. The harness bundles the Worker and browser script into an ES module, starts an isolated Cloudflare runtime and binds an empty local KV namespace. It prevents outbound fetches. It can exercise workers, caches and HTML rewriting without a cloud account, credentials or a public endpoint.
+Create a clean directory with the Worker and observer files above. Install the pinned local tools, then save the test below as `worker.test.mjs` in the same directory.
+
+The harness bundles the Worker and browser script into an ES module, starts an isolated Cloudflare runtime and binds an empty local KV namespace. It prevents outbound fetches. It can exercise workers, caches and HTML rewriting without a cloud account, credentials or a public endpoint.
 
 ```bash
 npm init -y
@@ -255,7 +299,8 @@ npm install --save-dev --save-exact miniflare@4.20260730.0 esbuild@0.27.7
 node --test worker.test.mjs
 ```
 
-The fixture searches a small set of synthetic IDs for a visitor in each variation, rather than forcing the two copies with browser query parameters. That distinction matters. A test that only forces values can pass when normal visitors never enter the experiment or when the worker hashes an empty attribute. After finding the two IDs the test alternates requests through the same public template and inspects which identity and headline left the worker. It then reads the actual shared cache entry and verifies it contains none of the per-request metadata.
+- **Find real opposite assignments.** The fixture searches a small set of synthetic IDs for a visitor in each variation, rather than forcing the two copies with browser query parameters. Forcing the value can conceal a missing identity or inactive experiment.
+- **Warm and inspect.** After finding the two IDs the test alternates requests through the same public template and inspects which identity and headline left the worker. It then reads the actual shared cache entry and verifies it contains none of the per-request metadata.
 
 ```js
 import assert from "node:assert/strict";
@@ -392,35 +437,79 @@ test("one public template, independent first-response headlines, and fallback", 
 
 ## Publish an expiring SDK snapshot to the edge
 
-Treat the KV value as data owned by one environment. The local harness below creates a synthetic feature with two values, one experiment rule and fixed weights. A staging integration should instead read the **actual** plaintext feature payload from the SDK connection for that environment and wrap it with an explicit expiration. The fixture expects an object with a numeric `expiresAt` in epoch milliseconds and a `payload` object accepted by the [JavaScript SDK's synchronous initialization](/lib/js). It does not decrypt an encrypted payload. Where encryption is required, keep that boundary and use a supported integration that decrypts at the appropriate trusted layer. Do not copy keys or decrypted targeting rules into this page's HTML or browser JavaScript.
+### Confirm the payload contract before publishing
 
-Validate the staging payload before writing it to KV. Confirm the SDK host, connection, project and environment. Check that the experiment rule really enrolls eligible visitors, exposes exactly the known copy values and assigns on the attribute `id`. Read the actual experiment tracking key as well as the feature name. The analytics destination expects the experiment and variation keys returned by the SDK. This code checks for `hero-copy-r1` so an accidental rule from another experiment cannot silently pollute its measurement. If the operator chooses a different key for staging, update the fixture and adapter together. Functional eligibility can use a targeting condition. To derive an experimental result the release still needs an actual [feature flag experiment](/features/feature-flag-experiments) rule.
+- **Environment.** Treat the KV value as data owned by one environment. The local harness creates a synthetic rule. Staging uses its environment's actual SDK connection and records the retrieved revision.
+- **Envelope.** The fixture expects an object with a numeric `expiresAt` in epoch milliseconds and a `payload` object accepted by the [JavaScript SDK's synchronous initialization](/lib/js).
+- **Encryption.** It does not decrypt an encrypted payload. Where encryption is required, keep that boundary and use a supported integration that decrypts at the appropriate trusted layer. Do not copy keys or decrypted targeting rules into this page's HTML or browser JavaScript.
 
-Supply the adapter with a bounded revision lifetime that the release owner will honor. In the fixture, a local script computes `expiresAt` immediately before writing a value. For a real publisher, update that value only after retrieving and validating a fresh authoritative snapshot. Reissuing an expired snapshot with a future timestamp during an upstream outage defeats the fallback. Compare publisher time, worker time, last successful update and observed propagation delay in staging. If the freshness window expires, the page serves its ordinary headline and emits no experiment marker. That policy may reduce measured traffic during an outage, which is preferable to quietly enrolling visitors on an indefinitely old rule.
+1. **Verify the source.** Confirm the SDK host, connection, project and environment. Check that the experiment rule really enrolls eligible visitors, exposes exactly the known copy values and assigns on the attribute `id`.
+2. **Check the keys.** Read the actual experiment tracking key as well as the feature name. The analytics destination expects the experiment and variation keys returned by the SDK. This code checks for `hero-copy-r1` so an accidental rule from another experiment cannot silently pollute its measurement. If the operator chooses a different key for staging, update the fixture and adapter together.
+3. **Confirm enrollment.** Functional eligibility can use a targeting condition. To derive an experimental result the release still needs an actual [feature flag experiment](/features/feature-flag-experiments) rule.
 
-Workers KV is eventually consistent between locations. A stale but still-valid entry can keep returning the earlier rule until a read obtains the new value or the envelope expires. The Worker also bounds how long it will wait for a read. A 150-millisecond deadline is a fixture choice, not a performance target. Set the real budget from the site's response-time budget and measured edge latency. Missing KV bindings, parse errors, timeouts, expired entries and incompatible copy values all bypass the experiment. Use staging telemetry to distinguish those cases, with aggregate counters and environment/revision tags rather than full visitor cookies or payload dumps. [Workers KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+### Publish one verified revision
 
-For a release owner implementing the adapter, the transformation is small. Fetch the configured connection's SDK endpoint using the publisher's established authenticated or private network path where applicable. Require a successful response, parse JSON, and confirm it contains the expected plaintext `features` object. Read and validate the experiment definition before handing off a new active revision. Serialize `{ expiresAt: Date.now() + allowedAgeMs, payload: verifiedPayload }` only after that check. Replace `hero:payload` atomically in the KV namespace bound to the correct Workers environment and read back the value and expiration. Pick `allowedAgeMs` with the operator so the publisher normally refreshes well before it. A disable revision may intentionally contain no active experiment. It should also replace an older active revision. A direct SDK webhook or turnkey KV integration can write a different data shape. If you already use that integration, adapt the reader to its documented schema and supply a verifiable freshness policy before switching it on. [Managing SDK connection revisions](/features/sdk-connection-revisions-api)
+1. **Fetch and validate.** Fetch the configured connection's SDK endpoint using the publisher's established authenticated or private network path where applicable. Require a successful response, parse JSON, and confirm it contains the expected plaintext `features` object. Read and validate the experiment definition before handing off a new active revision.
+2. **Give this revision a bounded lifetime.** Serialize `{ expiresAt: Date.now() + allowedAgeMs, payload: verifiedPayload }` only after that check. Choose the allowed age with the release owner. Reissuing an expired snapshot during an upstream outage defeats the fallback.
+3. **Replace the scoped value.** Replace `hero:payload` atomically in the KV namespace bound to the correct Workers environment and read back the value and expiration. Pick `allowedAgeMs` with the operator so the publisher normally refreshes well before it.
+4. **Propagate a stop.** A disable revision may intentionally contain no active experiment. It should also replace an older active revision.
+
+Workers KV is eventually consistent between locations. A stale but still-valid entry can keep returning the earlier rule until a read obtains the new value or the envelope expires.
+
+- **Read deadline.** The Worker also bounds how long it will wait for a read. A 150-millisecond deadline is a fixture choice, not a performance target. Set the real budget from the site's response-time budget and measured edge latency.
+- **Bypass conditions.** Missing KV bindings, parse errors, timeouts, expired entries and incompatible copy values all bypass the experiment. Use staging telemetry to distinguish those cases, with aggregate counters and environment/revision tags rather than full visitor cookies or payload dumps. [Workers KV consistency](https://developers.cloudflare.com/kv/concepts/how-kv-works/)
+
+Compare publisher time, worker time, last successful refresh and observed delay in staging. When the envelope expires, an ordinary response with no experiment marker is evidence that the freshness policy operated. Record the lost measurable traffic separately from the health of the page itself.
+
+A direct SDK webhook or turnkey KV integration can write a different data shape. If you already use that integration, adapt the reader to its documented schema and supply a verifiable freshness policy before switching it on. [Managing SDK connection revisions](/features/sdk-connection-revisions-api)
 
 ## Keep the display event tied to the browser that saw the heading
 
-An evaluated worker assignment proves which HTML the server generated. A preload, navigation that gets cancelled, hidden browser tab or disconnected client may never display that response. Conversely, an assigned control visitor can genuinely see the original copy. Preserve that distinction: the ordinary fallback gets no data attributes, while the assigned control gets its real experiment and variation. The observer measures an eligible heading intersecting the viewport in a visible document. It does not establish that a human read every word or interacted with the page. If the team wants exposure at document delivery, choose that definition explicitly and use it consistently. Mixing a server assignment and a browser impression as two exposures changes data semantics.
+### Distinguish assignment, display and receipt
 
-The reference pushes an event with an opaque per-document event ID into the browser's existing data layer. It does not send a hit to Google Analytics by itself. In the approved staging tag or analytics adapter, map `hero_impression`, experiment key, variation key and the anonymous assignment unit to the data source's actual assignment event schema. Verify the received event and unit in your test destination, trigger the chosen downstream action with the same unit and inspect the matching rows. If the collector retries, keep the same event ID. On a full new navigation a fresh document can produce another genuine view. Ensure the experiment assignment query handles repeat views according to its configured policy.
+| Evidence              | What it proves                                                                                                                            | What still needs an observation                                                                                       |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Worker response       | The selected H1 was present in the initial HTML. Assigned control includes its actual experiment metadata. An ordinary fallback has none. | A preload, canceled navigation, hidden tab or disconnected client might never display the response.                   |
+| Browser impression    | The eligible heading intersected the viewport in a visible document with the required consent.                                            | The observer cannot establish that a person read or interacted with the copy, or that a collector accepted the event. |
+| Analytics destination | A stored assignment row can be joined to a downstream event for the same unit.                                                            | Reconcile repeat views, dates and the experiment's inclusion policy before interpreting results.                      |
 
-Choose how the page will handle consent changes, blockers and browsers without the observer API before launch. This fixture does nothing when the API is missing, and it rechecks the fixture consent signal at commit time. A real consent manager should supply its authoritative policy at both locations. For the page view where consent is granted after server rendering, the ordinary heading can remain until the next eligible navigation. Changing the heading in place would recreate the flash. An operational dashboard should expose the difference between eligible document responses, recorded impressions and received analytics rows, because delivery loss that affects one browser population can distort an otherwise deterministic split.
+Choose one exposure definition for analysis. Sending a server-side delivery and a browser impression as two exposures for the same occurrence can change both the denominator and who qualifies.
 
-This example sets the identity cookie and chooses a variant in the same document response for a new consenting browser. The Worker can only know the cookie persisted after a later request returns it. Concurrent first visits in two tabs before either response sets the cookie, storage blocking or restrictions on the environment can prevent a stable identity. If those cases matter for the test, require an already established upstream visitor ID before enrollment, then serve ordinary copy to first requests without it. Use the same rule in the analytics denominator. A private response can still carry a pseudonymous ID in its own markup, so keep sensitive attributes, names and emails out of the page and out of shared diagnostics.
+1. **Read the data-layer event.** The reference pushes an event with an opaque per-document event ID into the browser's existing data layer. It does not send a hit to Google Analytics by itself.
+2. **Follow it to the destination.** In the approved staging tag or analytics adapter, map `hero_impression`, experiment key, variation key and the anonymous assignment unit to the data source's actual assignment event schema. Verify the received event and unit in your test destination, trigger the chosen downstream action with the same unit and inspect the matching rows.
+3. **Rehearse retries and repeat visits.** If the collector retries, keep the same event ID. On a full new navigation a fresh document can produce another genuine view. Ensure the experiment assignment query handles repeat views according to its configured policy.
 
-## Prove that a warm cache cannot exchange headlines between visitors
+Choose how the page will handle consent changes, blockers and browsers without the observer API before launch. This fixture does nothing when the API is missing, and it rechecks the fixture consent signal at commit time. A real consent manager should supply its authoritative policy at both locations.
 
-Run the local Worker test first. For a connected rehearsal, use an authorized staging `GET /offer` route with the same cache rules and Worker routing as the intended public page. Record the bundled template revision and its neutral cache key, `/__template/offer-v1` on the staging origin. The app returns the same source template to the rewriting step even when different headlines leave the Worker. A reviewer needs the response text, request order, and the `X-Template-Cache` observation. Keep visitor cookies, complete request headers and private origin URLs out of the shared log.
+For the page view where consent is granted after server rendering, the ordinary heading can remain until the next eligible navigation. Changing the heading in place would recreate the flash. An operational dashboard should expose the difference between eligible document responses, recorded impressions and received analytics rows, because delivery loss that affects one browser population can distort an otherwise deterministic split.
 
-Separate the bundled document the Worker is allowed to share from the response it sends the visitor. This fixture caches only the immutable control HTML. If replacing it with an origin lookup, verify the origin actually returns the same public document for every request that shares the key, including its locale, host, query parameters, device type and authentication state. A page containing a user-specific greeting or personalized prices is no longer a suitable shared source. Decline that route or use the application's existing personalization boundary. Never populate the neutral template cache by cloning the already-rewritten visitor response.
+### Decide when a first-time visitor qualifies
 
-The rewritten response should advertise `Cache-Control: private, no-store`. Check the response at the staging hostname after all CDN rules and transformations have run. A header produced by the Worker’s local test says little about a zone rule that overrides cache behavior. Inspect Cache Rules, any custom Workers Caching policy and the origin’s configuration for the exact path. Keep the identity cookie out of the shared source response, and keep visitor-specific output and `Set-Cookie` out of shared storage. A `Vary: Cookie` header alone cannot establish this design. A broadly keyed cache of final HTML would also make troubleshooting require the contents of a visitor’s cookie jar. [Cloudflare origin cache control](https://developers.cloudflare.com/cache/concepts/cache-control/) · [Cloudflare Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)
+This example sets the identity cookie and chooses a variant in the same document response for a new consenting browser. The Worker can only know the cookie persisted after a later request returns it. Concurrent first visits in two tabs before either response sets the cookie, storage blocking or restrictions on the environment can prevent a stable identity.
 
-Create two disposable, consenting test identities that ordinary staging assignment places in opposite variations. The fixture uses `demo_consent=yes` and a `__Host-gb_visitor` UUID. Record the expected control headline, “A simpler way to plan your week,” and candidate, “Plan your week in minutes.” Keep the two client cookie jars separate throughout. A shared browser profile or a script that reuses a single jar can make an identity bug look like a cache bug. Check that the first response sets an identity according to the site's real policy, later requests preserve it, and unrelated application cookies survive according to the existing route contract.
+If those cases matter for the test, require an already established upstream visitor ID before enrollment, then serve ordinary copy to first requests without it. Use the same rule in the analytics denominator. A private response can still carry a pseudonymous ID in its own markup, so keep sensitive attributes, names and emails out of the page and out of shared diagnostics.
+
+## Test a warm cache and diagnose a swapped headline
+
+### Prepare a shared template and two isolated visitor sessions
+
+1. **Locate the staging route.** Run the local Worker test first. For a connected rehearsal, use an authorized staging `GET /offer` route with the same cache rules and Worker routing as the intended public page.
+2. **Identify the neutral entry.** Record the bundled template revision and its neutral cache key, `/__template/offer-v1` on the staging origin. The app returns the same source template to the rewriting step even when different headlines leave the Worker.
+3. **Prepare two cookie jars.** Create two disposable, consenting test identities that ordinary staging assignment places in opposite variations. The fixture uses `demo_consent=yes` and a `__Host-gb_visitor` UUID. Record the expected control headline, “A simpler way to plan your week,” and candidate, “Plan your week in minutes.” Keep the two client cookie jars separate throughout. A shared browser profile or a script that reuses a single jar can make an identity bug look like a cache bug.
+
+Separate the bundled document the Worker is allowed to share from the response it sends the visitor. This fixture caches only the immutable control HTML. If replacing it with an origin lookup, verify the origin actually returns the same public document for every request that shares the key, including its locale, host, query parameters, device type and authentication state.
+
+A page containing a user-specific greeting or personalized prices is no longer a suitable shared source. Decline that route or use the application's existing personalization boundary. Never populate the neutral template cache by cloning the already-rewritten visitor response.
+
+- **Final response.** The rewritten response should advertise `Cache-Control: private, no-store`. Check the response at the staging hostname after all CDN rules and transformations have run. A header produced by the Worker’s local test says little about a zone rule that overrides cache behavior.
+- **Deployed policy.** Inspect Cache Rules, any custom Workers Caching policy and the origin’s configuration for the exact path.
+- **Shared storage.** Keep the identity cookie out of the shared source response, and keep visitor-specific output and `Set-Cookie` out of shared storage. A `Vary: Cookie` header alone cannot establish this design. A broadly keyed cache of final HTML would also make troubleshooting require the contents of a visitor’s cookie jar. [Cloudflare origin cache control](https://developers.cloudflare.com/cache/concepts/cache-control/) · [Cloudflare Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)
+
+### Exercise both cache warm-up orders
+
+Check that the first response sets an identity according to the site's real policy, later requests preserve it, and unrelated application cookies survive according to the existing route contract.
+
+For each request keep the raw H1, the order of requests and the observed template-cache status. Redact storage state, complete request headers and private upstream URLs. Count a subsequent heading impression only when the separate browser observer actually fires.
 
 | Request order                                  | What to inspect before the browser executes scripts                                                                                                                        |
 | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -429,22 +518,52 @@ Create two disposable, consenting test identities that ordinary staging assignme
 | Both identities concurrently                   | Send overlapping requests through the same Worker and source cache. Inspect every returned H1 and check that neither visitor receives the other visitor’s identity cookie. |
 | No usable identity or no permission to measure | The known fallback renders. Its response cannot seed a shared personalized object or silently create a measurable exposure.                                                |
 
-Do not append a different random query string to every request to simulate a fresh visitor. That often creates different cache keys and avoids the very collision the rehearsal needs to exercise. Record a neutral-origin cache hit or an equivalent read counter wherever the architecture exposes one. For a local shared-store fixture, include the origin request count and the source cache key. On Cloudflare, identify the cache layer being observed. The Workers Cache API is local to a data center, and a playground or a Cache API preview may not exercise the deployed cache. A `CF-Cache-Status` header or an unchanged origin revision alone does not prove that two visitors hit one shared stored object.
+Do not append a different random query string to every request to simulate a fresh visitor. That often creates different cache keys and avoids the very collision the rehearsal needs to exercise. Record a neutral-origin cache hit or an equivalent read counter wherever the architecture exposes one. For a local shared-store fixture, include the origin request count and the source cache key.
+
+On Cloudflare, identify the cache layer being observed. The Workers Cache API is local to a data center, and a playground or a Cache API preview may not exercise the deployed cache. A `CF-Cache-Status` header or an unchanged origin revision alone does not prove that two visitors hit one shared stored object.
 
 ## Check the first paint, analytics and search presentation
 
 Client-managed navigation or a service worker can introduce another document path. If either exists, exercise it separately and identify the code that decides what gets displayed. Browser Back can restore a previous document without a Worker request. Keep that distinct from a freshly served wrong headline.
 
-Leave the experiment on the existing landing-page URL with the normal navigation, status code, canonical link and indexing policy. Compare those elements in both visitor responses. Apply the same eligibility policy to equivalent users and crawlers and avoid a crawler-specific version of the page. A production test needs to end when the team has enough evidence for its decision. Record a removal owner and date so a stale headline experiment does not become an accidental long-lived alternate presentation. [Google Search guidance for website testing](https://developers.google.com/search/docs/crawling-indexing/website-testing)
+Leave the experiment on the existing landing-page URL with the normal navigation, status code, canonical link and indexing policy. Compare those elements in both visitor responses. Apply the same eligibility policy to equivalent users and crawlers and avoid a crawler-specific version of the page.
+
+A production test needs to end when the team has enough evidence for its decision. Record a removal owner and date so a stale headline experiment does not become an accidental long-lived alternate presentation. [Google Search guidance for website testing](https://developers.google.com/search/docs/crawling-indexing/website-testing)
 
 ## Roll back and hand the route back to its owner
 
-With staging authorization, stop enrollment and use the existing publisher to update or remove the `FLAGS` binding’s `hero:payload` value. Record the stop time, the envelope’s `expiresAt` and the configuration observed at the edge. KV changes can take time to reach other locations. For an incident that cannot wait, exercise the independently approved route bypass that serves only control. Reuse the candidate cookie jar and reload the same URL. The raw H1 must read “A simpler way to plan your week,” and the browser must produce no new `hero-copy-r1` exposure. Repeat with a fresh identity. If either still gets the candidate, inspect configuration propagation, an older Worker deployment, an erroneously cached final response and the browser’s navigation path before clearing anything. Never purge unrelated routes to make a test turn green.
+### Stop new assignments
 
-When a release ends, save the response and source-cache evidence, the observed rollback interval, the chosen headline, and any analytic gaps. If the candidate wins, promote its text into the owned source document and deploy that source through the site’s normal review process. Give it a new source revision or invalidate its precise cache entry. Verify the ordinary document includes the chosen text with the experiment code disabled. A historical exposure or an already-open browser tab cannot be reversed by stopping the Worker. Retire the experiment-only rewrite after the final content and its caching behavior have been checked independently.
+1. **Publish the stop.** With staging authorization, stop enrollment and use the existing publisher to update or remove the `FLAGS` binding’s `hero:payload` value. Record the stop time, the envelope’s `expiresAt` and the configuration observed at the edge.
+2. **Handle delay at the edge.** KV changes can take time to reach other locations. For an incident that cannot wait, exercise the independently approved route bypass that serves only control.
+3. **Test the candidate's existing jar and a fresh identity.** Reuse the candidate cookie jar and reload the same URL. The raw H1 must read “A simpler way to plan your week,” and the browser must produce no new `hero-copy-r1` exposure. Repeat with a fresh identity.
+4. **Track residual treatment.** If either still gets the candidate, inspect configuration propagation, an older Worker deployment, an erroneously cached final response and the browser’s navigation path before clearing anything. Never purge unrelated routes to make a test turn green.
 
-## Definition of done and source versions
+### Retire the experiment-specific rewrite
 
-Return the raw document heading and the final visible heading from two differently assigned synthetic visitors, both cache warm-up orders, and the independent check of the neutral source entry. Include the consent and missing-configuration cases, the exact staging rule/feature keys, the SDK and Worker versions and the status of analytics delivery. Label a browser data-layer push, an ingested warehouse event and a result read in GrowthBook as separate observations. If a consent tool or browser policy prevents an exposure from being recorded, preserve the served headline receipt and describe the measurement gap instead of manufacturing an event. Use the [data source configuration](/app/datasources) to verify that the real assignment query reads the same event, identifier and variation used at the edge.
+1. **Save the decision and evidence.** When a release ends, save the response and source-cache evidence, the observed rollback interval, the chosen headline, and any analytic gaps.
+2. **Promote the chosen headline.** If the candidate wins, promote its text into the owned source document and deploy that source through the site’s normal review process. Give it a new source revision or invalidate its precise cache entry. Verify the ordinary document includes the chosen text with the experiment code disabled.
+3. **Preserve historical attribution.** A historical exposure or an already-open browser tab cannot be reversed by stopping the Worker. Retire the experiment-only rewrite after the final content and its caching behavior have been checked independently.
 
-On December 2, 2026, the Worker was exercised using Node 24.12.0, GrowthBook JavaScript SDK 2.0.0, esbuild 0.27.7, Miniflare 4.20260730.0 and workerd 1.20260730.1. GrowthBook docs were checked at revision `212337263e262fbd1555a85890f8b9a4143b74ff`. The local runtime handled alternating concurrent control and treatment requests against a warmed cache. A local Chromium exercise verified the Worker-generated first HTML and settled headings for treatment, control, JavaScript-disabled and no-consent contexts. Observed impression counts were one, one, zero and zero respectively. Hosted-zone cache overrides, replica propagation, real consent decisions and analytics delivery need the site's staging environment. Recheck the runtime's HTML rewriting and cache contracts when changing Cloudflare compatibility dates, the SDK's returned experiment fields on upgrade, and the element selector whenever the landing-page template changes. [Cloudflare HTMLRewriter](https://developers.cloudflare.com/workers/runtime-apis/html-rewriter/) · [Cloudflare Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)
+## Definition of done
+
+Return the following evidence for this specific route.
+
+- [ ] **First document.** Known treatment and control identities received their respective H1s in the raw HTTP responses, including with JavaScript disabled.
+- [ ] **Settled page.** The same identities displayed the same copy after hydration. A performance recording or an identified outstanding check covers any reported transient swap.
+- [ ] **Shared cache.** Both request orders and concurrent visitors produced the expected H1s. The actual neutral template entry contains no visitor ID, experiment metadata, personalized body or identity cookie.
+- [ ] **Failure and consent.** Missing or expired snapshots and denied consent returned ordinary copy without a measurable experiment marker. Record the actual fallback header policy.
+- [ ] **Measurement.** Distinguish a visible impression, a browser data-layer push, an event received by the collector, and a warehouse result. Name any boundary where access or consent prevents readback.
+- [ ] **Stop and ownership.** The operator can identify the SDK key scope, feature and tracking keys, Worker version, snapshot expiration and observed rollback interval. Record who owns the permanent source copy.
+
+Use the [data source configuration](/app/datasources) to verify the real assignment query reads the same event, identifier and variation used at the edge.
+
+## Sources and version checks
+
+On December 2, 2026, the Worker was exercised using Node 24.12.0, GrowthBook JavaScript SDK 2.0.0, esbuild 0.27.7, Miniflare 4.20260730.0 and workerd 1.20260730.1. GrowthBook docs were checked at revision `212337263e262fbd1555a85890f8b9a4143b74ff`.
+
+- **Local runtime.** The local runtime handled alternating concurrent control and treatment requests against a warmed cache.
+- **Local browser.** A local Chromium exercise verified the Worker-generated first HTML and settled headings for treatment, control, JavaScript-disabled and no-consent contexts. Observed impression counts were one, one, zero and zero respectively.
+- **Connected staging.** Hosted-zone cache overrides, replica propagation, real consent decisions and analytics delivery need the site's staging environment.
+
+Recheck the runtime's HTML rewriting and cache contracts when changing Cloudflare compatibility dates, the SDK's returned experiment fields on upgrade, and the element selector whenever the landing-page template changes. [Cloudflare HTMLRewriter](https://developers.cloudflare.com/workers/runtime-apis/html-rewriter/) · [Cloudflare Workers Cache API](https://developers.cloudflare.com/workers/runtime-apis/cache/)
