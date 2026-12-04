@@ -85,6 +85,7 @@ export function RowFilterFields({
         }
         options={state.operatorOptions}
         sort={false}
+        isSearchable={false}
         required
       />
     );
