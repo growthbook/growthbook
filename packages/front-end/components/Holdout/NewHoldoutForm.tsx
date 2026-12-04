@@ -400,6 +400,10 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
     />
   );
 
+  const prerequisiteBlock =
+    !hasSDKWithPrerequisites &&
+    "Add an SDK Connection that supports Prerequisites";
+
   const remoteEvalAlert = hasSDKWithRemoteEval ? (
     <Callout status="info" mb="4">
       When using a Remote Evaluated SDK Connection with Holdouts, you must use a
@@ -433,8 +437,7 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
               ? !selectedProjects.length && availableProjects.length > 0
                 ? "Select a Project to continue"
                 : "You don't have permission to create holdouts"
-              : !hasSDKWithPrerequisites &&
-                "Add an SDK Connection that supports Prerequisites",
+              : prerequisiteBlock,
             content: (
               <div className="px-2">
                 {msg && <Callout status="info">{msg}</Callout>}
@@ -636,7 +639,7 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
           {
             id: "metrics",
             label: "Metrics",
-            blocked: !hasSDKWithPrerequisites,
+            blocked: prerequisiteBlock,
             content: (
               <div className="px-2">
                 {prerequisiteAlert}
