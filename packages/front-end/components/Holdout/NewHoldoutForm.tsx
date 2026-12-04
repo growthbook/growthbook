@@ -431,7 +431,7 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
             label: "Overview",
             blocked: !hasProjectPermission
               ? !selectedProjects.length && availableProjects.length > 0
-                ? "Select a project to continue"
+                ? "Select a Project to continue"
                 : "You don't have permission to create holdouts"
               : false,
             content: (

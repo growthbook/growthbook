@@ -10,6 +10,7 @@ import CodeTextArea from "@/components/Forms/CodeTextArea";
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import Code from "@/components/SyntaxHighlighting/Code";
 import Button from "@/ui/Button";
+import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { validateSQL } from "@/services/datasources";
 import { CursorData } from "./Segments/SegmentForm";
@@ -97,7 +98,7 @@ export default function SQLInputField({
     <Box className={className}>
       {(showHeadline || showTestButton) && (
         <Flex align="center" justify="between" gap="3" mb="2">
-          {showHeadline ? <label className="mb-0">SQL Query</label> : <span />}
+          {showHeadline ? <Text weight="semibold">SQL query</Text> : <span />}
           {showTestButton && (
             <Button
               size="sm"
@@ -105,7 +106,7 @@ export default function SQLInputField({
               icon={<PiPlay />}
               onClick={handleTestQuery}
             >
-              Test Query
+              Test query
             </Button>
           )}
         </Flex>

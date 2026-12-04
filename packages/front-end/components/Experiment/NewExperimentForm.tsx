@@ -925,7 +925,7 @@ const NewExperimentForm: FC<NewExperimentFormProps> = ({
             label: "Overview",
             blocked: !hasProjectPermission
               ? !selectedProject && availableProjects.length > 0
-                ? "Select a project to continue"
+                ? "Select a Project to continue"
                 : "You don't have permission to create experiments"
               : false,
             content: (

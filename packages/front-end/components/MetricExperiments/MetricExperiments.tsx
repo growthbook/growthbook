@@ -23,6 +23,7 @@ import {
 } from "shared/types/experiment";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import Table, { TableBody, TableCell, TableHeader, TableRow } from "@/ui/Table";
 import VariationLabel from "@/ui/VariationLabel";
 import useApi from "@/hooks/useApi";
@@ -324,15 +325,19 @@ function MetricExperimentResultTab({
         );
       case "date":
         return (
-          <TableCell style={{ whiteSpace: "nowrap" }} title={datetime(e.date)}>
-            {e.status === "running"
-              ? "Started"
-              : e.status === "draft"
-                ? "Created"
-                : e.status === "stopped"
-                  ? "Ended"
-                  : ""}{" "}
-            {date(e.date)}
+          <TableCell style={{ whiteSpace: "nowrap" }}>
+            <Tooltip content={datetime(e.date)}>
+              <span>
+                {e.status === "running"
+                  ? "Started"
+                  : e.status === "draft"
+                    ? "Created"
+                    : e.status === "stopped"
+                      ? "Ended"
+                      : ""}{" "}
+                {date(e.date)}
+              </span>
+            </Tooltip>
           </TableCell>
         );
       case "status":

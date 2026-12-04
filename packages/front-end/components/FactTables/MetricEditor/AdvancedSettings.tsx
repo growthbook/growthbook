@@ -114,11 +114,11 @@ export default function AdvancedSettings({
   const minSampleSizeLabel =
     formType === "ratio" ? "Min numerator total" : "Min metric total";
 
-  const targetMDETip = `The percentage change to reliably detect before ending an experiment, used to estimate its days left. Organization default: ${metricDefaults.targetMDE * 100}%.`;
+  const targetMDETip = `The percentage change to reliably detect before ending an experiment, used to estimate its days left. Organization default: ${percentFormatter.format(metricDefaults.targetMDE)}.`;
   const priorTip = "Only applies to Bayesian analyses.";
   const minSampleSizeTip = `Required in an experiment variation before showing results. Organization default: ${metricDefaults.minimumSampleSize}.`;
-  const maxChangeTip = `An experiment that changes the metric by more than this is flagged as suspicious. Organization default: ${metricDefaults.maxPercentageChange * 100}%.`;
-  const minChangeTip = `An experiment that changes the metric by less than this is considered a draw. Organization default: ${metricDefaults.minPercentageChange * 100}%.`;
+  const maxChangeTip = `An experiment that changes the metric by more than this is flagged as suspicious. Organization default: ${percentFormatter.format(metricDefaults.maxPercentageChange)}.`;
+  const minChangeTip = `An experiment that changes the metric by less than this is considered a draw. Organization default: ${percentFormatter.format(metricDefaults.minPercentageChange)}.`;
 
   const priorSummary = (p: {
     proper: boolean;
@@ -170,7 +170,7 @@ export default function AdvancedSettings({
       </Text>
     );
     const percent = (value: number | undefined, fallback: number) =>
-      `${value ?? fallback * 100}%`;
+      value === undefined ? percentFormatter.format(fallback) : `${value}%`;
 
     return (
       <AdvancedCard open={open} setOpen={setOpen}>

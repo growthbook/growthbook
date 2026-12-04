@@ -301,8 +301,8 @@ const TemplateForm: FC<Props> = ({
             label: "Overview",
             blocked: !hasProjectPermission
               ? !selectedProject && availableProjects.length > 0
-                ? "Select a project to continue"
-                : "You don't have permission to create experiment templates"
+                ? "Select a Project to continue"
+                : "You don't have permission to create Experiment Templates"
               : false,
             content: (
               <div>

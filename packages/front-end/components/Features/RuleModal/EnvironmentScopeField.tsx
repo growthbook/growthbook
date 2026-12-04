@@ -8,6 +8,7 @@ import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import OptionCheck from "@/components/Forms/OptionCheck";
+import StatusDot from "@/components/Experiment/StatusDot";
 import { ColorOption } from "@/components/Tags/TagsInput";
 import styles from "./EnvironmentScopeField.module.scss";
 
@@ -23,17 +24,11 @@ const stateColor = (on: boolean) => (on ? "var(--green-9)" : "var(--gray-a8)");
 
 function EnvironmentDot({ on }: { on: boolean }) {
   return (
-    <span
+    <StatusDot
+      inline
+      color={stateColor(on)}
       role="img"
       aria-label={on ? "On" : "Off"}
-      style={{
-        display: "inline-block",
-        width: 8,
-        height: 8,
-        flexShrink: 0,
-        borderRadius: "50%",
-        backgroundColor: stateColor(on),
-      }}
     />
   );
 }

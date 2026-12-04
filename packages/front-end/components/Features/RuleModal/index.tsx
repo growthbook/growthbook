@@ -2491,7 +2491,7 @@ export default function RuleModal({
       id: "rule-type",
       label: "Rule Type",
       hidden: mode !== "create",
-      blocked: !overviewRuleType,
+      blocked: !overviewRuleType && "Select a rule type",
       content: withPrefix(overviewContent),
     },
     {
