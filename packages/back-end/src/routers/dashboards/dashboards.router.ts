@@ -17,6 +17,7 @@ import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import {
   cancelChat,
+  deleteChat,
   getChat,
 } from "back-end/src/routers/utils/chat-controllers";
 import * as rawDashboardsController from "./dashboards.controller";
@@ -24,7 +25,7 @@ import * as rawDashboardsController from "./dashboards.controller";
 const router = express.Router();
 const dashboardsController = wrapController(rawDashboardsController);
 // Conversation reads and cancels are the same for every agent.
-const chatController = wrapController({ cancelChat, getChat });
+const chatController = wrapController({ cancelChat, deleteChat, getChat });
 
 const dashboardParams = z.object({ id: z.string() }).strict();
 export const createDashboardBody = z
@@ -107,6 +108,11 @@ router.get(
   "/chat/:conversationId",
   validateRequestMiddleware({ params: conversationParams }),
   chatController.getChat,
+);
+router.delete(
+  "/chat/:conversationId",
+  validateRequestMiddleware({ params: conversationParams }),
+  chatController.deleteChat,
 );
 router.post(
   "/chat/:conversationId/cancel",

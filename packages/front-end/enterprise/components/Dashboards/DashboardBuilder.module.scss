@@ -148,7 +148,16 @@
   }
 }
 
-// Named so the input moves, not fades, between the Build and Ask layouts.
-.planComposer {
-  view-transition-name: dashboard-composer;
+// A long first question is cut at three lines.
+.clamp {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+// Earlier planning chats scroll past a few rows.
+.planList {
+  max-height: 200px;
+  overflow-y: auto;
 }

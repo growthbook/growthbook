@@ -102,6 +102,8 @@ export function useDashboardBuilderChat(
     displayedTextMap,
     sendMessage,
     cancelGeneration,
+    newChat,
+    loadConversation,
     loading,
     isLocalStream,
     error,
@@ -172,6 +174,10 @@ export function useDashboardBuilderChat(
     mode,
     datasourceName,
     send,
+    // Drops this conversation and starts an empty one.
+    newChat,
+    conversationId,
+    loadConversation,
     loading,
     activeTurnItems,
     // Spread onto DashboardBuilderRail, which also needs a title and onClose.
