@@ -741,7 +741,11 @@ function ExplorerChartPanel({
         chartType === "line" &&
         submittedExploreState.chartSettings?.anchorYAxisToZero === false,
       ...axisTitle(
-        getAxisTitleWithUnit(valueAxisName, primaryAxisFormat),
+        getAxisTitleWithUnit(
+          valueAxisName,
+          primaryAxisFormat,
+          submittedExploreState.chartSettings?.valueAxisLabel?.trim() === "",
+        ),
         valueNameMaxWidth,
       ),
       nameLocation: "middle" as const,
@@ -799,6 +803,21 @@ function ExplorerChartPanel({
 
     const tooltipRowOrder = getProductAnalyticsTooltipRowOrder(chartType);
 
+    const seriesValueIndexes = getSeriesValueIndexes(seriesConfigs);
+    const formatSeriesValue = (value: number, valueIndex: number | null) =>
+      formatExplorerValue(
+        value,
+        valueIndex !== null ? (valueFormats[valueIndex]?.value ?? null) : null,
+        { currency: displayCurrency, formatPlain: formatNumber },
+      );
+    // A lone series without a date axis keeps ECharts' default tooltip, which
+    // needs the value's format handed to it.
+    const loneValueIndex =
+      seriesValueIndexes.length === 1 ? (seriesValueIndexes[0] ?? null) : null;
+    const loneValueHasFormat =
+      loneValueIndex !== null &&
+      (valueFormats[loneValueIndex]?.value ?? null) !== null;
+
     const tooltipFormatter = buildExplorerChartTooltipFormatter({
       chartType,
       resolvedGranularity,
@@ -813,15 +832,8 @@ function ExplorerChartPanel({
       comparisonAlignment,
       rowOrder: tooltipRowOrder,
       seriesValueAxes: getSeriesValueAxes(seriesConfigs),
-      seriesValueFormatters: getSeriesValueIndexes(seriesConfigs).map(
-        (valueIndex) => (value: number) =>
-          formatExplorerValue(
-            value,
-            valueIndex !== null
-              ? (valueFormats[valueIndex]?.value ?? null)
-              : null,
-            { currency: displayCurrency, formatPlain: formatNumber },
-          ),
+      seriesValueFormatters: seriesValueIndexes.map(
+        (valueIndex) => (value: number) => formatSeriesValue(value, valueIndex),
       ),
     });
 
@@ -845,6 +857,14 @@ function ExplorerChartPanel({
             : "cross",
         },
         formatter: tooltipFormatter,
+        ...(!tooltipFormatter && loneValueHasFormat
+          ? {
+              valueFormatter: (value: unknown) =>
+                typeof value === "number"
+                  ? formatSeriesValue(value, loneValueIndex)
+                  : "-",
+            }
+          : {}),
       },
       // Link the overlaid category axes so the axis tooltip gathers both the
       // current and previous series (otherwise it only collects one axis).

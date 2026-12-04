@@ -331,6 +331,14 @@ describe("formatExplorerValue", () => {
     expect(cell(12, 0)).toBe("$12");
   });
 
+  it("gives every percentage cell the column's decimal count", () => {
+    expect(
+      [0.125, 0.03, 0.00123, 0.5].map((v) =>
+        formatExplorerValue(v, "percent", { ...plainOpts, fractionDigits: 2 }),
+      ),
+    ).toEqual(["12.50%", "3.00%", "0.12%", "50.00%"]);
+  });
+
   it("formats durations, sizes and percentages", () => {
     expect(formatExplorerValue(30, "time:seconds", plainOpts)).toBe("30s");
     expect(formatExplorerValue(30_000, "time:milliseconds", plainOpts)).toBe(
@@ -367,17 +375,21 @@ describe("value axis ticks", () => {
     expect(formatExplorerAxisTick(1500, "memory:bytes", opts)).toBe(
       "plain 1500",
     );
-    expect(getAxisTitleWithUnit("Session length", "time:seconds")).toBe(
+    expect(getAxisTitleWithUnit("Session length", "time:seconds", false)).toBe(
       "Session length (seconds)",
     );
-    expect(getAxisTitleWithUnit(undefined, "memory:kilobytes")).toBe(
+    expect(getAxisTitleWithUnit("", "memory:kilobytes", false)).toBe(
       "Kilobytes",
     );
   });
 
+  it("keeps a title the user hid hidden", () => {
+    expect(getAxisTitleWithUnit("", "time:seconds", true)).toBe("");
+  });
+
   it("leaves titles alone when the ticks carry the unit", () => {
-    expect(getAxisTitleWithUnit("Revenue", "currency")).toBe("Revenue");
-    expect(getAxisTitleWithUnit("Orders", null)).toBe("Orders");
+    expect(getAxisTitleWithUnit("Revenue", "currency", false)).toBe("Revenue");
+    expect(getAxisTitleWithUnit("Orders", null, false)).toBe("Orders");
     expect(formatExplorerAxisTick(0.25, "percent", opts)).toBe("25%");
   });
 });

@@ -1578,7 +1578,7 @@ export type ExplorationTableColumnFormat =
       type: "value";
       format: Exclude<ExplorerValueFormat, null>;
       currency: string;
-      /** The column's shared decimal count, applied to currency amounts. */
+      /** The column's shared decimal count, for currency and percentages. */
       fractionDigits: number;
     };
 

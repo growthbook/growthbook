@@ -13,6 +13,7 @@ import { datasetHasValues } from "shared/validators";
 import type { ExplorationConfig } from "shared/validators";
 import {
   formatCurrency,
+  formatPercent,
   getColumnRefNumberFormat,
   getFactMetricValueNumberFormat,
   getNumberFormatFormatter,
@@ -159,8 +160,8 @@ function formatCompactCurrency(value: number, currency: string): string {
 /**
  * Formats a number in a value format. Plain numbers use `formatPlain`, each
  * surface's own number formatter. `compact` shortens large currency amounts
- * for big numbers: "$1.2M". `fractionDigits` fixes a currency amount's
- * decimals so a table column's cells align.
+ * for big numbers: "$1.2M". `fractionDigits` fixes a currency amount's or
+ * percentage's decimals so a table column's cells align.
  */
 export function formatExplorerValue(
   value: number,
@@ -194,6 +195,12 @@ export function formatExplorerValue(
           : {}),
       });
     case "percent":
+      if (fractionDigits === undefined) return formatPercent(value);
+      return formatPercent(value, {
+        maximumSignificantDigits: undefined,
+        minimumFractionDigits: fractionDigits,
+        maximumFractionDigits: fractionDigits,
+      });
     case "time:seconds":
     case "time:milliseconds":
     case "memory:bytes":
@@ -232,13 +239,17 @@ export function formatExplorerAxisTick(
   return formatExplorerValue(value, format, { currency, formatPlain });
 }
 
-/** A value axis's title, naming the unit its plain-number ticks are in. */
+/**
+ * A value axis's title, naming the unit its plain-number ticks are in. A title
+ * the user hid stays hidden.
+ */
 export function getAxisTitleWithUnit(
-  title: string | undefined,
+  title: string,
   format: ExplorerValueFormat,
-): string | undefined {
+  titleHidden: boolean,
+): string {
   const unit = format !== null ? AXIS_UNITS[format] : undefined;
-  if (!unit) return title;
+  if (!unit || titleHidden) return title;
   if (!title) return unit.charAt(0).toUpperCase() + unit.slice(1);
   return `${title} (${unit})`;
 }
