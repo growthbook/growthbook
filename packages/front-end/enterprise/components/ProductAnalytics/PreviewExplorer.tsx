@@ -157,9 +157,6 @@ function PreviewBody({
                 {config ? "Changes not applied" : "Definition incomplete"}
               </HelperText>
             ) : null}
-            <Text size="sm" color="text-mid">
-              Last 7 complete days (UTC)
-            </Text>
             {exploration && !outdated ? (
               <Tooltip content={datetime(exploration.dateUpdated)}>
                 <Text size="sm" color="text-mid">
