@@ -52,7 +52,10 @@ export function recentItems(
 ): RecentItem[] {
   const seen = new Set<string>();
   const out: RecentItem[] = [];
-  for (const { entity, dateCreated } of events) {
+  const newestFirst = [...events].sort(
+    (a, b) => Date.parse(b.dateCreated) - Date.parse(a.dateCreated),
+  );
+  for (const { entity, dateCreated } of newestFirst) {
     if (out.length >= max) break;
     const { object, id } = entity;
     if (!isRecentSource(object)) continue;
