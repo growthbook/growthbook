@@ -1,7 +1,6 @@
-import { ComponentProps, CSSProperties, ReactNode } from "react";
+import { ComponentProps, ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
-import Heading from "@/ui/Heading";
 import Badge from "@/ui/Badge";
 import Tooltip from "@/ui/Tooltip";
 import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
@@ -12,9 +11,8 @@ import {
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
-import QuickEditButton, {
-  revealsQuickEdit,
-} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import { revealsQuickEdit } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import EditableTitle from "@/components/Layout/EditableTitle";
 
 // The header and tab row of a page built on the details panel.
 
@@ -22,27 +20,25 @@ import QuickEditButton, {
 // page padding at desktop widths, a card's padding and border (57px).
 export const REVISION_SELECTOR_WIDTH_PX = PANEL_WIDTH_PX - 57;
 
-// Beside the title, centred on its line.
-const titleInline: CSSProperties = {
-  verticalAlign: "top",
-  height: "var(--heading-line-height-7)",
-  lineHeight: 0,
-};
-
 // White over the page's violet, which only the content column below shows,
 // from the side nav to the window, its content on the page's edges.
 export function DetailsPageTitleBar({
   title,
+  name = "",
   onRename = null,
   renameBlockedReason = null,
+  onRenamingChange,
   badges,
   actions,
   children,
 }: {
   title: ReactNode;
+  // What renaming starts from.
+  name?: string;
   // The title's hover pencil, as the experiment page's; none without one.
-  onRename?: (() => void) | null;
+  onRename?: ((name: string) => Promise<void>) | null;
   renameBlockedReason?: string | null;
+  onRenamingChange?: (renaming: boolean) => void;
   // Beside the title.
   badges?: ReactNode;
   actions?: ReactNode;
@@ -66,40 +62,20 @@ export function DetailsPageTitleBar({
           align="center"
           gap="3"
           mt="-3px"
+          flexGrow="1"
+          minWidth="0"
           className={onRename ? revealsQuickEdit : undefined}
         >
-          <Heading
-            as="h1"
-            size="2xl"
-            color="text-high"
-            overflowWrap="anywhere"
-            weight="medium"
-            mb="0"
-          >
-            {title}
-            {/* Inline and centred on the name's last line. The word joiner
-                keeps the pencil on that line. */}
-            {onRename ? (
-              <>
-                {"\u2060"}
-                <Flex
-                  as="span"
-                  display="inline-flex"
-                  align="center"
-                  style={titleInline}
-                >
-                  <QuickEditButton
-                    label="Edit name"
-                    onClick={onRename}
-                    blockedReason={renameBlockedReason}
-                  />
-                </Flex>
-              </>
-            ) : null}
-          </Heading>
+          <EditableTitle
+            title={title}
+            name={name}
+            onRename={onRename}
+            renameBlockedReason={renameBlockedReason}
+            onRenamingChange={onRenamingChange}
+          />
           {badges}
         </Flex>
-        {actions}
+        <Box flexShrink="0">{actions}</Box>
       </Flex>
       {children}
     </PageBleed>

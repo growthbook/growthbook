@@ -107,7 +107,6 @@ import {
   Muted,
   PageSection,
 } from "@/components/FactTables/MetricEditor/cardLayout";
-import EditNameModal from "@/components/FactTables/MetricEditor/EditNameModal";
 import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
 import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
 import RevisionStatusBarView, {
@@ -183,6 +182,7 @@ function MetricPageContent() {
 
   // Details: the description alone, from its pencil. Full: everything.
   const [editMode, setEditMode] = useState<"details" | "full" | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const [baseline, setBaseline] = useState<MetricSettingsFormValues | null>(
     null,
   );
@@ -193,7 +193,6 @@ function MetricPageContent() {
   const form = useForm<MetricSettingsFormValues>();
   const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [renaming, setRenaming] = useState(false);
   const [auditModal, setAuditModal] = useState(false);
   const [railEdit, setRailEdit] = useState<RailEdit | null>(null);
   const [smoothByAvg, setSmoothByAvg] = useLocalStorage<"day" | "week">(
@@ -274,6 +273,7 @@ function MetricPageContent() {
   const hasQueries = metric.queries?.length > 0;
   const binomial = metric.type === "binomial";
   const isEditing = editMode !== null;
+  const editsBlocked = isEditing || renaming ? EDITS_BLOCKED_REASON : null;
 
   const denominator = metric.denominator
     ? metrics.find((m) => m.id === metric.denominator)
@@ -523,7 +523,7 @@ function MetricPageContent() {
     <DetailsPageMenu
       open={dropdownOpen}
       onOpenChange={setDropdownOpen}
-      disabledReason={isEditing ? EDITS_BLOCKED_REASON : null}
+      disabledReason={editsBlocked}
     >
       <DropdownMenuGroup>
         {canDuplicateMetric && (
@@ -902,13 +902,6 @@ function MetricPageContent() {
           source="metrics-detail"
         />
       )}
-      {renaming && (
-        <EditNameModal
-          name={metric.name}
-          close={() => setRenaming(false)}
-          save={(name) => update({ name })}
-        />
-      )}
       {auditModal && (
         <ModalStandard
           trackingEventModalType=""
@@ -983,10 +976,13 @@ function MetricPageContent() {
               managedBy={metric.managedBy || ""}
               iconSize="0.7em"
               ml="1"
+              mr="0"
             />
           </>
         }
-        onRename={canEditMetric ? () => setRenaming(true) : null}
+        name={metric.name}
+        onRename={canEditMetric ? (name) => update({ name }) : null}
+        onRenamingChange={setRenaming}
         badges={
           metric.status === "archived" ? (
             <Badge label="Archived" color="gray" />
@@ -996,9 +992,14 @@ function MetricPageContent() {
           <DetailsPageActions
             newDraft={
               canEditMetric && !isEditing ? (
-                <Button onClick={() => startEditing("full")}>
-                  Edit metric
-                </Button>
+                <Tooltip content={editsBlocked} enabled={renaming}>
+                  <Button
+                    disabled={renaming}
+                    onClick={() => startEditing("full")}
+                  >
+                    Edit metric
+                  </Button>
+                </Tooltip>
               ) : null
             }
             menu={menu}
@@ -1091,6 +1092,7 @@ function MetricPageContent() {
                       <QuickEditButton
                         label="Edit description"
                         onClick={() => startEditing("details")}
+                        blockedReason={editsBlocked}
                       />
                     </Flex>
                   ) : (

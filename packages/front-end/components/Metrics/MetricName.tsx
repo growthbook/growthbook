@@ -73,7 +73,12 @@ export function OfficialBadge({
   }
 
   return (
-    <Box display="inline" className="text-purple mr-1" {...marginProps}>
+    // An mr given replaces the default gap, which Bootstrap marks important.
+    <Box
+      display="inline"
+      className={clsx("text-purple", marginProps.mr === undefined && "mr-1")}
+      {...marginProps}
+    >
       <Tooltip
         usePortal={usePortal}
         body={

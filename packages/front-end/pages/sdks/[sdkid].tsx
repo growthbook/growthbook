@@ -46,7 +46,6 @@ import SDKConnectionDetailsPanel from "@/components/Features/SDKConnections/SDKC
 import SDKConnectionEditsBar from "@/components/Features/SDKConnections/SDKConnectionEditsBar";
 import { useSdkConnectionStagedEdits } from "@/components/Features/SDKConnections/useSdkConnectionStagedEdits";
 import Tooltip from "@/ui/Tooltip";
-import SDKConnectionEditModal from "@/components/Features/SDKConnections/SDKConnectionEditModal";
 import Badge from "@/ui/Badge";
 import Callout from "@/ui/Callout";
 import { TabsTrigger } from "@/ui/Tabs";
@@ -55,7 +54,11 @@ import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  draftWriteQuery,
+  getStatusBadge,
+  pastRevisionEditReason,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -175,7 +178,6 @@ export default function SDKConnectionPage() {
   const [revisionToRevert, setRevisionToRevert] = useState<Revision | null>(
     null,
   );
-  const [renaming, setRenaming] = useState(false);
 
   const [tab, setTab] = useState<SDKConnectionTab>("overview");
   const setTabAndScroll = (next: SDKConnectionTab) => {
@@ -563,15 +565,6 @@ export default function SDKConnectionPage() {
         />
       )}
 
-      {renaming && (
-        <SDKConnectionEditModal
-          connection={displayedConnection}
-          mutate={mutate}
-          close={() => setRenaming(false)}
-          {...revisionProps}
-        />
-      )}
-
       <PageHead
         breadcrumb={[
           { display: "SDK Connections", href: "/sdks" },
@@ -581,8 +574,26 @@ export default function SDKConnectionPage() {
 
       <DetailsPageTitleBar
         title={displayedConnection.name}
-        onRename={canUpdate && !isReadOnly ? () => setRenaming(true) : null}
-        renameBlockedReason={stagedBlockedReason ?? editBlockedReason}
+        name={displayedConnection.name}
+        onRename={
+          canUpdate
+            ? async (name) => {
+                const query = draftWriteQuery(selectedRevision ?? null);
+                if (query === null) return;
+                const res = await apiCall<{ revision?: Revision }>(
+                  `/sdk-connections/${connection.id}${query}`,
+                  { method: "PUT", body: JSON.stringify({ name }) },
+                );
+                await mutate();
+                if (res?.revision) await onRevisionCreated(res.revision);
+              }
+            : null
+        }
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision ?? null) ??
+          stagedBlockedReason ??
+          editBlockedReason
+        }
         badges={
           <>
             {/* Set the first time anything fetches with the key; never reset. */}

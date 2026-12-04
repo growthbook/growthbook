@@ -58,7 +58,11 @@ import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  draftWriteQuery,
+  getStatusBadge,
+  pastRevisionEditReason,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -552,8 +556,24 @@ export default function ConstantDetailPage(): React.ReactElement {
 
       <DetailsPageTitleBar
         title={displayedConstant.name}
-        onRename={canEditNow ? () => setEditInfoOpen("info") : null}
-        renameBlockedReason={editLockReason}
+        name={displayedConstant.name}
+        onRename={
+          canDraft
+            ? async (name) => {
+                const query = draftWriteQuery(selectedRevision ?? null);
+                if (query === null) return;
+                const res = await apiCall<{ revision?: Revision }>(
+                  `/constants/${constant.id}${query}`,
+                  { method: "PUT", body: JSON.stringify({ name }) },
+                );
+                await mutate();
+                if (res?.revision) await onRevisionCreated(res.revision);
+              }
+            : null
+        }
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision ?? null) ?? editLockReason
+        }
         badges={
           constant.archived ? <Badge label="Archived" color="gray" /> : null
         }

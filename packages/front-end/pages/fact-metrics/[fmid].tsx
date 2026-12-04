@@ -48,7 +48,6 @@ import {
 } from "@/services/factMetrics";
 import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
 import MetricDetailsRail from "@/components/FactTables/MetricEditor/MetricDetailsRail";
-import EditNameModal from "@/components/FactTables/MetricEditor/EditNameModal";
 import { ReplacedByCallout } from "@/components/Metrics/MetricReplacement";
 
 export default function FactMetricPage() {
@@ -61,6 +60,7 @@ export default function FactMetricPage() {
     "details" | "full" | null
   >(typeof fmid === "string" ? `factMetricEdits:${fmid}:mode` : null, null);
   const isEditing = editMode !== null;
+  const [renaming, setRenaming] = useState(false);
   // Sections grow or shrink into place as editing starts and ends.
   const switchEditMode = useCallback(
     (mode: "details" | "full" | null) =>
@@ -73,7 +73,6 @@ export default function FactMetricPage() {
   const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
 
   const [auditModal, setAuditModal] = useState(false);
-  const [renaming, setRenaming] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [openDropdown, setOpenDropdown] = useState(false);
   const [showConvertToOfficialModal, setShowConvertToOfficialModal] =
@@ -195,9 +194,8 @@ export default function FactMetricPage() {
     permissionsUtil.canCreateOfficialResources(factMetric) &&
     hasCommercialFeature("manage-official-resources");
   // While a draft is open, a direct save would be lost under it.
-  const quickEditBlockedReason = isEditing
-    ? EDITS_BLOCKED_REASON
-    : editBlockedReason;
+  const quickEditBlockedReason =
+    isEditing || renaming ? EDITS_BLOCKED_REASON : editBlockedReason;
   const closeMenuAnd = (action: () => void) => () => {
     setOpenDropdown(false);
     action();
@@ -207,7 +205,7 @@ export default function FactMetricPage() {
     <DetailsPageMenu
       open={openDropdown}
       onOpenChange={setOpenDropdown}
-      disabledReason={isEditing ? quickEditBlockedReason : null}
+      disabledReason={isEditing || renaming ? quickEditBlockedReason : null}
     >
       <DropdownMenuGroup>
         {canManageOfficial && !factMetric.managedBy && (
@@ -299,8 +297,8 @@ export default function FactMetricPage() {
             : "Open this Fact Metric in the Product Analytics Explorer to view trends, compare time periods, and slice/dice a metric."
         }
       />
-      {isEditing ? null : editBlockedReason ? (
-        <Tooltip content={editBlockedReason}>
+      {isEditing ? null : quickEditBlockedReason ? (
+        <Tooltip content={quickEditBlockedReason}>
           <span
             tabIndex={0}
             style={{ cursor: "not-allowed", display: "inline-flex" }}
@@ -319,19 +317,6 @@ export default function FactMetricPage() {
   return (
     <>
       {metricModal}
-      {renaming && (
-        <EditNameModal
-          name={factMetric.name}
-          close={() => setRenaming(false)}
-          save={async (name) => {
-            await apiCall(`/fact-metrics/${factMetric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({ name }),
-            });
-            await mutateDefinitions();
-          }}
-        />
-      )}
       {auditModal && (
         <Modal
           trackingEventModalType=""
@@ -401,11 +386,24 @@ export default function FactMetricPage() {
               managedBy={factMetric.managedBy || ""}
               iconSize="0.7em"
               ml="1"
+              mr="0"
             />
           </>
         }
-        onRename={canEdit ? () => setRenaming(true) : null}
+        name={factMetric.name}
+        onRename={
+          canEdit
+            ? async (name) => {
+                await apiCall(`/fact-metrics/${factMetric.id}`, {
+                  method: "PUT",
+                  body: JSON.stringify({ name }),
+                });
+                await mutateDefinitions();
+              }
+            : null
+        }
         renameBlockedReason={quickEditBlockedReason}
+        onRenamingChange={setRenaming}
         badges={
           factMetric.archived ? <Badge label="Archived" color="gray" /> : null
         }
@@ -480,7 +478,9 @@ export default function FactMetricPage() {
                   blockedReason={isEditing ? EDITS_BLOCKED_REASON : null}
                 />
               }
-              onEditDetails={editBlockedReason ? null : startEditingDetails}
+              onEditDetails={
+                quickEditBlockedReason ? null : startEditingDetails
+              }
             />
           </Box>
           {activeTab === "experiments" && (

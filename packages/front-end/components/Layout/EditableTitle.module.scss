@@ -1,0 +1,72 @@
+// Its text where the title's was. The inset sits out here, so it doesn't
+// narrow the field's cap below.
+.container {
+  --title-field-inset: 2px;
+  --title-field-padding: 6px;
+  min-width: 0;
+  margin-inline-start: calc(
+    -1 * (var(--title-field-padding) + var(--text-field-border-width, 1px))
+  );
+}
+
+// As wide as its text, up to its row, where it wraps.
+.fieldWrap {
+  position: relative;
+  flex-shrink: 1;
+  // Wide enough for its buttons, on a short name.
+  min-width: min(9rem, 100%);
+  max-width: 100%;
+  width: calc(
+    var(--title-text-width) + 2 *
+      (var(--title-field-padding) + var(--text-field-border-width, 1px)) + 2px
+  );
+}
+
+.sizer {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+
+.sizer,
+.field textarea {
+  font-family: var(--heading-font-family);
+  font-size: var(--font-size-7);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--heading-line-height-7);
+  letter-spacing: calc(var(--letter-spacing-7) + var(--heading-letter-spacing));
+}
+
+// The title's own type, its text where the title's was.
+.field:global(.rt-TextFieldRoot) {
+  --text-field-padding: var(--title-field-padding);
+  --text-field-height: calc(
+    var(--heading-line-height-7) + 2 * var(--title-field-inset) + 2 *
+      var(--text-field-border-width)
+  );
+  margin-block: calc(
+    -1 * (var(--title-field-inset) + var(--text-field-border-width))
+  );
+  textarea {
+    color: var(--color-text-high, var(--gray-12));
+    overflow-wrap: anywhere;
+  }
+}
+
+// Under the field's end, over what's below it.
+.actions {
+  position: absolute;
+  top: calc(100% + var(--space-2));
+  right: 0;
+  // Over the sticky tabs (930).
+  z-index: 931;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-3);
+  background: var(--color-panel-solid);
+  box-shadow: var(--shadow-2);
+}
+
+// On what holds the title, so a long name wraps in the room its row leaves.
+.slot:has(> .container) {
+  min-width: 0;
+}

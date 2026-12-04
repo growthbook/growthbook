@@ -5,6 +5,7 @@ import {
   applyTopLevelPatchOps,
   landedOps,
 } from "shared/enterprise";
+import { isActiveDraftStatus } from "shared/validators";
 import Badge from "@/ui/Badge";
 import {
   revisionStatusColor,
@@ -13,6 +14,24 @@ import {
 } from "@/components/Reviews/RevisionStatusBadge";
 
 export type RevisionBadgeStatus = RevisionStatus | "live";
+
+// Where an edit made in view lands: the draft in view, or a new draft cut from
+// live. Null on a published or discarded revision, which is history.
+export function draftWriteQuery(selected: Revision | null): string | null {
+  if (!selected) return "?forceCreateRevision=1";
+  return isActiveDraftStatus(selected.status)
+    ? `?revisionId=${selected.id}`
+    : null;
+}
+
+export function pastRevisionEditReason(
+  selected: Revision | null,
+): string | null {
+  if (draftWriteQuery(selected) !== null) return null;
+  return selected?.status === "discarded"
+    ? "You cannot edit a discarded revision"
+    : "You cannot edit a published revision";
+}
 
 // What publishing a draft lands: only what it changed from its base, so
 // changes made to live since are kept, as the server merges it.

@@ -78,7 +78,11 @@ import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  draftWriteQuery,
+  getStatusBadge,
+  pastRevisionEditReason,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -1120,8 +1124,27 @@ export default function EditSavedGroupPage() {
 
       <DetailsPageTitleBar
         title={displayedSavedGroup?.groupName || savedGroup.groupName}
-        onRename={editInfo}
-        renameBlockedReason={editInfoBlockedReason}
+        name={displayedSavedGroup?.groupName || savedGroup.groupName}
+        onRename={
+          canDraft || remoteLocked
+            ? async (groupName) => {
+                const query = draftWriteQuery(selectedRevision ?? null);
+                if (query === null) return;
+                const res = await apiCall<{ revision?: Revision }>(
+                  `/saved-groups/${savedGroup.id}${query}`,
+                  { method: "PUT", body: JSON.stringify({ groupName }) },
+                );
+                await mutate();
+                if (res?.revision) await onRevisionCreated(res.revision);
+              }
+            : null
+        }
+        renameBlockedReason={
+          remoteLocked
+            ? REMOTE_LOCKED_REASON
+            : (pastRevisionEditReason(selectedRevision ?? null) ??
+              editLockReason)
+        }
         badges={
           savedGroup.archived ? <Badge label="Archived" color="gray" /> : null
         }

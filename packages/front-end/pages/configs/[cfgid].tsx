@@ -120,7 +120,11 @@ import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import RevisionStatusBar, {
   hasRevisionStatus,
 } from "@/components/Revision/RevisionStatusBar";
-import { getStatusBadge } from "@/components/Revision/revisionUtils";
+import {
+  draftWriteQuery,
+  getStatusBadge,
+  pastRevisionEditReason,
+} from "@/components/Revision/revisionUtils";
 import RevisionLabel from "@/components/Reviews/RevisionLabel";
 import NewDraftButton from "@/components/Reviews/NewDraftButton";
 import { useRevisionStatusBarHeight } from "@/components/Reviews/RevisionStatusBarView";
@@ -1355,6 +1359,17 @@ export default function ConfigDetailPage(): React.ReactElement {
     if (res?.revision) await onRevisionCreated(res.revision);
   };
 
+  const renameConfig = async (name: string) => {
+    const query = draftWriteQuery(selectedRevision ?? null);
+    if (query === null) return;
+    const res = await apiCall<{ revision?: Revision }>(
+      `/configs/${config.id}${query}`,
+      { method: "PUT", body: JSON.stringify({ name }) },
+    );
+    await mutate();
+    if (res?.revision) await onRevisionCreated(res.revision);
+  };
+
   const removePropertyValue = async (property: string) => {
     const res = await apiCall<{ revision?: Revision }>(
       `/configs/${config.id}/property${writeQuery()}`,
@@ -2093,8 +2108,13 @@ export default function ConfigDetailPage(): React.ReactElement {
 
       <DetailsPageTitleBar
         title={displayedConfig.name}
-        onRename={canEditInfo ? () => setEditInfoOpen("info") : null}
-        renameBlockedReason={editLockReason ?? editsBlocked}
+        name={displayedConfig.name}
+        onRename={canDraft ? renameConfig : null}
+        renameBlockedReason={
+          pastRevisionEditReason(selectedRevision ?? null) ??
+          editLockReason ??
+          editsBlocked
+        }
         badges={
           <>
             {/* Live state, like the menu's Archive/Unarchive. */}

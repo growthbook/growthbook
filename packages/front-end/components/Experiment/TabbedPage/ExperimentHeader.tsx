@@ -14,14 +14,7 @@ import {
   getExperimentLinkageBlocker,
   type LinkedChangesResolution,
 } from "shared/util";
-import {
-  CSSProperties,
-  Fragment,
-  ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
 import Collapsible from "react-collapsible";
 import {
   PiCheck,
@@ -39,6 +32,7 @@ import {
 } from "shared/types/report";
 import { HoldoutInterfaceStringDates } from "shared/validators";
 import { format } from "date-fns-tz";
+import clsx from "clsx";
 import Tooltip from "@/ui/Tooltip";
 import { Popover } from "@/ui/Popover";
 import { useAuth } from "@/services/auth";
@@ -64,7 +58,6 @@ import { useWatching } from "@/services/WatchProvider";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { convertExperimentToTemplate } from "@/services/experiments";
 import Button from "@/ui/Button";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
@@ -83,9 +76,12 @@ import { PageBleed } from "@/components/Layout/PageFrame";
 import { hasHealthData } from "@/components/HealthTab/constants";
 import QaActiveChip from "@/components/Experiment/QaOverrides/QaActiveChip";
 import { QA_OVERRIDES_SECTION_ID } from "@/services/qaOverrides";
+import EditableTitle, {
+  editableTitleSlot,
+  titleInline,
+} from "@/components/Layout/EditableTitle";
 import ExperimentActionButtons from "./ExperimentActionButtons";
-import QuickEditButton, { revealsQuickEdit } from "./QuickEditButton";
-import EditExperimentInfoModal from "./EditExperimentInfoModal";
+import { revealsQuickEdit } from "./QuickEditButton";
 import { useEditsBlockedReason } from "./ExperimentEdits";
 import ExperimentStatusIndicator from "./ExperimentStatusIndicator";
 import { RUN_PERMISSION_REASON, StartExperiment } from "./useStartExperiment";
@@ -140,13 +136,6 @@ const HOLDOUT_SCHEDULED_UPDATE_TYPE_MAP = {
   start: "Holdout starts ",
   startAnalysisPeriod: "Analysis starts ",
   stop: "Analysis ends ",
-};
-
-// Beside the title, centred on its line.
-const titleInline: CSSProperties = {
-  verticalAlign: "top",
-  height: "var(--heading-line-height-7)",
-  lineHeight: 0,
 };
 
 const HEALTH_TAB_DISABLED_REASONS = {
@@ -382,7 +371,13 @@ export default function ExperimentHeader({
     ? permissionsUtil.canDeleteExperiment(experiment)
     : permissionsUtil.canDeleteHoldout(holdout);
   const canEditExperiment = !experiment.archived && hasUpdatePermissions;
-  const [editingName, setEditingName] = useState(false);
+  const renameExperiment = async (name: string) => {
+    await apiCall(`/experiment/${experiment.id}`, {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    });
+    mutate();
+  };
   const editsBlocked = useEditsBlockedReason();
   const canCreateTemplate =
     permissionsUtil.canViewExperimentTemplateModal(experiment.project) &&
@@ -992,46 +987,17 @@ export default function ExperimentHeader({
         </Modal>
       )}
 
-      {editingName ? (
-        <EditExperimentInfoModal
-          experiment={experiment}
-          holdout={holdout}
-          setShowEditInfoModal={setEditingName}
-          mutate={mutate}
-          section="name"
-        />
-      ) : null}
-
       <PageBleed className="position-relative pb-2">
         <Flex direction="row" align="start" justify="between" gap="5">
-          <Box className={revealsQuickEdit}>
-            <Heading
-              as="h1"
-              size="2xl"
-              color="text-high"
-              overflowWrap="anywhere"
-              weight="medium"
+          <Box className={clsx(revealsQuickEdit, editableTitleSlot)}>
+            <EditableTitle
+              title={experiment.name}
+              name={experiment.name}
+              onRename={
+                canEditExperiment && !isHoldout ? renameExperiment : null
+              }
+              renameBlockedReason={editsBlocked}
             >
-              {experiment.name}
-              {/* Inline and centred on the name's last line. The word joiner
-                  keeps the pencil on that line; the status wraps on its own. */}
-              {canEditExperiment && !isHoldout ? (
-                <>
-                  {"\u2060"}
-                  <Flex
-                    as="span"
-                    display="inline-flex"
-                    align="center"
-                    style={titleInline}
-                  >
-                    <QuickEditButton
-                      label="Edit name"
-                      onClick={() => setEditingName(true)}
-                      blockedReason={editsBlocked}
-                    />
-                  </Flex>
-                </>
-              ) : null}
               <Flex
                 as="span"
                 display="inline-flex"
@@ -1059,7 +1025,7 @@ export default function ExperimentHeader({
                   </Box>
                 ) : null}
               </Flex>
-            </Heading>
+            </EditableTitle>
           </Box>
 
           {/* Takes what the title leaves; short of room, the dates wrap below
