@@ -24,6 +24,7 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import MetricExperiments from "@/components/MetricExperiments/MetricExperiments";
 import { TabsTrigger } from "@/ui/Tabs";
 import useSessionStagedState from "@/hooks/useSessionStagedState";
+import { withViewTransition } from "@/services/viewTransition";
 import HistoryTable from "@/components/HistoryTable";
 import Modal from "@/components/Modal";
 import OpenInExplorerButton from "@/enterprise/components/ProductAnalytics/OpenInExplorerButton";
@@ -62,6 +63,12 @@ export default function FactMetricPage() {
     "details" | "full" | null
   >(typeof fmid === "string" ? `factMetricEdits:${fmid}:mode` : null, null);
   const isEditing = editMode !== null;
+  // Sections grow or shrink into place as editing starts and ends.
+  const switchEditMode = useCallback(
+    (mode: "details" | "full" | null) =>
+      withViewTransition(() => setEditMode(mode)),
+    [setEditMode],
+  );
   // Tracking source for an edit started from another page's Edit link.
   const [editSource, setEditSource] = useState("fact-metric");
   const [ribbonEl, setRibbonEl] = useState<HTMLDivElement | null>(null);
@@ -81,9 +88,9 @@ export default function FactMetricPage() {
     (source: string) => {
       setTab("overview");
       setEditSource(source);
-      setEditMode("full");
+      switchEditMode("full");
     },
-    [setTab, setEditMode],
+    [setTab, switchEditMode],
   );
   const {
     edit: editMetric,
@@ -139,7 +146,7 @@ export default function FactMetricPage() {
   };
   const startEditingDetails = () => {
     setEditSource("fact-metric");
-    setEditMode("details");
+    switchEditMode("details");
   };
 
   useEffect(() => {
@@ -457,7 +464,9 @@ export default function FactMetricPage() {
               existing={factMetric}
               isEditing={isEditing}
               detailsOnly={editMode === "details"}
-              setIsEditing={(editing) => setEditMode(editing ? "full" : null)}
+              setIsEditing={(editing) =>
+                switchEditMode(editing ? "full" : null)
+              }
               mutate={mutateDefinitions}
               source={editSource}
               detailRows={detailRows}

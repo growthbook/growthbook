@@ -29,6 +29,7 @@ import {
   FIELD_WIDTH,
   HALF_WIDTH,
   Muted,
+  sectionTransitionProps,
   WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 
@@ -71,9 +72,11 @@ function AdvancedCard({
   return (
     <Box pb="4">
       <Separator size="4" mb="4" />
-      <AdvancedSection open={open} setOpen={setOpen}>
-        {children}
-      </AdvancedSection>
+      <Box {...sectionTransitionProps("advanced")}>
+        <AdvancedSection open={open} setOpen={setOpen}>
+          {children}
+        </AdvancedSection>
+      </Box>
     </Box>
   );
 }

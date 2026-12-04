@@ -546,7 +546,7 @@ export default function MetricEditor({
 
   return (
     <>
-      <PageSection title="Details" first>
+      <PageSection name="details" title="Details" first>
         {canEditDetails ? (
           <>
             <SetupFieldRow
@@ -788,7 +788,7 @@ export default function MetricEditor({
         </ModalStandard>
       ) : null}
 
-      <PageSection title="Definition">
+      <PageSection name="definition" title="Definition">
         <Box mb="3">
           {canEdit ? (
             <SetupFieldRow

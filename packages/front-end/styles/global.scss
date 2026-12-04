@@ -4217,5 +4217,13 @@ input:disabled {
 ::view-transition-new(*) {
   animation-duration: 150ms;
 }
+// A metric page section clips to its changing height, so its taller state
+// doesn't paint over the sections below while it grows.
+::view-transition-group(metric-section-details),
+::view-transition-group(metric-section-definition),
+::view-transition-group(metric-section-slices),
+::view-transition-group(metric-section-advanced) {
+  overflow: clip;
+}
 
 @import "../components/Layout/legacy/shell-globals";

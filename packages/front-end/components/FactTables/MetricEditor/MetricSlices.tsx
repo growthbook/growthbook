@@ -42,6 +42,7 @@ export default function MetricSlices({
 
   return (
     <PageSection
+      name="slices"
       title="Auto Slices"
       description="Break experiment results down by a column, such as revenue by device"
     >

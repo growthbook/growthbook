@@ -5,6 +5,7 @@ import clsx from "clsx";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
 import Frame from "@/ui/Frame";
+import { viewTransitionProps } from "@/services/viewTransition";
 import { LABEL_WIDTH } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import styles from "./cardLayout.module.scss";
 
@@ -20,14 +21,21 @@ const PART_LABEL_WIDTH = "140px";
 // Where part cards start, past the label column.
 export const PART_CARD_INSET = `calc(${LABEL_WIDTH} + var(--space-4))`;
 
+// A section's view-transition name, so it grows or shrinks into place when the
+// page switches between viewing and editing.
+export const sectionTransitionProps = (name: string) =>
+  viewTransitionProps(`metric-section-${name}`);
+
 // A section of the page as the experiment page draws one: under its heading,
 // ruled off from the section above unless it's the first.
 export function PageSection({
+  name,
   title,
   description,
   first = false,
   children,
 }: {
+  name: string;
   title: ReactNode;
   description?: ReactNode;
   first?: boolean;
@@ -36,7 +44,7 @@ export function PageSection({
   return (
     <>
       {first ? null : <Separator size="4" my="2" />}
-      <Box py="4">
+      <Box py="4" {...sectionTransitionProps(name)}>
         <Heading color="text-high" as="h4" size="sm" mb="1">
           {title}
         </Heading>
