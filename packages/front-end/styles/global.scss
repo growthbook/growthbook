@@ -1512,63 +1512,6 @@ main.main {
   position: relative;
   top: 1px;
 }
-.paged-modal-default {
-  justify-content: space-between;
-  flex-wrap: wrap;
-  font-size: 14px;
-  font-weight: 600;
-  padding: 0;
-  a {
-    color: var(--text-color-main);
-  }
-  .step {
-    white-space: nowrap;
-    width: 100%;
-
-    .step-number {
-      display: inline-block;
-      text-align: center;
-      margin: 0 4px;
-      background-color: rgba(colors.$highlight-purple, 0.15);
-      width: 24px;
-      height: 24px;
-      line-height: 24px;
-    }
-    &.active {
-      .step-number {
-        background-color: var(--step-color);
-        color: var(--text-color-on-bright);
-      }
-    }
-    &.completed {
-      .step-number {
-        background-color: var(--step-completed-background);
-        color: var(--step-completed-color);
-      }
-    }
-  }
-}
-@media only screen and (min-width: 502px) {
-  .paged-modal-default {
-    padding: 0 0;
-    flex-wrap: inherit;
-    .step {
-      &:not(:last-of-type)::after {
-        content: "";
-        display: inline-block;
-        width: 100%;
-        border-bottom: 1px dashed var(--step-color);
-        height: 1px;
-      }
-      &.completed:not(:last-of-type)::after {
-        border-bottom: 1px solid var(--step-color);
-      }
-      &:last-of-type {
-        width: auto !important;
-      }
-    }
-  }
-}
 .modal {
   label:not(.rt-Text) {
     color: var(--text-color-main);

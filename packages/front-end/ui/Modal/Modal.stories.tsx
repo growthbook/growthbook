@@ -61,7 +61,7 @@ function WideTable() {
   );
 }
 
-function PagedModalStory({ close }: { close: () => void }) {
+function ModalPagedStory({ close }: { close: () => void }) {
   const [kind, setKind] = useState("");
   const [name, setName] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -283,7 +283,7 @@ export default function ModalStories() {
         </ModalStandard>
       )}
       {pattern === "paged" && (
-        <PagedModalStory close={() => setPattern(null)} />
+        <ModalPagedStory close={() => setPattern(null)} />
       )}
       {pattern === "paged-single" && (
         <SinglePageStory close={() => setPattern(null)} />

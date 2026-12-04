@@ -1085,7 +1085,7 @@ export default function RampScheduleSection({
       lastSyncedMonitored.current = stateMonitored;
       const matchId = findMatchingTemplate(state, templates);
       // Only auto-APPLY a preset's steps when the ramp is still the pristine
-      // simple default. PagedModal unmounts inactive pages, so returning to the
+      // simple default. ModalPaged unmounts inactive pages, so returning to the
       // ramp page remounts this and re-runs auto-select against the persisted —
       // possibly customized — state; applying then would clobber those edits.
       // A non-pristine state just reflects the matching selection (if any).

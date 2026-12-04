@@ -9,9 +9,10 @@ import { ProjectInterface } from "shared/types/project";
 import { Environment } from "shared/types/organization";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/router";
-import PagedModal from "@/components/Modal/PagedModal";
+import { v4 as uuidv4 } from "uuid";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiCaretRight } from "react-icons/pi";
 import { useUser } from "@/services/UserContext";
-import Page from "@/components/Modal/Page";
 import track from "@/services/track";
 import { useAuth } from "@/services/auth";
 import VerifyConnectionPage from "@/components/InitialSetup/VerifyConnectionPage";
@@ -29,6 +30,8 @@ import useSDKConnections from "@/hooks/useSDKConnections";
 import SDKLanguageSelector from "@/components/Features/SDKConnections/SDKLanguageSelector";
 import SetupAbandonedPage from "@/components/InitialSetup/SetupAbandonedPage";
 import Callout from "@/ui/Callout";
+import Button from "@/ui/Button";
+import ErrorDisplay from "@/ui/ErrorDisplay";
 
 export type SdkFormValues = {
   languages: SDKLanguage[];
@@ -40,6 +43,8 @@ export type ProjectApiResponse = {
   project: ProjectInterface;
 };
 
+const STEP_NAMES = ["Initiate Connection", "Verify Connection", ""];
+
 export default function SetupFlow() {
   const [step, setStep] = useState(0);
   const router = useRouter();
@@ -49,6 +54,21 @@ export default function SetupFlow() {
   const [connection, setConnection] = useState<null | string>(null);
   const [SDKConnectionModalOpen, setSDKConnectionModalOpen] = useState(false);
   const [skipped, setSkipped] = useState<Set<number>>(() => new Set());
+  const [error, setError] = useState<string | null>(null);
+  // The events it sent as a paged modal, so setup funnels keep working.
+  const [eventGroupUuid] = useState(uuidv4);
+  useEffect(() => {
+    track("modal-open", { type: "setup-growthbook", eventGroupUuid });
+  }, [eventGroupUuid]);
+  useEffect(() => {
+    track("modal-page-change", {
+      type: "setup-growthbook",
+      eventGroupUuid,
+      step: step + 1,
+      steps: STEP_NAMES.length,
+      pageName: STEP_NAMES[step],
+    });
+  }, [eventGroupUuid, step]);
 
   const { hasCommercialFeature } = useUser();
   const { apiCall } = useAuth();
@@ -105,6 +125,89 @@ export default function SetupFlow() {
     );
   }
 
+  async function createConnection() {
+    const value = sdkConnectionForm.getValues();
+
+    // Create the selected environment if it doesn't exist
+    if (environments.find((e) => e.id === value.environment) === undefined) {
+      const newEnv: Environment = {
+        id: value.environment,
+        description: "",
+        toggleOnList: true,
+        defaultState: true,
+        projects: [project],
+      };
+      await apiCall(`/environment`, {
+        method: "POST",
+        body: JSON.stringify({
+          environment: newEnv,
+        }),
+      });
+    }
+
+    // Create a new SDK connection within the new project for the selected environment
+    // Default to enabling encryption if the org has the feature and the SDK supports it
+
+    const sdkCapabilities = getSDKCapabilities(value.languages[0]);
+
+    const canUseSecureConnection =
+      hasCommercialFeature("hash-secure-attributes") &&
+      sdkCapabilities.includes("encryption");
+
+    const languageLabel = languageMapping[value.languages[0]].label;
+
+    const body: Omit<CreateSDKConnectionParams, "organization"> = {
+      name: `${languageLabel} SDK Connection`,
+      languages: value.languages,
+      sdkVersion: getLatestSDKVersion(value.languages[0]),
+      environment: value.environment,
+      projects: project ? [project] : [],
+      encryptPayload: canUseSecureConnection,
+      hashSecureAttributes: canUseSecureConnection,
+      includeExperimentNames: !canUseSecureConnection,
+      includeDraftExperiments: false,
+      includeVisualExperiments: false,
+      includeRedirectExperiments: false,
+      includeRuleIds: true,
+      includeProjectIdInMetadata: false,
+      includeCustomFieldsInMetadata: false,
+      allowedCustomFieldsInMetadata: [],
+      includeTagsInMetadata: false,
+    };
+
+    const res = await apiCall<{ connection: SDKConnectionInterface }>(
+      `/sdk-connections`,
+      {
+        method: "POST",
+        body: JSON.stringify(body),
+      },
+    );
+    setConnection(res.connection.id);
+    track("Create SDK Connection", {
+      source: "EssentialSetup",
+      languages: value.languages,
+      ciphered: canUseSecureConnection,
+      environment: value.environment,
+    });
+
+    await refreshOrganization();
+    await mutateDefinitions();
+  }
+
+  async function next() {
+    if (step === 0) {
+      if (!connection) await createConnection();
+      setStep(1);
+    } else {
+      setSDKConnectionModalOpen(true);
+    }
+  }
+
+  function skip() {
+    setSkipped((prev) => new Set(prev).add(step));
+    setStep((prev) => prev + 1);
+  }
+
   return (
     <div className="container pagecontents pt-5" style={{ maxWidth: "1100px" }}>
       <PageHead breadcrumb={[{ display: "< Exit Setup", href: exitHref }]} />
@@ -113,119 +216,9 @@ export default function SetupFlow() {
           Setup GrowthBook for {organization.name}
         </h1>
       )}
-      <PagedModal
-        trackingEventModalType="setup-growthbook"
-        header={""}
-        submit={async () => {}}
-        hideCta={step >= 2}
-        cta={"Next"}
-        closeCta="Cancel"
-        step={step}
-        setStep={(step) => {
-          if (skipped.has(step)) {
-            setSkipped((prev) => {
-              const next = new Set(prev);
-              next.delete(step);
-              return next;
-            });
-          }
-          setStep(step);
-        }}
-        inline
-        className="bg-transparent border-0"
-        hideNav
-        stickyFooter
-        onSkip={
-          step === 0
-            ? undefined
-            : async () => {
-                setSkipped((prev) => {
-                  const next = new Set(prev);
-                  next.add(step);
-                  return next;
-                });
-
-                setStep((prev) => prev + 1);
-              }
-        }
-        skipped={skipped}
-      >
-        <Page
-          enabled={!connection}
-          display="Initiate Connection"
-          validate={sdkConnectionForm.handleSubmit(async (value) => {
-            if (connection) {
-              return Promise.resolve();
-            }
-
-            // Create the selected environment if it doesn't exist
-            if (
-              environments.find((e) => e.id === value.environment) === undefined
-            ) {
-              const newEnv: Environment = {
-                id: value.environment,
-                description: "",
-                toggleOnList: true,
-                defaultState: true,
-                projects: [project],
-              };
-              await apiCall(`/environment`, {
-                method: "POST",
-                body: JSON.stringify({
-                  environment: newEnv,
-                }),
-              });
-            }
-
-            // Create a new SDK connection within the new project for the selected environment
-            // Default to enabling encryption if the org has the feature and the SDK supports it
-
-            const sdkCapabilities = getSDKCapabilities(value.languages[0]);
-
-            const canUseSecureConnection =
-              hasCommercialFeature("hash-secure-attributes") &&
-              sdkCapabilities.includes("encryption");
-
-            const languageLabel = languageMapping[value.languages[0]].label;
-
-            const body: Omit<CreateSDKConnectionParams, "organization"> = {
-              name: `${languageLabel} SDK Connection`,
-              languages: value.languages,
-              sdkVersion: getLatestSDKVersion(value.languages[0]),
-              environment: value.environment,
-              projects: project ? [project] : [],
-              encryptPayload: canUseSecureConnection,
-              hashSecureAttributes: canUseSecureConnection,
-              includeExperimentNames: !canUseSecureConnection,
-              includeDraftExperiments: false,
-              includeVisualExperiments: false,
-              includeRedirectExperiments: false,
-              includeRuleIds: true,
-              includeProjectIdInMetadata: false,
-              includeCustomFieldsInMetadata: false,
-              allowedCustomFieldsInMetadata: [],
-              includeTagsInMetadata: false,
-            };
-
-            const res = await apiCall<{ connection: SDKConnectionInterface }>(
-              `/sdk-connections`,
-              {
-                method: "POST",
-                body: JSON.stringify(body),
-              },
-            );
-            setConnection(res.connection.id);
-            track("Create SDK Connection", {
-              source: "EssentialSetup",
-              languages: value.languages,
-              ciphered: canUseSecureConnection,
-              environment: value.environment,
-            });
-
-            await refreshOrganization();
-            await mutateDefinitions();
-          })}
-        >
+      <Box p="4" pt="5" mb={step < 2 ? "9" : "0"}>
+        {error ? <ErrorDisplay error={error} mb="3" /> : null}
+        {step === 0 ? (
           <div style={{ padding: "0px 49px" }}>
             <h2>Select your SDK Language</h2>
             <SDKLanguageSelector
@@ -241,14 +234,7 @@ export default function SetupFlow() {
               setLanguageFilter={setLanguageFilter}
             />
           </div>
-        </Page>
-
-        <Page
-          display="Verify Connection"
-          customNext={() => {
-            setSDKConnectionModalOpen(true);
-          }}
-        >
+        ) : step === 1 ? (
           <VerifyConnectionPage
             connection={connection}
             showCheckConnectionModal={SDKConnectionModalOpen}
@@ -260,24 +246,50 @@ export default function SetupFlow() {
               });
               setStep((prev) => prev + 1);
             }}
-            setSkipped={() =>
-              setSkipped((prev) => {
-                const next = new Set(prev);
-                next.add(step);
-                return next;
-              })
-            }
+            setSkipped={() => setSkipped((prev) => new Set(prev).add(step))}
           />
-        </Page>
-
-        <Page display="">
-          {skipped.size > 0 ? (
-            <SetupAbandonedPage exitHref={exitHref} />
-          ) : (
-            <SetupCompletedPage exitHref={exitHref} />
-          )}
-        </Page>
-      </PagedModal>
+        ) : skipped.size > 0 ? (
+          <SetupAbandonedPage exitHref={exitHref} />
+        ) : (
+          <SetupCompletedPage exitHref={exitHref} />
+        )}
+      </Box>
+      {step < 2 && (
+        // Fixed to the window's bottom, as the setup steps can run long.
+        <div
+          style={{
+            position: "fixed",
+            left: 0,
+            bottom: 0,
+            width: "100%",
+            padding: "var(--space-3) 0",
+            borderTop: "1px solid var(--gray-a5)",
+            backgroundColor: "var(--surface-background-color-alt)",
+          }}
+        >
+          <Flex
+            className="container pagecontents"
+            justify="end"
+            align="center"
+            gap="3"
+            style={{ maxWidth: 1100 }}
+          >
+            {step > 0 && (
+              <Button variant="ghost" onClick={skip}>
+                Skip
+              </Button>
+            )}
+            <Button
+              icon={<PiCaretRight />}
+              iconPosition="right"
+              setError={setError}
+              onClick={next}
+            >
+              Next
+            </Button>
+          </Flex>
+        </div>
+      )}
     </div>
   );
 }

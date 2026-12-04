@@ -1810,11 +1810,6 @@
       "count": 2
     }
   },
-  "packages/front-end/components/Modal/PagedModal.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    }
-  },
   "packages/front-end/components/Modal/Portal.tsx": {
     "react-hooks/refs": {
       "count": 2
