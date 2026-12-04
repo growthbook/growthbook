@@ -593,15 +593,20 @@ export const secretsReplacer = (
   const byLength = Object.entries(secrets)
     .filter(([, value]) => !!value)
     .sort(([, a], [, b]) => b.length - a.length);
+  // Only a value this replacer filled in can come back in a response or error,
+  // so a short value the webhook never used can't rewrite unrelated text
+  const used = new Set<string>();
   const redact = (text: string) =>
-    byLength.reduce(
-      (out, [key, value]) =>
-        [value, encodeURIComponent(value)].reduce(
+    byLength
+      .filter(([key]) => used.has(key))
+      .reduce((out, [key, value]) => {
+        const encoded = encodeURIComponent(value);
+        // A failed request's message quotes the URL with `'` escaped as well
+        return [value, encoded, encoded.replace(/'/g, "%27")].reduce(
           (masked, form) => masked.split(form).join(`{{${key}}}`),
           out,
-        ),
-      text,
-    );
+        );
+      }, text);
 
   const replace = ((s, options) => {
     const encode = options?.encode || ((s: string) => s);
@@ -614,6 +619,7 @@ export const secretsReplacer = (
           if (!Object.prototype.hasOwnProperty.call(secrets, key)) {
             throw new Error(`"${key}" not defined`);
           }
+          used.add(key);
           const value = encode(secrets[key]);
           // Handlebars rendered `{{{ KEY }}}` like `{{ KEY }}`; a lone brace is literal
           return open && close ? value : open + value + close;
