@@ -148,7 +148,7 @@ limit_req_zone $binary_remote_addr zone=gb_auth:10m rate=10r/m;
 server {
   # ...your existing GrowthBook API server block
 
-  location ~ ^/auth/(login|register|firsttime|forgot|reset/) {
+  location ~* ^/auth/(login|register|firsttime|forgot|reset/) {
     limit_req zone=gb_auth burst=10 nodelay;
     limit_req_status 429;
     proxy_pass http://growthbook_api;

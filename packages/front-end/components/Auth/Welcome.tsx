@@ -107,7 +107,15 @@ export default function Welcome({
             token: string;
             message?: string;
             projectId?: string;
-          } = await res.json();
+          } = await res.json().catch(() => ({
+            // A proxy in front of GrowthBook may reply with HTML or plain text
+            status: res.ok ? 500 : res.status,
+            token: "",
+            message:
+              res.status === 429
+                ? "Too many requests. Wait a few minutes and try again."
+                : undefined,
+          }));
           if (json.status > 200) {
             throw new Error(
               json.message || "An error occurred. Please try again.",

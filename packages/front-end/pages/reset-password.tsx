@@ -26,7 +26,16 @@ export default function ResetPasswordPage(): ReactElement {
 
     // Check if token is valid
     fetch(getApiHost() + "/auth/reset/" + token, { credentials: "include" })
-      .then((res) => res.json())
+      // A proxy in front of GrowthBook may reply with HTML or plain text
+      .then((res) =>
+        res.json().catch(() => ({
+          status: res.ok ? 500 : res.status,
+          message:
+            res.status === 429
+              ? "Too many requests. Wait a few minutes and try again."
+              : undefined,
+        })),
+      )
       .then((json: { status: number; message?: string; email?: string }) => {
         if (json.status > 200) {
           setError(json.message || "Invalid reset token");
@@ -77,7 +86,13 @@ export default function ResetPasswordPage(): ReactElement {
               const json: {
                 status: number;
                 message?: string;
-              } = await res.json();
+              } = await res.json().catch(() => ({
+                status: res.ok ? 500 : res.status,
+                message:
+                  res.status === 429
+                    ? "Too many requests. Wait a few minutes and try again."
+                    : undefined,
+              }));
               if (json.status > 200) {
                 throw new Error(json.message || "An error occurred");
               }
