@@ -55,6 +55,33 @@ export type SavedGroupWarehouseImportInterface = z.infer<
   typeof savedGroupWarehouseImportValidator
 >;
 
+/**
+ * What clients see of an import: enough to poll it and show its result. Fields
+ * are listed, not omitted, so a new stored field stays internal until added.
+ */
+export const savedGroupWarehouseImportResponseValidator =
+  savedGroupWarehouseImportValidator
+    .pick({
+      id: true,
+      savedGroupId: true,
+      dateCreated: true,
+      createdBy: true,
+      fileName: true,
+      status: true,
+      error: true,
+      memberCount: true,
+      uploadVersion: true,
+    })
+    .safeExtend({
+      source: savedGroupWarehouseImportValidator.shape.source.omit({
+        populationSnapshot: true,
+      }),
+    });
+
+export type SavedGroupWarehouseImportResponse = z.infer<
+  typeof savedGroupWarehouseImportResponseValidator
+>;
+
 export const postSavedGroupWarehouseImportBodyValidator = z.strictObject({
   source: savedGroupWarehouseImportSourceValidator,
 });

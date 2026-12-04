@@ -4,6 +4,7 @@ import {
   assertWarehouseImportSlotFree,
   MAX_RUNNING_WAREHOUSE_IMPORTS,
   toMembersCsv,
+  toSavedGroupWarehouseImportResponse,
   withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 
@@ -84,5 +85,55 @@ describe("withWarehouseImportSlot", () => {
     await expect(withWarehouseImportSlot(async () => "next")).resolves.toBe(
       "next",
     );
+  });
+});
+
+describe("toSavedGroupWarehouseImportResponse", () => {
+  it("returns only the listed fields, never the staging path or queries", () => {
+    const response = toSavedGroupWarehouseImportResponse({
+      id: "sgwimp_1",
+      organization: "org_1",
+      dateCreated: new Date("2026-01-01"),
+      dateUpdated: new Date("2026-01-02"),
+      savedGroupId: "grp_1",
+      createdBy: "u_1",
+      source: {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: {
+          predefined: "last30Days",
+          lookbackValue: null,
+          lookbackUnit: null,
+          startDate: null,
+          endDate: null,
+        },
+        dateStart: "2025-12-02",
+        dateEnd: "2026-01-01",
+        populationSnapshot: [],
+      },
+      stagingKey: "org_1/remote-saved-groups/grp_1/staging/abc.csv",
+      fileName: "Buyers.csv",
+      queries: [{ query: "qry_1", status: "succeeded", name: "members" }],
+      runStarted: new Date("2026-01-01"),
+      status: "success",
+      heartbeat: new Date("2026-01-01"),
+      error: null,
+      memberCount: 2,
+      uploadVersion: 3,
+    });
+    expect(Object.keys(response).sort()).toEqual([
+      "createdBy",
+      "dateCreated",
+      "error",
+      "fileName",
+      "id",
+      "memberCount",
+      "savedGroupId",
+      "source",
+      "status",
+      "uploadVersion",
+    ]);
+    expect(response.source).not.toHaveProperty("populationSnapshot");
   });
 });

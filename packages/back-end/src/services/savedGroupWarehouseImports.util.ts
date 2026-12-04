@@ -1,4 +1,7 @@
-import type { SavedGroupWarehouseImportInterface } from "shared/validators";
+import type {
+  SavedGroupWarehouseImportInterface,
+  SavedGroupWarehouseImportResponse,
+} from "shared/validators";
 import type { QueryStatus } from "shared/types/query";
 import { TooManyRequestsError } from "back-end/src/util/errors";
 import { deleteFile } from "back-end/src/services/files";
@@ -55,6 +58,32 @@ export async function withWarehouseImportSlot<T>(
 export function toMembersCsv(ids: unknown[], attributeKey: string): string {
   const quote = (value: unknown) => `"${String(value).replace(/"/g, '""')}"`;
   return [attributeKey, ...ids].map(quote).join("\n") + "\n";
+}
+
+/** An import as clients see it: its staging path and queries stay internal. */
+export function toSavedGroupWarehouseImportResponse(
+  warehouseImport: SavedGroupWarehouseImportInterface,
+): SavedGroupWarehouseImportResponse {
+  const { source } = warehouseImport;
+  return {
+    id: warehouseImport.id,
+    savedGroupId: warehouseImport.savedGroupId,
+    dateCreated: warehouseImport.dateCreated,
+    createdBy: warehouseImport.createdBy,
+    source: {
+      type: source.type,
+      populationId: source.populationId,
+      unit: source.unit,
+      dateRange: source.dateRange,
+      dateStart: source.dateStart,
+      dateEnd: source.dateEnd,
+    },
+    fileName: warehouseImport.fileName,
+    status: warehouseImport.status,
+    error: warehouseImport.error,
+    memberCount: warehouseImport.memberCount,
+    uploadVersion: warehouseImport.uploadVersion,
+  };
 }
 
 export function importStatusForQuery(
