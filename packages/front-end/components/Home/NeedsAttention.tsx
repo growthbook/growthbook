@@ -29,7 +29,7 @@ export default function NeedsAttention(): ReactElement {
 
   return (
     <HomeCard
-      title="Needs Attention"
+      title="Needs attention"
       count={state.status === "ready" ? state.data.length : undefined}
       skeletonRows={NEEDS_ATTENTION_PAGE_SIZE}
       state={state}
