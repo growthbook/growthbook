@@ -16,13 +16,9 @@ import {
   RECENT_ITEMS_MAX,
   RecentItem,
   recentItems,
+  soleProject,
 } from "./recentItems";
 import styles from "./Home.module.scss";
-
-// A metric or Saved Group shows a Project only when it belongs to exactly one.
-function soleProject(projects: string[] | undefined): string {
-  return projects?.length === 1 ? projects[0] : "";
-}
 
 // Spans all Projects: it's the user's own recent edits.
 function useJumpBackIn(): Loadable<RecentItem[]> {

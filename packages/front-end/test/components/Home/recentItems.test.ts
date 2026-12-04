@@ -1,4 +1,8 @@
-import { Lookup, recentItems } from "@/components/Home/recentItems";
+import {
+  Lookup,
+  recentItems,
+  soleProject,
+} from "@/components/Home/recentItems";
 
 // A lookup that knows the given ids; anything else reads as deleted.
 function known(items: Record<string, { name: string; projectId?: string }>) {
@@ -124,5 +128,20 @@ describe("recentItems", () => {
       ["metric", "/fact-metrics/fact__revenue"],
       ["metric", "/metric/met_signups"],
     ]);
+  });
+});
+
+describe("soleProject", () => {
+  it("returns the Project when there is exactly one", () => {
+    expect(soleProject(["prj_a"])).toBe("prj_a");
+  });
+
+  it("returns no Project for an item in several Projects", () => {
+    expect(soleProject(["prj_a", "prj_b"])).toBe("");
+  });
+
+  it("returns no Project when the list is empty or missing", () => {
+    expect(soleProject([])).toBe("");
+    expect(soleProject(undefined)).toBe("");
   });
 });
