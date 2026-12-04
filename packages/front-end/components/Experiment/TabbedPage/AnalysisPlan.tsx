@@ -38,6 +38,7 @@ import {
 import {
   followAssignmentAttribute,
   getExposureQueriesInScope,
+  isExposureQueryUnavailable,
   getHashAttributeIdentifierTypeMap,
   resolveAssignmentIdentifier,
 } from "@/services/datasources";
@@ -55,6 +56,7 @@ import MetricOverridesModal from "@/components/Experiment/MetricOverridesModal";
 import { getOverridesBlockedReason } from "@/services/metricOverrides";
 import AssignmentQueryFields, {
   CLUSTER_OFF_FOR_DATASOURCE_MESSAGE,
+  CLUSTER_UNAVAILABLE_QUERY_MESSAGE,
   ClusterExperimentFields,
   useClusterSubUnitOptions,
   getClusterChangeAfterLaunch,
@@ -545,6 +547,10 @@ export default function AnalysisPlan({
         hashAttributeIdentifierTypeMap,
         exposureQueryId,
         identifierType,
+        unavailable: isExposureQueryUnavailable(
+          selectedDatasource?.settings,
+          exposureQueryId,
+        ),
       }),
     [
       scopedQueries,
@@ -552,6 +558,7 @@ export default function AnalysisPlan({
       hashAttributeIdentifierTypeMap,
       exposureQueryId,
       identifierType,
+      selectedDatasource?.settings,
     ],
   );
   // Before it runs, an empty selection fills in and a new assignment attribute
@@ -1008,6 +1015,9 @@ function DataSourceModal({
           setIsClusterExperiment={setClusterChecked}
           setSubUnitIdentifier={setClusterSubUnitIdentifier}
           changedAfterLaunch={clusterChangedAfterLaunch}
+          // Its subunits can't be listed, so keep the saved one as is.
+          disabled={selection.unavailable}
+          disabledReason={CLUSTER_UNAVAILABLE_QUERY_MESSAGE}
         />
       ) : selected && cluster.isClusterExperiment ? (
         <HelperText status="warning" size="sm">

@@ -1203,20 +1203,24 @@ export function resolveAssignmentIdentifier({
 }
 
 // Where an assignment attribute leads, preferring the current table; null
-// when it doesn't settle one identifier or the selection already follows it.
+// when it doesn't settle one identifier, the selection already follows it, or
+// the selection is unavailable, which stays until the user chooses another.
 export function followAssignmentAttribute({
   queries,
   hashAttribute,
   hashAttributeIdentifierTypeMap,
   exposureQueryId,
   identifierType,
+  unavailable = false,
 }: {
   queries: ExposureQuery[];
   hashAttribute: string;
   hashAttributeIdentifierTypeMap: Map<string, string[]>;
   exposureQueryId: string;
   identifierType: string;
+  unavailable?: boolean;
 }): { exposureQueryId: string; identifierType: string } | null {
+  if (unavailable) return null;
   const attributeIdentifiers = (
     hashAttributeIdentifierTypeMap.get(hashAttribute) ?? []
   ).filter((t) =>
@@ -1259,6 +1263,38 @@ export function getExposureQuery(
     );
   }
   return queries.find((q) => q.id === exposureQueryId) ?? null;
+}
+
+export const UNAVAILABLE_ASSIGNMENT_QUERY_LABEL =
+  "Unavailable assignment query";
+
+/**
+ * A saved query missing from the Data Source the user is shown: hidden by
+ * its Projects, or deleted. Its id is kept, since the user can't see its SQL
+ * and shouldn't clear it by saving other settings.
+ */
+export function isExposureQueryUnavailable(
+  settings: DataSourceSettings | undefined,
+  exposureQueryId: string | undefined,
+): boolean {
+  return (
+    !!settings &&
+    !!exposureQueryId &&
+    !(settings.queries?.exposure ?? []).some((q) => q.id === exposureQueryId)
+  );
+}
+
+/**
+ * The query id an edit form starts with: the saved one, even when it's
+ * unavailable, else the legacy match on `userIdType`.
+ */
+export function getSavedExposureQueryId(
+  settings: DataSourceSettings | undefined,
+  exposureQueryId: string | undefined,
+  userIdType?: string,
+): string {
+  if (exposureQueryId) return exposureQueryId;
+  return getExposureQuery(settings, undefined, userIdType)?.id ?? "";
 }
 
 /**

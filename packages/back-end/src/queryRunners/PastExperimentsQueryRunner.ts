@@ -1,10 +1,11 @@
 import { getValidDate } from "shared/dates";
 import {
   getExposureQueryIdentifierTypes,
+  getExposureQueryProjects,
   getPastExperimentQueryName,
   isQaTrackingKey,
 } from "shared/util";
-import { ExposureQuery } from "shared/types/datasource";
+import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import {
   PastExperimentParams,
   PastExperimentResponseRows,
@@ -172,6 +173,99 @@ export function withCountedIdentifierTypes(
       ? { ...e, identifierType: query.userIdType }
       : e;
   });
+}
+
+type PastExperimentsDatasource = Pick<
+  DataSourceInterface,
+  "projects" | "settings"
+>;
+
+/**
+ * Ids of the assignment queries still on the data source whose projects the
+ * user can read. Rows, runs and query names only carry the id, so an id that
+ * a hidden query shares (legacy duplicates) isn't readable.
+ */
+export function getReadableExposureQueryIds(
+  datasource: PastExperimentsDatasource,
+  canReadProjects: (projects: string[]) => boolean,
+): Set<string> {
+  const readable = new Set<string>();
+  const hidden = new Set<string>();
+  for (const q of datasource.settings?.queries?.exposure ?? []) {
+    if (canReadProjects(getExposureQueryProjects(q, datasource.projects))) {
+      readable.add(q.id);
+    } else {
+      hidden.add(q.id);
+    }
+  }
+  hidden.forEach((id) => readable.delete(id));
+  return readable;
+}
+
+// Records run before imports split by assignment query have one query that
+// unions all of them.
+const LEGACY_PAST_EXPERIMENTS_QUERY_NAME = "experiments";
+
+// A hidden query's pointer keeps only its status, so the import page still
+// knows a refresh is running. Its id, which leads to SQL and rows, is blanked.
+export const HIDDEN_PAST_EXPERIMENTS_QUERY_NAME = "hidden";
+
+// The record's error is the first failed query's, which may be a hidden one's.
+// Only used when a pointer was hidden: from Projects the user can't access, or
+// removed from the data source.
+export const HIDDEN_PAST_EXPERIMENTS_ERROR =
+  "Some import queries failed. Details are hidden for queries you can't access. Ask an admin to review them.";
+
+/**
+ * A record holds every assignment query's rows, runs and query pointers, so
+ * only those of readable queries still on the data source are shown. A pointer
+ * leads to its query's SQL and result rows, so a hidden query's is reduced to
+ * its status, and an error that may be a hidden query's is made generic.
+ */
+export function getReadablePastExperimentsRecord<
+  T extends Pick<
+    PastExperimentsInterface,
+    "experiments" | "queries" | "exposureQueryRuns" | "error"
+  >,
+>(
+  record: T,
+  datasource: PastExperimentsDatasource,
+  canReadProjects: (projects: string[]) => boolean,
+): T & { experiments: PastExperiment[] } {
+  const readable = getReadableExposureQueryIds(datasource, canReadProjects);
+  const readableNames = new Set(
+    [...readable].map((id) => getPastExperimentQueryName(id)),
+  );
+  const readsEvery = (datasource.settings?.queries?.exposure ?? []).every((q) =>
+    readable.has(q.id),
+  );
+  let anyHidden = false;
+  const queries = record.queries.map((q) => {
+    if (
+      readableNames.has(q.name) ||
+      (readsEvery && q.name === LEGACY_PAST_EXPERIMENTS_QUERY_NAME)
+    ) {
+      return q;
+    }
+    anyHidden = true;
+    return {
+      query: "",
+      name: HIDDEN_PAST_EXPERIMENTS_QUERY_NAME,
+      status: q.status,
+    };
+  });
+  return {
+    ...record,
+    experiments: (record.experiments ?? []).filter((e) =>
+      readable.has(e.exposureQueryId),
+    ),
+    queries,
+    exposureQueryRuns: record.exposureQueryRuns?.filter((r) =>
+      readable.has(r.exposureQueryId),
+    ),
+    error:
+      anyHidden && record.error ? HIDDEN_PAST_EXPERIMENTS_ERROR : record.error,
+  };
 }
 
 function getMergeReadyWeights(exp: PastExperiment): number[] {

@@ -19,13 +19,16 @@ import {
   getHashAttributeIdentifierTypeMap,
   getIdentifierTypeForHashAttribute,
   getSelectableIdentifierTypes,
+  isExposureQueryUnavailable,
   isIdentifierUndeclared,
+  UNAVAILABLE_ASSIGNMENT_QUERY_LABEL,
 } from "@/services/datasources";
 import SelectField, {
   GroupedValue,
   SingleValue,
 } from "@/components/Forms/SelectField";
 import Tooltip from "@/components/Tooltip/Tooltip";
+import UiTooltip from "@/ui/Tooltip";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
@@ -43,6 +46,8 @@ type Selection = {
   outOfScope: boolean;
   /** A kept selection whose query no longer declares its identifier. */
   identifierUndeclared: boolean;
+  /** A kept selection whose query the user can't see, or that was deleted. */
+  unavailable: boolean;
   /** A Holdout's Projects; empty means it covers all Projects. */
   holdoutProjects: string[] | undefined;
   hasExposureQueries: boolean;
@@ -109,6 +114,10 @@ export function useAssignmentQuerySelection({
     keptQuery,
     identifierType,
   );
+  const unavailable = isExposureQueryUnavailable(
+    datasource?.settings,
+    keptQueryId,
+  );
   const exposureQueries = useMemo(
     () =>
       keptQuery && outOfScope ? [...scopedQueries, keptQuery] : scopedQueries,
@@ -138,18 +147,22 @@ export function useAssignmentQuerySelection({
       }),
     [identifierTypes, hashAttributeIdentifierTypeMap, hashAttribute],
   );
-  const exposureQueryOptions = useMemo(
-    () =>
-      exposureQueries
-        .filter(
-          (query) =>
-            query.id === keptQueryId ||
-            !identifierType ||
-            getExposureQueryIdentifierTypes(query).includes(identifierType),
-        )
-        .map((query) => ({ label: query.name, value: query.id })),
-    [exposureQueries, identifierType, keptQueryId],
-  );
+  const exposureQueryOptions = useMemo(() => {
+    const options = exposureQueries
+      .filter(
+        (query) =>
+          query.id === keptQueryId ||
+          !identifierType ||
+          getExposureQueryIdentifierTypes(query).includes(identifierType),
+      )
+      .map((query) => ({ label: query.name, value: query.id }));
+    return unavailable && keptQueryId
+      ? [
+          ...options,
+          { label: UNAVAILABLE_ASSIGNMENT_QUERY_LABEL, value: keptQueryId },
+        ]
+      : options;
+  }, [exposureQueries, identifierType, keptQueryId, unavailable]);
 
   const changeIdentifierType = useCallback(
     (value: string) => {
@@ -193,12 +206,12 @@ export function useAssignmentQuerySelection({
 
   // A hash attribute switch means the units changed, so follow it to a linked
   // identifier. The first value is the loaded one, not a switch, so saved
-  // selections are left alone.
+  // selections are left alone, as is an unavailable one.
   const previousHashAttributeRef = useRef(hashAttribute);
   useEffect(() => {
     const previous = previousHashAttributeRef.current;
     previousHashAttributeRef.current = hashAttribute;
-    if (!previous || previous === hashAttribute) return;
+    if (!previous || previous === hashAttribute || unavailable) return;
     const next = getIdentifierTypeForHashAttribute({
       identifierTypes,
       hashAttributeIdentifierTypeMap,
@@ -212,6 +225,7 @@ export function useAssignmentQuerySelection({
     hashAttributeIdentifierTypeMap,
     identifierType,
     changeIdentifierType,
+    unavailable,
   ]);
 
   // Repair the identifier before the query; selectable queries depend on it.
@@ -266,6 +280,7 @@ export function useAssignmentQuerySelection({
     exposureQueryOptions,
     outOfScope,
     identifierUndeclared,
+    unavailable,
     holdoutProjects,
     hasExposureQueries: !!datasource?.settings?.queries?.exposure?.length,
     setExposureQueryId: selectExposureQueryId,
@@ -275,15 +290,27 @@ export function useAssignmentQuerySelection({
 
 type DriftState = Pick<
   Selection,
-  "outOfScope" | "identifierUndeclared" | "identifierType" | "holdoutProjects"
+  | "outOfScope"
+  | "identifierUndeclared"
+  | "unavailable"
+  | "identifierType"
+  | "holdoutProjects"
 >;
 
 function getDriftNotice({
   outOfScope,
   identifierUndeclared,
+  unavailable,
   identifierType,
   holdoutProjects,
 }: DriftState): { status: "warning" | "info"; message: string } | null {
+  if (unavailable) {
+    return {
+      status: "info",
+      message:
+        "You can't access this assignment query's Projects, or it was deleted. Results still update unless it was deleted. It stays selected unless you choose another.",
+    };
+  }
   if (identifierUndeclared) {
     return {
       status: "warning",
@@ -354,14 +381,22 @@ export function AssignmentQueryDriftIcon({
 }) {
   const drift = getDriftNotice(selection);
   if (!drift) return null;
+  // Focusable, so the message is reachable by keyboard and screen readers.
   return (
-    <Tooltip body={drift.message}>
-      {drift.status === "warning" ? (
-        <PiWarningFill style={{ color: "var(--amber-11)" }} />
-      ) : (
-        <PiInfo />
-      )}
-    </Tooltip>
+    <UiTooltip content={drift.message}>
+      <Box
+        as="span"
+        display="inline-block"
+        tabIndex={0}
+        aria-label={drift.message}
+      >
+        {drift.status === "warning" ? (
+          <PiWarningFill aria-hidden style={{ color: "var(--amber-11)" }} />
+        ) : (
+          <PiInfo aria-hidden />
+        )}
+      </Box>
+    </UiTooltip>
   );
 }
 
@@ -447,7 +482,8 @@ export default function AssignmentQueryFields({
           onChange={changeIdentifierType}
           initialOption={initialOption}
           placeholder={placeholder}
-          required
+          // An unavailable query's identifier isn't shown, and may not be saved.
+          required={!selection.unavailable}
           disabled={disabled}
           sort={false}
           options={groupedIdentifierTypes}
@@ -517,6 +553,10 @@ export function useClusterSubUnitOptions(
 export const CLUSTER_OFF_FOR_DATASOURCE_MESSAGE =
   "This Data Source has no assignment queries, so this experiment will no longer be analyzed as a cluster experiment. Make sure that still matches how traffic was randomized.";
 
+// Its subunits can't be listed, so the saved one is kept as is.
+export const CLUSTER_UNAVAILABLE_QUERY_MESSAGE =
+  "Cluster settings can't change while the assignment query is unavailable. Choose another assignment query to edit them.";
+
 const CLUSTER_MODE_CHANGE_MESSAGE =
   "This experiment has already started. Turning Cluster experiment on or off changes how results are analyzed, so make sure it still matches how traffic was randomized.";
 
@@ -551,6 +591,7 @@ export function ClusterExperimentFields({
   setIsClusterExperiment,
   setSubUnitIdentifier,
   disabled,
+  disabledReason,
   changedAfterLaunch,
   asRows = false,
 }: {
@@ -562,6 +603,8 @@ export function ClusterExperimentFields({
   setIsClusterExperiment: (value: boolean) => void;
   setSubUnitIdentifier: (value: string) => void;
   disabled?: boolean;
+  /** Why the fields are disabled, shown in place of the subunit's help text. */
+  disabledReason?: string;
   changedAfterLaunch?: ClusterChangeAfterLaunch;
   // Each field beside its label, as on the experiment's setup page.
   asRows?: boolean;
@@ -635,6 +678,12 @@ export function ClusterExperimentFields({
       analyzed per <IdentifierCode>{subUnitIdentifier}</IdentifierCode>.
     </>,
   );
+  const disabledNote =
+    disabled && disabledReason ? (
+      <HelperText status="info" size="sm" mt="2">
+        {disabledReason}
+      </HelperText>
+    ) : null;
   const subUnitSelect = (
     <SelectField
       label={asRows ? undefined : "Subunit identifier type"}
@@ -642,7 +691,8 @@ export function ClusterExperimentFields({
       value={subUnitIdentifier}
       onChange={setSubUnitIdentifier}
       placeholder="Choose..."
-      required
+      // A disabled select can't be changed; its saved value is kept as is.
+      required={!disabled}
       disabled={disabled}
       sort={false}
       options={subUnitOptions.map((type) => ({
@@ -650,7 +700,7 @@ export function ClusterExperimentFields({
         value: type,
       }))}
       helpText={
-        subUnitOptions.length ? (
+        disabledNote ? undefined : subUnitOptions.length ? (
           <>
             Metrics are analyzed per{" "}
             <IdentifierCode>{subUnitIdentifier}</IdentifierCode> wherever they
@@ -677,6 +727,7 @@ export function ClusterExperimentFields({
         {isClusterExperiment && (
           <SetupFieldRow label="Subunit identifier type">
             {subUnitSelect}
+            {disabledNote}
             {subUnitWarning}
           </SetupFieldRow>
         )}
@@ -690,6 +741,7 @@ export function ClusterExperimentFields({
       {isClusterExperiment && (
         <Box ml="5" mt="3">
           {subUnitSelect}
+          {disabledNote}
           {subUnitWarning}
         </Box>
       )}
