@@ -18,6 +18,7 @@ import {
   UpdateFactMetricProps,
 } from "shared/types/fact-table";
 import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
 import {
   CreateFactMetricFormProps,
   fromFactMetricFormValues,
@@ -239,6 +240,13 @@ export default function MetricWorkspace({
   // for the overwhelmingly common case (a fresh create, or an ordinary
   // existing metric) while MetricEditor's own effect reports the real value.
   const [representable, setRepresentable] = useState(true);
+  const saveBlockedReason = detailsOnly
+    ? null
+    : !representable
+      ? "This definition can't be edited here"
+      : !hasFactTables
+        ? "Choose a fact table for each part"
+        : null;
   // A duplicateFrom with a real (non-null - a funnel duplicate's is null,
   // not this) numerator but no factTableId is an incomplete template seed:
   // nothing else ever constructs one - existing is always a real stored
@@ -556,13 +564,14 @@ export default function MetricWorkspace({
         )
       }
       saving={saving}
-      saveDisabled={
-        detailsOnly
-          ? false
-          : !representable
-            ? "This definition can't be edited here"
-            : !hasFactTables && "Choose a fact table for each part"
+      notes={
+        saveBlockedReason ? (
+          <HelperText status="warning" size="sm">
+            {saveBlockedReason}
+          </HelperText>
+        ) : null
       }
+      saveDisabled={!!saveBlockedReason}
       onDiscard={handleDiscard}
       onSave={save}
     />
