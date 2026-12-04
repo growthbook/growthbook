@@ -1,15 +1,12 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiCheck, PiInfo } from "react-icons/pi";
 import {
-  applyDimensionConfigChanges,
-  countPrecomputedSqlDimensions,
   DimensionConfigRow,
   getDimensionConfigRows,
   MAX_PRECOMPUTED_DIMENSION_CELLS,
 } from "shared/experiments";
-import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { useDefinitions } from "@/services/DefinitionsContext";
@@ -23,20 +20,16 @@ import {
 } from "@/services/experiments";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import DataSourcePicker from "@/components/DataSourcePicker";
 import { DocLink } from "@/components/DocLink";
 import EmptyState from "@/components/EmptyState";
 import DimensionForm from "@/components/Dimensions/DimensionForm";
-import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
 import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import DimensionSearchFilters from "@/components/Search/DimensionSearchFilters";
 import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
-import Checkbox from "@/ui/Checkbox";
-import ConfirmDialog from "@/ui/ConfirmDialog";
 import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import LinkButton from "@/ui/LinkButton";
@@ -59,23 +52,14 @@ import Table, {
 } from "@/ui/Table";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import useSelectedDatasource from "./useSelectedDatasource";
-
-const WATCH_QUERY = ["datasource"];
+import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
 
 const SOURCE_LABELS: Record<DimensionConfigRow["source"], string> = {
   exposureQuery: "Assignment Query",
   sql: "SQL",
 };
 
-type ListRow = DimensionConfigRow & {
-  id: string;
-  sourceLabel: string;
-  sqlDimension: DimensionInterface | null;
-};
-
-function plural(n: number, word: string) {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
-}
+type ListRow = PrecomputeRow & { id: string };
 
 export default function DimensionsList() {
   const router = useRouter();
@@ -86,48 +70,20 @@ export default function DimensionsList() {
   const orgSettings = useOrgSettings();
   const permissionsUtil = usePermissionsUtil();
 
-  // Pending pre-compute flags, keyed by dimension key or SQL dimension id
-  const [draft, setDraft] = useState<Record<string, boolean>>({});
-  const [confirming, setConfirming] = useState(false);
   const [dimensionForm, setDimensionForm] =
     useState<Partial<DimensionInterface> | null>(null);
-
-  const draftCount = Object.keys(draft).length;
-  const guard = useUnsavedChangesGuard(
-    draftCount > 0,
-    () => setDraft({}),
-    WATCH_QUERY,
-  );
+  const [editingPrecompute, setEditingPrecompute] = useState(false);
 
   const sqlDimensions = useMemo(
     () => dimensions.filter((d) => d.datasource === datasource?.id),
     [dimensions, datasource?.id],
   );
 
-  const { settings: draftSettings, changes: columnChanges } = useMemo(() => {
-    if (!datasource) return { settings: null, changes: [] };
-    return applyDimensionConfigChanges(
-      datasource.settings,
-      Object.entries(draft)
-        .filter(([key]) => key.startsWith("exp:"))
-        .map(([dimension, precompute]) => ({ dimension, precompute })),
-    );
-  }, [datasource, draft]);
-
-  const draftSqlDimensions = useMemo(
-    () =>
-      sqlDimensions.map((d) => ({
-        ...d,
-        precompute: draft[d.id] ?? !!d.precompute,
-      })),
-    [sqlDimensions, draft],
-  );
-
   const rows: ListRow[] = useMemo(() => {
-    if (!draftSettings) return [];
+    if (!datasource) return [];
     return getDimensionConfigRows({
-      settings: draftSettings,
-      dimensions: draftSqlDimensions,
+      settings: datasource.settings,
+      dimensions: sqlDimensions,
     }).map((row) => ({
       ...row,
       id: row.dimension,
@@ -137,7 +93,7 @@ export default function DimensionsList() {
           (d) => row.source === "sql" && d.id === row.dimension,
         ) ?? null,
     }));
-  }, [draftSettings, draftSqlDimensions, sqlDimensions]);
+  }, [datasource, sqlDimensions]);
 
   const identifierTypes = [
     ...new Set(rows.flatMap((r) => r.identifierTypes)),
@@ -175,7 +131,7 @@ export default function DimensionsList() {
       </Box>
     );
   }
-  if (!datasource || !draftSettings) {
+  if (!datasource) {
     return (
       <Box className="container-fluid pagecontents" p="3">
         <Heading as="h1" size="xl">
@@ -189,17 +145,16 @@ export default function DimensionsList() {
   }
 
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
-  const queryName = (id: string) =>
-    exposureQueries.find((q) => q.id === id)?.name ?? id;
   const isManagedWarehouse = datasource.type === "growthbook_clickhouse";
 
   // A missing setting counts as off, to match the snapshot code
   const precomputeOffForOrg =
     !hasCommercialFeature("precomputed-dimensions") ||
     orgSettings?.disablePrecomputedDimensions !== false;
+  const canEditPrecompute =
+    !hasFileConfig() && !precomputeOffForOrg && rows.length > 0;
   const canEditColumns =
-    !hasFileConfig() &&
-    !precomputeOffForOrg &&
+    canEditPrecompute &&
     permissionsUtil.canUpdateDataSourceSettings(datasource);
   const hasPipeline = datasourceHasWritableEphemeralPipeline(
     datasource,
@@ -221,7 +176,6 @@ export default function DimensionsList() {
       </Button>
     </Tooltip>
   );
-  const sqlCounts = countPrecomputedSqlDimensions(draftSqlDimensions);
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
   // Pre-computed dimensions outside post-stratification run their own queries
   // on each update unless incremental refresh covers new experiments.
@@ -240,109 +194,14 @@ export default function DimensionsList() {
             )),
       ).length;
 
-  const precomputeDisabledReason = (row: ListRow): string | null => {
-    if (hasFileConfig()) return "Dimensions are managed by config.yml.";
-    if (row.source === "exposureQuery") {
-      if (precomputeOffForOrg) {
-        return "Pre-computed dimensions are turned off for your organization.";
-      }
-      return canEditColumns
-        ? null
-        : "You don't have permission to edit this Data Source's settings.";
-    }
-    const dimension = row.sqlDimension;
-    if (!dimension) return null;
-    if (dimension.managedBy) {
-      return `This dimension is managed by ${dimension.managedBy === "config" ? "config.yml" : "the API"}.`;
-    }
-    if (!permissionsUtil.canUpdateDimension(dimension, dimension)) {
-      return "You don't have permission to edit this dimension.";
-    }
-    if (row.precompute) return null;
-    if (!hasPipeline) {
-      return "Pre-computing a SQL dimension requires ephemeral Pipeline Mode on this Data Source.";
-    }
-    if (
-      (sqlCounts.get(dimension.userIdType) ?? 0) >=
-      MAX_PRECOMPUTED_UNIT_DIMENSIONS
-    ) {
-      return `Only ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions on ${dimension.userIdType} can be pre-computed.`;
-    }
-    return null;
-  };
-
-  const savedPrecompute = (row: ListRow) =>
-    row.sqlDimension
-      ? !!row.sqlDimension.precompute
-      : !!datasource.settings.dimensionSettings?.find(
-          (s) => s.dimension === row.dimension,
-        )?.precompute;
-
-  const togglePrecompute = (row: ListRow, value: boolean) => {
-    setDraft((current) => {
-      const next = { ...current };
-      if (value === savedPrecompute(row)) delete next[row.dimension];
-      else next[row.dimension] = value;
-      return next;
-    });
-  };
-
-  const sqlChanges = sqlDimensions.filter(
-    (d) => d.id in draft && draft[d.id] !== !!d.precompute,
-  );
-  const started = [
-    ...columnChanges.filter((c) => c.precompute).map((c) => c.dimension),
-    ...sqlChanges.filter((d) => draft[d.id]).map((d) => d.id),
-  ];
-  const stopped = [
-    ...columnChanges.filter((c) => !c.precompute).map((c) => c.dimension),
-    ...sqlChanges.filter((d) => !draft[d.id]).map((d) => d.id),
-  ];
-  const rowName = (key: string) =>
-    rows.find((r) => r.dimension === key)?.name ?? key;
-  const queryList = (ids: string[]) => ids.map(queryName).join(", ");
-  const nameList = (names: string[]) =>
-    names.length < 2
-      ? names.join("")
-      : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-
-  // What each save does to post-stratification, per assignment query.
-  const postStratificationEffects = exposureQueries.flatMap((q) => {
-    const moved = columnChanges.filter((c) =>
-      c.postStratificationExposureQueryIds.includes(q.id),
-    );
-    if (!moved.length) return [];
-    const added = moved
-      .filter((c) => c.precompute)
-      .map((c) => rowName(c.dimension));
-    const removed = moved
-      .filter((c) => !c.precompute)
-      .map((c) => rowName(c.dimension));
-    const after = (
-      draftSettings.queries?.exposure?.find((d) => d.id === q.id)
-        ?.postStratificationDimensions ?? []
-    ).map(rowName);
-    return [{ id: q.id, name: q.name, added, removed, after }];
-  });
-
-  const save = async () => {
-    await apiCall(`/datasource/${datasource.id}/dimension-config`, {
-      method: "PUT",
-      body: JSON.stringify({
-        dimensionSettings: Object.entries(draft).map(
-          ([dimension, precompute]) => ({ dimension, precompute }),
-        ),
-      }),
-    });
-    await mutateDefinitions();
-    setDraft({});
-    setConfirming(false);
-  };
-
   const postStratificationCount = rows.filter(
     (r) => r.postStratificationExposureQueryIds.length,
   ).length;
   const precomputeCount = rows.filter((r) => r.precompute).length;
+  const queryList = (ids: string[]) =>
+    ids
+      .map((id) => exposureQueries.find((q) => q.id === id)?.name ?? id)
+      .join(", ");
 
   return (
     <Box className="container-fluid pagecontents" p="3">
@@ -352,67 +211,13 @@ export default function DimensionsList() {
           current={dimensionForm}
         />
       )}
-      {confirming && (
-        <ConfirmDialog
-          title={`Save changes to ${datasource.name}?`}
-          content={
-            <Flex direction="column" gap="3" mt="5" mb="2">
-              <Box asChild pl="4" m="0">
-                <ul>
-                  {started.map((key) => (
-                    <li key={key}>
-                      <Text color="text-high">
-                        Start pre-computing{" "}
-                        <Text weight="semibold">{rowName(key)}</Text>
-                      </Text>
-                    </li>
-                  ))}
-                  {stopped.map((key) => (
-                    <li key={key}>
-                      <Text color="text-high">
-                        Stop pre-computing{" "}
-                        <Text weight="semibold">{rowName(key)}</Text>
-                      </Text>
-                    </li>
-                  ))}
-                </ul>
-              </Box>
-              {postStratificationEffects.map((e) => (
-                <Callout
-                  key={e.id}
-                  status={e.removed.length ? "warning" : "info"}
-                >
-                  {[
-                    e.added.length
-                      ? `${nameList(e.added)} will also be added to post-stratification on ${e.name}.`
-                      : "",
-                    e.removed.length
-                      ? `${nameList(e.removed)} will also be removed from post-stratification on ${e.name}.`
-                      : "",
-                    e.after.length
-                      ? `Post-stratification will use ${nameList(e.after)}.`
-                      : "Post-stratification will use no dimensions.",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                </Callout>
-              ))}
-            </Flex>
-          }
-          yesText="Save changes"
-          onConfirm={save}
-          onCancel={() => setConfirming(false)}
-        />
-      )}
-      {(guard.pendingHref || guard.confirmingSwitch) && (
-        <ConfirmDialog
-          title="Leave without saving?"
-          content="You have unsaved changes to these dimensions. Leaving discards them."
-          yesText="Keep editing"
-          noText="Leave"
-          onConfirm={guard.cancelNavigation}
-          onCancel={guard.confirmNavigation}
-          onDismiss={guard.cancelNavigation}
+      {editingPrecompute && (
+        <EditPrecomputeModal
+          datasource={datasource}
+          rows={rows}
+          canEditColumns={canEditColumns}
+          hasPipeline={hasPipeline}
+          close={() => setEditingPrecompute(false)}
         />
       )}
 
@@ -424,18 +229,27 @@ export default function DimensionsList() {
             </Heading>
             <Flex align="center" gap="3">
               {rows.length > 0 && addButton}
-              {canEditPipeline && (
+              {(canEditPrecompute || canEditPipeline) && (
                 <DropdownMenu
                   trigger={<MoreMenuTrigger label="More options" size="lg" />}
                   menuPlacement="end"
                 >
-                  <DropdownMenuItem
-                    onClick={() => {
-                      router.push(`/datasources/${datasource.id}#settings`);
-                    }}
-                  >
-                    Edit Data Pipeline Settings
-                  </DropdownMenuItem>
+                  {canEditPrecompute && (
+                    <DropdownMenuItem
+                      onClick={() => setEditingPrecompute(true)}
+                    >
+                      Edit Pre-Compute
+                    </DropdownMenuItem>
+                  )}
+                  {canEditPipeline && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        router.push(`/datasources/${datasource.id}#settings`);
+                      }}
+                    >
+                      Edit Data Pipeline
+                    </DropdownMenuItem>
+                  )}
                 </DropdownMenu>
               )}
             </Flex>
@@ -451,7 +265,7 @@ export default function DimensionsList() {
               <DataSourcePicker
                 value={datasource.id}
                 options={options}
-                onChange={(id) => guard.confirmThen(() => setDatasource(id))}
+                onChange={setDatasource}
                 confirmMessage={null}
               />
             </Box>
@@ -565,14 +379,6 @@ export default function DimensionsList() {
               </TableHeader>
               <TableBody>
                 {items.map((row) => {
-                  const disabledReason = precomputeDisabledReason(row);
-                  const removedFromPostStratification =
-                    !row.precompute &&
-                    columnChanges.some(
-                      (c) =>
-                        c.dimension === row.dimension &&
-                        c.postStratificationExposureQueryIds.length,
-                    );
                   return (
                     <TableRow key={row.id}>
                       <TableCell>
@@ -593,9 +399,7 @@ export default function DimensionsList() {
                         </Flex>
                       </TableCell>
                       <TableCell justify="center">
-                        {removedFromPostStratification ? (
-                          <Text color="text-low">Removed on save</Text>
-                        ) : row.postStratificationExposureQueryIds.length ? (
+                        {row.postStratificationExposureQueryIds.length ? (
                           <PostStratificationStatus
                             used={row.postStratificationExposureQueryIds}
                             all={row.exposureQueryIds}
@@ -604,20 +408,11 @@ export default function DimensionsList() {
                         ) : null}
                       </TableCell>
                       <TableCell justify="center">
-                        {/* A block wrapper, so the inline label doesn't sit on the text baseline. */}
-                        <Flex justify="center">
-                          <Checkbox
-                            value={precomputeOffForOrg ? false : row.precompute}
-                            setValue={(v) => togglePrecompute(row, v)}
-                            disabled={!!disabledReason}
-                            disabledMessage={disabledReason ?? undefined}
-                            label={
-                              <VisuallyHidden>
-                                Pre-compute {row.name}
-                              </VisuallyHidden>
-                            }
-                          />
-                        </Flex>
+                        {row.precompute && !precomputeOffForOrg && (
+                          <Flex aria-label="Pre-computed" display="inline-flex">
+                            <PiCheck />
+                          </Flex>
+                        )}
                       </TableCell>
                       <TableCell>
                         <RowActions
@@ -649,18 +444,6 @@ export default function DimensionsList() {
           </>
         )}
       </Flex>
-
-      {draftCount > 0 && (
-        <StagedEditsBar
-          pinned="page"
-          changes={
-            <Text weight="medium">{plural(draftCount, "unsaved change")}</Text>
-          }
-          saving={false}
-          onDiscard={() => setDraft({})}
-          onSave={() => setConfirming(true)}
-        />
-      )}
     </Box>
   );
 }

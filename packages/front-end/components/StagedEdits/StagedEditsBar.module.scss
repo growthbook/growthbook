@@ -49,11 +49,6 @@
   }
 }
 
-// Outside Settings the page content has no max width.
-.pinned.pinnedPage {
-  padding-right: calc(var(--page-padding) + var(--agent-rail-width, 0px));
-}
-
 .pinnedSpacer {
   height: var(--bottom-bar-clearance, 0px);
 }
