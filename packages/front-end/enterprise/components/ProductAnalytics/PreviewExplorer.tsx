@@ -1,7 +1,7 @@
 import { ReactNode, useEffect } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowClockwise } from "react-icons/pi";
-import { ago, datetime } from "shared/dates";
+import { abbreviateAgo, datetime } from "shared/dates";
 import { DEFAULT_EXPLORE_STATE } from "shared/enterprise";
 import type {
   ExplorationConfig,
@@ -160,7 +160,7 @@ function PreviewBody({
             {exploration && !outdated ? (
               <Tooltip content={datetime(exploration.dateUpdated)}>
                 <Text size="sm" color="text-mid">
-                  Updated {ago(exploration.dateUpdated)}
+                  Updated {abbreviateAgo(exploration.dateUpdated)}
                 </Text>
               </Tooltip>
             ) : null}
