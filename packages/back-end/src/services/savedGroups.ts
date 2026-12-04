@@ -55,6 +55,7 @@ import {
   dependentsReach,
   refreshThenReport,
 } from "back-end/src/events/relatedEntities";
+import { trackPendingEmit } from "back-end/src/events/bulkPublishCorrelation";
 import { queueSDKPayloadRefresh } from "./features";
 import { getContextForAgendaJobByOrgObject } from "./organizations";
 
@@ -253,11 +254,13 @@ export async function savedGroupUpdated(
     onReach?: (reach: EventReach) => Promise<unknown>;
   } = {},
 ) {
-  await refreshThenReport(
+  const work = refreshThenReport(
     baseContext.org,
     () => refreshSavedGroupPayloads(baseContext, groupId, projectsChanged),
     onReach,
   );
+  trackPendingEmit(baseContext, work);
+  await work;
 }
 
 async function refreshSavedGroupPayloads(
