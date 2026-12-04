@@ -88,3 +88,101 @@ $row-height: 46px;
   height: 24px;
   color: var(--green-11);
 }
+
+// What's New: always dark (wrapped in a dark Radix Theme), on the brand navy.
+// White text on #1f2d5c is about 13:1.
+$landmark: #1f2d5c;
+
+.whatsNew {
+  position: relative;
+  overflow: hidden;
+  min-height: 220px;
+  border-radius: var(--radius-4);
+  background: $landmark;
+}
+
+.slideTrack {
+  display: flex;
+  height: 100%;
+  transform: translateX(calc(var(--slide) * -100%));
+  transition: transform 500ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.slide {
+  flex: 0 0 100%;
+  padding: var(--space-4) var(--space-4) var(--space-8);
+  // Off-screen slides leave the tab order and the accessibility tree once
+  // they've slid out.
+  visibility: hidden;
+  transition: visibility 0s 500ms;
+
+  &.active {
+    visibility: visible;
+    transition: none;
+  }
+
+  p {
+    max-width: 34ch;
+    margin: 0;
+  }
+}
+
+.eyebrow {
+  color: var(--mint-11);
+}
+
+.slideCta {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--gray-a11);
+  border-radius: var(--radius-2);
+  background: var(--black-a5);
+  font-weight: 600;
+
+  &:hover {
+    background: var(--white-a3);
+  }
+}
+
+.slideControls {
+  position: absolute;
+  inset: auto 0 0;
+  padding: var(--space-2) var(--space-3);
+  background: linear-gradient(to top, $landmark 40%, transparent);
+}
+
+.dotTab {
+  // 24px hit area around a 6px dot.
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--gray-a9);
+  transition: width 200ms ease;
+
+  &.active {
+    width: 18px;
+    background: var(--mint-11);
+  }
+}
+
+.quickLinks {
+  margin: 0;
+  list-style: none;
+}
+
+.quickLinkIcon {
+  margin-right: var(--space-1);
+  vertical-align: -2px;
+}
