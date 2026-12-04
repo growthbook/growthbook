@@ -6,6 +6,7 @@ import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import { Environment } from "shared/types/organization";
 import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
 import MultiSelectField from "@/ui/MultiSelectField";
 import OptionCheck from "@/components/Forms/OptionCheck";
 import Tooltip from "@/ui/Tooltip";
@@ -29,14 +30,23 @@ const stateTip = (on: boolean) => (
   </>
 );
 
-function EnvironmentDot({ on, tip }: { on: boolean; tip?: ReactNode }) {
+// Focusable only outside the menu, where focus would close it.
+function EnvironmentDot({
+  on,
+  tip,
+  focusable = false,
+}: {
+  on: boolean;
+  tip?: ReactNode;
+  focusable?: boolean;
+}) {
   const dot = (
     <StatusDot
       inline
       color={stateColor(on)}
       role="img"
       aria-label={on ? "On" : "Off"}
-      tabIndex={tip ? 0 : undefined}
+      tabIndex={focusable ? 0 : undefined}
     />
   );
   return tip ? <Tooltip content={tip}>{dot}</Tooltip> : dot;
@@ -178,6 +188,7 @@ export default function RuleEnvironmentScopeField({
       <Flex as="span" align="center" gap="1" className={styles.envChip}>
         <EnvironmentDot
           on={chipOn(id)}
+          focusable
           tip={
             pickTurnsOn ? (
               <>
@@ -264,9 +275,7 @@ export default function RuleEnvironmentScopeField({
     <Box {...marginProps}>
       {label || bulkActions ? (
         <Flex mb="2" justify="between" align="baseline" gap="3">
-          <label className="mb-0" style={{ fontWeight: 600 }}>
-            {label}
-          </label>
+          <Text weight="semibold">{label}</Text>
           {bulkActions}
         </Flex>
       ) : null}
@@ -314,9 +323,8 @@ export default function RuleEnvironmentScopeField({
                   wipe === "in" && styles.wipeIn,
                   wipe === "out" && styles.wipeOut,
                 )}
-                style={{ fontWeight: 600 }}
               >
-                {option.label}
+                <Text weight="semibold">{option.label}</Text>
               </span>
             ) : (
               envValue(option.value)
