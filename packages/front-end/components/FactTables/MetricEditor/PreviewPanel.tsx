@@ -87,13 +87,11 @@ export default function PreviewPanel({
             <Box className={styles.sqlPreview}>
               {previewSql?.sql ? (
                 <Flex direction="column" gap="4">
-                  <Text color="text-mid" as="div">
-                    Illustrative SQL showing how experiments calculate this
-                    metric. The Preview tab runs a simpler daily query without
-                    exposure, metric windows, or per-unit capping.
+                  <Text size="sm" color="text-mid" as="div">
+                    How experiments calculate this metric
                   </Text>
                   <div>
-                    <Text weight="semibold" as="div" mb="1">
+                    <Text size="sm" weight="medium" as="div" mb="1">
                       Metric value (per user)
                     </Text>
                     <Code
@@ -104,7 +102,7 @@ export default function PreviewPanel({
                   </div>
                   {previewSql.denominatorSQL && (
                     <div>
-                      <Text weight="semibold" as="div" mb="1">
+                      <Text size="sm" weight="medium" as="div" mb="1">
                         Denominator
                       </Text>
                       <Code
@@ -115,7 +113,7 @@ export default function PreviewPanel({
                     </div>
                   )}
                   <div>
-                    <Text weight="semibold" as="div" mb="1">
+                    <Text size="sm" weight="medium" as="div" mb="1">
                       Experiment results
                     </Text>
                     <Code
