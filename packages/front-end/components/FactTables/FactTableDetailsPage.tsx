@@ -398,7 +398,7 @@ export default function FactTableDetailsPage({
                 close={() => setShowRecommended(false)}
               />
             )}
-            {recommendedMetrics.length > 0 && (
+            {!metricsEvent && recommendedMetrics.length > 0 && (
               <Callout
                 status="info"
                 mb="3"
