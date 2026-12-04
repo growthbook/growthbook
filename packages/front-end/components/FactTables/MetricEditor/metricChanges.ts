@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import cloneDeep from "lodash/cloneDeep";
 import get from "lodash/get";
+import isPlainObject from "lodash/isPlainObject";
 import set from "lodash/set";
 import { isEmptyInlineFilterPlaceholder } from "shared/experiments";
 import { sameCanonicalValue } from "shared/util";
@@ -128,6 +129,21 @@ export function getMetricChanges(
   return all.filter((change) => pathsChanged(before, after, change.paths));
 }
 
+// The deepest fields under a path that differ, so settings like the prior
+// carry over one field at a time.
+function changedLeaves(
+  before: FormValues,
+  after: FormValues,
+  path: string,
+): string[] {
+  if (!pathsChanged(before, after, [path])) return [];
+  const [a, b] = [get(before, path), get(after, path)];
+  if (!isPlainObject(a) || !isPlainObject(b)) return [path];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
+    changedLeaves(before, after, `${path}.${key}`),
+  );
+}
+
 // A draft's own edits over the metric as it's saved now, so a teammate's later
 // change to another field survives the draft's save. The definition moves as
 // one, since its fact tables belong to its data source.
@@ -140,7 +156,7 @@ export function rebaseDraft(
   const paths = getMetricChanges(base, draft).flatMap((change) =>
     DEFINITION_PATHS.includes(change.paths[0])
       ? DEFINITION_PATHS
-      : change.paths.filter((path) => pathsChanged(base, draft, [path])),
+      : change.paths.flatMap((path) => changedLeaves(base, draft, path)),
   );
   for (const path of new Set(paths)) {
     set(next, path, cloneDeep(get(draft, path)));
