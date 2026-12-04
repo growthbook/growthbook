@@ -1,4 +1,4 @@
-import { ReactElement, ReactNode } from "react";
+import { ReactElement, ReactNode, useRef } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
 import { Popover } from "@/ui/Popover";
@@ -26,6 +26,7 @@ export default function ItemSummary({
   children: ReactNode;
 }): ReactElement {
   const { open, setOpen, triggerProps } = useHoverIntent();
+  const anchor = useRef<HTMLDivElement>(null);
   const { label, Icon, mono } = ITEM_TYPES[type];
 
   return (
@@ -34,7 +35,7 @@ export default function ItemSummary({
       onOpenChange={setOpen}
       anchorOnly
       trigger={
-        <Box className={styles.summaryAnchor} {...triggerProps}>
+        <Box ref={anchor} className={styles.summaryAnchor} {...triggerProps}>
           {children}
         </Box>
       }
@@ -45,6 +46,14 @@ export default function ItemSummary({
       contentStyle={{ padding: 0 }}
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
+      // Radix counts focus on the row as outside the popover and would close
+      // it. When the popover mounts inside the row's own focusin, its document
+      // listener even receives that same event.
+      onFocusOutside={(e) => {
+        if (e.target instanceof Node && anchor.current?.contains(e.target)) {
+          e.preventDefault();
+        }
+      }}
       content={
         <Box p="3" {...triggerProps}>
           <Flex direction="column" gap="2">
