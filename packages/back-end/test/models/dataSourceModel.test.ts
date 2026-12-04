@@ -745,20 +745,22 @@ describe("storing dimension settings", () => {
   it("stores dimension settings only once the data source is confirmed", async () => {
     const unconfirmed = await renameQuery({ queries: { exposure: [query] } });
     expect(unconfirmed.queries.exposure[0].name).toBe("Renamed");
-    expect(unconfirmed).not.toHaveProperty("dimensionSettings");
+    expect(unconfirmed).not.toHaveProperty("exposureDimensionSettings");
     expect(unconfirmed.queries.exposure[0]).not.toHaveProperty(
       "postStratificationDimensions",
     );
 
     await datasources().deleteMany({});
     const confirmed = await renameQuery({
-      dimensionSettingsConfirmed: true,
-      dimensionSettings: [{ dimension: "exp:country", precompute: false }],
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: false },
+      ],
       queries: {
         exposure: [{ ...query, postStratificationDimensions: [] }],
       },
     });
-    expect(confirmed.dimensionSettings).toEqual([
+    expect(confirmed.exposureDimensionSettings).toEqual([
       { dimension: "exp:country", precompute: false },
     ]);
     expect(confirmed.queries.exposure[0].postStratificationDimensions).toEqual(

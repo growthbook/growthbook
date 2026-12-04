@@ -6,13 +6,13 @@ import {
 } from "shared/types/integrations";
 import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
-  applyDerivedDimensionSettings,
+  applyDerivedExposureDimensionSettings,
   countDimensionLevels,
-  deriveDimensionSettings,
+  deriveExposureDimensionSettings,
   derivePostStratificationDimensions,
   getDimensionsWithSpecifiedSlices,
-  omitUnconfirmedDimensionSettings,
-  syncDimensionSettingsWithSavedValues,
+  omitUnconfirmedExposureDimensionSettings,
+  syncExposureDimensionSettingsWithSavedValues,
   trimPrecomputedDimensionsToMaxCells,
 } from "../src/experiments/dimension-settings";
 
@@ -169,14 +169,14 @@ describe("deriving dimension settings", () => {
   });
 
   it("turns pre-compute on when a column fits in at least one query", () => {
-    expect(deriveDimensionSettings([tight])).toEqual([
+    expect(deriveExposureDimensionSettings([tight])).toEqual([
       { dimension: "exp:a", precompute: true },
       { dimension: "exp:big", precompute: true },
       { dimension: "exp:b", precompute: false },
       { dimension: "exp:empty", precompute: false },
     ]);
     expect(
-      deriveDimensionSettings([tight, roomy]).find(
+      deriveExposureDimensionSettings([tight, roomy]).find(
         (s) => s.dimension === "exp:b",
       ),
     ).toEqual({ dimension: "exp:b", precompute: true });
@@ -184,15 +184,15 @@ describe("deriving dimension settings", () => {
 
   it("overwrites stored values until confirmed, then keeps them", () => {
     const stored = (): DataSourceSettings => ({
-      dimensionSettings: [{ dimension: "exp:b", precompute: false }],
+      exposureDimensionSettings: [{ dimension: "exp:b", precompute: false }],
       queries: {
         exposure: [{ ...roomy, postStratificationDimensions: [] }],
       },
     });
 
     const unconfirmed = stored();
-    applyDerivedDimensionSettings(unconfirmed);
-    expect(unconfirmed.dimensionSettings).toEqual([
+    applyDerivedExposureDimensionSettings(unconfirmed);
+    expect(unconfirmed.exposureDimensionSettings).toEqual([
       { dimension: "exp:b", precompute: true },
     ]);
     expect(
@@ -202,14 +202,14 @@ describe("deriving dimension settings", () => {
     // Saves compare against the stored copy, so a writer that rebuilds its
     // queries without these fields must derive the same settings.
     const rebuilt: DataSourceSettings = { queries: { exposure: [roomy] } };
-    applyDerivedDimensionSettings(rebuilt);
+    applyDerivedExposureDimensionSettings(rebuilt);
     expect(rebuilt).toEqual(unconfirmed);
 
-    const confirmed = { ...stored(), dimensionSettingsConfirmed: true };
-    applyDerivedDimensionSettings(confirmed);
+    const confirmed = { ...stored(), exposureDimensionSettingsConfirmed: true };
+    applyDerivedExposureDimensionSettings(confirmed);
     expect(confirmed).toEqual({
       ...stored(),
-      dimensionSettingsConfirmed: true,
+      exposureDimensionSettingsConfirmed: true,
     });
   });
 
@@ -218,20 +218,20 @@ describe("deriving dimension settings", () => {
     const read: DataSourceSettings = {
       queries: { exposure: [cloneDeep(query)] },
     };
-    applyDerivedDimensionSettings(read);
+    applyDerivedExposureDimensionSettings(read);
 
-    const saved = omitUnconfirmedDimensionSettings(read);
+    const saved = omitUnconfirmedExposureDimensionSettings(read);
     expect(saved).toEqual({ queries: { exposure: [query] } });
     const readBack = cloneDeep(saved);
-    applyDerivedDimensionSettings(readBack);
+    applyDerivedExposureDimensionSettings(readBack);
     expect(readBack).toEqual(read);
 
-    const confirmed = { ...read, dimensionSettingsConfirmed: true };
-    expect(omitUnconfirmedDimensionSettings(confirmed)).toBe(confirmed);
+    const confirmed = { ...read, exposureDimensionSettingsConfirmed: true };
+    expect(omitUnconfirmedExposureDimensionSettings(confirmed)).toBe(confirmed);
   });
 });
 
-describe("syncDimensionSettingsWithSavedValues", () => {
+describe("syncExposureDimensionSettingsWithSavedValues", () => {
   it("turns on only columns that get their first values", () => {
     const previous = makeQuery(
       "q",
@@ -251,9 +251,9 @@ describe("syncDimensionSettingsWithSavedValues", () => {
       { postStratificationDimensions: [] },
     );
     expect(
-      syncDimensionSettingsWithSavedValues({
+      syncExposureDimensionSettingsWithSavedValues({
         settings: {
-          dimensionSettings: [
+          exposureDimensionSettings: [
             { dimension: "exp:kept", precompute: false },
             { dimension: "exp:fresh", precompute: false },
           ],
@@ -262,7 +262,7 @@ describe("syncDimensionSettingsWithSavedValues", () => {
         updated,
       }),
     ).toEqual({
-      dimensionSettings: [
+      exposureDimensionSettings: [
         { dimension: "exp:kept", precompute: false },
         { dimension: "exp:fresh", precompute: true },
         { dimension: "exp:added", precompute: true },
@@ -276,8 +276,8 @@ describe("queries without a dimensions list", () => {
   it("derive no settings instead of throwing", () => {
     const query = omit(makeQuery("q", []), "dimensions") as ExposureQuery;
     const settings: DataSourceSettings = { queries: { exposure: [query] } };
-    applyDerivedDimensionSettings(settings);
-    expect(settings.dimensionSettings).toEqual([]);
+    applyDerivedExposureDimensionSettings(settings);
+    expect(settings.exposureDimensionSettings).toEqual([]);
     expect(query.postStratificationDimensions).toEqual([]);
   });
 });

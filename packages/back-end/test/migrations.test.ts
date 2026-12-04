@@ -1047,7 +1047,7 @@ describe("Datasource Migration", () => {
           description: "Anonymous visitor id",
         },
       ],
-      dimensionSettings: [],
+      exposureDimensionSettings: [],
     });
   });
   it("updates old datasource objects - userIdTypes", () => {
@@ -1084,7 +1084,7 @@ describe("Datasource Migration", () => {
           description: "Anonymous visitor id",
         },
       ],
-      dimensionSettings: [],
+      exposureDimensionSettings: [],
     });
 
     const userIdTypes: DataSourceSettings = {
@@ -1102,7 +1102,7 @@ describe("Datasource Migration", () => {
       }).settings,
     ).toEqual({
       ...userIdTypes,
-      dimensionSettings: [],
+      exposureDimensionSettings: [],
     });
   });
 
@@ -1144,7 +1144,7 @@ describe("Datasource Migration", () => {
 
     expect(upgradeDatasourceObject(cloneDeep(ds)).settings).toEqual({
       ...ds.settings,
-      dimensionSettings: [{ dimension: "exp:foo", precompute: false }],
+      exposureDimensionSettings: [{ dimension: "exp:foo", precompute: false }],
       queries: {
         experimentsQuery: "testing",
         exposure: [
@@ -1207,7 +1207,7 @@ describe("Datasource Migration", () => {
 
     expect(upgradeDatasourceObject(cloneDeep(ds)).settings).toEqual({
       ...ds.settings,
-      dimensionSettings: [],
+      exposureDimensionSettings: [],
       queries: {
         exposure: [
           {

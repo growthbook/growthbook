@@ -18,8 +18,8 @@ import {
   parseOptionalInt,
 } from "shared/util";
 import {
-  applyDerivedDimensionSettings,
-  omitUnconfirmedDimensionSettings,
+  applyDerivedExposureDimensionSettings,
+  omitUnconfirmedExposureDimensionSettings,
 } from "shared/experiments";
 import {
   DataSourceInterface,
@@ -624,7 +624,7 @@ export async function createDataSource(
   try {
     model = (await DataSourceModel.create({
       ...datasource,
-      settings: omitUnconfirmedDimensionSettings(datasource.settings),
+      settings: omitUnconfirmedExposureDimensionSettings(datasource.settings),
     })) as DataSourceDocument;
   } catch (error) {
     // The fixed managed-warehouse id can lose to {id, organization} instead of
@@ -879,7 +879,7 @@ export async function updateDataSource(
     // The stored copy was read with its derived dimension settings, so a writer
     // that rebuilds its queries without them would always look changed.
     const settings = cloneDeep(updates.settings);
-    applyDerivedDimensionSettings(settings);
+    applyDerivedExposureDimensionSettings(settings);
     updates.settings = await validateExposureQueriesAndAddMissingIds(
       context,
       datasource,
@@ -945,7 +945,9 @@ export async function updateDataSource(
         $set: updates.settings
           ? {
               ...updates,
-              settings: omitUnconfirmedDimensionSettings(updates.settings),
+              settings: omitUnconfirmedExposureDimensionSettings(
+                updates.settings,
+              ),
             }
           : updates,
       },
