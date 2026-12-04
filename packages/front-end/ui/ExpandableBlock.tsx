@@ -1,9 +1,7 @@
 import { ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Box } from "@radix-ui/themes";
-import clsx from "clsx";
 import useIsOverflowing from "@/hooks/useIsOverflowing";
 import Link from "@/ui/Link";
-import styles from "./ExpandableBlock.module.scss";
 
 const DEFAULT_MAX_HEIGHT = 150;
 
@@ -13,25 +11,18 @@ export default function ExpandableBlock({
   maxHeight = DEFAULT_MAX_HEIGHT,
   defaultExpanded = false,
   bleed = false,
-  clamp = true,
-  animate = false,
 }: {
   children: ReactNode;
   maxHeight?: number;
   defaultExpanded?: boolean;
   // Negative margin so a parent's hover tint can bleed past this block.
   bleed?: boolean;
-  // False shows everything with no link.
-  clamp?: boolean;
-  // Animates the height as it opens and closes, unless reduced motion is set.
-  animate?: boolean;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const contentId = useId();
   const overflows = useIsOverflowing(content, maxHeight);
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const open = expanded || !clamp;
-  const clamped = overflows && !open;
+  const clamped = overflows && !expanded;
 
   useEffect(() => {
     if (defaultExpanded) setExpanded(true);
@@ -41,14 +32,10 @@ export default function ExpandableBlock({
     <Box>
       <Box
         id={contentId}
-        className={clsx(
-          clamped && "fade-mask-bottom-1rem",
-          animate && styles.animate,
-        )}
+        className={clamped ? "fade-mask-bottom-1rem" : undefined}
         style={{
-          // A keyword, not none, so the height can animate.
-          maxHeight: open
-            ? "max-content"
+          maxHeight: expanded
+            ? undefined
             : bleed
               ? `calc(${maxHeight}px + 2 * var(--space-1))`
               : maxHeight,
@@ -65,7 +52,7 @@ export default function ExpandableBlock({
       >
         <div ref={content}>{children}</div>
       </Box>
-      {overflows && clamp ? (
+      {overflows ? (
         <Link
           size="sm"
           aria-expanded={expanded}

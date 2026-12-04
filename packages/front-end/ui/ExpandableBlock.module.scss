@@ -1,9 +1,0 @@
-// Height animates where interpolate-size is supported; elsewhere it snaps.
-.animate {
-  interpolate-size: allow-keywords;
-  transition: max-height 0.25s ease;
-
-  @media (prefers-reduced-motion: reduce) {
-    transition: none;
-  }
-}
