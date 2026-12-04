@@ -179,6 +179,7 @@ import {
 import { assessRevisionApproval } from "back-end/src/services/featurePublishGates";
 import { linkFeatureToContextualBandit } from "back-end/src/enterprise/services/contextualBandits";
 import { resolveHoldoutExperimentToLink } from "back-end/src/services/holdouts";
+import { resolveOwnerToUserId } from "back-end/src/services/owner";
 import { assertFeatureArchiveDependentsGuard } from "back-end/src/services/archiveDependentsGuard";
 import { assertFeatureMoveDependentsGuard } from "back-end/src/services/moveDependentsGuard";
 import { assertPendingScheduleAcknowledged } from "back-end/src/revisions/pendingScheduleGuard";
@@ -3576,7 +3577,9 @@ export async function postFeatureSync(
     metadata.description = data.description;
   }
   if ((data.owner ?? null) !== null && data.owner !== feature.owner) {
-    metadata.owner = data.owner;
+    metadata.owner = data.owner
+      ? await resolveOwnerToUserId(data.owner, context)
+      : data.owner;
   }
   if ((data.tags ?? null) !== null && !isEqual(data.tags, feature.tags ?? [])) {
     metadata.tags = data.tags;
@@ -5410,6 +5413,12 @@ export async function putFeature(
         !isEqual(v, effective(k)),
     ),
   ) as Partial<FeatureInterface>;
+  if (metadataUpdates.owner) {
+    metadataUpdates.owner = await resolveOwnerToUserId(
+      metadataUpdates.owner,
+      context,
+    );
+  }
   const stagedTargeting = withStagedTargeting(feature, targetDraft?.metadata);
   normalizeTargetingInUpdates(metadataUpdates, stagedTargeting);
   assertTargetingDestination({

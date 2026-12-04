@@ -3,7 +3,7 @@ import { PiCheck, PiDatabase } from "react-icons/pi";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 import Button from "@/ui/Button";
-import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 
 // Ghost-button Data Source menu, for toolbars such as the Explorer's.
 export default function DataSourcePicker({
@@ -28,12 +28,21 @@ export default function DataSourcePicker({
     <DropdownMenu
       disabled={isDisabled}
       trigger={
-        <Button variant="ghost" icon={<PiDatabase />} disabled={isDisabled}>
+        <Button
+          variant="ghost"
+          icon={<PiDatabase />}
+          disabled={isDisabled}
+          truncate
+        >
           <Flex align="center" gap="2">
-            <Text weight="medium">
-              {current?.name || "Select a Data Source"}
-            </Text>
-            <ChevronDownIcon />
+            <TruncatedText
+              text={current?.name || "Select a Data Source"}
+              weight="medium"
+              focusable={false}
+            />
+            <Flex flexShrink="0">
+              <ChevronDownIcon />
+            </Flex>
           </Flex>
         </Button>
       }
