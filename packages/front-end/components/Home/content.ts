@@ -34,7 +34,8 @@ export const WHATS_NEW_SLIDES: Slide[] = [
     href: `${docsOrigin}/integrations/ai-agents/agent-skills/`,
     external: true,
   },
-  // shortcut: duplicated from GetStarted advancedFeatureList, dedupe when GetStarted is retired.
+  // shortcut: these 3 slides (Dev Tools, Code Refs, Data Pipeline Mode) copy GetStarted's
+  // advancedFeatureList and drift if its copy changes; dedupe when GetStarted is retired.
   {
     eyebrow: "Advanced feature",
     title: "Dev Tools",
