@@ -14,7 +14,6 @@ import { formatExplorationDateRange } from "@/enterprise/components/ProductAnaly
 import { useDashboards } from "@/hooks/useDashboards";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
-import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
@@ -22,16 +21,19 @@ import SetProjectDefaultModal from "./SetProjectDefaultModal";
 import styles from "./Home.module.scss";
 
 // The Dashboard block. index.tsx mounts it only with the commercial feature
-// and keys it by Project, so a Project switch re-reads the Dashboard Pick.
+// and keys it by org and Project, so a switch re-reads the Dashboard Pick.
 // This is the only writer of the Pick.
-export default function HomeDashboard(): ReactElement | null {
-  const { orgId } = useAuth();
+export default function HomeDashboard({
+  orgId,
+}: {
+  orgId: string;
+}): ReactElement | null {
   const { project, projects, getProjectById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const [settingDefault, setSettingDefault] = useState(false);
   const currentProject = project ? (getProjectById(project) ?? null) : null;
   const [pickId, setPickId] = useSessionStorage<string | null>(
-    dashboardPickKey(orgId ?? "", project),
+    dashboardPickKey(orgId, project),
     null,
   );
   const { dashboards } = useDashboards(false);

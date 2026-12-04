@@ -3,6 +3,7 @@ import { Box, Flex } from "@radix-ui/themes";
 import Heading from "@/ui/Heading";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useAuth } from "@/services/auth";
 import { greeting } from "./greeting";
 import HomeDashboard from "./HomeDashboard";
 import JumpBackIn from "./JumpBackIn";
@@ -14,6 +15,7 @@ import styles from "./Home.module.scss";
 export default function HomePage(): ReactElement {
   const { name, hasCommercialFeature } = useUser();
   const { project } = useDefinitions();
+  const { orgId } = useAuth();
   return (
     <Box className={styles.grid}>
       <Box className={styles.full}>
@@ -21,16 +23,16 @@ export default function HomePage(): ReactElement {
           {greeting(new Date().getHours(), name ?? "")}
         </Heading>
       </Box>
-      <NeedsAttention key={project} />
+      <NeedsAttention key={`needs-attention:${project}`} />
       <JumpBackIn />
       <Flex direction="column" gap="4" minWidth="0">
         <WhatsNew />
         <QuickLinks />
       </Flex>
       {/* The one commercial check: without it Home never fetches /dashboards.
-          Keyed so a Project switch re-reads that Project's Dashboard Pick. */}
-      {hasCommercialFeature("product-analytics-dashboards") ? (
-        <HomeDashboard key={project} />
+          Keyed by org and Project so a switch re-reads that Dashboard Pick. */}
+      {orgId && hasCommercialFeature("product-analytics-dashboards") ? (
+        <HomeDashboard key={`dashboard:${orgId}:${project}`} orgId={orgId} />
       ) : null}
     </Box>
   );
