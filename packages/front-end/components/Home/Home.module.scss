@@ -32,7 +32,6 @@
   border-bottom: none;
 }
 
-// Every list row on Home, including its loading skeleton, is this tall.
 $row-height: 46px;
 
 .row {
@@ -46,8 +45,6 @@ $row-height: 46px;
 .rows {
   flex: 1;
 
-  // A short last page keeps a full page's height, so the pager stays put.
-  // --page-size is set from NEEDS_ATTENTION_PAGE_SIZE.
   &.paged {
     min-height: calc(var(--page-size) * #{$row-height});
   }
@@ -86,7 +83,6 @@ $row-height: 46px;
 
 .pager {
   padding: var(--space-2) var(--space-3);
-  // Keeps "1–6 of 13" from shifting width as the page changes.
   font-variant-numeric: tabular-nums;
 }
 
@@ -96,15 +92,11 @@ $row-height: 46px;
   color: var(--green-11);
 }
 
-// The popover anchor wraps the row. Two classes so the row still fills the
-// width over the Popover's own anchor reset (all: unset; inline-flex).
 .summaryAnchor:global(.rt-Box) {
   display: flex;
   flex-direction: column;
 }
 
-// What's New: always dark (wrapped in a dark Radix Theme), on the brand navy.
-// White text on #1f2d5c is about 13:1.
 $landmark: #1f2d5c;
 
 .whatsNew {
@@ -129,8 +121,6 @@ $landmark: #1f2d5c;
 .slide {
   flex: 0 0 100%;
   padding: var(--space-4) var(--space-4) var(--space-8);
-  // Off-screen slides leave the tab order and the accessibility tree once
-  // they've slid out.
   visibility: hidden;
   transition: visibility 0s 500ms;
 

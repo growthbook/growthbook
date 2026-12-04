@@ -8,8 +8,6 @@ import { ITEM_TYPES, ItemType } from "./itemTypes";
 import { useHoverIntent } from "./useHoverIntent";
 import styles from "./Home.module.scss";
 
-// A read-only summary of a Home row, shown on hover or keyboard focus. The row
-// itself stays the link.
 export default function ItemSummary({
   type,
   name,
@@ -20,7 +18,6 @@ export default function ItemSummary({
 }: {
   type: ItemType;
   name: string;
-  // `tooltip` explains the status; it shows under the badge.
   badge?: { label: string; color: RadixColor; tooltip: string };
   summary?: string;
   meta?: ReactNode;
@@ -48,8 +45,7 @@ export default function ItemSummary({
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
       // Radix counts focus on the row as outside the popover and would close
-      // it. When the popover mounts inside the row's own focusin, its document
-      // listener even receives that same event.
+      // it.
       onFocusOutside={(e) => {
         if (e.target instanceof Node && anchor.current?.contains(e.target)) {
           e.preventDefault();
