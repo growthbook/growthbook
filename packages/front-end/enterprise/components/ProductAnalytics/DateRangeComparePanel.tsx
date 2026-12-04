@@ -22,9 +22,11 @@ import {
   resolveComparisonPreviousTimeFrame,
 } from "shared/enterprise";
 import { getValidDate, getValidDateOffsetByUTC } from "shared/dates";
+import clsx from "clsx";
 import Button from "@/ui/Button";
 import DatePicker from "@/components/DatePicker";
 import Field from "@/components/Forms/Field";
+import TextField from "@/ui/TextField";
 import { Select, SelectItem } from "@/ui/Select";
 import HelperText from "@/ui/HelperText";
 import Switch from "@/ui/Switch";
@@ -102,17 +104,15 @@ function TypedDateField({
   }
 
   return (
-    <Field
+    <TextField
       id={id}
       aria-label={ariaLabel}
       type="date"
       min={`${MIN_TYPED_YEAR}-01-01`}
       max={`${MAX_TYPED_YEAR}-12-31`}
-      containerClassName="mb-0"
       size="md"
-      className={styles.typedDate}
+      inputClassName={clsx(styles.typedDate, hasError && "error")}
       disabled={disabled}
-      outlineStyle={hasError ? "error" : undefined}
       aria-invalid={hasError || undefined}
       aria-describedby={hasError ? errorId : undefined}
       value={text}
@@ -526,7 +526,7 @@ export default function DateRangeComparePanel({
             ) : (
               <>
                 <Flex direction="column" gap="1" mb="3">
-                  <Flex align="center" gap="2" style={{ minWidth: 0 }}>
+                  <Flex align="center" gap="2" minWidth="0">
                     <TypedDateField
                       id={`${customComparisonId}-range-start`}
                       ariaLabel="Start date"

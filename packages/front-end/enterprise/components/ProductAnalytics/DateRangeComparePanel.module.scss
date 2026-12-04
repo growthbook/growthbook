@@ -1,7 +1,7 @@
 .typedDate {
   width: 130px;
 
-  &::-webkit-calendar-picker-indicator {
+  input::-webkit-calendar-picker-indicator {
     display: none;
   }
 }
