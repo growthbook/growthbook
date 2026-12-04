@@ -25,12 +25,12 @@ export default function PreviewUnitSelect({
 }) {
   return (
     <Flex align="center" justify="between" gap="3">
-      <Text weight="medium" color="text-high">
+      <Text size="sm" weight="medium" color="text-high">
         {label}
       </Text>
       <Box flexGrow="1" minWidth="0" maxWidth="200px">
         <Select
-          size="md"
+          size="sm"
           aria-label={label}
           triggerClassName={styles.trigger}
           value={value ?? ""}
