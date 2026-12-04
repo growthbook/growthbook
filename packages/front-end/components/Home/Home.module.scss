@@ -5,8 +5,33 @@
   gap: var(--space-4);
   max-width: 1280px;
   margin: 0 auto;
+
+  @media (max-width: 1180px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .full {
   grid-column: 1 / -1;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.cardHeader {
+  padding: var(--space-3) 14px 10px;
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+// Every list row on Home, including its loading skeleton, is this tall.
+.row {
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 6px var(--space-3);
+  border-bottom: 1px solid var(--gray-a4);
 }
