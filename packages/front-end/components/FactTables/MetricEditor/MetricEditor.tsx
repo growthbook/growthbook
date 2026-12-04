@@ -790,7 +790,8 @@ export default function MetricEditor({
               labelAlign="center"
               changed={changed("metricType")}
             >
-              <Box flexGrow="1">
+              {/* Wide enough for the longest type description. */}
+              <Box flexGrow="1" maxWidth="560px">
                 <MetricTypeSelect
                   value={formType}
                   onChange={changeFormType}
