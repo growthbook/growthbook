@@ -123,9 +123,11 @@ export default function WhatsNew(): ReactElement {
               <Heading as="h3" size="md" color="text-high">
                 {slide.title}
               </Heading>
-              <Text as="p" color="text-high">
-                {slide.body}
-              </Text>
+              <Box maxWidth="34ch">
+                <Text as="p" color="text-high" m="0">
+                  {slide.body}
+                </Text>
+              </Box>
               <Flex align="center" gap="2" mt="1">
                 <Link
                   href={slide.href}
@@ -164,7 +166,7 @@ export default function WhatsNew(): ReactElement {
                   tabIndex={i === index ? 0 : -1}
                   className={styles.dotTab}
                   // Radix ghost buttons carry a negative margin.
-                  style={{ margin: 0 }}
+                  m="0"
                   onClick={() => show(i)}
                   onKeyDown={(e) => onTabKey(e, i)}
                 >
@@ -214,7 +216,7 @@ function ControlButton({
         size="2"
         aria-label={label}
         // Radix ghost buttons carry a negative margin.
-        style={{ margin: 0 }}
+        m="0"
         onClick={onClick}
       >
         {children}

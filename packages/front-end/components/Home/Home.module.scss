@@ -52,7 +52,7 @@ $row-height: 46px;
 .naRow,
 .recentRow {
   &:hover,
-  &:focus-visible {
+  :focus-visible > & {
     background: var(--gray-a2);
   }
 }
@@ -122,11 +122,6 @@ $slide-duration: 500ms;
   &.active {
     visibility: visible;
     transition: none;
-  }
-
-  p {
-    max-width: 34ch;
-    margin: 0;
   }
 }
 

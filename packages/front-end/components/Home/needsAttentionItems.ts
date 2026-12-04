@@ -261,7 +261,7 @@ export function fromSafeRollout(
     daysLeft,
   })?.status;
   const status: NeedsAttentionStatus | null =
-    result === "unhealthy" || result === "rollback-now"
+    result === "unhealthy" || (result === "rollback-now" && !sr.rampScheduleId)
       ? result
       : daysLeft <= 0
         ? "needs-decision"

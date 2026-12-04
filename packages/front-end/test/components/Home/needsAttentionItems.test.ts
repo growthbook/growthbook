@@ -356,6 +356,26 @@ describe("fromSafeRollout", () => {
     expect(fromSafeRollout(sr, flagMeta, health, NOW)).toBeNull();
   });
 
+  it("never asks to roll back a ramp schedule's monitoring, since the ramp pauses", () => {
+    const sr = safeRollout({
+      rampScheduleId: "rs_1",
+      analysisSummary: {
+        snapshotId: "snp_1",
+        health: { srm: 0.5, multipleExposures: 0, totalUsers: 20000 },
+        resultsStatus: {
+          settings: { sequentialTesting: true },
+          variations: [
+            {
+              variationId: "1",
+              guardrailMetrics: { met_1: { status: "lost" } },
+            },
+          ],
+        },
+      },
+    });
+    expect(fromSafeRollout(sr, flagMeta, health, NOW)).toBeNull();
+  });
+
   it("skips a Safe Rollout left over from a deleted flag with the same key", () => {
     const due = safeRollout({ maxDuration: { amount: 1, unit: "days" } });
     const recreated = {

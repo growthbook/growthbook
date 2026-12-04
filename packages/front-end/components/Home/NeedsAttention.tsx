@@ -1,13 +1,12 @@
-import { CSSProperties, ReactElement, ReactNode, useState } from "react";
+import { CSSProperties, ReactElement, useId, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiCheckCircle } from "react-icons/pi";
 import clsx from "clsx";
-import { ago, datetime } from "shared/dates";
+import { datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
-import Tooltip from "@/ui/Tooltip";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import HomeCard from "./HomeCard";
@@ -52,36 +51,38 @@ export default function NeedsAttention(): ReactElement {
                 <NeedsAttentionRow key={item.key} item={item} />
               ))}
             </Box>
-            <Flex align="center" justify="between" className={styles.pager}>
-              <Text size="sm" color="text-mid">
-                {first === last ? first : `${first}–${last}`} of {total}
-              </Text>
-              <Flex gap="1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  color="gray"
-                  icon={<PiCaretLeft />}
-                  aria-label="Previous page"
-                  disabled={page <= 1}
-                  onClick={() => setRequestedPage(page - 1)}
-                >
-                  Previous
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  color="gray"
-                  icon={<PiCaretRight />}
-                  iconPosition="right"
-                  aria-label="Next page"
-                  disabled={page >= pageCount}
-                  onClick={() => setRequestedPage(page + 1)}
-                >
-                  Next
-                </Button>
+            {pageCount > 1 ? (
+              <Flex align="center" justify="between" className={styles.pager}>
+                <Text size="sm" color="text-mid">
+                  {first === last ? first : `${first}–${last}`} of {total}
+                </Text>
+                <Flex gap="1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    color="gray"
+                    icon={<PiCaretLeft />}
+                    aria-label="Previous page"
+                    disabled={page <= 1}
+                    onClick={() => setRequestedPage(page - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    color="gray"
+                    icon={<PiCaretRight />}
+                    iconPosition="right"
+                    aria-label="Next page"
+                    disabled={page >= pageCount}
+                    onClick={() => setRequestedPage(page + 1)}
+                  >
+                    Next
+                  </Button>
+                </Flex>
               </Flex>
-            </Flex>
+            ) : null}
           </>
         );
       }}
@@ -97,27 +98,19 @@ function NeedsAttentionRow({
   const { project, getProjectById } = useDefinitions();
   const { userId, getOwnerDisplay } = useUser();
   const { label: typeLabel, Icon, mono } = ITEM_TYPES[item.type];
+  const descriptionId = useId();
   const status = NEEDS_ATTENTION_STATUS[item.status];
   const isMine = (userId ?? null) !== null && item.ownerId === userId;
   const ownerName = getOwnerDisplay(item.ownerId) || "";
   const owner = isMine ? "You" : shortName(ownerName);
   const ownedBy = isMine ? "you" : ownerName;
-  const date = new Date(item.updated);
-  const updated = (
-    <Tooltip content={datetime(date)}>
-      <span>{ago(date)}</span>
-    </Tooltip>
-  );
+  const updated = datetime(new Date(item.updated));
   const showProject = !project;
   const projectName =
     item.projectId === null ? "" : (getProjectById(item.projectId)?.name ?? "");
-  const ownerAndTime: ReactNode = ownedBy ? (
-    <>
-      Owned by {ownedBy} · updated {updated}
-    </>
-  ) : (
-    <>Updated {updated}</>
-  );
+  const ownerAndTime = ownedBy
+    ? `Owned by ${ownedBy} · updated ${updated}`
+    : `Updated ${updated}`;
 
   return (
     <ItemSummary
@@ -125,39 +118,41 @@ function NeedsAttentionRow({
       name={item.name}
       badge={status}
       summary={item.summary}
+      descriptionId={descriptionId}
       meta={
-        showProject && projectName ? (
-          <>
-            {projectName} · {ownerAndTime}
-          </>
-        ) : (
-          ownerAndTime
-        )
+        showProject && projectName
+          ? `${projectName} · ${ownerAndTime}`
+          : ownerAndTime
       }
     >
       <Link
         href={item.href}
         color="inherit"
         underline="none"
-        className={clsx(styles.row, styles.naRow, {
-          [styles.withProject]: showProject,
-        })}
+        block
+        aria-describedby={descriptionId}
       >
-        <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
-        <Flex direction="column" minWidth="0">
-          <Text weight="medium" color="text-high" mono={mono} truncate>
-            {item.name}
-          </Text>
-          <Text size="sm" color="text-mid" truncate>
-            {owner ? `${item.reason} · ${owner}` : item.reason}
-          </Text>
-        </Flex>
-        {showProject ? (
-          <Text size="sm" color="text-mid" truncate>
-            {projectName}
-          </Text>
-        ) : null}
-        <Badge label={status.label} color={status.color} variant="soft" />
+        <Box
+          className={clsx(styles.row, styles.naRow, {
+            [styles.withProject]: showProject,
+          })}
+        >
+          <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
+          <Flex direction="column" minWidth="0">
+            <Text weight="medium" color="text-high" mono={mono} truncate>
+              {item.name}
+            </Text>
+            <Text size="sm" color="text-mid" truncate>
+              {owner ? `${item.reason} · ${owner}` : item.reason}
+            </Text>
+          </Flex>
+          {showProject ? (
+            <Text size="sm" color="text-mid" truncate>
+              {projectName}
+            </Text>
+          ) : null}
+          <Badge label={status.label} color={status.color} variant="soft" />
+        </Box>
       </Link>
     </ItemSummary>
   );
