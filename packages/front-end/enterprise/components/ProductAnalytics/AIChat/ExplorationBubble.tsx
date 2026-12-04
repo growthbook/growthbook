@@ -114,7 +114,7 @@ export default function ExplorationBubble({
                 color="violet"
                 onClick={() => setShowSaveModal(true)}
               >
-                Save to Dashboard
+                Save to dashboard
               </Button>
             )}
           {explorerUrl && (
