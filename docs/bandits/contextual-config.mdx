@@ -180,11 +180,11 @@ You can change this while the bandit is running; it takes effect on the next ref
 
 ### Treat every exposure as distinct
 
-By default, each user is analyzed using only their **first exposure**: every user is one unit, and later assignment rows for that user are ignored. Enable **Treat every exposure as distinct ** to instead treat **every row** in your [Contextual Bandit Assignment Query](#4-create-a-contextual-bandit-assignment-query) as its own exposure unit. This lets the bandit learn from repeated exposures by the same user.
+By default, each user is analyzed using only their **first exposure**: every user is one unit, and later assignment rows for that user are ignored. Enable **Treat every exposure as distinct** to instead treat **every row** in your [Contextual Bandit Assignment Query](#4-create-a-contextual-bandit-assignment-query) as its own exposure unit. This lets the bandit learn from repeated exposures by the same user.
 
 Like prior sample size, this is set **per bandit**:
 
-1. When creating a bandit, or on the bandit's page under **Edit Analysis & Metrics**, enable **Treat every exposure as a distinct session**.
+1. When creating a bandit, or on the bandit's page under **Edit Analysis & Metrics**, enable **Treat every exposure as distinct**.
 2. Choose how user-level metric events attach to exposures (see below).
 3. Save. Existing bandits default to off (first exposure) and can opt in at any time; the change takes effect on the next refresh.
 
