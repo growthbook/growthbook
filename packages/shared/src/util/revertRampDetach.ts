@@ -91,19 +91,25 @@ export function publishRampDetaches(
 }
 
 // The targets of `schedule` that `detaches` remove, matched as the detach does.
-export function detachedRampTargets<T extends { ruleId?: string | null }>(
+export function detachedRampTargets<
+  T extends { ruleId?: string | null; entityId: string },
+>(
+  featureId: string,
   schedule: { id: string; targets: T[] },
   detaches: Pick<RevisionRampDetachAction, "rampScheduleId" | "ruleId">[],
 ): T[] {
   return detaches
     .filter((d) => d.rampScheduleId === schedule.id)
-    .flatMap((d) => rampTargetsDetachedBy(schedule.targets, d.ruleId));
+    .flatMap((d) =>
+      rampTargetsDetachedBy(schedule.targets, featureId, d.ruleId),
+    );
 }
 
 // Dashboard copy names the rules only; REST callers also get the schedules,
 // since they have no page showing them. A schedule left with no targets is
 // deleted, so the copy says "delete" when that is every affected schedule.
 export function revertRampStopWarning(
+  featureId: string,
   detaches: RevisionRampDetachAction[],
   schedules: Pick<RampScheduleInterface, "id" | "name" | "targets">[],
   {
@@ -122,7 +128,7 @@ export function revertRampStopWarning(
   );
   // "Delete" only when the detach really leaves the schedule empty.
   const deletesAll = affected.every((s) => {
-    const detached = detachedRampTargets(s, detaches);
+    const detached = detachedRampTargets(featureId, s, detaches);
     return s.targets.every((t) => detached.includes(t));
   });
   const plural = affected.length > 1;

@@ -1775,10 +1775,10 @@ export async function putOrganization(
     if (ownerEmail && ownerEmail !== org.ownerEmail) {
       // the owner email is being changed
       const newOwnerUser = await getUserByEmail(ownerEmail);
-      if (!newOwnerUser) {
-        throw Error("New owner does not have an account");
+      if (!newOwnerUser || !org.members.some((m) => m.id === newOwnerUser.id)) {
+        throw Error("The new owner must be a member of this organization");
       }
-      updates.ownerEmail = ownerEmail;
+      updates.ownerEmail = newOwnerUser.email;
       orig.ownerEmail = org.ownerEmail;
       // send email to original owner and new owner alerting them of the change:
       try {
@@ -1786,7 +1786,7 @@ export async function putOrganization(
           req.email,
           org.name,
           org.ownerEmail,
-          ownerEmail,
+          newOwnerUser.email,
         );
       } catch (e) {
         req.log.error(e, "Failed to send owner email change email");

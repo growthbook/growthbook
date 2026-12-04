@@ -2,6 +2,7 @@ import { z } from "zod";
 import { DifferenceType, StatsEngine } from "shared/types/stats";
 import { SnapshotMetric } from "shared/types/experiment-snapshot";
 import { MetricDefaults } from "shared/types/organization";
+import { isDefined } from "../util";
 import {
   ExperimentMetricDefinition,
   getMetricResultStatus,
@@ -16,6 +17,24 @@ export type AdjustmentEffectSize = "small" | "moderate" | "large";
 export interface MetricResults {
   metric: ExperimentMetricDefinition;
   variations: SnapshotMetric[];
+}
+
+/**
+ * Each metric in the results as a `MetricResults`. Ids that are not in the
+ * metric map (slice and funnel-step ids) and metrics missing from a variation
+ * are skipped.
+ */
+export function toMetricResultsList(
+  variations: { metrics: Record<string, SnapshotMetric> }[],
+  metricMap: Map<string, ExperimentMetricDefinition>,
+): MetricResults[] {
+  return Object.keys(variations[0]?.metrics ?? {}).flatMap((metricId) => {
+    const metric = metricMap.get(metricId);
+    if (!metric) return [];
+    const stats = variations.map((variation) => variation.metrics[metricId]);
+    if (!stats.every(isDefined)) return [];
+    return [{ metric, variations: stats }];
+  });
 }
 
 export type SupplementalField = keyof NonNullable<
@@ -35,7 +54,7 @@ export interface AdjustmentClassification {
 }
 
 export interface AdjustmentImpact extends AdjustmentClassification {
-  field: SupplementalField;
+  field: keyof AdjustmentImpactSettings;
   label: string;
 }
 
@@ -148,15 +167,28 @@ export function parseAdjustmentImpactSettings(
   return parsed.success ? parsed.data : DEFAULT_ADJUSTMENT_IMPACT_SETTINGS;
 }
 
-const ADJUSTMENTS: {
+// `apiName` is how the REST API names the adjustment.
+const ADJUSTMENTS = [
+  {
+    field: "unstratified",
+    label: "Post-stratification",
+    apiName: "post-stratification",
+  },
+  { field: "cupedUnadjusted", label: "CUPED", apiName: "cuped" },
+  { field: "flatPrior", label: "Bayesian prior", apiName: "bayesian-prior" },
+  { field: "uncapped", label: "Capping", apiName: "capping" },
+] as const satisfies {
   field: keyof AdjustmentImpactSettings;
   label: string;
-}[] = [
-  { field: "unstratified", label: "Post-stratification" },
-  { field: "cupedUnadjusted", label: "CUPED" },
-  { field: "flatPrior", label: "Bayesian prior" },
-  { field: "uncapped", label: "Capping" },
-];
+  apiName: string;
+}[];
+
+export function getAdjustmentApiName(field: AdjustmentImpact["field"]): string {
+  return (
+    ADJUSTMENTS.find((adjustment) => adjustment.field === field)?.apiName ??
+    field
+  );
+}
 
 const SEVERITY_RANK: Record<AdjustmentEffectSize, number> = {
   small: 0,
@@ -166,7 +198,7 @@ const SEVERITY_RANK: Record<AdjustmentEffectSize, number> = {
 
 // Most severe first. Ties break on relative change, which every result has
 // and which is comparable across adjustments judged on different scales.
-function bySeverity(
+export function bySeverity(
   a: AdjustmentClassification,
   b: AdjustmentClassification,
 ): number {
@@ -285,20 +317,34 @@ export function getVariationForSupplementalResult({
   });
 }
 
+// One adjustment's impact on one variation of one metric, with the two results
+// it compares.
+export interface VariationAdjustmentImpact {
+  metric: ExperimentMetricDefinition;
+  impact: AdjustmentImpact;
+  variationIndex: number;
+  adjusted: SnapshotMetric;
+  unadjusted: SnapshotMetric;
+}
+
 /**
- * The most affected of the displayed treatment variations. Null when no
- * variation can be compared: no supplemental result, an errored result, or a
- * metric short of its minimum sample size.
+ * Every displayed treatment variation that can be compared. Skips a variation
+ * with no supplemental result, an errored result, or a metric short of its
+ * minimum sample size.
  */
-function classifyMetric(
+function classifyMetricVariations(
   metricResults: MetricResults,
-  { field, rule }: { field: SupplementalField; rule: AdjustmentRule },
+  {
+    field,
+    label,
+    rule,
+  }: Pick<AdjustmentImpact, "field" | "label"> & { rule: AdjustmentRule },
   args: AdjustmentImpactArgs,
-): AdjustmentClassification | null {
+): VariationAdjustmentImpact[] {
   const { metric, variations } = metricResults;
   const { baselineIndex, variationFilter, metricDefaults } = args;
   const baseline = variations[baselineIndex];
-  if (!baseline) return null;
+  if (!baseline) return [];
 
   const unadjustedVariations = getVariationForSupplementalResult({
     metricResults,
@@ -306,15 +352,14 @@ function classifyMetric(
   });
   const statusArgs = { ...args, metric };
 
-  let worst: AdjustmentClassification | null = null;
-  variations.forEach((adjusted, index) => {
-    if (index === baselineIndex || variationFilter?.includes(index)) return;
-    if (!adjusted.supplementalResults?.[field]) return;
+  return variations.flatMap((adjusted, index) => {
+    if (index === baselineIndex || variationFilter?.includes(index)) return [];
+    if (!adjusted.supplementalResults?.[field]) return [];
 
     const unadjusted = unadjustedVariations[index];
     // An errored result reports a lift of zero, which would read as a shift.
-    if (adjusted.errorMessage || unadjusted.errorMessage) return;
-    if (!hasEnoughData(baseline, adjusted, metric, metricDefaults)) return;
+    if (adjusted.errorMessage || unadjusted.errorMessage) return [];
+    if (!hasEnoughData(baseline, adjusted, metric, metricDefaults)) return [];
 
     const classification = classifyPair({
       adjusted,
@@ -331,33 +376,94 @@ function classifyMetric(
       }).significant,
       rule,
     });
-    if (!worst || bySeverity(classification, worst) < 0) worst = classification;
+    return [
+      {
+        metric,
+        impact: { field, label, ...classification },
+        variationIndex: index,
+        adjusted,
+        unadjusted,
+      },
+    ];
   });
-
-  return worst;
 }
 
-/** For each metric, the adjustments that apply to it, most severe first. */
-export function getAdjustmentImpactSummaries({
-  metrics,
-  ...args
-}: AdjustmentImpactArgs & {
-  metrics: MetricResults[];
-}): AdjustmentImpact[][] {
-  const settings = args.settings ?? DEFAULT_ADJUSTMENT_IMPACT_SETTINGS;
-  const adjustments = ADJUSTMENTS.map(({ field, label }) => ({
+function getAdjustments(
+  settings: AdjustmentImpactSettings = DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
+) {
+  return ADJUSTMENTS.map(({ field, label }) => ({
     field,
     label,
     rule: settings[field],
   }));
+}
 
+/**
+ * For each metric, every variation's impact for every adjustment that applies
+ * to it, ordered by adjustment and then variation.
+ */
+export function getAdjustmentImpactsByVariation({
+  metrics,
+  ...args
+}: AdjustmentImpactArgs & {
+  metrics: MetricResults[];
+}): VariationAdjustmentImpact[][] {
+  const adjustments = getAdjustments(args.settings);
   return metrics.map((metricResults) =>
-    adjustments
-      .flatMap((adjustment): AdjustmentImpact[] => {
-        const classification = classifyMetric(metricResults, adjustment, args);
-        const { field, label } = adjustment;
-        return classification ? [{ field, label, ...classification }] : [];
-      })
-      .sort(bySeverity),
+    adjustments.flatMap((adjustment) =>
+      classifyMetricVariations(metricResults, adjustment, args),
+    ),
   );
+}
+
+/**
+ * The most affected variation for each adjustment (the first wins a tie),
+ * most severe adjustment first.
+ */
+function mostAffectedPerAdjustment(
+  impacts: AdjustmentImpact[],
+): AdjustmentImpact[] {
+  const worstByField = new Map<AdjustmentImpact["field"], AdjustmentImpact>();
+  for (const impact of impacts) {
+    const worst = worstByField.get(impact.field);
+    if (!worst || bySeverity(impact, worst) < 0) {
+      worstByField.set(impact.field, impact);
+    }
+  }
+  return [...worstByField.values()].sort(bySeverity);
+}
+
+/** For each metric, the adjustments that apply to it, most severe first. */
+export function getAdjustmentImpactSummaries(
+  args: AdjustmentImpactArgs & {
+    metrics: MetricResults[];
+  },
+): AdjustmentImpact[][] {
+  return getAdjustmentImpactsByVariation(args).map((entries) =>
+    mostAffectedPerAdjustment(entries.map(({ impact }) => impact)),
+  );
+}
+
+export function formatAdjustmentChange({
+  relativeChange,
+  standardErrorShift,
+}: Pick<AdjustmentImpact, "relativeChange" | "standardErrorShift">): string {
+  if (standardErrorShift !== null) {
+    return `Estimate shifted by ${standardErrorShift.toFixed(2)} standard errors`;
+  }
+  return `${(relativeChange * 100).toFixed(1)}% change in estimate`;
+}
+
+// `separator` defaults to the one the app's badges use; prose passes its own.
+export function formatAdjustmentQualifiers(
+  {
+    significanceChanged,
+    signFlipped,
+  }: Pick<AdjustmentImpact, "significanceChanged" | "signFlipped">,
+  separator = " · ",
+): string {
+  const parts: string[] = [];
+  if (signFlipped) parts.push("sign flip");
+  if (significanceChanged) parts.push("significance change");
+  return parts.join(separator);
 }
