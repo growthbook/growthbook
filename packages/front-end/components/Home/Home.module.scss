@@ -60,6 +60,17 @@ $row-height: 46px;
   }
 }
 
+.recentRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-3);
+
+  &:hover,
+  &:focus-visible {
+    background: var(--gray-a2);
+  }
+}
+
 .typeIcon {
   flex-shrink: 0;
   width: 16px;
