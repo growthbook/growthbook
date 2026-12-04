@@ -48,7 +48,7 @@ export const NEEDS_ATTENTION_STATUS: Record<
     label: "Needs decision",
     color: "amber",
     tooltip:
-      "This Safe Rollout reached its planned duration. Ship it or roll it back.",
+      "Results are ready for review. Decide whether to ship or roll back.",
   },
   "needs-review": {
     label: "Needs review",
@@ -113,10 +113,13 @@ function runningStatus(indicator: IndicatorInput): NeedsAttentionStatus | null {
   switch (indicator.decisionCategory) {
     case "has-issue":
       return "unhealthy";
-    case "ready-for-action":
-      return indicator.resultStatus?.status === "rollback-now"
-        ? "rollback-now"
-        : "ship-now";
+    case "ready-for-action": {
+      const result = indicator.resultStatus?.status;
+      // Ready for review, or the scheduled end passed: no recommendation.
+      return result === "ship-now" || result === "rollback-now"
+        ? result
+        : "needs-decision";
+    }
     case "collecting-data":
     case undefined:
       return null;
@@ -214,32 +217,60 @@ const UNIT_DAYS: Record<SafeRolloutInterface["maxDuration"]["unit"], number> = {
 // Days until the planned duration ends, from the start date alone. The shared
 // getSafeRolloutDaysLeft needs a snapshot, which Home doesn't load.
 function safeRolloutDaysLeft(sr: SafeRolloutInterface, now: number): number {
-  if (!sr.startedAt) return Infinity;
+  // A ramp schedule stores a placeholder duration and ends on its own steps.
+  if (!sr.startedAt || sr.rampScheduleId) return Infinity;
   const { amount, unit } = sr.maxDuration;
   const end =
     new Date(sr.startedAt).getTime() + amount * UNIT_DAYS[unit] * DAY_MS;
   return (end - now) / DAY_MS;
 }
 
+const SAFE_ROLLOUT_COPY: Partial<
+  Record<NeedsAttentionStatus, { reason: string; summary: string }>
+> = {
+  unhealthy: {
+    reason: "Safe Rollout health check failed",
+    summary: NEEDS_ATTENTION_STATUS.unhealthy.tooltip,
+  },
+  "rollback-now": {
+    reason: "A guardrail metric is failing",
+    summary: "A guardrail metric is failing. Roll this Safe Rollout back.",
+  },
+  "needs-decision": {
+    reason: "Reached its planned duration",
+    summary:
+      "This Safe Rollout reached its planned duration. Ship it or roll it back.",
+  },
+};
+
 export function fromSafeRollout(
   sr: SafeRolloutInterface,
   meta:
-    | Pick<FeatureMetaInfo, "owner" | "project" | "archived" | "version">
+    | Pick<
+        FeatureMetaInfo,
+        "owner" | "project" | "archived" | "version" | "dateCreated"
+      >
     | undefined,
   healthSettings: ExperimentHealthSettings,
   now: number,
 ): NeedsAttentionItem | null {
   if (sr.status !== "running" || !meta || meta.archived) return null;
+  // A newer flag with the same key: this Safe Rollout belonged to the old one.
+  if (new Date(meta.dateCreated) > new Date(sr.dateCreated)) return null;
   const daysLeft = safeRolloutDaysLeft(sr, now);
-  const unhealthy =
-    getSafeRolloutResultStatus({ safeRollout: sr, healthSettings, daysLeft })
-      ?.status === "unhealthy";
-  const status: NeedsAttentionStatus | null = unhealthy
-    ? "unhealthy"
-    : daysLeft <= 0
-      ? "needs-decision"
-      : null;
-  if (!status) return null;
+  const result = getSafeRolloutResultStatus({
+    safeRollout: sr,
+    healthSettings,
+    daysLeft,
+  })?.status;
+  const status: NeedsAttentionStatus | null =
+    result === "unhealthy" || result === "rollback-now"
+      ? result
+      : daysLeft <= 0
+        ? "needs-decision"
+        : null;
+  const copy = status && SAFE_ROLLOUT_COPY[status];
+  if (!status || !copy) return null;
 
   return {
     key: `sr:${sr.id}`,
@@ -247,10 +278,8 @@ export function fromSafeRollout(
     name: sr.featureId,
     href: `/features/${sr.featureId}?v=${meta.version}`,
     status,
-    reason: unhealthy
-      ? "Safe Rollout health check failed"
-      : "Reached its planned duration",
-    summary: NEEDS_ATTENTION_STATUS[status].tooltip,
+    reason: copy.reason,
+    summary: copy.summary,
     ownerId: meta.owner,
     projectId: meta.project ?? "",
     updated: new Date(sr.dateUpdated).getTime(),

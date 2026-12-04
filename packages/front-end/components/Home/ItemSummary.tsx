@@ -23,7 +23,7 @@ export default function ItemSummary({
   // `tooltip` explains the status; it shows under the badge.
   badge?: { label: string; color: RadixColor; tooltip: string };
   summary?: string;
-  meta?: string;
+  meta?: ReactNode;
   children: ReactNode;
 }): ReactElement {
   const { open, setOpen, triggerProps } = useHoverIntent();
@@ -43,8 +43,8 @@ export default function ItemSummary({
       side="bottom"
       align="start"
       showArrow={false}
-      contentClassName={styles.summary}
-      contentStyle={{ padding: 0 }}
+      flush
+      width={320}
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
       // Radix counts focus on the row as outside the popover and would close
