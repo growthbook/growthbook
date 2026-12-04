@@ -24,7 +24,6 @@ import {
 import { getValidDate, getValidDateOffsetByUTC } from "shared/dates";
 import Button from "@/ui/Button";
 import DatePicker from "@/components/DatePicker";
-import Field from "@/components/Forms/Field";
 import TextField from "@/ui/TextField";
 import { Select, SelectItem } from "@/ui/Select";
 import HelperText from "@/ui/HelperText";
@@ -486,23 +485,26 @@ export default function DateRangeComparePanel({
             {isLookback ? (
               <>
                 <Flex align="start" gap="2" mb="3">
-                  <Field
-                    type="number"
-                    min="1"
-                    step="1"
-                    containerClassName="mb-0"
-                    style={{ width: 80, height: 32 }}
-                    disabled={disabled}
-                    error={isInvalidLookback ? "Must be 1 or more" : undefined}
-                    value={dateRange.lookbackValue ?? ""}
-                    onChange={(e) => {
-                      const parsed = parseInt(e.target.value, 10);
-                      setDateRange({
-                        ...dateRange,
-                        lookbackValue: Number.isNaN(parsed) ? null : parsed,
-                      });
-                    }}
-                  />
+                  <Box width="80px">
+                    <TextField
+                      type="number"
+                      min="1"
+                      step="1"
+                      aria-label="Lookback amount"
+                      disabled={disabled}
+                      error={
+                        isInvalidLookback ? "Must be 1 or more" : undefined
+                      }
+                      value={dateRange.lookbackValue ?? ""}
+                      onChange={(e) => {
+                        const parsed = parseInt(e.target.value, 10);
+                        setDateRange({
+                          ...dateRange,
+                          lookbackValue: Number.isNaN(parsed) ? null : parsed,
+                        });
+                      }}
+                    />
+                  </Box>
                   <Select
                     size="md"
                     style={{ width: 120 }}

@@ -1,4 +1,4 @@
-import { Flex, TextField as RadixTextField } from "@radix-ui/themes";
+import { Box, Flex, TextField as RadixTextField } from "@radix-ui/themes";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
 import { forwardRef, ReactNode, Ref, useId } from "react";
 import clsx from "clsx";
@@ -92,6 +92,7 @@ export const TextField = forwardRef<
 ) {
   const generatedId = useId();
   const inputId = id ?? generatedId;
+  const errorId = `${inputId}-error`;
 
   const statusClass =
     error && errorLevel === "warning"
@@ -99,6 +100,12 @@ export const TextField = forwardRef<
       : error || invalid
         ? "error"
         : undefined;
+  const ariaProps = {
+    "aria-invalid":
+      statusClass === "error" || inputProps["aria-invalid"] || undefined,
+    "aria-describedby":
+      clsx(inputProps["aria-describedby"], error && errorId) || undefined,
+  };
 
   return (
     <Flex
@@ -147,6 +154,7 @@ export const TextField = forwardRef<
           {prepend ? <div className="rt-TextFieldSlot">{prepend}</div> : null}
           <TextareaAutosize
             {...(inputProps as unknown as TextareaAutosizeProps)}
+            {...ariaProps}
             ref={ref as Ref<HTMLTextAreaElement>}
             id={inputId}
             className="rt-reset rt-TextFieldInput"
@@ -162,7 +170,7 @@ export const TextField = forwardRef<
       ) : (
         <RadixTextField.Root
           {...inputProps}
-          aria-invalid={invalid || inputProps["aria-invalid"]}
+          {...ariaProps}
           id={inputId}
           ref={ref as Ref<HTMLInputElement>}
           type={type}
@@ -185,9 +193,9 @@ export const TextField = forwardRef<
         </RadixTextField.Root>
       )}
       {error ? (
-        <HelperText status={errorLevel} mt="1">
-          {error}
-        </HelperText>
+        <Box id={errorId} mt="1">
+          <HelperText status={errorLevel}>{error}</HelperText>
+        </Box>
       ) : helpText ? (
         <Text as="div" size="sm" color="text-mid" mt="1">
           {helpText}
