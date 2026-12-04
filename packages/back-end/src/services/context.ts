@@ -2,6 +2,7 @@ import type { SDKConnectionInterface } from "shared/types/sdk-connection";
 import {
   Permissions,
   getRolePermissions,
+  holdsFlagFamilyBypass,
   normalizeSuperAdmin,
   userHasPermission,
 } from "shared/permissions";
@@ -42,6 +43,7 @@ import {
 } from "back-end/src/util/errors";
 import { SdkConnectionCacheModel } from "back-end/src/models/SdkConnectionCacheModel";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
+import { DashboardVersionModel } from "back-end/src/enterprise/models/DashboardVersionModel";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import { getEffectiveOrgLimits } from "back-end/src/services/plan-limits";
 import { CustomFieldModel } from "back-end/src/models/CustomFieldModel";
@@ -161,6 +163,7 @@ export type ModelName =
   | "webhookSecrets"
   | "holdout"
   | "dashboards"
+  | "dashboardVersions"
   | "customHooks"
   | "incrementalRefresh"
   | "dags"
@@ -232,6 +235,7 @@ export const modelClasses = {
   webhookSecrets: WebhookSecretDataModel,
   holdout: HoldoutModel,
   dashboards: DashboardModel,
+  dashboardVersions: DashboardVersionModel,
   customHooks: CustomHookModel,
   incrementalRefresh: IncrementalRefreshModel,
   dags: DagModel,
@@ -436,6 +440,7 @@ export class ReqContextClass {
       webhookSecrets: new WebhookSecretDataModel(this),
       holdout: new HoldoutModel(this),
       dashboards: new DashboardModel(this),
+      dashboardVersions: new DashboardVersionModel(this),
       customHooks: new CustomHookModel(this),
       incrementalRefresh: new IncrementalRefreshModel(this),
       dags: new DagModel(this),
@@ -739,10 +744,7 @@ export class ReqContextClass {
         projects: [],
       });
     }
-    return this.permissions.canBypassFlagApprovalChecks(
-      { project: undefined },
-      model,
-    );
+    return holdsFlagFamilyBypass(this.permissions, model);
   }
 
   private skipRequested(flag: "skipSchemaValidation" | "skipHooks"): boolean {

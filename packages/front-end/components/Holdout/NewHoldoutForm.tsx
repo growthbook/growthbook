@@ -510,9 +510,11 @@ const NewHoldoutForm: FC<NewHoldoutFormProps> = ({
               environmentSettings={environmentSettings}
               environments={environments}
               setValue={(env, on) => {
+                // Read live: enabling every environment calls this once per environment.
+                const current = form.getValues("environmentSettings") || {};
                 form.setValue("environmentSettings", {
-                  ...environmentSettings,
-                  [env.id]: { ...environmentSettings[env.id], enabled: on },
+                  ...current,
+                  [env.id]: { ...current[env.id], enabled: on },
                 });
               }}
             />

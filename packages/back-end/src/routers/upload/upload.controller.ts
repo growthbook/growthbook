@@ -140,6 +140,7 @@ export async function getSignedImageToken(
 
   const signedUrl = await getSignedImageUrl(
     fullPath,
+    org.id,
     SIGNED_IMAGE_EXPIRY_MINUTES,
   );
 
@@ -403,6 +404,7 @@ export async function getSignedPublicImageToken(
   // Generate the signed URL
   const signedUrl = await getSignedImageUrl(
     fullPath,
+    organizationId,
     SIGNED_IMAGE_EXPIRY_MINUTES,
   );
 

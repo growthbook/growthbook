@@ -14,7 +14,7 @@ import {
   SnapshotRunStatus,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { INCREMENTAL_LOCK_STALE_MS } from "back-end/src/models/IncrementalRefreshModel";
-import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryRunner";
+import { QUERY_CANCELLED_BY_USER_ERROR } from "back-end/src/queryRunners/QueryExecutor";
 import {
   DagAction,
   DagNodeState,

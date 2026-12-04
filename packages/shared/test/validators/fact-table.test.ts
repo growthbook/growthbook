@@ -3,6 +3,7 @@ import {
   apiFactTableColumnValidator,
   apiFactTableValidator,
   rowFilterValidator,
+  putFactTableBodyValidator,
   updateFactTablePropsValidator,
   updateFactTableValidator,
 } from "../../src/validators/fact-table";
@@ -116,5 +117,26 @@ describe("updateFactTablePropsValidator", () => {
     });
 
     expect(result.success).toBe(false);
+  });
+});
+
+describe("putFactTableBodyValidator", () => {
+  // A whole column list replaced stored columns past the official and virtual
+  // column checks
+  it("rejects a columns array", () => {
+    const result = putFactTableBodyValidator.safeParse({
+      columns: [
+        { column: "v", datatype: "number", isVirtual: true, sql: "(SELECT 1)" },
+      ],
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it("still accepts columnUpdates and other fields", () => {
+    const result = putFactTableBodyValidator.safeParse({
+      name: "Purchases",
+      columnUpdates: { value: { name: "Value" } },
+    });
+    expect(result.success).toBe(true);
   });
 });

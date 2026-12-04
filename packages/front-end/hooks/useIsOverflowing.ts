@@ -19,12 +19,12 @@ export default function useIsOverflowing(
 }
 
 /**
- * Whether an element's content runs wider than the element. The table inside
- * is watched too: its columns can outgrow a wrapper whose width holds still.
- * `content` re-checks text that changes inside a box whose size doesn't.
+ * Whether an element's content runs past it: wider on `x`, taller on `y`. The
+ * table inside is watched too, and `content` re-checks text that changes.
  */
-export function useIsOverflowingX(
+export function useIsOverflowingAxis(
   ref: RefObject<HTMLElement>,
+  axis: "x" | "y",
   enabled = true,
   content?: unknown,
 ): boolean {
@@ -45,10 +45,22 @@ export function useIsOverflowingX(
         if (table) observer.observe(table);
         watched = el;
       }
-      setOverflows(el.scrollWidth > el.clientWidth + 1);
+      setOverflows(
+        axis === "x"
+          ? el.scrollWidth > el.clientWidth + 1
+          : el.scrollHeight > el.clientHeight + 1,
+      );
     };
     check();
     return () => observer.disconnect();
-  }, [ref, enabled, content]);
+  }, [ref, axis, enabled, content]);
   return overflows;
+}
+
+export function useIsOverflowingX(
+  ref: RefObject<HTMLElement>,
+  enabled = true,
+  content?: unknown,
+): boolean {
+  return useIsOverflowingAxis(ref, "x", enabled, content);
 }

@@ -165,6 +165,7 @@ export const putConfigRevisionValue = createApiRequestHandler(
       req.context,
       configValidationLeaf(draft, fieldsToUpdate),
       { value: strippedValue },
+      { draft: revision },
     );
 
     const updated = await createOrUpdateRevision(

@@ -1,7 +1,5 @@
 /**
- * Event forwarder sink types. New configs of every type are written by the
- * GrowthBook-owned consumer; older bigquery and snowflake configs stay on their
- * Confluent Cloud managed connector.
+ * Event forwarder sink types, all written by the GrowthBook-owned consumer.
  */
 export type EventForwarderSinkType = "bigquery" | "snowflake" | "databricks";
 
@@ -91,7 +89,7 @@ export type EventForwarderConfigDraft =
   | {
       sinkType: "bigquery";
       config: BigQueryEventForwarderConfigDraft;
-      /** AWS region to provision the forwarder's Kafka/Confluent resources in. Set once at creation. */
+      /** AWS region to provision the forwarder's Kafka resources in. Set once at creation. */
       region?: "us-east-1" | "eu-west-1";
       /** Environments whose events are forwarded; empty means all. */
       environments?: string[];
@@ -99,7 +97,7 @@ export type EventForwarderConfigDraft =
   | {
       sinkType: "snowflake";
       config: SnowflakeEventForwarderConfigDraft;
-      /** AWS region to provision the forwarder's Kafka/Confluent resources in. Set once at creation. */
+      /** AWS region to provision the forwarder's Kafka resources in. Set once at creation. */
       region?: "us-east-1" | "eu-west-1";
       /** Environments whose events are forwarded; empty means all. */
       environments?: string[];
@@ -107,7 +105,7 @@ export type EventForwarderConfigDraft =
   | {
       sinkType: "databricks";
       config: DatabricksEventForwarderConfigDraft;
-      /** AWS region to provision the forwarder's Kafka/Confluent resources in. Set once at creation. */
+      /** AWS region to provision the forwarder's Kafka resources in. Set once at creation. */
       region?: "us-east-1" | "eu-west-1";
       /** Environments whose events are forwarded; empty means all. */
       environments?: string[];

@@ -29,7 +29,7 @@ import {
 } from "back-end/src/services/experiments";
 import type { FactTableMap } from "back-end/src/models/FactTableModel";
 import type { SourceIntegrationInterface } from "back-end/src/types/Integration";
-import type { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import type { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
   analyzeNewMetricsUpdate,
   mergeNewMetricsUpdateAnalyses,
@@ -1436,7 +1436,7 @@ describe("getChangedCopiedResultsSettings", () => {
         metricMap: new Map(),
         factTableMap: new Map(),
         metricGroups: [],
-        incrementalRefreshModel: null,
+        unitsTableDimensions: null,
         cutoff: PARENT_END,
       }),
     );
@@ -2648,7 +2648,7 @@ describe("getComputableNewMetricIds matches the snapshot planner", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsTableDimensions: null,
       datasource,
     });
     const computable = getComputableNewMetricIds({

@@ -10,5 +10,10 @@ This directory is the canonical home for detailed repository guidance shared by 
 - `custom-hooks.md` — the contract an entity's validation hook follows, and the checklist for adding one
 - `docs.md` — Mintlify MDX frontmatter (quote YAML values that contain a colon)
 - `backport-releases.md` — patch releases: choosing, cherry-picking and landing `main` commits on a `release/X.Y` branch, then tagging
-- `frontend/` — React and data-fetching patterns
+- `frontend/` — front-end guides:
+  - `ui-components.md` — which components, icons, layout, accessibility, and state patterns to write
+  - `design-principles.md` — broad principles for designing and reviewing screens, flows, and components
+  - `ui-review.md` — what to check when reviewing a UI change, with links to the rules
+  - `design-system-authoring.md` — adding or changing a component in `packages/front-end/ui/`
+  - `data-fetching.md` — `useApi`, `apiCall`, cache refresh, and error handling
 - `backend/` — API, model, and legacy-model migration patterns

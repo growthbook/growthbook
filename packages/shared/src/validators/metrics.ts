@@ -941,3 +941,17 @@ export const getMetricUsageValidator = {
   method: "get" as const,
   path: "/usage/metrics",
 };
+
+// A Metric proposed for an event tracker's event by
+// SqlIntegration.getMetricsToCreate. Strict, because the job that creates
+// them runs as an admin: only these fields may reach it.
+export const autoMetricToCreateValidator = z
+  .object({
+    name: z.string(),
+    sql: z.string(),
+    type: z.enum(["binomial", "count"]),
+    shouldCreate: z.boolean(),
+    alreadyExists: z.boolean(),
+    userIdTypes: z.array(z.string()),
+  })
+  .strict();

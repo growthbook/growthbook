@@ -105,6 +105,7 @@ export const putConfigRevisionProjection = createApiRequestHandler(
       req.context,
       configValidationLeaf(draft, { schema: normalizedSchema }),
       { value: draft.value },
+      { draft: revision },
     );
 
     // Capture this source's projection (TS/Protobuf carry named types; a

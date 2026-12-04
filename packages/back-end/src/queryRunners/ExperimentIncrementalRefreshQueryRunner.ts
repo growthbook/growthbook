@@ -90,13 +90,13 @@ import {
   getNewMetricsUpdateStartQuery,
 } from "back-end/src/services/experimentResults/query/newMetricsUpdateQueries";
 import { SnapshotResult } from "./ExperimentResultsQueryRunner";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
+} from "./QueryExecutor";
 import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
 import {
@@ -568,7 +568,7 @@ export const startExperimentIncrementalRefreshQueries = async (
     eligibleDimensionsWithSlicesUnderMaxCells,
   } = getExposureQueryEligibleDimensions({
     exposureQuery,
-    incrementalRefreshModel,
+    unitsTableDimensions: incrementalRefreshModel?.unitsDimensions ?? null,
     nVariations: params.variationNames.length,
   });
 
@@ -1500,10 +1500,6 @@ export class ExperimentIncrementalRefreshQueryRunner extends QueryRunner<
     return this.context.permissions.canRunExperimentQueries(
       this.integration.datasource,
     );
-  }
-
-  protected override getRefreshFlagAttributes(): Record<string, unknown> {
-    return { snapshot_id: this.model.id };
   }
 
   protected override onHeartbeat(): void {

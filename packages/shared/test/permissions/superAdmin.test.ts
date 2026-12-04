@@ -3,6 +3,7 @@ import {
   hasSuperAdminPermission,
   holdsAllSuperAdminPermissions,
   normalizeSuperAdmin,
+  superAdminTokenGrantPermissions,
 } from "../../src/permissions/superAdmin";
 import { SuperAdmin } from "../../src/validators";
 
@@ -85,6 +86,26 @@ describe("holdsAllSuperAdminPermissions", () => {
     expect(holdsAllSuperAdminPermissions(["users"], ["sso"])).toBe(false);
     expect(holdsAllSuperAdminPermissions(["users"], ["users"])).toBe(true);
     expect(holdsAllSuperAdminPermissions(["users"], false)).toBe(true);
+  });
+});
+
+describe("superAdminTokenGrantPermissions", () => {
+  it("leaves user permissions as they are", () => {
+    expect(superAdminTokenGrantPermissions(["view", "create"])).toEqual([
+      "view",
+      "create",
+    ]);
+  });
+
+  it("takes impersonate to give a token proxy", () => {
+    const canGive = (actor: SuperAdmin) =>
+      holdsAllSuperAdminPermissions(
+        actor,
+        superAdminTokenGrantPermissions(["proxy"]),
+      );
+    expect(canGive(["grant", "impersonate"])).toBe(true);
+    expect(canGive(true)).toBe(true);
+    expect(canGive(["grant"])).toBe(false);
   });
 });
 

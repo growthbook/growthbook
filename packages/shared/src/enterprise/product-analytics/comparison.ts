@@ -6,17 +6,17 @@ import type {
   ProductAnalyticsResultRow,
   ProductAnalyticsRunComparisonPayload,
 } from "shared/validators";
-import { parseWarehouseDate } from "shared/dates";
+import { getValidDate, parseWarehouseDate } from "shared/dates";
 import type { FactMetricInterface } from "shared/types/fact-table";
 // Imported from the module rather than the `shared/validators` barrel: the
 // barrel forms a require cycle with this file, leaving the array undefined.
 import { comparisonMode } from "../../validators/product-analytics";
 import { calculateProductAnalyticsDateRange, getDateGranularity } from "./sql";
-import { configHasPopulation } from "./populations";
 import {
   buildExplorationColumns,
   isComparedMetricColumn,
   getEffectiveMetricValue,
+  hasNoValueWhenEmpty,
   getExplorationCellValue,
   getExplorationRenderOpts,
   sortExplorationRows,
@@ -547,12 +547,10 @@ export function buildAlignedComparisonRowLookup(
   primaryRows: ProductAnalyticsResultRow[],
   comparisonRows: ProductAnalyticsResultRow[],
   firstDimensionIsDate: boolean,
-  strategy: ComparisonAlignmentStrategy = "calendarYearOverYear",
-  // The current period's buckets to rank against, when it has more than
-  // `primaryRows` (see `densifyPopulationTimeseriesRows`).
-  currentXValues: readonly string[] = primaryRows.map((r) =>
-    String(r.dimensions[0] ?? ""),
-  ),
+  strategy: ComparisonAlignmentStrategy,
+  // The current period's buckets to rank dates against, which can be more than
+  // `primaryRows` (see `getCurrentBucketXValues`).
+  currentXValues: readonly string[],
 ): (currentDims: (string | null)[]) => ProductAnalyticsResultRow | null {
   if (!firstDimensionIsDate) {
     const byKey = new Map<string, ProductAnalyticsResultRow>();
@@ -592,15 +590,30 @@ export function buildAlignedComparisonRowLookup(
 
 // --- Densify comparison timeseries ------------------------------------------
 
-/** UTC instant at the start of the `date_trunc` bucket for `dim0` (matches SQL in UTC). */
+/**
+ * The UTC bucket start nearest to `dim0` once `offsetMs` is taken off, in ms.
+ *
+ * A warehouse truncating in a session time zone returns bucket starts off
+ * UTC's by the same amount for the whole result (Europe/Berlin's day D starts
+ * at D-1 23:00Z), so pass that result's `getBucketOffsetMs` to key its rows.
+ * What's left over is at most an hour of daylight saving, so rounding is
+ * unambiguous.
+ */
 export function productAnalyticsDateDimensionBucketMergeKey(
   dim0: string | null,
   resolvedGranularity: ResolvedGranularity,
+  offsetMs = 0,
 ): number {
-  if (dim0 == null) return NaN;
-  const d = parseWarehouseDate(dim0);
-  if (!Number.isFinite(d.getTime())) return NaN;
-  return truncateUtc(d, resolvedGranularity).getTime();
+  if (dim0 === null) return NaN;
+  const t = parseWarehouseDate(dim0).getTime() - offsetMs;
+  if (!Number.isFinite(t)) return NaN;
+  const d = new Date(t);
+  const start = truncateUtc(d, resolvedGranularity);
+  const next = new Date(start.getTime());
+  stepBucketUtc(next, resolvedGranularity);
+  return t - start.getTime() <= next.getTime() - t
+    ? start.getTime()
+    : next.getTime();
 }
 
 function truncateUtc(d: Date, granularity: ResolvedGranularity): Date {
@@ -688,35 +701,9 @@ export function nextDateBucketStart(
 }
 
 /**
- * Every bucket start, in UTC ms, from the earliest of `bucketIsos` to the
- * latest, including buckets with no data. `bucketIsos` are bucket starts, so
- * this steps from the earliest one as-is. They can be in any order;
- * unparseable values are skipped.
- */
-export function enumerateDateBucketsBetween(params: {
-  resolvedGranularity: ResolvedGranularity;
-  bucketIsos: string[];
-}): number[] {
-  const { resolvedGranularity, bucketIsos } = params;
-  const times = bucketIsos
-    .map((iso) => parseWarehouseDate(iso).getTime())
-    .filter((t) => Number.isFinite(t));
-  if (!times.length) return [];
-  const end = Math.max(...times);
-  const out: number[] = [];
-  for (
-    let t = Math.min(...times);
-    t <= end;
-    t = nextDateBucketStart(t, resolvedGranularity)
-  ) {
-    out.push(t);
-  }
-  return out;
-}
-
-/**
  * Every bucket start in `[rangeStart, rangeEnd]` inclusive, aligned to Postgres-style
- * `date_trunc` in UTC (week = Monday 00:00 UTC).
+ * `date_trunc` in UTC (week = Monday 00:00 UTC, as every dialect's SQL
+ * truncates it).
  */
 export function enumerateProductAnalyticsDateBuckets(params: {
   resolvedGranularity: ResolvedGranularity;
@@ -756,42 +743,114 @@ function orderedMetricIdsForDensify(
   return null;
 }
 
-function buildZeroValueRow(
+/**
+ * Values for a bucket with no data: 0 for a count or sum, and no value for an
+ * average or percentile, which can't be calculated over nothing.
+ */
+function buildEmptyBucketValues(
   metricIds: string[],
-): ProductAnalyticsResultRow["values"] {
-  return metricIds.map((metricId) => ({
+  renderOpts: ExplorationRenderOpts,
+): NonNullable<ProductAnalyticsResultRow["values"]> {
+  return metricIds.map((metricId, i) => ({
     metricId,
-    numerator: 0,
+    numerator: hasNoValueWhenEmpty(renderOpts.values[i]) ? null : 0,
     denominator: null,
   }));
 }
 
 /** Composite merge key for a date bucket + optional breakdown value. */
 function bucketBreakdownMergeKey(
-  dim0: string | null,
+  bucketKey: number,
   dim1: string | null | undefined,
-  granularity: ResolvedGranularity,
 ): string {
-  const bucket = productAnalyticsDateDimensionBucketMergeKey(dim0, granularity);
-  return `${bucket}${KEY_SEPARATOR}${dim1 ?? ""}`;
+  return `${bucketKey}${KEY_SEPARATOR}${dim1 ?? ""}`;
 }
 
 /**
- * Returns a clone of `comparison` whose `result.rows` include every date bucket in the
- * comparison window (zeros for gaps). Supports a single date dimension and the
- * `date + 1 breakdown` case. For the grouped case the breakdown values come from
- * the union of the primary and comparison periods, so every primary series has a
- * continuous prior line even when the previous period returned no/partial rows.
+ * How far a result's bucket starts are from UTC's, in ms: 0 for a warehouse
+ * truncating in UTC, -1h for Europe/Berlin's days, +11h for Pacific/Tongatapu's
+ * (UTC+13: day D starts at D-1 11:00Z). Every row of a result shares it, so
+ * it's read from the first one. Which UTC bucket that's measured from only
+ * changes what the buckets are keyed by, not which rows share one.
+ */
+function getBucketOffsetMs(
+  rows: ProductAnalyticsResultRow[],
+  resolvedGranularity: ResolvedGranularity,
+): number {
+  for (const row of rows) {
+    const date = row.dimensions[0] ?? null;
+    const key = productAnalyticsDateDimensionBucketMergeKey(
+      date,
+      resolvedGranularity,
+    );
+    if (date !== null && Number.isFinite(key)) {
+      return parseWarehouseDate(date).getTime() - key;
+    }
+  }
+  return 0;
+}
+
+/**
+ * The window an exploration's date buckets span, and the time empty buckets
+ * are filled up to. Both come from the exploration's own run, not the viewer's
+ * clock: a saved result for "Last 30 days" opened a week later still covers
+ * the 30 days it ran over, and the days since aren't drawn as 0. Falls back
+ * to `dateRange` when the exploration has no valid window.
+ */
+function getExplorationFillWindow(
+  exploration: ProductAnalyticsExploration,
+  dateRange: ExplorationDateRange,
+): { start: Date; end: Date; until: Date } {
+  const start = parseWarehouseDate(exploration.dateStart);
+  const end = parseWarehouseDate(exploration.dateEnd);
+  const window =
+    Number.isFinite(start.getTime()) && Number.isFinite(end.getTime())
+      ? { start, end }
+      : (() => {
+          const dr = calculateProductAnalyticsDateRange(dateRange);
+          return { start: dr.startDate, end: dr.endDate };
+        })();
+  // A run can't have data from after it started, so a range that ends in the
+  // future stops filling there instead of being drawn as "nothing happened".
+  const ranAt = getValidDate(
+    exploration.runStarted ?? exploration.dateCreated,
+    window.end,
+  );
+  const until = ranAt < window.end ? ranAt : window.end;
+  return { ...window, until };
+}
+
+/**
+ * Returns a clone of `comparison` whose `result.rows` include every date
+ * bucket in its window, filling empty ones up to when it ran (see
+ * `getExplorationFillWindow` and `buildEmptyBucketValues`). Every row the
+ * warehouse returned is kept, even one outside the window. Supports a single
+ * date dimension and the `date + 1 breakdown` case. For the grouped case the
+ * breakdown values come from the union of the primary and comparison periods,
+ * so every primary series has a continuous prior line even when the previous
+ * period returned no/partial rows.
+ *
+ * Returns null (nothing to fill) when there are no rows and every value is an
+ * average or percentile: filling would only add rows with no values, hiding
+ * that the period returned no data.
  */
 export function densifyComparisonExplorationTimeseries(params: {
   comparison: ProductAnalyticsExploration | null;
   submittedConfig: ExplorationConfig;
+  /** The comparison's date range; only used if it has no window of its own. */
   previousTimeFrame: ExplorationDateRange;
   /** Primary-period rows; used to seed breakdown series in the grouped case. */
   primaryRows?: ProductAnalyticsResultRow[];
+  /** Decides what an empty bucket holds for each value. */
+  renderOpts: ExplorationRenderOpts;
 }): ProductAnalyticsExploration | null {
-  const { comparison, submittedConfig, previousTimeFrame, primaryRows } =
-    params;
+  const {
+    comparison,
+    submittedConfig,
+    previousTimeFrame,
+    primaryRows,
+    renderOpts,
+  } = params;
 
   if (!comparison) return null;
 
@@ -807,133 +866,156 @@ export function densifyComparisonExplorationTimeseries(params: {
     return null;
   }
 
+  const comparisonRows = comparison.result?.rows ?? [];
+  const emptyValues = buildEmptyBucketValues(metricIds, renderOpts);
+  if (
+    !comparisonRows.length &&
+    emptyValues.every((v) => v.numerator === null)
+  ) {
+    return null;
+  }
+
   const dateDim = dims[0];
   const dateGranularity =
     dateDim.dimensionType === "date" ? dateDim.dateGranularity : "auto";
-  const dr = calculateProductAnalyticsDateRange(previousTimeFrame);
-  // Buckets span the previous window but are sized from the primary's, so an
-  // unequal-length comparison (leap-year `previousYear`) can't resolve "auto" to
-  // a different granularity than the leg it's being merged with.
+  const window = getExplorationFillWindow(comparison, previousTimeFrame);
+  // Buckets span the comparison's window but are sized from the primary's, so
+  // an unequal-length comparison (leap-year `previousYear`) can't resolve
+  // "auto" to a different granularity than the leg it's being merged with.
   const resolved = getDateGranularity(
     dateGranularity,
     calculateProductAnalyticsDateRange(submittedConfig.dateRange),
   );
-  const bucketStrings = enumerateProductAnalyticsDateBuckets({
+  // The window's buckets on the warehouse's own grid, shifted by its session
+  // time zone: those whose middle falls in the window's UTC buckets, so there
+  // are as many as in UTC. A shifted bucket at either end that's mostly outside
+  // isn't padded, though a row for it is still kept.
+  const offsetMs = getBucketOffsetMs(comparisonRows, resolved);
+  const firstUtc = truncateUtc(window.start, resolved).getTime();
+  const lastUtc = truncateUtc(window.end, resolved).getTime();
+  const afterLastUtc = nextDateBucketStart(lastUtc, resolved);
+  const bucketKeys = enumerateProductAnalyticsDateBuckets({
     resolvedGranularity: resolved,
-    rangeStart: dr.startDate,
-    rangeEnd: dr.endDate,
-  });
-  if (bucketStrings.length === 0) {
+    rangeStart: truncateUtc(new Date(firstUtc - 1), resolved),
+    rangeEnd: new Date(afterLastUtc),
+  })
+    .map((iso) => new Date(iso).getTime())
+    .filter((key) => {
+      const middle = offsetMs + (key + nextDateBucketStart(key, resolved)) / 2;
+      return middle >= firstUtc && middle < afterLastUtc;
+    });
+  if (bucketKeys.length === 0) {
     return null;
   }
+  const keyOf = (date: string | null) =>
+    productAnalyticsDateDimensionBucketMergeKey(date, resolved, offsetMs);
 
-  // buildZeroValueRow always returns an array; the `| undefined` comes from
-  // the union type on ProductAnalyticsResultRow["values"] (funnel rows omit it).
-  const zeroValues = buildZeroValueRow(metricIds)!;
-  const comparisonRows = comparison.result?.rows ?? [];
+  // Fill the cross-product of every bucket and every breakdown value seen in
+  // either period, preserving insertion order (primary series first, then
+  // comparison-only series) for deterministic output. Without a breakdown,
+  // there's one series, with a null breakdown.
+  const breakdownValues: (string | null)[] = isGrouped
+    ? [
+        ...new Set(
+          [...(primaryRows ?? []), ...comparisonRows].map((row) =>
+            String(row.dimensions[1] ?? ""),
+          ),
+        ),
+      ]
+    : [null];
+  const breakdownOrder = new Map(breakdownValues.map((b, i) => [b, i]));
+  const breakdownOf = (row: ProductAnalyticsResultRow) =>
+    isGrouped ? String(row.dimensions[1] ?? "") : null;
 
-  if (!isGrouped) {
-    const byMergeKey = new Map<string, ProductAnalyticsResultRow>();
-    for (const row of comparisonRows) {
-      const k = bucketBreakdownMergeKey(
-        row.dimensions[0] ?? null,
-        null,
-        resolved,
-      );
-      if (!byMergeKey.has(k)) {
-        byMergeKey.set(k, row);
-      }
-    }
-
-    const merged: ProductAnalyticsResultRow[] = bucketStrings.map(
-      (bucketIso) => {
-        const existing = byMergeKey.get(
-          bucketBreakdownMergeKey(bucketIso, null, resolved),
-        );
-        if (existing) {
-          return existing;
-        }
-        return {
-          dimensions: [bucketIso],
-          values: zeroValues.map((v) => ({ ...v })),
-        };
-      },
-    );
-
-    return { ...comparison, result: { rows: merged } };
-  }
-
-  // Grouped (date + 1 breakdown): zero-fill the cross-product of every bucket
-  // and every breakdown value seen in either period, preserving insertion order
-  // (primary series first, then comparison-only series) for deterministic output.
-  const breakdownValues: string[] = [];
-  const seenBreakdown = new Set<string>();
-  const addBreakdown = (rows: ProductAnalyticsResultRow[] | undefined) => {
-    for (const row of rows ?? []) {
-      const v = String(row.dimensions[1] ?? "");
-      if (!seenBreakdown.has(v)) {
-        seenBreakdown.add(v);
-        breakdownValues.push(v);
-      }
-    }
-  };
-  addBreakdown(primaryRows);
-  addBreakdown(comparisonRows);
-
-  if (breakdownValues.length === 0) {
-    return { ...comparison, result: { rows: [] } };
-  }
-
-  const byMergeKey = new Map<string, ProductAnalyticsResultRow>();
+  const present = new Set<string>();
+  // The warehouse's own spelling of each bucket's date. Filled rows reuse it,
+  // since the chart keys points by the raw string: "2024-01-02" and
+  // "2024-01-02T00:00:00.000Z" would otherwise be two different dates.
+  const dateByBucket = new Map<number, string>();
   for (const row of comparisonRows) {
-    const k = bucketBreakdownMergeKey(
-      row.dimensions[0] ?? null,
-      String(row.dimensions[1] ?? ""),
-      resolved,
-    );
-    if (!byMergeKey.has(k)) {
-      byMergeKey.set(k, row);
+    const date = row.dimensions[0] ?? null;
+    const bucketKey = keyOf(date);
+    present.add(bucketBreakdownMergeKey(bucketKey, breakdownOf(row)));
+    if (date !== null && !dateByBucket.has(bucketKey)) {
+      dateByBucket.set(bucketKey, date);
     }
   }
 
-  const merged: ProductAnalyticsResultRow[] = [];
-  for (const bucketIso of bucketStrings) {
+  const filled: ProductAnalyticsResultRow[] = [];
+  for (const bucketKey of bucketKeys) {
+    // A filled bucket's date sits where the warehouse would have put it.
+    const start = bucketKey + offsetMs;
+    if (start > window.until.getTime()) break;
+    const date = dateByBucket.get(bucketKey) ?? new Date(start).toISOString();
     for (const breakdown of breakdownValues) {
-      const existing = byMergeKey.get(
-        bucketBreakdownMergeKey(bucketIso, breakdown, resolved),
-      );
-      if (existing) {
-        merged.push(existing);
+      if (present.has(bucketBreakdownMergeKey(bucketKey, breakdown))) {
         continue;
       }
-      merged.push({
-        dimensions: [bucketIso, breakdown],
-        values: zeroValues.map((v) => ({ ...v })),
+      filled.push({
+        dimensions: breakdown === null ? [date] : [date, breakdown],
+        values: emptyValues.map((v) => ({ ...v })),
       });
     }
   }
+
+  // Every returned row plus the filled ones, by bucket and then breakdown.
+  // Rows without a usable date go last, in the order they came.
+  const merged = [...comparisonRows, ...filled]
+    .map((row, i) => ({ row, i, t: keyOf(row.dimensions[0] ?? null) }))
+    .sort((a, b) => {
+      const at = Number.isFinite(a.t) ? a.t : Infinity;
+      const bt = Number.isFinite(b.t) ? b.t : Infinity;
+      if (at !== bt) return at - bt;
+      if (Number.isFinite(a.t)) {
+        const ab = breakdownOrder.get(breakdownOf(a.row)) ?? 0;
+        const bb = breakdownOrder.get(breakdownOf(b.row)) ?? 0;
+        if (ab !== bb) return ab - bb;
+      }
+      return a.i - b.i;
+    })
+    .map(({ row }) => row);
 
   return { ...comparison, result: { rows: merged } };
 }
 
 /**
- * A result's rows with a row for every date bucket in its range when a
- * Population is applied. A bucket with no members has no row, so without these
- * a "% of Population" line would join across it, and rank-based comparison
- * pairing would shift every later bucket by one.
+ * A result's rows with a row for every date bucket in the window it ran over,
+ * filling empty ones up to when it ran (see `getExplorationFillWindow`). A
+ * bucket with no data has no row, so without these a line chart's axis would
+ * only span the dates that have data.
+ * A filled bucket is 0 for a count or sum, and has no value for an average or
+ * percentile (see `buildEmptyBucketValues`).
+ *
+ * Unchanged unless the first dimension is a date, with at most one breakdown.
  */
-export function densifyPopulationTimeseriesRows(
+export function densifyTimeseriesRows(
   exploration: ProductAnalyticsExploration,
   config: ExplorationConfig,
+  renderOpts: ExplorationRenderOpts,
 ): ProductAnalyticsResultRow[] {
   const rows = exploration.result?.rows ?? [];
-  if (!configHasPopulation(config)) return rows;
   return (
     densifyComparisonExplorationTimeseries({
       comparison: exploration,
       submittedConfig: config,
       previousTimeFrame: config.dateRange,
+      renderOpts,
     })?.result?.rows ?? rows
+  );
+}
+
+/**
+ * The current period's date buckets to rank comparison dates against: every
+ * bucket in its range (see `densifyTimeseriesRows`), so a missing day doesn't
+ * shift the pairing. The chart and table both rank against these.
+ */
+export function getCurrentBucketXValues(
+  exploration: ProductAnalyticsExploration,
+  config: ExplorationConfig,
+  renderOpts: ExplorationRenderOpts,
+): string[] {
+  return densifyTimeseriesRows(exploration, config, renderOpts).map((r) =>
+    String(r.dimensions[0] ?? ""),
   );
 }
 
@@ -1005,7 +1087,7 @@ export function computeExplorationComparisonPayload(
   submittedConfig: ExplorationConfig,
   previousTimeFrame: ExplorationDateRange,
   getFactMetricById: (id: string) => FactMetricInterface | null,
-  alignment: ComparisonAlignmentStrategy = "calendarYearOverYear",
+  alignment: ComparisonAlignmentStrategy,
 ): ProductAnalyticsRunComparisonPayload {
   const previousPeriod = dateRangeToPeriodStrings(previousTimeFrame);
 
@@ -1041,19 +1123,16 @@ export function computeExplorationComparisonPayload(
   );
 
   const columns = buildExplorationColumns(submittedConfig, renderOpts);
-  const hasAnyRatio = columns.some(
-    (c) => c.kind === "metric" && c.sub !== "single",
-  );
 
-  // Zero-filled ratio rows would read as 0/0, so ratios aren't densified.
-  const densifiedComparison = hasAnyRatio
-    ? null
-    : densifyComparisonExplorationTimeseries({
-        comparison,
-        submittedConfig,
-        previousTimeFrame,
-        primaryRows: primary?.result?.rows,
-      });
+  // Fill the previous period's empty buckets here, once, so the chart and
+  // table pair the same buckets.
+  const densifiedComparison = densifyComparisonExplorationTimeseries({
+    comparison,
+    submittedConfig,
+    previousTimeFrame,
+    primaryRows: primary.result.rows,
+    renderOpts,
+  });
 
   const exploration = densifiedComparison ?? comparison;
 
@@ -1088,9 +1167,7 @@ export function computeExplorationComparisonPayload(
     cmpSorted,
     isTimeseries,
     alignment,
-    densifyPopulationTimeseriesRows(primary, submittedConfig).map((r) =>
-      String(r.dimensions[0] ?? ""),
-    ),
+    getCurrentBucketXValues(primary, submittedConfig, renderOpts),
   );
 
   const tableTrendsByRow = sortedRows.map((row) => {

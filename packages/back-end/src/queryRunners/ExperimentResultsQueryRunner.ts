@@ -64,13 +64,13 @@ import {
   getNewMetricsUpdateQueryStatus,
   startNewMetricsUpdateResultQueries,
 } from "back-end/src/services/experimentResults/query/newMetricsUpdateQueries";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
+} from "./QueryExecutor";
 import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
 import {
@@ -229,7 +229,7 @@ export const startExperimentResultQueries = async (
   const { eligibleDimensionsWithSlices: dimensionsForTraffic } = exposureQuery
     ? getExposureQueryEligibleDimensions({
         exposureQuery,
-        incrementalRefreshModel: null,
+        unitsTableDimensions: null,
         nVariations: snapshotSettings.variations.length,
       })
     : {
@@ -612,10 +612,6 @@ export class ExperimentResultsQueryRunner extends QueryRunner<
     return this.context.permissions.canRunExperimentQueries(
       this.integration.datasource,
     );
-  }
-
-  protected override getRefreshFlagAttributes(): Record<string, unknown> {
-    return { snapshot_id: this.model.id };
   }
 
   prepareAnalysisData(

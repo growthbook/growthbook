@@ -335,7 +335,7 @@ function settingsHashForPhase({
       metricMap: new Map<string, ExperimentMetricInterface>(),
       factTableMap: new Map() as FactTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsTableDimensions: null,
       datasource,
     }),
     datasource.settings.queries?.exposure ?? [],
@@ -600,7 +600,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        incrementalRefreshModel: null,
+        unitsTableDimensions: null,
         datasource,
       });
 
@@ -637,7 +637,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsTableDimensions: null,
       datasource,
       cutoff: new Date("2025-01-10T06:00:00.000Z"),
     });
@@ -691,7 +691,7 @@ describe("snapshot planning", () => {
         metricMap,
         factTableMap,
         metricGroups: [],
-        incrementalRefreshModel: null,
+        unitsTableDimensions: null,
         datasource,
       });
 
@@ -738,7 +738,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel: null,
+      unitsTableDimensions: null,
       datasource,
       cutoff: new Date("2025-01-09T06:00:00.000Z"),
     });
@@ -1411,7 +1411,7 @@ describe("snapshot planning", () => {
       metricMap,
       factTableMap,
       metricGroups: [],
-      incrementalRefreshModel,
+      unitsTableDimensions: null,
       datasource,
     });
 
@@ -1605,6 +1605,79 @@ describe("snapshot planning", () => {
     expect(plan.fullRefresh).toBe(false);
     expect(plan.fullRefreshReason).toBeNull();
     expect(plan.incrementalFallbackReason).toBeNull();
+  });
+
+  it("limits pre-computed dimensions to those in the units table only for an incremental update", async () => {
+    getDataSourceByIdMock.mockResolvedValue(
+      makeDatasource({
+        settings: {
+          queries: {
+            exposure: [
+              {
+                id: "eq_1",
+                name: "Exposure",
+                userIdType: "user_id",
+                query: "SELECT 1",
+                dimensions: ["country", "browser"],
+                dimensionMetadata: [
+                  { dimension: "country", specifiedSlices: ["US"] },
+                  { dimension: "browser", specifiedSlices: ["chrome"] },
+                ],
+              },
+            ],
+          },
+          pipelineSettings: {
+            allowWriting: true,
+            mode: "incremental",
+          },
+        },
+      }),
+    );
+
+    const planWith = async (unitsTableFullName: string | null) => {
+      const context = makeContext();
+      context.org.settings = { disablePrecomputedDimensions: false };
+      wireIncrementalRefreshState(context, {
+        phaseDoc: { unitsTableFullName, unitsDimensions: ["country"] },
+      });
+      const plan = await planSnapshot({
+        experiment: makeExperiment({ exposureQueryId: "eq_1" }),
+        context,
+        type: "standard",
+        triggeredBy: "manual-dashboard",
+        phaseIndex: 0,
+        useCache: true,
+        defaultAnalysisSettings: makeAnalysisSettings(),
+        additionalAnalysisSettings: [],
+        settingsForSnapshotMetrics: [],
+        metricMap: new Map<string, ExperimentMetricInterface>(),
+        factTableMap: new Map() as FactTableMap,
+      });
+      return [
+        plan.snapshot.runnerKind,
+        plan.snapshot.settings.dimensions.map((d) => d.id),
+      ];
+    };
+
+    assertIncrementalRefreshPrerequisitesMock.mockResolvedValue(
+      undefined as never,
+    );
+    expect(await planWith("db.schema.units_exp_123")).toEqual([
+      "incremental-update",
+      ["precomputed:country"],
+    ]);
+    expect(await planWith(null)).toEqual([
+      "incremental-full",
+      ["precomputed:country", "precomputed:browser"],
+    ]);
+
+    assertIncrementalRefreshPrerequisitesMock.mockRejectedValue(
+      new Error("unsupported"),
+    );
+    expect(await planWith("db.schema.units_exp_123")).toEqual([
+      "results",
+      ["precomputed:country", "precomputed:browser"],
+    ]);
   });
 
   it("promotes the scheduled job to a full refresh when incremental state is outdated", async () => {
