@@ -4,6 +4,7 @@ import { isFactFunnelMetric } from "shared/experiments";
 import { ExperimentWithSnapshot } from "shared/types/experiment-snapshot";
 
 import { Box, Flex } from "@radix-ui/themes";
+import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
@@ -195,7 +196,7 @@ export default function FactMetricPage() {
     hasCommercialFeature("manage-official-resources");
   // While a draft is open, a direct save would be lost under it.
   const quickEditBlockedReason = isEditing
-    ? "Save or discard your changes first"
+    ? EDITS_BLOCKED_REASON
     : editBlockedReason;
   const closeMenuAnd = (action: () => void) => () => {
     setOpenDropdown(false);
