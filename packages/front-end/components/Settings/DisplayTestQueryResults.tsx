@@ -76,6 +76,9 @@ export type Props = Omit<TestQueryResultsTableProps, "onViewSql"> & {
   paddingTop?: number;
 };
 
+// Low enough that a handful of columns fit without scrolling sideways.
+const COLUMN_MIN_WIDTH = 100;
+
 export function TestQueryResultsTable({
   results,
   duration,
@@ -414,7 +417,7 @@ export function TestQueryResultsTable({
                           key={idx}
                           rowSpan={cell.rowSpan}
                           colSpan={cell.colSpan ?? 1}
-                          style={{ minWidth: 150 }}
+                          style={{ minWidth: COLUMN_MIN_WIDTH }}
                         >
                           {cell.label}
                         </th>
@@ -422,7 +425,7 @@ export function TestQueryResultsTable({
                     </tr>
                     <tr>
                       {headerStructure.row2Labels.map((label, idx) => (
-                        <th key={idx} style={{ minWidth: 150 }}>
+                        <th key={idx} style={{ minWidth: COLUMN_MIN_WIDTH }}>
                           {label}
                         </th>
                       ))}
@@ -431,7 +434,7 @@ export function TestQueryResultsTable({
                 ) : (
                   <tr>
                     {cols.map((col, i) => (
-                      <th key={col} style={{ minWidth: 150 }}>
+                      <th key={col} style={{ minWidth: COLUMN_MIN_WIDTH }}>
                         {labels[i] ?? col}
                       </th>
                     ))}
