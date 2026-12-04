@@ -122,6 +122,65 @@ function AiMessage({
   const doneCount = ran.filter((step) => step.state === "done").length;
   const changes = builderChanges(calls);
   const editing = calls.some(isBuilderWrite);
+  const body = (
+    <Flex direction="column" gap="2">
+      {doneCount > 0 && !active ? (
+        <Box className={styles.stepsDone}>
+          <CollapsedSteps
+            count={doneCount}
+            items={ran.map((step) => ({
+              key: step.key,
+              kind: "tool",
+              label: `${step.label} ${step.detail}`.trim(),
+              status: step.state === "done" ? "done" : "error",
+            }))}
+          />
+        </Box>
+      ) : null}
+      {steps.length > 0 && active ? (
+        <Flex direction="column" gap="1" p="2" className={styles.card}>
+          {steps.map((step) => (
+            <Flex key={step.key} align="start" gap="2">
+              <Flex align="center" height="var(--line-height-1)" flexShrink="0">
+                <StepIcon state={step.state} />
+              </Flex>
+              <Text
+                size="sm"
+                overflowWrap="anywhere"
+                color={step.state === "pending" ? "text-low" : undefined}
+              >
+                <Text size="sm" mono>
+                  {step.label}
+                </Text>{" "}
+                <Text size="sm" color="text-low" overflowWrap="anywhere">
+                  {step.detail}
+                </Text>
+              </Text>
+            </Flex>
+          ))}
+        </Flex>
+      ) : null}
+      {texts.map((text, i) => (
+        <Markdown key={i}>{text}</Markdown>
+      ))}
+      {changes.length > 0 ? (
+        <Flex direction="column" gap="1" p="2" className={styles.card}>
+          <Text size="sm" weight="semibold" color="text-low">
+            Changes to dashboard
+          </Text>
+          {changes.map((change, i) => {
+            const Icon = CHANGE_ICONS[change.kind];
+            return (
+              <Flex key={i} align="center" gap="2">
+                <Icon color="var(--slate-10)" />
+                <Text size="sm">{change.text}</Text>
+              </Flex>
+            );
+          })}
+        </Flex>
+      ) : null}
+    </Flex>
+  );
   return (
     <Flex
       direction="column"
@@ -145,69 +204,11 @@ function AiMessage({
           }
         />
       </Flex>
-      <ExpandableBlock maxHeight={CLAMP_PX} clamp={collapsed} animate>
-        <Flex direction="column" gap="2">
-          {doneCount > 0 && !active ? (
-            <Box className={styles.stepsDone}>
-              <CollapsedSteps
-                count={doneCount}
-                items={ran.map((step) => ({
-                  key: step.key,
-                  kind: "tool",
-                  label: `${step.label} ${step.detail}`.trim(),
-                  status: step.state === "done" ? "done" : "error",
-                }))}
-              />
-            </Box>
-          ) : null}
-          {steps.length > 0 && active ? (
-            <Flex direction="column" gap="1" p="2" className={styles.card}>
-              {steps.map((step) => (
-                <Flex key={step.key} align="start" gap="2">
-                  <Flex
-                    align="center"
-                    height="var(--line-height-1)"
-                    flexShrink="0"
-                  >
-                    <StepIcon state={step.state} />
-                  </Flex>
-                  <Text
-                    size="sm"
-                    overflowWrap="anywhere"
-                    color={step.state === "pending" ? "text-low" : undefined}
-                  >
-                    <Text size="sm" mono>
-                      {step.label}
-                    </Text>{" "}
-                    <Text size="sm" color="text-low" overflowWrap="anywhere">
-                      {step.detail}
-                    </Text>
-                  </Text>
-                </Flex>
-              ))}
-            </Flex>
-          ) : null}
-          {texts.map((text, i) => (
-            <Markdown key={i}>{text}</Markdown>
-          ))}
-          {changes.length > 0 ? (
-            <Flex direction="column" gap="1" p="2" className={styles.card}>
-              <Text size="sm" weight="semibold" color="text-low">
-                Changes to dashboard
-              </Text>
-              {changes.map((change, i) => {
-                const Icon = CHANGE_ICONS[change.kind];
-                return (
-                  <Flex key={i} align="center" gap="2">
-                    <Icon color="var(--slate-10)" />
-                    <Text size="sm">{change.text}</Text>
-                  </Flex>
-                );
-              })}
-            </Flex>
-          ) : null}
-        </Flex>
-      </ExpandableBlock>
+      {collapsed ? (
+        <ExpandableBlock maxHeight={CLAMP_PX}>{body}</ExpandableBlock>
+      ) : (
+        body
+      )}
     </Flex>
   );
 }
