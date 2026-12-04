@@ -49,6 +49,7 @@ import LargeSavedGroupPerformanceWarning, {
   useLargeSavedGroupSupport,
 } from "@/components/SavedGroups/LargeSavedGroupSupportWarning";
 import RemoteSavedGroupUploads from "@/components/SavedGroups/RemoteSavedGroupUploads";
+import RemoteGroupEnvironments from "@/components/SavedGroups/RemoteGroupEnvironments";
 import RemoteSavedGroupSetupCallout from "@/components/SavedGroups/RemoteSavedGroupSetupCallout";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import AuditHistoryExplorerModal from "@/components/AuditHistoryExplorer/AuditHistoryExplorerModal";
@@ -414,6 +415,10 @@ export default function EditSavedGroupPage() {
     useState<null | Partial<SavedGroupInterface>>(null);
   const [useUploadModal, setUseUploadModal] = useState<null | {
     version: number;
+    current: Partial<SavedGroupInterface>;
+  }>(null);
+  const [environmentUploadModal, setEnvironmentUploadModal] = useState<null | {
+    environment: string;
     current: Partial<SavedGroupInterface>;
   }>(null);
   const [showArchiveModal, setShowArchiveModal] = useState(false);
@@ -1024,10 +1029,34 @@ export default function EditSavedGroupPage() {
           onRevisionCreated={onRevisionCreated}
           openRevisions={openRevisions}
           allRevisions={allRevisions}
-          selectedRevision={selectedRevision}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
           onSelectRevision={selectFlow}
           liveVersion={savedGroup}
           useUploadVersion={useUploadModal.version}
+          mutate={async () => {
+            await Promise.all([mutateRevisions(), mutate()]);
+          }}
+        />
+      )}
+      {environmentUploadModal && (
+        <SavedGroupForm
+          close={() => {
+            setEnvironmentUploadModal(null);
+            mutate();
+          }}
+          current={environmentUploadModal.current}
+          type={savedGroup.type}
+          approvalFlowRequired={approvalRequired}
+          metadataReviewRequired={metadataReviewRequired}
+          onRevisionCreated={onRevisionCreated}
+          openRevisions={openRevisions}
+          allRevisions={allRevisions}
+          // Seeds from the draft it writes to, which the page may not be viewing.
+          selectedRevision={editTarget}
+          onSelectRevision={selectFlow}
+          liveVersion={savedGroup}
+          editEnvironment={environmentUploadModal.environment}
           mutate={async () => {
             await Promise.all([mutateRevisions(), mutate()]);
           }}
@@ -1375,6 +1404,20 @@ export default function EditSavedGroupPage() {
                     {...largeSavedGroupSupport}
                     type={
                       savedGroup.type === "condition" ? "condition" : "list"
+                    }
+                  />
+                )}
+                {savedGroup.type === "remote" && displayedSavedGroup && (
+                  <RemoteGroupEnvironments
+                    savedGroup={displayedSavedGroup}
+                    changeDisabledReason={
+                      remoteLocked ? REMOTE_LOCKED_REASON : editBlockedReason
+                    }
+                    onChange={(environment) =>
+                      setEnvironmentUploadModal({
+                        environment,
+                        current: stateOf(editTarget),
+                      })
                     }
                   />
                 )}
