@@ -21,7 +21,7 @@ import {
 } from "./draftMetricPreview";
 
 // The metric pages' preview rail opens this wide.
-export const PREVIEW_RAIL_WIDTH = 480;
+export const PREVIEW_RAIL_WIDTH = 420;
 
 const RAIL_FILL = {
   display: "flex",
