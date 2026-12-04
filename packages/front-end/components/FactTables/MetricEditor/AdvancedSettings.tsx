@@ -128,6 +128,12 @@ export default function AdvancedSettings({
     p.proper
       ? `Proper prior · Mean ${p.mean} · Standard deviation ${p.stddev}`
       : "Improper prior";
+  // A cleared or partial number keeps the last one, so a save never sends NaN.
+  const keepLastNumber =
+    (name: "priorSettings.mean" | "priorSettings.stddev") => (v: unknown) => {
+      const n = String(v).trim() === "" ? NaN : Number(v);
+      return Number.isFinite(n) ? n : form.getValues(name);
+    };
   const cupedText = (on: boolean | undefined, days: number | undefined) =>
     on
       ? `On · ${days ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
@@ -370,7 +376,7 @@ export default function AdvancedSettings({
                           type="number"
                           step="any"
                           {...form.register("priorSettings.mean", {
-                            valueAsNumber: true,
+                            setValueAs: keepLastNumber("priorSettings.mean"),
                           })}
                         />
                       </Box>
@@ -381,7 +387,7 @@ export default function AdvancedSettings({
                           type="number"
                           step="any"
                           {...form.register("priorSettings.stddev", {
-                            valueAsNumber: true,
+                            setValueAs: keepLastNumber("priorSettings.stddev"),
                           })}
                         />
                       </Box>

@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
+import cloneDeep from "lodash/cloneDeep";
 import get from "lodash/get";
+import set from "lodash/set";
 import { isEmptyInlineFilterPlaceholder } from "shared/experiments";
 import { sameCanonicalValue } from "shared/util";
 import { CreateFactMetricFormProps } from "@/services/metrics";
@@ -124,6 +126,22 @@ export function getMetricChanges(
     },
   ];
   return all.filter((change) => pathsChanged(before, after, change.paths));
+}
+
+// A draft's own edits over the metric as it's saved now, so a teammate's later
+// change to another field survives the draft's save.
+export function rebaseDraft(
+  base: FormValues,
+  draft: FormValues,
+  current: FormValues,
+): FormValues {
+  const next = cloneDeep(current);
+  for (const change of getMetricChanges(base, draft)) {
+    for (const path of change.paths) {
+      set(next, path, cloneDeep(get(draft, path)));
+    }
+  }
+  return next;
 }
 
 // Whether a field has an unsaved change. After a new metric type only the

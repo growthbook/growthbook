@@ -1197,6 +1197,15 @@ export default function RuleModal({
     }
   }
 
+  // "Create New" from an empty existing list opens the new one's first page.
+  const startNewFromExisting = (v: string) => {
+    changeRuleType(v);
+    if (v === "experiment-ref-new") {
+      setOverviewRuleType("experiment-ref-new");
+      setPage("new-0");
+    }
+  };
+
   const applyOverview = (
     radioType: RadioSelectorRuleType,
     nextRuleType: OverviewRuleType,
@@ -2608,7 +2617,7 @@ export default function RuleModal({
           feature={feature}
           existingRule={mode === "edit"}
           defaultValues={defaultValues}
-          changeRuleType={changeRuleType}
+          changeRuleType={startNewFromExisting}
           noSchedule={!defaultHasSchedule}
           scheduleToggleEnabled={scheduleToggleEnabled}
           setScheduleToggleEnabled={setScheduleToggleEnabled}
@@ -2631,7 +2640,7 @@ export default function RuleModal({
           kind="bandit"
           feature={feature}
           existingRule={mode === "edit"}
-          changeRuleType={changeRuleType}
+          changeRuleType={startNewFromExisting}
           envScope={envScopeProps!}
           projectScope={projectScopeProps}
         />,

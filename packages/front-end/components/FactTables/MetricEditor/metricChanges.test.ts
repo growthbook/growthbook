@@ -5,6 +5,7 @@ import {
   fieldChanged,
   getMetricChanges,
   pathsChanged,
+  rebaseDraft,
 } from "./metricChanges";
 
 const base = {
@@ -110,5 +111,17 @@ describe("fieldChanged", () => {
     expect(fieldChanged(base, { ...after, inverse: true }, ["inverse"])).toBe(
       true,
     );
+  });
+});
+
+describe("rebaseDraft", () => {
+  it("keeps the draft's edits and the saved metric's newer ones", () => {
+    const draft = { ...base, description: "Mine", minSampleSize: 200 };
+    const current = { ...base, name: "Renamed", tags: ["new"] };
+    expect(rebaseDraft(base, draft, current)).toEqual({
+      ...current,
+      description: "Mine",
+      minSampleSize: 200,
+    });
   });
 });

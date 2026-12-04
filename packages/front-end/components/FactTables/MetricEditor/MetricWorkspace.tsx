@@ -49,6 +49,7 @@ import {
   getMetricChanges,
   fieldChanged,
   MetricChange,
+  rebaseDraft,
   savedFormValues,
   UnsavedChangesProvider,
 } from "./metricChanges";
@@ -292,8 +293,15 @@ export default function MetricWorkspace({
     if (!isEditing) return;
     leaving.current = false;
     if (draft) {
-      form.reset(draft.values);
-      resetBaseline(draft.base);
+      // Saved again since the draft began, it carries only its own edits over.
+      const current = comparableFormValues(form.getValues());
+      const stale =
+        JSON.stringify(savedFormValues(draft.base)) !==
+        JSON.stringify(savedFormValues(current));
+      form.reset(
+        stale ? rebaseDraft(draft.base, draft.values, current) : draft.values,
+      );
+      resetBaseline(stale ? current : draft.base);
     } else {
       resetBaseline();
     }
