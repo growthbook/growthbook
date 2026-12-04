@@ -24,7 +24,8 @@ const stateColor = (on: boolean) => (on ? "var(--green-9)" : "var(--gray-a8)");
 function EnvironmentDot({ on }: { on: boolean }) {
   return (
     <span
-      aria-hidden
+      role="img"
+      aria-label={on ? "On" : "Off"}
       style={{
         display: "inline-block",
         width: 8,
@@ -120,7 +121,7 @@ export default function RuleEnvironmentScopeField({
 
   // Centred on the note's first line.
   const offIcon = (
-    <Flex align="center" height="var(--line-height-1)" pt="1px">
+    <Flex align="center" height="var(--line-height-1)" pt="1px" aria-hidden>
       <EnvironmentDot on={false} />
     </Flex>
   );

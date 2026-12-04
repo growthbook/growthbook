@@ -460,6 +460,8 @@ export default function FactMetricPage() {
           {/* Stays mounted so switching tabs keeps unsaved edits. */}
           <Box display={activeTab === "overview" ? undefined : "none"}>
             <MetricWorkspace
+              // Its form and baseline are one metric's, never carried to the next.
+              key={factMetric.id}
               ribbonEl={activeTab === "overview" ? ribbonEl : null}
               previewEl={previewEl}
               existing={factMetric}

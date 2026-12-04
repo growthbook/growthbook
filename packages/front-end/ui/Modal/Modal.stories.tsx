@@ -95,9 +95,16 @@ function ModalPagedStory({ close }: { close: () => void }) {
           label: "Details",
           hidden: kind === "quick",
           blocked: !name && "Enter a name",
+          // Checked on Next; "taken" fails, as a server check would.
+          onNext: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            if (name.trim() === "taken") {
+              throw new Error("That name is taken");
+            }
+          },
           content: (
             <Flex direction="column" gap="1">
-              <Text weight="semibold">Name</Text>
+              <Text weight="semibold">Name (try &quot;taken&quot;)</Text>
               <TextField.Root
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -108,6 +115,7 @@ function ModalPagedStory({ close }: { close: () => void }) {
         {
           id: "review",
           label: "Review",
+          size: "md",
           blocked: !confirmed && 'Check "Confirm" to publish',
           content: <Text>Everything looks good.</Text>,
           aboveFooterContent: (

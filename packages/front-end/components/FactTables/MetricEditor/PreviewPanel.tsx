@@ -1,4 +1,4 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { CreateFactMetricFormProps } from "@/services/metrics";
@@ -30,14 +30,20 @@ const RAIL_FILL = {
   minHeight: 0,
 } as const;
 
+// Only the query-relevant fields count as a change.
+const previewKey = (metric: FactMetricInterface | null) =>
+  metric ? JSON.stringify(getPreviewDraftMetric(metric)) : "";
+
 // The metric's preview and SQL, as the page's right rail.
 export default function PreviewPanel({
   draft,
   previewSql,
   metric,
+  baseline = null,
   details = null,
 }: {
   metric?: FactMetricInterface | null;
+  baseline?: CreateFactMetricFormProps | null;
   // Under the preview, on its tab.
   details?: ReactNode;
   draft: CreateFactMetricFormProps | null;
@@ -45,17 +51,16 @@ export default function PreviewPanel({
 }) {
   const [view, setView] = useState<"preview" | "sql">("preview");
   const liveDraftMetric = draft ? getDraftMetricPreview(draft) : null;
-  // Only the query-relevant fields count as a change.
-  const draftKey = liveDraftMetric
-    ? JSON.stringify(getPreviewDraftMetric(liveDraftMetric))
-    : "";
+  const draftKey = previewKey(liveDraftMetric);
   const debouncedDraftMetric = useDebouncedValue(draftKey, liveDraftMetric);
-  // The draft as editing began, when it still matched the saved metric.
-  const [baselineKey, setBaselineKey] = useState<string | null>(null);
-  if (!draft && baselineKey !== null) setBaselineKey(null);
-  if (draft && metric && baselineKey === null) setBaselineKey(draftKey);
+  // The values editing began from, when they still matched the saved metric.
+  const baselineKey = useMemo(
+    () => (baseline ? previewKey(getDraftMetricPreview(baseline)) : null),
+    [baseline],
+  );
   // An unchanged draft previews the saved metric, so its results stay current.
-  const draftChanged = !!draft && (!metric || draftKey !== baselineKey);
+  const draftChanged =
+    !!draft && (!metric || (baselineKey !== null && draftKey !== baselineKey));
   // An incomplete draft disables the preview at once instead of after the
   // delay, so a half-filled filter can't run the query from before the edit.
   const previewMetric = draftChanged

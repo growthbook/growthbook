@@ -86,7 +86,7 @@ export default function MetricDetailsRail({
         <Metadata
           size="sm"
           stacked
-          label="Data source"
+          label="Data Source"
           value={
             <PanelText>
               <Link href={`/datasources/${metric.datasource}`}>

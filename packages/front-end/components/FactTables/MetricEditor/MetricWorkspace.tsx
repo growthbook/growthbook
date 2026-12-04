@@ -573,6 +573,7 @@ export default function MetricWorkspace({
           canEditDetails={isEditing}
           onRepresentableChange={setRepresentable}
           previewEl={previewEl}
+          editBaseline={baselineValues}
         />
       </UnsavedChangesProvider>
     </Flex>

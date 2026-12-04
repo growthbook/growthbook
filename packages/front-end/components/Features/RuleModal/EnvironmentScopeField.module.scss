@@ -51,6 +51,12 @@ $wipe: 200ms;
   animation: wipeOut $wipe ease-in forwards;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  :global(.gb-multi-select__multi-value):has(.wipeIn, .wipeOut) {
+    animation: none;
+  }
+}
+
 // "All" goes away by unchecking it or an environment it covers. The remove
 // button sets its display inline.
 :global(.gb-multi-select__multi-value):has(.allChip)

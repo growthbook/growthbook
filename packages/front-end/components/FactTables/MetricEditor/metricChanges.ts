@@ -112,7 +112,7 @@ export function getMetricChanges(
     { id: "owner", label: "Owner", paths: ["owner"] },
     ...definition,
     { id: "window", label: "Metric window", paths: WINDOW_PATHS },
-    { id: "slices", label: "Auto slices", paths: ["metricAutoSlices"] },
+    { id: "slices", label: "Auto Slices", paths: ["metricAutoSlices"] },
     {
       id: "advanced",
       label: "Advanced settings",

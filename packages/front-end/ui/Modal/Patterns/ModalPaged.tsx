@@ -64,7 +64,7 @@ function PageChangeTracking({
   count: number;
 }) {
   const { sendTrackingEvent, scrollBodyToTop } = useModalContext();
-  const lastId = useRef(page.id);
+  const lastId = useRef<string | null>(null);
   useEffect(() => {
     if (lastId.current === page.id) return;
     lastId.current = page.id;

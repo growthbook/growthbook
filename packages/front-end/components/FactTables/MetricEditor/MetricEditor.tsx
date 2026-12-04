@@ -110,12 +110,15 @@ export default function MetricEditor({
   railDetails = null,
   onEditDetails = null,
   previewEl,
+  editBaseline = null,
 }: {
   existingMetric?: FactMetricInterface | null;
   // Where the preview goes: the page's right rail.
   previewEl: HTMLElement | null;
   // Under the rail's preview, for a saved metric's details.
   railDetails?: ReactNode;
+  // The values this edit started from, which the preview compares against.
+  editBaseline?: CreateFactMetricFormProps | null;
   // Opens description editing from view mode; null without edit access.
   onEditDetails?: (() => void) | null;
   form: UseFormReturn<CreateFactMetricFormProps>;
@@ -201,6 +204,7 @@ export default function MetricEditor({
       denominator.factTableId !== numerator.factTableId,
   );
   // Each type's definition as the user left it, so switching back restores it.
+  // Only for this edit, and only on this data source.
   const leftDefinitions = useRef<
     Partial<
       Record<
@@ -217,6 +221,9 @@ export default function MetricEditor({
       >
     >
   >({});
+  useEffect(() => {
+    leftDefinitions.current = {};
+  }, [canEdit]);
   // Tables that already got their inline-filter prompts:
   // - existing metric: its saved tables, so editing adds no empty prompts
   // - new metric, duplicate, mapped template: none, so prompts are added
@@ -340,6 +347,18 @@ export default function MetricEditor({
   // Definitions the form can't represent (spec) are opened read-only with an
   // explanation rather than coerced to the nearest type, which would silently
   // rewrite the definition on save - this applies regardless of canEdit.
+  const rail =
+    previewEl &&
+    createPortal(
+      <PreviewPanel
+        draft={canEdit && formTypeResult.representable ? form.watch() : null}
+        previewSql={previewSql}
+        metric={existingMetric}
+        baseline={editBaseline}
+        details={railDetails}
+      />,
+      previewEl,
+    );
   if (!formTypeResult.representable) {
     return (
       <Flex direction="column" gap="3">
@@ -348,6 +367,7 @@ export default function MetricEditor({
           {UNREPRESENTABLE_REASON_COPY[formTypeResult.reason]}. Edit it via the
           API, or contact support if this is unexpected.
         </Callout>
+        {rail}
       </Flex>
     );
   }
@@ -440,6 +460,7 @@ export default function MetricEditor({
   function changeDatasource(newDatasourceId: string) {
     const dialect = { hasCountDistinctHLL: () => hasCountDistinctHLL };
     denominatorTableOverridden.current = false;
+    leftDefinitions.current = {};
     form.setValue("datasource", newDatasourceId);
     form.setValue("metricAutoSlices", []);
     form.setValue("numerator", onFactTableChange(numerator, null, dialect));
@@ -554,10 +575,10 @@ export default function MetricEditor({
               <AddLink onClick={() => setShowTags(true)}>Add tags</AddLink>
             </SetupFieldRow>
           )}
-          <SetupFieldRow label="Data source" labelAlign="center">
+          <SetupFieldRow label="Data Source" labelAlign="center">
             <Box width={WIDE_FIELD_WIDTH}>
               <Select
-                aria-label="Data source"
+                aria-label="Data Source"
                 placeholder="Select a Data Source"
                 value={datasourceId}
                 setValue={(id) =>
@@ -865,16 +886,7 @@ export default function MetricEditor({
           <MetricSlices form={form} factTable={factTable} canEdit={canEdit} />
         )}
       <AdvancedSettings form={form} formType={formType} canEdit={canEdit} />
-      {previewEl &&
-        createPortal(
-          <PreviewPanel
-            draft={canEdit ? form.watch() : null}
-            previewSql={previewSql}
-            metric={existingMetric}
-            details={railDetails}
-          />,
-          previewEl,
-        )}
+      {rail}
     </Box>
   );
 }

@@ -2642,7 +2642,13 @@ export default function RuleModal({
         id: `new-${i}`,
         label,
         hidden: !showNewExperiment && !showNewBandit,
-        blocked: saveBlocked,
+        // Targeting holds its own errors; the rest only stop the save.
+        blocked:
+          i === 3
+            ? saveBlocked
+            : i === 2
+              ? isCyclic || prerequisiteTargetingSdkIssues
+              : false,
         aboveFooterContent: ruleBanner,
         content: withPrefix(
           showNewBandit ? (
