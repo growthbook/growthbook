@@ -155,13 +155,22 @@ $landmark: #1f2d5c;
   background: linear-gradient(to top, $landmark 40%, transparent);
 }
 
-// A 6px dot in a 24px (size 1) IconButton hit area.
+// The tab is the hit area: at least 24x24 (WCAG 2.5.8) around a 6px dot.
+.dotTab {
+  min-width: 24px;
+  min-height: 24px;
+}
+
 .dot {
   width: 6px;
   height: 6px;
   border-radius: 3px;
   background: var(--gray-a9);
   transition: width 200ms ease;
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
 
   &.active {
     width: 18px;
