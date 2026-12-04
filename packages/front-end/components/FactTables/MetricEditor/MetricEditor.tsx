@@ -51,7 +51,6 @@ import ColumnSelect from "@/components/FactTables/MetricEditor/ColumnSelect";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import MetricWindowRow from "@/components/FactTables/MetricEditor/MetricWindowRow";
 import {
-  FIELD_WIDTH,
   PageSection,
   WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
@@ -558,16 +557,14 @@ export default function MetricEditor({
               labelAlign="center"
               required
             >
-              <Box maxWidth={WIDE_FIELD_WIDTH}>
-                <TextField
-                  id="metric-name"
-                  // Editing an existing metric keeps the page where it is.
-                  autoFocus={!existingMetric}
-                  value={form.watch("name")}
-                  onChange={(e) => form.setValue("name", e.target.value)}
-                  required
-                />
-              </Box>
+              <TextField
+                id="metric-name"
+                // Editing an existing metric keeps the page where it is.
+                autoFocus={!existingMetric}
+                value={form.watch("name")}
+                onChange={(e) => form.setValue("name", e.target.value)}
+                required
+              />
             </SetupFieldRow>
             <SetupFieldRow
               id="metric-description-row"
@@ -575,20 +572,18 @@ export default function MetricEditor({
               changed={changed("description")}
               content="editor"
             >
-              <Box maxWidth={WIDE_FIELD_WIDTH}>
-                <AIRichTextField
-                  value={description || ""}
-                  onChange={(v) => form.setValue("description", v)}
-                  autoFocus={showDescription}
-                  height="xs"
-                  collapsibleToolbar
-                  aiSuggestFunction={
-                    existingMetric ? suggestDescription : undefined
-                  }
-                  aiButtonText="Suggest description"
-                  trackingSource="fact-metric-page"
-                />
-              </Box>
+              <AIRichTextField
+                value={description || ""}
+                onChange={(v) => form.setValue("description", v)}
+                autoFocus={showDescription}
+                height="xs"
+                collapsibleToolbar
+                aiSuggestFunction={
+                  existingMetric ? suggestDescription : undefined
+                }
+                aiButtonText="Suggest description"
+                trackingSource="fact-metric-page"
+              />
             </SetupFieldRow>
             {showTags || tags.length ? (
               <SetupFieldRow
@@ -597,7 +592,7 @@ export default function MetricEditor({
                 changed={changed("tags")}
                 htmlFor="metric-tags"
               >
-                <Box maxWidth={WIDE_FIELD_WIDTH}>
+                <Box width={WIDE_FIELD_WIDTH}>
                   <TagsInput
                     id="metric-tags"
                     autoFocus={showTags}
@@ -621,7 +616,7 @@ export default function MetricEditor({
                 changed={changed("projects")}
                 htmlFor="metric-projects"
               >
-                <Box maxWidth={WIDE_FIELD_WIDTH}>
+                <Box width={WIDE_FIELD_WIDTH}>
                   <MultiSelectField
                     id="metric-projects"
                     legacyHeight
@@ -642,7 +637,7 @@ export default function MetricEditor({
                 htmlFor="metric-owner"
                 labelAlign="center"
               >
-                <Box maxWidth={WIDE_FIELD_WIDTH}>
+                <Box width={WIDE_FIELD_WIDTH}>
                   <SelectOwner
                     id="metric-owner"
                     label={null}
@@ -752,7 +747,7 @@ export default function MetricEditor({
         )}
         {isNew ? (
           <SetupFieldRow label="Data source" labelAlign="center">
-            <Box width={FIELD_WIDTH}>
+            <Box width={WIDE_FIELD_WIDTH}>
               <Select
                 aria-label="Data source"
                 placeholder="Select a Data Source"
@@ -801,7 +796,7 @@ export default function MetricEditor({
               labelAlign="center"
               changed={changed("metricType")}
             >
-              <Box flexGrow="1" maxWidth={WIDE_FIELD_WIDTH}>
+              <Box width={WIDE_FIELD_WIDTH}>
                 <MetricTypeSelect
                   value={formType}
                   onChange={changeFormType}
@@ -875,7 +870,7 @@ export default function MetricEditor({
               labelAlign="center"
               changed={changed("numerator.factTableId")}
             >
-              <Box width={FIELD_WIDTH}>{primaryFactTableSelect}</Box>
+              <Box width={WIDE_FIELD_WIDTH}>{primaryFactTableSelect}</Box>
             </SetupFieldRow>
           ) : (
             <SetupFieldRow label="Fact table" content="text">

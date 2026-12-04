@@ -7,7 +7,7 @@ import TextField from "@/ui/TextField";
 import Text from "@/ui/Text";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
-import { FIELD_WIDTH, HALF_WIDTH, Muted } from "./cardLayout";
+import { HALF_WIDTH, Muted, WIDE_FIELD_WIDTH } from "./cardLayout";
 
 const NONE = "none";
 
@@ -64,7 +64,7 @@ export default function MetricWindowRow({
       content="field"
     >
       <Flex direction="column" gap="2" align="start">
-        <Box id="metric-window" width={FIELD_WIDTH}>
+        <Box id="metric-window" width={WIDE_FIELD_WIDTH}>
           <Select
             aria-label="Metric window"
             value={type || NONE}

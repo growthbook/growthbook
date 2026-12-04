@@ -47,8 +47,8 @@ import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
-  FIELD_WIDTH,
   HALF_WIDTH,
+  WIDE_FIELD_WIDTH,
   PART_CARD_INSET,
   PartCard,
 } from "@/components/FactTables/MetricEditor/cardLayout";
@@ -369,7 +369,7 @@ function FunnelStepRowsInput({
   const path = `funnelSettings.steps.${index}`;
 
   const factTableSelect = (
-    <Box width={FIELD_WIDTH}>
+    <Box width={WIDE_FIELD_WIDTH}>
       <StepFactTableSelect
         aria-label="Fact table"
         step={step}
@@ -468,7 +468,7 @@ function FunnelStepRowsInput({
               changed={changed(`${path}.conversionWindow`)}
             >
               <Flex direction="column" gap="2" align="start">
-                <Box width={FIELD_WIDTH}>
+                <Box width={WIDE_FIELD_WIDTH}>
                   <Select
                     aria-label="Conversion window"
                     value={step.conversionWindow ? "limit" : "none"}

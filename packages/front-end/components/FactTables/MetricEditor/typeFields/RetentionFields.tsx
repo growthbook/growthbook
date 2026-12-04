@@ -16,7 +16,7 @@ import {
   retentionModeFromWindow,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
 import {
-  FIELD_WIDTH,
+  WIDE_FIELD_WIDTH,
   HALF_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import { ThresholdBasisRow, ThresholdBasisValue } from "./ThresholdBasisRow";
@@ -139,7 +139,7 @@ export default function RetentionFields({
           role="group"
           aria-label="Retention period"
         >
-          <Box width={FIELD_WIDTH}>
+          <Box width={WIDE_FIELD_WIDTH}>
             <Select
               aria-label="Retention period mode"
               value={mode}

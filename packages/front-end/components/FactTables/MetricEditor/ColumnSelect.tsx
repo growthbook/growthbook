@@ -11,7 +11,7 @@ import {
   RatioShape,
   shapeNeedsColumn,
 } from "./metricFormTranslation";
-import { FIELD_WIDTH, Muted } from "./cardLayout";
+import { Muted, WIDE_FIELD_WIDTH } from "./cardLayout";
 
 // A column read back, with how it's aggregated per user.
 export function ColumnValue({
@@ -91,7 +91,7 @@ export default function ColumnSelect({
         </Callout>
       )
     ) : (
-      <Box width={row ? FIELD_WIDTH : width}>
+      <Box width={row ? WIDE_FIELD_WIDTH : width}>
         <Select
           label={inline ? undefined : label}
           aria-label={inline ? label : undefined}

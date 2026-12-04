@@ -16,6 +16,7 @@ import ColumnSelect, {
 import {
   FIELD_WIDTH,
   HALF_WIDTH,
+  WIDE_FIELD_WIDTH,
   PartCard,
   PartGap,
   RatioDivider,
@@ -72,7 +73,7 @@ function RatioPart({
             labelAlign="center"
             changed={changed(`${path}.factTableId`)}
           >
-            <Box width={FIELD_WIDTH}>{factTableSelect}</Box>
+            <Box width={WIDE_FIELD_WIDTH}>{factTableSelect}</Box>
           </SetupFieldRow>
         ) : null
       ) : (

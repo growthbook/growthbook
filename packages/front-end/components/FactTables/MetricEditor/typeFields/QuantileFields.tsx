@@ -20,6 +20,7 @@ import ColumnSelect, {
 } from "@/components/FactTables/MetricEditor/ColumnSelect";
 import {
   FIELD_WIDTH,
+  WIDE_FIELD_WIDTH,
   HALF_WIDTH,
   Muted,
 } from "@/components/FactTables/MetricEditor/cardLayout";
@@ -107,7 +108,7 @@ export default function QuantileFields({
         labelAlign="center"
         changed={changed("quantileSettings.type")}
       >
-        <Box width={FIELD_WIDTH}>
+        <Box width={WIDE_FIELD_WIDTH}>
           <Select
             aria-label="Across"
             value={scope}

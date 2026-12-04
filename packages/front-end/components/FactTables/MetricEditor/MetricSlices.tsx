@@ -52,7 +52,7 @@ export default function MetricSlices({
             htmlFor={AUTO_SLICES_ID}
             changed={changed("metricAutoSlices")}
           >
-            <Box maxWidth={WIDE_FIELD_WIDTH}>
+            <Box width={WIDE_FIELD_WIDTH}>
               <MultiSelectField
                 id={AUTO_SLICES_ID}
                 aria-label="Columns"

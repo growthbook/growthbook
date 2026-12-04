@@ -317,6 +317,7 @@ function FactCappingTailEditor({
     <SetupFieldRow
       label={isLower ? "Cap low values" : "Cap high values"}
       tooltip={selectHelpText}
+      content="field"
     >
       <Flex direction="column" gap="1">
         <Flex align="center" gap="3" wrap="wrap">

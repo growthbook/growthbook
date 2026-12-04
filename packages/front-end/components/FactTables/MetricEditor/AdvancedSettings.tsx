@@ -29,6 +29,7 @@ import {
   FIELD_WIDTH,
   HALF_WIDTH,
   Muted,
+  WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 
 const IDS = {
@@ -244,8 +245,12 @@ export default function AdvancedSettings({
   return (
     <AdvancedCard open={open} setOpen={setOpen}>
       <SettingsCard title="Analysis">
-        <SetupFieldRow label="Metric goal" changed={changed("inverse")}>
-          <Box width={FIELD_WIDTH}>
+        <SetupFieldRow
+          label="Metric goal"
+          content="field"
+          changed={changed("inverse")}
+        >
+          <Box width={WIDE_FIELD_WIDTH}>
             <Select
               aria-label="Metric goal"
               value={inverse ? "1" : "0"}
@@ -259,6 +264,7 @@ export default function AdvancedSettings({
         {windowOk(formType) ? (
           <SetupFieldRow
             label="Metric delay"
+            content="field"
             htmlFor={IDS.delay}
             changed={changed(
               "windowSettings.delayValue",
@@ -308,6 +314,7 @@ export default function AdvancedSettings({
         ) : null}
         <SetupFieldRow
           label="Target MDE"
+          content="field"
           changed={changed("targetMDE")}
           tooltip={targetMDETip}
           htmlFor={IDS.targetMDE}
@@ -461,6 +468,7 @@ export default function AdvancedSettings({
       <SettingsCard title="Display">
         <SetupFieldRow
           label={minSampleSizeLabel}
+          content="field"
           changed={changed("minSampleSize")}
           tooltip={minSampleSizeTip}
           htmlFor={IDS.minSampleSize}
@@ -475,6 +483,7 @@ export default function AdvancedSettings({
         </SetupFieldRow>
         <SetupFieldRow
           label="Max percent change"
+          content="field"
           changed={changed("maxPercentChange")}
           tooltip={maxChangeTip}
           htmlFor={IDS.maxChange}
@@ -493,6 +502,7 @@ export default function AdvancedSettings({
         </SetupFieldRow>
         <SetupFieldRow
           label="Min percent change"
+          content="field"
           changed={changed("minPercentChange")}
           tooltip={minChangeTip}
           htmlFor={IDS.minChange}
