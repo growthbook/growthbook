@@ -66,34 +66,28 @@ export default function CornerActions({
   );
 }
 
-function CornerButton({
-  label,
-  className,
-  onClick,
-  children,
-}: {
-  label: string;
-  className?: string;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <IconButton
-      type="button"
-      radius="full"
-      variant="ghost"
-      aria-label={label}
-      className={className}
-      onClick={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClick();
-      }}
-    >
-      {children}
-    </IconButton>
-  );
-}
+// Rendered in place, not as a component, so the tooltip can reach its button.
+const cornerButton = (
+  label: string,
+  onClick: () => void,
+  icon: ReactNode,
+  className?: string,
+) => (
+  <IconButton
+    type="button"
+    radius="full"
+    variant="ghost"
+    aria-label={label}
+    className={className}
+    onClick={(e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onClick();
+    }}
+  >
+    {icon}
+  </IconButton>
+);
 
 export function CopyCornerButton({
   copied,
@@ -106,15 +100,14 @@ export function CopyCornerButton({
 }) {
   return (
     <UITooltip content={copied ? "Copied" : "Copy to clipboard"}>
-      <CornerButton
-        label="Copy to clipboard"
-        className={className}
-        onClick={() => {
+      {cornerButton(
+        "Copy to clipboard",
+        () => {
           if (!copied) onCopy();
-        }}
-      >
-        <CopyIcon copied={copied} size="sm" />
-      </CornerButton>
+        },
+        <CopyIcon copied={copied} size="sm" />,
+        className,
+      )}
     </UITooltip>
   );
 }
@@ -122,9 +115,11 @@ export function CopyCornerButton({
 export function FullscreenCornerButton({ onClick }: { onClick: () => void }) {
   return (
     <UITooltip content="View in full screen">
-      <CornerButton label="View in full screen" onClick={onClick}>
-        <FullscreenIcon size="sm" />
-      </CornerButton>
+      {cornerButton(
+        "View in full screen",
+        onClick,
+        <FullscreenIcon size="sm" />,
+      )}
     </UITooltip>
   );
 }

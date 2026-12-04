@@ -157,7 +157,13 @@ function GraphHeader({
   );
 }
 
+// Another metric gets a fresh page, so an open edit can't carry over to it.
 export default function MetricPage() {
+  const { mid } = useRouter().query;
+  return <MetricPageContent key={String(mid)} />;
+}
+
+function MetricPageContent() {
   const router = useRouter();
   const { mid } = router.query;
   const permissionsUtil = usePermissionsUtil();
@@ -686,9 +692,11 @@ export default function MetricPage() {
           <Flex direction="column" minWidth="0">
             {analysis ? (
               <Tooltip content={datetime(analysis.createdAt)}>
-                <Text size="sm" color="text-mid">
-                  Updated {abbreviateAgo(analysis.createdAt)}
-                </Text>
+                <span tabIndex={0}>
+                  <Text size="sm" color="text-mid">
+                    Updated {abbreviateAgo(analysis.createdAt)}
+                  </Text>
+                </span>
               </Tooltip>
             ) : null}
             {hasQueries && status !== "failed" && (
