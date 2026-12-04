@@ -128,9 +128,8 @@ export function RowFilterSampleRowsModal({
       dismissible={!hasUnsavedChanges}
     >
       <Modal.Header>
-        <Modal.Title>Sample rows</Modal.Title>
+        <Modal.Title>{tableName} – sample rows</Modal.Title>
       </Modal.Header>
-      <Modal.Description>{tableName}</Modal.Description>
       <Modal.Body>
         {columnSource ? (
           <Flex direction="column" gap="2" mb="5">
