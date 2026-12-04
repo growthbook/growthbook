@@ -6,6 +6,7 @@ import Button from "@/ui/Button";
 import { Popover } from "@/ui/Popover";
 import Text from "@/ui/Text";
 import { TextField } from "@/ui/TextField";
+import TruncatedText from "@/ui/TruncatedText";
 import { useUser } from "@/services/UserContext";
 import {
   HomeDashboardItem,
@@ -117,17 +118,20 @@ export default function DashboardPicker({
               onClick={() => pick(d.id)}
             >
               <Flex direction="column" minWidth="0" flexGrow="1">
-                <Text
+                <TruncatedText
+                  text={d.title}
                   weight={isSelected ? "semibold" : "regular"}
                   color="text-high"
-                  truncate
-                >
-                  {d.title}
-                </Text>
+                  // The search box keeps focus; options are never tab stops.
+                  focusable={false}
+                />
                 {owner ? (
-                  <Text size="sm" color="text-mid" truncate>
-                    {owner}
-                  </Text>
+                  <TruncatedText
+                    text={owner}
+                    size="sm"
+                    color="text-mid"
+                    focusable={false}
+                  />
                 ) : null}
               </Flex>
               {isSelected ? (
