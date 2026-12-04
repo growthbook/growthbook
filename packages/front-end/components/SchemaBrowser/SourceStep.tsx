@@ -626,7 +626,7 @@ export default function SourceStep({
         </Flex>
         {sampleRowsOpen && selectedTable ? (
           <RowFilterSampleRowsModal
-            title={[selectedTable.schemaName, selectedTable.tableName]
+            tableName={[selectedTable.schemaName, selectedTable.tableName]
               .filter(Boolean)
               .join(".")}
             columnSource={columnSource}
