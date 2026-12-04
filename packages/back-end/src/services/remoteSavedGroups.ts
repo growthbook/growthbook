@@ -94,8 +94,18 @@ function storagePrefix(context: Context, savedGroupId: string) {
   return `${context.org.id}/remote-saved-groups/${savedGroupId}`;
 }
 
+// New files wait here until createRemoteSavedGroupUpload makes them an upload.
+function stagingPrefix(context: Context, savedGroupId: string) {
+  return `${storagePrefix(context, savedGroupId)}/staging/`;
+}
+
+/** A new, unused location to stage a CSV for one of the group's uploads. */
+export function newStagingKey(context: Context, savedGroupId: string) {
+  return `${stagingPrefix(context, savedGroupId)}${uuidv4()}.csv`;
+}
+
 /** Also checks the flag is on and the group is remote; 404 if it can't be read. */
-async function getRemoteSavedGroup(
+export async function getRemoteSavedGroup(
   context: Context,
   id: string,
 ): Promise<SavedGroupInterface> {
@@ -125,7 +135,10 @@ function assertCanPublish(context: Context, group: SavedGroupInterface) {
   }
 }
 
-async function getRemoteSavedGroupForUpload(context: Context, id: string) {
+export async function getRemoteSavedGroupForUpload(
+  context: Context,
+  id: string,
+) {
   const group = await getRemoteSavedGroup(context, id);
   assertCanPublish(context, group);
   assertRemoteSavedGroupsLicensed(context);
@@ -162,7 +175,7 @@ export async function getRemoteSavedGroupUploadUrl(
   id: string,
 ) {
   const group = await getRemoteSavedGroupForUpload(context, id);
-  const fileKey = `${storagePrefix(context, group.id)}/staging/${uuidv4()}.csv`;
+  const fileKey = newStagingKey(context, group.id);
   const expiresInMinutes = 15;
   const { signedUrl, fields } = await getSignedUploadUrl(
     fileKey,
@@ -272,19 +285,22 @@ export async function createRemoteSavedGroupUpload(
   id: string,
   sourceKey: string,
   fileName?: string,
+  source?: SavedGroupUploadInterface["source"],
 ): Promise<ApiSavedGroupUpload> {
   const group = await getRemoteSavedGroupForUpload(context, id);
 
   // Only this group's uploads, so the key can't point at other files.
-  const prefix = storagePrefix(context, group.id);
-  if (!sourceKey.startsWith(`${prefix}/staging/`) || sourceKey.includes("..")) {
+  if (
+    !sourceKey.startsWith(stagingPrefix(context, group.id)) ||
+    sourceKey.includes("..")
+  ) {
     throw new BadRequestError("Invalid fileKey");
   }
   const existing =
     await context.models.savedGroupUploads.getBySourceKey(sourceKey);
   if (existing) return finishUpload(context, existing);
 
-  const fileKey = `${prefix}/uploads/${uuidv4()}.csv`;
+  const fileKey = `${storagePrefix(context, group.id)}/uploads/${uuidv4()}.csv`;
   try {
     await copyFile(sourceKey, fileKey);
   } catch {
@@ -319,6 +335,7 @@ export async function createRemoteSavedGroupUpload(
       fileKey,
       fileName,
       size,
+      source,
     });
   } catch (e) {
     // A failed insert may still have been saved, e.g. when its
@@ -339,7 +356,7 @@ export async function createRemoteSavedGroupUpload(
   return finishUpload(context, upload);
 }
 
-async function deleteStagedFile(sourceKey: string): Promise<void> {
+export async function deleteStagedFile(sourceKey: string): Promise<void> {
   await deleteFile(sourceKey).catch((err) =>
     logger.warn({ err }, "Could not delete a staged Saved Group upload"),
   );
@@ -398,11 +415,13 @@ async function recordUpload(
     fileKey,
     fileName,
     size,
+    source,
   }: {
     sourceKey: string;
     fileKey: string;
     fileName: string | undefined;
     size: number;
+    source: SavedGroupUploadInterface["source"];
   },
 ): Promise<SavedGroupUploadInterface> {
   for (let attempt = 0; ; attempt++) {
@@ -414,6 +433,7 @@ async function recordUpload(
         sourceKey,
         fileKey,
         ...(fileName ? { fileName } : {}),
+        ...(source ? { source } : {}),
         size,
         numeric: getCsvOptions(context, group).numeric,
         createdBy: context.actorId,
