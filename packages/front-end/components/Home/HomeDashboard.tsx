@@ -88,7 +88,7 @@ export default function HomeDashboard({
         wrap="wrap"
         gapX="3"
         gapY="2"
-        className={styles.cardHeader}
+        className={`${styles.cardHeader} ${shown ? "" : styles.cardHeaderOnly}`}
       >
         <Heading as="h2" size="xs">
           Dashboard
