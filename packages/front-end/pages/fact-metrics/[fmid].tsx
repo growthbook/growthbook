@@ -449,6 +449,7 @@ export default function FactMetricPage() {
             <MetricExperiments
               metric={factMetric}
               dataWithSnapshot={metricExperiments?.data}
+              outerClassName=""
             />
           )}
           {activeTab === "bandits" && (
@@ -456,6 +457,7 @@ export default function FactMetricPage() {
               metric={factMetric}
               bandits={true}
               dataWithSnapshot={metricExperiments?.data}
+              outerClassName=""
             />
           )}
         </Box>

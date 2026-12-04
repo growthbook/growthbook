@@ -23,6 +23,8 @@ import {
   Variation,
 } from "shared/types/experiment";
 import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import Table, { TableBody, TableCell, TableHeader, TableRow } from "@/ui/Table";
 import VariationLabel from "@/ui/VariationLabel";
 import useApi from "@/hooks/useApi";
 import ExperimentStatusIndicator from "@/components/Experiment/TabbedPage/ExperimentStatusIndicator";
@@ -61,7 +63,7 @@ export const METRIC_EXPERIMENT_MANAGED_COLUMNS: ManagedColumnDef[] = [
   { id: "variationId", label: "Variation" },
   { id: "date", label: "Date" },
   { id: "status", label: "Status" },
-  { id: "users", label: "Variation Units" },
+  { id: "users", label: "Variation units" },
   { id: "lift", label: "Lift", hideForBandits: true },
 ];
 
@@ -268,7 +270,7 @@ function MetricExperimentResultTab({
     pValueThreshold,
   ]);
 
-  const { items, SortableTH } = useSearch({
+  const { items, SortableTableColumnHeader } = useSearch({
     items: expData,
     localStorageKey: "metricExperiments",
     defaultSortField: "date",
@@ -307,45 +309,42 @@ function MetricExperimentResultTab({
     switch (colId) {
       case "variationId":
         return (
-          <td>
-            <Flex
-              align="center"
-              gap="1"
-              className="my-1"
-              style={{ maxWidth: 220 }}
-            >
-              <VariationLabel number={e.variationId} name={e.variationName} />
+          <TableCell>
+            <Flex align="center" gap="1" style={{ maxWidth: 220 }}>
+              <VariationLabel
+                number={e.variationId}
+                name={e.variationName}
+                maxWidth="200px"
+              />
               {e.shipped ? (
                 <Tooltip body={"Variation marked as the winner"}>
                   <PiTrophyDuotone />
                 </Tooltip>
               ) : null}
             </Flex>
-          </td>
+          </TableCell>
         );
       case "date":
         return (
-          <td className="nowrap" title={datetime(e.date)}>
+          <TableCell style={{ whiteSpace: "nowrap" }} title={datetime(e.date)}>
             {e.status === "running"
-              ? "started"
+              ? "Started"
               : e.status === "draft"
-                ? "created"
+                ? "Created"
                 : e.status === "stopped"
-                  ? "ended"
+                  ? "Ended"
                   : ""}{" "}
             {date(e.date)}
-          </td>
+          </TableCell>
         );
       case "status":
         return (
-          <td>
-            <div className="my-1">
-              <ExperimentStatusIndicator experimentData={e} />
-            </div>
-          </td>
+          <TableCell>
+            <ExperimentStatusIndicator experimentData={e} size="xs" />
+          </TableCell>
         );
       case "users":
-        return <td>{e.users ? formatNumber(e.users) : ""}</td>;
+        return <TableCell>{e.users ? formatNumber(e.users) : ""}</TableCell>;
       case "lift":
         return e.variationResults ? (
           <ChangeColumn
@@ -373,10 +372,14 @@ function MetricExperimentResultTab({
             statsEngine={e.statsEngine}
             differenceType={e.differenceType}
             showCI={true}
-            className={resultsHighlightClassname}
+            // ChangeColumn renders its own <td>; this gives it the table's
+            // cell padding.
+            className={clsx(resultsHighlightClassname, "rt-TableCell")}
           />
         ) : (
-          <td>No results available</td>
+          <TableCell>
+            <Text color="text-mid">No results</Text>
+          </TableCell>
         );
       default:
         return null;
@@ -389,43 +392,45 @@ function MetricExperimentResultTab({
       hover: false,
     });
     return (
-      <tr
-        key={`${e.id}-${e.variationId}`}
-        className="hover-highlight impact-results"
-      >
-        <td>
-          <div className="my-1">
-            <Link className="font-weight-bold" href={`/experiment/${e.id}`}>
-              {e.name}
-            </Link>
-          </div>
-        </td>
+      <TableRow key={`${e.id}-${e.variationId}`} className="impact-results">
+        <TableCell style={{ padding: "var(--space-0)" }}>
+          <Link
+            href={`/experiment/${e.id}`}
+            style={{
+              padding: "var(--space-3)",
+              display: "block",
+              color: "var(--color-text-high)",
+            }}
+          >
+            {e.name}
+          </Link>
+        </TableCell>
         {visibleColumns.map((c) => (
           <React.Fragment key={`${e.id}-${e.variationId}-${c.id}`}>
             {renderCell(c.id, e, resultsHighlightClassname)}
           </React.Fragment>
         ))}
-      </tr>
+      </TableRow>
     );
   });
 
   return (
     <div>
-      <table className="table appbox">
-        <thead className="bg-light">
-          <tr>
-            <SortableTH field="name" className="nowrap">
+      <Table variant="list" roundedCorners scrollX maxHeight={800}>
+        <TableHeader>
+          <TableRow>
+            <SortableTableColumnHeader field="name">
               Experiment
-            </SortableTH>
+            </SortableTableColumnHeader>
             {visibleColumns.map((c) => (
-              <SortableTH key={c.id} field={c.id} className="nowrap">
+              <SortableTableColumnHeader key={c.id} field={c.id}>
                 {c.label}
-              </SortableTH>
+              </SortableTableColumnHeader>
             ))}
-          </tr>
-        </thead>
-        <tbody>{expRows}</tbody>
-      </table>
+          </TableRow>
+        </TableHeader>
+        <TableBody>{expRows}</TableBody>
+      </Table>
       {items.length > numPerPage && (
         <Pagination
           numItemsTotal={items.length}
@@ -498,9 +503,7 @@ const MetricExperiments: FC<MetricAnalysisProps> = ({
         outerClassName !== undefined ? outerClassName : "appbox p-3 mb-3"
       }
     >
-      <div className="mt-1" style={{ maxHeight: 800, overflowY: "auto" }}>
-        {body}
-      </div>
+      {body}
     </div>
   );
 };
