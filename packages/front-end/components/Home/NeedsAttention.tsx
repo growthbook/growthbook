@@ -123,29 +123,28 @@ function NeedsAttentionRow({
           : ownerAndTime
       }
     >
-      <Link
-        href={item.href}
-        color="inherit"
-        underline="none"
-        className={clsx(styles.row, styles.naRow, {
-          [styles.withProject]: showProject,
-        })}
-      >
-        <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
-        <Flex direction="column" minWidth="0">
-          <Text weight="medium" color="text-high" mono={mono} truncate>
-            {item.name}
-          </Text>
-          <Text size="sm" color="text-mid" truncate>
-            {owner ? `${item.reason} · ${owner}` : item.reason}
-          </Text>
-        </Flex>
-        {showProject ? (
-          <Text size="sm" color="text-mid" truncate>
-            {projectName}
-          </Text>
-        ) : null}
-        <Badge label={status.label} color={status.color} variant="soft" />
+      <Link href={item.href} color="inherit" underline="none" block>
+        <Box
+          className={clsx(styles.row, styles.naRow, {
+            [styles.withProject]: showProject,
+          })}
+        >
+          <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
+          <Flex direction="column" minWidth="0">
+            <Text weight="medium" color="text-high" mono={mono} truncate>
+              {item.name}
+            </Text>
+            <Text size="sm" color="text-mid" truncate>
+              {owner ? `${item.reason} · ${owner}` : item.reason}
+            </Text>
+          </Flex>
+          {showProject ? (
+            <Text size="sm" color="text-mid" truncate>
+              {projectName}
+            </Text>
+          ) : null}
+          <Badge label={status.label} color={status.color} variant="soft" />
+        </Box>
       </Link>
     </ItemSummary>
   );
