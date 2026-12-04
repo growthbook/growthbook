@@ -2,7 +2,7 @@ import { ReactElement, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowUpRight } from "react-icons/pi";
 import { isProjectDefaultDashboard } from "shared/enterprise";
-import { ago } from "shared/dates";
+import { ago, datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
@@ -116,7 +116,12 @@ export default function HomeDashboard({
           <>
             <Box flexGrow="1" />
             <Text size="sm" color="text-low">
-              Updated {ago(shown.lastUpdated ?? shown.dateUpdated)}
+              Updated{" "}
+              <Tooltip
+                content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
+              >
+                <span>{ago(shown.lastUpdated ?? shown.dateUpdated)}</span>
+              </Tooltip>
             </Text>
             <Link href={`/product-analytics/dashboards/${shown.id}`}>
               Open dashboard <PiArrowUpRight aria-hidden />
