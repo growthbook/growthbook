@@ -4,6 +4,7 @@ import { PiDivideBold } from "react-icons/pi";
 import clsx from "clsx";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
+import Frame from "@/ui/Frame";
 import styles from "./cardLayout.module.scss";
 
 // Every row's control is as wide, so the rows line up; a pair, or a small
@@ -42,6 +43,21 @@ export function CardPart({
   );
 }
 
+// A metric's part (ratio side, funnel step, compound component) as its own
+// card. Opaque, so a dragged card hides what it passes over.
+export function PartCard({ children }: { children: ReactNode }) {
+  return (
+    <Frame mb="0" px="5" py="2" style={{ backgroundColor: "var(--gray-2)" }}>
+      {children}
+    </Frame>
+  );
+}
+
+// Between part cards, outside them, holding what joins them.
+export function PartGap({ children }: { children: ReactNode }) {
+  return <Box my="2">{children}</Box>;
+}
+
 // Joins the parts of a metric (ratio sides, funnel steps, compound
 // components) with what relates them, such as ÷.
 export function PartDivider({
@@ -68,7 +84,7 @@ export const PART_ICON_SIZE = 18;
 
 export function RatioDivider() {
   return (
-    <PartDivider label="divided by">
+    <PartDivider label="divided by" iconOnly>
       <PiDivideBold size={PART_ICON_SIZE} />
     </PartDivider>
   );

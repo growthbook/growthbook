@@ -5,10 +5,12 @@ import Text from "@/ui/Text";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
-import { CardPart } from "@/components/FactTables/MetricEditor/cardLayout";
+import {
+  CardPart,
+  PartCard,
+} from "@/components/FactTables/MetricEditor/cardLayout";
 import {
   conversionWindowText,
-  FunnelStepCard,
   FunnelStepGap,
   FunnelStepTitle,
 } from "@/components/FactTables/MetricEditor/funnelStepParts";
@@ -27,7 +29,7 @@ export default function FunnelStepsDisplay({
         return (
           <Fragment key={i}>
             {i > 0 && <FunnelStepGap />}
-            <FunnelStepCard>
+            <PartCard>
               <CardPart
                 title={
                   <FunnelStepTitle
@@ -56,7 +58,7 @@ export default function FunnelStepsDisplay({
                   </SetupFieldRow>
                 ) : null}
               </CardPart>
-            </FunnelStepCard>
+            </PartCard>
           </Fragment>
         );
       })}

@@ -1,6 +1,6 @@
 import { UseFormReturn } from "react-hook-form";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
+import { Box, Flex, Grid } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PiPlus } from "react-icons/pi";
 import { ColumnRef, FactMetricInterface } from "shared/types/fact-table";
@@ -919,13 +919,12 @@ export default function MetricEditor({
             ))}
 
           {windowOk(formType) && (
-            <>
-              {/* Ruled off from the metric's parts, as it applies to all. */}
-              {formType === "ratio" || isFunnel || isCompound ? (
-                <Separator size="4" my="2" />
-              ) : null}
+            // Set apart from the metric's part cards, as it applies to all.
+            <Box
+              mt={formType === "ratio" || isFunnel || isCompound ? "3" : "0"}
+            >
               <MetricWindowRow form={form} canEdit={canEdit} />
-            </>
+            </Box>
           )}
         </SectionFrame>
         {!isFunnel &&

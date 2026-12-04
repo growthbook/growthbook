@@ -50,10 +50,10 @@ import {
   CardPart,
   FIELD_WIDTH,
   HALF_WIDTH,
+  PartCard,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import {
   conversionWindowEnd,
-  FunnelStepCard,
   FunnelStepGap,
   FunnelStepTitle,
 } from "@/components/FactTables/MetricEditor/funnelStepParts";
@@ -376,7 +376,7 @@ function FunnelStepRowsInput({
       ref={pinned ? undefined : setNodeRef}
       style={pinned ? undefined : style}
     >
-      <FunnelStepCard>
+      <PartCard>
         <CardPart
           title={
             <FunnelStepTitle
@@ -526,7 +526,7 @@ function FunnelStepRowsInput({
             </>
           ) : null}
         </CardPart>
-      </FunnelStepCard>
+      </PartCard>
     </Box>
   );
 }

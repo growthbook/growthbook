@@ -1,10 +1,9 @@
 import { ReactNode } from "react";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { PiArrowDownBold } from "react-icons/pi";
 import { FunnelStep } from "shared/types/fact-table";
 import Avatar from "@/ui/Avatar";
-import Frame from "@/ui/Frame";
-import { PART_ICON_SIZE, PartDivider } from "./cardLayout";
+import { PART_ICON_SIZE, PartDivider, PartGap } from "./cardLayout";
 
 export function FunnelThenDivider() {
   return (
@@ -33,21 +32,11 @@ export function FunnelStepTitle({
   );
 }
 
-// Opaque, so a dragged card hides what it passes over.
-export function FunnelStepCard({ children }: { children: ReactNode }) {
-  return (
-    <Frame mb="0" px="5" py="2" style={{ backgroundColor: "var(--gray-2)" }}>
-      {children}
-    </Frame>
-  );
-}
-
-// Between step cards, outside them.
 export function FunnelStepGap() {
   return (
-    <Box my="2">
+    <PartGap>
       <FunnelThenDivider />
-    </Box>
+    </PartGap>
   );
 }
 
