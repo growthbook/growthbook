@@ -2,7 +2,10 @@ import { randomUUID } from "crypto";
 import { setTimeout as delay } from "timers/promises";
 import { z } from "zod";
 import type { AIChatMessage } from "shared/ai-chat";
-import { offScreenDashboardWriteRejection } from "shared/enterprise";
+import {
+  offScreenDashboardWriteRejection,
+  parseDashboardApiPath,
+} from "shared/enterprise";
 import type { AIAgentPendingAction } from "shared/validators";
 import type { ReqContext } from "back-end/types/request";
 import type { ConversationBuffer } from "back-end/src/enterprise/services/conversation-buffer";
@@ -323,7 +326,7 @@ export function buildAgentSystemPrompt(
   ].join("\n");
 }
 
-function buildGeneralAgentSystemPrompt(ctx: ReqContext): string {
+export function buildGeneralAgentSystemPrompt(ctx: ReqContext): string {
   return buildAgentSystemPrompt(ctx, [
     AGENT_API_GUIDANCE,
     WEB_ASK_USER_GUIDANCE.tool,
@@ -359,34 +362,57 @@ function stripConfirmFromSqlBody(path: string, body: unknown): unknown {
   );
 }
 
+/** A draft edit is private to the dashboard's editors, so it runs unconfirmed. Publishing and a block that runs the agent's own SQL do not. */
+const isDashboardDraftEdit = (path: string, body: unknown) =>
+  parseDashboardApiPath(path)?.draft === "edit" &&
+  (body as { type?: unknown } | null)?.type !== "sql-exploration";
+
+/** Non-GET calls that compute data without changing configuration. */
+function isReadOnlyWrite(method: string, path: string): boolean {
+  if (/^\/api\/v[12]\/experiments\/[^/]+\/snapshot\/?$/.test(path)) {
+    return true;
+  }
+  if (
+    method === "POST" &&
+    /^\/api\/v1\/product-analytics\/(metric|fact-table|data-source|funnel)-exploration\/?$/.test(
+      path,
+    )
+  ) {
+    return true;
+  }
+  // SQL query endpoints are read-only POSTs with their own cost confirmation
+  return SQL_QUERY_PATH_RE.test(path);
+}
+
+/** A call that reads, or only runs a query: what a read-only agent may make. */
+export function isReadOnlyAgentCall(
+  input: Pick<DispatchInput, "method" | "path">,
+): boolean {
+  return (
+    input.method === "GET" ||
+    isReadOnlyWrite(input.method, normalizePath(input.path))
+  );
+}
+
 /**
  * Deterministic mutation gate. Any non-GET call mutates configuration and is
  * parked for explicit user confirmation, except a small allowlist of
- * read-only POSTs that compute data without changing configuration.
+ * read-only POSTs that compute data without changing configuration, and
+ * edits to a dashboard's draft.
  *
  * The path is normalized first (via the dispatcher's `normalizePath`) so the
  * allowlist matches regardless of whether the LLM sends `/api/v1/...`,
  * `/v1/...`, or `/...` — the same forms the dispatcher accepts when routing.
  */
-function requiresMutationConfirmation(input: DispatchInput): boolean {
+function requiresMutationConfirmation(
+  input: Pick<DispatchInput, "method" | "path" | "body">,
+): boolean {
   if (input.method === "GET") return false;
   const path = normalizePath(input.path);
-  if (/^\/api\/v[12]\/experiments\/[^/]+\/snapshot\/?$/.test(path)) {
-    return false;
-  }
-  if (
-    input.method === "POST" &&
-    /^\/api\/v1\/product-analytics\/(metric|fact-table|data-source|funnel)-exploration\/?$/.test(
-      path,
-    )
-  ) {
-    return false;
-  }
-  // SQL query endpoints are read-only POSTs with their own cost confirmation
-  if (SQL_QUERY_PATH_RE.test(path)) {
-    return false;
-  }
-  return true;
+  return (
+    !isReadOnlyWrite(input.method, path) &&
+    !isDashboardDraftEdit(path, input.body)
+  );
 }
 
 /** The page the user was on for the newest message that carried one. */
@@ -404,11 +430,15 @@ function latestPageContext(messages: AIChatMessage[]): string | undefined {
 function offScreenDashboardWrite(
   input: DispatchInput,
   messages: AIChatMessage[],
+  // Set by an agent that lives on one dashboard's page, such as the builder.
+  onScreenDashboardId?: string,
 ): { status: "rejected"; message: string } | undefined {
   const message = offScreenDashboardWriteRejection({
     method: input.method,
     path: normalizePath(input.path),
-    currentPage: latestPageContext(messages),
+    currentPage: onScreenDashboardId
+      ? `/product-analytics/dashboards/${onScreenDashboardId}`
+      : latestPageContext(messages),
   });
   return message ? { status: "rejected", message } : undefined;
 }
@@ -731,6 +761,7 @@ export function buildCoreAgentTools(
   ctx: ReqContext,
   buffer: ConversationBuffer,
   emit?: AgentEmit,
+  onScreenDashboardId?: string,
 ) {
   return {
     loadSkill: aiTool({
@@ -765,6 +796,7 @@ export function buildCoreAgentTools(
         const offScreen = offScreenDashboardWrite(
           dispatchInput,
           buffer.getMessages(),
+          onScreenDashboardId,
         );
         if (offScreen) return offScreen;
 
@@ -911,7 +943,6 @@ export const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
 export const postGeneralAgentChat = createAgentHandler(generalAgentConfig);
 
 // Exposed for unit tests — see test/agent/general-agent.test.ts
-export const _buildGeneralAgentSystemPrompt = buildGeneralAgentSystemPrompt;
 export const _coerceBody = coerceBody;
 export const _offScreenDashboardWrite = offScreenDashboardWrite;
 export const _requiresMutationConfirmation = requiresMutationConfirmation;
