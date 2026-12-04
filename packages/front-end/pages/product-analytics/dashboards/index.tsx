@@ -346,7 +346,7 @@ export default function DashboardsPage() {
                         {items.map((d) => {
                           const isOwner = d.userId === userId;
                           const isAdmin =
-                            permissionsUtil.canManageOrgSettings();
+                            permissionsUtil.canSuperDeleteReport();
                           let canEdit =
                             permissionsUtil.canUpdateGeneralDashboards(d, {});
                           let canDelete =
