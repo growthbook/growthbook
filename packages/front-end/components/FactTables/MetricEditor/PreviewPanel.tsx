@@ -8,6 +8,7 @@ import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
 import Code from "@/components/SyntaxHighlighting/Code";
 import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
@@ -87,11 +88,13 @@ export default function PreviewPanel({
             <Box className={styles.sqlPreview}>
               {previewSql?.sql ? (
                 <Flex direction="column" gap="4">
-                  <Text size="sm" color="text-mid" as="div">
-                    How experiments calculate this metric. The preview runs a
-                    lighter daily query, without exposure, metric windows or
-                    capping.
-                  </Text>
+                  <Flex direction="column" gap="2">
+                    <Text as="div">How experiments calculate this metric</Text>
+                    <HelperText status="info" size="sm">
+                      The preview runs a lighter daily query, without exposure,
+                      metric windows or capping
+                    </HelperText>
+                  </Flex>
                   <div>
                     <Text size="sm" weight="medium" as="div" mb="1">
                       Metric value (per user)
