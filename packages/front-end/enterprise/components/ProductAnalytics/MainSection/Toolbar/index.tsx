@@ -1,5 +1,5 @@
 import { Flex } from "@radix-ui/themes";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   resolveComparisonMode,
   resolveComparisonPreviousTimeFrame,
@@ -15,7 +15,10 @@ import FunnelGraphTypeSelector from "./FunnelGraphTypeSelector";
 import FunnelYAxisSelector from "./FunnelYAxisSelector";
 import JourneyGraphTypeSelector from "./JourneyGraphTypeSelector";
 
-export default function Toolbar() {
+// Every toolbar item sits in a row this tall so they line up under align="start".
+const ROW_HEIGHT = "32px";
+
+export default function Toolbar({ status }: { status?: ReactNode }) {
   const {
     draftExploreState,
     setDraftExploreState,
@@ -123,9 +126,11 @@ export default function Toolbar() {
   );
 
   return (
-    <Flex align="start" gap="3" width="100%" style={{ minHeight: "32px" }}>
+    // Wraps only when the toolbar can't fit the status's buttons; labels
+    // truncate first.
+    <Flex align="start" wrap="wrap" gap="3" width="100%" minHeight={ROW_HEIGHT}>
       {/* Left Side */}
-      <Flex align="center" gap="3" style={{ flexShrink: 0, height: "32px" }}>
+      <Flex align="center" gap="3" flexShrink="0" height={ROW_HEIGHT}>
         {isFunnel ? (
           <FunnelGraphTypeSelector />
         ) : isJourney ? (
@@ -138,13 +143,28 @@ export default function Toolbar() {
         )}
       </Flex>
 
+      {/* A zero basis lets the status label truncate instead of wrapping the
+          row; its minimum width is still its spinner or Refresh button. */}
+      {status ? (
+        <Flex
+          align="center"
+          justify="end"
+          flexGrow="1"
+          flexBasis="0"
+          height={ROW_HEIGHT}
+        >
+          {status}
+        </Flex>
+      ) : null}
+
       {/* Right Side — everything wraps and stays right-aligned as one row. */}
       <Flex
         align="center"
         justify="end"
         wrap="wrap"
         gap="3"
-        style={{ flexGrow: 1, minWidth: 0 }}
+        minWidth="0"
+        ml="auto"
       >
         {dateControlsDisabled && viewMode !== "dataset" ? (
           <Tooltip

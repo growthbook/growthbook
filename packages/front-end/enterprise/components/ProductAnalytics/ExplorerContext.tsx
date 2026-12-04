@@ -35,7 +35,7 @@ import { isFactFunnelMetric } from "shared/experiments";
 import { isManagedWarehouseUnavailable } from "shared/util";
 import {
   cleanConfigForSubmission,
-  compareConfig,
+  compareDraftWithConfig,
   createEmptyDataset,
   createEmptyValue,
   ExplorerDraftConfig,
@@ -44,7 +44,6 @@ import {
   getInitialInlineFilters,
   getRelevantFactTableIds,
   hasUnsatisfiedInlineFilters,
-  getQueryTimeoutErrorMessage,
   isTimelessSqlExploration,
   isTimeSeriesChart,
   isSubmittableConfig,
@@ -57,6 +56,13 @@ import {
   normalizeExplorerDraft,
   withDefaultSqlRawTable,
 } from "@/enterprise/components/ProductAnalytics/util";
+import {
+  getExplorerQueryPhase,
+  getQueryTimeoutErrorMessage,
+  resolveExplorerQueryErrorKind,
+  type ExplorerQueryFailure,
+  type ExplorerQueryPhase,
+} from "@/enterprise/components/ProductAnalytics/explorerQueryPhase";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useFullFactTables from "@/hooks/useFullFactTables";
 import track from "@/services/track";
@@ -81,10 +87,10 @@ export interface ExplorerContextValue {
   exploration: ProductAnalyticsExploration | null;
   query: QueryInterface | null;
   loading: boolean;
+  /** The last run's error, even after the draft moves on. Use `queryPhase` to
+   * ask whether the draft's own query failed. */
   error: string | null;
-  /** The run hit the poll budget while still running server-side; `error`
-   * holds the timeout copy. A retry can reuse the finished result. */
-  timedOut: boolean;
+  queryPhase: ExplorerQueryPhase;
   commonColumns: Pick<ColumnInterface, "column" | "name">[];
   /** Full (jsonFields-complete) fact table lookup for the columns/values pickers. */
   getFullFactTableById: (id: string) => FullFactTableColumns | null;
@@ -229,8 +235,7 @@ export function ExplorerProvider({
     draftState: ExplorerDraftConfig;
     submittedState: ExplorerDraftConfig | null;
     exploration: ProductAnalyticsExploration | null;
-    error: string | null;
-    timedOut: boolean;
+    lastFailure: ExplorerQueryFailure | null;
     query: QueryInterface | null;
   }>(() => {
     // The full-fact-table resolver doesn't exist yet at mount (it's derived
@@ -254,8 +259,7 @@ export function ExplorerProvider({
       draftState: normalizedInitial,
       submittedState: hasExistingResults ? normalizedSubmitted : null,
       exploration: initialExploration,
-      error: null,
-      timedOut: false,
+      lastFailure: null,
       query: null,
     };
   });
@@ -392,8 +396,9 @@ export function ExplorerProvider({
   }, []);
 
   const data = explorerState.exploration;
-  const error = explorerState.error;
-  const timedOut = explorerState.timedOut;
+  const lastFailure = explorerState.lastFailure;
+  // A failed exploration can carry no message; expose that as no error text.
+  const error = lastFailure?.message || null;
   const submittedExploreState = explorerState.submittedState;
   const query = explorerState.query;
 
@@ -439,23 +444,10 @@ export function ExplorerProvider({
     return cleanConfigForSubmission(draftExploreState);
   }, [draftExploreState]);
 
-  const baselineConfig = submittedExploreState ?? null;
-  const { needsFetch, needsUpdate } = useMemo(() => {
-    return compareConfig(baselineConfig, cleanedDraftExploreState, {
-      lastPreviousTimeFrame: submittedPreviousTimeFrame,
-      newPreviousTimeFrame: draftExploreState.previousTimeFrame ?? null,
-      lastComparisonMode: submittedComparisonMode,
-      newComparisonMode: compareEnabled ? comparisonMode : null,
-    });
-  }, [
-    baselineConfig,
-    cleanedDraftExploreState,
-    submittedPreviousTimeFrame,
-    draftExploreState.previousTimeFrame,
-    submittedComparisonMode,
-    compareEnabled,
-    comparisonMode,
-  ]);
+  const { needsFetch, needsUpdate } = useMemo(
+    () => compareDraftWithConfig(submittedExploreState, draftExploreState),
+    [submittedExploreState, draftExploreState],
+  );
 
   // Block submission while alwaysInlineFilter columns are seeded but empty.
   // cleanConfigForSubmission would otherwise strip the placeholder filter
@@ -477,6 +469,27 @@ export function ExplorerProvider({
     missingInlineFilterValue,
     queryEnabled,
   ]);
+
+  const queryPhase = useMemo(
+    () =>
+      getExplorerQueryPhase({
+        loading: loading || polling,
+        isStale,
+        needsFetch,
+        submittedExploreState,
+        draftExploreState,
+        lastFailure,
+      }),
+    [
+      loading,
+      polling,
+      isStale,
+      needsFetch,
+      submittedExploreState,
+      draftExploreState,
+      lastFailure,
+    ],
+  );
 
   const doSubmit = useCallback(
     async (options?: { cache?: CacheOption; config?: ExplorerDraftConfig }) => {
@@ -525,11 +538,14 @@ export function ExplorerProvider({
       const run = beginRun();
       setPolling(false);
 
-      setExplorerState((prev) => ({
-        ...prev,
-        error: null,
-        timedOut: false,
-      }));
+      // A required-cache miss keeps the last error (see below); every other
+      // submit runs a new query, so the old error must not show while loading.
+      if (cache !== "required") {
+        setExplorerState((prev) => ({
+          ...prev,
+          lastFailure: null,
+        }));
+      }
 
       const startTime = Date.now();
       const {
@@ -560,9 +576,12 @@ export function ExplorerProvider({
         return;
       }
 
-      // Cache miss when cache=required. A cached current period whose previous
-      // period was never run for this config (e.g. after a chart type change)
-      // is a miss too, so the chart isn't drawn without its comparison.
+      // Required-cache miss is not a completed attempt: keep the last
+      // exploration/error and mark the draft stale so reverting the draft
+      // restores the previous outcome instead of a blank banner. A cached
+      // current period whose previous period was never run for this config
+      // (e.g. after a chart type change) is a miss too, so the chart isn't
+      // drawn without its comparison.
       const comparisonMissing =
         previousForRequest !== null &&
         !comparison?.exploration &&
@@ -603,7 +622,7 @@ export function ExplorerProvider({
               previousPeriod: comparison.previousPeriod,
             }
           : null,
-        resultTimedOut = false,
+        { timeout = false }: { timeout?: boolean } = {},
       ) => {
         if (!run.isCurrent()) return;
         setPolling(false);
@@ -611,6 +630,11 @@ export function ExplorerProvider({
         const failedWithoutRows =
           !!nextError && (result?.result?.rows?.length ?? 0) === 0;
         const hasTerminalResult = !!result || !!resultError;
+        const errorKind = resolveExplorerQueryErrorKind({
+          result,
+          resultError: nextError,
+          timeout,
+        });
         if (hasTerminalResult) {
           setIsStale(false);
         }
@@ -627,8 +651,14 @@ export function ExplorerProvider({
                 : prev.submittedState,
             exploration: keepPrevious ? prev.exploration : result,
             query: keepPrevious ? prev.query : resultQuery,
-            error: nextError,
-            timedOut: resultTimedOut,
+            lastFailure:
+              errorKind === null
+                ? null
+                : {
+                    kind: errorKind,
+                    message: nextError ?? "",
+                    config: submittedConfig,
+                  },
           };
         });
         setComparisonExploration(resultComparison);
@@ -700,8 +730,7 @@ export function ExplorerProvider({
               : null
             : fetchResult,
           query: primaryIsRunning ? null : query,
-          error: null,
-          timedOut: false,
+          lastFailure: null,
         }));
         setComparisonExploration(comparisonIsRunning ? null : comparisonResult);
         setComparisonQuery(
@@ -741,11 +770,13 @@ export function ExplorerProvider({
                 finalize(
                   null,
                   latestPrimaryQuery,
-                  getQueryTimeoutErrorMessage(configToSubmit.dataset.type),
+                  getQueryTimeoutErrorMessage(
+                    configToSubmit.dataset.type === "funnel",
+                  ),
                   null,
                   latestComparisonQuery,
                   null,
-                  true,
+                  { timeout: true },
                 );
               } else {
                 finalize(
@@ -863,9 +894,9 @@ export function ExplorerProvider({
       collapseFunnelStepsForAnalyze();
     }
     const onlyComparisonChanged =
-      baselineConfig !== null &&
+      submittedExploreState !== null &&
       isEqual(
-        toFetchKey(stripExplorerDraftFields(baselineConfig)),
+        toFetchKey(stripExplorerDraftFields(submittedExploreState)),
         toFetchKey(cleanedDraftExploreState),
       );
     const deferUntilManualRefresh =
@@ -884,8 +915,11 @@ export function ExplorerProvider({
       } else if (deferUntilManualRefresh) {
         setIsStale(true);
       } else if (
-        baselineConfig &&
-        journeyDiffersOnlyByPath(baselineConfig, cleanedDraftExploreState)
+        submittedExploreState &&
+        journeyDiffersOnlyByPath(
+          submittedExploreState,
+          cleanedDraftExploreState,
+        )
       ) {
         doSubmit({ cache: "preferred" });
       } else if (
@@ -916,7 +950,7 @@ export function ExplorerProvider({
     polling,
     needsUpdate,
     doSubmit,
-    baselineConfig,
+    submittedExploreState,
     cleanedDraftExploreState,
     draftExploreState.previousTimeFrame,
     comparisonMode,
@@ -1174,8 +1208,7 @@ export function ExplorerProvider({
         },
         submittedState: null,
         exploration: null,
-        error: null,
-        timedOut: false,
+        lastFailure: null,
         query: null,
       };
     });
@@ -1267,8 +1300,7 @@ export function ExplorerProvider({
           } as ExplorerDraftConfig),
           submittedState: null,
           exploration: null,
-          error: null,
-          timedOut: false,
+          lastFailure: null,
           query: null,
         };
       });
@@ -1292,7 +1324,7 @@ export function ExplorerProvider({
       exploration: data,
       loading: loading || polling,
       error,
-      timedOut,
+      queryPhase,
       commonColumns,
       getFullFactTableById,
       setDraftExploreState,
@@ -1348,8 +1380,8 @@ export function ExplorerProvider({
       deleteValueFromDataset,
       draftExploreState,
       error,
-      timedOut,
       getFullFactTableById,
+      queryPhase,
       handleSubmit,
       isStale,
       isSubmittable,

@@ -94,13 +94,13 @@ function PreviewBody({
     exploration,
     submittedExploreState,
     loading,
-    error,
     isSubmittable,
     managedWarehouseUnavailable,
     handleSubmit,
     setDraftExploreState,
     isStale,
     needsFetch,
+    queryPhase,
   } = useExplorerContext();
   useEffect(() => {
     if (config) setDraftExploreState(config);
@@ -129,8 +129,9 @@ function PreviewBody({
           </Text>
         </Flex>
       )}
-      {error && !loading ? (
-        <Callout status="error">{error}</Callout>
+      {/* queryPhase drops an error kept from an earlier config. */}
+      {queryPhase.type === "error" ? (
+        <Callout status="error">{queryPhase.message}</Callout>
       ) : loading && !exploration ? (
         <Flex p="4" align="center" justify="center">
           <LoadingSpinner />

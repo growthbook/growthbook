@@ -58,6 +58,7 @@ import {
   getAnnotatedName,
   getExplorationRenderOpts,
   getValueName,
+  resolveLegacyExplorerComparisonMode,
 } from "shared/enterprise";
 import type {
   DimensionFactTable,
@@ -194,13 +195,6 @@ export function explorationPollDelayMs(elapsedSec: number): number {
   if (elapsedSec < 300) return 10000;
   if (elapsedSec < 600) return 20000;
   return 0;
-}
-
-export function getQueryTimeoutErrorMessage(
-  datasetType: ExplorationConfig["dataset"]["type"],
-): string {
-  const fewerSteps = datasetType === "funnel" ? " or fewer steps" : "";
-  return `This query is taking longer than expected. Try a shorter date range${fewerSteps}, then run again.`;
 }
 
 export const VALUE_TYPE_OPTIONS: {
@@ -1481,6 +1475,28 @@ export function compareConfig(
     !isEqual(lastPrev, newPrev) ||
     lastMode !== newMode;
   return { needsFetch: fetchKeyChanged, needsUpdate: true };
+}
+
+function resolvedComparisonMode(
+  config: ExplorerDraftConfig | null,
+): ComparisonMode | null {
+  return config?.previousTimeFrame
+    ? (config.comparisonMode ??
+        resolveLegacyExplorerComparisonMode(config.dateRange))
+    : null;
+}
+
+/** compareConfig for a draft, with both sides' comparison windows and modes resolved alike. */
+export function compareDraftWithConfig(
+  baseline: ExplorerDraftConfig | null,
+  draft: ExplorerDraftConfig,
+): { needsFetch: boolean; needsUpdate: boolean } {
+  return compareConfig(baseline, cleanConfigForSubmission(draft), {
+    lastPreviousTimeFrame: baseline?.previousTimeFrame ?? null,
+    newPreviousTimeFrame: draft.previousTimeFrame ?? null,
+    lastComparisonMode: resolvedComparisonMode(baseline),
+    newComparisonMode: resolvedComparisonMode(draft),
+  });
 }
 
 export type { ResolvedGranularity } from "shared/enterprise";

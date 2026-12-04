@@ -18,7 +18,8 @@ import {
   isTableChartType,
   isTimelessSqlExploration,
 } from "@/enterprise/components/ProductAnalytics/util";
-import Callout from "@/ui/Callout";
+import Tooltip from "@/ui/Tooltip";
+import TruncatedText from "@/ui/TruncatedText";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useOptionalSqlEditorContext } from "@/enterprise/components/ProductAnalytics/SqlEditorContext";
 import ComparisonErrorCallout from "./ComparisonErrorCallout";
@@ -66,9 +67,9 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
     submittedExploreState,
     loading,
     error,
-    timedOut,
     isStale,
     needsFetch,
+    queryPhase,
     query,
     draftExploreState,
     handleSubmit,
@@ -94,53 +95,73 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
   });
 
   // SQL empty states carry their own submit button (Load table / Render
-  // chart). The floating callout would duplicate it. Other empty canvases
-  // still need Refresh — on the Explore page that callout is the only submit.
+  // chart), which the toolbar's Refresh would duplicate. Other empty canvases
+  // still need Refresh — on the Explore page it is the only submit.
   const sqlEmptyCanvas =
     draftExploreState.type === "sql" &&
     !hasSubmittablePayload(submittedExploreState);
-  const suppressStaleFloatingCallout =
+  const hideQueryStatus =
     sqlEmptyCanvas || (!loading && needsFetch && !isSubmittable);
   const submitDisabled =
     !hasSubmittablePayload(draftExploreState) || !isSubmittable;
-  const bannerMode: "loading" | "timeout" | "stale" | null =
-    suppressStaleFloatingCallout
-      ? null
-      : loading
-        ? "loading"
-        : timedOut
-          ? "timeout"
-          : isStale
-            ? "stale"
-            : null;
-  const banner =
-    bannerMode === "loading"
-      ? {
-          status: "info" as const,
-          icon: <LoadingSpinner style={{ width: "12px", height: "12px" }} />,
-          action: null,
-          text: slowJourneyLoading
-            ? "Taking longer than expected…"
-            : "Loading...",
-          title: undefined,
+
+  // Loading and unapplied changes sit in the toolbar, in the same spot every
+  // time. Failures show where the error is, with Retry on that message.
+  const queryStatus = hideQueryStatus ? null : queryPhase.type === "loading" ? (
+    <Flex align="center" gap="2" role="status">
+      <LoadingSpinner />
+      <TruncatedText
+        text={
+          slowJourneyLoading ? "Taking longer than expected..." : "Loading..."
         }
-      : bannerMode === "timeout"
-        ? {
-            status: "error" as const,
-            icon: undefined,
-            // The timed-out run may still finish server-side; reuse it.
-            action: { label: "Retry", force: false },
-            text: "Query timed out",
-            title: undefined,
-          }
-        : {
-            status: "info" as const,
-            icon: undefined,
-            action: { label: "Refresh", force: true },
-            text: "Latest changes not applied",
-            title:
-              "Some configuration changes require running a new SQL query against your data source",
-          };
+        size="sm"
+        color="text-mid"
+      />
+    </Flex>
+  ) : queryPhase.type === "stale" ? (
+    <Flex align="center" gap="2" flexGrow="1" role="status">
+      {/* A zero width (not just a zero basis) keeps the label out of the row's
+          minimum, so it truncates and the toolbar only wraps once Refresh
+          can't fit. */}
+      <Flex flexGrow="1" width="0" justify="end">
+        <TruncatedText
+          text="Latest changes not applied"
+          size="sm"
+          color="text-mid"
+          maxWidth="100%"
+        />
+      </Flex>
+      {/* The Box is the trigger, so the tooltip still opens when Refresh is disabled. */}
+      <Tooltip content="Some configuration changes require running a new SQL query against your Data Source.">
+        <Box flexShrink="0">
+          <Button
+            size="sm"
+            variant="solid"
+            disabled={submitDisabled}
+            onClick={() => handleSubmit({ force: true })}
+            icon={<PiArrowsClockwise />}
+          >
+            Refresh
+          </Button>
+        </Box>
+      </Tooltip>
+    </Flex>
+  ) : null;
+
+  const retryButton =
+    queryPhase.type === "error" ? (
+      <Button
+        color="inherit"
+        size="sm"
+        variant="outline"
+        disabled={submitDisabled}
+        // A timeout's run may still finish server-side; reuse it.
+        onClick={() => handleSubmit({ force: queryPhase.kind !== "timeout" })}
+        icon={<PiArrowsClockwise />}
+      >
+        Retry
+      </Button>
+    ) : undefined;
 
   return (
     <Flex
@@ -160,7 +181,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
       }}
       id="main-section-visuals"
     >
-      <Toolbar />
+      <Toolbar status={queryStatus} />
       {compareEnabled && comparisonError && !loading && (
         <ComparisonErrorCallout error={comparisonError} />
       )}
@@ -195,6 +216,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                     serverBigNumberTrends={
                       comparisonComputed?.bigNumberTrends ?? null
                     }
+                    errorAction={retryButton}
                   />
                 </Panel>
                 {showTable && (
@@ -239,7 +261,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
                   error={error}
                   submittedExploreState={submittedExploreState}
                   hasChart={showChart}
-                  reserveBannerSpace={bannerMode !== null}
+                  errorAction={retryButton}
                   query={query}
                   compareEnabled={compareEnabled}
                   comparisonExploration={comparisonExploration}
@@ -253,44 +275,6 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
           </PanelGroup>
         ) : (
           emptyState
-        )}
-        {bannerMode !== null && (
-          <Box
-            style={{
-              position: "absolute",
-              zIndex: 1000,
-              top: draftExploreState.type === "journey" && showChart ? 100 : 15,
-              right: 15,
-              width: "auto",
-              backgroundColor: "var(--color-panel-solid)",
-              borderRadius: "var(--radius-3)",
-            }}
-          >
-            <Callout
-              status={banner.status}
-              size="sm"
-              contentAlign="center"
-              icon={banner.icon}
-              action={
-                banner.action ? (
-                  <Button
-                    color="inherit"
-                    size="sm"
-                    variant="solid"
-                    disabled={submitDisabled}
-                    onClick={() => handleSubmit({ force: banner.action.force })}
-                    icon={<PiArrowsClockwise />}
-                  >
-                    {banner.action.label}
-                  </Button>
-                ) : undefined
-              }
-            >
-              <Text size="sm" title={banner.title}>
-                {banner.text}
-              </Text>
-            </Callout>
-          </Box>
         )}
       </Flex>
     </Flex>

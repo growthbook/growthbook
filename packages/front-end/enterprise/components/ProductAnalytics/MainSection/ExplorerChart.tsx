@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import EChartsReact from "echarts-for-react";
@@ -144,6 +145,7 @@ function ExplorerChartPanel({
   serverBigNumberTrends = null,
   hideSingleCompareLegend = false,
   hideSingleSeriesLegend = false,
+  errorAction,
 }: {
   exploration: ProductAnalyticsExploration | null;
   comparisonExploration?: ProductAnalyticsExploration | null;
@@ -162,6 +164,8 @@ function ExplorerChartPanel({
   hideSingleCompareLegend?: boolean;
   /** Skip the legend when its only series is the value, e.g. a separate chart whose heading names it. */
   hideSingleSeriesLegend?: boolean;
+  /** Shown as the error Callout's action, e.g. a Retry button. */
+  errorAction?: ReactNode;
 }) {
   const { theme } = useAppearanceUITheme();
   const { textColor, tooltipBackgroundColor, gridLineColor } =
@@ -979,7 +983,9 @@ function ExplorerChartPanel({
             {isManagedWarehousePendingQueryError(error) ? (
               <ManagedWarehouseNoEventsCallout />
             ) : (
-              <Callout status="error">{error}</Callout>
+              <Callout status="error" action={errorAction}>
+                {error}
+              </Callout>
             )}
           </Box>
         ) : (
@@ -1024,7 +1030,7 @@ function ExplorerChartPanel({
             {isManagedWarehousePendingQueryError(error) ? (
               <ManagedWarehouseNoEventsCallout />
             ) : (
-              <Callout status="error" size="sm">
+              <Callout status="error" size="sm" action={errorAction}>
                 {error}
               </Callout>
             )}
@@ -1059,7 +1065,9 @@ function ExplorerChartPanel({
           {isManagedWarehousePendingQueryError(error) ? (
             <ManagedWarehouseNoEventsCallout />
           ) : (
-            <Callout status="error">{error}</Callout>
+            <Callout status="error" action={errorAction}>
+              {error}
+            </Callout>
           )}
         </Box>
       ) : !exploration ? (

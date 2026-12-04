@@ -69,6 +69,8 @@ export type TestQueryResultsTableProps = {
   sqlMaxHeight?: string;
   compact?: boolean;
   onClose?: () => void;
+  /** Shown as the error Callout's action, e.g. a Retry button. */
+  errorAction?: ReactNode;
 };
 
 export type Props = Omit<TestQueryResultsTableProps, "onViewSql"> & {
@@ -99,6 +101,7 @@ export function TestQueryResultsTable({
   sqlMaxHeight,
   compact,
   onClose,
+  errorAction,
 }: TestQueryResultsTableProps) {
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const cols = orderedColumnKeys ?? Object.keys(results?.[0] || {});
@@ -224,7 +227,12 @@ export function TestQueryResultsTable({
             <ManagedWarehouseNoEventsCallout size={compact ? "sm" : "md"} />
           </div>
         ) : (
-          <Callout status="error" size={compact ? "sm" : "md"} mr="auto">
+          <Callout
+            status="error"
+            size={compact ? "sm" : "md"}
+            mr="auto"
+            action={errorAction}
+          >
             {error}
           </Callout>
         )
