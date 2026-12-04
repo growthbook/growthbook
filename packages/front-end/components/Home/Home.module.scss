@@ -87,21 +87,22 @@ $row-height: 46px;
   color: var(--green-11);
 }
 
-$landmark: #1f2d5c;
+$whats-new-navy: #1f2d5c;
+$slide-duration: 500ms;
 
 .whatsNew {
   position: relative;
   overflow: hidden;
   min-height: 220px;
   border-radius: var(--radius-4);
-  background: $landmark;
+  background: $whats-new-navy;
 }
 
 .slideTrack {
   display: flex;
   height: 100%;
   transform: translateX(calc(var(--slide) * -100%));
-  transition: transform 500ms ease;
+  transition: transform $slide-duration ease;
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -112,7 +113,7 @@ $landmark: #1f2d5c;
   flex: 0 0 100%;
   padding: var(--space-4) var(--space-4) var(--space-8);
   visibility: hidden;
-  transition: visibility 0s 500ms;
+  transition: visibility 0s $slide-duration;
 
   &.active {
     visibility: visible;
@@ -133,7 +134,7 @@ $landmark: #1f2d5c;
   position: absolute;
   inset: auto 0 0;
   padding: var(--space-2) var(--space-3);
-  background: linear-gradient(to top, $landmark 40%, transparent);
+  background: linear-gradient(to top, $whats-new-navy 40%, transparent);
 }
 
 // The tab is the hit area: at least 24x24 (WCAG 2.5.8) around a 6px dot.
