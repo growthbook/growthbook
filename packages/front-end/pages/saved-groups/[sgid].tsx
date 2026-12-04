@@ -36,6 +36,7 @@ import { SortButton, ariaSort } from "@/services/search";
 import Badge from "@/ui/Badge";
 import ArchiveStateCallout from "@/components/Revision/ArchiveStateCallout";
 import Tooltip from "@/ui/Tooltip";
+import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import { SCHEDULE_EDIT_LOCK_REASON } from "@/components/Features/ScheduleLock";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -1178,16 +1179,20 @@ export default function EditSavedGroupPage() {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={savedGroup.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectFlow}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-            disabled={renaming}
-          />
+          <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
+            <div>
+              <RevisionDropdown
+                entityId={savedGroup.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectFlow}
+                requiresApproval={approvalRequired}
+                context="header"
+                width={REVISION_SELECTOR_WIDTH_PX}
+                disabled={renaming}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}

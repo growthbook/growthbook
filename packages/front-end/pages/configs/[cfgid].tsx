@@ -2172,16 +2172,20 @@ export default function ConfigDetailPage(): React.ReactElement {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={config.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectRevision}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-            disabled={!!editsBlocked}
-          />
+          <Tooltip content={editsBlocked} enabled={!!editsBlocked}>
+            <div>
+              <RevisionDropdown
+                entityId={config.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectRevision}
+                requiresApproval={approvalRequired}
+                context="header"
+                width={REVISION_SELECTOR_WIDTH_PX}
+                disabled={!!editsBlocked}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}

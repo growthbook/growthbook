@@ -45,6 +45,7 @@ import Badge from "@/ui/Badge";
 import ArchiveStateCallout from "@/components/Revision/ArchiveStateCallout";
 import Button from "@/ui/Button";
 import Tooltip from "@/ui/Tooltip";
+import { EDITS_BLOCKED_REASON } from "@/components/StagedEdits/StagedEditsBar";
 import { SCHEDULE_EDIT_LOCK_REASON } from "@/components/Features/ScheduleLock";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -608,16 +609,20 @@ export default function ConstantDetailPage(): React.ReactElement {
           </>
         }
         revisionPicker={
-          <RevisionDropdown
-            entityId={constant.id}
-            allRevisions={allRevisions}
-            selectedRevisionId={selectedRevisionId}
-            onSelectRevision={selectRevision}
-            requiresApproval={approvalRequired}
-            context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
-            disabled={renaming}
-          />
+          <Tooltip content={EDITS_BLOCKED_REASON} enabled={renaming}>
+            <div>
+              <RevisionDropdown
+                entityId={constant.id}
+                allRevisions={allRevisions}
+                selectedRevisionId={selectedRevisionId}
+                onSelectRevision={selectRevision}
+                requiresApproval={approvalRequired}
+                context="header"
+                width={REVISION_SELECTOR_WIDTH_PX}
+                disabled={renaming}
+              />
+            </div>
+          </Tooltip>
         }
         detailsOpen={details.open}
         setDetailsOpen={details.toggle}
