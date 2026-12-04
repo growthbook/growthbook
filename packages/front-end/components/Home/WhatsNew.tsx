@@ -164,7 +164,7 @@ export default function WhatsNew(): ReactElement {
                   tabIndex={i === index ? 0 : -1}
                   className={styles.dotTab}
                   // Radix ghost buttons carry a negative margin.
-                  style={{ margin: 0 }}
+                  m="0"
                   onClick={() => show(i)}
                   onKeyDown={(e) => onTabKey(e, i)}
                 >
@@ -214,7 +214,7 @@ function ControlButton({
         size="2"
         aria-label={label}
         // Radix ghost buttons carry a negative margin.
-        style={{ margin: 0 }}
+        m="0"
         onClick={onClick}
       >
         {children}
