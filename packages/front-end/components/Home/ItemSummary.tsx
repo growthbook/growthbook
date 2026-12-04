@@ -43,8 +43,8 @@ export default function ItemSummary({
       side="bottom"
       align="start"
       showArrow={false}
-      contentClassName={styles.summary}
-      contentStyle={{ padding: 0 }}
+      flush
+      width={320}
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
       // Radix counts focus on the row as outside the popover and would close
