@@ -48,6 +48,7 @@ export function UseUploadTargetFields({
           ` · ${status.idCount.toLocaleString()} IDs`}
       </Text>
       <RadioCards
+        width="100%"
         value={target.environments ? "environments" : "default"}
         setValue={(v) =>
           setTarget({
@@ -61,7 +62,7 @@ export function UseUploadTargetFields({
           {
             value: "default",
             label: "As the default",
-            description: "Every environment without its own upload uses it.",
+            description: "Every environment without an override uses it.",
           },
           {
             value: "environments",
@@ -152,6 +153,7 @@ export function EnvironmentUploadFields({
         which IDs {environment}&apos;s loader loads.
       </Text>
       <RadioCards
+        width="100%"
         value={choice.type}
         setValue={(v) =>
           setChoice(
@@ -174,7 +176,7 @@ export function EnvironmentUploadFields({
           },
           {
             value: "own",
-            label: "Use its own upload",
+            label: "Override with a specific version",
             description: "Stays on this version until you change it.",
             selectedContent: (
               <Flex direction="column" mt="2">

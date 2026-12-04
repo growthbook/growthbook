@@ -1,5 +1,4 @@
 import {
-  changedEnvironmentUploads,
   getEnvironmentUploadVersion,
   getEnvironmentsUsingUpload,
   getUsedUploadVersions,
@@ -113,46 +112,5 @@ describe("withUploadVersion", () => {
         production: { uploadVersion: 14 },
       },
     });
-  });
-});
-
-describe("changedEnvironmentUploads", () => {
-  it("lists environments a draft moves to another upload", () => {
-    expect(
-      changedEnvironmentUploads(group, {
-        ...group,
-        environmentOverrides: {
-          ...group.environmentOverrides,
-          staging: { uploadVersion: 14 },
-        },
-      }),
-    ).toEqual([{ environment: "staging", version: 14 }]);
-  });
-
-  it("lists environments going back to the default", () => {
-    expect(
-      changedEnvironmentUploads(group, {
-        ...group,
-        environmentOverrides: { dev: { uploadVersion: 13 } },
-      }),
-    ).toEqual([
-      { environment: "staging", version: 12 },
-      { environment: "qa", version: 12 },
-    ]);
-  });
-
-  it("skips overrides that end up on the same upload, and no IDs", () => {
-    expect(
-      changedEnvironmentUploads(
-        { currentUploadVersion: 12 },
-        {
-          currentUploadVersion: 12,
-          environmentOverrides: {
-            dev: { uploadVersion: 12 },
-            qa: { uploadVersion: null },
-          },
-        },
-      ),
-    ).toEqual([]);
   });
 });

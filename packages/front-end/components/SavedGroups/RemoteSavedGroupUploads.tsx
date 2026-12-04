@@ -3,7 +3,6 @@ import { ago, datetime } from "shared/dates";
 import { checkRemoteGroupCsvSample } from "@growthbook/remote-saved-groups-csv-parser";
 import {
   formatByteSizeString,
-  getEnvironmentsUsingUpload,
   getUsedUploadVersions,
   REMOTE_SAVED_GROUP_SAMPLE_BYTES,
 } from "shared/util";
@@ -14,12 +13,7 @@ import {
   SavedGroupUploadUrlResponse,
 } from "shared/validators";
 import { Box, Flex } from "@radix-ui/themes";
-import {
-  PiCheckCircleFill,
-  PiDownloadSimple,
-  PiTrash,
-  PiUploadSimple,
-} from "react-icons/pi";
+import { PiDownloadSimple, PiTrash, PiUploadSimple } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
 import { getUploadMethod } from "@/services/env";
@@ -407,28 +401,15 @@ function UploadModal({
  * a "Use" button that switches to them.
  */
 
-function VersionMark({
-  inUse,
-  inUseLabel,
+function UseVersionButton({
   canUse,
   useDisabledReason,
   onUse,
 }: {
-  inUse: boolean;
-  inUseLabel: string;
   canUse: boolean;
   useDisabledReason: string | null;
   onUse: () => void;
 }) {
-  if (inUse) {
-    return (
-      <Tooltip content={inUseLabel}>
-        <span style={{ display: "flex", color: "var(--green-10)" }}>
-          <PiCheckCircleFill size={20} aria-label={inUseLabel} />
-        </span>
-      </Tooltip>
-    );
-  }
   if (!canUse) return null;
   return (
     <Tooltip content={useDisabledReason ?? "Use this version"}>
@@ -450,9 +431,8 @@ function VersionMark({
 
 /**
  * A remote group's uploaded versions, newest first, with an upload button.
- * The version the viewed revision uses is checked, the live group's default
- * is marked Live, and versions environments use are marked with them;
- * switching versions goes through `onUseVersion` (the normal edit flow).
+ * The viewed revision's default is marked Default; switching versions goes
+ * through `onUseVersion` (the normal edit flow).
  */
 export default function RemoteSavedGroupUploads({
   savedGroup,
@@ -460,7 +440,6 @@ export default function RemoteSavedGroupUploads({
   planLockedReason,
   viewing,
   viewedVersion,
-  draftEnvironmentUploads,
   useVersionDisabledReason,
   onUseVersion,
 }: {
@@ -472,8 +451,6 @@ export default function RemoteSavedGroupUploads({
   viewing: "live" | "draft" | "other";
   /** The upload version of the revision being viewed. */
   viewedVersion: number | undefined;
-  /** Environments whose upload an open draft changes, and to which version. */
-  draftEnvironmentUploads: { environment: string; version: number }[];
   useVersionDisabledReason: string | null;
   onUseVersion: (version: number) => void;
 }) {
@@ -485,8 +462,8 @@ export default function RemoteSavedGroupUploads({
     savedGroup.id,
   );
   const [page, setPage] = useState(1);
-  const liveVersion = savedGroup.currentUploadVersion;
-  // The live default and each environment's own upload
+  const defaultVersion = savedGroup.currentUploadVersion;
+  // The live default and each environment's chosen upload
   const usedVersions = getUsedUploadVersions(savedGroup);
   // Uploads are checked in the background, and data stores report on the
   // versions in use after that, so poll until both are done. Only versions in
@@ -553,8 +530,8 @@ export default function RemoteSavedGroupUploads({
   const deleteDisabledReason = (version: number) =>
     !canUpload
       ? "You don't have permission to publish this Saved Group."
-      : version === liveVersion
-        ? "This is the group's current version."
+      : version === defaultVersion
+        ? "This is the group's default upload."
         : usedVersions.includes(version)
           ? "An environment uses this version."
           : viewing === "draft" && version === viewedVersion
@@ -674,17 +651,8 @@ export default function RemoteSavedGroupUploads({
               >
                 {/* Its own click target, so it doesn't open the details */}
                 <TableCell onClick={(e) => e.stopPropagation()}>
-                  {/* Centers the check and the Use button on each other */}
                   <Flex justify="center">
-                    <VersionMark
-                      inUse={upload.version === viewedVersion}
-                      inUseLabel={
-                        viewing === "live"
-                          ? "The group uses this version."
-                          : viewing === "draft"
-                            ? "This draft uses this version."
-                            : "This revision uses this version."
-                      }
+                    <UseVersionButton
                       canUse={upload.status.type === "valid"}
                       useDisabledReason={useVersionDisabledReason}
                       onUse={() => onUseVersion(upload.version)}
@@ -705,36 +673,14 @@ export default function RemoteSavedGroupUploads({
                     >
                       {upload.version}
                     </Link>
-                    {upload.version === liveVersion && (
+                    {upload.version === viewedVersion && (
                       <Badge
-                        label="Live"
+                        label="Default"
                         color="green"
                         variant="solid"
                         radius="full"
                       />
                     )}
-                    {getEnvironmentsUsingUpload(savedGroup, upload.version).map(
-                      (environment) => (
-                        <Badge
-                          key={environment}
-                          label={environment}
-                          color="blue"
-                          variant="soft"
-                          radius="full"
-                        />
-                      ),
-                    )}
-                    {draftEnvironmentUploads
-                      .filter((d) => d.version === upload.version)
-                      .map(({ environment }) => (
-                        <Badge
-                          key={`draft-${environment}`}
-                          label={`${environment} (draft)`}
-                          color="amber"
-                          variant="soft"
-                          radius="full"
-                        />
-                      ))}
                   </Flex>
                 </TableCell>
                 <TableCell>

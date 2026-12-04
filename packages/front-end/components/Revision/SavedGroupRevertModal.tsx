@@ -87,7 +87,7 @@ export default function SavedGroupRevertModal({ savedGroup, ...rest }: Props) {
       ? `This revision is from before the group used an upload. Reverting keeps upload version ${savedGroup.currentUploadVersion}.`
       : target.environmentOverrides === undefined &&
           Object.keys(savedGroup.environmentOverrides ?? {}).length
-        ? "This revision is from before environments had their own uploads. Reverting keeps each environment's current upload."
+        ? "This revision is from before environment overrides existed. Reverting keeps each environment's current upload."
         : null;
 
   return (

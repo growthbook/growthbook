@@ -443,28 +443,3 @@ export function withUploadVersion(
     environmentOverrides,
   };
 }
-
-/**
- * The environments whose upload `proposed` changes from `live`, with the
- * version each would use. Environments changed to no IDs aren't listed.
- */
-export function changedEnvironmentUploads(
-  live: RemoteGroupUploads,
-  proposed: RemoteGroupUploads,
-): { environment: string; version: number }[] {
-  const environments = new Set([
-    ...Object.keys(live.environmentOverrides ?? {}),
-    ...Object.keys(proposed.environmentOverrides ?? {}),
-  ]);
-  const changed: { environment: string; version: number }[] = [];
-  for (const environment of environments) {
-    const version = getEnvironmentUploadVersion(proposed, environment);
-    if (
-      version !== null &&
-      version !== getEnvironmentUploadVersion(live, environment)
-    ) {
-      changed.push({ environment, version });
-    }
-  }
-  return changed;
-}

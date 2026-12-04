@@ -24,11 +24,7 @@ import {
 } from "shared/enterprise";
 import { isActiveDraftStatus } from "shared/validators";
 import { PiPlus } from "react-icons/pi";
-import {
-  changedEnvironmentUploads,
-  isIdListSupportedAttribute,
-  restoredProjectScope,
-} from "shared/util";
+import { isIdListSupportedAttribute, restoredProjectScope } from "shared/util";
 import { Box, Flex } from "@radix-ui/themes";
 import Link from "@/ui/Link";
 import Field from "@/components/Forms/Field";
@@ -1437,9 +1433,6 @@ export default function EditSavedGroupPage() {
                     }
                     viewing={isLive ? "live" : isDraft ? "draft" : "other"}
                     viewedVersion={displayedSavedGroup?.currentUploadVersion}
-                    draftEnvironmentUploads={openRevisions.flatMap((r) =>
-                      changedEnvironmentUploads(savedGroup, stateOf(r)),
-                    )}
                     useVersionDisabledReason={
                       remoteLocked ? REMOTE_LOCKED_REASON : editBlockedReason
                     }
