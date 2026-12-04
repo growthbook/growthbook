@@ -4,6 +4,10 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
+  // Runs to the top of the window, over the header, as the site-wide panel does.
+  position: relative;
+  z-index: 1020;
+  margin-top: calc(-1 * var(--page-top-offset));
   border-left: 1px solid var(--slate-a5);
   // The design tints the rail so it reads as the assistant's space.
   background: color-mix(in srgb, var(--violet-3) 35%, var(--color-panel-solid));
