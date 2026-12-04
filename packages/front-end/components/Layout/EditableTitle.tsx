@@ -109,6 +109,8 @@ export default function EditableTitle({
             }}
             onChange={(e) => setDraft(e.target.value.replace(/\n/g, " "))}
             onKeyDown={(e) => {
+              // An IME's Enter picks a candidate; 229 is Safari's, after compositionend.
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
               if (e.key === "Enter") {
                 e.preventDefault();
                 commit();
