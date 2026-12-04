@@ -1,15 +1,14 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import {
   FactMetricInterface,
   UpdateFactMetricProps,
 } from "shared/types/fact-table";
 import { PanelSection } from "@/components/DetailsPanel";
 import {
-  EmptyValue,
-  HiddenProject,
   OwnerField,
   PanelEditButton,
   PanelText,
+  ProjectsField,
   TagsField,
 } from "@/components/DetailsPanelFields";
 import EditTagsForm from "@/components/Tags/EditTagsForm";
@@ -39,8 +38,7 @@ export default function MetricDetailsRail({
   blockedReason: string | null;
 }) {
   const { apiCall } = useAuth();
-  const { projects, getProjectById, getDatasourceById, mutateDefinitions } =
-    useDefinitions();
+  const { getDatasourceById, mutateDefinitions } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const [editing, setEditing] = useState<RailField | null>(null);
   const close = () => setEditing(null);
@@ -69,28 +67,10 @@ export default function MetricDetailsRail({
           type="metrics"
           action={pencil("Edit tags", "tags")}
         />
-        {projects.length > 0 && (
-          <Metadata
-            size="sm"
-            stacked
-            label="Projects"
-            action={pencil("Edit projects", "projects")}
-            value={
-              metric.projects?.length ? (
-                <PanelText>
-                  {metric.projects.map((id, i) => (
-                    <Fragment key={id}>
-                      {i > 0 && ", "}
-                      {getProjectById(id)?.name ?? <HiddenProject id={id} />}
-                    </Fragment>
-                  ))}
-                </PanelText>
-              ) : (
-                <EmptyValue label="All Projects" />
-              )
-            }
-          />
-        )}
+        <ProjectsField
+          projects={metric.projects ?? []}
+          action={pencil("Edit projects", "projects")}
+        />
         <OwnerField
           owner={metric.owner}
           action={pencil("Edit owner", "owner")}
