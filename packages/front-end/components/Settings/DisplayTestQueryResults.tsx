@@ -340,7 +340,7 @@ export function TestQueryResultsTable({
                   <span
                     aria-label={`${durationStatus} in ${floatRound(duration, 2)} milliseconds`}
                     style={{
-                      display: "inline-flex",
+                      display: "flex",
                       alignItems: "center",
                       gap: 4,
                       color: error ? "var(--red-11)" : "var(--green-11)",
