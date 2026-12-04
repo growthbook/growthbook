@@ -34,11 +34,11 @@ function useJumpBackIn(): Loadable<RecentItem[]> {
     return recentItems(history.data.events, {
       experiment: (id) => {
         const e = experimentsById.get(id);
-        return e && { name: e.name, projectId: e.project ?? "" };
+        return e && { name: e.name, projectId: e.project || null };
       },
       feature: (id) => {
         const f = featuresById.get(id);
-        return f && { name: f.id, projectId: f.project ?? "" };
+        return f && { name: f.id, projectId: f.project || null };
       },
       metric: (id) => {
         const m = getMetricById(id) ?? getFactMetricById(id);
@@ -106,9 +106,8 @@ export default function JumpBackIn(): ReactElement {
 function RecentRow({ item }: { item: RecentItem }): ReactElement {
   const { getProjectById } = useDefinitions();
   const { label, Icon, mono } = ITEM_TYPES[item.type];
-  const projectName = item.projectId
-    ? (getProjectById(item.projectId)?.name ?? "")
-    : "";
+  const projectName =
+    item.projectId === null ? "" : (getProjectById(item.projectId)?.name ?? "");
 
   return (
     <ItemSummary

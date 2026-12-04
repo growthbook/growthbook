@@ -9,7 +9,7 @@ export type HistoryEvent = {
 
 export type Lookup = (
   id: string,
-) => { name: string; projectId: string } | undefined;
+) => { name: string; projectId: string | null } | undefined;
 
 const RECENT_LINKS = {
   experiment: { type: "experiment", href: (id: string) => `/experiment/${id}` },
@@ -29,14 +29,16 @@ export type RecentItem = {
   type: ItemType;
   name: string;
   href: string;
-  projectId: string;
+  projectId: string | null;
   at: number;
 };
 
 export const RECENT_ITEMS_MAX = 6;
 
-export function soleProject(projects: readonly string[] | undefined): string {
-  return projects?.length === 1 ? projects[0] : "";
+export function soleProject(
+  projects: readonly string[] | undefined,
+): string | null {
+  return projects?.length === 1 ? projects[0] : null;
 }
 
 function isRecentSource(object: string): object is RecentSource {
