@@ -178,12 +178,13 @@ export function useAgentPanel(): AgentPanelContextValue {
   return ctx;
 }
 
-// Hides the site-wide assistant while the calling page is mounted.
-export function useHideAgentPanel() {
+// Hides the site-wide assistant while the calling page shows its own.
+export function useHideAgentPanel(hide: boolean) {
   const { setHidden, closePanel } = useAgentPanel();
   useEffect(() => {
+    if (!hide) return;
     closePanel();
     setHidden(true);
     return () => setHidden(false);
-  }, [setHidden, closePanel]);
+  }, [hide, setHidden, closePanel]);
 }

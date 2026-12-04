@@ -171,7 +171,13 @@ function SingleDashboardPage() {
 
   // Never published: only its owner can load it, and it is still being built.
   if (dashboard.isDraft) {
-    return <DashboardBuilderView dashboard={dashboard} mutate={mutate} />;
+    return (
+      <DashboardBuilderView
+        key={dashboard.id}
+        dashboard={dashboard}
+        mutate={mutate}
+      />
+    );
   }
 
   return (

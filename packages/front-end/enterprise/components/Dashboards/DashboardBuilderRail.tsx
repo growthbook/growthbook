@@ -14,6 +14,7 @@ import {
 import type { IconType } from "react-icons";
 import type { AIChatMention, AIChatMessage } from "shared/ai-chat";
 import { getMessageText } from "shared/ai-chat";
+import { AGENT_PANEL_Z_INDEX } from "@/components/Agent/AgentPanelContext";
 import Markdown from "@/components/Markdown/Markdown";
 import ConfirmActionCard, {
   type ConfirmActionPrompt,
@@ -246,7 +247,7 @@ export default function DashboardBuilderRail({
   const hasActive = activeCalls.length > 0 || activeTexts.length > 0;
 
   return (
-    <div className={styles.rail}>
+    <div className={styles.rail} style={{ zIndex: AGENT_PANEL_Z_INDEX }}>
       <Flex align="center" gap="2" px="3" py="3" className={styles.railHeader}>
         <Box flexGrow="1">
           <AIAnalystLabel label="AI Assistant" mb="0" />
