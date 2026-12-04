@@ -1,4 +1,4 @@
-import { ReactElement } from "react";
+import { ReactElement, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiArrowUpRight } from "react-icons/pi";
 import { isProjectDefaultDashboard } from "shared/enterprise";
@@ -12,11 +12,13 @@ import Tooltip from "@/ui/Tooltip";
 import DashboardView from "@/enterprise/components/Dashboards/DashboardView";
 import { formatExplorationDateRange } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
 import { useDashboards } from "@/hooks/useDashboards";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useSessionStorage } from "@/hooks/useSessionStorage";
 import { useAuth } from "@/services/auth";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
+import SetProjectDefaultModal from "./SetProjectDefaultModal";
 import styles from "./Home.module.scss";
 
 // The Dashboard block. index.tsx mounts it only with the commercial feature
@@ -24,7 +26,9 @@ import styles from "./Home.module.scss";
 // This is the only writer of the Pick.
 export default function HomeDashboard(): ReactElement | null {
   const { orgId } = useAuth();
-  const { project, getProjectById } = useDefinitions();
+  const { project, projects, getProjectById } = useDefinitions();
+  const permissionsUtil = usePermissionsUtil();
+  const [settingDefault, setSettingDefault] = useState(false);
   const currentProject = project ? (getProjectById(project) ?? null) : null;
   const [pickId, setPickId] = useSessionStorage<string | null>(
     dashboardPickKey(orgId ?? "", project),
@@ -62,7 +66,11 @@ export default function HomeDashboard(): ReactElement | null {
           project={currentProject}
           selected={shown}
           onPick={setPickId}
-          onSetDefault={null}
+          onSetDefault={
+            projects.some((p) => permissionsUtil.canUpdateProject(p.id))
+              ? () => setSettingDefault(true)
+              : null
+          }
         />
         {isProjectDefault && currentProject ? (
           <Tooltip
@@ -87,6 +95,17 @@ export default function HomeDashboard(): ReactElement | null {
       <Box p="3">
         <DashboardView dashboard={shown} />
       </Box>
+      {settingDefault ? (
+        <SetProjectDefaultModal
+          initialProjectId={project || null}
+          dashboards={dashboards}
+          onClose={() => setSettingDefault(false)}
+          onSaved={(savedProjectId) => {
+            // The new default shows, with its pill, instead of the pick.
+            if (savedProjectId === project) setPickId(null);
+          }}
+        />
+      ) : null}
     </Frame>
   );
 }
