@@ -1,6 +1,5 @@
 import { ReactElement, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
-import { PiArrowUpRight } from "react-icons/pi";
 import { isProjectDefaultDashboard } from "shared/enterprise";
 import { ago, datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
@@ -124,7 +123,7 @@ function PickedDashboard({
               </Tooltip>
             </Text>
             <Link href={`/product-analytics/dashboards/${shown.id}`}>
-              Open dashboard <PiArrowUpRight aria-hidden />
+              Open dashboard
             </Link>
           </>
         ) : null}
