@@ -13,7 +13,7 @@ import styles from "./cardLayout.module.scss";
 export const FIELD_WIDTH = "240px";
 // Pickers of named things (fact tables, owners, the metric type), wide enough
 // for the type picker's longest description and no wider than the row.
-export const WIDE_FIELD_WIDTH = "min(100%, 560px)";
+export const WIDE_FIELD_WIDTH = "min(100%, 600px)";
 export const HALF_WIDTH = `calc((${FIELD_WIDTH} - var(--space-3)) / 2)`;
 // Rows inside a part card label narrower than the page's.
 const PART_LABEL_WIDTH = "140px";
