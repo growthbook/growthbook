@@ -20,7 +20,8 @@ export default function ItemSummary({
 }: {
   type: ItemType;
   name: string;
-  badge?: { label: string; color: RadixColor };
+  // `tooltip` explains the status; it shows under the badge.
+  badge?: { label: string; color: RadixColor; tooltip: string };
   summary?: string;
   meta?: string;
   children: ReactNode;
@@ -66,6 +67,11 @@ export default function ItemSummary({
                 <Badge label={badge.label} color={badge.color} variant="soft" />
               ) : null}
             </Flex>
+            {badge ? (
+              <Text size="sm" color="text-mid">
+                {badge.tooltip}
+              </Text>
+            ) : null}
             <Text
               weight="semibold"
               color="text-high"
@@ -74,7 +80,9 @@ export default function ItemSummary({
             >
               {name}
             </Text>
-            {summary ? <Text color="text-high">{summary}</Text> : null}
+            {summary && summary !== badge?.tooltip ? (
+              <Text color="text-high">{summary}</Text>
+            ) : null}
             {meta ? (
               <Text size="sm" color="text-mid">
                 {meta}
