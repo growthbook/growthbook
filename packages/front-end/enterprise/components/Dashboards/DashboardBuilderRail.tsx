@@ -2,7 +2,6 @@ import { Box, Flex, IconButton } from "@radix-ui/themes";
 import { RefObject } from "react";
 import clsx from "clsx";
 import {
-  PiChartBar,
   PiChatText,
   PiCircle,
   PiPencilSimple,
@@ -34,7 +33,7 @@ import {
 import ChatComposer from "@/enterprise/components/AIChat/Composer/ChatComposer";
 import type { MentionItem } from "@/enterprise/components/AIChat/Composer/extensions/metricMention";
 import type { ActiveTurnItem } from "@/enterprise/hooks/useAIChat";
-import useBottomBarClearance from "@/hooks/useBottomBarClearance";
+import PylonChatVisibility from "@/components/Auth/PylonChatVisibility";
 import { useIsomorphicLayoutEffect } from "@/hooks/useIsomorphicLayoutEffect";
 import { useAgentPanel } from "@/components/Agent/AgentPanelContext";
 import {
@@ -116,15 +115,12 @@ function AiMessage({
   calls,
   texts,
   active = false,
-  accent = false,
   collapsed = false,
 }: {
   calls: BuilderToolCall[];
   texts: string[];
-  // The turn still running: it keeps its steps open and its accent border.
+  // The turn still running: it keeps its steps open.
   active?: boolean;
-  // The latest reply keeps the accent border once it is done.
-  accent?: boolean;
   // A turn with a later message below it: cut short until the user opens it.
   collapsed?: boolean;
 }) {
@@ -194,14 +190,7 @@ function AiMessage({
     </Flex>
   );
   return (
-    <Flex
-      direction="column"
-      gap="2"
-      className={clsx(
-        (active || accent) && styles.aiMessage,
-        (active || accent) && !editing && styles.answer,
-      )}
-    >
+    <Flex direction="column" gap="2" className={styles.aiMessage}>
       <Flex align="center" gap="2">
         <AIAnalystLabel label={BUILDER_NAME} mb="0" />
         <Badge
@@ -283,7 +272,6 @@ export function DashboardBuilderMessages({
             key={turn.id}
             calls={turn.calls}
             texts={turn.texts}
-            accent={i === turns.length - 1 && !loading}
             collapsed={i < turns.length - 1 || loading}
           />
         ),
@@ -323,7 +311,6 @@ export function useDockedPanels(width: number): boolean {
 }
 
 export default function DashboardBuilderRail({
-  dashboardTitle,
   datasourceName,
   messages,
   activeTurnItems,
@@ -347,7 +334,6 @@ export default function DashboardBuilderRail({
   messagesEndRef,
   onScroll,
 }: {
-  dashboardTitle: string;
   datasourceName: string;
   messages: AIChatMessage[];
   activeTurnItems: ActiveTurnItem[];
@@ -373,8 +359,6 @@ export default function DashboardBuilderRail({
   messagesEndRef: RefObject<HTMLDivElement>;
   onScroll: () => void;
 }) {
-  // Lifts the app's floating help button clear of the input.
-  const footerRef = useBottomBarClearance<HTMLDivElement>();
   const modeHint =
     mode === "build"
       ? "Edits stay in the draft until you publish."
@@ -409,8 +393,7 @@ export default function DashboardBuilderRail({
         ref={scrollContainerRef}
         onScroll={onScroll}
       >
-        {/* Bottom room so the last message scrolls clear of the lifted help button. */}
-        <Flex direction="column" gap="4" p="4" pb="9">
+        <Flex direction="column" gap="4" p="4">
           <DashboardBuilderMessages
             messages={messages}
             activeTurnItems={activeTurnItems}
@@ -427,8 +410,10 @@ export default function DashboardBuilderRail({
         </Flex>
       </div>
 
-      <Flex ref={footerRef} direction="column" className={styles.railFooter}>
-        {/* The composer pads itself, so the rows around it carry their own padding. */}
+      {/* The live chat bubble would sit on the input, so it hides while this is open, as for the global panel. */}
+      <PylonChatVisibility hidden />
+      <Flex direction="column" className={styles.railFooter}>
+        {/* The rows around the composer carry their own padding. */}
         <Flex align="center" justify="between" gap="2" px="3" py="2">
           <SegmentedControl
             aria-label="Mode"
@@ -456,41 +441,31 @@ export default function DashboardBuilderRail({
               },
             ]}
           />
-          <Badge
-            size="sm"
-            variant="soft"
-            color="gray"
-            title={dashboardTitle}
-            style={{ maxWidth: "50%", overflow: "hidden" }}
-            label={
-              <Flex align="center" gap="1" minWidth="0">
-                <PiChartBar style={{ flexShrink: 0 }} />
-                <Text size="sm" truncate>
-                  {dashboardTitle}
-                </Text>
-              </Flex>
+        </Flex>
+        {/* The composer pads itself by 24px a side; this narrow panel keeps 12px. */}
+        <Box mx="-3">
+          <ChatComposer
+            // The editor reads its placeholder once, so each mode gets its own.
+            key={mode}
+            variant="compact"
+            seamless
+            value={input}
+            onChange={setInput}
+            onSend={({ text, mentions }) => onSend(text, mentions)}
+            onCancel={onCancel}
+            loading={loading}
+            isLocalStream={isLocalStream}
+            mentionItems={mentionItems}
+            mentionItemsReady={mentionItemsReady}
+            placeholder={
+              mode === "build"
+                ? "Describe a change to the dashboard…"
+                : "Ask about your data…"
             }
           />
-        </Flex>
-        <ChatComposer
-          // The editor reads its placeholder once, so each mode gets its own.
-          key={mode}
-          variant="compact"
-          value={input}
-          onChange={setInput}
-          onSend={({ text, mentions }) => onSend(text, mentions)}
-          onCancel={onCancel}
-          loading={loading}
-          isLocalStream={isLocalStream}
-          mentionItems={mentionItems}
-          mentionItemsReady={mentionItemsReady}
-          placeholder={
-            mode === "build"
-              ? "Describe a change to the dashboard…"
-              : "Ask about your data…"
-          }
-        />
-        <Flex align="center" justify="between" gap="3" px="3" pb="3">
+        </Box>
+        {/* Pulled up into the room the composer leaves under itself. */}
+        <Flex align="center" justify="between" gap="3" px="3" pb="3" mt="-5">
           <Text color="text-low" size="sm" truncate title={modeHint}>
             {modeHint}
           </Text>

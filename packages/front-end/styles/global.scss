@@ -4281,8 +4281,9 @@ input:disabled {
   view-transition-name: dashboard-composer;
 }
 
-::view-transition-group(root),
-::view-transition-group(dashboard-composer) {
+::view-transition-group(dashboard-composer),
+::view-transition-old(dashboard-composer),
+::view-transition-new(dashboard-composer) {
   animation-duration: 450ms;
   animation-timing-function: ease-in-out;
 }

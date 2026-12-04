@@ -10,10 +10,10 @@ import {
   PiCode,
   PiFunnel,
   PiLayout,
+  PiPlus,
   PiSparkle,
   PiTextAlignLeft,
 } from "react-icons/pi";
-import { ago } from "shared/dates";
 import { DashboardBlockType, DashboardInterface } from "shared/enterprise";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAuth } from "@/services/auth";
@@ -62,6 +62,14 @@ const noop = () => undefined;
 
 // A planning chat this browser can reopen, shown by its first question.
 type PlanningChat = { id: string; text: string; at: number };
+
+// "5m", "2h", "3d": how long ago, short enough for a row's corner.
+const shortAgo = (at: number) => {
+  const minutes = Math.max(1, Math.round((Date.now() - at) / 60000));
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.round(minutes / 60)}h`;
+  return `${Math.round(minutes / 1440)}d`;
+};
 
 export default function DashboardBuilderEmptyState() {
   const router = useRouter();
@@ -219,7 +227,7 @@ export default function DashboardBuilderEmptyState() {
         // The editor reads its placeholder once, so each mode gets its own.
         key={mode}
         variant="hero"
-        minRows={asking ? 2 : 4}
+        minRows={asking && planned ? 2 : 4}
         dense
         autoFocus
         placeholder={
@@ -296,57 +304,40 @@ export default function DashboardBuilderEmptyState() {
                   side="bottom"
                   align="start"
                   content={
-                    <Flex direction="column" gap="3" width="320px">
+                    <Flex direction="column" gap="2" width="420px">
                       <Flex align="center" justify="between" gap="3">
                         <Text weight="semibold">Earlier Planning Chats</Text>
                         <Button
                           size="sm"
                           variant="outline"
+                          icon={<PiPlus />}
                           onClick={() => {
                             newChat();
                             setResumeOpen(false);
                             switchMode("ask");
                           }}
                         >
-                          Start new
+                          New question
                         </Button>
                       </Flex>
-                      <Flex
-                        direction="column"
-                        gap="3"
-                        className={styles.planList}
-                      >
+                      <Flex direction="column" className={styles.planList}>
                         {plans.map((plan) => (
-                          <Flex
+                          <button
                             key={plan.id}
-                            align="center"
-                            justify="between"
-                            gap="3"
+                            type="button"
+                            className={styles.planRow}
+                            onClick={() => {
+                              void loadConversation(plan.id);
+                              setResumeOpen(false);
+                              switchMode("ask");
+                            }}
                           >
-                            <Flex direction="column" minWidth="0">
-                              <Text size="sm">
-                                <span className={styles.clamp}>
-                                  {plan.text}
-                                </span>
-                              </Text>
-                              <Text size="sm" color="text-low">
-                                {ago(new Date(plan.at))}
-                              </Text>
-                            </Flex>
-                            <Box flexShrink="0">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => {
-                                  void loadConversation(plan.id);
-                                  setResumeOpen(false);
-                                  switchMode("ask");
-                                }}
-                              >
-                                Reopen
-                              </Button>
-                            </Box>
-                          </Flex>
+                            <PiChatText className={styles.planIcon} />
+                            <span className={styles.planText}>{plan.text}</span>
+                            <Text size="sm" color="text-low">
+                              {shortAgo(plan.at)}
+                            </Text>
+                          </button>
                         ))}
                       </Flex>
                     </Flex>
