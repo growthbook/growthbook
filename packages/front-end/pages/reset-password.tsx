@@ -95,7 +95,9 @@ export default function ResetPasswordPage(): ReactElement {
     >
       {loading && <LoadingOverlay />}
       {error ? (
-        <Callout status="error">{error}</Callout>
+        <Callout status="error" action={<Link href="/">Back to sign in</Link>}>
+          {error}
+        </Callout>
       ) : success ? (
         <div>
           <h3 className="mb-3">Reset Password</h3>
