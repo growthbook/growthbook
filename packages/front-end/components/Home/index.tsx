@@ -17,7 +17,6 @@ export default function HomePage(): ReactElement {
           {greeting(new Date().getHours(), name ?? "")}
         </Heading>
       </Box>
-      {/* Keyed so a Project switch resets the card's page. */}
       <NeedsAttention key={project} />
     </Box>
   );
