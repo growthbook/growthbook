@@ -77,8 +77,3 @@ $row-height: 46px;
   height: 24px;
   color: var(--green-11);
 }
-
-.summaryAnchor:global(.rt-Box) {
-  display: flex;
-  flex-direction: column;
-}
