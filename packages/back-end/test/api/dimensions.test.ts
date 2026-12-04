@@ -176,6 +176,32 @@ describe("SQL dimension write rules", () => {
     ).resolves.toBeUndefined();
   });
 
+  it("allows pre-compute on either Pipeline Mode, but not without one", async () => {
+    const context = contextFor("u_admin");
+    const withPipeline = (
+      pipelineSettings: Record<string, unknown> | undefined,
+    ) =>
+      ({
+        ...datasource,
+        settings: { pipelineSettings },
+      }) as unknown as DataSourceInterface;
+
+    await expect(
+      assertDimensionWriteAllowed(
+        context,
+        withPipeline({
+          allowWriting: true,
+          mode: "incremental",
+          writeDataset: "gb",
+        }),
+        fields({}),
+      ),
+    ).resolves.toBeUndefined();
+    await expect(
+      assertDimensionWriteAllowed(context, withPipeline(undefined), fields({})),
+    ).rejects.toThrow("requires a Data Source with Pipeline Mode enabled");
+  });
+
   it("caps pre-computed dimensions per identifier type", async () => {
     const context = contextFor("u_admin");
     for (const id of ["dim_1", "dim_2", "dim_3"]) {
