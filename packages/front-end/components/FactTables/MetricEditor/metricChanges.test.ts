@@ -6,6 +6,7 @@ import {
   getMetricChanges,
   pathsChanged,
   rebaseDraft,
+  restorePaths,
 } from "./metricChanges";
 
 const base = {
@@ -55,6 +56,22 @@ describe("getMetricChanges", () => {
         numerator: { ...base.numerator, column: "other" },
       }),
     ).toEqual(["type"]);
+  });
+
+  it("puts back the window a type change reset when it's discarded", () => {
+    const retention = {
+      ...base,
+      metricType: "retention",
+      windowSettings: { ...base.windowSettings, delayValue: 2 },
+    } as CreateFactMetricFormProps;
+    const count = {
+      ...retention,
+      metricType: "mean",
+      denominator: null,
+      windowSettings: { ...base.windowSettings, delayValue: 0 },
+    } as CreateFactMetricFormProps;
+    const [type] = getMetricChanges(retention, count);
+    expect(restorePaths(count, retention, type.paths)).toEqual(retention);
   });
 
   it("puts the delay under advanced settings, not the window", () => {

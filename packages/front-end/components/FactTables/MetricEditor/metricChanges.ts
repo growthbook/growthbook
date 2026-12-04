@@ -68,6 +68,9 @@ const DEFINITION_PATHS = [
   "funnelSettings",
   "compoundSettings",
 ];
+// What a new metric type resets beside the definition, so discarding the type
+// puts them back with it.
+const TYPE_RESET_PATHS = ["windowSettings", "cappingSettings"];
 const WINDOW_PATHS = [
   "windowSettings.type",
   "windowSettings.windowValue",
@@ -93,7 +96,13 @@ export function getMetricChanges(
 ): MetricChange[] {
   const definition: MetricChange[] =
     before.metricType !== after.metricType
-      ? [{ id: "type", label: "Metric type", paths: DEFINITION_PATHS }]
+      ? [
+          {
+            id: "type",
+            label: "Metric type",
+            paths: [...DEFINITION_PATHS, ...TYPE_RESET_PATHS],
+          },
+        ]
       : after.metricType === "ratio"
         ? [
             {

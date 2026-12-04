@@ -972,7 +972,6 @@ export default function RampScheduleSection({
     number | null
   >(null);
   const [noTrafficGraceOpen, setNoTrafficGraceOpen] = useState(false);
-  const skipNextEnvSelectionUpdateRef = useRef(false);
 
   useEffect(() => {
     if (!ruleRampSchedule && state.mode === "off") {
@@ -1581,22 +1580,23 @@ export default function RampScheduleSection({
             <RuleEnvironmentScopeField
               environments={environments.map((id) => ({ id, description: "" }))}
               allEnvironments={patch.allEnvironments ?? false}
-              setAllEnvironments={(v) => {
-                if (v) skipNextEnvSelectionUpdateRef.current = true;
+              setAllEnvironments={(v) =>
                 setPatchObjectFn({
                   ...patch,
                   allEnvironments: v,
                   environments: v ? [] : (patch.environments ?? []),
-                });
-              }}
+                })
+              }
               selectedEnvironments={patch.environments ?? []}
-              setSelectedEnvironments={(v) => {
-                if (skipNextEnvSelectionUpdateRef.current) {
-                  skipNextEnvSelectionUpdateRef.current = false;
-                  return;
-                }
-                setPatchFn("environments", v);
-              }}
+              // Both values at once: it follows setAllEnvironments(false) in
+              // the same click, from the same patch.
+              setSelectedEnvironments={(v) =>
+                setPatchObjectFn({
+                  ...patch,
+                  allEnvironments: false,
+                  environments: v,
+                })
+              }
               label=""
             />
           </Box>,

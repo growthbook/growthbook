@@ -60,6 +60,7 @@ export type EnvScopeProps = {
   allEnvironments: boolean;
   setAllEnvironments: (v: boolean) => void;
   selectedEnvironments: string[];
+  // Only ever called right after setAllEnvironments(false).
   setSelectedEnvironments: (v: string[]) => void;
   // The feature's off environments. When given, each option shows its state.
   disabledEnvironmentIds?: string[];
