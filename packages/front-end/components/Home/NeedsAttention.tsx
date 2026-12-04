@@ -1,4 +1,4 @@
-import { CSSProperties, ReactElement, useState } from "react";
+import { CSSProperties, ReactElement, useId, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiCheckCircle } from "react-icons/pi";
 import clsx from "clsx";
@@ -98,6 +98,7 @@ function NeedsAttentionRow({
   const { project, getProjectById } = useDefinitions();
   const { userId, getOwnerDisplay } = useUser();
   const { label: typeLabel, Icon, mono } = ITEM_TYPES[item.type];
+  const descriptionId = useId();
   const status = NEEDS_ATTENTION_STATUS[item.status];
   const isMine = (userId ?? null) !== null && item.ownerId === userId;
   const ownerName = getOwnerDisplay(item.ownerId) || "";
@@ -117,13 +118,20 @@ function NeedsAttentionRow({
       name={item.name}
       badge={status}
       summary={item.summary}
+      descriptionId={descriptionId}
       meta={
         showProject && projectName
           ? `${projectName} · ${ownerAndTime}`
           : ownerAndTime
       }
     >
-      <Link href={item.href} color="inherit" underline="none" block>
+      <Link
+        href={item.href}
+        color="inherit"
+        underline="none"
+        block
+        aria-describedby={descriptionId}
+      >
         <Box
           className={clsx(styles.row, styles.naRow, {
             [styles.withProject]: showProject,

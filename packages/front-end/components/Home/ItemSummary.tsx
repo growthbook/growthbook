@@ -14,17 +14,23 @@ export default function ItemSummary({
   badge,
   summary,
   meta,
+  descriptionId,
   children,
 }: {
   type: ItemType;
   name: string;
   badge?: { label: string; color: RadixColor; description: string };
   summary?: string;
-  meta?: ReactNode;
+  meta?: string;
+  descriptionId: string;
   children: ReactNode;
 }): ReactElement {
   const { open, setOpen, triggerProps } = useHoverIntent();
   const { label, Icon, mono } = ITEM_TYPES[type];
+  const showSummary = summary && summary !== badge?.description;
+  const description = [badge?.description, showSummary && summary, meta]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <Popover
@@ -32,7 +38,14 @@ export default function ItemSummary({
       onOpenChange={setOpen}
       anchorOnly
       anchorDisplay="block"
-      trigger={<Box {...triggerProps}>{children}</Box>}
+      trigger={
+        <Box {...triggerProps}>
+          {children}
+          <span id={descriptionId} hidden>
+            {description}
+          </span>
+        </Box>
+      }
       side="bottom"
       align="start"
       showArrow={false}
@@ -66,9 +79,7 @@ export default function ItemSummary({
             >
               {name}
             </Text>
-            {summary && summary !== badge?.description ? (
-              <Text color="text-high">{summary}</Text>
-            ) : null}
+            {showSummary ? <Text color="text-high">{summary}</Text> : null}
             {meta ? (
               <Text size="sm" color="text-mid">
                 {meta}
