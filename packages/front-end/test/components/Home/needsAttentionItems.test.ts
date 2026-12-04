@@ -234,6 +234,7 @@ const health: ExperimentHealthSettings = {
   experimentMinLengthDays: 7,
 };
 const flagMeta = {
+  dateCreated: new Date("2026-11-01T12:00:00.000Z"),
   owner: "u_priya",
   project: "prj_web",
   archived: false,
@@ -334,6 +335,15 @@ describe("fromSafeRollout", () => {
       maxDuration: { amount: 90, unit: "days" },
     });
     expect(fromSafeRollout(sr, flagMeta, health, NOW)).toBeNull();
+  });
+
+  it("skips a Safe Rollout left over from a deleted flag with the same key", () => {
+    const due = safeRollout({ maxDuration: { amount: 1, unit: "days" } });
+    const recreated = {
+      ...flagMeta,
+      dateCreated: new Date("2026-11-28T12:00:00.000Z"),
+    };
+    expect(fromSafeRollout(due, recreated, health, NOW)).toBeNull();
   });
 
   it("honors the duration unit", () => {

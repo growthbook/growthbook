@@ -246,12 +246,17 @@ const SAFE_ROLLOUT_COPY: Partial<
 export function fromSafeRollout(
   sr: SafeRolloutInterface,
   meta:
-    | Pick<FeatureMetaInfo, "owner" | "project" | "archived" | "version">
+    | Pick<
+        FeatureMetaInfo,
+        "owner" | "project" | "archived" | "version" | "dateCreated"
+      >
     | undefined,
   healthSettings: ExperimentHealthSettings,
   now: number,
 ): NeedsAttentionItem | null {
   if (sr.status !== "running" || !meta || meta.archived) return null;
+  // A newer flag with the same key: this Safe Rollout belonged to the old one.
+  if (new Date(meta.dateCreated) > new Date(sr.dateCreated)) return null;
   const daysLeft = safeRolloutDaysLeft(sr, now);
   const result = getSafeRolloutResultStatus({
     safeRollout: sr,
