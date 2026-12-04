@@ -5,7 +5,7 @@ import {
 } from "shared/types/integrations";
 import {
   DataSourceSettings,
-  DimensionSetting,
+  ExposureDimensionSetting,
   ExposureQuery,
 } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
@@ -125,9 +125,9 @@ export function derivePostStratificationDimensions(
   );
 }
 
-export function deriveDimensionSettings(
+export function deriveExposureDimensionSettings(
   exposureQueries: ExposureQuery[],
-): DimensionSetting[] {
+): ExposureDimensionSetting[] {
   const precomputed = new Set(
     exposureQueries.flatMap(derivePostStratificationDimensions),
   );
@@ -144,12 +144,13 @@ export function deriveDimensionSettings(
 
 // Mutates. Confirmed settings are left as stored, so an explicit `[]` or
 // `false` is kept.
-export function applyDerivedDimensionSettings(
+export function applyDerivedExposureDimensionSettings(
   settings: DataSourceSettings,
 ): void {
-  if (settings.dimensionSettingsConfirmed) return;
+  if (settings.exposureDimensionSettingsConfirmed) return;
   const exposureQueries = settings.queries?.exposure ?? [];
-  settings.dimensionSettings = deriveDimensionSettings(exposureQueries);
+  settings.exposureDimensionSettings =
+    deriveExposureDimensionSettings(exposureQueries);
   exposureQueries.forEach((q) => {
     q.postStratificationDimensions = derivePostStratificationDimensions(q);
   });
@@ -157,11 +158,11 @@ export function applyDerivedDimensionSettings(
 
 // Unconfirmed settings are derived on every read, so storing them would only
 // leave copies that nothing reads.
-export function omitUnconfirmedDimensionSettings(
+export function omitUnconfirmedExposureDimensionSettings(
   settings: DataSourceSettings,
 ): DataSourceSettings {
-  if (settings.dimensionSettingsConfirmed) return settings;
-  const rest = omit(settings, "dimensionSettings");
+  if (settings.exposureDimensionSettingsConfirmed) return settings;
+  const rest = omit(settings, "exposureDimensionSettings");
   const exposure = rest.queries?.exposure;
   if (!rest.queries || !exposure) return rest;
   return {
@@ -186,19 +187,21 @@ export function getColumnsWithValues(
 // For save paths that only write values: a column that gets its first values
 // becomes pre-computed and joins the query's post-stratification list, as it
 // would have before the settings were explicit.
-export function syncDimensionSettingsWithSavedValues({
+export function syncExposureDimensionSettingsWithSavedValues({
   settings,
   previous,
   updated,
 }: {
-  settings: Pick<DataSourceSettings, "dimensionSettings">;
+  settings: Pick<DataSourceSettings, "exposureDimensionSettings">;
   previous: ExposureQuery;
   updated: ExposureQuery;
 }): {
-  dimensionSettings: DimensionSetting[];
+  exposureDimensionSettings: ExposureDimensionSetting[];
   postStratificationDimensions: string[];
 } {
-  const dimensionSettings = [...(settings.dimensionSettings ?? [])];
+  const exposureDimensionSettings = [
+    ...(settings.exposureDimensionSettings ?? []),
+  ];
   const postStratificationDimensions = [
     ...(updated.postStratificationDimensions ?? []),
   ];
@@ -207,19 +210,19 @@ export function syncDimensionSettingsWithSavedValues({
     .filter((column) => !hadValues.has(column))
     .forEach((column) => {
       const dimension = getExperimentDimensionKey(column);
-      const index = dimensionSettings.findIndex(
+      const index = exposureDimensionSettings.findIndex(
         (s) => s.dimension === dimension,
       );
       if (index === -1) {
-        dimensionSettings.push({ dimension, precompute: true });
+        exposureDimensionSettings.push({ dimension, precompute: true });
       } else {
-        dimensionSettings[index] = { dimension, precompute: true };
+        exposureDimensionSettings[index] = { dimension, precompute: true };
       }
       if (!postStratificationDimensions.includes(dimension)) {
         postStratificationDimensions.push(dimension);
       }
     });
-  return { dimensionSettings, postStratificationDimensions };
+  return { exposureDimensionSettings, postStratificationDimensions };
 }
 
 export type DimensionConfigChange = {
@@ -235,7 +238,7 @@ export type DimensionConfigChange = {
 // match the current settings are dropped.
 export function applyDimensionConfigChanges(
   current: DataSourceSettings,
-  dimensionSettings: DimensionSetting[],
+  columnSettings: ExposureDimensionSetting[],
 ): { settings: DataSourceSettings; changes: DimensionConfigChange[] } {
   const settings = cloneDeep(current);
   const exposureQueries = settings.queries?.exposure ?? [];
@@ -245,14 +248,14 @@ export function applyDimensionConfigChanges(
     ),
   );
   const flags = new Set(
-    (settings.dimensionSettings ?? [])
+    (settings.exposureDimensionSettings ?? [])
       .filter((s) => s.precompute)
       .map((s) => s.dimension),
   );
-  const stored = [...(settings.dimensionSettings ?? [])];
+  const stored = [...(settings.exposureDimensionSettings ?? [])];
   const changes: DimensionConfigChange[] = [];
 
-  new Map(dimensionSettings.map((s) => [s.dimension, s.precompute])).forEach(
+  new Map(columnSettings.map((s) => [s.dimension, s.precompute])).forEach(
     (precompute, dimension) => {
       if (!keys.has(dimension)) {
         throw new Error(`Unknown dimension: ${dimension}`);
@@ -290,8 +293,8 @@ export function applyDimensionConfigChanges(
     },
   );
 
-  settings.dimensionSettings = stored;
-  settings.dimensionSettingsConfirmed = true;
+  settings.exposureDimensionSettings = stored;
+  settings.exposureDimensionSettingsConfirmed = true;
   return { settings, changes };
 }
 

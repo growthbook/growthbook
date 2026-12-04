@@ -218,8 +218,8 @@ describe("saving an assignment query's dimension values", () => {
       id: "ds_confirmed",
       projects: ["prj_a", "prj_b"],
       settings: {
-        dimensionSettingsConfirmed: true,
-        dimensionSettings: [
+        exposureDimensionSettingsConfirmed: true,
+        exposureDimensionSettings: [
           { dimension: "exp:device", precompute: true },
           { dimension: "exp:country", precompute: false },
         ],
@@ -267,7 +267,7 @@ describe("saving an assignment query's dimension values", () => {
     await expect(saveValues("u_prj_a", countryValues)).rejects.toThrow(
       DEFAULT_PERMISSION_ERROR_MESSAGE,
     );
-    expect((await storedSettings())?.dimensionSettings).toContainEqual({
+    expect((await storedSettings())?.exposureDimensionSettings).toContainEqual({
       dimension: "exp:country",
       precompute: false,
     });
@@ -282,7 +282,7 @@ describe("saving an assignment query's dimension values", () => {
     ).toEqual(deviceValues);
 
     expect(await saveValues("u_admin", countryValues)).toBe(200);
-    expect((await storedSettings())?.dimensionSettings).toContainEqual({
+    expect((await storedSettings())?.exposureDimensionSettings).toContainEqual({
       dimension: "exp:country",
       precompute: true,
     });

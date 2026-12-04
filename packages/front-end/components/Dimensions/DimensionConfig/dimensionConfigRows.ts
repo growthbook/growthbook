@@ -66,7 +66,7 @@ export function getDimensionConfigRows({
 }): DimensionConfigRow[] {
   const exposureQueries = settings.queries?.exposure ?? [];
   const flags = new Set(
-    (settings.dimensionSettings ?? [])
+    (settings.exposureDimensionSettings ?? [])
       .filter((s) => s.precompute)
       .map((s) => s.dimension),
   );

@@ -126,8 +126,8 @@ describe("saveDimensionConfig", () => {
     ]);
 
     const { datasource, precomputed, read } = await stored();
-    expect(datasource?.dimensionSettingsConfirmed).toBe(true);
-    expect(read?.dimensionSettings).toEqual([
+    expect(datasource?.exposureDimensionSettingsConfirmed).toBe(true);
+    expect(read?.exposureDimensionSettings).toEqual([
       { dimension: "exp:country", precompute: false },
       { dimension: "exp:browser", precompute: false },
     ]);
@@ -149,7 +149,7 @@ describe("saveDimensionConfig", () => {
     ).rejects.toThrow("A maximum of 3 dimensions");
 
     const { datasource, precomputed } = await stored();
-    expect(datasource?.dimensionSettingsConfirmed).toBeUndefined();
+    expect(datasource?.exposureDimensionSettingsConfirmed).toBeUndefined();
     expect(precomputed).toEqual(["a", "b"]);
   });
 
@@ -168,8 +168,8 @@ describe("saveDimensionConfig", () => {
       save("engineer", [{ dimension: "exp:country", precompute: false }]),
     ).rejects.toThrow("You do not have permission");
 
-    expect((await stored()).datasource?.dimensionSettingsConfirmed).toBe(
-      undefined,
-    );
+    expect(
+      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
+    ).toBe(undefined);
   });
 });

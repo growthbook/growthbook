@@ -1,5 +1,6 @@
 import express from "express";
 import { z } from "zod";
+import { dimensionConfigSettingValidator } from "shared/validators";
 import { wrapController } from "back-end/src/routers/wrapController";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawDimensionConfigController from "./dimensionConfig.controller";
@@ -14,9 +15,7 @@ router.put(
     params: z.object({ id: z.string() }).strict(),
     body: z
       .object({
-        dimensionSettings: z.array(
-          z.object({ dimension: z.string(), precompute: z.boolean() }).strict(),
-        ),
+        dimensionSettings: z.array(dimensionConfigSettingValidator),
       })
       .strict(),
   }),

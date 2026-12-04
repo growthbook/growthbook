@@ -26,8 +26,8 @@ function makeQuery(
 describe("getDimensionConfigRows", () => {
   it("reports flagged post-stratified columns that fall off the end of the list", () => {
     const settings: DataSourceSettings = {
-      dimensionSettingsConfirmed: true,
-      dimensionSettings: [
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
         { dimension: "exp:a", precompute: true },
         { dimension: "exp:big", precompute: true },
         { dimension: "exp:c", precompute: true },

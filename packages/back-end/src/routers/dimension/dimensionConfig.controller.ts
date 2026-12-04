@@ -1,6 +1,6 @@
 import type { Response } from "express";
 import { DimensionConfigChange } from "shared/experiments";
-import { DimensionSetting } from "shared/types/datasource";
+import { DimensionConfigSetting } from "shared/validators";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
@@ -9,7 +9,7 @@ import { usingFileConfig } from "back-end/src/init/config";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 
 type PutDimensionConfigRequest = AuthRequest<
-  { dimensionSettings: DimensionSetting[] },
+  { dimensionSettings: DimensionConfigSetting[] },
   { id: string }
 >;
 

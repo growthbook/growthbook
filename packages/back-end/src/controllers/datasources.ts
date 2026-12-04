@@ -14,7 +14,7 @@ import {
   getSavedQueriesSharingId,
   MANAGED_WAREHOUSE_RECREATABLE_TABLES,
 } from "shared/util";
-import { syncDimensionSettingsWithSavedValues } from "shared/experiments";
+import { syncExposureDimensionSettingsWithSavedValues } from "shared/experiments";
 import {
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   getPipelineValidationCreateTableQuery,
@@ -1398,8 +1398,8 @@ export async function updateExposureQuery(
   };
   copy.settings.queries.exposure[exposureQueryIndex] = updatedExposureQuery;
   // Unconfirmed settings follow saved values on their own
-  if (copy.settings.dimensionSettingsConfirmed) {
-    const synced = syncDimensionSettingsWithSavedValues({
+  if (copy.settings.exposureDimensionSettingsConfirmed) {
+    const synced = syncExposureDimensionSettingsWithSavedValues({
       settings: copy.settings,
       previous: exposureQuery,
       updated: updatedExposureQuery,
@@ -1408,14 +1408,14 @@ export async function updateExposureQuery(
     // needs more than access to this query.
     if (
       !isEqual(
-        synced.dimensionSettings,
-        copy.settings.dimensionSettings ?? [],
+        synced.exposureDimensionSettings,
+        copy.settings.exposureDimensionSettings ?? [],
       ) &&
       !context.permissions.canUpdateDataSourceSettings(dataSource)
     ) {
       context.permissions.throwPermissionError();
     }
-    copy.settings.dimensionSettings = synced.dimensionSettings;
+    copy.settings.exposureDimensionSettings = synced.exposureDimensionSettings;
     updatedExposureQuery.postStratificationDimensions =
       synced.postStratificationDimensions;
   }

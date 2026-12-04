@@ -8,6 +8,7 @@ import { resolveAnalysisIdentifierType } from "shared/util";
 import {
   ExperimentInterface,
   ExposureDimensionsForSnapshot,
+  DimensionConfigSetting,
   dimensionTimingValidator,
 } from "shared/validators";
 import {
@@ -27,7 +28,7 @@ import {
   PRECOMPUTED_DIMENSION_PREFIX,
 } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
-import { DataSourceInterface, DimensionSetting } from "shared/types/datasource";
+import { DataSourceInterface } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import {
   DimensionForSnapshot,
@@ -763,9 +764,9 @@ export async function validateDimensionBeforeSave(
 export async function saveDimensionConfig(
   context: ReqContext,
   datasource: DataSourceInterface,
-  dimensionSettings: DimensionSetting[],
+  dimensionSettings: DimensionConfigSetting[],
 ): Promise<DimensionConfigChange[]> {
-  const isColumn = (s: DimensionSetting) =>
+  const isColumn = (s: DimensionConfigSetting) =>
     parseDimensionId(s.dimension).kind === "experiment";
   const columnSettings = dimensionSettings.filter(isColumn);
   const sqlSettings = new Map(
