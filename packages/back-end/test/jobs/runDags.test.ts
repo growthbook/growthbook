@@ -1,15 +1,11 @@
 import { DagInterface, DagNode } from "shared/validators";
 import { ExperimentInterface } from "shared/types/experiment";
 import { ExperimentSnapshotInterface } from "shared/types/experiment-snapshot";
-import {
-  getActions,
-  getExperimentSnapshotNodeState,
-  runDagTick,
-  sweepDags,
-} from "back-end/src/jobs/runDags";
+import { getActions, runDagTick, sweepDags } from "back-end/src/jobs/runDags";
 import { DagModel } from "back-end/src/models/DagModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { DagNodeState } from "back-end/src/services/dags";
+import { getExperimentSnapshotNodeState } from "back-end/src/services/experimentSnapshotDagNode";
 import {
   cloneSnapshotAsQueued,
   createExperimentSnapshotModel,
