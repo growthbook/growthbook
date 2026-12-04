@@ -23,7 +23,6 @@ import {
 import { useNeedsAttention } from "./useNeedsAttention";
 import styles from "./Home.module.scss";
 
-// Keyed by Project in index.tsx, so a Project switch starts again on page 1.
 export default function NeedsAttention(): ReactElement {
   const state = useNeedsAttention();
   const [requestedPage, setRequestedPage] = useState(1);
@@ -99,7 +98,6 @@ function NeedsAttentionRow({
   const { userId, getOwnerDisplay } = useUser();
   const { label: typeLabel, Icon, mono } = ITEM_TYPES[item.type];
   const status = NEEDS_ATTENTION_STATUS[item.status];
-  // No signed-in user owns nothing.
   const isMine = (userId ?? null) !== null && item.ownerId === userId;
   const ownerName = getOwnerDisplay(item.ownerId) || "";
   const owner = isMine ? "You" : shortName(ownerName);
@@ -126,7 +124,6 @@ function NeedsAttentionRow({
       name={item.name}
       badge={status}
       summary={item.summary}
-      // The summary is where a truncated Project name can be read in full.
       meta={
         showProject && projectName ? (
           <>

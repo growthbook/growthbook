@@ -210,7 +210,6 @@ describe("fromRevision", () => {
       fromRevision(revision({ featureMeta: { ...meta, archived: true } }), ME),
     ).toBeNull();
     expect(fromRevision(revision({ featureMeta: undefined }), ME)).toBeNull();
-    // The flag was deleted and re-created after this revision was written.
     expect(
       fromRevision(
         revision({
@@ -257,7 +256,6 @@ const safeRollout = (
   autoRollback: false,
   autoSnapshots: true,
   rampUpSchedule: { enabled: false, step: 0, steps: [], rampUpCompleted: true },
-  // Healthy traffic: no SRM, no multiple exposures.
   analysisSummary: {
     snapshotId: "snp_1",
     health: { srm: 0.5, multipleExposures: 0, totalUsers: 20000 },
@@ -293,7 +291,6 @@ describe("fromSafeRollout", () => {
   });
 
   it("maps a Safe Rollout past its planned duration to Needs decision", () => {
-    // Started 3 days ago with a 2-day limit.
     const sr = safeRollout({
       startedAt: new Date("2026-11-30T12:00:00.000Z"),
       maxDuration: { amount: 2, unit: "days" },
@@ -328,7 +325,6 @@ describe("fromSafeRollout", () => {
   });
 
   it("never asks for a decision on a ramp schedule's monitoring", () => {
-    // Ramp schedules store a placeholder duration, long since passed here.
     const sr = safeRollout({
       rampScheduleId: "rs_1",
       startedAt: new Date("2026-08-01T12:00:00.000Z"),
@@ -347,7 +343,6 @@ describe("fromSafeRollout", () => {
   });
 
   it("honors the duration unit", () => {
-    // 3 days in: 1 week is not up yet, 48 hours is.
     const weeks = safeRollout({ maxDuration: { amount: 1, unit: "weeks" } });
     const hours = safeRollout({ maxDuration: { amount: 48, unit: "hours" } });
     expect(fromSafeRollout(weeks, flagMeta, health, NOW)).toBeNull();

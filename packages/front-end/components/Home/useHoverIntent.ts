@@ -1,9 +1,5 @@
 import { FocusEvent, PointerEvent, useEffect, useRef, useState } from "react";
 
-// Opens after the pointer rests for `openMs`, or after the same delay on
-// keyboard focus, and closes `closeMs` after both have left. Spread
-// `triggerProps` on both the trigger and the popover content, so moving between
-// them keeps it open. Touch and mouse-click focus never open it: a tap just follows the link.
 export function useHoverIntent(
   openMs = 300,
   closeMs = 150,
@@ -20,7 +16,6 @@ export function useHoverIntent(
 } {
   const [open, setOpen] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Hover and keyboard focus are tracked apart: it stays open while either is on.
   const active = useRef({ hover: false, focus: false });
   const clear = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -54,7 +49,6 @@ export function useHoverIntent(
         if (e.target.matches(":focus-visible")) set("focus", true);
       },
       onBlur: () => set("focus", false),
-      // A click navigates away, so a pending open is dropped.
       onPointerDown: () => {
         if (!open) clear();
       },

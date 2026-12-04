@@ -7,7 +7,6 @@ import Callout from "@/ui/Callout";
 import Button from "@/ui/Button";
 import styles from "./Home.module.scss";
 
-// One async state per card, so a card is never both loading and errored.
 export type Loadable<T> =
   | { status: "loading" }
   | { status: "error"; retry: () => void }
@@ -21,7 +20,6 @@ export default function HomeCard<T>({
   children,
 }: {
   title: string;
-  // Shown only once the card has loaded.
   count?: number;
   skeletonRows: number;
   state: Loadable<T>;

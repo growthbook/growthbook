@@ -13,7 +13,6 @@ import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import { eventUserPersonId } from "shared/validators";
 import type { ItemType } from "./itemTypes";
 
-// Rank is the position in this list: most urgent first.
 export const NEEDS_ATTENTION_ORDER = [
   "unhealthy",
   "rollback-now",
@@ -63,20 +62,15 @@ export const NEEDS_ATTENTION_STATUS: Record<
 };
 
 export type NeedsAttentionItem = {
-  // Unique per row; also the last sort tie-break.
   key: string;
   type: ItemType;
   name: string;
   href: string;
   status: NeedsAttentionStatus;
-  // Short sub-line, e.g. "Review requested".
   reason: string;
-  // One sentence for the hover summary.
   summary: string;
   ownerId: string;
-  // "" when the item has no Project.
   projectId: string;
-  // Epoch ms.
   updated: number;
 };
 
@@ -89,7 +83,6 @@ type IndicatorInput = Pick<
   "needsAttention" | "decisionCategory" | "detailedStatus" | "tooltip"
 > & { resultStatus?: Pick<ExperimentResultStatusData, "status"> };
 
-// A null userId (no signed-in user) owns nothing, so nothing is a draft of yours.
 function experimentStatus(
   e: ExperimentInput,
   indicatorFor: () => IndicatorInput,
@@ -102,7 +95,6 @@ function experimentStatus(
       : null;
   }
   if (e.status !== "running") return null;
-  // Only now, since the indicator is costly to compute for every experiment.
   const indicator = indicatorFor();
   const status = runningStatus(indicator);
   return status ? { status, indicator } : null;
@@ -115,7 +107,6 @@ function runningStatus(indicator: IndicatorInput): NeedsAttentionStatus | null {
       return "unhealthy";
     case "ready-for-action": {
       const result = indicator.resultStatus?.status;
-      // Ready for review, or the scheduled end passed: no recommendation.
       return result === "ship-now" || result === "rollback-now"
         ? result
         : "needs-decision";
@@ -165,7 +156,6 @@ type RevisionInput = Pick<
   >;
 };
 
-// Your own unpublished revisions, by status.
 const OWN_DRAFT_REASON: Partial<
   Record<FeatureRevisionInterface["status"], string>
 > = {
@@ -179,8 +169,6 @@ export function fromRevision(
   userId: string | null,
 ): NeedsAttentionItem | null {
   const meta = r.featureMeta;
-  // No meta: the caller can't read the Feature Flag. A newer meta date: the
-  // flag was deleted and re-created, so this revision belongs to the old one.
   if (!meta || meta.archived) return null;
   if (new Date(meta.dateCreated) > new Date(r.dateCreated)) return null;
 
@@ -214,10 +202,7 @@ const UNIT_DAYS: Record<SafeRolloutInterface["maxDuration"]["unit"], number> = {
   minutes: 1 / 1440,
 };
 
-// Days until the planned duration ends, from the start date alone. The shared
-// getSafeRolloutDaysLeft needs a snapshot, which Home doesn't load.
 function safeRolloutDaysLeft(sr: SafeRolloutInterface, now: number): number {
-  // A ramp schedule stores a placeholder duration and ends on its own steps.
   if (!sr.startedAt || sr.rampScheduleId) return Infinity;
   const { amount, unit } = sr.maxDuration;
   const end =
@@ -255,7 +240,6 @@ export function fromSafeRollout(
   now: number,
 ): NeedsAttentionItem | null {
   if (sr.status !== "running" || !meta || meta.archived) return null;
-  // A newer flag with the same key: this Safe Rollout belonged to the old one.
   if (new Date(meta.dateCreated) > new Date(sr.dateCreated)) return null;
   const daysLeft = safeRolloutDaysLeft(sr, now);
   const result = getSafeRolloutResultStatus({
@@ -288,8 +272,6 @@ export function fromSafeRollout(
 
 type SafeRolloutMeta = Parameters<typeof fromSafeRollout>[1];
 
-// Every item someone must act on now, in the selected Project ("" = All
-// Projects), most urgent first.
 export function buildNeedsAttention<E extends ExperimentInput>(input: {
   experiments: readonly E[];
   indicatorFor: (e: E) => IndicatorInput;
@@ -330,8 +312,6 @@ export function buildNeedsAttention<E extends ExperimentInput>(input: {
 
 export const NEEDS_ATTENTION_PAGE_SIZE = 6;
 
-// The page is clamped here rather than stored, so a shrinking list never
-// leaves the card on a page that no longer exists.
 export function paginate<T>(
   items: readonly T[],
   requestedPage: number,

@@ -3,7 +3,6 @@ import { PiChartLineUp, PiFlag, PiFlask, PiUsersThree } from "react-icons/pi";
 
 export type ItemType = "experiment" | "feature-flag" | "metric" | "saved-group";
 
-// Icon, accessible name, and key font for each kind of row on Home.
 export const ITEM_TYPES: Record<
   ItemType,
   { label: string; Icon: IconType; mono: boolean }
