@@ -499,6 +499,27 @@ describe("getAverageExposureOverLastNDays", () => {
       getAverageExposureOverLastNDays(traffic, 3, new Date(2024, 0, 3)),
     ).toEqual(394);
   });
+
+  it("should count sub-day buckets towards their date", () => {
+    const traffic: ExperimentSnapshotTraffic = {
+      overall: {
+        name: "All",
+        srm: 1,
+        variationUnits: [],
+      },
+      dimension: {
+        dim_exposure_date: [
+          { name: "2024-01-01T22:00:00Z", srm: 1, variationUnits: [40, 50] },
+          { name: "2024-01-01T23:00:00Z", srm: 1, variationUnits: [60, 50] },
+          // Jan 2nd will be ignored as it is the date we are running the query on
+          { name: "2024-01-02T00:00:00Z", srm: 1, variationUnits: [70, 70] },
+        ],
+      },
+    };
+    expect(
+      getAverageExposureOverLastNDays(traffic, 2, new Date(2024, 0, 2)),
+    ).toEqual(100);
+  });
 });
 
 it("midExperimentPower", () => {
