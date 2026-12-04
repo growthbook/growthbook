@@ -1125,6 +1125,7 @@ export default function EditSavedGroupPage() {
       <DetailsPageTitleBar
         title={displayedSavedGroup?.groupName || savedGroup.groupName}
         name={displayedSavedGroup?.groupName || savedGroup.groupName}
+        renameTarget={`${savedGroup.id}:${selectedRevision?.id ?? "live"}`}
         onRename={
           canDraft || remoteLocked
             ? async (groupName) => {

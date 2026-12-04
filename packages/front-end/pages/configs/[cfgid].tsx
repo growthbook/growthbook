@@ -2109,6 +2109,7 @@ export default function ConfigDetailPage(): React.ReactElement {
       <DetailsPageTitleBar
         title={displayedConfig.name}
         name={displayedConfig.name}
+        renameTarget={`${config.id}:${selectedRevision?.id ?? "live"}`}
         onRename={canDraft ? renameConfig : null}
         renameBlockedReason={
           pastRevisionEditReason(selectedRevision) ??

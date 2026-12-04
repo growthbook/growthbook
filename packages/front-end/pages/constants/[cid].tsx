@@ -557,6 +557,7 @@ export default function ConstantDetailPage(): React.ReactElement {
       <DetailsPageTitleBar
         title={displayedConstant.name}
         name={displayedConstant.name}
+        renameTarget={`${constant.id}:${selectedRevision?.id ?? "live"}`}
         onRename={
           canDraft
             ? async (name) => {

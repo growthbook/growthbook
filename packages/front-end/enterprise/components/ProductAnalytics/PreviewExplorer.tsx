@@ -113,7 +113,10 @@ function PreviewBody({
   // A stale empty result says nothing about the draft, so the draft reads as
   // never run instead.
   const result =
-    stale && !exploration.result?.rows?.some((row) => row.values?.length)
+    stale &&
+    !exploration.result?.rows?.some(
+      (row) => row.values?.length || row.steps?.length || row.journey,
+    )
       ? null
       : exploration;
   const outdated = stale && !!result;

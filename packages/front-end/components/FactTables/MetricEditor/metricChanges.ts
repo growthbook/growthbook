@@ -68,9 +68,14 @@ const DEFINITION_PATHS = [
   "funnelSettings",
   "compoundSettings",
 ];
-// What a new metric type resets beside the definition, so discarding the type
-// puts them back with it.
-const TYPE_RESET_PATHS = ["windowSettings", "cappingSettings"];
+// What a new metric type may reset beside the definition. While the type is
+// changed they're part of its change, so discarding it can't drop an edit the
+// save bar listed apart.
+const TYPE_RESET_PATHS = [
+  "windowSettings",
+  "cappingSettings",
+  "lowerCappingSettings",
+];
 const WINDOW_PATHS = [
   "windowSettings.type",
   "windowSettings.windowValue",
@@ -94,28 +99,31 @@ export function getMetricChanges(
   before: FormValues,
   after: FormValues,
 ): MetricChange[] {
-  const definition: MetricChange[] =
-    before.metricType !== after.metricType
+  const typeChanged = before.metricType !== after.metricType;
+  const definition: MetricChange[] = typeChanged
+    ? [
+        {
+          id: "type",
+          label: "Metric type",
+          paths: [...DEFINITION_PATHS, ...TYPE_RESET_PATHS],
+        },
+      ]
+    : after.metricType === "ratio"
       ? [
           {
-            id: "type",
-            label: "Metric type",
-            paths: [...DEFINITION_PATHS, ...TYPE_RESET_PATHS],
+            id: "numerator",
+            label: "Numerator",
+            paths: DEFINITION_PATHS.filter((p) => p !== "denominator"),
           },
+          { id: "denominator", label: "Denominator", paths: ["denominator"] },
         ]
-      : after.metricType === "ratio"
-        ? [
-            {
-              id: "numerator",
-              label: "Numerator",
-              paths: DEFINITION_PATHS.filter((p) => p !== "denominator"),
-            },
-            { id: "denominator", label: "Denominator", paths: ["denominator"] },
-          ]
-        : [{ id: "definition", label: "Definition", paths: DEFINITION_PATHS }];
+      : [{ id: "definition", label: "Definition", paths: DEFINITION_PATHS }];
   const advanced = [
     ...new Set([...Object.keys(before), ...Object.keys(after)]),
-  ].filter((key) => !OWN_PATHS.has(key));
+  ].filter(
+    (key) =>
+      !OWN_PATHS.has(key) && !(typeChanged && TYPE_RESET_PATHS.includes(key)),
+  );
   const all: MetricChange[] = [
     { id: "name", label: "Name", paths: ["name"] },
     { id: "description", label: "Description", paths: ["description"] },
@@ -123,12 +131,14 @@ export function getMetricChanges(
     { id: "projects", label: "Projects", paths: ["projects"] },
     { id: "owner", label: "Owner", paths: ["owner"] },
     ...definition,
-    { id: "window", label: "Metric window", paths: WINDOW_PATHS },
+    ...(typeChanged
+      ? []
+      : [{ id: "window", label: "Metric window", paths: WINDOW_PATHS }]),
     { id: "slices", label: "Auto Slices", paths: ["metricAutoSlices"] },
     {
       id: "advanced",
       label: "Advanced settings",
-      paths: [...advanced, ...DELAY_PATHS],
+      paths: typeChanged ? advanced : [...advanced, ...DELAY_PATHS],
     },
   ];
   return all.filter((change) => pathsChanged(before, after, change.paths));
@@ -151,7 +161,7 @@ export function rebaseDraft(
   const paths = getMetricChanges(base, draft).flatMap((change) => {
     if (change.id === "slices") return sameTable ? change.paths : [];
     if (DEFINITION_PATHS.includes(change.paths[0])) {
-      return [...DEFINITION_PATHS, "metricAutoSlices"];
+      return [...DEFINITION_PATHS, ...change.paths, "metricAutoSlices"];
     }
     if (change.id !== "advanced") return change.paths;
     const settings = change.paths

@@ -575,6 +575,7 @@ export default function SDKConnectionPage() {
       <DetailsPageTitleBar
         title={displayedConnection.name}
         name={displayedConnection.name}
+        renameTarget={`${connection.id}:${selectedRevision?.id ?? "live"}`}
         onRename={
           canUpdate
             ? async (name) => {

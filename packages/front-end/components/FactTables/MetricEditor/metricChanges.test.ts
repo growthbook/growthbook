@@ -74,6 +74,17 @@ describe("getMetricChanges", () => {
     expect(restorePaths(count, retention, type.paths)).toEqual(retention);
   });
 
+  it("folds window and capping edits into a type change", () => {
+    expect(
+      ids({
+        metricType: "mean",
+        denominator: null,
+        windowSettings: { ...base.windowSettings, windowValue: 5 },
+        cappingSettings: { type: "absolute", value: 10 },
+      } as Partial<CreateFactMetricFormProps>),
+    ).toEqual(["type"]);
+  });
+
   it("puts the delay under advanced settings, not the window", () => {
     expect(
       ids({ windowSettings: { ...base.windowSettings, delayValue: 2 } }),

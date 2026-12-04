@@ -54,6 +54,9 @@ export default function EditableTitle({
   const renaming = draft !== null;
   useEffect(() => {
     onRenamingChange?.(renaming);
+    return () => {
+      if (renaming) onRenamingChange?.(false);
+    };
   }, [renaming, onRenamingChange]);
   // The text's own width, so the field fits it as the title did.
   const sizer = useRef<HTMLSpanElement>(null);
