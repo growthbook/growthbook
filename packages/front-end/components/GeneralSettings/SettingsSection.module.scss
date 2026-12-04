@@ -76,7 +76,7 @@
 
   // Under the jump menu, the first item starts as close as a page's title
   // does.
-  @media (max-width: 1023px) {
+  @mixin under-jump-menu {
     padding-top: 0;
 
     // 12px under the jump menu's trigger: takes back the gap under its row.
@@ -90,6 +90,13 @@
     .section:first-child .header {
       margin-top: calc(-1 * var(--header-pad-top));
     }
+  }
+  @media (max-width: 1023px) {
+    @include under-jump-menu;
+  }
+  // The docked AI panel leaves too little room (SettingsNavContext's crowded).
+  &.crowded {
+    @include under-jump-menu;
   }
 }
 

@@ -64,7 +64,7 @@ import {
   AdjustmentImpactArgs,
   DEFAULT_ADJUSTMENT_IMPACT_SETTINGS,
   getAdjustmentImpactSummaries,
-  MetricResults,
+  toMetricResultsList,
   parseAdjustmentImpactSettings,
   SupplementalField,
   getAllMetricIdsFromExperiment,
@@ -90,6 +90,7 @@ import {
   getAllVariations,
   getLatestPhaseVariations,
   getPhaseVariations,
+  getVariationsInSnapshotOrder,
   areVariationWeightsValid,
   scheduleWriteNeedsRunPermission,
   sdkConnectionServesProject,
@@ -324,8 +325,7 @@ import {
   getContextForApiKeyIdInOrg,
   getContextForUserIdInOrg,
   getEnvironmentIdsFromOrg,
-  getMetricDefaultsForOrg,
-  getSignificanceSettingsForProject,
+  getMetricResultStatusSettings,
 } from "./organizations";
 
 export const DEFAULT_METRIC_ANALYSIS_DAYS = 90;
@@ -4176,7 +4176,7 @@ export async function toExperimentApiInterface(
         screenshots: await Promise.all(
           v.screenshots.map(async (s) => {
             try {
-              return await getSignedImageUrl(s.path);
+              return await getSignedImageUrl(s.path, experiment.organization);
             } catch (e) {
               return s.path;
             }
@@ -4397,6 +4397,23 @@ export function getHealthSettingsForOrg(
   );
 }
 
+// The phase variation each of a snapshot's results belongs to; null where the
+// variation is no longer in the phase.
+export function getPhaseVariationsInSnapshotOrder(
+  experiment: ExperimentInterface,
+  snapshot: ExperimentSnapshotInterface,
+) {
+  // A snapshot saved before its settings were gets placeholder variations from
+  // migrateSnapshot: positions for ids, and no weights. Those are not keys.
+  const savedVariations = snapshot.settings.variations.some((v) => v.weight > 0)
+    ? snapshot.settings.variations
+    : [];
+  return getVariationsInSnapshotOrder(
+    getPhaseVariations(experiment, snapshot.phase),
+    savedVariations,
+  );
+}
+
 export function toSnapshotApiInterface(
   experiment: ExperimentInterface,
   snapshot: ExperimentSnapshotInterface,
@@ -4412,9 +4429,14 @@ export function toSnapshotApiInterface(
 
   // Get all variations from the experiment, even if looking at old
   // phase since we don't allow variation names to vary between phases
-  const phaseVariations = getPhaseVariations(experiment, snapshot.phase);
-  const variationIds = phaseVariations.map((v) => v.id);
-  const variationNames = phaseVariations.map((v) => v.name);
+  // A result whose variation is no longer in the phase gets no id or name.
+  const variationIds: string[] = [];
+  const variationNames: string[] = [];
+  getPhaseVariationsInSnapshotOrder(experiment, snapshot).forEach((v, i) => {
+    if (!v) return;
+    variationIds[i] = v.id;
+    variationNames[i] = v.name;
+  });
 
   // Get the default analysis
   const analysis = getSnapshotAnalysis(snapshot);
@@ -6469,6 +6491,8 @@ export async function getRefLinkedFeatureInfo({
         hasMergeConflict: boolean;
         hasUnrelatedDraftChanges: boolean;
         rebaseRequired: boolean;
+        // The schema the draft would publish, where it changes the live one.
+        jsonSchema?: FeatureInterface["jsonSchema"];
         // Not `revision.status`: an approved draft can still be short of a
         // required team or an environment.
         approval?: RevisionApprovalState;
@@ -6501,6 +6525,7 @@ export async function getRefLinkedFeatureInfo({
           if (!mergeResult.success) {
             result.hasMergeConflict = true;
           } else {
+            result.jsonSchema = mergeResult.result.metadata?.jsonSchema;
             result.hasUnrelatedDraftChanges = draftHasChangesOutsideTargetRef(
               revision,
               liveRevisionFromFeature(live, feature),
@@ -6615,6 +6640,9 @@ export async function getRefLinkedFeatureInfo({
           title: revision.title,
           pendingApproval: !!draftFactsOf.approval?.requiresReview,
           defaultValue: revision.defaultValue,
+          ...(draftFactsOf.jsonSchema && {
+            jsonSchema: draftFactsOf.jsonSchema,
+          }),
           ...(draftFactsOf.approval && {
             approval: { satisfied: draftFactsOf.approval.satisfied },
           }),
@@ -7170,20 +7198,9 @@ function trackAdjustmentImpact({
       ),
     );
 
-    // Slice and funnel-step ids are not in the metric map, so they are skipped.
-    const toMetricResults = (metricId: string): MetricResults | null => {
-      const metric = metricMap.get(metricId);
-      if (!metric) return null;
-      const stats = variations.map((variation) => variation.metrics[metricId]);
-      if (!stats.every(isDefined)) return null;
-      return { metric, variations: stats };
-    };
-
     const summaries = getAdjustmentImpactSummaries({
       ...analysisSettings,
-      metrics: Object.keys(variations[0]?.metrics ?? {})
-        .map(toMetricResults)
-        .filter(isDefined),
+      metrics: toMetricResultsList(variations, metricMap),
       baselineIndex: 0,
       settings,
     });
@@ -7222,21 +7239,22 @@ export async function computeResultsStatus({
   experiment: ExperimentInterface | SafeRolloutInterface;
   onComputed?: (inputs: ResultsStatusInputs) => void;
 }): Promise<ExperimentAnalysisSummaryResultsStatus | undefined> {
-  const statsEngine = analysis.settings.statsEngine;
   const projectId =
     "project" in experiment && typeof experiment.project === "string"
       ? experiment.project
       : undefined;
-  const significance = await getSignificanceSettingsForProject(
+  const {
+    statsEngine,
+    differenceType,
+    pValueThreshold,
+    ciUpper,
+    ciLower,
+    metricDefaults,
+  } = await getMetricResultStatusSettings(
     context,
     projectId,
+    analysis.settings,
   );
-  const { ciUpper, ciLower } = significance;
-  // The threshold the analysis ran at, so that the status only changes when
-  // the results do.
-  const pValueThreshold =
-    analysis.settings.pValueThreshold ?? significance.pValueThreshold;
-  const metricDefaults = getMetricDefaultsForOrg(context);
   const metricMap = await getMetricMap(context);
   const metricGroups = await context.models.metricGroups.getAll();
 
@@ -7253,11 +7271,6 @@ export async function computeResultsStatus({
   if (!variations || !variations.length) {
     return;
   }
-
-  const differenceType =
-    "differenceType" in analysis.settings
-      ? analysis.settings.differenceType
-      : "relative";
 
   onComputed?.({
     variations,

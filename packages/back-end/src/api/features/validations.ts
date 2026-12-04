@@ -1117,12 +1117,21 @@ export async function assertValidRuleWrite(
   }
 }
 
-// The flag as the draft would publish it: a schema staged on the revision
-// replaces the live one when values are judged.
+// The flag as the draft would publish it: the schema and default value staged
+// on the revision replace the live ones when values are judged.
 export function withStagedSchema(
   feature: FeatureInterface,
-  revision: Pick<FeatureRevisionInterface, "metadata"> | null | undefined,
+  revision:
+    | Pick<FeatureRevisionInterface, "metadata" | "defaultValue">
+    | null
+    | undefined,
 ): FeatureInterface {
   const jsonSchema = revision?.metadata?.jsonSchema;
-  return jsonSchema ? { ...feature, jsonSchema } : feature;
+  const defaultValue = revision?.defaultValue;
+  if (!jsonSchema && defaultValue === undefined) return feature;
+  return {
+    ...feature,
+    ...(jsonSchema && { jsonSchema }),
+    ...(defaultValue !== undefined && { defaultValue }),
+  };
 }

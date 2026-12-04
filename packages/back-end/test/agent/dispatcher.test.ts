@@ -1,8 +1,12 @@
 import type { ZodType } from "zod";
 import { z } from "zod";
 import type { ReqContext } from "back-end/types/request";
-import type { OpenApiRoute } from "back-end/src/util/handler";
+import {
+  createRouteRateLimit,
+  type OpenApiRoute,
+} from "back-end/src/util/handler";
 import { MergeConflictError } from "back-end/src/util/errors";
+import { canUseRestApiBypassSetting } from "back-end/src/api/features/reviewBypass";
 
 // Short-circuit the import chain — dispatcher.ts imports allRoutes from
 // api.router, which pulls in the entire app (mongoose, integrations, etc.)
@@ -415,7 +419,7 @@ describe("dispatchInternal", () => {
     });
   });
 
-  it("forwards the caller's superAdmin flag to req.user", async () => {
+  it("never passes the caller's superAdmin flag to req.user", async () => {
     const seen: Array<boolean | undefined> = [];
     _setRoutesForTests([
       makeRoute("get", "/su", (req) => {
@@ -433,7 +437,7 @@ describe("dispatchInternal", () => {
       path: "/v1/su",
     });
 
-    expect(seen).toEqual([true, false]);
+    expect(seen).toEqual([false, false]);
   });
 
   it("ignores a query string included in the path itself", async () => {
@@ -448,5 +452,58 @@ describe("dispatchInternal", () => {
     });
 
     expect(result).toEqual({ status: 200, body: { q: { sort: "name" } } });
+  });
+
+  it("treats a disabled route as an unknown endpoint", async () => {
+    const handler = jest.fn(() => ({ ok: true }));
+    _setRoutesForTests([
+      { ...makeRoute("get", "/guarded", handler), enabled: false },
+    ]);
+
+    const result = await dispatchInternal(makeCtx(), {
+      method: "GET",
+      path: "/guarded",
+    });
+
+    expect(result.status).toBe(404);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("applies the route's rate limit per caller", async () => {
+    _setRoutesForTests([
+      {
+        ...makeRoute("get", "/limited", () => ({ ok: true })),
+        rateLimit: createRouteRateLimit(1),
+      },
+    ]);
+    const call = (org: string) =>
+      dispatchInternal(makeCtx({ org: { id: org } } as never), {
+        method: "GET",
+        path: "/limited",
+      });
+
+    expect((await call("org_a")).status).toBe(200);
+    expect(await call("org_a")).toEqual({
+      status: 429,
+      body: { message: "Too many requests, limit to 1 per minute" },
+    });
+    expect((await call("org_b")).status).toBe(200);
+  });
+
+  it("gives a session caller no API key, so the API-key review bypass doesn't apply", async () => {
+    const org = { id: "org_test", settings: { restApiBypassesReviews: true } };
+    _setRoutesForTests([
+      makeRoute("post", "/publish", (req) => ({
+        bypass: canUseRestApiBypassSetting(req as never),
+      })),
+    ]);
+    const publish = (apiKey?: string) =>
+      dispatchInternal(makeCtx({ org, apiKey } as never), {
+        method: "POST",
+        path: "/publish",
+      });
+
+    expect((await publish()).body).toEqual({ bypass: false });
+    expect((await publish("key_abc")).body).toEqual({ bypass: true });
   });
 });

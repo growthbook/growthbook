@@ -4127,26 +4127,23 @@ export async function prevalidatePublishRevision({
   // Re-validate config-backed values going live: save-time validation can be
   // stale (a config's schema/invariants may tighten between draft and publish),
   // and auto-publish paths don't pass through a REST handler's own net.
-  if (!skipValueSchemaNet && valueSchemaChanged) {
-    assertFeatureValuesValidForPublish(context, proposedFeature, {
-      defaultValue: proposedFeature.defaultValue,
-      rules: proposedFeature.rules,
-      holdout: proposedFeature.holdout,
-    });
+  const valuesChanged =
+    defaultToCheck !== undefined || rulesToCheck.length > 0 || !!holdoutToCheck;
+  // Every value is passed, and the ones this publish leaves alone are skipped:
+  // a new default value moves what unchanged sparse rules serve.
+  if (!skipValueSchemaNet && (valueSchemaChanged || valuesChanged)) {
+    assertFeatureValuesValidForPublish(
+      context,
+      proposedFeature,
+      {
+        defaultValue: proposedFeature.defaultValue,
+        rules: proposedFeature.rules,
+        holdout: proposedFeature.holdout,
+      },
+      valueSchemaChanged ? undefined : feature,
+    );
   }
-  if (defaultToCheck !== undefined || rulesToCheck.length || holdoutToCheck) {
-    if (!skipValueSchemaNet && !valueSchemaChanged) {
-      assertFeatureValuesValidForPublish(
-        context,
-        proposedFeature,
-        {
-          defaultValue: defaultToCheck,
-          rules: rulesToCheck,
-          holdout: holdoutToCheck,
-        },
-        feature,
-      );
-    }
+  if (valuesChanged) {
     await assertConfigBackedFeatureValuesValid(context, proposedFeature, {
       defaultValue: defaultToCheck,
       rules: rulesToCheck,

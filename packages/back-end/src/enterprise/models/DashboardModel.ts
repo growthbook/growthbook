@@ -1,12 +1,9 @@
 import mongoose from "mongoose";
 import { v4 as uuidv4 } from "uuid";
-import uniqid from "uniqid";
 import { UpdateProps } from "shared/types/base-model";
 import { Permissions } from "shared/permissions";
 import { isString, PermissionError } from "shared/util";
 import {
-  ApiCreateDashboardBlockInterface,
-  ApiDashboardBlockInterface,
   blockHasFieldOfType,
   blockUsesDashboardDateControl,
   resolveGlobalControlsBlockEnrollment,
@@ -16,7 +13,6 @@ import {
   apiCreateDashboardBody,
   apiCreateDashboardBodyV2,
   ApiCreateDashboardBody,
-  DashboardBlockWithAnalysisId,
   ApiDashboardInterface,
   ApiGetDashboardsForExperimentReturn,
   apiUpdateDashboardBody,
@@ -28,9 +24,7 @@ import {
   LegacyDashboardBlockInterface,
   convertPinnedSlicesToSliceTags,
   isDifferenceType,
-  BlockLayout,
   DASHBOARD_GRID_COLS,
-  getBlockSizeBounds,
 } from "shared/enterprise";
 import {
   ExplorationDateRange,
@@ -52,10 +46,17 @@ import {
   ToInterface,
 } from "back-end/src/util/mongo.util";
 import { defineCustomApiHandler } from "back-end/src/api/apiModelHandlers";
+import { requireConfirmation } from "back-end/src/services/confirmations";
 import {
   dashboardApiSpec,
+  addDashboardDraftBlockEndpoint,
   createDashboardV2Endpoint,
+  getDashboardDraftEndpoint,
   getDashboardsForExperimentEndpoint,
+  publishDashboardDraftEndpoint,
+  removeDashboardDraftBlockEndpoint,
+  replaceDashboardDraftBlockEndpoint,
+  updateDashboardDraftEndpoint,
 } from "back-end/src/api/specs/dashboard.spec";
 import { determineNextDate } from "back-end/src/services/experiments";
 import {
@@ -64,13 +65,31 @@ import {
   shouldRecalculateNextUpdate,
   updateDashboardExplorations,
 } from "back-end/src/enterprise/services/dashboards";
-import { BadRequestError } from "back-end/src/util/errors";
+import { BadRequestError, ConflictError } from "back-end/src/util/errors";
 import {
   resolveOwnerEmail,
   resolveOwnerEmails,
   resolveOwnerForCreate,
   resolveOwnerToUserId,
 } from "back-end/src/services/owner";
+import {
+  blockToInterface,
+  fromBlockApiInterface,
+  generateDashboardBlockIds,
+  normalizeLayouts,
+  toBlockApiInterface,
+} from "back-end/src/enterprise/services/dashboardBlocks";
+import {
+  addDashboardDraftBlock,
+  assertDashboardBuilderOn,
+  editDashboardDraft,
+  getDashboardDraft,
+  readApiDashboardDraft,
+  publishDashboardDraft,
+  replaceDashboardDraftBlock,
+  toApiDashboardDraft,
+  updateDashboardDraftSettings,
+} from "back-end/src/enterprise/services/dashboardVersions";
 
 export type DashboardDocument = mongoose.Document & DashboardInterface;
 type LegacyDashboardDocument = Omit<
@@ -119,6 +138,94 @@ const BaseClass = MakeModelClass({
         }),
       }),
       defineCustomApiHandler({
+        ...getDashboardDraftEndpoint,
+        reqHandler: async (req) => ({
+          draft: await readApiDashboardDraft(req.context, req.params.id),
+        }),
+      }),
+      defineCustomApiHandler({
+        ...updateDashboardDraftEndpoint,
+        reqHandler: async (req) => {
+          const { title, globalControls } = req.body;
+          return {
+            draft: toApiDashboardDraft(
+              await updateDashboardDraftSettings(req.context, req.params.id, {
+                ...(title !== undefined ? { title } : {}),
+                ...(globalControls !== undefined ? { globalControls } : {}),
+              }),
+            ),
+          };
+        },
+      }),
+      defineCustomApiHandler({
+        ...addDashboardDraftBlockEndpoint,
+        reqHandler: async (req) => {
+          const { draft, block } = await addDashboardDraftBlock(
+            req.context,
+            req.params.id,
+            req.body,
+          );
+          return {
+            block: toBlockApiInterface(block),
+            draft: toApiDashboardDraft(draft),
+          };
+        },
+      }),
+      defineCustomApiHandler({
+        ...replaceDashboardDraftBlockEndpoint,
+        reqHandler: async (req) => {
+          const { draft, block } = await replaceDashboardDraftBlock(
+            req.context,
+            req.params.id,
+            req.params.blockId,
+            req.body,
+          );
+          return {
+            block: toBlockApiInterface(block),
+            draft: toApiDashboardDraft(draft),
+          };
+        },
+      }),
+      defineCustomApiHandler({
+        ...removeDashboardDraftBlockEndpoint,
+        reqHandler: async (req) => ({
+          draft: toApiDashboardDraft(
+            await editDashboardDraft(req.context, req.params.id, {
+              op: "remove-block",
+              blockId: req.params.blockId,
+            }),
+          ),
+        }),
+      }),
+      defineCustomApiHandler({
+        ...publishDashboardDraftEndpoint,
+        reqHandler: async (
+          req,
+        ): Promise<{ dashboard: ApiDashboardInterface }> => {
+          const draft = await getDashboardDraft(req.context, req.params.id);
+          if (!draft)
+            throw new BadRequestError("There is no draft to publish.");
+          // Pinned to this draft: one edited while approval waits must be approved again.
+          await requireConfirmation(req.context, {
+            actions: publishDashboardDraftEndpoint.confirmation,
+            summary: `Publish version ${draft.version} of the dashboard ${draft.content.title}`,
+            links: [],
+            pin: [draft.id, draft.dateUpdated.toISOString()],
+          });
+          const { dashboard } = await publishDashboardDraft(
+            req.context,
+            req.params.id,
+            { note: req.body?.note, expectedDateUpdated: draft.dateUpdated },
+          );
+          return {
+            dashboard: await resolveOwnerEmail(
+              req.context.models.dashboards.toApiInterface(dashboard),
+              req.context,
+            ),
+          };
+        },
+      }),
+      defineCustomApiHandler({
         ...getDashboardsForExperimentEndpoint,
         reqHandler: async (
           req,
@@ -147,6 +254,9 @@ export const toInterface: ToInterface<DashboardInterface> = (doc) => {
   return dashboard;
 };
 
+const DRAFT_NEEDS_USER =
+  "A draft dashboard is visible only to its creator, so creating one needs a Personal Access Token, not a secret API key.";
+
 export class DashboardModel extends BaseClass {
   public async findByExperiment(
     experimentId: string,
@@ -171,7 +281,18 @@ export class DashboardModel extends BaseClass {
   public async dangerousGetAllForDependencyScan(): Promise<
     DashboardInterface[]
   > {
-    return this._find({}, { bypassReadPermissionChecks: true });
+    const [dashboards, drafts] = await Promise.all([
+      this._find({}, { bypassReadPermissionChecks: true }),
+      this.context.models.dashboardVersions.getAllDrafts(),
+    ]);
+    // A draft's blocks go live on publish, so what they reference counts too.
+    const draftBlocks = new Map(
+      drafts.map((d) => [d.dashboardId, d.content.blocks]),
+    );
+    return dashboards.map((d) => ({
+      ...d,
+      blocks: [...d.blocks, ...(draftBlocks.get(d.id) ?? [])],
+    }));
   }
 
   public static async getDashboardsToUpdate(): Promise<
@@ -186,6 +307,8 @@ export class DashboardModel extends BaseClass {
         isDefault: false,
         enableAutoUpdates: true,
         experimentId: null,
+        // Only its owner can load one, so the worker never could.
+        isDraft: { $ne: true },
         $or: [
           {
             nextUpdate: {
@@ -233,7 +356,10 @@ export class DashboardModel extends BaseClass {
       return false;
     }
 
-    if (doc.shareLevel === "private" && doc.userId !== this.context.userId) {
+    if (
+      (doc.shareLevel === "private" || doc.isDraft) &&
+      doc.userId !== this.context.userId
+    ) {
       return false;
     }
 
@@ -290,6 +416,13 @@ export class DashboardModel extends BaseClass {
         updates,
       );
     }
+  }
+
+  public canEdit(doc: DashboardInterface): boolean {
+    const isOwner = this.context.userId === doc.userId;
+    const isAdmin = this.context.permissions.canSuperDeleteReport();
+    if (doc.editLevel === "private" && !isOwner && !isAdmin) return false;
+    return this.canUpdate(doc, {});
   }
 
   protected canDelete(doc: DashboardInterface): boolean {
@@ -398,7 +531,9 @@ export class DashboardModel extends BaseClass {
     }
   }
 
-  protected async afterDelete(_doc: DashboardDocument) {}
+  protected async afterDelete(doc: DashboardDocument) {
+    await this.context.models.dashboardVersions.deleteAllForDashboard(doc.id);
+  }
 
   protected async linkSavedQuery(queryId: string, doc: DashboardDocument) {
     const savedQuery = await this.context.models.savedQueries.getById(queryId);
@@ -423,6 +558,22 @@ export class DashboardModel extends BaseClass {
   // When duplicating a dashboard, we need to create a new instance of each saved query so changes in
   // the new dashboard don't affect the existing one
   protected async beforeCreate(doc: DashboardDocument) {
+    if (doc.isDraft) {
+      assertDashboardBuilderOn(this.context);
+      if (doc.experimentId) {
+        throw new BadRequestError("Experiment dashboards cannot be drafts.");
+      }
+      // Only its owner can read a draft, so it belongs to whoever is creating it.
+      if (!this.context.userId) {
+        throw new BadRequestError(DRAFT_NEEDS_USER);
+      }
+      if (doc.userId && doc.userId !== this.context.userId) {
+        throw new BadRequestError(
+          "A draft dashboard belongs to its creator. Create it without an owner and reassign it after publishing.",
+        );
+      }
+      doc.userId = this.context.userId;
+    }
     const savedQueryIds = new Set(
       doc.blocks
         .filter((block) => blockHasFieldOfType(block, "savedQueryId", isString))
@@ -503,11 +654,15 @@ export class DashboardModel extends BaseClass {
   }
 
   // Body `owner` wins over the caller; with none it falls back to the PAT
-  // user, and a secret key with neither is rejected.
+  // user, and a secret key with neither is rejected. A draft takes no owner but its creator.
   public async createFromApiV2(
     rawBody: unknown,
   ): Promise<ApiDashboardInterface> {
     const { owner, ...body } = apiCreateDashboardBodyV2.parse(rawBody);
+    // Before the owner check, which would ask a secret key for an owner a draft cannot take.
+    if (body.isDraft && !this.context.userId) {
+      throw new BadRequestError(DRAFT_NEEDS_USER);
+    }
     const userId = await resolveOwnerForCreate(owner, this.context, {
       strict: true,
     });
@@ -531,7 +686,8 @@ export class DashboardModel extends BaseClass {
       globalControls,
       comparison,
       blocks,
-    }: ApiCreateDashboardBody,
+      isDraft,
+    }: ApiCreateDashboardBody & { isDraft?: boolean },
     userId: string,
   ) {
     const base = {
@@ -539,6 +695,7 @@ export class DashboardModel extends BaseClass {
       isDefault: false,
       isDeleted: false,
       userId,
+      isDraft,
       editLevel,
       shareLevel,
       enableAutoUpdates,
@@ -607,6 +764,44 @@ export class DashboardModel extends BaseClass {
       );
     }
   }
+  // While a draft exists, publishing it replaces the live content: a direct content edit
+  // would be lost, so it is refused, and a rename is copied into the draft.
+  public async reconcileLiveEditWithDraft(
+    dashboard: DashboardInterface,
+    // The fields a write is about to change; only the title's value is read.
+    updates: { title?: string } & Partial<
+      Record<"blocks" | "globalControls" | "comparison", unknown>
+    >,
+    // Returns the step to run once the live write has succeeded, so a rejected write leaves the draft alone.
+  ): Promise<() => Promise<void>> {
+    const nothing = async () => undefined;
+    // Someone who cannot edit is refused by the write that follows; nothing changes for them here.
+    if (dashboard.experimentId || !this.canEdit(dashboard)) return nothing;
+    const versions = this.context.models.dashboardVersions;
+    const draft = await versions.getDraft(dashboard.id);
+    if (!draft) return nothing;
+    // A value sent back unchanged is no edit, so a full body can still rename or re-share.
+    const changed = (["blocks", "globalControls", "comparison"] as const).some(
+      (key) =>
+        updates[key] !== undefined && !isEqual(updates[key], dashboard[key]),
+    );
+    if (changed) {
+      throw new ConflictError(
+        "This dashboard has unpublished changes. Edit its draft, or discard the draft, before changing it directly.",
+      );
+    }
+    const { title } = updates;
+    if (title === undefined || title === draft.content.title) return nothing;
+    return async () => {
+      // Merged into whatever the draft holds now, and only while it is still a draft.
+      await versions.updateWithCas(draft.id, ["dateUpdated"], (current) =>
+        current.status === "draft"
+          ? { content: { ...current.content, title } }
+          : null,
+      );
+    };
+  }
+
   public override async handleApiUpdate(
     req: Parameters<InstanceType<typeof BaseClass>["handleApiUpdate"]>[0],
   ): Promise<ApiDashboardInterface> {
@@ -633,6 +828,28 @@ export class DashboardModel extends BaseClass {
       { ...dashboard, ...nonBlockUpdates },
       dashboard,
     );
+    // Blocks copied from a GET, or sent as bare ids in the saved order, change nothing.
+    const serverKeys = ["uid", "organization"];
+    const sameBlocks =
+      blocks?.length === dashboard.blocks.length &&
+      blocks.every((block, i) => {
+        const saved = dashboard.blocks[i];
+        if (!("id" in block) || block.id !== saved.id) return false;
+        return (
+          isDashboardBlockRef(block) ||
+          isEqual(
+            omit(block, serverKeys),
+            omit(
+              JSON.parse(JSON.stringify(toBlockApiInterface(saved))),
+              serverKeys,
+            ),
+          )
+        );
+      });
+    const syncDraft = await this.reconcileLiveEditWithDraft(dashboard, {
+      ...nonBlockUpdates,
+      blocks: sameBlocks ? undefined : blocks,
+    });
 
     // After the permission check: this rejects an id the dashboard doesn't have,
     // and a caller who may not write here should hear that before anything else.
@@ -645,10 +862,9 @@ export class DashboardModel extends BaseClass {
     // block list derived from that snapshot, and the warehouse queries in
     // between take long enough for someone else to have edited the dashboard.
     // A 409 telling the caller to re-read beats silently dropping their work.
-    return resolveOwnerEmail(
-      this.toApiInterface(await this.updateIfUnchanged(dashboard, toUpdate)),
-      this.context,
-    );
+    const updated = await this.updateIfUnchanged(dashboard, toUpdate);
+    await syncDraft();
+    return resolveOwnerEmail(this.toApiInterface(updated), this.context);
   }
   private async buildApiUpdates(
     nonBlockUpdates: UpdateProps<DashboardInterface>,
@@ -816,24 +1032,6 @@ function getSavedQueryIds(doc: DashboardDocument): Set<string> {
     }
   });
   return queryIdSet;
-}
-
-export const blockToInterface: ToInterface<DashboardBlockInterface> = (doc) => {
-  return removeMongooseFields<DashboardBlockInterface>(doc);
-};
-
-export function generateDashboardBlockIds(
-  organization: string,
-  initialValue: CreateDashboardBlockInterface,
-): DashboardBlockInterface {
-  const block = {
-    ...initialValue,
-    organization,
-    id: uniqid("dshblk_"),
-    uid: uuidv4().replace(/-/g, ""),
-  };
-
-  return blockToInterface(block);
 }
 
 // Convert a legacy "Completed Experiments" preset ("30" | "60" | "90" | "180" |
@@ -1200,128 +1398,4 @@ export function migrateBlock(
     default:
       return doc;
   }
-}
-
-function toBlockApiInterface(
-  block: DashboardBlockInterface,
-): ApiDashboardBlockInterface {
-  switch (block.type) {
-    case "metric-explorer":
-      return {
-        ...block,
-        analysisSettings: {
-          ...block.analysisSettings,
-          startDate: getValidDate(
-            block.analysisSettings.startDate,
-          ).toISOString(),
-          endDate: getValidDate(block.analysisSettings.endDate).toISOString(),
-        },
-      };
-    case "experiment-metric":
-    case "experiment-dimension":
-    case "experiment-time-series":
-    case "sql-explorer":
-    case "markdown":
-    case "experiment-metadata":
-    case "metric-experiments":
-    case "experiments-scaled-impact":
-    case "experiments-win-rate":
-    case "experiments-status":
-    case "experiment-traffic":
-    case "metric-exploration":
-    case "fact-table-exploration":
-    case "data-source-exploration":
-    case "sql-exploration":
-    case "funnel-exploration":
-    default:
-      return block;
-  }
-}
-
-export function fromBlockApiInterface(
-  apiBlock:
-    | ApiDashboardBlockInterface
-    // Only reached once its chart has been run; see `runNewApiExplorationBlocks`.
-    | DashboardBlockWithAnalysisId<ApiCreateDashboardBlockInterface>,
-): DashboardBlockInterface | CreateDashboardBlockInterface {
-  switch (apiBlock.type) {
-    case "metric-explorer":
-      return {
-        ...apiBlock,
-        analysisSettings: {
-          ...apiBlock.analysisSettings,
-          startDate: getValidDate(apiBlock.analysisSettings.startDate),
-          endDate: getValidDate(apiBlock.analysisSettings.endDate),
-        },
-      };
-    case "sql-explorer":
-      return {
-        ...apiBlock,
-        blockConfig: apiBlock.blockConfig ?? [],
-      };
-    case "experiment-metric":
-    case "experiment-dimension":
-    case "experiment-time-series":
-    case "markdown":
-    case "experiment-metadata":
-    case "metric-experiments":
-    case "experiments-scaled-impact":
-    case "experiments-win-rate":
-    case "experiments-status":
-    case "experiment-traffic":
-    case "metric-exploration":
-    case "fact-table-exploration":
-    case "data-source-exploration":
-    case "sql-exploration":
-    case "funnel-exploration":
-    default:
-      return apiBlock;
-  }
-}
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value));
-
-// Normalize block layouts: fill in per-type defaults for blocks without a
-// layout (stacked beneath existing blocks) and clamp w/x/y to grid bounds.
-// Height is intentionally unclamped - users can grow a block as tall as they
-// need. Per-type drag/resize minimums are NOT persisted - they live in
-// DEFAULT_BLOCK_SIZE_BY_TYPE and are injected at render time on the client.
-export function normalizeLayouts<
-  T extends DashboardBlockInterface | CreateDashboardBlockInterface,
->(blocks: T[], cols: number = DASHBOARD_GRID_COLS): T[] {
-  // Find the largest y+h among blocks that already have a layout; new blocks
-  // get stacked below this so we never overlap existing content.
-  let nextY = 0;
-  const clampedExisting = blocks.map((block) => {
-    if (!block.layout) return block;
-    const w = clamp(block.layout.w, 1, cols);
-    const h = Math.max(1, block.layout.h);
-    const x = clamp(block.layout.x, 0, Math.max(0, cols - w));
-    const y = Math.max(0, block.layout.y);
-    const layout: BlockLayout = {
-      x,
-      y,
-      w,
-      h,
-      ...(block.layout.static ? { static: true } : {}),
-    };
-    nextY = Math.max(nextY, y + h);
-    return { ...block, layout };
-  });
-
-  return clampedExisting.map((block) => {
-    if (block.layout) return block;
-    const defaults = getBlockSizeBounds(block.type);
-    const w = clamp(defaults.w, 1, cols);
-    const h = Math.max(1, defaults.h);
-    const layout: BlockLayout = {
-      x: 0,
-      y: nextY,
-      w,
-      h,
-    };
-    nextY += h;
-    return { ...block, layout };
-  });
 }

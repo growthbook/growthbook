@@ -387,7 +387,7 @@ export default {
   },
   ruby: {
     name: "Ruby SDK",
-    version: "2.0.0",
+    version: "2.1.1",
     github: "https://github.com/growthbook/growthbook-ruby",
     examples: [
       {
@@ -407,6 +407,9 @@ export default {
       },
       {
         experimentation: "All versions",
+      },
+      {
+        savedGroupReferencesRemote: "≥ v2.1.0",
       },
       {
         caseInsensitiveMembership: "≥ v2.0.0",
@@ -445,7 +448,7 @@ export default {
   },
   python: {
     name: "Python SDK",
-    version: "4.1.0",
+    version: "4.1.1",
     github: "https://github.com/growthbook/growthbook-python",
     examples: [],
     packageRepos: [
@@ -825,7 +828,7 @@ export default {
   },
   kotlin: {
     name: "Kotlin SDK",
-    version: "10.2.0",
+    version: "10.3.0",
     github: "https://github.com/growthbook/growthbook-kotlin",
     examples: [],
     packageRepos: [

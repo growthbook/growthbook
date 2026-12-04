@@ -15,7 +15,7 @@ import {
   DetectedColumn,
   FactTableInterface,
   FactTableType,
-  UpdateFactTableProps,
+  PutFactTableBody,
 } from "shared/types/fact-table";
 import { isProjectListValidForProject } from "shared/util";
 import {
@@ -562,8 +562,7 @@ export default function NewFactTableModal({
     if (existing && !duplicate) {
       // Other types leave prompted columns to the column editor. The server
       // detects a column it hasn't stored yet before updating it.
-      const columnUpdates: NonNullable<UpdateFactTableProps["columnUpdates"]> =
-        {};
+      const columnUpdates: NonNullable<PutFactTableBody["columnUpdates"]> = {};
       if (tableType === "event" && inlineFilter !== saved.inlineFilterColumn) {
         if (saved.inlineFilterColumn) {
           columnUpdates[saved.inlineFilterColumn] = {
@@ -580,7 +579,7 @@ export default function NewFactTableModal({
         Object.fromEntries(userIdTypes.map((t) => [t, userIdColumns[t]])),
         saved.userIdColumns,
       );
-      const changes: UpdateFactTableProps = {
+      const changes: PutFactTableBody = {
         name,
         sql: factTableSql,
         tableType,

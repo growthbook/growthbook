@@ -12,7 +12,7 @@ import {
   getComparisonAlignmentStrategy,
   getDateGranularity,
   buildAlignedComparisonRowLookup,
-  densifyPopulationTimeseriesRows,
+  getCurrentBucketXValues,
   getValueName,
   isComparedMetricColumn,
 } from "shared/enterprise";
@@ -365,7 +365,8 @@ function buildFunnelTableData(
         sortedRows,
         cmpRows,
         firstDimensionIsDate,
-        comparisonAlignment,
+        comparisonAlignment ?? "calendarYearOverYear",
+        sortedRows.map((r) => String(r.dimensions[0] ?? "")),
       )
     : null;
 
@@ -770,14 +771,13 @@ export default function useExplorationTableData(
         cmpSorted,
         isTimeseries,
         comparisonAlignment,
-        // Rank against every bucket, as the chart does, so a missing day
-        // doesn't shift the pairing.
         exploration && submittedExploreState
-          ? densifyPopulationTimeseriesRows(
+          ? getCurrentBucketXValues(
               exploration,
               submittedExploreState,
-            ).map((r) => String(r.dimensions[0] ?? ""))
-          : undefined,
+              renderOpts,
+            )
+          : sortedRows.map((r) => String(r.dimensions[0] ?? "")),
       );
       return sortedRows.map((row, idx) => {
         // Pair by dimension key for both timeseries and categorical charts.
