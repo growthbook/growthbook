@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { getHealthSettings } from "shared/enterprise";
 import type { FeatureMetaInfo } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
@@ -32,6 +32,44 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
     "/safe-rollout",
   );
 
+  const featureMetaById = useMemo(
+    () => new Map(featureMeta.features.map((f) => [f.id, f])),
+    [featureMeta.features],
+  );
+  const items = useMemo(
+    () =>
+      revisions.data && safeRollouts.data
+        ? buildNeedsAttention({
+            experiments: experiments.experiments,
+            indicatorFor: (e) => indicatorFor(e),
+            revisions: revisions.data.revisions,
+            safeRollouts: safeRollouts.data.safeRollouts,
+            featureMeta: featureMetaById,
+            healthSettings: getHealthSettings(
+              settings,
+              hasCommercialFeature("decision-framework"),
+            ),
+            userId: userId ?? null,
+            project,
+            now,
+          })
+        : null,
+    // indicatorFor and hasCommercialFeature are new functions every render.
+    // shortcut: a change to decision criteria or metric groups alone shows on
+    // the next SWR revalidation; key on them if that lag ever matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      experiments.experiments,
+      featureMetaById,
+      revisions.data,
+      safeRollouts.data,
+      settings,
+      userId,
+      project,
+      now,
+    ],
+  );
+
   if (
     experiments.error ||
     featureMeta.error ||
@@ -48,30 +86,9 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
       },
     };
   }
-  if (
-    experiments.loading ||
-    featureMeta.loading ||
-    !revisions.data ||
-    !safeRollouts.data
-  ) {
+  if (experiments.loading || featureMeta.loading || !items) {
     return { status: "loading" };
   }
 
-  return {
-    status: "ready",
-    data: buildNeedsAttention({
-      experiments: experiments.experiments,
-      indicatorFor: (e) => indicatorFor(e),
-      revisions: revisions.data.revisions,
-      safeRollouts: safeRollouts.data.safeRollouts,
-      featureMeta: new Map(featureMeta.features.map((f) => [f.id, f])),
-      healthSettings: getHealthSettings(
-        settings,
-        hasCommercialFeature("decision-framework"),
-      ),
-      userId: userId ?? "",
-      project,
-      now,
-    }),
-  };
+  return { status: "ready", data: items };
 }

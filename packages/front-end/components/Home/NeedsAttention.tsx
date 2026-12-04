@@ -93,7 +93,8 @@ function NeedsAttentionRow({
   const { userId, getOwnerDisplay } = useUser();
   const { label: typeLabel, Icon, mono } = ITEM_TYPES[item.type];
   const status = NEEDS_ATTENTION_STATUS[item.status];
-  const isMine = item.ownerId === userId;
+  // No signed-in user owns nothing.
+  const isMine = (userId ?? null) !== null && item.ownerId === userId;
   const ownerName = getOwnerDisplay(item.ownerId) || "";
   const owner = isMine ? "You" : shortName(ownerName);
   const ownedBy = isMine ? "you" : ownerName;

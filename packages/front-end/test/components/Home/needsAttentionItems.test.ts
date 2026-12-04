@@ -27,12 +27,12 @@ describe("fromExperiment", () => {
   it("maps a health issue to Unhealthy with the indicator's reason", () => {
     const item = fromExperiment(
       experiment(),
-      {
+      () => ({
         needsAttention: true,
         decisionCategory: "has-issue",
         detailedStatus: "No data",
         tooltip: "No users have been exposed yet.",
-      },
+      }),
       ME,
     );
     expect(item).toEqual({
@@ -52,12 +52,12 @@ describe("fromExperiment", () => {
   it("maps a ship decision to Ship now and a rollback to Roll back now", () => {
     const ship = fromExperiment(
       experiment(),
-      {
+      () => ({
         needsAttention: true,
         decisionCategory: "ready-for-action",
         detailedStatus: "Ship now",
         resultStatus: { status: "ship-now" },
-      },
+      }),
       ME,
     );
     expect(ship?.status).toBe("ship-now");
@@ -67,12 +67,12 @@ describe("fromExperiment", () => {
 
     const rollback = fromExperiment(
       experiment(),
-      {
+      () => ({
         needsAttention: true,
         decisionCategory: "ready-for-action",
         detailedStatus: "Roll back now",
         resultStatus: { status: "rollback-now" },
-      },
+      }),
       ME,
     );
     expect(rollback?.status).toBe("rollback-now");
@@ -82,7 +82,7 @@ describe("fromExperiment", () => {
     expect(
       fromExperiment(
         experiment(),
-        { needsAttention: false, decisionCategory: "collecting-data" },
+        () => ({ needsAttention: false, decisionCategory: "collecting-data" }),
         ME,
       ),
     ).toBeNull();
@@ -92,7 +92,7 @@ describe("fromExperiment", () => {
     expect(
       fromExperiment(
         experiment({ archived: true }),
-        { needsAttention: true, decisionCategory: "has-issue" },
+        () => ({ needsAttention: true, decisionCategory: "has-issue" }),
         ME,
       ),
     ).toBeNull();
@@ -101,7 +101,7 @@ describe("fromExperiment", () => {
   it("lists your own drafts as Not started, but not someone else's", () => {
     const mine = fromExperiment(
       experiment({ status: "draft", owner: ME, project: undefined }),
-      {},
+      () => ({}),
       ME,
     );
     expect(mine).toMatchObject({
@@ -109,14 +109,16 @@ describe("fromExperiment", () => {
       reason: "Not started",
       projectId: "",
     });
-    expect(fromExperiment(experiment({ status: "draft" }), {}, ME)).toBeNull();
+    expect(
+      fromExperiment(experiment({ status: "draft" }), () => ({}), ME),
+    ).toBeNull();
   });
 
   it("skips stopped experiments", () => {
     expect(
       fromExperiment(
         experiment({ status: "stopped", owner: ME }),
-        { needsAttention: true },
+        () => ({ needsAttention: true }),
         ME,
       ),
     ).toBeNull();
@@ -376,6 +378,40 @@ describe("buildNeedsAttention", () => {
       }),
     );
     expect(items.map((i) => i.key)).toEqual(["exp:app"]);
+  });
+
+  it("reads the status indicator only for running, unarchived experiments", () => {
+    const indicatorFor = vi.fn<(e: { id: string }) => typeof shipNow>(
+      () => shipNow,
+    );
+    buildNeedsAttention(
+      input({
+        experiments: [
+          experiment({ id: "run" }),
+          experiment({ id: "old", archived: true }),
+          experiment({ id: "new", status: "draft", owner: ME }),
+          experiment({ id: "done", status: "stopped" }),
+        ],
+        indicatorFor,
+      }),
+    );
+    expect(indicatorFor.mock.calls.map(([e]) => e.id)).toEqual(["run"]);
+  });
+
+  it("treats nothing as yours when there is no signed-in user", () => {
+    const items = buildNeedsAttention(
+      input({
+        userId: null,
+        experiments: [experiment({ status: "draft", owner: "" })],
+        revisions: [
+          revision({
+            status: "draft",
+            createdBy: { type: "api_key", apiKey: "key_1" },
+          }),
+        ],
+      }),
+    );
+    expect(items).toEqual([]);
   });
 
   it("finds a Safe Rollout's Feature Flag by its id", () => {
