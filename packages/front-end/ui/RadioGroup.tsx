@@ -72,14 +72,17 @@ export default forwardRef<HTMLDivElement, Props>(function RadioGroup(
       {...containerProps}
       ref={ref}
     >
-      <Flex direction={"column"} style={width != null ? { width } : undefined}>
+      <Flex
+        direction={"column"}
+        gap="1"
+        style={width != null ? { width } : undefined}
+      >
         {(label ?? null) !== null ? (
           <UIText
             id={labelId}
             weight="semibold"
             size="md"
             color={disabled ? "text-disabled" : undefined}
-            mb="1"
           >
             {label}
           </UIText>
