@@ -3,6 +3,7 @@ import type { ApiRequestLocals } from "back-end/types/api";
 import { type OpenApiRoute, runApiHandler } from "back-end/src/util/handler";
 import { allRoutes } from "back-end/src/api/api.router";
 import { logger } from "back-end/src/util/logger";
+import { runAsRequestSource } from "back-end/src/services/growthbook";
 
 /**
  * In-process dispatcher for the public REST API surface. Lets internal callers
@@ -11,8 +12,8 @@ import { logger } from "back-end/src/util/logger";
  * the Express wrapper so validation, response shape, and errors match the real
  * REST API.
  *
- * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware and
- * per-route `middleware` arrays (only `getSdkPayload`'s preflight matters here).
+ * Skipped vs. a real request: auth/rate-limit/CORS/body-parsing middleware.
+ * A route's own guards (`enabled`, `rateLimitPerMinute`) apply.
  *
  * Fidelity gap: `query`/`params` are forwarded as-is, so callers should send
  * query values as strings to match how Zod validates real HTTP requests.
@@ -83,6 +84,17 @@ export async function dispatchInternal(
   return result;
 }
 
+// A call GrowthBook's AI assistant makes. Its events say the assistant made it.
+export function dispatchForAgent(
+  ctx: ReqContext,
+  input: DispatchInput,
+  hooks?: DispatchHooks,
+): Promise<DispatchResult> {
+  return runAsRequestSource("assistant", () =>
+    dispatchInternal(ctx, input, hooks),
+  );
+}
+
 /**
  * Resolve an input to its matching route + path params, or to the error
  * `DispatchResult` an external caller would get: 400 for a malformed path,
@@ -146,6 +158,8 @@ async function executeRoute(
 ): Promise<DispatchResult> {
   const fakeReq = buildFakeReq(ctx, input, params);
   try {
+    const limited = await route.rateLimit?.check(fakeReq);
+    if (limited) return { status: 429, body: limited };
     // Same helper the Express wrapper uses: validates params/query/body, runs
     // the route's `rawHandler`, and maps success/errors to {status, body}.
     const { status, body } = await runApiHandler(
@@ -263,13 +277,14 @@ function buildFakeReq(
           id: ctx.userId,
           email: ctx.email ?? "",
           name: ctx.userName ?? "",
-          // Carry the super-admin flag so super-admin-gated handlers decide as
-          // they would for a real request.
-          superAdmin: ctx.superAdmin,
+          // Never a super admin here: the assistant and replayed calls stay
+          // inside the caller's own organization.
+          superAdmin: false,
         }
       : undefined,
     organization: ctx.org,
-    apiKey: ctx.apiKey ?? "internal-agent",
+    // Empty like a real session request, unless replaying an API key's call
+    apiKey: ctx.apiKey ?? "",
     eventAudit: ctx.auditUser,
     audit: async (data: Parameters<ReqContext["auditLog"]>[0]) => {
       await ctx.auditLog(data);
@@ -414,6 +429,7 @@ function matchRoute(
   const cleanPath = normalizePath(path);
   for (const c of compileRoutes()) {
     if (c.method !== m) continue;
+    if (c.route.enabled === false) continue;
     if (c.route.deprecated && !includeDeprecated) continue;
     const match = c.re.exec(cleanPath);
     if (match) {

@@ -12,6 +12,7 @@ import {
   getConfigBackingKey,
   getConfigBackingPatch,
   selectScopedOverride,
+  isSparseRule,
 } from "shared/util";
 import {
   FeatureInterface,
@@ -25,10 +26,20 @@ import {
   buildConstantValueMap,
   resolveConstantRefs,
 } from "shared/sdk-versioning";
-import { Revision } from "shared/enterprise";
+import {
+  ArmableRevision,
+  Revision,
+  getRevisionUpdatableFields,
+  isArmedToPublish,
+  normalizeProposedChanges,
+} from "shared/enterprise";
 import type { FeatureValues } from "back-end/src/util/featureValues";
 import { Context } from "back-end/src/models/BaseModel";
 import { getResolvableValues } from "back-end/src/services/resolvableValues";
+import {
+  applyPatchToSnapshot,
+  buildMergeDesiredState,
+} from "back-end/src/revisions/util";
 import {
   collectValidateConfigRevisionHookResults,
   runValidateConfigRevisionHooks,
@@ -40,6 +51,7 @@ import {
 } from "back-end/src/revisions/publishGates";
 import {
   BadRequestError,
+  SchemaValidationError,
   SoftWarningError,
   TerminalPublishError,
 } from "back-end/src/util/errors";
@@ -54,6 +66,55 @@ type ConfigLeaf = Pick<ConfigInterface, "key" | "name" | "value"> & {
   extends?: string[];
   extensible?: boolean;
 };
+
+// Every field validation reads, picked in one place so no app or REST write,
+// nor publish, can judge a value with one of them left at live's. `changes` are
+// spread over `base`, so a cleared schema, parent or mixin list stays cleared.
+export function configValidationLeaf(
+  base: ConfigLeaf,
+  changes: Record<string, unknown> = {},
+): ConfigLeaf {
+  const config = { ...base, ...changes } as ConfigLeaf;
+  return {
+    key: config.key,
+    name: config.name,
+    value: config.value,
+    schema: config.schema,
+    parent: config.parent,
+    extends: config.extends,
+    extensible: config.extensible,
+  };
+}
+
+// What a draft shows: its snapshot and changes over live. A write that patches a
+// field builds on it, so live drift since surfaces as a merge conflict at
+// publish rather than a change that silently lands as nothing.
+export function configDraftContent(
+  live: ConfigInterface,
+  revision: Pick<Revision, "target">,
+): ConfigInterface {
+  return {
+    ...live,
+    ...applyPatchToSnapshot(
+      revision.target.snapshot as ConfigInterface,
+      normalizeProposedChanges(revision.target.proposedChanges),
+    ),
+  };
+}
+
+// What a draft would publish: live with the draft's own changes landed. App and
+// REST draft writes are judged against it, as publish judges them.
+export function configDraftState(
+  live: ConfigInterface,
+  revision: Pick<Revision, "target">,
+): ConfigInterface {
+  return buildMergeDesiredState(
+    live as unknown as Record<string, unknown>,
+    revision.target.snapshot as Record<string, unknown>,
+    revision.target.proposedChanges,
+    getRevisionUpdatableFields("config"),
+  ) as unknown as ConfigInterface;
+}
 
 // Resolve a config's effective schema fields + extensibility across its full
 // base DAG (parent + every `extends` mixin) — the same accumulation
@@ -109,7 +170,7 @@ async function collectConfigValueErrors(
       fields,
       additionalProperties,
     });
-    if (!res.valid) errors.push(`${label}: ${res.errors.join(", ")}`);
+    if (!res.valid) errors.push(`${label}: ${res.errors.join("; ")}`);
   };
   check(values.value, "value");
   return errors;
@@ -124,12 +185,27 @@ export async function assertConfigValueValid(
   context: Context,
   leaf: ConfigLeaf,
   values: ConfigValues,
+  // The draft the write stays in, null for one it opens. Unless armed to publish,
+  // it may keep a value its schema rejects once the writer sends ignoreWarnings.
+  opts?: { draft: ArmableRevision | null },
 ): Promise<void> {
   if (context.canSkipSchemaValidationFor("config")) return;
   // Warn-only mode: never block a write; the editor + REST surface the issue.
   if (context.org.settings?.blockPublishOnSchemaError === false) return;
   const errors = await collectConfigValueErrors(context, leaf, values);
-  if (errors.length) throw new BadRequestError(errors.join("; "));
+  if (!errors.length) return;
+  if (!opts || (opts.draft && isArmedToPublish(opts.draft))) {
+    throw new BadRequestError(errors.join("; "));
+  }
+  if (context.ignoreWarnings) return;
+  throw new SoftWarningError(
+    "This draft's value doesn't match its schema, so it can't be published as it is:\n" +
+      errors.join("\n"),
+    [
+      "This draft can't be published until its value matches its schema.",
+      ...errors,
+    ],
+  );
 }
 
 // The config's own value keys that no longer conform to its effective
@@ -405,7 +481,7 @@ export async function assertConfigValueValidForPublish(
   if (opts?.deferred) {
     throw new TerminalPublishError(errors.join("; "));
   }
-  throw new BadRequestError(errors.join("; "));
+  throw new SchemaValidationError(errors.join("; "));
 }
 
 // Cross-field invariants, enforced from the revision adapter's applyChanges so
@@ -538,18 +614,17 @@ export function collectFeatureConfigBackedValues(
   return backed;
 }
 
-// The value strings the config net reads from a rule, by type — the fields
-// whose change makes a rule worth re-validating.
-export function configCheckedRuleValues(
-  rule: FeatureRule,
-): (string | undefined)[] {
+// What makes a rule worth re-validating once it changes: its value strings, by
+// type, and whether they're sparse patches.
+export function configCheckedRuleValues(rule: FeatureRule): unknown[] {
+  const sparse = isSparseRule(rule);
   switch (rule.type) {
     case "force":
     case "rollout":
-      return [rule.value];
+      return [sparse, rule.value];
     case "experiment-ref":
     case "contextual-bandit-ref":
-      return (rule.variations ?? []).map((v) => v.value);
+      return [sparse, ...(rule.variations ?? []).map((v) => v.value)];
     case "experiment":
       return (rule.values ?? []).map((v) => v.value);
     case "safe-rollout":
@@ -635,7 +710,7 @@ async function collectConfigBackedSchemaInvariantErrors(
       fields: effectiveSchema,
       additionalProperties,
     });
-    if (!res.valid) errors.push(`${label}: ${res.errors.join(", ")}`);
+    if (!res.valid) errors.push(`${label}: ${res.errors.join("; ")}`);
 
     // Feature-own reference resolution: re-check the concrete resolved patch
     // per environment when this value carries a `@const:`/`@config:` ref.

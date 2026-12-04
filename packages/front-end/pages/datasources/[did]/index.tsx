@@ -563,7 +563,11 @@ const DataSourcePage: FC = () => {
           ? {
               display: "flex",
               flexDirection: "column",
-              height: pageHeight ?? "calc(100vh - 56px)",
+              // The window under the header and any bar pinned there, less
+              // the page frame's spacing above and below.
+              height:
+                pageHeight ??
+                "calc(100vh - var(--page-top-offset) - var(--page-top-padding) - var(--page-bottom-padding))",
               overflow: "hidden",
               boxSizing: "border-box",
             }
@@ -632,6 +636,14 @@ const DataSourcePage: FC = () => {
           />
         ) : null}
       </Flex>
+      {d.verifyServerCert === false && (
+        <Callout status="warning" mt="3">
+          The database&apos;s SSL certificate could not be verified against the
+          CA Cert saved for this Data Source, so the connection is encrypted but
+          the server&apos;s identity is not checked. Fix the CA Cert or host in
+          the connection settings, or remove the CA Cert.
+        </Callout>
+      )}
       {d.type === "mixpanel" && (
         <Callout status="warning" mt="3">
           Using Mixpanel as a direct data source is deprecated and no longer
@@ -1070,6 +1082,8 @@ const DataSourcePage: FC = () => {
                     canEdit={canUpdateDataSourceSettings}
                     onRefresh={refreshDataSource}
                     showTitle
+                    // Its own tab appears once it exists, so go there
+                    onCreated={() => setTab("event-forwarder")}
                   />
                 </Frame>
               ) : null}

@@ -26,6 +26,9 @@ export type Props = {
   error?: string;
   errorLevel?: "error" | "warning";
   description?: string | ReactElement;
+  // Size "sm" and color "inherit" match RadioGroup option descriptions.
+  descriptionSize?: SharedSize<"sm" | "md" | "lg">;
+  descriptionColor?: "text-mid" | "inherit";
   weight?: "bold" | "regular" | "medium";
   setValue: (value: boolean) => void;
   required?: boolean;
@@ -46,6 +49,8 @@ export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
     checkboxTooltip,
     setValue,
     description,
+    descriptionSize,
+    descriptionColor = "text-mid",
     error,
     errorLevel = "error",
     weight = "bold",
@@ -95,10 +100,25 @@ export default forwardRef<HTMLLabelElement, Props>(function Checkbox(
         ) : (
           checkboxEl
         )}
-        <Flex direction="column" gap="1">
+        {/* Its baseline is the label's first line, not the box's bottom edge,
+            so a label beside it lines up. Centred labels keep their place. */}
+        <Flex
+          direction="column"
+          gap="1"
+          style={align === "center" ? undefined : { alignSelf: "baseline" }}
+        >
           <Text weight={weight}>{label}</Text>
           {description && (
-            <Text weight="regular" style={{ color: "var(--color-text-mid)" }}>
+            <Text
+              weight="regular"
+              size={descriptionSize && radixSize(descriptionSize)}
+              style={{
+                color:
+                  descriptionColor === "inherit"
+                    ? undefined
+                    : "var(--color-text-mid)",
+              }}
+            >
               {description}
             </Text>
           )}

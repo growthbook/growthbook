@@ -5,7 +5,7 @@ import {
   hasPermission,
   hasSuperAdminPermission,
 } from "shared/permissions";
-import { SuperAdmin } from "shared/validators";
+import { SuperAdmin, SuperAdminPermission } from "shared/validators";
 import {
   EventUserLoggedIn,
   EventUserRequestedBy,
@@ -46,8 +46,25 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { TeamModel } from "back-end/src/models/TeamModel";
 import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { ApiKeyModel } from "back-end/src/models/ApiKeyModel";
+import {
+  _dangerousUseSuperAdminToken,
+  SUPER_ADMIN_TOKEN_PREFIX,
+} from "back-end/src/models/SuperAdminTokenModel";
+import {
+  DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT,
+  IS_CLOUD,
+} from "back-end/src/util/secrets";
+import {
+  isCrossOrgRequest,
+  isProxyLoadReport,
+  isProxyTokenRequest,
+} from "back-end/src/util/superAdminRequests";
 import { getAuthConnection, processJWT } from "back-end/src/services/auth";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
+import {
+  getRequestSource,
+  runAsRequestSource,
+} from "back-end/src/services/growthbook";
 
 export default function authenticateApiRequestMiddleware(
   req: Request & ApiRequestLocals,
@@ -182,7 +199,7 @@ function authenticateWithJwt(
 
       await licenseInit(context.org, getUserCodesForOrg, getLicenseMetaData);
 
-      next();
+      runAsRequestSource(getRequestSource(req), next);
     })
     .catch((e) => {
       if (res.headersSent) return;
@@ -232,6 +249,10 @@ function authenticateWithApiKey(
       ? Buffer.from(value.trim(), "base64").toString("ascii").split(":")[0]
       : value.trim();
 
+  if (secretKey.startsWith(SUPER_ADMIN_TOKEN_PREFIX)) {
+    return authenticateWithSuperAdminToken(req, res, next, secretKey);
+  }
+
   // Lookup organization by secret key and store in req
   dangerousLookupOrganizationByApiKey(secretKey)
     .then(async (apiKeyDoc) => {
@@ -270,6 +291,7 @@ function authenticateWithApiKey(
         );
       }
       req.apiKey = id || "";
+      let legacyProxyAccess = false;
 
       // If it's a personal access token API key, store the user ID in req
       if (userId) {
@@ -277,8 +299,22 @@ function authenticateWithApiKey(
         if (!req.user) {
           throw new Error("Could not find user attached to this API key");
         }
-        // Super-admin authority bypasses roles, so a scoped token never carries it.
-        if (apiKeyDoc.scoped) req.user = { ...req.user, superAdmin: false };
+        // A user's tokens never carry their super admin access; that takes a
+        // super admin token. Deprecated exception: a self-hosted GrowthBook
+        // Proxy set up with a super admin's token keeps the requests it
+        // makes, in MULTI_ORG mode or in an org they aren't in.
+        legacyProxyAccess =
+          !IS_CLOUD &&
+          !DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT &&
+          !apiKeyDoc.scoped &&
+          !apiKeyDoc.oauthClientId &&
+          !apiKeyDoc.isVisualEditorKey &&
+          hasSuperAdminPermission(req.user.superAdmin, "impersonate") &&
+          isProxyTokenRequest(req);
+        req.user = {
+          ...req.user,
+          superAdmin: legacyProxyAccess ? ["impersonate"] : false,
+        };
       }
 
       let asOrg = organization;
@@ -291,7 +327,7 @@ function authenticateWithApiKey(
         }
         if (!hasSuperAdminPermission(req.user?.superAdmin, "impersonate")) {
           throw new Error(
-            "Only super admins with the impersonate permission can use the x-organization header",
+            "Personal access tokens can't use the x-organization header. Use a super admin token with the impersonate permission instead.",
           );
         } else {
           asOrg = xOrganizationHeader;
@@ -312,6 +348,21 @@ function authenticateWithApiKey(
         }
       }
       req.organization = org;
+
+      // Only when the request leaned on it, so a super admin's ordinary use
+      // of their own token isn't flagged.
+      if (
+        legacyProxyAccess &&
+        (req.query.multiOrg ||
+          asOrg !== organization ||
+          !isApiKeyForUserInOrganization(apiKeyDoc, org))
+      ) {
+        req.log.warn(
+          { apiKeyId: id },
+          "DEPRECATED: a personal access token used its owner's super admin access for the GrowthBook Proxy. Replace the proxy's SECRET_API_KEY with a super admin token; this will stop working in a future release.",
+        );
+        res.set("Deprecation", "true");
+      }
 
       // Turning the org setting on revokes every user-attributed token
       // immediately, without touching the stored docs.
@@ -428,12 +479,140 @@ function authenticateWithApiKey(
       await licenseInit(org, getUserCodesForOrg, getLicenseMetaData);
 
       // Continue to the actual request handler
-      next();
+      runAsRequestSource(getRequestSource(req), next);
     })
     .catch((e) => {
       res.status(401).json({
         message: e.message,
       });
+    });
+}
+
+// A super admin token isn't tied to a user or an organization. With an
+// X-Organization header it can read that org. Without one it can only make
+// the instance-wide requests. A token with only the `proxy` permission is
+// limited further, to the requests a GrowthBook Proxy makes.
+function authenticateWithSuperAdminToken(
+  req: Request & ApiRequestLocals,
+  res: Response & { log: Request["log"] },
+  next: NextFunction,
+  secretKey: string,
+) {
+  const xOrganizationHeader = req.headers["x-organization"] as string;
+
+  _dangerousUseSuperAdminToken(secretKey)
+    .then(async (token) => {
+      // `proxy` acts as `impersonate`, but only on the proxy's own requests
+      const proxyAccess =
+        token.permissions.includes("proxy") && isProxyTokenRequest(req);
+      const permissions: SuperAdminPermission[] = token.permissions.filter(
+        (p) => p !== "proxy",
+      );
+      if (proxyAccess) permissions.push("impersonate");
+      // Only so `validateIsSuperUserRequest` can check the token's permissions
+      const user = {
+        id: token.id,
+        name: token.description,
+        email: "",
+        verified: true,
+        superAdmin: permissions,
+      };
+      const eventAudit = apiKeyEventUser({
+        apiKeyId: token.id,
+        key: token,
+        owner: null,
+        requester: null,
+      });
+      req.apiKey = token.id;
+      req.user = user;
+      req.isSuperAdminToken = true;
+      req.eventAudit = eventAudit;
+
+      if (!xOrganizationHeader) {
+        if (!isCrossOrgRequest(req)) {
+          return res.status(400).json({
+            message:
+              "This request requires an X-Organization header when using a super admin token",
+          });
+        }
+        res.log = req.log = req.log.child(getCustomLogProps(req as Request));
+        return runAsRequestSource(getRequestSource(req), next);
+      }
+
+      if (!hasSuperAdminPermission(permissions, "impersonate")) {
+        throw new Error(
+          "This super admin token needs the impersonate permission to make this request with the x-organization header",
+        );
+      }
+      const org = await getOrganizationById(xOrganizationHeader);
+      if (!org) {
+        throw new Error(
+          `Could not find organization from x-organization header: ${xOrganizationHeader}`,
+        );
+      }
+      req.organization = org;
+
+      const teams = await TeamModel.dangerousGetTeamsForOrganization(org.id);
+      // Read-only in every org, like an org's own read-only API key but with
+      // no project restrictions. Writes would need an identity that scheduled
+      // work and ownership can point back to, which a token doesn't have.
+      // The one exception: a proxy reporting which uploads it loaded, which
+      // takes publish access to the saved group and creates nothing to own.
+      const apiKeyDoc: ApiKeyInterface = {
+        id: token.id,
+        key: "",
+        secret: true,
+        role: proxyAccess && isProxyLoadReport(req) ? "admin" : "readonly",
+        organization: org.id,
+        description: token.description,
+        dateCreated: token.dateCreated,
+        dateUpdated: token.dateCreated,
+        limitAccessByEnvironment: false,
+        environments: [],
+      };
+
+      req.context = new ReqContextClass({
+        org,
+        auditUser: eventAudit,
+        teams,
+        role: apiKeyDoc.role,
+        apiKey: token.id,
+        apiKeyData: apiKeyDoc,
+        req,
+      });
+
+      req.checkPermissions = (
+        permission: Permission,
+        project?: string | (string | undefined)[] | undefined,
+        envs?: string[] | Set<string>,
+      ) => {
+        const projects = Array.isArray(project)
+          ? project.length > 0
+            ? project
+            : [undefined]
+          : [project];
+        for (const p of projects) {
+          verifyApiKeyPermission({
+            apiKey: apiKeyDoc,
+            permission,
+            organization: org,
+            project: p,
+            environments: envs ? [...envs] : undefined,
+            teams,
+            superAdmin: false,
+          });
+        }
+      };
+
+      res.log = req.log = req.log.child(getCustomLogProps(req as Request));
+      req.audit = async (data) => {
+        await req.context.auditLog(data);
+      };
+      await licenseInit(org, getUserCodesForOrg, getLicenseMetaData);
+      runAsRequestSource(getRequestSource(req), next);
+    })
+    .catch((e) => {
+      res.status(401).json({ message: e.message });
     });
 }
 

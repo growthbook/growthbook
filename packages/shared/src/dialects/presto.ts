@@ -11,6 +11,9 @@ export const prestoDialect: SqlDialect = {
   ...baseDialect,
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "trino",
+  // PrestoDB and Trino < 482 can't parse `IS TRUE` / `IS FALSE`.
+  evalBoolean: (col: string, value: boolean) =>
+    `${col} = ${value ? "true" : "false"}`,
   toTimestamp: (date: Date) =>
     `from_iso8601_timestamp('${date.toISOString()}')`,
   addTime: (

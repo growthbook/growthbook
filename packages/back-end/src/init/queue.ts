@@ -29,8 +29,8 @@ import addExperimentStatusUpdateJob from "back-end/src/jobs/updateExperimentStat
 import updateAutoSlicesJob from "back-end/src/jobs/updateAutoSlices";
 import updateAggregatedFactTablesJob from "back-end/src/jobs/updateAggregatedFactTables";
 import addRampScheduleJob from "back-end/src/jobs/updateRampSchedules";
+import addDagJob from "back-end/src/jobs/runDags";
 import addScheduledPublishJob from "back-end/src/jobs/updateScheduledPublishes";
-import addSyncManagedWarehouseJsonErgonomicsJob from "back-end/src/jobs/syncManagedWarehouseJsonErgonomics";
 import addMigrateManagedWarehouseJob from "back-end/src/jobs/migrateManagedWarehouse";
 import addRecreateManagedWarehouseTablesJob from "back-end/src/jobs/recreateManagedWarehouseTables";
 import addApiKeyExpirationJob from "back-end/src/jobs/apiKeyExpiration";
@@ -68,9 +68,9 @@ export async function queueInit() {
   addApiKeyExpirationJob(agenda);
   updateAggregatedFactTablesJob(agenda);
   addRampScheduleJob(agenda);
+  addDagJob(agenda);
   addScheduledPublishJob(agenda);
   addSlackAssistantJobs(agenda);
-  await addSyncManagedWarehouseJsonErgonomicsJob(agenda);
   await addMigrateManagedWarehouseJob(agenda);
   await addRecreateManagedWarehouseTablesJob(agenda);
   initRampScheduleHooks();

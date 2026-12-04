@@ -1,5 +1,5 @@
 import { Response } from "express";
-import { cloneDeep } from "lodash";
+import { cloneDeep, isEqual } from "lodash";
 import { z } from "zod";
 import { freeEmailDomains } from "free-email-domains-typescript";
 import {
@@ -81,8 +81,9 @@ import {
   revokeInvite,
   setLicenseKey,
   assertProjectRulesReferenceProjects,
+  getContextForAgendaJobByOrgObject,
 } from "back-end/src/services/organizations";
-import { BadRequestError } from "back-end/src/util/errors";
+import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { updatePassword } from "back-end/src/services/users";
 import {
   auditDetailsCreate,
@@ -140,6 +141,10 @@ import {
 } from "back-end/src/util/signup-attribution";
 import { usingOpenId } from "back-end/src/services/auth";
 import { getSdkPayloadSizeAlerts } from "back-end/src/services/sdkPayloadSize";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
 import { getSSOConnectionSummary } from "back-end/src/models/SSOConnectionModel";
 import { getUserPermissions } from "back-end/src/util/organization.util";
 import {
@@ -154,24 +159,34 @@ import {
 } from "back-end/src/models/UserModel";
 import {
   getAllExperiments,
+  getAllPayloadExperiments,
+  getAllURLRedirectExperiments,
+  getAllVisualExperiments,
   getExperimentsForActivityFeed,
   hasNonDemoExperiment,
 } from "back-end/src/models/ExperimentModel";
+import { getAllCbVisualExperiments } from "back-end/src/models/VisualChangesetModel";
+import { filterServedCbVisualExperiments } from "back-end/src/services/contextualBanditPayload";
+import {
+  queueSDKPayloadRefresh,
+  refreshSDKPayloadCache,
+} from "back-end/src/services/features";
+import { findServingSDKConnections } from "back-end/src/models/SdkConnectionModel";
+import {
+  getAutoExperimentAccess,
+  getAutoExperimentSettingsUpdate,
+  getLiveAutoExperimentUsage,
+} from "back-end/src/services/autoExperiments";
 import { getAuditHistory } from "back-end/src/models/AuditModel";
 import {
   canReadApiKeyHistory,
   getApiKeyIdsHiddenFromKeyViewers,
 } from "back-end/src/services/apiKeyHistory";
-import { fireSdkWebhook } from "back-end/src/jobs/sdkWebhooks";
 import {
   getInstallationName,
   getLicenseMetaData,
   getUserCodesForOrg,
 } from "back-end/src/services/licenseData";
-import {
-  assertCanUseSDKConnections,
-  findSDKConnectionsByIds,
-} from "back-end/src/models/SdkConnectionModel";
 import {
   getLicense,
   licenseInit,
@@ -451,7 +466,16 @@ export async function putMemberProjectRole(
 
   // Project-admins can update project roles for their project - so we check if they have the canUpdateProject permission
   // rather than the canManageTeam permission
-  if (!context.permissions.canUpdateProject(projectRole.project)) {
+  const existingRules = org.members.find((m) => m.id === id)?.projectRoles;
+  if (
+    !context.permissions.canUpdateProject(projectRole.project) ||
+    !context.permissions.canChangeProjectRoles(existingRules, [
+      ...(existingRules ?? []).filter(
+        (rule) => rule.project !== projectRole.project,
+      ),
+      projectRole,
+    ])
+  ) {
     context.permissions.throwPermissionError();
   }
 
@@ -972,6 +996,11 @@ export async function getOrganization(
     agreements: agreementsAgreed || [],
     aiKeyProviders,
     sttModel,
+    newAppShell: getBackendFeatureValue(
+      "new-app-shell",
+      false,
+      getTrustedOrgAttributes(org),
+    ),
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],
@@ -1204,7 +1233,7 @@ export async function putNamespaces(
   // Make sure this namespace exists
   const target = namespaces.find((n) => n.name === name);
   if (!target) {
-    throw new Error("Namespace not found.");
+    throw new NotFoundError("Namespace not found.");
   }
 
   await assertNamespaceHashAttributeChangeAllowed(
@@ -1278,7 +1307,7 @@ export async function deleteNamespace(
   });
 
   if (namespaces.length === updatedNamespaces.length) {
-    throw new Error("Namespace not found.");
+    throw new NotFoundError("Namespace not found.");
   }
 
   await assertNamespaceNotInUse(context, name, "delete");
@@ -1664,7 +1693,12 @@ export async function putOrganization(
         throw new Error(
           "Not supported: Updating organization environments not supported via this route.",
         );
-      } else if (k === "sdkInstructionsViewed" || k === "visualEditorEnabled") {
+      } else if (k === "autoExperiments") {
+        settings.autoExperiments = getAutoExperimentSettingsUpdate(
+          context,
+          settings.autoExperiments,
+        );
+      } else if (k === "sdkInstructionsViewed") {
         if (
           !context.permissions.canCreateSDKConnection({
             projects: [],
@@ -1706,6 +1740,13 @@ export async function putOrganization(
           "Saved Groups approval flows require the Require Approvals enterprise feature.",
         );
       }
+      if (
+        settings?.approvalFlows?.sdkConnections?.some((rule) => rule?.required)
+      ) {
+        throw new Error(
+          "SDK Connections approval flows require the Require Approvals enterprise feature.",
+        );
+      }
     }
 
     if (name) {
@@ -1734,10 +1775,10 @@ export async function putOrganization(
     if (ownerEmail && ownerEmail !== org.ownerEmail) {
       // the owner email is being changed
       const newOwnerUser = await getUserByEmail(ownerEmail);
-      if (!newOwnerUser) {
-        throw Error("New owner does not have an account");
+      if (!newOwnerUser || !org.members.some((m) => m.id === newOwnerUser.id)) {
+        throw Error("The new owner must be a member of this organization");
       }
-      updates.ownerEmail = ownerEmail;
+      updates.ownerEmail = newOwnerUser.email;
       orig.ownerEmail = org.ownerEmail;
       // send email to original owner and new owner alerting them of the change:
       try {
@@ -1745,7 +1786,7 @@ export async function putOrganization(
           req.email,
           org.name,
           org.ownerEmail,
-          ownerEmail,
+          newOwnerUser.email,
         );
       } catch (e) {
         req.log.error(e, "Failed to send owner email change email");
@@ -1817,6 +1858,18 @@ export async function putOrganization(
       );
     }
 
+    const newMetricsWindow = settings?.newMetricsUpdateWindowHours;
+    if (
+      (newMetricsWindow ?? null) !== null &&
+      (typeof newMetricsWindow !== "number" ||
+        !Number.isFinite(newMetricsWindow) ||
+        newMetricsWindow < 0)
+    ) {
+      context.throwBadRequestError(
+        "The new metrics update window must be a number of hours, at least 0",
+      );
+    }
+
     const topValuesLookbackValue = settings?.topValuesLookbackValue;
     if (
       typeof topValuesLookbackValue === "number" &&
@@ -1829,7 +1882,42 @@ export async function putOrganization(
       );
     }
 
+    // Only the SDK Connections whose payload can change: most serve no
+    // visual editor or URL redirect experiments either way.
+    // Read with full access: the admin may not be able to see every Project,
+    // and a connection they can't see must stop serving too.
+    const autoExperimentConnections =
+      updates.settings &&
+      !isEqual(updates.settings.autoExperiments, org.settings?.autoExperiments)
+        ? (
+            await findServingSDKConnections(
+              getContextForAgendaJobByOrgObject(org),
+            )
+          ).filter(
+            (c) =>
+              !isEqual(
+                getAutoExperimentAccess(org, c),
+                getAutoExperimentAccess({ settings: updates.settings }, c),
+              ),
+          )
+        : [];
+
     await updateOrganization(org.id, updates);
+
+    if (autoExperimentConnections.length) {
+      // The rebuild reads the opt-ins off the context's organization.
+      org.settings = updates.settings;
+      queueSDKPayloadRefresh({
+        context,
+        payloadKeys: [],
+        sdkConnections: autoExperimentConnections,
+        auditContext: {
+          event: "updated",
+          model: "organization",
+          id: org.id,
+        },
+      });
+    }
 
     await req.audit({
       event: "organization.update",
@@ -2331,30 +2419,70 @@ export async function getLegacyWebhooks(req: AuthRequest, res: Response) {
   });
 }
 
+// What turning each opt-in off would stop serving, so the settings page can
+// say so first.
+export async function getAutoExperimentUsage(req: AuthRequest, res: Response) {
+  const context = getContextFromReq(req);
+  if (!context.permissions.canManageOrgSettings()) {
+    context.permissions.throwPermissionError();
+  }
+  // Read with full access: what stops serving doesn't depend on who asks.
+  const full = getContextForAgendaJobByOrgObject(context.org);
+  const experimentMap = await getAllPayloadExperiments(full);
+  const [visualExperiments, redirectExperiments, cbVisualExperiments] =
+    await Promise.all([
+      getAllVisualExperiments(full, experimentMap),
+      getAllURLRedirectExperiments(full, experimentMap),
+      getAllCbVisualExperiments(full),
+    ]);
+  res.status(200).json({
+    status: 200,
+    usage: getLiveAutoExperimentUsage({
+      visualExperiments,
+      redirectExperiments,
+      cbVisualExperiments: filterServedCbVisualExperiments(cbVisualExperiments),
+      // Names stay hidden for Projects the caller can't read.
+      canReadProject: (project) =>
+        context.permissions.canReadSingleProjectResource(project),
+    }),
+  });
+}
+
+// For a change that nothing else rebuilds payloads for, such as an environment
+// variable that alters what they carry.
+export async function postRebuildSDKPayloads(req: AuthRequest, res: Response) {
+  const context = getContextFromReq(req);
+  if (!context.permissions.canManageOrgSettings()) {
+    context.permissions.throwPermissionError();
+  }
+  // Read with full access: the admin may not be able to see every Project.
+  const sdkConnections = await findServingSDKConnections(
+    getContextForAgendaJobByOrgObject(context.org),
+  );
+  // Awaited, so the response comes after the rebuild. A single connection
+  // that fails to rebuild is still only logged.
+  await refreshSDKPayloadCache({
+    context,
+    payloadKeys: [],
+    sdkConnections,
+    auditContext: {
+      event: "rebuilt",
+      model: "organization",
+      id: context.org.id,
+    },
+  });
+  res.status(200).json({
+    status: 200,
+    sdkConnections: sdkConnections.length,
+  });
+}
+
 export async function testSDKWebhook(
   req: AuthRequest<Record<string, unknown>, { id: string }>,
   res: Response,
 ) {
-  const webhookId = req.params.id;
-
   const context = getContextFromReq(req);
-  const webhook = await context.models.sdkWebhooks.getById(webhookId);
-  if (!webhook) {
-    throw new Error("Could not find webhook");
-  }
-
-  const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-  if (!conns.length) {
-    throw new Error("Could not find any SDK connection tied to this webhook");
-  }
-
-  if (!conns.every((c) => context.permissions.canUpdateSDKWebhook(c))) {
-    context.permissions.throwPermissionError();
-  }
-
-  await fireSdkWebhook(context, webhook).catch(() => {
-    // Do nothing, already being logged in Mongo
-  });
+  await context.models.sdkWebhooks.testDirect(req.params.id);
   res.status(200).json({
     status: 200,
   });
@@ -2365,49 +2493,13 @@ export async function putSDKWebhook(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-
-  const { id } = req.params;
-  const webhook = await context.models.sdkWebhooks.getById(id);
-  if (!webhook) {
-    throw new Error("Could not find webhook");
-  }
-
-  const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-  if (!conns.length) {
-    throw new Error("Could not find any SDK connection tied to this webhook");
-  }
-
-  if (!conns.every((c) => context.permissions.canUpdateSDKWebhook(c))) {
-    context.permissions.throwPermissionError();
-  }
-
-  const parsedUpdates = updateSdkWebhookValidator.parse(req.body);
-  if (parsedUpdates.sdks) {
-    await assertCanUseSDKConnections(
-      context,
-      parsedUpdates.sdks.filter((sdk) => !webhook.sdks.includes(sdk)),
-      (c) => context.permissions.canUpdateSDKWebhook(c),
-    );
-  }
-
-  // Reset failure state when endpoint changes
-  const resetFields =
-    parsedUpdates.endpoint && parsedUpdates.endpoint !== webhook.endpoint
-      ? { consecutiveFailures: 0, disabled: false }
-      : {};
-
-  const updatedWebhook = await context.models.sdkWebhooks.update(webhook, {
-    ...parsedUpdates,
-    ...resetFields,
-  });
-
-  // Fire the webhook now that it has changed
-  fireSdkWebhook(context, updatedWebhook).catch(() => {
-    // Do nothing, already being logged in Mongo
-  });
+  const { webhook } = await context.models.sdkWebhooks.updateDirect(
+    req.params.id,
+    updateSdkWebhookValidator.parse(req.body),
+  );
   res.status(200).json({
     status: 200,
-    webhook: updatedWebhook,
+    webhook,
   });
 }
 
@@ -2433,20 +2525,7 @@ export async function deleteSDKWebhook(
   res: Response,
 ) {
   const context = getContextFromReq(req);
-  const { id } = req.params;
-
-  const webhook = await context.models.sdkWebhooks.getById(id);
-  if (webhook) {
-    // It's ok if conns is empty here
-    // We still want to allow deleting orphaned webhooks
-    const conns = await findSDKConnectionsByIds(context, webhook.sdks);
-    if (!conns.every((c) => context.permissions.canDeleteSDKWebhook(c))) {
-      context.permissions.throwPermissionError();
-    }
-  }
-
-  await context.models.sdkWebhooks.deleteById(id);
-
+  await context.models.sdkWebhooks.deleteDirect(req.params.id);
   res.status(200).json({
     status: 200,
   });
@@ -2553,8 +2632,8 @@ export async function addOrphanedUser(
   // Make sure user exists
   const user = await getUserById(id);
   if (!user) {
-    return res.status(400).json({
-      status: 400,
+    return res.status(404).json({
+      status: 404,
       message: "Cannot find user with that id",
     });
   }
@@ -2634,8 +2713,8 @@ export async function deleteOrphanedUser(
   // Make sure user exists
   const user = await getUserById(id);
   if (!user) {
-    return res.status(400).json({
-      status: 400,
+    return res.status(404).json({
+      status: 404,
       message: "Cannot find user with that id",
     });
   }
@@ -2703,6 +2782,22 @@ export async function putAdminResetUserPassword(
         "Cannot change password of users outside your organization.",
       );
     }
+  }
+
+  const user = await getUserById(userToUpdateId);
+  if (!user) {
+    return res.status(404).json({
+      status: 404,
+      message: "Cannot find user with that id",
+    });
+  }
+  // Setting a password takes over the account, super admin access included
+  if (!holdsAllSuperAdminPermissions(req.superAdmin, user.superAdmin)) {
+    return res.status(403).json({
+      status: 403,
+      message:
+        "You cannot change the password of a user with more super admin access than you",
+    });
   }
 
   await updatePassword(userToUpdateId, updatedPassword);

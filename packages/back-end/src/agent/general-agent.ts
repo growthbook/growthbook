@@ -2,7 +2,10 @@ import { randomUUID } from "crypto";
 import { setTimeout as delay } from "timers/promises";
 import { z } from "zod";
 import type { AIChatMessage } from "shared/ai-chat";
-import { offScreenDashboardWriteRejection } from "shared/enterprise";
+import {
+  offScreenDashboardWriteRejection,
+  parseDashboardApiPath,
+} from "shared/enterprise";
 import type { AIAgentPendingAction } from "shared/validators";
 import type { ReqContext } from "back-end/types/request";
 import type { ConversationBuffer } from "back-end/src/enterprise/services/conversation-buffer";
@@ -15,12 +18,13 @@ import {
 } from "back-end/src/enterprise/services/agent-handler";
 import { AWAITING_CONFIRMATION_RESULT } from "back-end/src/enterprise/services/stream-processor";
 import {
-  dispatchInternal,
+  dispatchForAgent,
   normalizePath,
   type DispatchInput,
   type DispatchResult,
 } from "back-end/src/agent/dispatcher";
 import { listDomainSkills, readSkill } from "back-end/src/agent/skills";
+import { describeShape, runJq } from "back-end/src/agent/jq";
 
 // =============================================================================
 // System prompt
@@ -43,8 +47,21 @@ How to use the \`callApi\` tool:
   \`body.exploration.status\`, not the HTTP status, to determine whether the
   query succeeded. If an exploration is still running, follow the loaded
   workflow's bounded \`wait\` and GET polling instructions.
+- On GET requests, pass \`jq\` whenever you need only part of a response: a few
+  fields per item, a count, a sum, a grouping. The filter runs on the response
+  \`body\`, and only its output comes back as \`body\` (an array when the
+  filter emits several values), so large lists stay out of the conversation.
+  Build several views in one call with an object, e.g.
+  \`{total: (.experiments | length), byStatus: (.experiments | group_by(.status) | map({status: .[0].status, n: length}))}\`.
+  If the filter fails, \`body\` is { jqError, shape }: fix the filter and call
+  again. \`jq\` is ignored on every other method and on Product Analytics
+  exploration results.
+- Use \`jq\` for selecting, counting, summing, and averaging only. Never
+  compute significance, confidence intervals, or lift yourself; report the
+  values the experiment results endpoints return.
 - If a response is too large, retry with narrower filters, pagination, fewer
-  dimensions, or a shorter date range.
+  dimensions, or a shorter date range. Where \`jq\` applies, the \`body\` also
+  carries the response \`shape\`, so you can retry with a \`jq\` filter instead.
 - Never invent endpoints — only call paths documented in a skill you've loaded.
 - When a write is the right next step, just issue the call. You do NOT need to
   ask the user to confirm writes before making them — issuing the call is how
@@ -309,7 +326,7 @@ export function buildAgentSystemPrompt(
   ].join("\n");
 }
 
-function buildGeneralAgentSystemPrompt(ctx: ReqContext): string {
+export function buildGeneralAgentSystemPrompt(ctx: ReqContext): string {
   return buildAgentSystemPrompt(ctx, [
     AGENT_API_GUIDANCE,
     WEB_ASK_USER_GUIDANCE.tool,
@@ -345,34 +362,57 @@ function stripConfirmFromSqlBody(path: string, body: unknown): unknown {
   );
 }
 
+/** A draft edit is private to the dashboard's editors, so it runs unconfirmed. Publishing and a block that runs the agent's own SQL do not. */
+const isDashboardDraftEdit = (path: string, body: unknown) =>
+  parseDashboardApiPath(path)?.draft === "edit" &&
+  (body as { type?: unknown } | null)?.type !== "sql-exploration";
+
+/** Non-GET calls that compute data without changing configuration. */
+function isReadOnlyWrite(method: string, path: string): boolean {
+  if (/^\/api\/v[12]\/experiments\/[^/]+\/snapshot\/?$/.test(path)) {
+    return true;
+  }
+  if (
+    method === "POST" &&
+    /^\/api\/v1\/product-analytics\/(metric|fact-table|data-source|funnel)-exploration\/?$/.test(
+      path,
+    )
+  ) {
+    return true;
+  }
+  // SQL query endpoints are read-only POSTs with their own cost confirmation
+  return SQL_QUERY_PATH_RE.test(path);
+}
+
+/** A call that reads, or only runs a query: what a read-only agent may make. */
+export function isReadOnlyAgentCall(
+  input: Pick<DispatchInput, "method" | "path">,
+): boolean {
+  return (
+    input.method === "GET" ||
+    isReadOnlyWrite(input.method, normalizePath(input.path))
+  );
+}
+
 /**
  * Deterministic mutation gate. Any non-GET call mutates configuration and is
  * parked for explicit user confirmation, except a small allowlist of
- * read-only POSTs that compute data without changing configuration.
+ * read-only POSTs that compute data without changing configuration, and
+ * edits to a dashboard's draft.
  *
  * The path is normalized first (via the dispatcher's `normalizePath`) so the
  * allowlist matches regardless of whether the LLM sends `/api/v1/...`,
  * `/v1/...`, or `/...` — the same forms the dispatcher accepts when routing.
  */
-function requiresMutationConfirmation(input: DispatchInput): boolean {
+function requiresMutationConfirmation(
+  input: Pick<DispatchInput, "method" | "path" | "body">,
+): boolean {
   if (input.method === "GET") return false;
   const path = normalizePath(input.path);
-  if (/^\/api\/v[12]\/experiments\/[^/]+\/snapshot\/?$/.test(path)) {
-    return false;
-  }
-  if (
-    input.method === "POST" &&
-    /^\/api\/v1\/product-analytics\/(metric|fact-table|data-source|funnel)-exploration\/?$/.test(
-      path,
-    )
-  ) {
-    return false;
-  }
-  // SQL query endpoints are read-only POSTs with their own cost confirmation
-  if (SQL_QUERY_PATH_RE.test(path)) {
-    return false;
-  }
-  return true;
+  return (
+    !isReadOnlyWrite(input.method, path) &&
+    !isDashboardDraftEdit(path, input.body)
+  );
 }
 
 /** The page the user was on for the newest message that carried one. */
@@ -390,11 +430,15 @@ function latestPageContext(messages: AIChatMessage[]): string | undefined {
 function offScreenDashboardWrite(
   input: DispatchInput,
   messages: AIChatMessage[],
+  // Set by an agent that lives on one dashboard's page, such as the builder.
+  onScreenDashboardId?: string,
 ): { status: "rejected"; message: string } | undefined {
   const message = offScreenDashboardWriteRejection({
     method: input.method,
     path: normalizePath(input.path),
-    currentPage: latestPageContext(messages),
+    currentPage: onScreenDashboardId
+      ? `/product-analytics/dashboards/${onScreenDashboardId}`
+      : latestPageContext(messages),
   });
   return message ? { status: "rejected", message } : undefined;
 }
@@ -417,7 +461,10 @@ function coerceBody(body: unknown): unknown {
 /** Bound every callApi result before it reaches the model, SSE, or storage. */
 const MAX_BODY_CHARS = 64_000;
 
-function summarizeResult(result: DispatchResult): {
+function summarizeResult(
+  result: DispatchResult,
+  suggestJq: boolean,
+): {
   status: number;
   body: unknown;
 } {
@@ -425,19 +472,69 @@ function summarizeResult(result: DispatchResult): {
   if (serialized.length > MAX_BODY_CHARS) {
     return {
       status: result.status,
-      body: {
-        truncated: true,
-        message:
-          "Response was too large to return. Try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
-      },
+      body: suggestJq
+        ? {
+            truncated: true,
+            message:
+              "Response was too large to return. Retry with a `jq` filter that keeps only what you need (see `shape`), or try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+            shape: describeShape(result.body),
+          }
+        : {
+            truncated: true,
+            message:
+              "Response was too large to return. Try reducing the request scope with narrower filters, pagination, fewer dimensions, or a shorter date range.",
+          },
     };
   }
 
   return result;
 }
 
-function shapeCallApiResult(result: DispatchResult): DispatchResult {
-  return summarizeResult(result);
+type CallApiRequest = Pick<DispatchInput, "method" | "path">;
+
+// The chat UI draws charts from this body, so it is returned whole.
+const EXPLORATION_RESULT_PATH_RE =
+  /^\/api\/v1\/product-analytics\/explorations\/[^/]+\/?$/;
+
+// GET only: a failed filter would hide what a POST did, and a SQL read parked
+// for cost approval is replayed without its filter.
+function jqApplies({ method, path }: CallApiRequest): boolean {
+  return (
+    method === "GET" && !EXPLORATION_RESULT_PATH_RE.test(normalizePath(path))
+  );
+}
+
+async function applyJq(
+  request: CallApiRequest,
+  result: DispatchResult,
+  filter: string | undefined,
+): Promise<DispatchResult> {
+  if (
+    !filter ||
+    result.status < 200 ||
+    result.status >= 300 ||
+    !jqApplies(request)
+  ) {
+    return result;
+  }
+  const output = await runJq(result.body, filter, MAX_BODY_CHARS);
+  if (!output.ok) {
+    return {
+      status: result.status,
+      body: { jqError: output.error, shape: describeShape(result.body) },
+    };
+  }
+  return {
+    status: result.status,
+    body: output.values.length === 1 ? output.values[0] : output.values,
+  };
+}
+
+function shapeCallApiResult(
+  request: CallApiRequest,
+  result: DispatchResult,
+): DispatchResult {
+  return summarizeResult(result, jqApplies(request));
 }
 
 function safeStringify(v: unknown): string {
@@ -474,6 +571,17 @@ const callApiInputSchema = z.object({
       "Request body for POST/PUT/PATCH. Pass it as a JSON object/array " +
         "directly — do NOT wrap it in a JSON-encoded string. Example: " +
         '`{"foo": "bar"}`, not `"{\\"foo\\":\\"bar\\"}"`.',
+    ),
+  jq: z
+    .string()
+    .min(1)
+    .max(4000)
+    .optional()
+    .describe(
+      "A jq filter applied to a successful GET response body; only its output " +
+        "is returned as `body`. Use it to keep large responses out of the " +
+        "conversation, e.g. `.features | map({id, archived})`. Ignored on " +
+        "every other method.",
     ),
   title: z
     .string()
@@ -653,6 +761,7 @@ export function buildCoreAgentTools(
   ctx: ReqContext,
   buffer: ConversationBuffer,
   emit?: AgentEmit,
+  onScreenDashboardId?: string,
 ) {
   return {
     loadSkill: aiTool({
@@ -687,6 +796,7 @@ export function buildCoreAgentTools(
         const offScreen = offScreenDashboardWrite(
           dispatchInput,
           buffer.getMessages(),
+          onScreenDashboardId,
         );
         if (offScreen) return offScreen;
 
@@ -726,7 +836,7 @@ export function buildCoreAgentTools(
           return AWAITING_CONFIRMATION_RESULT;
         }
 
-        const result = await dispatchInternal(ctx, dispatchInput);
+        const result = await dispatchForAgent(ctx, dispatchInput);
 
         // SQL cost confirmation gate: when run-query returns
         // confirmation_required, park a confirmed re-call as a pending
@@ -771,7 +881,10 @@ export function buildCoreAgentTools(
           return AWAITING_CONFIRMATION_RESULT;
         }
 
-        return shapeCallApiResult(result);
+        return shapeCallApiResult(
+          dispatchInput,
+          await applyJq(dispatchInput, result, input.jq),
+        );
       },
     }),
 
@@ -830,9 +943,9 @@ export const generalAgentConfig: AgentConfig<GeneralAgentParams> = {
 export const postGeneralAgentChat = createAgentHandler(generalAgentConfig);
 
 // Exposed for unit tests — see test/agent/general-agent.test.ts
-export const _buildGeneralAgentSystemPrompt = buildGeneralAgentSystemPrompt;
 export const _coerceBody = coerceBody;
 export const _offScreenDashboardWrite = offScreenDashboardWrite;
 export const _requiresMutationConfirmation = requiresMutationConfirmation;
 export const _stripConfirmFromSqlBody = stripConfirmFromSqlBody;
 export const _shapeCallApiResult = shapeCallApiResult;
+export const _applyJq = applyJq;

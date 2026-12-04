@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { MarginProps } from "@radix-ui/themes/dist/esm/props/margin.props.js";
-import { PiInfo, PiPlusBold, PiX } from "react-icons/pi";
+import { PiInfo, PiPlus, PiX } from "react-icons/pi";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import RadioGroup from "@/ui/RadioGroup";
 import Link from "@/ui/Link";
-import Text from "@/ui/Text";
 import MultiSelectField from "@/ui/MultiSelectField";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import Tooltip from "@/ui/Tooltip";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 
 // Controlled targeting-projects editor, collapsed to a link until opted in.
 // Projects the viewer may not target are disabled rather than omitted.
@@ -25,8 +25,8 @@ export type TargetingProjectsFieldProps = {
   // (or duplicate) form passes nothing-yet, since the server judges the whole
   // set as an addition.
   baseline?: { allProjects: boolean; targetingProjects: string[] };
-  // Opted in from the start, where the editor is only for targeting.
-  startOpen?: boolean;
+  // While collapsed, sit close under the project selector above.
+  tucked?: boolean;
 } & MarginProps;
 
 export default function TargetingProjectsField({
@@ -37,13 +37,13 @@ export default function TargetingProjectsField({
   setTargetingProjects,
   entityLabel = "Feature Flag",
   baseline: baselineProp,
-  startOpen = false,
+  tucked = false,
   ...marginProps
 }: TargetingProjectsFieldProps) {
   const { projects, targetingOptOutProjectIds } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const [enabled, setEnabled] = useState<boolean>(
-    () => startOpen || allProjects || targetingProjects.length > 0,
+    () => allProjects || targetingProjects.length > 0,
   );
   // What the editor opened with. Anything already targeted stays selectable
   // for the whole edit, so removing it can be undone without the permission
@@ -126,31 +126,28 @@ export default function TargetingProjectsField({
   const help = `Also include this ${entityLabel} in these Projects' SDK payloads`;
 
   return (
-    <Box {...marginProps}>
+    <Box {...marginProps} mt={tucked && !enabled ? "-2" : marginProps.mt}>
       {!enabled ? (
-        <Box display="inline-block">
-          <Link
-            type="button"
-            className="hover-underline"
-            weight="medium"
-            onClick={() => setEnabled(true)}
-          >
-            <PiPlusBold className="mr-1" />
-            Targeting Projects
-            <Tooltip body={<Text as="div">{help}</Text>}>
-              <PiInfo color="var(--color-text-low)" className="ml-1" />
-            </Tooltip>
-          </Link>
-        </Box>
+        <Tooltip content={help}>
+          <Box display="inline-block">
+            <Link onClick={() => setEnabled(true)}>
+              <Flex align="center" gap="1">
+                <PiPlus />
+                Targeting Projects
+                <PiInfo color="var(--color-text-low)" />
+              </Flex>
+            </Link>
+          </Box>
+        </Tooltip>
       ) : (
         <>
           <Flex align="center" gap="1" mb="3">
             <label className="mb-0" style={{ fontWeight: 600 }}>
-              Additional Targeting Projects
+              <LabelWithHelp
+                label="Additional Targeting Projects"
+                help={help}
+              />
             </label>
-            <Tooltip body={help}>
-              <PiInfo />
-            </Tooltip>
             <Box flexGrow="1" />
             <Link
               type="button"

@@ -7,6 +7,9 @@ export const athenaDialect: SqlDialect = {
   ...baseDialect,
   concatStrings: (parts: string[]) => parts.join(" || "),
   formatDialect: "trino",
+  // Athena runs on Trino, which can't parse `IS TRUE` / `IS FALSE` before 482.
+  evalBoolean: (col: string, value: boolean) =>
+    `${col} = ${value ? "true" : "false"}`,
   toTimestamp: (date: Date) =>
     `from_iso8601_timestamp('${date.toISOString()}')`,
   addTime: (

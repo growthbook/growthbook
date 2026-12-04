@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
+import clsx from "clsx";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { CreateFactMetricFormProps } from "@/services/metrics";
 import Frame from "@/ui/Frame";
@@ -8,6 +9,7 @@ import Text from "@/ui/Text";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/ui/Tabs";
 import Callout from "@/ui/Callout";
 import Code from "@/components/SyntaxHighlighting/Code";
+import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
 import useDebouncedValue from "@/hooks/useDebouncedValue";
 import { MetricPreviewSql } from "@/components/FactTables/MetricEditor/previewSql";
 import MetricPerformance from "@/enterprise/components/ProductAnalytics/MetricPerformance";
@@ -28,6 +30,7 @@ export default function PreviewPanel({
   draft: CreateFactMetricFormProps | null;
   previewSql: MetricPreviewSql | null;
 }) {
+  const panelBesidePage = useAgentPanelBesidePage();
   const [view, setView] = useState<"preview" | "sql">("preview");
   const liveDraftMetric = draft ? getDraftMetricPreview(draft) : null;
   // Only the query-relevant fields count as a change.
@@ -50,7 +53,13 @@ export default function PreviewPanel({
     : null;
 
   return (
-    <Frame className={styles.panel} px="0" py="0" mb="0">
+    <Frame
+      className={clsx(styles.panel, panelBesidePage && styles.panelBesidePage)}
+      px="0"
+      py="0"
+      mb="0"
+      data-metric-preview
+    >
       <Tabs
         className={styles.tabRoot}
         value={view}

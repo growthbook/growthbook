@@ -364,7 +364,8 @@ export function getColumnInfo(
   }
 
   // Next, look for JSON field match
-  const [baseColumnName, jsonField] = column.split(".", 2);
+  const [baseColumnName, ...jsonPath] = column.split(".");
+  const jsonField = jsonPath.join(".");
   const baseColumnMatch = factTable.columns.find(
     (c) => c.column === baseColumnName,
   );
@@ -376,7 +377,7 @@ export function getColumnInfo(
   ) {
     return {
       datatype: baseColumnMatch.jsonFields[jsonField].datatype,
-      topValues: [],
+      topValues: baseColumnMatch.jsonFields[jsonField].topValues ?? [],
     };
   }
 
@@ -410,10 +411,12 @@ export function getRowFilterSelectValue(filter: RowFilter): string {
 export function getRowFilterSelectOptions({
   columnOptions,
   savedFilters,
+  savedFiltersLabel = "Saved Filters",
   selectedSavedFilterId,
 }: {
   columnOptions: SingleValue[];
   savedFilters: { id: string; name: string }[];
+  savedFiltersLabel?: string;
   selectedSavedFilterId?: string;
 }): GroupedValue[] {
   const savedFilterOptions: SingleValue[] = savedFilters.map((f) => ({
@@ -433,7 +436,7 @@ export function getRowFilterSelectOptions({
 
   return [
     ...(savedFilterOptions.length
-      ? [{ label: "Saved Filters", options: savedFilterOptions }]
+      ? [{ label: savedFiltersLabel, options: savedFilterOptions }]
       : []),
     { label: "Columns", options: columnOptions },
   ];
@@ -540,6 +543,8 @@ export function isRowFilterComplete(filter: RowFilter): boolean {
 export interface FilterColumnSource {
   columns: SingleValue[];
   savedFilters: { id: string; name: string }[];
+  /** Heading for the saved filters in the picker, when nobody saved them. */
+  savedFiltersLabel?: string;
   getColumnInfo: (column: string | undefined) => {
     datatype: string;
     topValues: ColumnTopValue[];

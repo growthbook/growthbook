@@ -47,19 +47,10 @@ import {
   previousTimeFrameQueryParser,
   comparisonModeQueryParser,
   stripExplorerDraftFields,
+  EXPLORER_TYPE_LABELS,
 } from "./util";
 import { EXPLORER_AUTO_RUN_QUERY } from "./journeyFunnel";
 import styles from "./Explorer.module.scss";
-
-const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
-  metric: "Metric",
-  fact_table: "Fact Table",
-  data_source: "Data Source",
-  sql: "SQL",
-  funnel: "Funnel",
-  journey: "User Journey",
-  population: "Population",
-};
 
 const explorationQueryParser = explorationConfigParser.withOptions({
   shallow: true,
@@ -116,15 +107,14 @@ function deriveConfigError(
 }
 
 export function ExplorerContent({
-  height = "calc(100vh - 72px)",
+  // Less the page's own padding above and below it (--explorer-frame-y).
+  height = "calc(100vh - var(--page-top-offset) - var(--explorer-frame-y, 16px))",
   hideDataSourceSelector = false,
-  hideSidebarHeaderActions = false,
-  sidebarHeaderActions,
+  hideHeaderActions = false,
 }: {
   height?: string;
   hideDataSourceSelector?: boolean;
-  hideSidebarHeaderActions?: boolean;
-  sidebarHeaderActions?: React.ReactNode;
+  hideHeaderActions?: boolean;
 }) {
   const {
     managedWarehouseUnavailable,
@@ -134,6 +124,33 @@ export function ExplorerContent({
   const sqlEditorContext = useOptionalSqlEditorContext();
   const isSql = draftExploreState.type === "sql";
   const isFunnel = draftExploreState.type === "funnel";
+  // Page-level actions sit in a header above the resizable panels, not in the
+  // sidebar, so they keep their size however narrow the sidebar is dragged.
+  const pageActions = hideHeaderActions ? null : <ExplorerPageActions />;
+
+  // The Data Source row both explorer layouts share. SQL puts its page actions
+  // in the tab bar instead, so it renders this row without them.
+  const headerRow = (actions: React.ReactNode) =>
+    !hideDataSourceSelector || actions ? (
+      <Flex
+        align="center"
+        justify="between"
+        wrap="wrap"
+        gap="2"
+        px="2"
+        mt="1"
+        flexShrink="0"
+        // Min, not fixed, so the actions can wrap onto a second line.
+        minHeight="32px"
+      >
+        {hideDataSourceSelector ? null : <DataSourceDropdown />}
+        {actions ? (
+          <Flex align="center" gap="2" ml="auto">
+            {actions}
+          </Flex>
+        ) : null}
+      </Flex>
+    ) : null;
 
   const explorerBody = (
     <PanelGroup direction="horizontal">
@@ -144,9 +161,7 @@ export function ExplorerContent({
         minSize={65}
         style={{ display: "flex", flexDirection: "column" }}
       >
-        <ExplorerMainSection
-          showDataSourceSelector={!hideDataSourceSelector && !isSql}
-        />
+        <ExplorerMainSection />
       </Panel>
 
       <PanelResizeHandle
@@ -161,25 +176,33 @@ export function ExplorerContent({
         <Box
           flexGrow="1"
           mb="3"
-          mt={isSql ? "3" : "9"}
+          mt="3"
           style={{ backgroundColor: "var(--gray-a3)", width: "1px" }}
         ></Box>
         <PiDotsSix size={16} style={{ transform: "rotate(90deg)" }} />
         <Box
           flexGrow="1"
-          my="3"
-          style={{ backgroundColor: "var(--gray-a3)", width: "1px" }}
+          mt="3"
+          style={{
+            backgroundColor: "var(--gray-a3)",
+            width: "1px",
+            marginBottom: "var(--explorer-page-bottom, 12px)",
+          }}
         ></Box>
       </PanelResizeHandle>
 
       <Panel id="sidebar" order={2} defaultSize={25} minSize={20}>
-        <Flex direction="column" height="100%">
+        <Flex
+          direction="column"
+          height="100%"
+          // SQL's schema browser already ends 24px up, inside the sidebar.
+          style={{
+            paddingBottom: isSql ? undefined : "var(--explorer-page-bottom)",
+          }}
+        >
           <Box style={{ flex: 1, minHeight: 0 }}>
             <ShadowedScrollArea height="100%">
-              <ExplorerSideBar
-                hideHeaderActions={hideSidebarHeaderActions || isSql}
-                headerActions={sidebarHeaderActions}
-              />
+              <ExplorerSideBar />
             </ShadowedScrollArea>
           </Box>
           {isFunnel && (
@@ -206,13 +229,7 @@ export function ExplorerContent({
       ) : null}
       {isSql && sqlEditorContext ? (
         <>
-          <Flex direction="column" gap="1" px="2" flexShrink="0">
-            {!hideDataSourceSelector ? (
-              <Flex align="center" height="32px" mt="1">
-                <DataSourceDropdown />
-              </Flex>
-            ) : null}
-          </Flex>
+          {headerRow(null)}
           <Tabs
             value={sqlEditorContext.viewMode}
             onValueChange={(value) => {
@@ -274,18 +291,19 @@ export function ExplorerContent({
                 </Tooltip>
               </TabsList>
               <Flex align="center" gap="2">
-                {!hideSidebarHeaderActions && !sidebarHeaderActions ? (
-                  <ExplorerPageActions />
-                ) : (
-                  sidebarHeaderActions
-                )}
+                {pageActions}
               </Flex>
             </Flex>
             <Box style={{ flex: 1, minHeight: 0 }}>{explorerBody}</Box>
           </Tabs>
         </>
       ) : (
-        explorerBody
+        <>
+          {headerRow(pageActions)}
+          <Box flexGrow="1" minHeight="0">
+            {explorerBody}
+          </Box>
+        </>
       )}
     </Flex>
   );
@@ -366,13 +384,11 @@ export default function Explorer({
   datasourceId,
   lockDatasource = false,
   height,
-  sidebarHeaderActions,
 }: {
   type: DatasetType;
   datasourceId?: string;
   lockDatasource?: boolean;
   height?: string;
-  sidebarHeaderActions?: React.ReactNode;
 }) {
   return (
     <NuqsAdapter>
@@ -381,7 +397,6 @@ export default function Explorer({
         datasourceId={datasourceId}
         lockDatasource={lockDatasource}
         height={height}
-        sidebarHeaderActions={sidebarHeaderActions}
       />
     </NuqsAdapter>
   );
@@ -392,13 +407,11 @@ function ExplorerInner({
   datasourceId: lockedDatasourceId,
   lockDatasource = false,
   height,
-  sidebarHeaderActions,
 }: {
   type: DatasetType;
   datasourceId?: string;
   lockDatasource?: boolean;
   height?: string;
-  sidebarHeaderActions?: React.ReactNode;
 }) {
   const router = useRouter();
   const defaultDataSourceId = useDefaultDataSourceId();
@@ -628,7 +641,10 @@ function ExplorerInner({
         trackingSource="manual-explorer"
       >
         {datasources.length === 0 ? (
-          <Flex direction="column" height="calc(100vh - 72px)">
+          <Flex
+            direction="column"
+            height="calc(100vh - var(--page-top-offset) - var(--explorer-frame-y, 16px))"
+          >
             <EmptyState />
           </Flex>
         ) : (
@@ -643,11 +659,21 @@ function ExplorerInner({
               setUrlPreviousTimeFrame={setUrlPreviousTimeFrame}
               setUrlComparisonMode={setUrlComparisonMode}
             />
-            <ExplorerContent
-              hideDataSourceSelector={lockDatasource}
-              height={height}
-              sidebarHeaderActions={sidebarHeaderActions}
-            />
+            {/* The page's 32px bottom under the card, the sidebar and the
+                line between them: the frame ends 8px above the window. */}
+            <div
+              style={
+                {
+                  display: "contents",
+                  "--explorer-page-bottom": "24px",
+                } as React.CSSProperties
+              }
+            >
+              <ExplorerContent
+                hideDataSourceSelector={lockDatasource}
+                height={height}
+              />
+            </div>
           </>
         )}
       </ExplorerProvider>
