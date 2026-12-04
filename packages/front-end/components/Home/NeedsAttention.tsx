@@ -11,7 +11,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import HomeCard from "./HomeCard";
 import ItemSummary from "./ItemSummary";
-import { shortName } from "./greeting";
+import { shortName } from "./owner";
 import { ITEM_TYPES } from "./itemTypes";
 import {
   NEEDS_ATTENTION_PAGE_SIZE,
