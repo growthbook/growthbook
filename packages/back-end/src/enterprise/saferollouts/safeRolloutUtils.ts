@@ -127,7 +127,7 @@ export async function checkAndRollbackSafeRollout({
     "rollback-now" === safeRolloutStatus.status
   ) {
     status = "rolled-back";
-    const revision = await createRevision({
+    const draft = await createRevision({
       context,
       feature,
       user: context.auditUser,
@@ -135,10 +135,11 @@ export async function checkAndRollbackSafeRollout({
       baseVersion: feature.version,
       org: context.org,
     });
-    await editFeatureRule(
+    // Merge and publish the edited draft: the publish claim is guarded on its dateUpdated.
+    const revision = await editFeatureRule(
       context,
       feature,
-      revision,
+      draft,
       ruleId,
       { status },
       context.auditUser,
