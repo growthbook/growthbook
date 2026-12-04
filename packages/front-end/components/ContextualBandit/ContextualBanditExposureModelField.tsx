@@ -53,14 +53,14 @@ export default function ContextualBanditExposureModelField({
                   "mostRecentPreceding" satisfies ContextualBanditExposureAttribution,
                 label: "Most recent exposure",
                 description:
-                  "Each metric event is attributed to the exposure that most recently precedes it.",
+                  "Credits each event to the single exposure that most recently precedes it.",
               },
               {
                 value:
                   "allPreceding" satisfies ContextualBanditExposureAttribution,
                 label: "All preceding exposures in the window",
                 description:
-                  "Each metric event credits every exposure that precedes it within the conversion window. One event can count toward several exposures, so conversions are double-counted.",
+                  "Credits each event to every exposure in the window, so conversions can be double-counted.",
               },
             ]}
           />
