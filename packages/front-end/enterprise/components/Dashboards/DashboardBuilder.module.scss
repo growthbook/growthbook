@@ -80,10 +80,15 @@
   border-radius: var(--radius-4);
 }
 
-.highlight {
-  outline: 2px solid var(--violet-9);
-  outline-offset: 2px;
+// Drawn over the block, so neither its card nor the scroll area's edge hides it.
+.highlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--violet-9);
   border-radius: var(--radius-3);
+  pointer-events: none;
 }
 
 .shimmer {
