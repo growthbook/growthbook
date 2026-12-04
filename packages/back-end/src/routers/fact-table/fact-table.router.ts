@@ -6,7 +6,7 @@ import {
   createFactTablePropsValidator,
   updateFactFilterPropsValidator,
   updateColumnPropsValidator,
-  updateFactTablePropsValidator,
+  putFactTableBodyValidator,
   testFactFilterPropsValidator,
   testRowFiltersPropsValidator,
   testVirtualColumnPropsValidator,
@@ -67,7 +67,7 @@ router.put(
   "/fact-tables/:id",
   validateRequestMiddleware({
     params: factTableParams,
-    body: updateFactTablePropsValidator,
+    body: putFactTableBodyValidator,
   }),
   factTableController.putFactTable,
 );

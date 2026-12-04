@@ -2,16 +2,20 @@
 // contents line up on it.
 $key-inset: var(--key-gutter);
 
-// A small button's height, and the room above and below it.
+// The toggle's height, and the room above and below it.
 $toggle-height: 24px;
 $toggle-gap-above: 10px;
 $toggle-gap-below: 8px;
 
 // The edited row's bottom holds its drawer's toggle, close under its inputs.
-.editRow > :global(.rt-TableCell) {
-  padding-bottom: calc(
-    #{$toggle-gap-above} + #{$toggle-height} + #{$toggle-gap-below}
-  );
+.editRow {
+  --table-row-box-shadow: none;
+
+  > :global(.rt-TableCell) {
+    padding-bottom: calc(
+      #{$toggle-gap-above} + #{$toggle-height} + #{$toggle-gap-below}
+    );
+  }
 }
 
 // The drawer's toggle, inside the edited row's bottom, under its key. The
@@ -21,19 +25,28 @@ $toggle-gap-below: 8px;
   top: 0;
   left: $key-inset;
   z-index: 1;
-  margin: 0;
+  height: $toggle-height;
   transform: translateY(calc(-100% - #{$toggle-gap-below}));
 }
 
-// Inset from both edges by the key input's, and cast a soft shadow on by the
-// edited row.
+// Inset from both edges by the key input's.
 .drawer {
-  padding: var(--space-2) $key-inset;
-  background-image: linear-gradient(
-    to bottom,
-    var(--gray-a2),
-    transparent var(--space-2)
-  );
+  padding: 0 $key-inset var(--space-2);
+}
+
+.drawerBox {
+  position: relative;
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-2);
+}
+
+// The editor switch, under the box's top right corner.
+.drawerMode {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  z-index: 1;
 }
 
 .drawerNote {

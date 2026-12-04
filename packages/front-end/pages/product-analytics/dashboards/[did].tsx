@@ -41,11 +41,11 @@ function SingleDashboardPage() {
   const canUpdateDashboards = permissionsUtil.canCreateAnalyses(
     dashboard?.projects,
   );
-  const isOwner = userId === dashboard?.userId || !dashboard?.userId;
+  const isOwner = !!dashboard?.userId && userId === dashboard.userId;
   const isAdmin = permissionsUtil.canSuperDeleteReport();
   const canManage = isOwner || isAdmin;
   const canEdit =
-    canManage || (dashboard.editLevel === "published" && canUpdateDashboards);
+    canManage || (dashboard?.editLevel === "published" && canUpdateDashboards);
 
   const [blocks, setBlocks] = useState<
     DashboardBlockInterfaceOrData<DashboardBlockInterface>[]

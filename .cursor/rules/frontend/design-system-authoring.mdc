@@ -1,0 +1,8 @@
+---
+description: "Adding or changing design system components in packages/front-end/ui"
+globs: packages/front-end/ui/**/*.tsx,packages/front-end/ui/**/*.ts,packages/front-end/ui/**/*.scss
+alwaysApply: false
+---
+# Design System Authoring
+
+Before adding or changing a component in `packages/front-end/ui/`, read and follow `.agents/guides/frontend/design-system-authoring.md`.

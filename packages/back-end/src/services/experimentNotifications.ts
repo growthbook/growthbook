@@ -4,7 +4,7 @@ import {
   getMetricResultStatus,
   parseFunnelStepMetricId,
   getLatestPhaseVariations,
-  resolveSnapshotVariation,
+  getVariationsInSnapshotOrder,
   getSnapshotSideEffects,
 } from "shared/experiments";
 import {
@@ -873,6 +873,10 @@ export const computeExperimentChanges = async ({
   const metricDefaults = getMetricDefaultsForOrg(context);
 
   const currentVariations = currentAnalysis.results[0].variations;
+  const variationsInSnapshotOrder = getVariationsInSnapshotOrder(
+    experiment.variations,
+    currentSnapshot.settings.variations,
+  );
   const lastVariations = lastAnalysis?.results?.[0]?.variations;
 
   const experimentChanges: ExperimentSignificanceChange[] = [];
@@ -949,13 +953,9 @@ export const computeExperimentChanges = async ({
 
       if (winning === null) continue;
 
-      const resolved = resolveSnapshotVariation(
-        experiment.variations,
-        currentSnapshot.settings.variations,
-        i,
-      );
-      if (!resolved) continue;
-      const { id: variationId, name: variationName } = resolved.variation;
+      const variation = variationsInSnapshotOrder[i];
+      if (!variation) continue;
+      const { id: variationId, name: variationName } = variation;
 
       experimentChanges.push({
         experimentId: experiment.id,

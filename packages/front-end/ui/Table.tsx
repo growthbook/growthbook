@@ -451,17 +451,21 @@ export function TableViewportCell({
 }: React.ComponentProps<typeof RadixTable.Cell>) {
   const viewport = useContext(TableScrollContext);
   const cellRef = useRef<HTMLTableCellElement>(null);
-  const [box, setBox] = useState<{ left: number; width: number } | null>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const cell = cellRef.current;
-    if (!cell || !viewport) return;
+    const box = boxRef.current;
+    if (!cell || !box || !viewport) return;
+    // Written to the DOM directly: a re-render would paint the old width
+    // first, and a narrowed table would overflow for a frame.
     const measure = () => {
       const { paddingLeft, paddingRight } = getComputedStyle(cell);
       const left = parseFloat(paddingLeft);
-      setBox({
-        left,
-        width: viewport.clientWidth - left - parseFloat(paddingRight),
-      });
+      box.style.position = "sticky";
+      box.style.left = `${left}px`;
+      box.style.width = `${
+        viewport.clientWidth - left - parseFloat(paddingRight)
+      }px`;
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -470,15 +474,7 @@ export function TableViewportCell({
   }, [viewport]);
   return (
     <RadixTable.Cell ref={cellRef} data-viewport-cell {...props}>
-      <div
-        style={
-          box
-            ? { position: "sticky", left: box.left, width: box.width }
-            : undefined
-        }
-      >
-        {children}
-      </div>
+      <div ref={boxRef}>{children}</div>
     </RadixTable.Cell>
   );
 }
