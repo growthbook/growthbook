@@ -442,6 +442,7 @@ export async function runFeatureEvalDiagnosticsQuery(
   context: ReqContext,
   datasource: DataSourceInterface,
   feature: Pick<FeatureInterface, "id" | "project">,
+  environments?: string[],
 ): Promise<{
   rows?: FeatureEvalDiagnosticsQueryResponseRows;
   statistics?: QueryStatistics;
@@ -468,6 +469,7 @@ export async function runFeatureEvalDiagnosticsQuery(
 
   const sql = integration.getFeatureEvalDiagnosticsQuery({
     feature: feature.id,
+    environments,
   });
 
   try {

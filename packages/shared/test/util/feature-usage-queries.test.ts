@@ -13,6 +13,8 @@ import {
   verticaDialect,
 } from "../../src/dialects";
 import {
+  featureUsageQueryReturnsColumn,
+  getFeatureUsageReturnedColumn,
   findFeatureUsageColumnsNeedingQuotes,
   getFeatureUsageIdentifierExpression,
   getFeatureUsageIdentifierJsonField,
@@ -291,6 +293,55 @@ describe("JSON field identifiers", () => {
     );
     expect(sql).toContain("e.attributes.customerId::Nullable(String)");
     expect(sql).toContain("JSONExtractString(e.attributes, 'customerId')");
+  });
+});
+
+describe("featureUsageQueryReturnsColumn", () => {
+  it("is true for a mapped column", () => {
+    expect(
+      featureUsageQueryReturnsColumn(
+        { columnMapping: { environmentColumn: "env" }, columns: [] },
+        "environment",
+      ),
+    ).toBe(true);
+  });
+
+  it("checks the stored columns for the standard name", () => {
+    const columns = [{ column: "Value", datatype: "string" as const }];
+    expect(featureUsageQueryReturnsColumn({ columns }, "value")).toBe(true);
+    expect(featureUsageQueryReturnsColumn({ columns }, "environment")).toBe(
+      false,
+    );
+  });
+
+  it("assumes the column is missing when none were stored", () => {
+    expect(featureUsageQueryReturnsColumn({}, "environment")).toBe(false);
+  });
+
+  it("is true for an Event Forwarder query, which stores no columns", () => {
+    expect(featureUsageQueryReturnsColumn({ managedBy: "api" }, "value")).toBe(
+      true,
+    );
+  });
+});
+
+describe("getFeatureUsageReturnedColumn", () => {
+  it("returns a stored column's name as it was stored", () => {
+    const columns = [{ column: "Value", datatype: "json" as const }];
+    expect(getFeatureUsageReturnedColumn({ columns }, "value")).toBe("Value");
+  });
+
+  it("returns the mapped column", () => {
+    expect(
+      getFeatureUsageReturnedColumn(
+        { columnMapping: { valueColumn: "val" }, columns: [] },
+        "value",
+      ),
+    ).toBe("val");
+  });
+
+  it("is null when the query doesn't return the column", () => {
+    expect(getFeatureUsageReturnedColumn({ columns: [] }, "value")).toBeNull();
   });
 });
 

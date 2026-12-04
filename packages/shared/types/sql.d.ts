@@ -154,6 +154,8 @@ export interface SqlDialect {
   castToFloat: (column: string) => string;
   castToString: (column: string) => string;
   castToFilterString?: (column: string) => string;
+  /** Text form of a JSON column, when `castToString` can't convert JSON. */
+  jsonToString?: (column: string) => string;
   lowerString: (column: string) => string;
   castToDate: (column: string) => string;
   /**

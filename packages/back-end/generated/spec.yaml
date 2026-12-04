@@ -24798,6 +24798,11 @@ paths:
                   type: array
                   items:
                     type: string
+                environments:
+                  description: Leave out for any environment
+                  type: array
+                  items:
+                    type: string
                 connection:
                   oneOf:
                     - title: Postgres Connection
@@ -25099,6 +25104,14 @@ paths:
                   type: string
                   maxLength: 10000
                 projectIds:
+                  type: array
+                  items:
+                    type: string
+                environments:
+                  description: >-
+                    Replaces the list; send `[]` for any environment. Not
+                    accepted for an Event Forwarder Data Source, whose
+                    environments are set on the forwarder.
                   type: array
                   items:
                     type: string
@@ -79017,6 +79030,14 @@ components:
           type: array
           items:
             type: string
+        environments:
+          type: array
+          items:
+            type: string
+          description: >-
+            Environments this Data Source holds data for; empty means any. An
+            Event Forwarder Data Source uses its forwarder's environments
+            instead.
         eventTracker:
           type: string
         identifierTypes:
@@ -79260,6 +79281,7 @@ components:
         - name
         - description
         - projectIds
+        - environments
         - eventTracker
         - identifierTypes
         - assignmentQueries

@@ -426,6 +426,11 @@ interface DataSourceBase {
   dateUpdated: Date | null;
   params: string;
   projects?: string[];
+  /**
+   * Environments this Data Source holds data for; empty means any. An Event
+   * Forwarder Data Source uses its forwarder's environments instead.
+   */
+  environments?: string[];
   settings: DataSourceSettings;
   type: DataSourceType;
   // Postgres family with a CA cert: true rejects a server cert the CA doesn't

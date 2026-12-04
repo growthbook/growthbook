@@ -131,18 +131,6 @@ export interface FeatureTestResult {
   log?: [string, any][];
   featureDefinition?: FeatureDefinition;
 }
-export type FeatureUsageDataPoint = {
-  t: number;
-  v: Record<string, number>;
-};
-
-export interface FeatureUsageData {
-  total: number;
-  bySource: FeatureUsageDataPoint[];
-  byValue: FeatureUsageDataPoint[];
-  byRuleId: FeatureUsageDataPoint[];
-}
-
 export type AttributeMap = Map<string, string>;
 
 export type FeatureMetaInfo = Pick<

@@ -252,6 +252,13 @@ export const JOB_TIMEOUT_MS = parseEnvInt(
   { min: 1, name: "JOB_TIMEOUT_MS" },
 ); // Defaults to 2 hours
 
+/** How long a Feature Flag's evaluations graph result is reused before any viewer runs it again (default 60). */
+export const FEATURE_USAGE_CACHE_MINUTES = parseEnvInt(
+  process.env.FEATURE_USAGE_CACHE_MINUTES,
+  60,
+  { min: 1, name: "FEATURE_USAGE_CACHE_MINUTES" },
+);
+
 // Upper bound for the per-webhook request timeout users can configure
 export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(
   process.env.MAX_WEBHOOK_TIMEOUT_SECONDS,

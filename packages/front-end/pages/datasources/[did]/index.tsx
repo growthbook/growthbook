@@ -76,6 +76,9 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import HistoryTable from "@/components/HistoryTable";
 import EventForwarder from "@/components/Settings/EditDataSource/EventForwarder/EventForwarder";
 import EditProjectsForm from "@/components/Projects/EditProjectsForm";
+import DataSourceEnvironmentBadges, {
+  EditDataSourceEnvironmentsModal,
+} from "@/components/Settings/EditDataSource/DataSourceEnvironments";
 import { GBEdit } from "@/components/Icons";
 import ConnectedResources from "@/components/Settings/EditDataSource/ConnectedResources";
 import DataSourceDescriptionSection from "@/components/Settings/EditDataSource/DataSourceDescriptionSection";
@@ -226,6 +229,7 @@ const DataSourcePage: FC = () => {
   const permissionsUtil = usePermissionsUtil();
   const [editConn, setEditConn] = useState(false);
   const [editProjectsOpen, setEditProjectsOpen] = useState(false);
+  const [editEnvironmentsOpen, setEditEnvironmentsOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [dataSourceName, setDataSourceName] = useState("");
   const [dataSourceNameError, setDataSourceNameError] = useState<string | null>(
@@ -635,6 +639,16 @@ const DataSourcePage: FC = () => {
               </Link>
             )}
           </Flex>
+          {supportsSQL && !isManagedWarehouse && (
+            <DataSourceEnvironmentBadges
+              datasource={d}
+              canEdit={canUpdateDataSourceSettings}
+              onEdit={() => setEditEnvironmentsOpen(true)}
+              onEditForwarder={() =>
+                setTab(showEventForwarderTab ? "event-forwarder" : "settings")
+              }
+            />
+          )}
         </Flex>
         {d.description ? (
           <DataSourceDescriptionPreview
@@ -1195,6 +1209,16 @@ const DataSourcePage: FC = () => {
                 projects,
               }),
             });
+          }}
+        />
+      )}
+      {editEnvironmentsOpen && (
+        <EditDataSourceEnvironmentsModal
+          datasource={d}
+          close={() => setEditEnvironmentsOpen(false)}
+          onSave={() => {
+            mutateDefinitions({});
+            mutateCurrentDataSource();
           }}
         />
       )}

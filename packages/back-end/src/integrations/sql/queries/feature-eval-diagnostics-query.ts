@@ -2,6 +2,7 @@ import { subDays } from "date-fns";
 import { format } from "shared/sql";
 import {
   getActiveFeatureUsageQuery,
+  getFeatureUsageReturnedColumn,
   getFeatureUsageFeatureKeyColumn,
   getFeatureUsageIdentifierJsonField,
   getFeatureUsageTimestampColumn,
@@ -17,6 +18,19 @@ import type {
 } from "shared/types/integrations";
 import type { SqlDialect } from "shared/types/sql";
 import { compileSqlTemplate } from "back-end/src/util/sql";
+
+/** An `AND column IN (...)` clause, or nothing for all environments. */
+export function getEnvironmentFilterSql(
+  dialect: SqlDialect,
+  column: string,
+  environments: string[] | undefined,
+): string {
+  if (!environments?.length) return "";
+  const values = environments
+    .map((e) => `'${dialect.escapeStringLiteral(e)}'`)
+    .join(", ");
+  return ` AND ${column} IN (${values})`;
+}
 
 export function getFeatureEvalDiagnosticsQuery(
   dialect: SqlDialect,
@@ -37,6 +51,12 @@ export function getFeatureEvalDiagnosticsQuery(
   const timestampColumn = featureUsageQuery
     ? getFeatureUsageTimestampColumn(featureUsageQuery)
     : "timestamp";
+  const returnedEnvironmentColumn = featureUsageQuery
+    ? getFeatureUsageReturnedColumn(featureUsageQuery, "environment", dialect)
+    : "environment";
+  const environmentColumn = returnedEnvironmentColumn ?? "environment";
+  // A query without an environment column can't be filtered by it
+  const environments = returnedEnvironmentColumn ? params.environments : [];
 
   const compiledFeatureEvalQuery = compileSqlTemplate(
     featureEvalQuery,
@@ -52,7 +72,7 @@ export function getFeatureEvalDiagnosticsQuery(
         ${compiledFeatureEvalQuery}
       )
       SELECT * FROM __featureEvalQuery
-      WHERE ${featureKeyColumn} = '${featureKey}' AND ${timestampColumn} >= ${dialect.toTimestamp(oneWeekAgo)}
+      WHERE ${featureKeyColumn} = '${featureKey}' AND ${timestampColumn} >= ${dialect.toTimestamp(oneWeekAgo)}${getEnvironmentFilterSql(dialect, environmentColumn, environments)}
       ORDER BY ${timestampColumn} DESC
       LIMIT 100
       `,

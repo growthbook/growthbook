@@ -11,8 +11,6 @@ import {
 import {
   ExternalIdCallback,
   FeatureEvalDiagnosticsQueryParams,
-  FeatureUsageAggregateRow,
-  FeatureUsageLookback,
   QueryResponse,
 } from "shared/types/integrations";
 import { ClickHouseConnectionParams } from "shared/types/integrations/clickhouse";
@@ -30,6 +28,11 @@ import { logger } from "back-end/src/util/logger";
 import { metrics } from "back-end/src/util/metrics";
 import { getErrorMessage } from "back-end/src/util/errors";
 import { IS_CLOUD, IS_MULTI_ORG } from "back-end/src/util/secrets";
+import { getEnvironmentFilterSql } from "back-end/src/integrations/sql/queries/feature-eval-diagnostics-query";
+import {
+  FeatureUsageGraphQueryParams,
+  getManagedWarehouseFeatureUsageGraphQuery,
+} from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import SqlIntegration from "./SqlIntegration";
 
 // Matches ClickHouse DateTime/DateTime64 column types with no explicit
@@ -362,93 +365,20 @@ export default class ClickHouse extends SqlIntegration {
         variationId
       FROM feature_usage
       WHERE feature = '${featureKey}'
-        AND timestamp >= ${this.getSqlDialect().toTimestamp(oneWeekAgo)}
+        AND timestamp >= ${this.getSqlDialect().toTimestamp(oneWeekAgo)}${getEnvironmentFilterSql(this.getSqlDialect(), "environment", params.environments)}
       ORDER BY timestamp DESC
       LIMIT 100`;
     }
     return super.getFeatureEvalDiagnosticsQuery(params);
   }
 
-  async getFeatureUsage(
-    feature: string,
-    lookback: FeatureUsageLookback,
-  ): Promise<{ start: number; rows: FeatureUsageAggregateRow[] }> {
-    logger.info(
-      `Getting feature usage for ${feature} with lookback ${lookback}`,
-    );
-    const start = new Date();
-    start.setSeconds(0, 0);
-    let roundedTimestamp = "";
-    if (lookback === "15minute") {
-      roundedTimestamp = "toStartOfMinute(timestamp)";
-      start.setMinutes(start.getMinutes() - 15);
-    } else if (lookback === "hour") {
-      start.setHours(start.getHours() - 1);
-      start.setMinutes(0);
-      roundedTimestamp = "toStartOfFiveMinutes(timestamp)";
-    } else if (lookback === "day") {
-      start.setHours(start.getHours() - 24);
-      start.setMinutes(0);
-      roundedTimestamp = "toStartOfHour(timestamp)";
-    } else if (lookback === "week") {
-      start.setDate(start.getDate() - 7);
-      start.setHours(0);
-      start.setMinutes(0);
-      roundedTimestamp = "toStartOfInterval(timestamp, INTERVAL 6 HOUR)";
-    } else {
-      throw new Error(`Invalid lookback: ${lookback}`);
+  getFeatureUsageGraphQuery(params: FeatureUsageGraphQueryParams): string {
+    if (this.datasource.type === "growthbook_clickhouse") {
+      return getManagedWarehouseFeatureUsageGraphQuery(
+        this.getSqlDialect(),
+        params,
+      );
     }
-
-    const res = await this.runQuery(
-      `
-WITH _data as (
-	SELECT
-	  ${this.getSqlDialect().formatDateTimeString(roundedTimestamp)} as ts,
-    environment,
-    value,
-    source,
-    ruleId,
-    variationId
-  FROM feature_usage
-	WHERE
-	  timestamp > ${this.getSqlDialect().toTimestamp(start)}
-	  AND feature = '${this.getSqlDialect().escapeStringLiteral(feature)}'
-)
-  SELECT
-    ts,
-    environment,
-    value,
-    source,
-    ruleId,
-    variationId,
-    COUNT(*) as evaluations
-  FROM _data
-  GROUP BY
-    ts,
-    environment,
-    value,
-    source,
-    ruleId,
-    variationId
-  ORDER BY evaluations DESC
-  LIMIT 200
-      `,
-      undefined,
-      { queryType: "featureUsage" },
-    );
-
-    return {
-      start: start.getTime(),
-      rows: res.rows.map((row) => ({
-        timestamp: new Date(row.ts.includes("T") ? row.ts : row.ts + "Z"),
-        environment: "" + row.environment,
-        value: "" + row.value,
-        source: "" + row.source,
-        revision: "" + row.revision,
-        ruleId: "" + row.ruleId,
-        variationId: "" + row.variationId,
-        evaluations: parseFloat(row.evaluations),
-      })),
-    };
+    return super.getFeatureUsageGraphQuery(params);
   }
 }

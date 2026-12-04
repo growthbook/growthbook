@@ -3,7 +3,9 @@ import type {
   FeatureUsageQueryColumnMapping,
 } from "shared/types/datasource";
 import type { SqlDialect, UnquotedIdentifierFold } from "shared/types/sql";
+import { quoteIdentifier } from "../sql";
 import { findMappedColumnsNeedingQuotes } from "./exposure-queries";
+import { isEventForwarderManaged } from "./event-forwarder-datasource";
 
 type WithColumnMapping = { columnMapping?: FeatureUsageQueryColumnMapping };
 type WithColumns = Pick<FeatureUsageQuery, "columns">;
@@ -34,6 +36,51 @@ const canHoldJson = (query: WithColumns, column: string) =>
     (c) =>
       c.column === column && FEATURE_USAGE_JSON_ROOT_TYPES.includes(c.datatype),
   );
+
+/**
+ * The column the query returns for an optional role: the mapped column, the
+ * standard name for an Event Forwarder, or a stored column with the standard
+ * name in any case, as it was stored. Null when the columns weren't stored,
+ * like queries saved before columns were, so SQL never reads a column that
+ * may not exist.
+ */
+export function getFeatureUsageReturnedColumn(
+  query: WithColumnMapping & WithColumns & Pick<FeatureUsageQuery, "managedBy">,
+  role: "environment" | "value",
+  dialect?: Pick<SqlDialect, "unquotedIdentifierFold" | "identifierQuote">,
+): string | null {
+  const mapped =
+    role === "environment"
+      ? query.columnMapping?.environmentColumn
+      : query.columnMapping?.valueColumn;
+  if (mapped) return mapped;
+  if (isEventForwarderManaged(query)) return role;
+  const stored = query.columns?.find(
+    (c) => c.column.toLowerCase() === role,
+  )?.column;
+  if (!stored) return null;
+  // On a warehouse that folds unquoted names to lowercase, a capital letter
+  // means the user's SQL quoted the name, so it has to be quoted to match
+  return dialect?.unquotedIdentifierFold === "lower" && stored !== role
+    ? quoteIdentifier(stored, dialect.identifierQuote)
+    : stored;
+}
+
+/** Whether the query returns an optional column. */
+export function featureUsageQueryReturnsColumn(
+  query: WithColumnMapping & WithColumns & Pick<FeatureUsageQuery, "managedBy">,
+  role: "environment" | "value",
+): boolean {
+  return getFeatureUsageReturnedColumn(query, role) !== null;
+}
+
+/** The stored type of the column a role reads, when the columns were stored. */
+export function getFeatureUsageColumnType(
+  query: WithColumns,
+  column: string,
+): string | undefined {
+  return query.columns?.find((c) => c.column === column)?.datatype;
+}
 
 /** The column a mapped identifier reads from: the JSON column for a field. */
 const getRootColumn = (column: string) =>

@@ -55,6 +55,7 @@ import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { IDENTIFIER_TYPES_ANCHOR_ID } from "@/components/Settings/EditDataSource/anchorIds";
+import { DataSourceEnvironmentsLine } from "@/components/Settings/EditDataSource/DataSourceEnvironments";
 import styles from "@/components/Settings/EditDataSource/QueryModal.module.scss";
 
 // Text columns with these names usually hold the SDK's attributes as JSON
@@ -486,6 +487,13 @@ export const FeatureEvaluationQueryModal = ({
       </Callout>
     );
 
+  const environmentsLine = (
+    <DataSourceEnvironmentsLine
+      datasource={dataSource}
+      canEdit={permissionsUtil.canUpdateDataSourceSettings(dataSource)}
+    />
+  );
+
   const mappingForChecks: FeatureUsageQueryColumnMapping = {
     timestampColumn,
     featureKeyColumn,
@@ -693,6 +701,7 @@ export const FeatureEvaluationQueryModal = ({
                   </Text>
                 )}
                 {getIdentifierTypesCallout(true)}
+                {environmentsLine}
               </>
             }
           />
@@ -709,6 +718,7 @@ export const FeatureEvaluationQueryModal = ({
             />
 
             {getIdentifierTypesCallout(false)}
+            {environmentsLine}
 
             <ColumnMappingSection
               source={source}
