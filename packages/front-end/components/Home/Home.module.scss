@@ -23,7 +23,7 @@
 }
 
 .cardHeader {
-  padding: var(--space-3) 14px 10px;
+  padding: var(--space-3) var(--space-3) var(--space-2);
   border-bottom: 1px solid var(--gray-a4);
 }
 
@@ -32,7 +32,7 @@
   display: flex;
   align-items: center;
   min-height: 46px;
-  padding: 6px var(--space-3);
+  padding: var(--space-1) var(--space-3);
   border-bottom: 1px solid var(--gray-a4);
 }
 
@@ -63,10 +63,8 @@
 }
 
 .pager {
-  padding: var(--space-2) var(--space-3) var(--space-2) 14px;
-}
-
-.tabular {
+  padding: var(--space-2) var(--space-3);
+  // Keeps "1–6 of 13" from shifting width as the page changes.
   font-variant-numeric: tabular-nums;
 }
 

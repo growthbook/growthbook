@@ -49,9 +49,7 @@ export default function NeedsAttention(): ReactElement {
             </Box>
             <Flex align="center" justify="between" className={styles.pager}>
               <Text size="sm" color="text-mid">
-                <span className={styles.tabular}>
-                  {first}–{last} of {total}
-                </span>
+                {first}–{last} of {total}
               </Text>
               <Flex gap="1">
                 <Button
