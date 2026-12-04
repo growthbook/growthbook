@@ -154,7 +154,9 @@ function PreviewBody({
           <Flex direction="column" minWidth="0">
             {outdated ? (
               <HelperText status="warning" size="sm">
-                {config ? "Changes not applied" : "Definition incomplete"}
+                {config
+                  ? "Chart doesn't reflect your changes"
+                  : "Definition incomplete"}
               </HelperText>
             ) : null}
             {exploration && !outdated ? (
