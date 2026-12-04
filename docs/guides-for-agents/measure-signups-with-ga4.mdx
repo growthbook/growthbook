@@ -11,9 +11,11 @@ tested_stack:
 
 ## TL;DR
 
-You already count completed signups in Google Analytics. To measure a shorter form, keep that success event and add one observation when an eligible visitor sees an assigned form. Follow a consenting test browser through the form, the GA4 web stream, the BigQuery export, and a GrowthBook result. The practical question is whether the browser in the denominator can also appear in the numerator after seeing its form.
+“We already track signups in GA4. Can we use that event to test the shorter form?” Keep the existing success event. Add one exposure when an eligible, consenting browser sees its assigned form, then join the two records by browser and time.
 
-Start with synthetic rows and an isolated staging experiment. This guide finishes when you can reproduce the counts for a bounded period, explain the exclusions, and hand the experiment owner a tested configuration. Running a production experiment, interpreting an effect, and rolling out a winning form each require their own evidence and decision.
+Start with synthetic rows. In staging, follow one signup from the form through GA4, BigQuery and a GrowthBook result. The deliverable is a reproducible count of exposed and converted browsers in each variation.
+
+_Give this guide to your coding agent with the signup application and the event name your team counts today. Ask for the form-to-export trace, expected exclusions and a verified way to restore control._
 
 ## Guide map
 
@@ -46,7 +48,9 @@ were actually exercised. Keep credentials and real user identifiers out of the r
 
 ## Inspect the signup that already exists
 
-Start at the point where the application knows a signup succeeded. Some teams send their signup event after receiving a successful create-account response. Others wait for a verification callback or a first authenticated session. Those measure different behaviors when signup and verification happen on different devices. Follow the code through success, failure, retry and page refresh. Ask the metric owner to name the action they count today. The shorter form must preserve that action for both variants. A click on the submit button cannot substitute for confirmation that an account was created.
+Start at the point where the application knows a signup succeeded. Some teams send their signup event after receiving a successful create-account response. Others wait for a verification callback or a first authenticated session. Those measure different behaviors when signup and verification happen on different devices.
+
+Follow the code through success, failure, retry and page refresh. Ask the metric owner to name the action they count today. The shorter form must preserve that action for both variants. A click on the submit button cannot substitute for confirmation that an account was created.
 
 Search the application and the analytics wrapper together. These read-only commands are a starting point for a JavaScript checkout. Expand the paths to include shared analytics packages or a separate callback page if the application imports them. Where a tag container owns the event, the repository may stop at the data layer. Obtain the staging container mapping or have its owner demonstrate the forwarding step.
 
@@ -56,25 +60,60 @@ rg -n 'gtag\(|dataLayer|measurementId|trackingCallback|thirdPartyTrackingPlugin'
 rg -n 'GrowthBook|initSync|experiment_viewed|signup.form' .
 ```
 
-Record the event name exactly as it reaches the web stream. Check a recent export row or an approved prior aggregate. A function called `accountCreated` can send an event called `sign_up`, and an event with the expected name can come from a different measurement property. The reference below assumes the emitted name is `sign_up`. If yours is `registration_complete`, use that event in the query, metric and test fixtures. Leave the original emitter in place. Adding a second signup call in the experiment component makes a change in instrumentation indistinguishable from a change in the product.
+### Confirm the event, destination and eligible route
 
-Identify who can read the staging BigQuery dataset and how the project pays for query jobs. Capture the property, web stream, export type, dataset location and the available table dates. Check whether staging and production feed different properties, different streams in one property or the same stream. This guide uses a dedicated staging web stream with separate experiment data. If staging events are indistinguishable from production, stay with the local fixture until the analytics owner provides a reliable boundary. A staging host in the browser address bar tells you little about the tag's configured destination. [Connect GA4 to BigQuery and GrowthBook](/guide/GA4-google-analytics)
+1. **Trace the success emitter.** Record the event name exactly as it reaches the web stream. Check a recent export row or an approved prior aggregate. A function called `accountCreated` can send an event called `sign_up`, and an event with the expected name can come from a different measurement property. The reference below assumes the emitted name is `sign_up`. If yours is `registration_complete`, use that event in the query, metric and test fixtures.
+2. **Check for duplicate instrumentation.** Leave the original emitter in place. Adding a second signup call in the experiment component makes a change in instrumentation indistinguishable from a change in the product. Route both assigned forms through the repository's existing successful-signup handler.
+3. **Identify the staging source.** Identify who can read the staging BigQuery dataset and how the project pays for query jobs. Capture the property, web stream, export type, dataset location and the available table dates. Check whether staging and production feed different properties, different streams in one property or the same stream. This guide uses a dedicated staging web stream with separate experiment data.
+4. **Verify isolation.** If staging events are indistinguishable from production, stay with the local fixture until the analytics owner provides a reliable boundary. A staging host in the browser address bar tells you little about the tag's configured destination. [Connect GA4 to BigQuery and GrowthBook](/guide/GA4-google-analytics)
 
-Eligibility starts at the signup form. Someone who visits the homepage, opens a login modal or leaves before reaching the form has had no opportunity to use the proposed change. Use an authorized, consenting browser on the signup route that can receive either form. Decide how to handle existing accounts and invited teammates before launch. The team may already route those visitors to a different flow. Applying the experiment to them could change what the signup measure means, even if every event joins perfectly.
+Write down the browser measurement destination and exported web stream separately. A tag container can forward one application event to more than one destination. Confirm the destination that receives both the form exposure and success before changing any queries.
+
+Eligibility starts at the signup form. Someone who visits the homepage, opens a login modal or leaves before reaching the form has had no opportunity to use the proposed change. Use an authorized, consenting browser on the signup route that can receive either form.
+
+Decide how to handle existing accounts and invited teammates before launch. The team may already route those visitors to a different flow. Applying the experiment to them could change what the signup measure means, even if every event joins perfectly.
 
 ## Set the identity and measurement contract
 
-For this web example the assignment unit is a GA4 web client within one stream. Read its `client_id` through the configured Google tag after the application's consent gate permits measurement. Pass this value as the GrowthBook `id` attribute. In the native BigQuery web export, use `user_pseudo_id` from that same stream as the observed browser identifier. Verify a controlled pair in your own installation. A browser profile, consent reset, cross-domain hop, server-generated signup or separate measurement destination can break the relationship. This design does not claim to recognize the same person across devices.
+### Use the same browser on both sides of the join
 
-The form experiment is often the first place where anonymous and signed-in identities meet. Consider a browser that sees the short form as a guest, creates an account, and triggers the signup event on a welcome page. If the metric query demands a non-null authenticated user on the exposure, that visitor disappears. If it silently switches from browser ID to account ID after signup, the two IDs can never match. Use one identifier column on both sides. If the actual success event only exists server-side against an account ID, stop here and have the owner specify and verify an identity bridge before using this recipe.
+1. **Start at the browser.** For this web example the assignment unit is a GA4 web client within one stream. Read its `client_id` through the configured Google tag after the application's consent gate permits measurement. Pass this value as the GrowthBook `id` attribute.
+2. **Follow the unit into storage.** In the native BigQuery web export, use `user_pseudo_id` from that same stream as the observed browser identifier. Verify a controlled pair in your own installation.
+3. **Check where identity can change.** A browser profile, consent reset, cross-domain hop, server-generated signup or separate measurement destination can break the relationship. This design does not claim to recognize the same person across devices.
 
-Choose a binary outcome. Each eligible browser contributes once, and a qualifying success counts at most once within its measurement window. Write down the start of that window, the delay, the duration and the timezone for selecting export tables. Here a success strictly after the first exposure and less than 24 hours later is the local proof definition. The team can choose a different window if signups routinely finish later. Make that choice before looking at the lift. Two forms with different verification delays could have very different conversion rates at ten minutes and similar rates the next day.
+The form experiment is often the first place where anonymous and signed-in identities meet. Consider a browser that sees the short form as a guest, creates an account, and triggers the signup event on a welcome page.
 
-Agree which values mean control and treatment. The feature key below is `signup-form-layout`, its default value is `"control"`, and the experiment's tracking key is `shorter-signup`. Variation ID `0` serves `"control"` and variation ID `1` serves `"short"`. Those labels are application values. The warehouse receives the tracking key and variation ID, so a reviewer can rename a descriptive label without changing the historical identity of an assignment. Verify the mapping against the staging configuration and record it before attempting any SQL join. [Feature flag experiments](/features/feature-flag-experiments)
+- **Filter.** If the metric query demands a non-null authenticated user on the exposure, that visitor disappears.
+- **Join.** If it silently switches from browser ID to account ID after signup, the two IDs can never match. Use one identifier column on both sides.
+- **Server-only success.** If the actual success event only exists server-side against an account ID, stop here and have the owner specify and verify an identity bridge before using this recipe.
+
+Choose a binary outcome. Each eligible browser contributes once, and a qualifying success counts at most once within its measurement window. Write down the start of that window, the delay, the duration and the timezone for selecting export tables. Here a success strictly after the first exposure and less than 24 hours later is the local proof definition.
+
+The team can choose a different window if signups routinely finish later. Make that choice before looking at the lift. Two forms with different verification delays could have very different conversion rates at ten minutes and similar rates the next day.
+
+### Record the key and variation mapping
+
+| Field                   | Fixture value                          | Where to check it                                                                                           |
+| ----------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Feature key             | `signup-form-layout`                   | The application evaluates the feature that selects the form.                                                |
+| Fallback form           | `"control"`                            | An unassigned visitor still gets the original form. This visit supplies no experiment exposure.             |
+| Experiment tracking key | `shorter-signup`                       | The SDK experiment, emitted `experiment_id` and warehouse filter must agree.                                |
+| Variation ID            | `0` for `"control"`, `1` for `"short"` | The result and exposure use the variation ID. The render hook receives the corresponding application value. |
+
+Verify the mapping against the configured staging experiment. A reviewer can rename a descriptive form label while retaining the historical identity of a variation. Distinguish a randomized control exposure from an unassigned fallback that happens to render the same layout. [Feature flag experiments](/features/feature-flag-experiments)
 
 ## Wire the exposure at the visible form
 
-Use the repository's existing package manager and lockfile. The example uses the standalone JavaScript SDK with a direct Google tag implementation. For a separate fixture with npm, run `npm install --save-exact @growthbook/growthbook@2.0.0`. An application that already initializes GrowthBook should adapt the activation boundary below to its existing client and tracking conventions. The script-tag SDK or an installed tracking plugin may already emit experiment views. Inspect one real evaluation and choose a single owner for the event before adding this adapter. [JavaScript SDK](/lib/js)
+Use the repository's existing package manager and lockfile. The example uses the standalone JavaScript SDK with a direct Google tag implementation.
+
+For the isolated example, create a fresh project directory and install the pinned SDK. Keep the repository's package manager and lockfile for the eventual application change.
+
+```sh
+npm init -y
+npm install --save-exact @growthbook/growthbook@2.0.0
+```
+
+An application that already initializes GrowthBook should adapt the activation boundary below to its existing client and tracking conventions. The script-tag SDK or an installed tracking plugin may already emit experiment views. Inspect one real evaluation and choose a single owner for the event before adding this adapter. [JavaScript SDK](/lib/js)
 
 Save the following as `signup-experiment.mjs` in a fixture. In an application it belongs with the code that chooses and mounts the active form. The caller passes the existing Google tag function and the destination measurement ID, the selected staging SDK connection, and two application functions. `canMeasure()` reads the existing consent state. `isCurrent()` checks the route activation is still current. The `renderForm` adapter returns true only after the requested form has been committed to that route. Resolve it at the actual component commit boundary in applications that schedule or interrupt rendering.
 
@@ -139,13 +178,19 @@ export async function mountSignup({
 }
 ```
 
-Call this once per activation of the signup route, after the app has resolved membership and eligibility. The adapter uses a dedicated short-lived client so it can inspect the actual evaluation result without enabling an automatic exposure callback on that client. The event happens only after the matching form commits. A fallback, a forced QA variation, a missing client ID, an ineligible request or a canceled navigation should produce no exposure. The application's ordinary success handler continues sending the existing signup event. Keep both form versions on the same success path and let the original handler enforce its usual reporting rules.
+Follow the callback from route activation to a committed form:
 
-The status `queued` means that the application called the configured tag. It does not confirm delivery or export. Make this distinction when reading test logs. Browsers can block analytics, consent can change, and a successful page navigation can cancel work before analytics is collected. A tracking exception after the form appears returns a distinct status. It must never attempt the signup again. If the production application owns a shared SDK, avoid destroying that global client when adapting the example. Keep a single exposure emitter and test that the screen lifecycle gates it. [Google tag command reference](https://developers.google.com/tag-platform/gtagjs/reference)
+1. **Check eligibility.** Call this once per activation of the signup route, after the app has resolved membership and eligibility. The adapter uses a dedicated short-lived client so it can inspect the actual evaluation result without enabling an automatic exposure callback on that client.
+2. **Emit after commit.** The event happens only after the matching form commits. A fallback, a forced QA variation, a missing client ID, an ineligible request or a canceled navigation should produce no exposure.
+3. **Preserve successful signup.** The application's ordinary success handler continues sending the existing signup event. Keep both form versions on the same success path and let the original handler enforce its usual reporting rules.
+
+The status `queued` means that the application called the configured tag. It does not confirm delivery or export. Make this distinction when reading test logs. Browsers can block analytics, consent can change, and a successful page navigation can cancel work before analytics is collected.
+
+A tracking exception after the form appears returns a distinct status. It must never attempt the signup again. If the production application owns a shared SDK, avoid destroying that global client when adapting the example. Keep a single exposure emitter and test that the screen lifecycle gates it. [Google tag command reference](https://developers.google.com/tag-platform/gtagjs/reference)
 
 ## Exercise the form locally
 
-Before sending a test event anywhere, exercise the module on your machine. Save this adjacent file as `verify-signup.mjs` and run `node verify-signup.mjs`. It uses the actual SDK with a fixed local payload. The mock tag reads a synthetic client ID and records calls in memory. It cannot establish that an analytics property, network connection, production consent flow or warehouse integration works. Its purpose is to catch a changed SDK contract and to demonstrate the ordering of the rendering and telemetry operations.
+Create `verify-signup.mjs` beside the module. It runs the actual SDK against a fixed payload and records synthetic tag calls in memory. The assertions check that an assigned form was committed before its matching exposure. They exercise both variations across 128 synthetic browsers.
 
 ```js
 import assert from "node:assert/strict";
@@ -184,13 +229,29 @@ assert.deepEqual([...observed].sort(), ["0", "1"]);
 console.log("Both form variations rendered before the corresponding exposure.");
 ```
 
-For the staging route, pass the existing Google tag dispatcher and the configured measurement destination that already receives the signup. Use the existing route mount hook to call the adapter and the existing form controller to select one of its two layouts. A failed analytics permission check must leave the normal signup experience usable. If your router prefetches components, test a prefetched signup route that the user never opens. Loading code should produce zero experiment views. Trigger an aborted navigation during initialization as a second case. An old asynchronous callback must never replace a form on a newer screen.
+Run the local check before authorizing a staging event.
 
-Avoid gating the whole signup on an unbounded analytics request. The two waits in this standalone example total up to roughly 1.3 seconds on the cold path before the form can be selected. Set the waits using the team's actual interaction budget. For an already rendered form, preserve it for the current visit when the deadline expires. Swapping fields under a visitor who has begun typing changes the treatment and can lose input. An app that cannot meet its presentation budget should keep the control ready or choose an earlier legitimate preparation point. Keep the actual exposure on the committed form.
+```sh
+node verify-signup.mjs
+```
+
+Expect the output `Both form variations rendered before the corresponding exposure.` This proves the application-level sequence. GA4 receipt, BigQuery export, the production consent state and the actual route commit each require a separate observation.
+
+- **Staging route.** For the staging route, pass the existing Google tag dispatcher and the configured measurement destination that already receives the signup. Use the existing route mount hook to call the adapter and the existing form controller to select one of its two layouts. A failed analytics permission check must leave the normal signup experience usable.
+- **Prefetched route.** If your router prefetches components, test a prefetched signup route that the user never opens. Loading code should produce zero experiment views.
+- **Aborted navigation.** Trigger an aborted navigation during initialization as a second case. An old asynchronous callback must never replace a form on a newer screen.
+
+Avoid gating the whole signup on an unbounded analytics request. The two waits in this standalone example total up to roughly 1.3 seconds on the cold path before the form can be selected. Set the waits using the team's actual interaction budget.
+
+For an already rendered form, preserve it for the current visit when the deadline expires. Swapping fields under a visitor who has begun typing changes the treatment and can lose input. An app that cannot meet its presentation budget should keep the control ready or choose an earlier legitimate preparation point. Keep the actual exposure on the committed form.
 
 ## Read a native GA4 export
 
-The next query creates no resources. With approval, run it on the actual staging export as a bounded, read-only diagnostic. Replace `YOUR_PROJECT`, `YOUR_DATASET`, `YOUR_WEB_STREAM_ID`, and the two eight-digit sample dates. The stream ID is the exported numeric-looking string. It is distinct from the browser measurement destination that begins with `G-`. Keep the scan small, set an allowed bytes-billed limit in your query client, and inspect the dry-run estimate before reading real records.
+The next query reads the native daily export. Replace these values before running an authorized staging diagnostic.
+
+- **Project and dataset.** Replace `YOUR_PROJECT` and `YOUR_DATASET` with the approved export. Check its location and the billing project for the query job.
+- **Web stream.** Use the exported numeric-looking `stream_id` for `YOUR_WEB_STREAM_ID`. The browser sends to a separate measurement destination beginning with `G-`.
+- **Dates.** Replace the two eight-digit sample dates with known staging daily tables. Inspect the dry-run estimate and set an allowed bytes-billed limit in the query client.
 
 ```sql
 SELECT
@@ -208,13 +269,19 @@ WHERE _TABLE_SUFFIX BETWEEN '20261201' AND '20261202'
   AND event_name IN ('experiment_viewed', 'sign_up')
 ```
 
-The daily export stores event attributes in repeated key-value records. Pull the two parameters independently from the same row. Cross-joining the repeated parameter array twice without constraining both keys can multiply rows. Doing an inner unnest and filtering to experiment parameters can eliminate every ordinary signup because those events have no experiment metadata. The correlated subqueries preserve that signup with two null fields. A repeated parameter key within the same event can make the scalar extraction fail. Inspect and repair the sending contract rather than masking a contradictory value with an arbitrary first row. [GA4 export schema](https://support.google.com/analytics/answer/7029846) · [GoogleSQL arrays and UNNEST](https://cloud.google.com/bigquery/docs/arrays)
+### Confirm what each row represents
 
-First compare aggregate counts by event name, experiment key and variation. Restrict any row-level trace to an approved synthetic staging browser and a narrow time range. Do not paste a customer identifier or a raw analytics export into the PR. For a real exposure, the browser should have a nonempty pseudonymous ID, an integral microsecond timestamp, the known experiment key and one known variation. For a real signup in the test flow, find the same pseudonymous ID after the form exposure. Capture an anonymized sequence or aggregate and a query job reference your authorized reviewer can inspect.
+- **Exposure parameters.** The daily export stores event attributes in repeated key-value records. Pull the two parameters independently from the same row. Cross-joining the repeated parameter array twice without constraining both keys can multiply rows.
+- **Success without parameters.** Doing an inner unnest and filtering to experiment parameters can eliminate every ordinary signup because those events have no experiment metadata. The correlated subqueries preserve that signup with two null fields.
+- **Conflicting values.** A repeated parameter key within the same event can make the scalar extraction fail. Inspect and repair the sending contract rather than masking a contradictory value with an arbitrary first row. [GA4 export schema](https://support.google.com/analytics/answer/7029846) · [GoogleSQL arrays and UNNEST](https://cloud.google.com/bigquery/docs/arrays)
+
+First compare aggregate counts by event name, experiment key and variation. Restrict any row-level trace to an approved synthetic staging browser and a narrow time range. Do not paste a customer identifier or a raw analytics export into the PR.
+
+For a real exposure, the browser should have a nonempty pseudonymous ID, an integral microsecond timestamp, the known experiment key and one known variation. For a real signup in the test flow, find the same pseudonymous ID after the form exposure. Capture an anonymized sequence or aggregate and a query job reference your authorized reviewer can inspect.
 
 ## Prove the denominator and numerator with synthetic data
 
-Run this self-contained GoogleSQL query in an approved test project. It uses literal rows and reads no customer tables. The first common table expression has the same five columns as the normalized GA4 sample below. Integers represent microseconds in UTC. The small values make it easy to check the relative order by hand. The one-day window is written in microseconds so the test also catches accidental comparisons between milliseconds and microseconds.
+Save this self-contained GoogleSQL query as `signup-counts.sql`. The input has five columns with the same meaning as the native export projection above. Its small UTC microsecond values make it possible to check ordering, repeated signs of success and the one-day window by hand. Use the local runner below, or run the same query in an approved BigQuery test project. It reads no customer tables.
 
 ```sql
 WITH events AS (
@@ -261,27 +328,88 @@ GROUP BY variation_id
 ORDER BY variation_id
 ```
 
-The expected rows in column order are `0, 1, 1` and `1, 3, 1`. Browser A saw control twice and signed up twice. It contributes one control browser and one conversion. B signed up before seeing the form. C signed up just after the one-day measurement window. Both remain treatment denominator members. E is the one treatment conversion. F only signed up, and G participated in a different experiment. Neither belongs in this experiment's denominator.
+### Check the two expected result rows
 
-Two deliberately bad records make the output especially useful for QA. D appears in both variations. H has an assignment event without a variation. Inspect them by replacing the final SELECT with `SELECT * FROM firsts WHERE distinct_variations != 1 OR invalid_rows > 0 ORDER BY unit_id`. Count the null-ID exposure separately from `events`. Losing these records silently would make an instrumented sandbox look cleaner than the underlying stream. The query excludes them to make the example counts inspectable. Investigate their cause before interpreting a real result. GrowthBook's configured treatment of multiple exposures can differ. Reconcile that policy explicitly when you compare totals.
+| Variation | Exposed browsers | Converted browsers | Explanation                                                                        |
+| --------- | ---------------: | -----------------: | ---------------------------------------------------------------------------------- |
+| `0`       |                1 |                  1 | A saw control twice and signed up twice. Both counts use one browser.              |
+| `1`       |                3 |                  1 | B signed up too early, C too late and E inside the window. All three were exposed. |
 
-The proof requires a strictly later event and an elapsed time shorter than 24 hours. A timestamp tie cannot establish that the form appeared first, and a conversion exactly at the upper boundary needs an explicit convention. Check the generated GrowthBook SQL for the handling of timestamps tied to the exposure or window end. If your export contains ties, inspect available batch ordering fields and the underlying events with your analytics owner. Report the number of ambiguous cases and make a decision about their treatment before interpreting a difference between platforms.
+For a local run without Google credentials, save `check-signup-counts.py` next to the SQL. It uses Python's in-memory SQLite database and implements the single GoogleSQL aggregate used by this literal-row fixture. The export and templated data-source queries below use BigQuery-specific features and belong in an authorized BigQuery environment.
 
-To apply the proof to real rows, replace the body of the `events` common table expression with the native export query. Inventory table suffixes first. Look at completed daily tables for the selected cohort dates. If the cohort closes at the end of Tuesday, a browser exposed late Tuesday can still convert on Wednesday. Include Wednesday in the event scan, then restrict only the exposure rows in `firsts` to the experiment phase and chosen cohort interval. Do not also restrict signups to Tuesday. For a reconciliation covering part of an ongoing experiment, compute first exposures back to that phase's beginning before filtering the first-exposure cohort. Otherwise a returning visitor's second visit may qualify as a new enrollment.
+```python
+from pathlib import Path
+import sqlite3
+
+
+class CountIf:
+    def __init__(self):
+        self.total = 0
+
+    def step(self, condition):
+        if condition:
+            self.total += 1
+
+    def finalize(self):
+        return self.total
+
+
+sql = Path(__file__).with_name("signup-counts.sql").read_text(encoding="utf-8")
+with sqlite3.connect(":memory:") as db:
+    db.create_aggregate("COUNTIF", 1, CountIf)
+    rows = db.execute(sql).fetchall()
+    assert rows == [("0", 1, 1), ("1", 3, 1)], rows
+    print(rows)
+```
+
+Run `python check-signup-counts.py`. A mismatch prints the actual rows in the assertion failure. Passing establishes that these particular synthetic records satisfy the counting contract. It cannot establish that GA4 exports the expected events or that GrowthBook's generated query uses the same population.
+
+### Account for exclusions
+
+- **Outside the experiment.** F only signs up. G's exposure names a different tracking key. Neither belongs in the denominator.
+- **Ambiguous assignments.** D appears in both variations. H has an assignment event without a variation. Inspect them by replacing the final SELECT with `SELECT * FROM firsts WHERE distinct_variations != 1 OR invalid_rows > 0 ORDER BY unit_id`.
+- **Missing browser ID.** Count the null-ID exposure separately from `events`.
+
+Losing these records silently would make an instrumented sandbox look cleaner than the underlying stream. The query excludes them to make the example counts inspectable. Investigate their cause before interpreting a real result. GrowthBook's configured treatment of multiple exposures can differ. Reconcile that policy explicitly when you compare totals.
+
+The proof requires a strictly later event and an elapsed time shorter than 24 hours. A timestamp tie cannot establish that the form appeared first, and a conversion exactly at the upper boundary needs an explicit convention. Check the generated GrowthBook SQL for the handling of timestamps tied to the exposure or window end.
+
+If your export contains ties, inspect available batch ordering fields and the underlying events with your analytics owner. Report the number of ambiguous cases and make a decision about their treatment before interpreting a difference between platforms.
+
+To apply the proof to real rows, work from the assignment cohort outward.
+
+1. **Choose the cohort.** To apply the proof to real rows, replace the body of the `events` common table expression with the native export query. Inventory table suffixes first. Look at completed daily tables for the selected cohort dates.
+2. **Allow the full outcome window.** If the cohort closes at the end of Tuesday, a browser exposed late Tuesday can still convert on Wednesday. Include Wednesday in the event scan, then restrict only the exposure rows in `firsts` to the experiment phase and chosen cohort interval. Do not also restrict signups to Tuesday.
+3. **Preserve first enrollment.** For a reconciliation covering part of an ongoing experiment, compute first exposures back to that phase's beginning before filtering the first-exposure cohort. Otherwise a returning visitor's second visit may qualify as a new enrollment.
 
 ### Choose the data cut deliberately
 
-The suffix filter in the sample deliberately selects eight-digit daily table suffixes. A streaming export, when enabled, writes current observations into a separately named intraday table. Inspect that table by its exact name to prove that a staging exposure has arrived today. Use the daily table for that date once it becomes available. Blindly adding daily and intraday snapshots can double-count events or make successive runs disagree. Read a single source for a given date and record which source you used when handing off the result.
+- **Daily tables.** The suffix filter in the sample deliberately selects eight-digit daily table suffixes. Use the daily table for a date once it becomes available.
+- **Intraday tables.** A streaming export, when enabled, writes current observations into a separately named intraday table. Inspect that table by its exact name to prove that a staging exposure has arrived today.
+- **One source per date.** Blindly adding daily and intraday snapshots can double-count events or make successive runs disagree. Read a single source for a given date and record which source you used when handing off the result.
 
-The property timezone determines the daily table name. The event timestamp is in UTC microseconds. A test at 00:05 UTC may still belong to yesterday's table in the property. Read neighboring dates when diagnosing a missing row, then use explicit UTC timestamp boundaries for membership in the phase. A row reaching BigQuery after your first query can still carry an earlier event timestamp. Google documents late updates to daily tables for up to three days. Wait for both the outcome window and the chosen export maturity rule before treating a browser without a signup as a final nonconverter. Write down the actual upper timestamp of the scan. An empty result from a table that does not yet cover the test time is a scheduling observation, not evidence of an SDK failure. [Google's export timing and schema](https://support.google.com/analytics/answer/7029846)
+The property timezone determines the daily table name. The event timestamp is in UTC microseconds. A test at 00:05 UTC may still belong to yesterday's table in the property. Read neighboring dates when diagnosing a missing row, then use explicit UTC timestamp boundaries for membership in the phase.
+
+A row reaching BigQuery after your first query can still carry an earlier event timestamp. Google documents late updates to daily tables for up to three days. Wait for both the outcome window and the chosen export maturity rule before treating a browser without a signup as a final nonconverter. Write down the actual upper timestamp of the scan.
+
+An empty table that stops before the staging visit tells you when the export was available. Confirm that watermark before diagnosing SDK behavior. [Google's export timing and schema](https://support.google.com/analytics/answer/7029846)
 
 ## Configure a staging result in GrowthBook
 
-Have the experiment owner authorize external setup in an isolated project and SDK environment. Create or reuse the string feature and a feature experiment with the tracking key and values from the contract. Use a two-variation, browser-level assignment on the attribute `id`. Restrict eligibility to the staging signup route or the approved staging test population. Keep the original form as the fallback. A forced preview rule can verify presentation, but a normal, targeted experiment evaluation is needed to test the exposure graph. Re-read the staging feature payload and check the rule actually returned by the SDK before you exercise the form. [Feature flag experiments](/features/feature-flag-experiments)
+### Configure the assignment and source
 
-Connect GrowthBook to the GA4 BigQuery export using the existing authorized data source if it covers the staging stream. Confirm the credentials can create the required query jobs and read the intended dataset with least privilege. Multiple connections may share a project but use different datasets, billing projects, locations or access policies. Check the one assigned to this experiment. Retain a readback of the configured dataset and a successful query on a known staging date. Creating a GA4 export link now cannot be used as proof that tables exist for an earlier experiment. Inspect the table inventory and use the earliest observed coverage date. [BigQuery connection](/guide/bigquery) · [Experiment assignment queries](/app/datasources)
+1. **Authorize staging.** Have the experiment owner authorize external setup in an isolated project and SDK environment. Create or reuse the string feature and a feature experiment with the tracking key and values from the contract.
+2. **Verify an ordinary randomized assignment.** Use a two-variation, browser-level assignment on the attribute `id`. Restrict eligibility to the staging signup route or the approved staging test population. Keep the original form as the fallback. A forced preview rule can verify presentation, but a normal, targeted experiment evaluation is needed to test the exposure graph. Re-read the staging feature payload and check the rule actually returned by the SDK before you exercise the form. [Feature flag experiments](/features/feature-flag-experiments)
+3. **Select the right BigQuery connection.** Connect GrowthBook to the GA4 BigQuery export using the existing authorized data source if it covers the staging stream. Confirm the credentials can create the required query jobs and read the intended dataset with least privilege. Multiple connections may share a project but use different datasets, billing projects, locations or access policies. Check the one assigned to this experiment.
+4. **Confirm observed coverage.** Retain a readback of the configured dataset and a successful query on a known staging date. Creating a GA4 export link now cannot be used as proof that tables exist for an earlier experiment. Inspect the table inventory and use the earliest observed coverage date. [BigQuery connection](/guide/bigquery) · [Experiment assignment queries](/app/datasources)
 
-Inspect the SQL GrowthBook prefilled for the GA4 source. If it already selects the correct stream, ID and event shape, test and reuse it. If a separate staging assignment query is needed, the following example projects one row per observed exposure. Replace the same three destination placeholders and `YOUR_PROPERTY_TIMEZONE` with the approved IANA timezone (for example, `America/Los_Angeles`). The double-brace dates are GrowthBook SQL template variables. The date filter controls which daily tables are read, while the generated analysis query applies the experiment's time bounds. If running the projection directly in BigQuery, substitute actual UTC timestamps for the two template variables first. [SQL template variables](/app/sql-templates)
+Each stage has its own evidence. A tag debugger shows what left the browser, a property shows what GA4 accepted, and a warehouse query shows what was exported. Keep the destination, UTC time and recorded outcome for each observation so a future reviewer can locate the first missing event.
+
+### Test the exposure projection
+
+Inspect the SQL GrowthBook prefilled for the GA4 source. If it already selects the correct stream, ID and event shape, test and reuse it. If a separate staging assignment query is needed, the following example projects one row per observed exposure.
+
+Replace the same three destination placeholders and `YOUR_PROPERTY_TIMEZONE` with the approved IANA timezone (for example, `America/Los_Angeles`). The double-brace dates are GrowthBook SQL template variables. The date filter controls which daily tables are read, while the generated analysis query applies the experiment's time bounds. If running the projection directly in BigQuery, substitute actual UTC timestamps for the two template variables first. [SQL template variables](/app/sql-templates)
 
 ```sql
 SELECT user_pseudo_id AS anonymous_id, TIMESTAMP_MICROS(event_timestamp) AS timestamp,
@@ -297,9 +425,17 @@ WHERE _TABLE_SUFFIX BETWEEN
   AND stream_id = 'YOUR_WEB_STREAM_ID' AND NULLIF(user_pseudo_id, '') IS NOT NULL
 ```
 
-Register or select the assignment identifier type matching `anonymous_id` and use that same column as the signup fact table identifier. Your existing source may use a different configured alias. Preserve its shared definition or add a separately named staging query with the owner's approval. Keep genuine repeat exposures in the assignment query. GrowthBook can use these rows for exposure diagnostics. Collapsing them to an arbitrary variation per browser in the source would hide precisely the multiple-exposure case the synthetic fixture was designed to reveal. Reserve the reduction to one row per browser for the independent proof.
+Register or select the assignment identifier type matching `anonymous_id` and use that same column as the signup fact table identifier. Your existing source may use a different configured alias. Preserve its shared definition or add a separately named staging query with the owner's approval.
 
-For the outcome, reuse an existing fact table and metric after confirming its filter and identifier. A suitable existing metric saves ongoing work because other experiments can reuse its definition. If the staging source lacks a suitable fact table, use the following projection for the verified success event. It reads time and ID from the same export and returns one fact per successful signup event. Select **Proportion** to measure the share of exposed browsers with at least one qualifying fact. Select a 24-hour conversion window with zero delay for this example. The metric definition should record the real business meaning that the success handler implements, such as account created or email verified. [Fact tables, proportion metrics and windows](/app/metrics)
+Keep genuine repeat exposures in the assignment query. GrowthBook can use these rows for exposure diagnostics. Collapsing them to an arbitrary variation per browser in the source would hide precisely the multiple-exposure case the synthetic fixture was designed to reveal. Reserve the reduction to one row per browser for the independent proof.
+
+### Configure the signup metric
+
+For the outcome, reuse an existing fact table and metric after confirming its filter and identifier. A suitable existing metric saves ongoing work because other experiments can reuse its definition. If the staging source lacks a suitable fact table, use the following projection for the verified success event. It reads time and ID from the same export and returns one fact per successful signup event.
+
+- **Metric type.** Select **Proportion** to measure the share of exposed browsers with at least one qualifying fact.
+- **Window.** Select a 24-hour conversion window with zero delay for this example.
+- **Business meaning.** The metric definition should record the real business meaning that the success handler implements, such as account created or email verified. [Fact tables, proportion metrics and windows](/app/metrics)
 
 ```sql
 SELECT user_pseudo_id AS anonymous_id, TIMESTAMP_MICROS(event_timestamp) AS timestamp
@@ -311,38 +447,73 @@ WHERE _TABLE_SUFFIX BETWEEN
   AND event_name = 'sign_up' AND NULLIF(user_pseudo_id, '') IS NOT NULL
 ```
 
-Test both projections in the staging data source. Attach the assignment query and primary metric to the correct staging experiment. Refresh its result through the normal authorized workflow. Read the generated SQL and record the phase, assignment unit, inclusion window, selected exposure query, conversion window, snapshot time and multiple-exposure policy. Compare the count of participants and converted participants by variation. A percentage displayed to one decimal place can agree by accident even when both numerator and denominator are wrong. Use underlying counts for the comparison. [Experiment configuration](/app/experiment-configuration)
+### Refresh the staging result
+
+1. **Test the two projections.** Test both projections in the staging data source. Attach the assignment query and primary metric to the correct staging experiment.
+2. **Save the snapshot.** Refresh its result through the normal authorized workflow. Read the generated SQL and record the phase, assignment unit, inclusion window, selected exposure query, conversion window, snapshot time and multiple-exposure policy.
+3. **Compare underlying counts.** Compare the count of participants and converted participants by variation. A percentage displayed to one decimal place can agree by accident even when both numerator and denominator are wrong. Use underlying counts for the comparison. [Experiment configuration](/app/experiment-configuration)
 
 ## Make a small result explainable
 
-In an approved staging browser, first load the control through an ordinary assignment and complete one success. Open a clean consenting browser profile for another unit and leave the form without completing it. If an assignment lands in the same variation, that is a valid result of bucketing two browsers. Use more synthetic profiles to exercise both paths or use the fixed-payload local test for UI coverage. Do not override real assignments to manufacture a particular split for the warehouse proof. Observe the two events in the tag debugger or network tools and note their order and destination. Then work forward through DebugView, exported records, the configured assignment and metric queries, and the GrowthBook snapshot.
+1. **Visit from a consenting profile.** In an approved staging browser, first load the control through an ordinary assignment and complete one success. Open a clean consenting browser profile for another unit and leave the form without completing it.
+2. **Respect the assignment.** If an assignment lands in the same variation, that is a valid result of bucketing two browsers. Use more synthetic profiles to exercise both paths or use the fixed-payload local test for UI coverage. Do not override real assignments to manufacture a particular split for the warehouse proof.
+3. **Trace the sequence.** Observe the two events in the tag debugger or network tools and note their order and destination. Then work forward through DebugView, exported records, the configured assignment and metric queries, and the GrowthBook snapshot.
 
-For repeated runs, compare a fixed cohort and a fixed observation cutoff. A new visitor arriving while the local query runs can make a healthy integration look inconsistent with an older snapshot. A late signup can legitimately change the numerator while leaving the browser denominator unchanged. Document these timing differences as part of the reconciliation. If the exposure counts still differ with identical boundaries, inspect unassigned forms, unknown variation IDs, traffic filters, null units and exposure changes within the cohort. If the exposure counts agree and conversions differ, focus on success-event spelling, a second stream, elapsed-time boundaries and filters on the fact table.
+For repeated runs, compare a fixed cohort and a fixed observation cutoff. A new visitor arriving while the local query runs can make a healthy integration look inconsistent with an older snapshot. A late signup can legitimately change the numerator while leaving the browser denominator unchanged. Document these timing differences as part of the reconciliation.
 
-The staging run tests measurement. Two test browsers cannot answer whether the shorter form improves conversion. Before a production launch, have the owner agree on sample size, a primary metric, experiment duration, guardrails and how the team will decide what to ship. Capture the effect of consent rules and browser blocking on the intended audience. A perfect join for measured browsers cannot recover behavior from browsers you had no permission or ability to measure. More traffic cannot fix systematic loss of observations concentrated in a particular variation.
+- **Exposure counts differ.** If the exposure counts still differ with identical boundaries, inspect unassigned forms, unknown variation IDs, traffic filters, null units and exposure changes within the cohort.
+- **Only conversions differ.** If the exposure counts agree and conversions differ, focus on success-event spelling, a second stream, elapsed-time boundaries and filters on the fact table.
+
+The staging run tests measurement. Two test browsers cannot answer whether the shorter form improves conversion. Before a production launch, have the owner agree on sample size, a primary metric, experiment duration, guardrails and how the team will decide what to ship.
+
+Capture the effect of consent rules and browser blocking on the intended audience. A perfect join for measured browsers cannot recover behavior from browsers you had no permission or ability to measure. More traffic cannot fix systematic loss of observations concentrated in a particular variation.
 
 ## Inject failures and rehearse rollback
 
-Test the path where the Google tag exists but never calls back with an identifier. The timeout should present control and emit zero exposures. Repeat with consent denied and verify that the instrumentation never asks the tag for a client ID. Make the staging SDK configuration unavailable or replace the test payload with one missing the feature. The signup should still succeed on the original path. Change the fixture experiment key or its variation mapping. Check that the implementation takes the control fallback and does not label a fallback visit as a measured control assignment.
+### Inject one fault at a time
 
-Next make the rendering hook return false or cancel the route before commit. Neither condition represents a visitor seeing a form. Finally simulate a telemetry exception after a successful commit. The user should keep the form they saw, and the report should distinguish a tracking failure from a canceled render. Record the rate of such failures through the application's approved operational instrumentation. If one variant incurs more analytics loss, suppressing the exception can preserve user experience while leaving the experiment unsuitable for an effect estimate. Compare failures across variants before interpreting conversion.
+| Injection                                                                             | Expected form and measurement                                                                                        |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Tag never returns a browser ID, or consent is denied                                  | The original form remains usable. The timeout emits no exposure. Denied consent also prevents the client-ID request. |
+| SDK payload is unavailable or the feature, tracking key or variation mapping is wrong | The service renders control and emits no randomized control exposure.                                                |
+| Route is cancelled or render hook returns false                                       | No committed form on that activation can release an exposure.                                                        |
+| Tag throws after commit                                                               | The user keeps the displayed form. The adapter reports tracking failure without initiating another signup.           |
+| Synthetic stream filter is wrong or the signup identifier is null                     | Predict which count disappears. Restore the original input, repeat the query and confirm that the record rejoins.    |
 
-For a data-side failure, change the test stream filter to a different known synthetic stream, or use a synthetic signup with a null browser identifier. Predict the missing event or row before running the check. Return the condition to its original value and prove that the expected records reappear. If GA4 shows an exposure but BigQuery is empty, verify export timing, selected property, stream and query permissions before rewriting the callback. If BigQuery contains both events but GrowthBook has zero users, replay the assignment projection first. A broken outcome metric usually explains missing conversions, while a missing assignment query can erase the denominator. [GA4 troubleshooting](/kb/google-analytics/google-analytics-ga4-troubleshooting)
+A tracking failure and a canceled render produce different missing observations. Record failure rates using approved operational instrumentation. If one form loses a higher share of events, the signup can remain usable while the measured conversion comparison is biased.
 
-With the owner's authorization, stop new enrollment in the staging experiment and restore the known control feature configuration. Confirm the SDK has received the updated payload in a fresh route activation. Render the form, complete a test signup and inspect the observations: the original form works, its existing signup event is preserved, and there is no new `shorter-signup` assignment. Existing GA4 records, historical exposure rows, prior account creations and in-progress submissions remain part of the record. A rollback prevents new assignments after configuration propagates. It cannot undo a signup, retract an observation from the warehouse or change the form a visitor already submitted.
+- **GA4 has the event but BigQuery is empty.** If GA4 shows an exposure but BigQuery is empty, verify export timing, selected property, stream and query permissions before rewriting the callback.
+- **The export contains both events but GrowthBook shows no users.** If BigQuery contains both events but GrowthBook has zero users, replay the assignment projection first. A broken outcome metric usually explains missing conversions, while a missing assignment query can erase the denominator. [GA4 troubleshooting](/kb/google-analytics/google-analytics-ga4-troubleshooting)
+
+### Restore control in staging
+
+1. **Stop enrollment.** With the owner's authorization, stop new enrollment in the staging experiment and restore the known control feature configuration. Confirm the SDK has received the updated payload in a fresh route activation.
+2. **Verify the next visit.** Render a fresh signup route and complete a staging signup. Check the original form, the existing success event and the absence of a new `shorter-signup` exposure.
+3. **Preserve history.** Existing GA4 records, historical exposure rows, prior account creations and in-progress submissions remain part of the record. A rollback prevents new assignments after configuration propagates. It cannot undo a signup, retract an observation from the warehouse or change the form a visitor already submitted.
 
 ## When the smaller approach is enough
 
-If the requirement is to monitor total signups after deploying a form to everyone, the existing GA4 event and a release annotation may answer the operational question. If the team needs to know which form caused more signups under comparable conditions, it also needs assignment, an exposure denominator, a window and a decision rule. A team with an established assignment service and reviewed warehouse analysis can reuse them. GrowthBook brings the assignment rule, reusable metrics, query inspection and experiment health checks together. The application team still owns the meaning of signup, how the form commits, consent handling and the integrity of its export.
+- **Release monitoring.** If the requirement is to monitor total signups after deploying a form to everyone, the existing GA4 event and a release annotation may answer the operational question.
+- **Causal comparison.** If the team needs to know which form caused more signups under comparable conditions, it also needs assignment, an exposure denominator, a window and a decision rule. A team with an established assignment service and reviewed warehouse analysis can reuse them.
+- **Ongoing ownership.** GrowthBook brings the assignment rule, reusable metrics, query inspection and experiment health checks together. The application team still owns the meaning of signup, how the form commits, consent handling and the integrity of its export.
 
 ## Definition of done
 
-Return the event contract, the real path that sends the existing signup, the files changed and the local test output. Identify the web stream and data source by approved internal labels. Include the observed variation mapping, before-and-after timestamps for one synthetic signup and the aggregate counts from both query paths. Provide the expected exclusions and the number of observations that fell into each. Redact browser identifiers from shared artifacts. Link authorized reviewers to the saved query or snapshot when they need to inspect the underlying rows.
+Return a short, verifiable handoff. Redact browser IDs and give authorized reviewers the query or snapshot reference when they need the underlying rows.
 
-Record separately which steps were verified locally, observed in staging, and still require production authorization. Give the experiment owner the control-restoration procedure and its staging result. At the decision point the owner records the selected form or the reason for continuing or stopping. Remove the temporary exposure adapter after the chosen form is fully deployed and dependent clients have aged out. Preserve the existing business event, historical experiment definition and query revision so an analyst can reproduce the result after the experiment code is gone.
+- [ ] **Identity and success.** The existing emitter, event name, approved web stream, browser ID mapping, success definition and window are recorded.
+- [ ] **Local proof.** The adapter test observes both assigned forms rendering before their exposures. The synthetic count query returns `0, 1, 1` and `1, 3, 1`, with duplicates, invalid assignments and late events explained.
+- [ ] **Staging trace.** A consenting synthetic browser shows its assigned form. The exposure and the existing signup can be traced in order into the same authorized export, or the first unavailable boundary is identified.
+- [ ] **Reconciliation.** The chosen phase, variation mapping, cutoff, inclusions and exclusions explain the counts from the independent query and the GrowthBook snapshot. Any residual difference has a specific open question.
+- [ ] **Rollback.** A fresh route after the stop serves the original form. Signup still emits its ordinary business event and no new experiment assignment.
+- [ ] **Ownership.** The changed files, commands, observed evidence, remaining authorizations and person responsible for the product decision are named.
+
+At the decision point the owner records the selected form or the reason for continuing or stopping. Remove the temporary exposure adapter after the chosen form is fully deployed and dependent clients have aged out. Preserve the existing business event, historical experiment definition and query revision so an analyst can reproduce the result after the experiment code is gone.
 
 ## Sources and freshness
 
-The JavaScript reference targets SDK 2.0.0 and the GrowthBook docs revision in the frontmatter. The synthetic SQL was parsed as GoogleSQL and its attribution logic tested against local data using a translated DuckDB query. The native extraction was also checked on synthetic rows shaped like the GA4 export. These checks do not exercise a live Google service. Revalidate the Google tag, SDK result fields, the application's consent and form lifecycle, the export schema and the generated analysis SQL when any of them changes. In particular, revisit the identity contract if signup moves to another domain, app or service.
+The JavaScript reference targets SDK 2.0.0 and the GrowthBook docs revision in the frontmatter. The synthetic SQL was parsed as GoogleSQL and its attribution logic tested against local data using a translated DuckDB query. The native extraction was also checked on synthetic rows shaped like the GA4 export. The local Python runner also checks the literal-row counting query with SQLite.
+
+These checks do not exercise a live Google service. Revalidate the Google tag, SDK result fields, the application's consent and form lifecycle, the export schema and the generated analysis SQL when any of them changes. In particular, revisit the identity contract if signup moves to another domain, app or service.
 
 Use the [GrowthBook GA4 connection walkthrough](/guide/GA4-google-analytics) for the product setup and [GrowthBook's standalone JavaScript SDK](/lib/js) for evaluation semantics. Check current GA4 timing and record fields in the [BigQuery export schema](https://support.google.com/analytics/answer/7029846), parameter routing in the [Google tag reference](https://developers.google.com/tag-platform/gtagjs/reference), and repeated-record handling in the [BigQuery array documentation](https://cloud.google.com/bigquery/docs/arrays).
