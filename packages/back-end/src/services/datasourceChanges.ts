@@ -8,6 +8,7 @@ import {
   getEventForwarderDatasourceParams,
   getSavedQueriesSharingId,
   getEventForwarderEventsFactTableId,
+  isSecretDatasourceParamKey,
   mergeDataSourceParams,
 } from "shared/util";
 import {
@@ -224,6 +225,12 @@ function connectionChanged(
   );
 }
 
+function sendsSecret(params: Partial<DataSourceParams> | undefined) {
+  return Object.entries(params ?? {}).some(
+    ([key, value]) => !!value && isSecretDatasourceParamKey(key),
+  );
+}
+
 /**
  * Connection params need more permission than query settings, and are
  * re-tested before they're saved.
@@ -234,7 +241,7 @@ export async function updateDataSourceWithChecks(
   changes: DataSourceChanges,
 ) {
   const { name, type, projects, eventForwarderConfig } = changes;
-  // An unchanged connection is left alone: not re-tested, and needs no params permission
+  // An unchanged connection is left alone and not re-tested
   const params =
     changes.params && connectionChanged(datasource, changes.params)
       ? changes.params
@@ -259,7 +266,11 @@ export async function updateDataSourceWithChecks(
     datasource,
     pickBy({ ...changes, params, settings }, (value) => value !== undefined),
   );
-  if (params && !context.permissions.canUpdateDataSourceParams(datasource)) {
+  // Even an unchanged secret needs it, or a match would confirm a guess
+  if (
+    (params || sendsSecret(changes.params)) &&
+    !context.permissions.canUpdateDataSourceParams(datasource)
+  ) {
     context.permissions.throwPermissionError();
   }
   // Moving it needs access to the new projects too
@@ -291,6 +302,10 @@ export async function updateDataSourceWithChecks(
   if ("description" in changes) updates.description = changes.description;
   if (settings) updates.settings = settings;
   if (projects) updates.projects = projects;
+  // Re-saving an unchanged connection still lets the next query re-check the server cert
+  if (changes.params && !params && datasource.verifyServerCert === false) {
+    updates.verifyServerCert = null;
+  }
 
   // The stored type, since REST updates don't send one
   if (

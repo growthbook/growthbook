@@ -160,6 +160,31 @@ describe("updating a data source connection over the REST API", () => {
     );
   });
 
+  it("needs params permission to send a secret, even an unchanged one", async () => {
+    const guess = { connection: { ...connection, password: "old password" } };
+
+    expect((await update(guess, { canUpdateParams: false })).status).toBe(403);
+    expect((await update(guess)).status).toBe(200);
+    expect(testConnection).not.toHaveBeenCalled();
+  });
+
+  it("lets the next query re-check a failed server cert on an unchanged re-save", async () => {
+    jest
+      .mocked(getDataSourceById)
+      .mockResolvedValue({ ...datasource, verifyServerCert: false });
+
+    const res = await update(
+      { connection: { ...connection, password: "" } },
+      { canUpdateParams: false },
+    );
+
+    expect(res.status).toBe(200);
+    expect(testConnection).not.toHaveBeenCalled();
+    expect(jest.mocked(saveDataSource).mock.calls[0][2]).toMatchObject({
+      verifyServerCert: null,
+    });
+  });
+
   it("leaves the connection alone when none is sent", async () => {
     const res = await update({ name: "Renamed" });
 
