@@ -165,10 +165,6 @@ describe("runProductAnalyticsExploration funnel validation", () => {
       queries: [],
       status: "running",
     };
-    const update = jest.fn(async (existing, updates) => ({
-      ...existing,
-      ...updates,
-    }));
     const startContext = {
       org: { id: "org_1" },
       permissions: makePermissions(),
@@ -182,7 +178,10 @@ describe("runProductAnalyticsExploration funnel validation", () => {
           })),
           create: jest.fn(async () => exploration),
           getById: jest.fn(async () => exploration),
-          update,
+          update: jest.fn(async (existing, updates) => ({
+            ...existing,
+            ...updates,
+          })),
         },
       },
     } as unknown as ReqContext;
@@ -200,14 +199,8 @@ describe("runProductAnalyticsExploration funnel validation", () => {
       { cache: "never" },
     );
 
-    expect(update).toHaveBeenCalledWith(
-      exploration,
-      expect.objectContaining({
-        status: "error",
-        error: "Error starting queries: Unknown column",
-      }),
-    );
     expect(result?.status).toBe("error");
+    expect(result?.error).toBe("Error starting queries: Unknown column");
   });
 });
 

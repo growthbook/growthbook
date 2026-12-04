@@ -18,6 +18,7 @@ import {
   updateQueryIfPending,
   updateQueryIfRunning,
 } from "back-end/src/models/QueryModel";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
   createMockContext,
   createMockIntegration,
@@ -26,11 +27,8 @@ import {
 } from "./queryMocks";
 
 jest.mock("back-end/src/models/QueryModel");
-const findDataSource = jest.fn();
-jest.mock("back-end/src/util/mongo.util", () => ({
-  getCollection: () => ({
-    findOne: (...args: unknown[]) => findDataSource(...args),
-  }),
+jest.mock("back-end/src/models/DataSourceModel", () => ({
+  getDataSourceById: jest.fn(),
 }));
 
 const { initialDelayMs, maxDelayMs } = QUERY_EXECUTOR_PARAMS.concurrencyRetry;
@@ -60,7 +58,7 @@ describe("QueryExecutor", () => {
     onQueryFinish = jest.fn();
     executor = makeExecutor();
     jest.mocked(countRunningQueries).mockResolvedValue(0);
-    findDataSource.mockResolvedValue(null);
+    jest.mocked(getDataSourceById).mockResolvedValue(null);
     jest.mocked(updateQueryIfPending).mockResolvedValue(true);
     jest.mocked(updateQueryIfRunning).mockResolvedValue(true);
   });
@@ -283,12 +281,14 @@ describe("QueryExecutor", () => {
       await jest.advanceTimersByTimeAsync(initialDelayMs);
       expect(a.run).not.toHaveBeenCalled();
 
-      findDataSource.mockResolvedValue({
+      jest.mocked(getDataSourceById).mockResolvedValue({
+        ...integration.datasource,
         settings: { maxConcurrentQueries: String(MAX_CONCURRENT_QUERIES * 2) },
       });
       await jest.advanceTimersByTimeAsync(2 * maxDelayMs);
 
       expect(a.run).toHaveBeenCalledTimes(1);
+      expect(getDataSourceById).toHaveBeenCalledWith(context, "test-ds");
     });
 
     it("re-queues the query when the concurrency check throws", async () => {

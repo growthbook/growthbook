@@ -32,9 +32,9 @@ import {
 } from "./queryMocks";
 
 jest.mock("back-end/src/models/QueryModel");
-// The executor re-reads the data source's concurrency limit from the collection.
-jest.mock("back-end/src/util/mongo.util", () => ({
-  getCollection: () => ({ findOne: async () => null }),
+// A query waiting on a slot re-reads its data source's concurrency limit.
+jest.mock("back-end/src/models/DataSourceModel", () => ({
+  getDataSourceById: async () => null,
 }));
 
 // The automocked heartbeat resolves nowhere by default, and the runner calls

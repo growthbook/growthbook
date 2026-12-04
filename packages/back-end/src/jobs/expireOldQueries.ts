@@ -116,10 +116,11 @@ type RawRunFamily = {
   errorSubject: string;
   // The field naming the doc's parent, for log lines. Null when it has none.
   parentIdField: "safeRolloutId" | "contextualBandit" | "interleavingId" | null;
-  // The other families only scan the last 24 hours, because their scheduler
-  // starts a fresh run. Set when nothing does, so a doc stays stuck until it
-  // is reaped. The collection needs an index on its running docs.
-  reapAnyAge?: boolean;
+  // The stalled sweep only scans the last 24 hours for the other families,
+  // because their scheduler starts a fresh run. Set when nothing does, so a
+  // doc stays stuck until it is reaped. The collection needs an index on its
+  // running docs.
+  reapStalledAnyAge?: boolean;
   // Called after a run is errored, for families whose scheduler defers
   // while the latest one is running and so needs a nudge to try again.
   scheduleRetry?: (run: RawRun) => Promise<void>;
@@ -170,7 +171,7 @@ const PRODUCT_ANALYTICS_EXPLORATIONS: RawRunFamily = {
   label: "product analytics exploration",
   errorSubject: "Exploration",
   parentIdField: null,
-  reapAnyAge: true,
+  reapStalledAnyAge: true,
 };
 
 const RAW_RUN_FAMILIES = [
@@ -741,7 +742,7 @@ function dangerousFindStalledRunningRawRunsFromAllOrgs(
     .find({
       status: "running",
       dateCreated: {
-        ...(family.reapAnyAge ? {} : { $gt: oneDayAgo() }),
+        ...(family.reapStalledAnyAge ? {} : { $gt: oneDayAgo() }),
         $lt: stalledBefore,
       },
       ...(excludeIds.length ? { id: { $nin: excludeIds } } : {}),
