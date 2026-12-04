@@ -472,15 +472,12 @@ export default function FactMetricPage() {
               </DropdownMenuItem>
             )}
           </DropdownMenu>
-          <div
+          {/* Centers the portaled Cancel/Save on the row if this box grows. */}
+          <Flex
             ref={setActionsContainer}
-            // Centers the portaled Cancel/Save on the row if this box grows.
-            style={{
-              display: "flex",
-              alignItems: "center",
-              minHeight: isEditing ? 32 : 0,
-              minWidth: 1,
-            }}
+            align="center"
+            minHeight={isEditing ? "32px" : "0"}
+            minWidth="1px"
           />
         </Flex>
       </Flex>
