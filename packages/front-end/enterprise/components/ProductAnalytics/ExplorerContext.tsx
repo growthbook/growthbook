@@ -32,7 +32,7 @@ import {
 } from "shared/enterprise";
 import { isEqual } from "lodash";
 import { isFactFunnelMetric } from "shared/experiments";
-import { isManagedWarehouseUnavailable } from "shared/util";
+import { isManagedWarehouseAwaitingProvisioning } from "shared/util";
 import {
   cleanConfigForSubmission,
   compareConfig,
@@ -44,6 +44,7 @@ import {
   getInitialInlineFilters,
   getRelevantFactTableIds,
   hasUnsatisfiedInlineFilters,
+  getQueryTimeoutErrorMessage,
   isTimelessSqlExploration,
   isTimeSeriesChart,
   isSubmittableConfig,
@@ -81,6 +82,9 @@ export interface ExplorerContextValue {
   query: QueryInterface | null;
   loading: boolean;
   error: string | null;
+  /** The run hit the poll budget while still running server-side; `error`
+   * holds the timeout copy. A retry can reuse the finished result. */
+  timedOut: boolean;
   commonColumns: Pick<ColumnInterface, "column" | "name">[];
   /** Full (jsonFields-complete) fact table lookup for the columns/values pickers. */
   getFullFactTableById: (id: string) => FullFactTableColumns | null;
@@ -226,6 +230,7 @@ export function ExplorerProvider({
     submittedState: ExplorerDraftConfig | null;
     exploration: ProductAnalyticsExploration | null;
     error: string | null;
+    timedOut: boolean;
     query: QueryInterface | null;
   }>(() => {
     // The full-fact-table resolver doesn't exist yet at mount (it's derived
@@ -250,6 +255,7 @@ export function ExplorerProvider({
       submittedState: hasExistingResults ? normalizedSubmitted : null,
       exploration: initialExploration,
       error: null,
+      timedOut: false,
       query: null,
     };
   });
@@ -375,7 +381,9 @@ export function ExplorerProvider({
     const datasource = datasources.find(
       (d) => d.id === draftExploreState.datasource,
     );
-    return datasource ? isManagedWarehouseUnavailable(datasource) : false;
+    return datasource
+      ? isManagedWarehouseAwaitingProvisioning(datasource)
+      : false;
   }, [datasources, draftExploreState.datasource]);
 
   const setSubmittedExploreState = useCallback((state: ExplorerDraftConfig) => {
@@ -387,6 +395,7 @@ export function ExplorerProvider({
 
   const data = explorerState.exploration;
   const error = explorerState.error;
+  const timedOut = explorerState.timedOut;
   const submittedExploreState = explorerState.submittedState;
   const query = explorerState.query;
 
@@ -521,6 +530,7 @@ export function ExplorerProvider({
       setExplorerState((prev) => ({
         ...prev,
         error: null,
+        timedOut: false,
       }));
 
       const startTime = Date.now();
@@ -595,6 +605,7 @@ export function ExplorerProvider({
               previousPeriod: comparison.previousPeriod,
             }
           : null,
+        resultTimedOut = false,
       ) => {
         if (!run.isCurrent()) return;
         setPolling(false);
@@ -619,6 +630,7 @@ export function ExplorerProvider({
             exploration: keepPrevious ? prev.exploration : result,
             query: keepPrevious ? prev.query : resultQuery,
             error: nextError,
+            timedOut: resultTimedOut,
           };
         });
         setComparisonExploration(resultComparison);
@@ -691,6 +703,7 @@ export function ExplorerProvider({
             : fetchResult,
           query: primaryIsRunning ? null : query,
           error: null,
+          timedOut: false,
         }));
         setComparisonExploration(comparisonIsRunning ? null : comparisonResult);
         setComparisonQuery(
@@ -730,10 +743,11 @@ export function ExplorerProvider({
                 finalize(
                   null,
                   latestPrimaryQuery,
-                  "This query is taking longer than expected. Try a shorter date range or fewer steps, then run again.",
+                  getQueryTimeoutErrorMessage(configToSubmit.dataset.type),
                   null,
                   latestComparisonQuery,
                   null,
+                  true,
                 );
               } else {
                 finalize(
@@ -1178,6 +1192,7 @@ export function ExplorerProvider({
         submittedState: null,
         exploration: null,
         error: null,
+        timedOut: false,
         query: null,
       };
     });
@@ -1270,6 +1285,7 @@ export function ExplorerProvider({
           submittedState: null,
           exploration: null,
           error: null,
+          timedOut: false,
           query: null,
         };
       });
@@ -1293,6 +1309,7 @@ export function ExplorerProvider({
       exploration: data,
       loading: loading || polling,
       error,
+      timedOut,
       commonColumns,
       getFullFactTableById,
       setDraftExploreState,
@@ -1348,6 +1365,7 @@ export function ExplorerProvider({
       deleteValueFromDataset,
       draftExploreState,
       error,
+      timedOut,
       getFullFactTableById,
       handleSubmit,
       isStale,

@@ -18,9 +18,8 @@ export default function ExplorerDataTable({
   exploration,
   error,
   submittedExploreState,
-  loading,
   hasChart = false,
-  isStale = false,
+  reserveBannerSpace = false,
   query = null,
   compareEnabled = false,
   comparisonExploration = null,
@@ -30,9 +29,9 @@ export default function ExplorerDataTable({
   exploration: ProductAnalyticsExploration | null;
   error: string | null;
   submittedExploreState: ExplorationConfig | null;
-  loading: boolean;
   hasChart?: boolean;
-  isStale?: boolean;
+  /** The floating Refresh/Retry banner is showing over the header row. */
+  reserveBannerSpace?: boolean;
   query?: QueryInterface | null;
   compareEnabled?: boolean;
   comparisonExploration?: ProductAnalyticsExploration | null;
@@ -154,7 +153,7 @@ export default function ExplorerDataTable({
           : undefined
       }
       renderCell={renderCell}
-      paddingTop={(isStale || loading) && !hasChart ? 35 : 0}
+      paddingTop={reserveBannerSpace && !hasChart ? 35 : 0}
     />
   );
 }
