@@ -27,7 +27,6 @@ import ExplorerChart from "./ExplorerChart";
 import ExplorerDataTable from "./ExplorerDataTable";
 import SqlQuerySection from "./SqlQuerySection";
 import Toolbar from "./Toolbar";
-import DataSourceDropdown from "./Toolbar/DataSourceDropdown";
 
 const SQL_QUERY_PANEL_MAX_PERCENT = 60;
 const SQL_QUERY_PANEL_MIN_PERCENT = 12;
@@ -305,11 +304,7 @@ function ExplorerVisualizationPane({ emptyState }: { emptyState: ReactNode }) {
   );
 }
 
-export default function ExplorerMainSection({
-  showDataSourceSelector = true,
-}: {
-  showDataSourceSelector?: boolean;
-}) {
+export default function ExplorerMainSection() {
   const {
     submittedExploreState,
     loading,
@@ -498,9 +493,9 @@ export default function ExplorerMainSection({
     <Flex
       direction="column"
       px="2"
-      // Match ExplorerSideBar's p="2" in SQL mode so the Query and Schema
-      // Browser panels share a top edge.
-      py={isSql ? "2" : "3"}
+      // Match ExplorerSideBar's p="2" so the main card and the first sidebar
+      // panel share a top edge.
+      py="2"
       gap="4"
       id="main-section-wrapper"
       style={{
@@ -511,11 +506,6 @@ export default function ExplorerMainSection({
         paddingBottom: `var(--explorer-page-bottom, ${isSql ? "8px" : "12px"})`,
       }}
     >
-      {showDataSourceSelector ? (
-        <Flex align="center" flexShrink="0" height="32px">
-          <DataSourceDropdown />
-        </Flex>
-      ) : null}
       {isSql ? (
         <>
           {/* Keep Dataset mounted while on Explore so editor/preview state survives
