@@ -103,6 +103,9 @@ function NeedsAttentionRow({
   const updated = ago(new Date(item.updated));
   const showProject = !project;
   const projectName = getProjectById(item.projectId)?.name ?? "";
+  const ownerAndTime = ownedBy
+    ? `Owned by ${ownedBy} · updated ${updated}`
+    : `Updated ${updated}`;
 
   return (
     <ItemSummary
@@ -110,10 +113,11 @@ function NeedsAttentionRow({
       name={item.name}
       badge={status}
       summary={item.summary}
+      // The summary is where a truncated Project name can be read in full.
       meta={
-        ownedBy
-          ? `Owned by ${ownedBy} · updated ${updated}`
-          : `Updated ${updated}`
+        showProject && projectName
+          ? `${projectName} · ${ownerAndTime}`
+          : ownerAndTime
       }
     >
       <Link
@@ -126,13 +130,7 @@ function NeedsAttentionRow({
       >
         <Icon role="img" aria-label={typeLabel} className={styles.typeIcon} />
         <Flex direction="column" minWidth="0">
-          <Text
-            weight="medium"
-            color="text-high"
-            mono={mono}
-            truncate
-            title={item.name}
-          >
+          <Text weight="medium" color="text-high" mono={mono} truncate>
             {item.name}
           </Text>
           <Text size="sm" color="text-mid" truncate>
@@ -140,7 +138,7 @@ function NeedsAttentionRow({
           </Text>
         </Flex>
         {showProject ? (
-          <Text size="sm" color="text-mid" truncate title={projectName}>
+          <Text size="sm" color="text-mid" truncate>
             {projectName}
           </Text>
         ) : null}
