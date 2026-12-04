@@ -6,6 +6,7 @@ import {
   fromRevision,
   fromSafeRollout,
   paginate,
+  predatesCurrentFlag,
 } from "@/components/Home/needsAttentionItems";
 
 const ME = "u_me";
@@ -129,8 +130,15 @@ describe("fromExperiment", () => {
     expect(mine).toMatchObject({
       status: "draft",
       reason: "Not started",
-      projectId: "",
+      projectId: null,
     });
+    expect(
+      fromExperiment(
+        experiment({ status: "draft", owner: ME, project: "" }),
+        () => ({}),
+        ME,
+      )?.projectId,
+    ).toBeNull();
     expect(
       fromExperiment(experiment({ status: "draft" }), () => ({}), ME),
     ).toBeNull();
@@ -164,6 +172,21 @@ const revision = (overrides: Partial<RevisionInput> = {}): RevisionInput => ({
   dateUpdated: new Date("2026-11-02T00:00:00.000Z"),
   featureMeta: meta,
   ...overrides,
+});
+
+describe("predatesCurrentFlag", () => {
+  const meta = { dateCreated: new Date("2026-11-20T00:00:00.000Z") };
+
+  it("is true for something made before a Feature Flag that reused the key", () => {
+    expect(
+      predatesCurrentFlag(meta, new Date("2026-11-19T00:00:00.000Z")),
+    ).toBe(true);
+  });
+
+  it("is false for something made with or after the current Feature Flag", () => {
+    expect(predatesCurrentFlag(meta, meta.dateCreated)).toBe(false);
+    expect(predatesCurrentFlag(meta, "2026-11-21T00:00:00.000Z")).toBe(false);
+  });
 });
 
 describe("fromRevision", () => {

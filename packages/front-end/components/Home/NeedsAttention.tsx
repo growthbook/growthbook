@@ -109,7 +109,8 @@ function NeedsAttentionRow({
     </Tooltip>
   );
   const showProject = !project;
-  const projectName = getProjectById(item.projectId)?.name ?? "";
+  const projectName =
+    item.projectId === null ? "" : (getProjectById(item.projectId)?.name ?? "");
   const ownerAndTime: ReactNode = ownedBy ? (
     <>
       Owned by {ownedBy} · updated {updated}

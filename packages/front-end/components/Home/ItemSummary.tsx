@@ -1,4 +1,4 @@
-import { ReactElement, ReactNode, useRef } from "react";
+import { ReactElement, ReactNode } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import Badge from "@/ui/Badge";
 import { Popover } from "@/ui/Popover";
@@ -18,13 +18,12 @@ export default function ItemSummary({
 }: {
   type: ItemType;
   name: string;
-  badge?: { label: string; color: RadixColor; tooltip: string };
+  badge?: { label: string; color: RadixColor; description: string };
   summary?: string;
   meta?: ReactNode;
   children: ReactNode;
 }): ReactElement {
   const { open, setOpen, triggerProps } = useHoverIntent();
-  const anchor = useRef<HTMLDivElement>(null);
   const { label, Icon, mono } = ITEM_TYPES[type];
 
   return (
@@ -32,11 +31,8 @@ export default function ItemSummary({
       open={open}
       onOpenChange={setOpen}
       anchorOnly
-      trigger={
-        <Box ref={anchor} className={styles.summaryAnchor} {...triggerProps}>
-          {children}
-        </Box>
-      }
+      anchorDisplay="block"
+      trigger={<Box {...triggerProps}>{children}</Box>}
       side="bottom"
       align="start"
       showArrow={false}
@@ -44,13 +40,7 @@ export default function ItemSummary({
       width={320}
       onOpenAutoFocus={(e) => e.preventDefault()}
       onCloseAutoFocus={(e) => e.preventDefault()}
-      // Radix counts focus on the row as outside the popover and would close
-      // it.
-      onFocusOutside={(e) => {
-        if (e.target instanceof Node && anchor.current?.contains(e.target)) {
-          e.preventDefault();
-        }
-      }}
+      onInteractOutside={(e) => e.preventDefault()}
       content={
         <Box p="3" {...triggerProps}>
           <Flex direction="column" gap="2">
@@ -65,7 +55,7 @@ export default function ItemSummary({
             </Flex>
             {badge ? (
               <Text size="sm" color="text-mid">
-                {badge.tooltip}
+                {badge.description}
               </Text>
             ) : null}
             <Text
@@ -76,7 +66,7 @@ export default function ItemSummary({
             >
               {name}
             </Text>
-            {summary && summary !== badge?.tooltip ? (
+            {summary && summary !== badge?.description ? (
               <Text color="text-high">{summary}</Text>
             ) : null}
             {meta ? (

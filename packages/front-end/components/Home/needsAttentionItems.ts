@@ -25,39 +25,45 @@ export type NeedsAttentionStatus = (typeof NEEDS_ATTENTION_ORDER)[number];
 
 export const NEEDS_ATTENTION_STATUS: Record<
   NeedsAttentionStatus,
-  { label: string; color: "red" | "green" | "amber" | "gray"; tooltip: string }
+  {
+    label: string;
+    color: "red" | "green" | "amber" | "gray";
+    description: string;
+  }
 > = {
   unhealthy: {
     label: "Unhealthy",
     color: "red",
-    tooltip:
+    description:
       "A health check failed. Results may not be trustworthy until it's fixed.",
   },
   "rollback-now": {
     label: "Roll back now",
     color: "red",
-    tooltip: "Results show a regression and a rollback decision is waiting.",
+    description:
+      "Results show a regression and a rollback decision is waiting.",
   },
   "ship-now": {
     label: "Ship now",
     color: "green",
-    tooltip: "Results are conclusive and a ship decision is waiting on you.",
+    description:
+      "Results are conclusive and a ship decision is waiting on you.",
   },
   "needs-decision": {
     label: "Needs decision",
     color: "amber",
-    tooltip:
+    description:
       "Results are ready for review. Decide whether to ship or roll back.",
   },
   "needs-review": {
     label: "Needs review",
     color: "amber",
-    tooltip: "A change is waiting for approval before it goes live.",
+    description: "A change is waiting for approval before it goes live.",
   },
   draft: {
     label: "Draft",
     color: "gray",
-    tooltip: "Set up but not started yet.",
+    description: "Set up but not started yet.",
   },
 };
 
@@ -70,7 +76,7 @@ export type NeedsAttentionItem = {
   reason: string;
   summary: string;
   ownerId: string;
-  projectId: string;
+  projectId: string | null;
   updated: number;
 };
 
@@ -125,7 +131,7 @@ export function fromExperiment(
   const found = experimentStatus(e, indicatorFor, userId);
   if (!found) return null;
   const { status, indicator } = found;
-  const { label, tooltip } = NEEDS_ATTENTION_STATUS[status];
+  const { label, description } = NEEDS_ATTENTION_STATUS[status];
   return {
     key: `exp:${e.id}`,
     type: "experiment",
@@ -134,9 +140,9 @@ export function fromExperiment(
     status,
     reason:
       status === "draft" ? "Not started" : (indicator.detailedStatus ?? label),
-    summary: (status !== "draft" && indicator.tooltip) || tooltip,
+    summary: (status !== "draft" && indicator.tooltip) || description,
     ownerId: e.owner,
-    projectId: e.project ?? "",
+    projectId: e.project || null,
     updated: new Date(e.dateUpdated).getTime(),
   };
 }
@@ -156,6 +162,13 @@ type RevisionInput = Pick<
   >;
 };
 
+export function predatesCurrentFlag(
+  meta: Pick<FeatureMetaInfo, "dateCreated">,
+  created: Date | string,
+): boolean {
+  return new Date(meta.dateCreated) > new Date(created);
+}
+
 const OWN_DRAFT_REASON: Partial<
   Record<FeatureRevisionInterface["status"], string>
 > = {
@@ -170,7 +183,7 @@ export function fromRevision(
 ): NeedsAttentionItem | null {
   const meta = r.featureMeta;
   if (!meta || meta.archived) return null;
-  if (new Date(meta.dateCreated) > new Date(r.dateCreated)) return null;
+  if (predatesCurrentFlag(meta, r.dateCreated)) return null;
 
   const ownReason =
     userId !== null && eventUserPersonId(r.createdBy) === userId
@@ -187,9 +200,9 @@ export function fromRevision(
     href: `/features/${r.featureId}?v=${r.version}`,
     status,
     reason: ownReason ?? "Review requested",
-    summary: NEEDS_ATTENTION_STATUS[status].tooltip,
+    summary: NEEDS_ATTENTION_STATUS[status].description,
     ownerId: meta.owner,
-    projectId: meta.project ?? "",
+    projectId: meta.project || null,
     updated: new Date(r.dateUpdated).getTime(),
   };
 }
@@ -215,7 +228,7 @@ const SAFE_ROLLOUT_COPY: Partial<
 > = {
   unhealthy: {
     reason: "Safe Rollout health check failed",
-    summary: NEEDS_ATTENTION_STATUS.unhealthy.tooltip,
+    summary: NEEDS_ATTENTION_STATUS.unhealthy.description,
   },
   "rollback-now": {
     reason: "A guardrail metric is failing",
@@ -240,7 +253,7 @@ export function fromSafeRollout(
   now: number,
 ): NeedsAttentionItem | null {
   if (sr.status !== "running" || !meta || meta.archived) return null;
-  if (new Date(meta.dateCreated) > new Date(sr.dateCreated)) return null;
+  if (predatesCurrentFlag(meta, sr.dateCreated)) return null;
   const daysLeft = safeRolloutDaysLeft(sr, now);
   const result = getSafeRolloutResultStatus({
     safeRollout: sr,
@@ -265,7 +278,7 @@ export function fromSafeRollout(
     reason: copy.reason,
     summary: copy.summary,
     ownerId: meta.owner,
-    projectId: meta.project ?? "",
+    projectId: meta.project || null,
     updated: new Date(sr.dateUpdated).getTime(),
   };
 }

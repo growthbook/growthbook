@@ -7,7 +7,7 @@ import {
 function known(items: Record<string, { name: string; projectId?: string }>) {
   const lookup: Lookup = (id) =>
     items[id]
-      ? { name: items[id].name, projectId: items[id].projectId ?? "" }
+      ? { name: items[id].name, projectId: items[id].projectId ?? null }
       : undefined;
   return lookup;
 }
@@ -41,7 +41,7 @@ describe("recentItems", () => {
         type: "feature-flag",
         name: "checkout-v2",
         href: "/features/checkout-v2",
-        projectId: "",
+        projectId: null,
         at: Date.parse("2026-12-03T10:00:00.000Z"),
       },
       {
@@ -52,6 +52,32 @@ describe("recentItems", () => {
         projectId: "prj_a",
         at: Date.parse("2026-12-03T09:00:00.000Z"),
       },
+    ]);
+  });
+
+  it("orders items newest first whatever order the events arrive in", () => {
+    const items = recentItems(
+      [
+        event("feature", "old-flag", "2026-12-01T10:00:00.000Z"),
+        event("feature", "new-flag", "2026-12-03T10:00:00.000Z"),
+        event("feature", "old-flag", "2026-12-02T10:00:00.000Z"),
+        event("feature", "mid-flag", "2026-12-02T12:00:00.000Z"),
+      ],
+      {
+        experiment: none,
+        feature: known({
+          "old-flag": { name: "old-flag" },
+          "new-flag": { name: "new-flag" },
+          "mid-flag": { name: "mid-flag" },
+        }),
+        metric: none,
+        savedGroup: none,
+      },
+    );
+    expect(items.map(({ name, at }) => [name, at])).toEqual([
+      ["new-flag", Date.parse("2026-12-03T10:00:00.000Z")],
+      ["mid-flag", Date.parse("2026-12-02T12:00:00.000Z")],
+      ["old-flag", Date.parse("2026-12-02T10:00:00.000Z")],
     ]);
   });
 
@@ -101,7 +127,7 @@ describe("recentItems", () => {
         type: "saved-group",
         name: "Beta testers",
         href: "/saved-groups/grp_1",
-        projectId: "",
+        projectId: null,
         at: Date.parse("2026-12-03T04:00:00.000Z"),
       },
     ]);
@@ -136,11 +162,11 @@ describe("soleProject", () => {
   });
 
   it("returns no Project for an item in several Projects", () => {
-    expect(soleProject(["prj_a", "prj_b"])).toBe("");
+    expect(soleProject(["prj_a", "prj_b"])).toBe(null);
   });
 
   it("returns no Project when the list is empty or missing", () => {
-    expect(soleProject([])).toBe("");
-    expect(soleProject(undefined)).toBe("");
+    expect(soleProject([])).toBe(null);
+    expect(soleProject(undefined)).toBe(null);
   });
 });

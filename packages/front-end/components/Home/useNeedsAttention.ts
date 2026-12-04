@@ -4,11 +4,11 @@ import type { FeatureMetaInfo } from "shared/types/feature";
 import type { FeatureRevisionInterface } from "shared/types/feature-revision";
 import type { SafeRolloutInterface } from "shared/types/safe-rollout";
 import useApi from "@/hooks/useApi";
-import { useExperiments } from "@/hooks/useExperiments";
 import { useExperimentStatusIndicator } from "@/hooks/useExperimentStatusIndicator";
 import { useFeatureMetaInfo } from "@/hooks/useFeatureMetaInfo";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
+import { useAllExperiments } from "./useAllExperiments";
 import type { Loadable } from "./HomeCard";
 import {
   buildNeedsAttention,
@@ -18,10 +18,11 @@ import {
 export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const { project } = useDefinitions();
   const { userId, settings, hasCommercialFeature } = useUser();
+  const hasDecisionFramework = hasCommercialFeature("decision-framework");
   const indicatorFor = useExperimentStatusIndicator();
   const [now] = useState(() => Date.now());
 
-  const experiments = useExperiments("", true);
+  const experiments = useAllExperiments();
   const featureMeta = useFeatureMetaInfo();
   const revisions = useApi<{
     revisions: (FeatureRevisionInterface & { featureMeta?: FeatureMetaInfo })[];
@@ -43,24 +44,20 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
             revisions: revisions.data.revisions,
             safeRollouts: safeRollouts.data.safeRollouts,
             featureMeta: featureMetaById,
-            healthSettings: getHealthSettings(
-              settings,
-              hasCommercialFeature("decision-framework"),
-            ),
+            healthSettings: getHealthSettings(settings, hasDecisionFramework),
             userId: userId ?? null,
             project,
             now,
           })
         : null,
-    // shortcut: a change to decision criteria or metric groups alone shows on
-    // the next SWR revalidation; key on them if that lag ever matters.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       experiments.experiments,
+      indicatorFor,
       featureMetaById,
       revisions.data,
       safeRollouts.data,
       settings,
+      hasDecisionFramework,
       userId,
       project,
       now,

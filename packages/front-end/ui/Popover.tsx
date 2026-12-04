@@ -41,6 +41,8 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   showArrow?: boolean;
   disableDismiss?: boolean;
   anchorOnly?: boolean;
+  /** With anchorOnly: "block" makes the anchor fill its row, e.g. a list item. */
+  anchorDisplay?: "inline-flex" | "block";
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
   /** Accessible name for the popover's dialog. */
@@ -95,6 +97,7 @@ export function Popover({
   showArrow = true,
   disableDismiss = false,
   anchorOnly = false,
+  anchorDisplay = "inline-flex",
   contentStyle,
   contentClassName,
   ariaLabel,
@@ -231,7 +234,10 @@ export function Popover({
         <RadixPopover.Anchor
           ref={setTriggerNode}
           asChild={triggerAsChild}
-          className={styles.UnstyledTrigger}
+          className={clsx(
+            styles.UnstyledTrigger,
+            anchorDisplay === "block" && styles.Block,
+          )}
           {...hoverHandlers}
         >
           {clonedTrigger}
