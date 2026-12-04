@@ -208,6 +208,30 @@ function RowFilterBadge({
   );
 }
 
+// The filters as badges, for a labelled row or FilterSummary's box.
+export function FilterBadges({
+  rowFilters,
+  factTable,
+}: {
+  rowFilters: RowFilter[];
+  factTable: FactTableDefinition | null;
+}) {
+  if (!rowFilters.length) {
+    return (
+      <Text size="sm" color="text-mid">
+        No filters
+      </Text>
+    );
+  }
+  return (
+    <Flex gap="2" wrap="wrap">
+      {rowFilters.map((rf, i) => (
+        <RowFilterBadge key={i} rowFilter={rf} factTable={factTable} />
+      ))}
+    </Flex>
+  );
+}
+
 export default function FilterSummary({
   rowFilters,
   factTable,
@@ -228,17 +252,7 @@ export default function FilterSummary({
           borderRadius: "var(--radius-2)",
         }}
       >
-        {rowFilters.length ? (
-          <Flex gap="2" wrap="wrap">
-            {rowFilters.map((rf, i) => (
-              <RowFilterBadge key={i} rowFilter={rf} factTable={factTable} />
-            ))}
-          </Flex>
-        ) : (
-          <Text size="sm" color="text-mid">
-            No filters
-          </Text>
-        )}
+        <FilterBadges rowFilters={rowFilters} factTable={factTable} />
       </Box>
     </Flex>
   );

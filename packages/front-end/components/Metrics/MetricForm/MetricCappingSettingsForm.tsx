@@ -11,7 +11,7 @@ import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import {
   HALF_WIDTH,
   FIELD_WIDTH,
-} from "@/components/FactTables/MetricEditor/AdvancedSettings";
+} from "@/components/FactTables/MetricEditor/cardLayout";
 
 type CappingMode = "" | "absolute" | "percentile";
 // A select option can't have an empty value.

@@ -140,6 +140,11 @@ export function fitColumn(
 // deterministically (shapeFromColumnRef is the reverse mapping), so a
 // read-only display can derive "Per-User Aggregation" from shape alone
 // rather than needing the stored ColumnRef's own aggregation field.
+// Whether the shape counts a column the user picks, rather than rows or units.
+export function shapeNeedsColumn(shape: RatioShape): boolean {
+  return SHAPE_SETTINGS[shape].column === null;
+}
+
 export function aggregationForShape(
   shape: RatioShape,
 ): ColumnAggregation | undefined {

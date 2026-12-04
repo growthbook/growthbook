@@ -16,6 +16,8 @@ const LABEL_OFFSET: Record<LabelSize, string> = { md: "10px", lg: "6px" };
 const PANEL_PADDING = "var(--space-4)";
 // A rich-text editor's text sits its border and padding down.
 const EDITOR_INSET = "calc(var(--space-3) + 1px)";
+// Centres the label on a 32px field, such as a ui Select.
+const FIELD_OFFSET = "6px";
 
 type LabelSize = "md" | "lg";
 
@@ -43,9 +45,10 @@ export default function SetupFieldRow({
   labelBadge?: ReactNode;
   /**
    * `text` for a row that only reads a value back, which needs no offset;
-   * `panel` for values inside a padded panel; `editor` for a rich-text editor.
+   * `panel` for values inside a padded panel; `editor` for a rich-text editor;
+   * `field` for controls that start with a 32px field and may run on below it.
    */
-  content?: "control" | "text" | "panel" | "editor";
+  content?: "control" | "text" | "panel" | "editor" | "field";
   /** `center` for a row whose control is a single line, such as a select. */
   labelAlign?: "top" | "center";
   /** Label above, for a control that needs the row's full width. */
@@ -85,7 +88,9 @@ export default function SetupFieldRow({
                 ? PANEL_PADDING
                 : content === "editor"
                   ? EDITOR_INSET
-                  : LABEL_OFFSET[labelSize],
+                  : content === "field"
+                    ? FIELD_OFFSET
+                    : LABEL_OFFSET[labelSize],
         }}
       >
         <Flex align="center" gap="1" position="relative">

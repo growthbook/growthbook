@@ -1,7 +1,7 @@
-import { Flex } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { FactTableDefinition } from "shared/types/fact-table";
 import TextField from "@/ui/TextField";
-import DataList from "@/ui/DataList";
+import Text from "@/ui/Text";
 import ShapeSelect, {
   SHAPE_LABELS,
 } from "@/components/FactTables/MetricEditor/ShapeSelect";
@@ -13,6 +13,7 @@ import {
   shapeFromColumnRef,
   THRESHOLD_SHAPES,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
+import { HALF_WIDTH } from "@/components/FactTables/MetricEditor/cardLayout";
 
 export type ThresholdBasisValue = {
   aggregateFilterColumn?: string;
@@ -28,46 +29,45 @@ export function ThresholdBasisRow({
   onChange,
   factTable,
   canEdit = true,
+  inline = false,
 }: {
   value: ThresholdBasisValue;
   onChange: (value: ThresholdBasisValue) => void;
   factTable: FactTableDefinition | null;
   canEdit?: boolean;
+  // Unlabelled controls for a card row, whose label names them.
+  inline?: boolean;
 }) {
   const shape =
     shapeFromColumnRef({ column: value.aggregateFilterColumn || "$$count" }) ??
     "count";
 
+  // Read back as a phrase, such as "Sum of Revenue >= 3".
   if (!canEdit) {
     const hasColumn =
       columnsForShape(shape, factTable, { hasCountDistinctHLL: () => false })
         .length > 0;
     return (
-      <DataList
-        maxColumns={1}
-        data={[
-          { label: "Threshold", value: SHAPE_LABELS[shape] },
-          ...(hasColumn
-            ? [
-                {
-                  label: "Column",
-                  value: columnValueLabel(
-                    value.aggregateFilterColumn || "",
-                    factTable,
-                  ),
-                },
-              ]
-            : []),
-          { label: "Comparison", value: value.aggregateFilter || "—" },
-        ]}
-      />
+      <Text>
+        {SHAPE_LABELS[shape]}
+        {hasColumn
+          ? ` of ${columnValueLabel(value.aggregateFilterColumn || "", factTable)}`
+          : ""}{" "}
+        {value.aggregateFilter || "—"}
+      </Text>
     );
   }
 
+  const width = inline ? HALF_WIDTH : undefined;
   return (
-    <Flex gap="2" align="end" wrap="wrap">
+    <Flex
+      gap={inline ? "3" : "2"}
+      align={inline ? "center" : "end"}
+      wrap="wrap"
+    >
       <ShapeSelect
         label="Threshold"
+        width={width}
         value={shape}
         shapes={THRESHOLD_SHAPES}
         factTable={factTable}
@@ -90,19 +90,23 @@ export function ThresholdBasisRow({
         shape={shape}
         factTable={factTable}
         hasCountDistinctHLL={false}
+        width={width}
         value={value.aggregateFilterColumn || ""}
         onChange={(column) =>
           onChange({ ...value, aggregateFilterColumn: column })
         }
       />
-      <TextField
-        label="Comparison"
-        placeholder=">= 3"
-        value={value.aggregateFilter || ""}
-        onChange={(e) =>
-          onChange({ ...value, aggregateFilter: e.target.value })
-        }
-      />
+      <Box width={width}>
+        <TextField
+          label={inline ? undefined : "Comparison"}
+          aria-label={inline ? "Comparison" : undefined}
+          placeholder=">= 3"
+          value={value.aggregateFilter || ""}
+          onChange={(e) =>
+            onChange({ ...value, aggregateFilter: e.target.value })
+          }
+        />
+      </Box>
     </Flex>
   );
 }

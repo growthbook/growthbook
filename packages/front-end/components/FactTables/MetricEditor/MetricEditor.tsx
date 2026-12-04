@@ -1,10 +1,9 @@
 import { UseFormReturn } from "react-hook-form";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { Box, Flex, Grid } from "@radix-ui/themes";
+import { Box, Flex, Grid, Separator } from "@radix-ui/themes";
 import clsx from "clsx";
 import { PiPlus } from "react-icons/pi";
 import { ColumnRef, FactMetricInterface } from "shared/types/fact-table";
-import { reconcileInlineFilterPrompts } from "shared/experiments";
 import {
   CreateFactMetricFormProps,
   getInitialInlineFilters,
@@ -19,10 +18,7 @@ import Link from "@/ui/Link";
 import TextField from "@/ui/TextField";
 import { Select, SelectItem } from "@/ui/Select";
 import Callout from "@/ui/Callout";
-import { MetricWindowSettingsForm } from "@/components/Metrics/MetricForm/MetricWindowSettingsForm";
-import DataList from "@/ui/DataList";
 import TagsInput from "@/components/Tags/TagsInput";
-import { RowFilterInput } from "@/components/FactTables/RowFilterInput";
 import FunnelStepsInput from "@/components/FactTables/FunnelStepsInput";
 import CompoundComponentsInput from "@/components/FactTables/CompoundComponentsInput";
 import MetricTypeSelect, {
@@ -32,7 +28,6 @@ import MetricTypeSelect, {
 import AdvancedSettings from "@/components/FactTables/MetricEditor/AdvancedSettings";
 import MetricSlices from "@/components/FactTables/MetricEditor/MetricSlices";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
-import FilterSummary from "@/components/FactTables/MetricEditor/FilterSummary";
 import FunnelStepsDisplay from "@/components/FactTables/MetricEditor/FunnelStepsDisplay";
 import CompoundComponentsDisplay from "@/components/FactTables/MetricEditor/CompoundComponentsDisplay";
 import DataSourcePicker from "@/components/DataSourcePicker";
@@ -54,6 +49,9 @@ import {
   getPreviewSQL,
 } from "@/components/FactTables/MetricEditor/previewSql";
 import ColumnSelect from "@/components/FactTables/MetricEditor/ColumnSelect";
+import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import MetricWindowRow from "@/components/FactTables/MetricEditor/MetricWindowRow";
+import { FIELD_WIDTH } from "@/components/FactTables/MetricEditor/cardLayout";
 import ThresholdBasisRow, {
   ThresholdBasisValue,
 } from "@/components/FactTables/MetricEditor/typeFields/ThresholdBasisRow";
@@ -490,7 +488,7 @@ export default function MetricEditor({
   const isRatioOrFunnel = formType === "ratio" || isFunnel || isCompound;
   const primaryFactTableSelect = (
     <Select
-      label="Fact table"
+      aria-label="Fact table"
       placeholder="Select a fact table"
       value={primaryFactTableId}
       setValue={changeFactTable}
@@ -768,125 +766,111 @@ export default function MetricEditor({
           )}
 
         <SectionFrame title="Definition" slim>
-          <Flex direction="column" gap="3">
-            {canEdit && !isRatioOrFunnel && primaryFactTableSelect}
-            {!canEdit && !isRatioOrFunnel && (
-              <DataList
-                columns={1}
-                data={[
-                  {
-                    label: "Fact table",
-                    value: <FactTableLink id={primaryFactTableId} />,
-                  },
-                ]}
-              />
-            )}
+          {!isRatioOrFunnel &&
+            (canEdit ? (
+              <SetupFieldRow label="Fact table" labelAlign="center">
+                <Box width={FIELD_WIDTH}>{primaryFactTableSelect}</Box>
+              </SetupFieldRow>
+            ) : (
+              <SetupFieldRow label="Fact table" content="text">
+                <FactTableLink id={primaryFactTableId} />
+              </SetupFieldRow>
+            ))}
 
-            {!isRatioOrFunnel &&
-              (canEdit ? (
-                factTable && (
-                  <RowFilterInput
-                    factTable={factTable}
-                    value={numerator.rowFilters || []}
-                    setValue={(rowFilters) =>
-                      form.setValue("numerator", {
-                        ...numerator,
-                        rowFilters: reconcileInlineFilterPrompts(
-                          factTable,
-                          numerator.rowFilters || [],
-                          rowFilters,
-                        ),
-                      })
-                    }
-                  />
-                )
-              ) : (
-                <FilterSummary
-                  rowFilters={numerator.rowFilters || []}
-                  factTable={factTable}
-                />
-              ))}
-            {formType === "threshold" && (
+          {!isRatioOrFunnel && (
+            <RowFilterRow
+              value={numerator.rowFilters || []}
+              onChange={(rowFilters) =>
+                form.setValue("numerator", { ...numerator, rowFilters })
+              }
+              factTable={factTable}
+              canEdit={canEdit}
+            />
+          )}
+          {formType === "threshold" && (
+            <SetupFieldRow
+              label="Threshold"
+              content={canEdit ? "field" : "text"}
+            >
               <ThresholdBasisRow
+                inline
                 value={thresholdValue}
                 onChange={onThresholdChange}
                 factTable={factTable}
                 canEdit={canEdit}
               />
-            )}
+            </SetupFieldRow>
+          )}
 
-            {formType === "retention" && (
-              <RetentionFields
-                windowSettings={form.watch("windowSettings")}
-                onWindowSettingsChange={(v) =>
-                  form.setValue("windowSettings", v)
+          {formType === "retention" && (
+            <RetentionFields
+              windowSettings={form.watch("windowSettings")}
+              onWindowSettingsChange={(v) => form.setValue("windowSettings", v)}
+              threshold={thresholdValue}
+              onThresholdChange={onThresholdChange}
+              factTable={factTable}
+              canEdit={canEdit}
+            />
+          )}
+
+          {valueShape && (
+            <ColumnSelect
+              row
+              shape={valueShape}
+              factTable={factTable}
+              hasCountDistinctHLL={hasCountDistinctHLL}
+              value={numerator.column}
+              onChange={(column) => {
+                const refit = onShapeChange(numerator, valueShape, factTable, {
+                  hasCountDistinctHLL: () => hasCountDistinctHLL,
+                });
+                form.setValue("numerator", { ...refit, column });
+              }}
+              canEdit={canEdit}
+            />
+          )}
+
+          {formType === "quantile" && quantileSettings && (
+            <QuantileFields
+              quantileSettings={quantileSettings}
+              onQuantileSettingsChange={(v) =>
+                form.setValue("quantileSettings", v)
+              }
+              numerator={numerator}
+              onNumeratorChange={(v: ColumnRef) =>
+                form.setValue("numerator", v)
+              }
+              factTable={factTable}
+              hasCountDistinctHLL={hasCountDistinctHLL}
+              canEdit={canEdit}
+            />
+          )}
+
+          {formType === "ratio" && denominator && (
+            <RatioFields
+              numeratorFactTableSelect={primaryFactTableSelect}
+              numerator={numerator}
+              onNumeratorChange={(v: ColumnRef) =>
+                form.setValue("numerator", v)
+              }
+              denominator={denominator}
+              onDenominatorChange={(v: ColumnRef) => {
+                if (v.factTableId !== denominator?.factTableId) {
+                  denominatorTableOverridden.current = true;
                 }
-                threshold={thresholdValue}
-                onThresholdChange={onThresholdChange}
-                factTable={factTable}
-                canEdit={canEdit}
-              />
-            )}
+                form.setValue("denominator", v);
+              }}
+              factTable={factTable}
+              availableFactTables={sameDatasourceFactTables}
+              getFactTableById={(id) => getFactTableById(id) ?? null}
+              hasCountDistinctHLL={hasCountDistinctHLL}
+              canEdit={canEdit}
+            />
+          )}
 
-            {valueShape && (
-              <ColumnSelect
-                shape={valueShape}
-                factTable={factTable}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                value={numerator.column}
-                onChange={(column) => {
-                  const refit = onShapeChange(
-                    numerator,
-                    valueShape,
-                    factTable,
-                    { hasCountDistinctHLL: () => hasCountDistinctHLL },
-                  );
-                  form.setValue("numerator", { ...refit, column });
-                }}
-                canEdit={canEdit}
-              />
-            )}
-
-            {formType === "quantile" && quantileSettings && (
-              <QuantileFields
-                quantileSettings={quantileSettings}
-                onQuantileSettingsChange={(v) =>
-                  form.setValue("quantileSettings", v)
-                }
-                numerator={numerator}
-                onNumeratorChange={(v: ColumnRef) =>
-                  form.setValue("numerator", v)
-                }
-                factTable={factTable}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                canEdit={canEdit}
-              />
-            )}
-
-            {formType === "ratio" && denominator && (
-              <RatioFields
-                numeratorFactTableSelect={primaryFactTableSelect}
-                numerator={numerator}
-                onNumeratorChange={(v: ColumnRef) =>
-                  form.setValue("numerator", v)
-                }
-                denominator={denominator}
-                onDenominatorChange={(v: ColumnRef) => {
-                  if (v.factTableId !== denominator?.factTableId) {
-                    denominatorTableOverridden.current = true;
-                  }
-                  form.setValue("denominator", v);
-                }}
-                factTable={factTable}
-                availableFactTables={sameDatasourceFactTables}
-                getFactTableById={(id) => getFactTableById(id) ?? null}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                canEdit={canEdit}
-              />
-            )}
-
-            {isFunnel &&
-              (canEdit ? (
+          {isFunnel && (
+            <Box py="2">
+              {canEdit ? (
                 <FunnelStepsInput
                   value={funnelSettings ?? { steps: [] }}
                   setValue={(v) => form.setValue("funnelSettings", v)}
@@ -897,10 +881,13 @@ export default function MetricEditor({
                 <FunnelStepsDisplay
                   funnelSettings={funnelSettings ?? { steps: [] }}
                 />
-              ))}
+              )}
+            </Box>
+          )}
 
-            {isCompound &&
-              (canEdit ? (
+          {isCompound && (
+            <Box py="2">
+              {canEdit ? (
                 <CompoundComponentsInput
                   value={compoundSettings ?? { components: [] }}
                   setValue={(v) => form.setValue("compoundSettings", v)}
@@ -911,29 +898,17 @@ export default function MetricEditor({
                 <CompoundComponentsDisplay
                   compoundSettings={compoundSettings ?? { components: [] }}
                 />
-              ))}
+              )}
+            </Box>
+          )}
 
-            {windowOk(formType) &&
-              (canEdit ? (
-                <MetricWindowSettingsForm
-                  form={form}
-                  type={metricType}
-                  autoFocus={false}
-                  className=""
-                />
-              ) : (
-                <DataList
-                  data={[
-                    {
-                      label: "Metric window",
-                      value: windowSettings.type
-                        ? `${windowSettings.type === "conversion" ? "Conversion" : "Lookback"}: ${windowSettings.windowValue} ${windowSettings.windowUnit}`
-                        : "None",
-                    },
-                  ]}
-                />
-              ))}
-          </Flex>
+          {windowOk(formType) && (
+            <>
+              {/* Ruled off from the ratio's parts, as it applies to both. */}
+              {formType === "ratio" ? <Separator size="4" my="2" /> : null}
+              <MetricWindowRow form={form} canEdit={canEdit} />
+            </>
+          )}
         </SectionFrame>
         {!isFunnel &&
           !isCompound &&
