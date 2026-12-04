@@ -43,6 +43,37 @@ export function CardPart({
   );
 }
 
+// A section of the page as the experiment page draws one: under its heading,
+// ruled off from the section above unless it's the first.
+export function PageSection({
+  title,
+  description,
+  first = false,
+  children,
+}: {
+  title: ReactNode;
+  description?: ReactNode;
+  first?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      {first ? null : <Separator size="4" my="2" />}
+      <Box py="4">
+        <Heading color="text-high" as="h4" size="sm" mb="1">
+          {title}
+        </Heading>
+        {description ? (
+          <Text as="p" color="text-low" mb="2">
+            {description}
+          </Text>
+        ) : null}
+        {children}
+      </Box>
+    </>
+  );
+}
+
 // A metric's part (ratio side, funnel step, compound component) as its own
 // card. Opaque, so a dragged card hides what it passes over.
 export function PartCard({ children }: { children: ReactNode }) {

@@ -224,6 +224,7 @@ export function DetailsPageTabs({
   revisionPicker,
   detailsOpen = false,
   setDetailsOpen = null,
+  panelName,
   leftPanel = null,
   statusBar,
 }: {
@@ -234,6 +235,8 @@ export function DetailsPageTabs({
   // The details panel's toggle; none without a panel.
   detailsOpen?: boolean;
   setDetailsOpen?: ((open: boolean) => void) | null;
+  // What the panel holds, for its toggle's label; details unless given.
+  panelName?: string;
   // A left panel's name and toggle, before the tabs.
   leftPanel?: Pick<
     ComponentProps<typeof DetailsPanelToggle>,
@@ -286,7 +289,11 @@ export function DetailsPageTabs({
               </Box>
             ) : null}
             {setDetailsOpen ? (
-              <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
+              <DetailsPanelToggle
+                open={detailsOpen}
+                setOpen={setDetailsOpen}
+                name={panelName}
+              />
             ) : null}
           </Flex>
         </Box>

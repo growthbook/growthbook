@@ -1,7 +1,7 @@
 import { UseFormReturn } from "react-hook-form";
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { Box, Flex, Grid } from "@radix-ui/themes";
-import clsx from "clsx";
+import { createPortal } from "react-dom";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
 import { ColumnRef, FactMetricInterface } from "shared/types/fact-table";
 import {
@@ -10,10 +10,8 @@ import {
 } from "@/services/metrics";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
-import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
 import { useUser } from "@/services/UserContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
-import SectionFrame from "@/components/SectionFrame";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import TextField from "@/ui/TextField";
@@ -44,7 +42,6 @@ import { tagLinkProps } from "@/services/search";
 import useProjectOptions from "@/hooks/useProjectOptions";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import UnsavedDot from "@/components/UnsavedDot";
 import { QuickEditRow } from "@/components/Experiment/TabbedPage/QuickEditButton";
 import {
   getFunnelPreviewSQL,
@@ -53,7 +50,10 @@ import {
 import ColumnSelect from "@/components/FactTables/MetricEditor/ColumnSelect";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import MetricWindowRow from "@/components/FactTables/MetricEditor/MetricWindowRow";
-import { FIELD_WIDTH } from "@/components/FactTables/MetricEditor/cardLayout";
+import {
+  FIELD_WIDTH,
+  PageSection,
+} from "@/components/FactTables/MetricEditor/cardLayout";
 import ThresholdBasisRow, {
   ThresholdBasisValue,
 } from "@/components/FactTables/MetricEditor/typeFields/ThresholdBasisRow";
@@ -70,7 +70,6 @@ import {
   UnrepresentableReason,
   windowOk,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
-import styles from "./MetricEditor.module.scss";
 
 const UNREPRESENTABLE_REASON_COPY: Record<UnrepresentableReason, string> = {
   "retention-lookback-window":
@@ -119,8 +118,11 @@ export default function MetricEditor({
   existingMetric,
   detailRows = null,
   onEditDetails = null,
+  previewEl,
 }: {
   existingMetric?: FactMetricInterface | null;
+  // Where the preview goes: the page's right rail.
+  previewEl: HTMLElement | null;
   // More rows for the Details card, after the form's own.
   detailRows?: ReactNode;
   // Opens details editing from a view-mode pencil; null without edit access.
@@ -154,7 +156,6 @@ export default function MetricEditor({
   const suggestDescription = useSuggestMetricDescription(
     existingMetric?.id ?? null,
   );
-  const panelBesidePage = useAgentPanelBesidePage();
   const [showDescription, setShowDescription] = useState(false);
   const [showTags, setShowTags] = useState(false);
   const description = form.watch("description");
@@ -540,237 +541,244 @@ export default function MetricEditor({
     form.setValue("numerator", { ...numerator, ...v });
   const valueShape = shapeForValueType(formType);
 
-  const grid = (
-    <Grid
-      columns={{ initial: "1", md: "minmax(0, 1fr) 380px" }}
-      gap="4"
-      className={clsx(styles.layout, panelBesidePage && styles.panelBesidePage)}
-    >
-      <Flex direction="column" gap="4" minWidth="0">
-        <SectionFrame title="Details" slim>
-          {canEditDetails ? (
-            <>
-              <SetupFieldRow
-                id="metric-name-row"
-                label="Name"
-                changed={changed("name")}
-                htmlFor="metric-name"
-                labelAlign="center"
+  const sections = (
+    <>
+      <PageSection title="Details" first>
+        {canEditDetails ? (
+          <>
+            <SetupFieldRow
+              id="metric-name-row"
+              label="Name"
+              changed={changed("name")}
+              htmlFor="metric-name"
+              labelAlign="center"
+              required
+            >
+              <TextField
+                id="metric-name"
+                // Editing an existing metric keeps the page where it is.
+                autoFocus={!existingMetric}
+                value={form.watch("name")}
+                onChange={(e) => form.setValue("name", e.target.value)}
                 required
+              />
+            </SetupFieldRow>
+            <SetupFieldRow
+              id="metric-description-row"
+              label="Description"
+              changed={changed("description")}
+              content="editor"
+            >
+              <AIRichTextField
+                value={description || ""}
+                onChange={(v) => form.setValue("description", v)}
+                autoFocus={showDescription}
+                height="xs"
+                collapsibleToolbar
+                aiSuggestFunction={
+                  existingMetric ? suggestDescription : undefined
+                }
+                aiButtonText="Suggest description"
+                trackingSource="fact-metric-page"
+              />
+            </SetupFieldRow>
+            {showTags || tags.length ? (
+              <SetupFieldRow
+                id="metric-tags-row"
+                label="Tags"
+                changed={changed("tags")}
+                htmlFor="metric-tags"
               >
-                <TextField
-                  id="metric-name"
-                  // Editing an existing metric keeps the page where it is.
-                  autoFocus={!existingMetric}
-                  value={form.watch("name")}
-                  onChange={(e) => form.setValue("name", e.target.value)}
-                  required
+                <TagsInput
+                  id="metric-tags"
+                  autoFocus={showTags}
+                  value={tags}
+                  onChange={(tags) => {
+                    setShowTags(true);
+                    form.setValue("tags", tags);
+                  }}
                 />
               </SetupFieldRow>
+            ) : (
+              <SetupFieldRow label="Tags" content="text">
+                <AddLink onClick={() => setShowTags(true)}>Add tags</AddLink>
+              </SetupFieldRow>
+            )}
+            {existingMetric && projects.length > 0 && (
+              <SetupFieldRow
+                id="metric-projects-row"
+                label="Projects"
+                changed={changed("projects")}
+                htmlFor="metric-projects"
+              >
+                <MultiSelectField
+                  id="metric-projects"
+                  legacyHeight
+                  aria-label="Projects"
+                  placeholder="All Projects"
+                  value={form.watch("projects") || []}
+                  options={projectOptions}
+                  onChange={(v) => form.setValue("projects", v)}
+                />
+              </SetupFieldRow>
+            )}
+            {existingMetric && (
+              <SetupFieldRow
+                id="metric-owner-row"
+                label="Owner"
+                changed={changed("owner")}
+                htmlFor="metric-owner"
+                labelAlign="center"
+              >
+                <SelectOwner
+                  id="metric-owner"
+                  label={null}
+                  value={form.watch("owner") || ""}
+                  onChange={(v) => form.setValue("owner", v)}
+                />
+              </SetupFieldRow>
+            )}
+          </>
+        ) : (
+          <>
+            <SetupFieldRow id="metric-name-row" label="Name" content="text">
+              <QuickEditRow
+                label="Edit name"
+                onEdit={quickEdit?.("name")}
+                align="center"
+              >
+                <Text>{form.watch("name")}</Text>
+              </QuickEditRow>
+            </SetupFieldRow>
+            {description ? (
               <SetupFieldRow
                 id="metric-description-row"
                 label="Description"
-                changed={changed("description")}
-                content="editor"
+                content="text"
               >
-                <AIRichTextField
-                  value={description || ""}
-                  onChange={(v) => form.setValue("description", v)}
-                  autoFocus={showDescription}
-                  height="xs"
-                  collapsibleToolbar
-                  aiSuggestFunction={
-                    existingMetric ? suggestDescription : undefined
-                  }
-                  aiButtonText="Suggest description"
-                  trackingSource="fact-metric-page"
-                />
-              </SetupFieldRow>
-              {showTags || tags.length ? (
-                <SetupFieldRow
-                  id="metric-tags-row"
-                  label="Tags"
-                  changed={changed("tags")}
-                  htmlFor="metric-tags"
-                >
-                  <TagsInput
-                    id="metric-tags"
-                    autoFocus={showTags}
-                    value={tags}
-                    onChange={(tags) => {
-                      setShowTags(true);
-                      form.setValue("tags", tags);
-                    }}
-                  />
-                </SetupFieldRow>
-              ) : (
-                <SetupFieldRow label="Tags" content="text">
-                  <AddLink onClick={() => setShowTags(true)}>Add tags</AddLink>
-                </SetupFieldRow>
-              )}
-              {existingMetric && projects.length > 0 && (
-                <SetupFieldRow
-                  id="metric-projects-row"
-                  label="Projects"
-                  changed={changed("projects")}
-                  htmlFor="metric-projects"
-                >
-                  <MultiSelectField
-                    id="metric-projects"
-                    legacyHeight
-                    aria-label="Projects"
-                    placeholder="All Projects"
-                    value={form.watch("projects") || []}
-                    options={projectOptions}
-                    onChange={(v) => form.setValue("projects", v)}
-                  />
-                </SetupFieldRow>
-              )}
-              {existingMetric && (
-                <SetupFieldRow
-                  id="metric-owner-row"
-                  label="Owner"
-                  changed={changed("owner")}
-                  htmlFor="metric-owner"
-                  labelAlign="center"
-                >
-                  <SelectOwner
-                    id="metric-owner"
-                    label={null}
-                    value={form.watch("owner") || ""}
-                    onChange={(v) => form.setValue("owner", v)}
-                  />
-                </SetupFieldRow>
-              )}
-            </>
-          ) : (
-            <>
-              <SetupFieldRow id="metric-name-row" label="Name" content="text">
                 <QuickEditRow
-                  label="Edit name"
-                  onEdit={quickEdit?.("name")}
-                  align="center"
+                  label="Edit description"
+                  onEdit={quickEdit?.("description")}
                 >
-                  <Text>{form.watch("name")}</Text>
+                  <Box minWidth="0">
+                    <Markdown>{description}</Markdown>
+                  </Box>
                 </QuickEditRow>
               </SetupFieldRow>
-              {description ? (
-                <SetupFieldRow
-                  id="metric-description-row"
-                  label="Description"
-                  content="text"
-                >
-                  <QuickEditRow
-                    label="Edit description"
-                    onEdit={quickEdit?.("description")}
-                  >
-                    <Box minWidth="0">
-                      <Markdown>{description}</Markdown>
-                    </Box>
-                  </QuickEditRow>
-                </SetupFieldRow>
-              ) : null}
-              {tags.length ? (
-                <SetupFieldRow id="metric-tags-row" label="Tags" content="text">
-                  <QuickEditRow
-                    label="Edit tags"
-                    onEdit={quickEdit?.("tags")}
-                    align="center"
-                  >
-                    <SortedTags
-                      tags={tags}
-                      {...tagLinkProps("metrics")}
-                      useFlex
-                      shouldShowEllipsis={false}
-                    />
-                  </QuickEditRow>
-                </SetupFieldRow>
-              ) : null}
-              {quickEdit && (!description || !tags.length) ? (
-                // What's missing, as links into edit mode, under the values.
-                <SetupFieldRow label="" content="text">
-                  <Flex gap="4" wrap="wrap">
-                    {!description && (
-                      <AddLink onClick={quickEdit("description")}>
-                        Add description
-                      </AddLink>
-                    )}
-                    {!tags.length && (
-                      <AddLink onClick={quickEdit("tags")}>Add tags</AddLink>
-                    )}
-                  </Flex>
-                </SetupFieldRow>
-              ) : null}
-              {projects.length > 0 && (
-                <SetupFieldRow
-                  id="metric-projects-row"
-                  label="Projects"
-                  content="text"
-                >
-                  <QuickEditRow
-                    label="Edit projects"
-                    onEdit={quickEdit?.("projects")}
-                    align="center"
-                  >
-                    {form.watch("projects")?.length ? (
-                      <Text>
-                        {form
-                          .watch("projects")
-                          .map((p) => getProjectById(p)?.name || p)
-                          .join(", ")}
-                      </Text>
-                    ) : (
-                      <Text fontStyle="italic">All Projects</Text>
-                    )}
-                  </QuickEditRow>
-                </SetupFieldRow>
-              )}
-              <SetupFieldRow id="metric-owner-row" label="Owner" content="text">
+            ) : null}
+            {tags.length ? (
+              <SetupFieldRow id="metric-tags-row" label="Tags" content="text">
                 <QuickEditRow
-                  label="Edit owner"
-                  onEdit={quickEdit?.("owner")}
+                  label="Edit tags"
+                  onEdit={quickEdit?.("tags")}
                   align="center"
                 >
-                  {form.watch("owner") ? (
-                    <Owner ownerId={form.watch("owner")} gap="1" />
+                  <SortedTags
+                    tags={tags}
+                    {...tagLinkProps("metrics")}
+                    useFlex
+                    shouldShowEllipsis={false}
+                  />
+                </QuickEditRow>
+              </SetupFieldRow>
+            ) : null}
+            {quickEdit && (!description || !tags.length) ? (
+              // What's missing, as links into edit mode, under the values.
+              <SetupFieldRow label="" content="text">
+                <Flex gap="4" wrap="wrap">
+                  {!description && (
+                    <AddLink onClick={quickEdit("description")}>
+                      Add description
+                    </AddLink>
+                  )}
+                  {!tags.length && (
+                    <AddLink onClick={quickEdit("tags")}>Add tags</AddLink>
+                  )}
+                </Flex>
+              </SetupFieldRow>
+            ) : null}
+            {projects.length > 0 && (
+              <SetupFieldRow
+                id="metric-projects-row"
+                label="Projects"
+                content="text"
+              >
+                <QuickEditRow
+                  label="Edit projects"
+                  onEdit={quickEdit?.("projects")}
+                  align="center"
+                >
+                  {form.watch("projects")?.length ? (
+                    <Text>
+                      {form
+                        .watch("projects")
+                        .map((p) => getProjectById(p)?.name || p)
+                        .join(", ")}
+                    </Text>
                   ) : (
-                    <Text color="text-low">None</Text>
+                    <Text fontStyle="italic">All Projects</Text>
                   )}
                 </QuickEditRow>
               </SetupFieldRow>
-            </>
-          )}
-          {detailRows}
-        </SectionFrame>
+            )}
+            <SetupFieldRow id="metric-owner-row" label="Owner" content="text">
+              <QuickEditRow
+                label="Edit owner"
+                onEdit={quickEdit?.("owner")}
+                align="center"
+              >
+                {form.watch("owner") ? (
+                  <Owner ownerId={form.watch("owner")} gap="1" />
+                ) : (
+                  <Text color="text-low">None</Text>
+                )}
+              </QuickEditRow>
+            </SetupFieldRow>
+          </>
+        )}
+        {detailRows}
+      </PageSection>
 
-        <SectionFrame title="Metric Type" slim>
+      <PageSection title="Definition">
+        <Box mb="3">
           {canEdit ? (
-            <Box position="relative">
-              {changed("metricType") ? <UnsavedDot /> : null}
-              <MetricTypeSelect
-                value={formType}
-                onChange={changeFormType}
-                hasRetentionMetrics={hasCommercialFeature("retention-metrics")}
-                hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
-                hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
-                hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
-                quantileAvailableForDatasource={quantileAvailableForDatasource}
-              />
-            </Box>
+            <SetupFieldRow
+              label="Type"
+              labelAlign="center"
+              changed={changed("metricType")}
+            >
+              <Box flexGrow="1">
+                <MetricTypeSelect
+                  value={formType}
+                  onChange={changeFormType}
+                  hasRetentionMetrics={hasCommercialFeature(
+                    "retention-metrics",
+                  )}
+                  hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
+                  hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
+                  hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
+                  quantileAvailableForDatasource={
+                    quantileAvailableForDatasource
+                  }
+                />
+              </Box>
+            </SetupFieldRow>
           ) : (
-            <Flex align="center" gap="2">
-              <MetricTypeIcon type={formType} small />
-              <Text weight="semibold">{TYPE_LABELS[formType]}</Text>
-            </Flex>
+            <SetupFieldRow label="Type" content="text">
+              <Flex align="center" gap="2">
+                <MetricTypeIcon type={formType} small />
+                <Text weight="semibold">{TYPE_LABELS[formType]}</Text>
+              </Flex>
+            </SetupFieldRow>
           )}
-        </SectionFrame>
-
+        </Box>
         {canEdit &&
           formType === "ratio" &&
           showCappingConversionNotice &&
           cappingSettings.type === "percentile" &&
           cappingSettings.value === 0 && (
             <Callout
+              mb="2"
               status="warning"
               role="status"
               action={
@@ -790,6 +798,7 @@ export default function MetricEditor({
           (formType === "compound" || formType === "funnel") &&
           showThresholdDroppedNotice && (
             <Callout
+              mb="2"
               status="warning"
               role="status"
               action={
@@ -805,175 +814,170 @@ export default function MetricEditor({
             </Callout>
           )}
 
-        <SectionFrame title="Definition" slim>
-          {!isRatioOrFunnel &&
-            (canEdit ? (
-              <SetupFieldRow
-                label="Fact table"
-                labelAlign="center"
-                changed={changed("numerator.factTableId")}
-              >
-                <Box width={FIELD_WIDTH}>{primaryFactTableSelect}</Box>
-              </SetupFieldRow>
-            ) : (
-              <SetupFieldRow label="Fact table" content="text">
-                <FactTableLink id={primaryFactTableId} />
-              </SetupFieldRow>
-            ))}
-
-          {!isRatioOrFunnel && (
-            <RowFilterRow
-              value={numerator.rowFilters || []}
-              onChange={(rowFilters) =>
-                form.setValue("numerator", { ...numerator, rowFilters })
-              }
-              factTable={factTable}
-              canEdit={canEdit}
-              changed={changed("numerator.rowFilters")}
-            />
-          )}
-          {formType === "threshold" && (
+        {!isRatioOrFunnel &&
+          (canEdit ? (
             <SetupFieldRow
-              label="Threshold"
-              content={canEdit ? "field" : "text"}
-              changed={changed(
-                "numerator.aggregateFilter",
-                "numerator.aggregateFilterColumn",
-              )}
+              label="Fact table"
+              labelAlign="center"
+              changed={changed("numerator.factTableId")}
             >
-              <ThresholdBasisRow
-                inline
-                value={thresholdValue}
-                onChange={onThresholdChange}
-                factTable={factTable}
-                canEdit={canEdit}
-              />
+              <Box width={FIELD_WIDTH}>{primaryFactTableSelect}</Box>
             </SetupFieldRow>
-          )}
+          ) : (
+            <SetupFieldRow label="Fact table" content="text">
+              <FactTableLink id={primaryFactTableId} />
+            </SetupFieldRow>
+          ))}
 
-          {formType === "retention" && (
-            <RetentionFields
-              windowSettings={form.watch("windowSettings")}
-              onWindowSettingsChange={(v) => form.setValue("windowSettings", v)}
-              threshold={thresholdValue}
-              onThresholdChange={onThresholdChange}
+        {!isRatioOrFunnel && (
+          <RowFilterRow
+            value={numerator.rowFilters || []}
+            onChange={(rowFilters) =>
+              form.setValue("numerator", { ...numerator, rowFilters })
+            }
+            factTable={factTable}
+            canEdit={canEdit}
+            changed={changed("numerator.rowFilters")}
+          />
+        )}
+        {formType === "threshold" && (
+          <SetupFieldRow
+            label="Threshold"
+            content={canEdit ? "field" : "text"}
+            changed={changed(
+              "numerator.aggregateFilter",
+              "numerator.aggregateFilterColumn",
+            )}
+          >
+            <ThresholdBasisRow
+              inline
+              value={thresholdValue}
+              onChange={onThresholdChange}
               factTable={factTable}
               canEdit={canEdit}
             />
-          )}
+          </SetupFieldRow>
+        )}
 
-          {valueShape && (
-            <ColumnSelect
-              row
-              shape={valueShape}
-              factTable={factTable}
-              hasCountDistinctHLL={hasCountDistinctHLL}
-              value={numerator.column}
-              onChange={(column) => {
-                const refit = onShapeChange(numerator, valueShape, factTable, {
-                  hasCountDistinctHLL: () => hasCountDistinctHLL,
-                });
-                form.setValue("numerator", { ...refit, column });
-              }}
-              canEdit={canEdit}
-              changed={changed("numerator.column", "numerator.aggregation")}
-            />
-          )}
+        {formType === "retention" && (
+          <RetentionFields
+            windowSettings={form.watch("windowSettings")}
+            onWindowSettingsChange={(v) => form.setValue("windowSettings", v)}
+            threshold={thresholdValue}
+            onThresholdChange={onThresholdChange}
+            factTable={factTable}
+            canEdit={canEdit}
+          />
+        )}
 
-          {formType === "quantile" && quantileSettings && (
-            <QuantileFields
-              quantileSettings={quantileSettings}
-              onQuantileSettingsChange={(v) =>
-                form.setValue("quantileSettings", v)
+        {valueShape && (
+          <ColumnSelect
+            row
+            shape={valueShape}
+            factTable={factTable}
+            hasCountDistinctHLL={hasCountDistinctHLL}
+            value={numerator.column}
+            onChange={(column) => {
+              const refit = onShapeChange(numerator, valueShape, factTable, {
+                hasCountDistinctHLL: () => hasCountDistinctHLL,
+              });
+              form.setValue("numerator", { ...refit, column });
+            }}
+            canEdit={canEdit}
+            changed={changed("numerator.column", "numerator.aggregation")}
+          />
+        )}
+
+        {formType === "quantile" && quantileSettings && (
+          <QuantileFields
+            quantileSettings={quantileSettings}
+            onQuantileSettingsChange={(v) =>
+              form.setValue("quantileSettings", v)
+            }
+            numerator={numerator}
+            onNumeratorChange={(v: ColumnRef) => form.setValue("numerator", v)}
+            factTable={factTable}
+            hasCountDistinctHLL={hasCountDistinctHLL}
+            canEdit={canEdit}
+          />
+        )}
+
+        {formType === "ratio" && denominator && (
+          <RatioFields
+            numeratorFactTableSelect={primaryFactTableSelect}
+            numerator={numerator}
+            onNumeratorChange={(v: ColumnRef) => form.setValue("numerator", v)}
+            denominator={denominator}
+            onDenominatorChange={(v: ColumnRef) => {
+              if (v.factTableId !== denominator?.factTableId) {
+                denominatorTableOverridden.current = true;
               }
-              numerator={numerator}
-              onNumeratorChange={(v: ColumnRef) =>
-                form.setValue("numerator", v)
-              }
-              factTable={factTable}
-              hasCountDistinctHLL={hasCountDistinctHLL}
-              canEdit={canEdit}
+              form.setValue("denominator", v);
+            }}
+            factTable={factTable}
+            availableFactTables={sameDatasourceFactTables}
+            getFactTableById={(id) => getFactTableById(id) ?? null}
+            hasCountDistinctHLL={hasCountDistinctHLL}
+            canEdit={canEdit}
+          />
+        )}
+
+        {isFunnel &&
+          (canEdit ? (
+            <FunnelStepsInput
+              layout="rows"
+              value={funnelSettings ?? { steps: [] }}
+              setValue={(v) => form.setValue("funnelSettings", v)}
+              datasource={datasourceId}
+              project={project}
             />
-          )}
-
-          {formType === "ratio" && denominator && (
-            <RatioFields
-              numeratorFactTableSelect={primaryFactTableSelect}
-              numerator={numerator}
-              onNumeratorChange={(v: ColumnRef) =>
-                form.setValue("numerator", v)
-              }
-              denominator={denominator}
-              onDenominatorChange={(v: ColumnRef) => {
-                if (v.factTableId !== denominator?.factTableId) {
-                  denominatorTableOverridden.current = true;
-                }
-                form.setValue("denominator", v);
-              }}
-              factTable={factTable}
-              availableFactTables={sameDatasourceFactTables}
-              getFactTableById={(id) => getFactTableById(id) ?? null}
-              hasCountDistinctHLL={hasCountDistinctHLL}
-              canEdit={canEdit}
+          ) : (
+            <FunnelStepsDisplay
+              funnelSettings={funnelSettings ?? { steps: [] }}
             />
-          )}
+          ))}
 
-          {isFunnel &&
-            (canEdit ? (
-              <FunnelStepsInput
-                layout="rows"
-                value={funnelSettings ?? { steps: [] }}
-                setValue={(v) => form.setValue("funnelSettings", v)}
-                datasource={datasourceId}
-                project={project}
-              />
-            ) : (
-              <FunnelStepsDisplay
-                funnelSettings={funnelSettings ?? { steps: [] }}
-              />
-            ))}
+        {isCompound &&
+          (canEdit ? (
+            <CompoundComponentsInput
+              value={compoundSettings ?? { components: [] }}
+              setValue={(v) => form.setValue("compoundSettings", v)}
+              datasource={datasourceId}
+              project={project}
+            />
+          ) : (
+            <CompoundComponentsDisplay
+              compoundSettings={compoundSettings ?? { components: [] }}
+            />
+          ))}
 
-          {isCompound &&
-            (canEdit ? (
-              <CompoundComponentsInput
-                value={compoundSettings ?? { components: [] }}
-                setValue={(v) => form.setValue("compoundSettings", v)}
-                datasource={datasourceId}
-                project={project}
-              />
-            ) : (
-              <CompoundComponentsDisplay
-                compoundSettings={compoundSettings ?? { components: [] }}
-              />
-            ))}
-
-          {windowOk(formType) && (
-            // Set apart from the metric's part cards, as it applies to all.
-            <Box mt={isRatioOrFunnel ? "3" : "0"}>
-              <MetricWindowRow form={form} canEdit={canEdit} />
-            </Box>
-          )}
-        </SectionFrame>
-        {!isFunnel &&
-          !isCompound &&
-          factTable &&
-          hasCommercialFeature("metric-slices") && (
-            <MetricSlices form={form} factTable={factTable} canEdit={canEdit} />
-          )}
-        <AdvancedSettings form={form} formType={formType} canEdit={canEdit} />
-      </Flex>
-
-      <Flex direction="column" gap="4" minWidth="0">
-        <PreviewPanel
-          draft={canEdit ? form.watch() : null}
-          previewSql={previewSql}
-          metric={existingMetric}
-        />
-      </Flex>
-    </Grid>
+        {windowOk(formType) && (
+          // Set apart from the metric's part cards, as it applies to all.
+          <Box mt={isRatioOrFunnel ? "3" : "0"}>
+            <MetricWindowRow form={form} canEdit={canEdit} />
+          </Box>
+        )}
+      </PageSection>
+      {!isFunnel &&
+        !isCompound &&
+        factTable &&
+        hasCommercialFeature("metric-slices") && (
+          <MetricSlices form={form} factTable={factTable} canEdit={canEdit} />
+        )}
+      <AdvancedSettings form={form} formType={formType} canEdit={canEdit} />
+      {previewEl &&
+        createPortal(
+          <PreviewPanel
+            draft={canEdit ? form.watch() : null}
+            previewSql={previewSql}
+            metric={existingMetric}
+          />,
+          previewEl,
+        )}
+    </>
   );
 
-  if (!isNew) return grid;
+  if (!isNew) return sections;
   return (
     <Flex direction="column" gap="3">
       <Flex mt="-2">
@@ -990,7 +994,7 @@ export default function MetricEditor({
           }
         />
       </Flex>
-      {grid}
+      {sections}
     </Flex>
   );
 }

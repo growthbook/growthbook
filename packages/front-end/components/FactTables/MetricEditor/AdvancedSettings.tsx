@@ -1,7 +1,7 @@
 import { ReactNode, useState } from "react";
 import { UseFormReturn } from "react-hook-form";
 import { DEFAULT_REGRESSION_ADJUSTMENT_DAYS } from "shared/constants";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, Separator } from "@radix-ui/themes";
 import { MetricCappingSettings } from "shared/types/fact-table";
 import { getCappingTailState } from "shared/validators";
 import { CreateFactMetricFormProps } from "@/services/metrics";
@@ -14,7 +14,8 @@ import HelperText from "@/ui/HelperText";
 import TextField from "@/ui/TextField";
 import Checkbox from "@/ui/Checkbox";
 import { Select, SelectItem } from "@/ui/Select";
-import SectionFrame from "@/components/SectionFrame";
+import AdvancedSection from "@/components/AdvancedSection";
+import { SettingsCard } from "@/components/Experiment/TabbedPage/AnalysisPlanAdvanced";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
@@ -25,7 +26,6 @@ import {
   windowOk,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
 import {
-  CardPart,
   FIELD_WIDTH,
   HALF_WIDTH,
   Muted,
@@ -57,6 +57,7 @@ function cappingText(
     : `Absolute ${cs.value}`;
 }
 
+// As the experiment page's analysis plan ends: ruled off, then collapsed.
 function AdvancedCard({
   open,
   setOpen,
@@ -67,13 +68,12 @@ function AdvancedCard({
   children: ReactNode;
 }) {
   return (
-    <SectionFrame
-      title="Advanced Settings"
-      slim
-      collapse={{ open, onOpenChange: setOpen }}
-    >
-      {children}
-    </SectionFrame>
+    <Box pb="4">
+      <Separator size="4" mb="4" />
+      <AdvancedSection open={open} setOpen={setOpen}>
+        {children}
+      </AdvancedSection>
+    </Box>
   );
 }
 
@@ -146,7 +146,7 @@ export default function AdvancedSettings({
 
     return (
       <AdvancedCard open={open} setOpen={setOpen}>
-        <CardPart title="Analysis">
+        <SettingsCard title="Analysis">
           {row(
             "Metric goal",
             inverse ? "Decrease the metric value" : "Increase the metric value",
@@ -207,8 +207,8 @@ export default function AdvancedSettings({
                 ),
               )
             : null}
-        </CardPart>
-        <CardPart title="Display" divided>
+        </SettingsCard>
+        <SettingsCard title="Display">
           {row(
             minSampleSizeLabel,
             form.watch("minSampleSize") ?? metricDefaults.minimumSampleSize,
@@ -236,14 +236,14 @@ export default function AdvancedSettings({
                 form.watch("displayAsPercentage") ? "Percentage" : "Proportion",
               )
             : null}
-        </CardPart>
+        </SettingsCard>
       </AdvancedCard>
     );
   }
 
   return (
     <AdvancedCard open={open} setOpen={setOpen}>
-      <CardPart title="Analysis">
+      <SettingsCard title="Analysis">
         <SetupFieldRow label="Metric goal" changed={changed("inverse")}>
           <Box width={FIELD_WIDTH}>
             <Select
@@ -457,8 +457,8 @@ export default function AdvancedSettings({
             </Flex>
           </SetupFieldRow>
         ) : null}
-      </CardPart>
-      <CardPart title="Display" divided>
+      </SettingsCard>
+      <SettingsCard title="Display">
         <SetupFieldRow
           label={minSampleSizeLabel}
           changed={changed("minSampleSize")}
@@ -524,7 +524,7 @@ export default function AdvancedSettings({
             />
           </SetupFieldRow>
         ) : null}
-      </CardPart>
+      </SettingsCard>
     </AdvancedCard>
   );
 }

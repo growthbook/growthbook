@@ -1,7 +1,7 @@
 import { UseFormReturn } from "react-hook-form";
 import { FactTableDefinition } from "shared/types/fact-table";
 import { CreateFactMetricFormProps } from "@/services/metrics";
-import SectionFrame from "@/components/SectionFrame";
+import { PageSection } from "@/components/FactTables/MetricEditor/cardLayout";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -37,8 +37,7 @@ export default function MetricSlices({
   );
 
   return (
-    <SectionFrame
-      slim
+    <PageSection
       title="Auto Slices"
       description="Break experiment results down by a column, such as revenue by device"
     >
@@ -87,6 +86,6 @@ export default function MetricSlices({
           )}
         </SetupFieldRow>
       )}
-    </SectionFrame>
+    </PageSection>
   );
 }

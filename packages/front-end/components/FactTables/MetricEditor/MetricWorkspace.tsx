@@ -7,7 +7,7 @@ import omit from "lodash/omit";
 import cloneDeep from "lodash/cloneDeep";
 import get from "lodash/get";
 import set from "lodash/set";
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import {
   CreateFactMetricProps,
   FactMetricInterface,
@@ -31,7 +31,6 @@ import { useAuth } from "@/services/auth";
 import track from "@/services/track";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import usePageTop from "@/hooks/usePageTop";
 import useSessionStagedState from "@/hooks/useSessionStagedState";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
@@ -44,7 +43,6 @@ import {
   StagedChangesPopover,
 } from "@/components/StagedEdits/StagedChanges";
 
-import styles from "./MetricWorkspace.module.scss";
 import { createNavigationCancellation } from "./navigationCancellation";
 import {
   comparableFormValues,
@@ -54,34 +52,6 @@ import {
   savedFormValues,
   UnsavedChangesProvider,
 } from "./metricChanges";
-
-/**
- * A metric page, at least a screen tall, so the save ribbon at its foot starts
- * at the screen's bottom even under short content.
- */
-export function RibbonPage({
-  setRibbonEl,
-  children,
-}: {
-  setRibbonEl: (el: HTMLDivElement | null) => void;
-  children: ReactNode;
-}) {
-  const page = useRef<HTMLDivElement>(null);
-  const top = usePageTop(page);
-  return (
-    <Flex
-      ref={page}
-      direction="column"
-      // The ribbon reaches down into the page's bottom padding.
-      style={{
-        minHeight: `calc(100vh - ${top}px - var(--page-bottom-padding))`,
-      }}
-    >
-      <Box flexGrow="1">{children}</Box>
-      <div ref={setRibbonEl} className={styles.ribbonSlot} />
-    </Flex>
-  );
-}
 
 type DefaultsContext = Pick<
   Parameters<typeof getDefaultFactMetricProps>[0],
@@ -165,6 +135,7 @@ export default function MetricWorkspace({
   onSaved,
   onCancel,
   ribbonEl,
+  previewEl,
   source,
   detailRows = null,
   detailsOnly = false,
@@ -200,8 +171,10 @@ export default function MetricWorkspace({
   mutate: () => Promise<unknown>;
   onSaved?: (metric: FactMetricInterface) => void | Promise<unknown>;
   onCancel?: () => void;
-  // Where the save ribbon goes: RibbonPage's slot.
+  // Where the save ribbon goes: the page's footer.
   ribbonEl: HTMLElement | null;
+  // Where the preview goes: the page's right rail.
+  previewEl: HTMLElement | null;
   // Tracking source, matching what FactMetricModal reports for the same
   // entry point.
   source: string;
@@ -606,6 +579,7 @@ export default function MetricWorkspace({
           canEdit={isEditing && !detailsOnly}
           canEditDetails={isEditing}
           onRepresentableChange={setRepresentable}
+          previewEl={previewEl}
         />
       </UnsavedChangesProvider>
     </Flex>

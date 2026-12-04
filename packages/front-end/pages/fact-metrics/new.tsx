@@ -1,6 +1,6 @@
 import { useRouter } from "next/router";
 import { useState } from "react";
-import { Box } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { isProjectListValidForProject } from "shared/util";
 import { getFactMetricPrimaryFactTableId } from "shared/experiments";
@@ -19,9 +19,9 @@ import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useUser } from "@/services/UserContext";
 import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
-import MetricWorkspace, {
-  RibbonPage,
-} from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
+import { DetailsPanelToggle } from "@/components/CollapsiblePanelLayout";
 import {
   parseMetricTemplate,
   parseRowFiltersParam,
@@ -31,6 +31,13 @@ import {
 export default function NewFactMetricPage() {
   const router = useRouter();
   const [ribbonEl, setRibbonEl] = useState<HTMLDivElement | null>(null);
+  const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
+  const preview = useDetailsPanel({
+    openKey: "factMetricPreviewOpen",
+    widthKey: "factMetricPreviewWidth",
+    tab: "overview",
+    homeTab: "overview",
+  });
   const {
     project,
     ready,
@@ -173,9 +180,27 @@ export default function NewFactMetricPage() {
         badges={
           <Badge label="Draft" color="pink" variant="solid" radius="full" />
         }
+        actions={
+          <DetailsPanelToggle
+            open={preview.open}
+            setOpen={preview.toggle}
+            name="preview"
+          />
+        }
       />
-      <RibbonPage setRibbonEl={setRibbonEl}>
-        <Box pt="5">
+      <DetailsPanelLayout
+        details={preview}
+        footer={<div ref={setRibbonEl} />}
+        panel={
+          <Flex
+            ref={setPreviewEl}
+            direction="column"
+            flexGrow="1"
+            minHeight="0"
+          />
+        }
+      >
+        <Box className="details-column" pt="5">
           {!canCreate ? (
             <Callout status="error">
               You don&apos;t have permission to create Fact Metrics in this
@@ -220,6 +245,7 @@ export default function NewFactMetricPage() {
               )}
               <MetricWorkspace
                 ribbonEl={ribbonEl}
+                previewEl={previewEl}
                 existing={null}
                 duplicateFrom={duplicateFrom}
                 initialFactTable={initialFactTable}
@@ -246,7 +272,7 @@ export default function NewFactMetricPage() {
             </>
           )}
         </Box>
-      </RibbonPage>
+      </DetailsPanelLayout>
     </>
   );
 }

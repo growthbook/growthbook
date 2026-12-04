@@ -15,9 +15,8 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import { useAuth } from "@/services/auth";
 import PageHead from "@/components/Layout/PageHead";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import MetricWorkspace, {
-  RibbonPage,
-} from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
+import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import Tooltip from "@/ui/Tooltip";
 import { OfficialBadge } from "@/components/Metrics/MetricName";
@@ -65,6 +64,7 @@ export default function FactMetricPage() {
   // Tracking source for an edit started from another page's Edit link.
   const [editSource, setEditSource] = useState("fact-metric");
   const [ribbonEl, setRibbonEl] = useState<HTMLDivElement | null>(null);
+  const [previewEl, setPreviewEl] = useState<HTMLDivElement | null>(null);
 
   const [auditModal, setAuditModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -91,6 +91,12 @@ export default function FactMetricPage() {
   } = useFactMetricFlow("fact-metric", { onInlineEdit: enterInlineEdit });
   const activeTab =
     tab === "experiments" || tab === "bandits" ? tab : "overview";
+  const preview = useDetailsPanel({
+    openKey: "factMetricPreviewOpen",
+    widthKey: "factMetricPreviewWidth",
+    tab: activeTab,
+    homeTab: "overview",
+  });
   const { apiCall } = useAuth();
 
   const { hasCommercialFeature } = useUser();
@@ -421,14 +427,31 @@ export default function FactMetricPage() {
             </TabsTrigger>
           </>
         }
+        detailsOpen={preview.open}
+        setDetailsOpen={activeTab === "overview" ? preview.toggle : null}
+        panelName="preview"
       />
 
-      <RibbonPage setRibbonEl={setRibbonEl}>
-        <Box pt="5">
+      <DetailsPanelLayout
+        details={preview}
+        footer={<div ref={setRibbonEl} />}
+        panel={
+          activeTab === "overview" ? (
+            <Flex
+              ref={setPreviewEl}
+              direction="column"
+              flexGrow="1"
+              minHeight="0"
+            />
+          ) : null
+        }
+      >
+        <Box className="details-column" pt="2">
           {/* Stays mounted so switching tabs keeps unsaved edits. */}
           <Box display={activeTab === "overview" ? undefined : "none"}>
             <MetricWorkspace
               ribbonEl={activeTab === "overview" ? ribbonEl : null}
+              previewEl={previewEl}
               existing={factMetric}
               isEditing={isEditing}
               detailsOnly={editMode === "details"}
@@ -455,7 +478,7 @@ export default function FactMetricPage() {
             />
           )}
         </Box>
-      </RibbonPage>
+      </DetailsPanelLayout>
     </>
   );
 }
