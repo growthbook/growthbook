@@ -28,9 +28,15 @@ export function useDashboardBuilderEnabled() {
 }
 
 // The dashboard's one AI conversation: everything the rail needs, plus what the page reads.
+// Where a dashboard's conversation id is kept; "new" is the planning chat before one exists.
+export const builderChatKey = (dashboardId: string | null) =>
+  `dashboard-builder-chat:${dashboardId ?? "new"}`;
+
 export function useDashboardBuilderChat(
-  dashboardId: string,
+  // Null while planning a dashboard that does not exist yet: read-only, on `planningDatasourceId`.
+  dashboardId: string | null,
   onDraftChange: () => void,
+  planningDatasourceId?: string,
 ) {
   const changed = useRef(onDraftChange);
   useEffect(() => {
@@ -38,18 +44,21 @@ export function useDashboardBuilderChat(
   }, [onDraftChange]);
   const { defaultAIModel } = useAISettings();
   const { getDatasourceById } = useDefinitions();
-  const [handoff] = useState(() => takeDashboardBuilderHandoff(dashboardId));
+  const [handoff] = useState(() =>
+    dashboardId ? takeDashboardBuilderHandoff(dashboardId) : null,
+  );
   const handoffSent = useRef(false);
   const [mode, setMode] = useState<BuilderMode>(handoff?.mode ?? "build");
   const explorerDatasourceId = useDefaultDataSourceId() ?? "";
   // Kept per dashboard so a reload keeps building from the same Data Source.
-  const [datasourceId, setDatasourceId] = useLocalStorage<string>(
-    `dashboard-builder-datasource:${dashboardId}`,
+  const [savedDatasourceId, setDatasourceId] = useLocalStorage<string>(
+    `dashboard-builder-datasource:${dashboardId ?? "new"}`,
     handoff?.datasourceId || explorerDatasourceId,
   );
   useEffect(() => {
     if (handoff?.datasourceId) setDatasourceId(handoff.datasourceId);
   }, [handoff, setDatasourceId]);
+  const datasourceId = planningDatasourceId ?? savedDatasourceId;
   const datasourceName = getDatasourceById(datasourceId)?.name ?? "";
   const { items: mentionItems, ready: mentionItemsReady } =
     useMetricMentionItems(datasourceId);
@@ -76,7 +85,7 @@ export function useDashboardBuilderChat(
       return {
         message,
         conversationId,
-        dashboardId: dashboardId,
+        ...(dashboardId ? { dashboardId } : {}),
         datasourceId,
         mode: modeRef.current,
         model: defaultAIModel,
@@ -102,7 +111,7 @@ export function useDashboardBuilderChat(
   } = useAIChat({
     endpoint: "/dashboards/chat",
     buildRequestBody,
-    conversationStorageKey: `dashboard-builder-chat:${dashboardId}`,
+    conversationStorageKey: builderChatKey(dashboardId),
     getConversationEndpoint: (cid) => `/dashboards/chat/${cid}`,
     getCancelEndpoint: (cid) => `/dashboards/chat/${cid}/cancel`,
     onSSEEvent: (event) => {

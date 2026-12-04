@@ -1,16 +1,18 @@
-import { Box, Card, Flex, Grid } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { useRouter } from "next/router";
 import { useCallback, useState } from "react";
+import type { IconType } from "react-icons";
 import {
-  PiArrowsClockwise,
+  PiCaretDown,
+  PiChartBar,
   PiChatText,
-  PiFileText,
+  PiCode,
   PiFunnel,
   PiLayout,
-  PiPulse,
   PiSparkle,
+  PiTextAlignLeft,
 } from "react-icons/pi";
-import { DashboardInterface } from "shared/enterprise";
+import { DashboardBlockType, DashboardInterface } from "shared/enterprise";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAuth } from "@/services/auth";
 import { useDashboards } from "@/hooks/useDashboards";
@@ -26,97 +28,51 @@ import Text from "@/ui/Text";
 import ChatComposer, {
   type ComposerSubmission,
 } from "@/enterprise/components/AIChat/Composer/ChatComposer";
-import { useMetricMentionItems } from "@/enterprise/components/AIChat/Composer/useMetricMentionItems";
 import { useDefaultDataSource } from "@/enterprise/components/ProductAnalytics/ExplorerContext";
+import { AddBlockDropdown } from "./DashboardEditor/DashboardBlockTypeMenu";
+import { BLOCK_TYPE_INFO } from "./DashboardEditor/dashboardBlockTypes";
+import { BUILDER_NAME, DashboardBuilderMessages } from "./DashboardBuilderRail";
 import { storeDashboardBuilderHandoff } from "./dashboardBuilderHandoff";
+import {
+  builderChatKey,
+  useDashboardBuilderChat,
+} from "./useDashboardBuilderChat";
+import styles from "./DashboardBuilder.module.scss";
 
 const BLANK_DASHBOARD_HREF = "/product-analytics/dashboards/new?blank=1";
 
-const STARTER_BOARD = {
-  title: "Product health board",
-  description:
-    "Daily and weekly active users, daily signups, a signup funnel, signups by plan, weekly retention and top pages.",
-  prompt:
-    "Build a product health dashboard: daily and weekly active users, daily signups, the signup funnel, signups by plan, weekly retention and top pages.",
-};
+// The blank editor, opened on a block of this type.
+const blankHref = (blockType?: DashboardBlockType) =>
+  `${BLANK_DASHBOARD_HREF}${blockType ? `&block=${blockType}` : ""}`;
 
-const SUGGESTIONS = [
-  {
-    icon: PiPulse,
-    text: "Weekly product health: active users, signups and activation",
-  },
-  { icon: PiFunnel, text: "Signup funnel from first visit to first key event" },
-  {
-    icon: PiArrowsClockwise,
-    text: "Weekly retention by signup cohort for the last 8 weeks",
-  },
-  { icon: PiFileText, text: "Top pages and where new users land first" },
+const QUICK_BLOCKS: { type: DashboardBlockType; icon: IconType }[] = [
+  { type: "metric-exploration", icon: PiChartBar },
+  { type: "funnel-exploration", icon: PiFunnel },
+  { type: "sql-exploration", icon: PiCode },
+  { type: "markdown", icon: PiTextAlignLeft },
 ];
 
-const tile = {
-  background: "var(--color-panel-solid)",
-  border: "1px solid var(--slate-a4)",
-  borderRadius: "var(--radius-1)",
-};
+const BUILD_FROM_PLAN = "Build the dashboard we planned.";
 
-function BoardThumbnail() {
-  return (
-    <Grid
-      aria-hidden
-      columns="2"
-      gap="1"
-      p="2"
-      flexShrink="0"
-      width="168px"
-      style={{
-        background: "var(--slate-a2)",
-        border: "1px solid var(--slate-a4)",
-        borderRadius: "var(--radius-2)",
-      }}
-    >
-      <Box
-        gridColumn="1 / -1"
-        height="12px"
-        style={{
-          background: "var(--violet-a4)",
-          borderRadius: "var(--radius-1)",
-        }}
-      />
-      <Box gridColumn="1 / -1" height="32px" p="1" style={tile}>
-        <svg
-          viewBox="0 0 100 20"
-          preserveAspectRatio="none"
-          width="100%"
-          height="100%"
-        >
-          <path
-            d="M0 15 L15 13 L30 14 L45 4 L55 11 L70 12 L85 10 L100 9"
-            fill="none"
-            stroke="var(--violet-9)"
-            strokeWidth="1.5"
-          />
-        </svg>
-      </Box>
-      <Box height="24px" style={tile} />
-      <Box height="24px" style={tile} />
-    </Grid>
-  );
-}
+const noop = () => undefined;
 
 export default function DashboardBuilderEmptyState() {
   const router = useRouter();
   const { apiCall } = useAuth();
   const { datasources, project } = useDefinitions();
   const { mutateDashboards } = useDashboards(false);
-  const [input, setInput] = useState("");
   const [mode, setMode] = useState<"build" | "ask">("build");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const [storedDatasourceId, setDatasourceId] = useDefaultDataSource();
   const datasourceId = storedDatasourceId ?? "";
-  const { items: mentionItems, ready: mentionItemsReady } =
-    useMetricMentionItems(datasourceId);
+  // Ask mode plans here, read-only; no dashboard exists until a build starts.
+  const {
+    rail: { scrollContainerRef, messagesEndRef, onScroll, ...chat },
+  } = useDashboardBuilderChat(null, noop, datasourceId);
+  const { input, setInput } = chat;
+  const planned = chat.messages.length > 0;
 
   const startBuild = useCallback(
     async ({
@@ -128,7 +84,7 @@ export default function DashboardBuilderEmptyState() {
     }) => {
       const trimmed = text.trim();
       if (!trimmed) {
-        setError("Describe what you want to track, or pick a suggestion.");
+        setError("Describe what you want to track.");
         return;
       }
       setError(null);
@@ -150,6 +106,12 @@ export default function DashboardBuilderEmptyState() {
             }),
           },
         );
+        // The plan goes with it: the new dashboard's chat continues this conversation.
+        const planId = sessionStorage.getItem(builderChatKey(null));
+        if (planned && planId) {
+          sessionStorage.setItem(builderChatKey(res.dashboard.id), planId);
+          sessionStorage.removeItem(builderChatKey(null));
+        }
         storeDashboardBuilderHandoff(res.dashboard.id, {
           text: trimmed,
           mentions,
@@ -163,7 +125,7 @@ export default function DashboardBuilderEmptyState() {
         setCreating(false);
       }
     },
-    [apiCall, datasourceId, mode, mutateDashboards, project, router],
+    [apiCall, datasourceId, mode, mutateDashboards, planned, project, router],
   );
 
   if (datasources.length === 0) {
@@ -184,7 +146,7 @@ export default function DashboardBuilderEmptyState() {
             Describe a Dashboard
           </Heading>
           <Text color="text-low" align="center">
-            Connect a Data Source so the AI Assistant has data to build from.
+            Connect a Data Source so the {BUILDER_NAME} has data to build from.
           </Text>
           <Flex gap="3">
             <LinkButton href="/datasources">Connect a Data Source</LinkButton>
@@ -197,15 +159,195 @@ export default function DashboardBuilderEmptyState() {
     );
   }
 
+  const asking = mode === "ask";
+  const breadcrumb = (
+    <PageHead
+      breadcrumb={[
+        { display: "Product Analytics", href: "/product-analytics/explore" },
+        { display: "Dashboards", href: "/product-analytics/dashboards" },
+        { display: "New Dashboard" },
+      ]}
+    />
+  );
+  const composer = (
+    <ChatComposer
+      // The editor reads its placeholder once, so each mode gets its own.
+      key={mode}
+      variant="hero"
+      minRows={asking ? 2 : 4}
+      autoFocus
+      placeholder={
+        asking
+          ? "Ask about your data, or talk through what the dashboard should show…"
+          : "e.g. Weekly product health: signups, activation, retention and the pages people land on"
+      }
+      value={input}
+      onChange={setInput}
+      onSend={
+        asking
+          ? ({ text, mentions }) => chat.onSend(text, mentions)
+          : startBuild
+      }
+      onCancel={chat.onCancel}
+      loading={creating || chat.loading}
+      isLocalStream={chat.isLocalStream}
+      disabled={creating}
+      mentionItems={chat.mentionItems}
+      mentionItemsReady={chat.mentionItemsReady}
+      sendLabel={asking ? "Ask" : "Generate dashboard"}
+      heroToolbar={
+        <>
+          <SegmentedControl
+            aria-label="Mode"
+            size="sm"
+            value={mode}
+            setValue={setMode}
+            options={[
+              {
+                value: "build",
+                label: (
+                  <Flex align="center" gap="1">
+                    <PiLayout />
+                    Build
+                  </Flex>
+                ),
+              },
+              {
+                value: "ask",
+                label: (
+                  <Flex align="center" gap="1">
+                    <PiChatText />
+                    Ask
+                  </Flex>
+                ),
+              },
+            ]}
+          />
+          <Flex align="center" gap="2">
+            <Text color="text-mid" size="sm">
+              Data Source
+            </Text>
+            <Select
+              aria-label="Data Source"
+              size="sm"
+              value={datasourceId}
+              setValue={setDatasourceId}
+              disabled={creating || chat.loading}
+            >
+              {datasources.map((d) => {
+                const connection = dataSourceConnections.find(
+                  (c) => c.type === d.type,
+                );
+                return (
+                  <SelectItem key={d.id} value={d.id}>
+                    <Flex align="center" gap="2">
+                      {connection?.icon}
+                      {connection ? `${connection.display} · ` : ""}
+                      {d.name}
+                    </Flex>
+                  </SelectItem>
+                );
+              })}
+            </Select>
+          </Flex>
+        </>
+      }
+    />
+  );
+
+  // Planning: the conversation runs above an input pinned to the bottom; nothing is created yet.
+  if (asking) {
+    return (
+      <Flex
+        direction="column"
+        style={{
+          height: "calc(100vh - var(--page-top-offset))",
+          marginTop: "calc(-1 * var(--page-top-padding))",
+          marginBottom: "calc(-1 * var(--page-bottom-padding))",
+          minHeight: 0,
+        }}
+      >
+        {breadcrumb}
+        <div
+          className={styles.messages}
+          role="log"
+          aria-live="polite"
+          ref={scrollContainerRef}
+          onScroll={onScroll}
+        >
+          <Flex
+            direction="column"
+            gap="4"
+            py="5"
+            mx="auto"
+            width="100%"
+            maxWidth="760px"
+          >
+            <DashboardBuilderMessages
+              messages={chat.messages}
+              activeTurnItems={chat.activeTurnItems}
+              displayedTextMap={chat.displayedTextMap}
+              loading={chat.loading}
+              confirmPrompt={chat.confirmPrompt}
+              onDecide={chat.onDecide}
+              error={chat.error}
+              empty="Ask about your data, or talk through what the dashboard should show. Nothing is created until you build it."
+            />
+            <div ref={messagesEndRef} />
+          </Flex>
+        </div>
+        <Flex
+          direction="column"
+          gap="3"
+          pb="4"
+          mx="auto"
+          width="100%"
+          maxWidth="760px"
+          flexShrink="0"
+        >
+          {error ? <Callout status="error">{error}</Callout> : null}
+          {planned ? (
+            <Flex
+              align="center"
+              justify="between"
+              gap="3"
+              px="4"
+              py="3"
+              className={styles.card}
+            >
+              <Flex direction="column">
+                <Text weight="semibold">Ready to Build?</Text>
+                <Text color="text-low" size="sm">
+                  The {BUILDER_NAME} turns this plan into a draft dashboard.
+                </Text>
+              </Flex>
+              <Box flexShrink="0">
+                <Button
+                  icon={<PiSparkle />}
+                  loading={creating}
+                  disabled={chat.loading}
+                  onClick={() =>
+                    startBuild({
+                      text: BUILD_FROM_PLAN,
+                      mentions: [],
+                      mode: "build",
+                    })
+                  }
+                >
+                  Build dashboard
+                </Button>
+              </Box>
+            </Flex>
+          ) : null}
+          {composer}
+        </Flex>
+      </Flex>
+    );
+  }
+
   return (
     <Box className="container-fluid pagecontents">
-      <PageHead
-        breadcrumb={[
-          { display: "Product Analytics", href: "/product-analytics/explore" },
-          { display: "Dashboards", href: "/product-analytics/dashboards" },
-          { display: "New Dashboard" },
-        ]}
-      />
+      {breadcrumb}
       <Flex
         direction="column"
         gap="5"
@@ -219,166 +361,57 @@ export default function DashboardBuilderEmptyState() {
             Describe a Dashboard
           </Heading>
           <Text color="text-low">
-            The AI Assistant builds it while you watch. It stays a draft until
+            The {BUILDER_NAME} builds it while you watch. It stays a draft until
             you publish it.
           </Text>
         </Flex>
 
         {error ? <Callout status="error">{error}</Callout> : null}
 
-        <Flex direction="column" gap="3">
-          <ChatComposer
-            variant="hero"
-            minRows={4}
-            autoFocus
-            placeholder="e.g. Weekly product health: signups, activation, retention and the pages people land on"
-            value={input}
-            onChange={setInput}
-            onSend={startBuild}
-            onCancel={() => undefined}
-            loading={creating}
-            isLocalStream={false}
-            disabled={creating}
-            mentionItems={mentionItems}
-            mentionItemsReady={mentionItemsReady}
-            sendLabel={mode === "build" ? "Generate dashboard" : "Ask"}
-            heroToolbar={
-              <>
-                <SegmentedControl
-                  aria-label="Mode"
-                  size="sm"
-                  value={mode}
-                  setValue={setMode}
-                  options={[
-                    {
-                      value: "build",
-                      label: (
-                        <Flex align="center" gap="1">
-                          <PiLayout />
-                          Build
-                        </Flex>
-                      ),
-                    },
-                    {
-                      value: "ask",
-                      label: (
-                        <Flex align="center" gap="1">
-                          <PiChatText />
-                          Ask
-                        </Flex>
-                      ),
-                    },
-                  ]}
-                />
-                <Flex align="center" gap="2">
-                  <Text color="text-mid" size="sm">
-                    Data Source
-                  </Text>
-                  <Select
-                    aria-label="Data Source"
-                    size="sm"
-                    value={datasourceId}
-                    setValue={setDatasourceId}
-                    disabled={creating}
-                  >
-                    {datasources.map((d) => {
-                      const connection = dataSourceConnections.find(
-                        (c) => c.type === d.type,
-                      );
-                      return (
-                        <SelectItem key={d.id} value={d.id}>
-                          <Flex align="center" gap="2">
-                            {connection?.icon}
-                            {connection ? `${connection.display} · ` : ""}
-                            {d.name}
-                          </Flex>
-                        </SelectItem>
-                      );
-                    })}
-                  </Select>
-                </Flex>
-              </>
+        {composer}
+
+        <Flex align="center" gap="3">
+          <Box
+            flexGrow="1"
+            height="1px"
+            style={{ background: "var(--slate-a5)" }}
+          />
+          <Text color="text-low" size="sm">
+            or add a block yourself
+          </Text>
+          <Box
+            flexGrow="1"
+            height="1px"
+            style={{ background: "var(--slate-a5)" }}
+          />
+        </Flex>
+        <Flex gap="2" justify="center" wrap="wrap">
+          {QUICK_BLOCKS.map(({ type, icon: Icon }) => (
+            <Button
+              key={type}
+              variant="outline"
+              color="gray"
+              icon={<Icon />}
+              disabled={creating}
+              onClick={() => router.push(blankHref(type))}
+            >
+              {BLOCK_TYPE_INFO[type].name}
+            </Button>
+          ))}
+          <AddBlockDropdown
+            isGeneralDashboard
+            addBlockType={(type) => router.push(blankHref(type))}
+            trigger={
+              <Button
+                variant="outline"
+                icon={<PiCaretDown />}
+                iconPosition="right"
+                disabled={creating}
+              >
+                All blocks
+              </Button>
             }
           />
-          <Flex justify="end">
-            <LinkButton href={BLANK_DASHBOARD_HREF} variant="ghost" size="sm">
-              Start with a blank dashboard
-            </LinkButton>
-          </Flex>
-        </Flex>
-
-        <Flex direction="column" gap="2">
-          <Heading as="h2" size="sm" weight="medium" color="text-mid">
-            Start from a Board
-          </Heading>
-          <Card size="2">
-            <Flex
-              direction={{ initial: "column", sm: "row" }}
-              align={{ initial: "start", sm: "center" }}
-              gap="4"
-            >
-              <BoardThumbnail />
-              <Flex direction="column" gap="1" flexGrow="1">
-                <Text weight="semibold">{STARTER_BOARD.title}</Text>
-                <Text color="text-low" size="sm">
-                  {STARTER_BOARD.description}
-                </Text>
-              </Flex>
-              <Box flexShrink="0">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  icon={<PiSparkle />}
-                  disabled={creating}
-                  onClick={() =>
-                    // Always builds, whatever the mode toggle above says.
-                    startBuild({
-                      text: STARTER_BOARD.prompt,
-                      mentions: [],
-                      mode: "build",
-                    })
-                  }
-                >
-                  Build from this board
-                </Button>
-              </Box>
-            </Flex>
-          </Card>
-        </Flex>
-
-        <Flex direction="column" gap="2">
-          <Heading as="h2" size="sm" weight="medium" color="text-mid">
-            Suggestions
-          </Heading>
-          <Grid columns={{ initial: "1", sm: "2" }} gap="2">
-            {SUGGESTIONS.map(({ icon: Icon, text: suggestion }) => (
-              <Button
-                key={suggestion}
-                variant="outline"
-                color="gray"
-                wrap
-                icon={
-                  // One text line tall, so the icon centers on the first line.
-                  <Flex
-                    align="center"
-                    flexShrink="0"
-                    height="var(--line-height-2)"
-                  >
-                    <Icon size={16} />
-                  </Flex>
-                }
-                disabled={creating}
-                onClick={() => setInput(suggestion)}
-                style={{
-                  justifyContent: "flex-start",
-                  alignItems: "flex-start",
-                  textAlign: "left",
-                }}
-              >
-                {suggestion}
-              </Button>
-            ))}
-          </Grid>
         </Flex>
       </Flex>
     </Box>

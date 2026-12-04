@@ -55,6 +55,9 @@ import styles from "./DashboardBuilder.module.scss";
 
 export type BuilderMode = "build" | "ask";
 
+// Its own name, apart from the app-wide AI Assistant.
+export const BUILDER_NAME = "AI Dashboard Builder";
+
 type Turn =
   | { kind: "user"; id: string; text: string }
   | { kind: "ai"; id: string; calls: BuilderToolCall[]; texts: string[] };
@@ -113,12 +116,15 @@ function AiMessage({
   calls,
   texts,
   active = false,
+  accent = false,
   collapsed = false,
 }: {
   calls: BuilderToolCall[];
   texts: string[];
   // The turn still running: it keeps its steps open and its accent border.
   active?: boolean;
+  // The latest reply keeps the accent border once it is done.
+  accent?: boolean;
   // A turn with a later message below it: cut short until the user opens it.
   collapsed?: boolean;
 }) {
@@ -192,12 +198,12 @@ function AiMessage({
       direction="column"
       gap="2"
       className={clsx(
-        active && styles.aiMessage,
-        active && !editing && styles.answer,
+        (active || accent) && styles.aiMessage,
+        (active || accent) && !editing && styles.answer,
       )}
     >
       <Flex align="center" gap="2">
-        <AIAnalystLabel label="AI Assistant" mb="0" />
+        <AIAnalystLabel label={BUILDER_NAME} mb="0" />
         <Badge
           size="xs"
           variant="soft"
@@ -216,6 +222,89 @@ function AiMessage({
         body
       )}
     </Flex>
+  );
+}
+
+// The conversation itself, shared by the rail and the planning page.
+export function DashboardBuilderMessages({
+  messages,
+  activeTurnItems,
+  displayedTextMap,
+  loading,
+  confirmPrompt,
+  onDecide,
+  error,
+  empty,
+}: {
+  messages: AIChatMessage[];
+  activeTurnItems: ActiveTurnItem[];
+  displayedTextMap: Map<string, string>;
+  loading: boolean;
+  confirmPrompt: ConfirmActionPrompt | null;
+  onDecide: (decision: "confirm" | "cancel") => void;
+  error: string | null;
+  // Shown before the first message.
+  empty: string;
+}) {
+  const turns = toTurns(messages);
+  const activeCalls: BuilderToolCall[] = activeTurnItems.flatMap((item) =>
+    item.kind === "tool-status"
+      ? [
+          {
+            id: item.toolCallId,
+            toolName: item.toolName,
+            args: item.toolInput,
+            status: item.status,
+          },
+        ]
+      : [],
+  );
+  const activeTexts = activeTurnItems.flatMap((item) =>
+    item.kind === "text" ? [displayedTextMap.get(item.id) ?? item.content] : [],
+  );
+  const hasActive = activeCalls.length > 0 || activeTexts.length > 0;
+
+  return (
+    <>
+      {turns.length === 0 && !hasActive && !loading ? (
+        <Flex direction="column" gap="2" p="3" className={styles.card}>
+          <Text size="md" color="text-low">
+            {empty}
+          </Text>
+        </Flex>
+      ) : null}
+      {turns.map((turn, i) =>
+        turn.kind === "user" ? (
+          <UserBubble key={turn.id}>
+            <Text size="md">{turn.text}</Text>
+          </UserBubble>
+        ) : (
+          <AiMessage
+            key={turn.id}
+            calls={turn.calls}
+            texts={turn.texts}
+            accent={i === turns.length - 1 && !loading}
+            collapsed={i < turns.length - 1 || loading}
+          />
+        ),
+      )}
+      {hasActive ? (
+        <AiMessage active calls={activeCalls} texts={activeTexts} />
+      ) : null}
+      {loading && !hasActive ? <ThinkingBubble label="Thinking…" /> : null}
+      {confirmPrompt && !confirmPrompt.resolved ? (
+        <ConfirmActionCard
+          prompt={confirmPrompt}
+          loading={loading}
+          onDecide={onDecide}
+        />
+      ) : null}
+      {error ? (
+        <Callout status="error" size="sm">
+          {error}
+        </Callout>
+      ) : null}
+    </>
   );
 }
 
@@ -286,28 +375,10 @@ export default function DashboardBuilderRail({
 }) {
   // Lifts the app's floating help button clear of the input.
   const footerRef = useBottomBarClearance<HTMLDivElement>();
-  const turns = toTurns(messages);
   const modeHint =
     mode === "build"
       ? "Edits stay in the draft until you publish."
       : "Ask never changes the dashboard.";
-  const activeCalls: BuilderToolCall[] = activeTurnItems.flatMap((item) =>
-    item.kind === "tool-status"
-      ? [
-          {
-            id: item.toolCallId,
-            toolName: item.toolName,
-            args: item.toolInput,
-            status: item.status,
-          },
-        ]
-      : [],
-  );
-  const activeTexts = activeTurnItems.flatMap((item) =>
-    item.kind === "text" ? [displayedTextMap.get(item.id) ?? item.content] : [],
-  );
-  const hasActive = activeCalls.length > 0 || activeTexts.length > 0;
-
   const docked = useDockedPanels(DOCKED_PANEL_WIDTH + beside);
 
   return (
@@ -317,13 +388,13 @@ export default function DashboardBuilderRail({
     >
       <Flex align="center" gap="2" px="3" py="3" className={styles.railHeader}>
         <Box flexGrow="1">
-          <AIAnalystLabel label="AI Assistant" mb="0" />
+          <AIAnalystLabel label={BUILDER_NAME} mb="0" />
         </Box>
         <IconButton
           variant="ghost"
           color="violet"
-          aria-label="Close AI Assistant"
-          title="Close AI Assistant"
+          aria-label={`Close ${BUILDER_NAME}`}
+          title={`Close ${BUILDER_NAME}`}
           onClick={onClose}
           mr="1"
         >
@@ -340,45 +411,18 @@ export default function DashboardBuilderRail({
       >
         {/* Bottom room so the last message scrolls clear of the lifted help button. */}
         <Flex direction="column" gap="4" p="4" pb="9">
-          {turns.length === 0 && !hasActive && !loading ? (
-            <Flex direction="column" gap="2" p="3" className={styles.card}>
-              <Text size="md" color="text-low">
-                I can see your metrics and fact tables
-                {datasourceName ? ` in ${datasourceName}` : ""}. Ask about this
-                dashboard, or tell me what to change.
-              </Text>
-            </Flex>
-          ) : null}
-          {turns.map((turn, i) =>
-            turn.kind === "user" ? (
-              <UserBubble key={turn.id}>
-                <Text size="md">{turn.text}</Text>
-              </UserBubble>
-            ) : (
-              <AiMessage
-                key={turn.id}
-                calls={turn.calls}
-                texts={turn.texts}
-                collapsed={i < turns.length - 1 || loading}
-              />
-            ),
-          )}
-          {hasActive ? (
-            <AiMessage active calls={activeCalls} texts={activeTexts} />
-          ) : null}
-          {loading && !hasActive ? <ThinkingBubble label="Thinking…" /> : null}
-          {confirmPrompt && !confirmPrompt.resolved ? (
-            <ConfirmActionCard
-              prompt={confirmPrompt}
-              loading={loading}
-              onDecide={onDecide}
-            />
-          ) : null}
-          {error ? (
-            <Callout status="error" size="sm">
-              {error}
-            </Callout>
-          ) : null}
+          <DashboardBuilderMessages
+            messages={messages}
+            activeTurnItems={activeTurnItems}
+            displayedTextMap={displayedTextMap}
+            loading={loading}
+            confirmPrompt={confirmPrompt}
+            onDecide={onDecide}
+            error={error}
+            empty={`I can see your metrics and fact tables${
+              datasourceName ? ` in ${datasourceName}` : ""
+            }. Ask about this dashboard, or tell me what to change.`}
+          />
           <div ref={messagesEndRef} />
         </Flex>
       </div>

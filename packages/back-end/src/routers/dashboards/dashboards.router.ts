@@ -89,7 +89,8 @@ router.post(
       .object({
         message: z.string().min(1),
         conversationId: z.string().min(1),
-        dashboardId: z.string().min(1),
+        // Absent while planning a dashboard that does not exist yet.
+        dashboardId: z.string().min(1).optional(),
         datasourceId: z.string(),
         mode: z.enum(["build", "ask"]).optional(),
         model: aiModelValidator,
