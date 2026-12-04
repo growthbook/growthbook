@@ -1,12 +1,13 @@
-import { CSSProperties, ReactElement, useState } from "react";
+import { CSSProperties, ReactElement, ReactNode, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiCheckCircle } from "react-icons/pi";
 import clsx from "clsx";
-import { ago } from "shared/dates";
+import { ago, datetime } from "shared/dates";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useUser } from "@/services/UserContext";
 import HomeCard from "./HomeCard";
@@ -103,12 +104,21 @@ function NeedsAttentionRow({
   const ownerName = getOwnerDisplay(item.ownerId) || "";
   const owner = isMine ? "You" : shortName(ownerName);
   const ownedBy = isMine ? "you" : ownerName;
-  const updated = ago(new Date(item.updated));
+  const date = new Date(item.updated);
+  const updated = (
+    <Tooltip content={datetime(date)}>
+      <span>{ago(date)}</span>
+    </Tooltip>
+  );
   const showProject = !project;
   const projectName = getProjectById(item.projectId)?.name ?? "";
-  const ownerAndTime = ownedBy
-    ? `Owned by ${ownedBy} · updated ${updated}`
-    : `Updated ${updated}`;
+  const ownerAndTime: ReactNode = ownedBy ? (
+    <>
+      Owned by {ownedBy} · updated {updated}
+    </>
+  ) : (
+    <>Updated {updated}</>
+  );
 
   return (
     <ItemSummary
@@ -118,9 +128,13 @@ function NeedsAttentionRow({
       summary={item.summary}
       // The summary is where a truncated Project name can be read in full.
       meta={
-        showProject && projectName
-          ? `${projectName} · ${ownerAndTime}`
-          : ownerAndTime
+        showProject && projectName ? (
+          <>
+            {projectName} · {ownerAndTime}
+          </>
+        ) : (
+          ownerAndTime
+        )
       }
     >
       <Link
