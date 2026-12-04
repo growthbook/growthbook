@@ -53,6 +53,7 @@ import MetricWindowRow from "@/components/FactTables/MetricEditor/MetricWindowRo
 import {
   FIELD_WIDTH,
   PageSection,
+  WIDE_FIELD_WIDTH,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import ThresholdBasisRow, {
   ThresholdBasisValue,
@@ -557,14 +558,16 @@ export default function MetricEditor({
               labelAlign="center"
               required
             >
-              <TextField
-                id="metric-name"
-                // Editing an existing metric keeps the page where it is.
-                autoFocus={!existingMetric}
-                value={form.watch("name")}
-                onChange={(e) => form.setValue("name", e.target.value)}
-                required
-              />
+              <Box maxWidth={WIDE_FIELD_WIDTH}>
+                <TextField
+                  id="metric-name"
+                  // Editing an existing metric keeps the page where it is.
+                  autoFocus={!existingMetric}
+                  value={form.watch("name")}
+                  onChange={(e) => form.setValue("name", e.target.value)}
+                  required
+                />
+              </Box>
             </SetupFieldRow>
             <SetupFieldRow
               id="metric-description-row"
@@ -572,18 +575,20 @@ export default function MetricEditor({
               changed={changed("description")}
               content="editor"
             >
-              <AIRichTextField
-                value={description || ""}
-                onChange={(v) => form.setValue("description", v)}
-                autoFocus={showDescription}
-                height="xs"
-                collapsibleToolbar
-                aiSuggestFunction={
-                  existingMetric ? suggestDescription : undefined
-                }
-                aiButtonText="Suggest description"
-                trackingSource="fact-metric-page"
-              />
+              <Box maxWidth={WIDE_FIELD_WIDTH}>
+                <AIRichTextField
+                  value={description || ""}
+                  onChange={(v) => form.setValue("description", v)}
+                  autoFocus={showDescription}
+                  height="xs"
+                  collapsibleToolbar
+                  aiSuggestFunction={
+                    existingMetric ? suggestDescription : undefined
+                  }
+                  aiButtonText="Suggest description"
+                  trackingSource="fact-metric-page"
+                />
+              </Box>
             </SetupFieldRow>
             {showTags || tags.length ? (
               <SetupFieldRow
@@ -592,15 +597,17 @@ export default function MetricEditor({
                 changed={changed("tags")}
                 htmlFor="metric-tags"
               >
-                <TagsInput
-                  id="metric-tags"
-                  autoFocus={showTags}
-                  value={tags}
-                  onChange={(tags) => {
-                    setShowTags(true);
-                    form.setValue("tags", tags);
-                  }}
-                />
+                <Box maxWidth={WIDE_FIELD_WIDTH}>
+                  <TagsInput
+                    id="metric-tags"
+                    autoFocus={showTags}
+                    value={tags}
+                    onChange={(tags) => {
+                      setShowTags(true);
+                      form.setValue("tags", tags);
+                    }}
+                  />
+                </Box>
               </SetupFieldRow>
             ) : (
               <SetupFieldRow label="Tags" content="text">
@@ -614,15 +621,17 @@ export default function MetricEditor({
                 changed={changed("projects")}
                 htmlFor="metric-projects"
               >
-                <MultiSelectField
-                  id="metric-projects"
-                  legacyHeight
-                  aria-label="Projects"
-                  placeholder="All Projects"
-                  value={form.watch("projects") || []}
-                  options={projectOptions}
-                  onChange={(v) => form.setValue("projects", v)}
-                />
+                <Box maxWidth={WIDE_FIELD_WIDTH}>
+                  <MultiSelectField
+                    id="metric-projects"
+                    legacyHeight
+                    aria-label="Projects"
+                    placeholder="All Projects"
+                    value={form.watch("projects") || []}
+                    options={projectOptions}
+                    onChange={(v) => form.setValue("projects", v)}
+                  />
+                </Box>
               </SetupFieldRow>
             )}
             {existingMetric && (
@@ -633,12 +642,14 @@ export default function MetricEditor({
                 htmlFor="metric-owner"
                 labelAlign="center"
               >
-                <SelectOwner
-                  id="metric-owner"
-                  label={null}
-                  value={form.watch("owner") || ""}
-                  onChange={(v) => form.setValue("owner", v)}
-                />
+                <Box maxWidth={WIDE_FIELD_WIDTH}>
+                  <SelectOwner
+                    id="metric-owner"
+                    label={null}
+                    value={form.watch("owner") || ""}
+                    onChange={(v) => form.setValue("owner", v)}
+                  />
+                </Box>
               </SetupFieldRow>
             )}
           </>
@@ -790,8 +801,7 @@ export default function MetricEditor({
               labelAlign="center"
               changed={changed("metricType")}
             >
-              {/* Wide enough for the longest type description. */}
-              <Box flexGrow="1" maxWidth="560px">
+              <Box flexGrow="1" maxWidth={WIDE_FIELD_WIDTH}>
                 <MetricTypeSelect
                   value={formType}
                   onChange={changeFormType}

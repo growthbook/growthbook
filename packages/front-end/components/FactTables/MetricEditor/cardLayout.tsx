@@ -11,6 +11,9 @@ import styles from "./cardLayout.module.scss";
 // Every row's control is as wide, so the rows line up; a pair, or a small
 // field beside other text, takes half of it.
 export const FIELD_WIDTH = "240px";
+// Fields that would otherwise run the page's width, such as names and the
+// type picker (wide enough for its longest description).
+export const WIDE_FIELD_WIDTH = "560px";
 export const HALF_WIDTH = `calc((${FIELD_WIDTH} - var(--space-3)) / 2)`;
 // Rows inside a part card label narrower than the page's.
 const PART_LABEL_WIDTH = "140px";

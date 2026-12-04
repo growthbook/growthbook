@@ -1,7 +1,11 @@
 import { UseFormReturn } from "react-hook-form";
+import { Box } from "@radix-ui/themes";
 import { FactTableDefinition } from "shared/types/fact-table";
 import { CreateFactMetricFormProps } from "@/services/metrics";
-import { PageSection } from "@/components/FactTables/MetricEditor/cardLayout";
+import {
+  PageSection,
+  WIDE_FIELD_WIDTH,
+} from "@/components/FactTables/MetricEditor/cardLayout";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
@@ -48,19 +52,21 @@ export default function MetricSlices({
             htmlFor={AUTO_SLICES_ID}
             changed={changed("metricAutoSlices")}
           >
-            <MultiSelectField
-              id={AUTO_SLICES_ID}
-              aria-label="Columns"
-              value={selected}
-              onChange={(metricAutoSlices) =>
-                form.setValue("metricAutoSlices", metricAutoSlices)
-              }
-              options={sliceColumns.map((c) => ({
-                label: c.name || c.column,
-                value: c.column,
-              }))}
-              placeholder="Select columns to slice by"
-            />
+            <Box maxWidth={WIDE_FIELD_WIDTH}>
+              <MultiSelectField
+                id={AUTO_SLICES_ID}
+                aria-label="Columns"
+                value={selected}
+                onChange={(metricAutoSlices) =>
+                  form.setValue("metricAutoSlices", metricAutoSlices)
+                }
+                options={sliceColumns.map((c) => ({
+                  label: c.name || c.column,
+                  value: c.column,
+                }))}
+                placeholder="Select columns to slice by"
+              />
+            </Box>
           </SetupFieldRow>
         ) : (
           <SetupFieldRow label="Columns" content="text">
