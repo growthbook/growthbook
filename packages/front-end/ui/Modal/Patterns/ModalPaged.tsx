@@ -16,6 +16,8 @@ export type ModalPage = {
   blocked?: CtaBlocked;
   // Runs before leaving the page forward; throw to stay and show the error.
   onNext?: () => void | Promise<void>;
+  // Tracks Next as a submit, for a page that hands off to another tracked flow.
+  trackNext?: boolean;
   aboveFooterContent?: ReactNode;
   size?: Size;
 };
@@ -87,8 +89,7 @@ function PageStepper({
   activeIndex: number;
   goTo: (index: number) => Promise<void>;
 }) {
-  const { setError } = useModalContext();
-  const { loading } = useModalForm();
+  const { setError, loading, setLoading } = useModalContext();
   const firstBlocked = visible.findIndex(
     (p, i) => i >= activeIndex && !!p.blocked,
   );
@@ -101,10 +102,13 @@ function PageStepper({
       }))}
       onSelect={async (i) => {
         setError(null);
+        setLoading(true);
         try {
           await goTo(i);
         } catch (e) {
           setError(e.message);
+        } finally {
+          setLoading(false);
         }
       }}
     />
@@ -219,7 +223,7 @@ export default function ModalPaged({
         if (done) setFinished(true);
         else close();
       }}
-      trackOnSubmit={isLast}
+      trackOnSubmit={isLast || !!active.trackNext}
       cta={isLast ? cta : "Next"}
       ctaBlocked={active.blocked ?? false}
       ctaIcon={isLast ? undefined : <PiCaretRight />}

@@ -152,7 +152,15 @@ function Root({
   allowlistedTrackingEventProps = {},
   children,
 }: RootProps) {
-  const [modalUuid] = useState(uuidv4());
+  // A new tracking type while open is tracked as a new modal.
+  const [tracked, setTracked] = useState(() => ({
+    type: trackingEventModalType,
+    uuid: uuidv4(),
+  }));
+  if (tracked.type !== trackingEventModalType) {
+    setTracked({ type: trackingEventModalType, uuid: uuidv4() });
+  }
+  const modalUuid = tracked.uuid;
   const [error, setErrorMessage] = useState<string | null>(null);
   const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -199,17 +207,20 @@ function Root({
   );
 
   const prevOpenRef = useRef(false);
+  const prevTypeRef = useRef(trackingEventModalType);
   useEffect(() => {
     const prevOpen = prevOpenRef.current;
+    const prevType = prevTypeRef.current;
     prevOpenRef.current = open;
+    prevTypeRef.current = trackingEventModalType;
 
-    if (open && !prevOpen) {
+    if (open && (!prevOpen || prevType !== trackingEventModalType)) {
       sendTrackingEvent("modal-open");
     } else if (!open && prevOpen) {
       setError(null);
       setLoading(false);
     }
-  }, [open, sendTrackingEvent, setError]);
+  }, [open, trackingEventModalType, sendTrackingEvent, setError]);
 
   const ctx = useMemo<ModalContextValue>(
     () => ({

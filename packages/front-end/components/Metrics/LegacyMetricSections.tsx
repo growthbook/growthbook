@@ -10,16 +10,20 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Checkbox from "@/ui/Checkbox";
+import ConfirmDialog from "@/ui/ConfirmDialog";
 import TextField from "@/ui/TextField";
 import MultiSelectField from "@/ui/MultiSelectField";
 import SegmentedControl from "@/ui/SegmentedControl";
 import { Select, SelectItem } from "@/ui/Select";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { getMetricFormatter } from "@/services/metrics";
+import { getInitialMetricQuery } from "@/services/datasources";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import CodeTextArea from "@/components/Forms/CodeTextArea";
+import EditSqlModal from "@/components/SchemaBrowser/EditSqlModal";
+import { googleAnalyticsMetricOptions } from "@/components/Metrics/GoogleAnalyticsMetrics";
 import InlineCode from "@/components/SyntaxHighlighting/InlineCode";
 import AdvancedSection from "@/components/AdvancedSection";
 import CornerActions, {
@@ -128,6 +132,7 @@ function CodeValue({
   editing,
   minLines = 3,
   placeholder,
+  onEditFullscreen,
 }: {
   label: string;
   language: "sql" | "javascript";
@@ -136,6 +141,8 @@ function CodeValue({
   editing: boolean;
   minLines?: number;
   placeholder?: string;
+  // Opens its own editor in place of the plain fullscreen one.
+  onEditFullscreen?: () => void;
 }) {
   const [fullscreen, setFullscreen] = useState(false);
   const { performCopy, copySuccess } = useCopyToClipboard({ timeout: 800 });
@@ -223,7 +230,7 @@ function CodeValue({
         placeholder={placeholder}
         showCopyButton
         showFullscreenButton
-        onRequestFullscreen={() => setFullscreen(true)}
+        onRequestFullscreen={onEditFullscreen ?? (() => setFullscreen(true))}
       />
       {modal}
     </>
@@ -252,6 +259,8 @@ export default function LegacyMetricSections({
   } = useOrganizationMetricDefaults();
   const changed = useUnsavedChanges();
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [sqlEditorOpen, setSqlEditorOpen] = useState(false);
+  const [confirmSqlReset, setConfirmSqlReset] = useState(false);
   const conditions = useFieldArray({
     control: form.control,
     name: "conditions",
@@ -298,7 +307,20 @@ export default function LegacyMetricSections({
     ({ userIdType }) => ({ value: userIdType, label: userIdType }),
   );
 
+  const defaultSql = (t: MetricType) =>
+    datasource && supportsSQL ? getInitialMetricQuery(datasource, t) : null;
+  const resetSql = (t: MetricType) => {
+    const initial = defaultSql(t);
+    if (!initial) return;
+    form.setValue("userIdTypes", initial[0]);
+    form.setValue("sql", initial[1]);
+  };
+  // Untouched SQL follows the type; edited SQL is left alone.
+  const sqlIsDefault =
+    !values.sql || values.sql === defaultSql(values.type)?.[1];
+
   const setType = (t: MetricType) => {
+    if (sqlMode && sqlIsDefault) resetSql(t);
     form.setValue("type", t);
     if (t === "count") {
       form.setValue("valueColumn", "1");
@@ -307,6 +329,12 @@ export default function LegacyMetricSections({
       form.setValue("valueColumn", "");
     }
     if (t === "binomial") form.setValue("ignoreNulls", false);
+    if (
+      datasource?.type === "google_analytics" &&
+      !googleAnalyticsMetricOptions(t).some((o) => o.value === values.table)
+    ) {
+      form.setValue("table", "");
+    }
   };
 
   const textField = (
@@ -378,7 +406,19 @@ export default function LegacyMetricSections({
           setValue={(v) => form.setValue("sql", v)}
           editing={editing}
           minLines={10}
+          onEditFullscreen={() => setSqlEditorOpen(true)}
         />
+        {editing && !sqlIsDefault ? (
+          <Box mt="2">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setConfirmSqlReset(true)}
+            >
+              Reset to default SQL
+            </Button>
+          </Box>
+        ) : null}
       </SetupFieldRow>
       {!binomial && (editing || aggregation) ? (
         <SetupFieldRow
@@ -440,6 +480,7 @@ export default function LegacyMetricSections({
                 <TextField
                   aria-label={`Condition ${i + 1} value`}
                   placeholder="Value"
+                  multiline={values.conditions[i]?.operator === "=>"}
                   {...form.register(`conditions.${i}.value`)}
                 />
               </Box>
@@ -621,9 +662,33 @@ export default function LegacyMetricSections({
       </ValueRow>
       {datasource?.type === "google_analytics" &&
         (editing ? (
-          textField("GA metric", "table")
+          <SetupFieldRow
+            label="GA metric"
+            content="field"
+            htmlFor="metric-ga-metric"
+            changed={changed("table")}
+          >
+            <Box width={WIDE_FIELD_WIDTH}>
+              <Select
+                id="metric-ga-metric"
+                placeholder="Choose..."
+                value={values.table}
+                setValue={(v) => form.setValue("table", v)}
+              >
+                {googleAnalyticsMetricOptions(values.type).map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    {o.label}
+                  </SelectItem>
+                ))}
+              </Select>
+            </Box>
+          </SetupFieldRow>
         ) : (
-          <ValueRow label="GA metric">{metric.table}</ValueRow>
+          <ValueRow label="GA metric">
+            {googleAnalyticsMetricOptions(metric.type).find(
+              (o) => o.value === metric.table,
+            )?.label ?? metric.table}
+          </ValueRow>
         ))}
       {editing && supportsSQL && datasource?.properties?.hasSettings ? (
         <SetupFieldRow
@@ -634,7 +699,10 @@ export default function LegacyMetricSections({
           <SegmentedControl
             aria-label="Query format"
             value={values.queryFormat}
-            setValue={(v) => form.setValue("queryFormat", v)}
+            setValue={(v) => {
+              form.setValue("queryFormat", v);
+              if (v === "sql" && !values.sql) resetSql(values.type);
+            }}
             options={[
               { value: "sql", label: "SQL" },
               { value: "builder", label: "Query builder" },
@@ -644,7 +712,7 @@ export default function LegacyMetricSections({
       ) : null}
       {datasource?.properties?.hasSettings &&
         (sqlMode && (editing || sql) ? sqlRows : builderRows)}
-      {editing ? (
+      {!sqlMode ? null : editing ? (
         <SetupFieldRow
           label="Denominator"
           content="field"
@@ -742,15 +810,13 @@ export default function LegacyMetricSections({
         inverse={values.inverse}
         setInverse={(v) => form.setValue("inverse", v)}
       />
-      {capSupported ? (
-        <MetricDelayRow
-          unit={windowSettings.delayUnit}
-          setUnit={(v) => form.setValue("windowSettings.delayUnit", v)}
-          valueProps={form.register("windowSettings.delayValue", {
-            valueAsNumber: true,
-          })}
-        />
-      ) : null}
+      <MetricDelayRow
+        unit={windowSettings.delayUnit}
+        setUnit={(v) => form.setValue("windowSettings.delayUnit", v)}
+        valueProps={form.register("windowSettings.delayValue", {
+          valueAsNumber: true,
+        })}
+      />
       {cappable ? (
         <FactCappingTailEditor
           form={form}
@@ -865,6 +931,39 @@ export default function LegacyMetricSections({
 
   return (
     <>
+      {sqlEditorOpen && datasource ? (
+        <EditSqlModal
+          close={() => setSqlEditorOpen(false)}
+          sqlObjectInfo={{ objectType: "Metric", objectName: metric.name }}
+          datasourceId={datasource.id}
+          requiredColumns={
+            new Set([
+              "timestamp",
+              ...values.userIdTypes,
+              ...(binomial ? [] : ["value"]),
+            ])
+          }
+          value={values.sql}
+          save={async (v) => form.setValue("sql", v)}
+          templateVariables={{
+            eventName: values.eventName,
+            valueColumn: values.valueColumn,
+          }}
+        />
+      ) : null}
+      {confirmSqlReset ? (
+        <ConfirmDialog
+          title="Reset to default SQL"
+          content="This resets the SQL and identifier types to the default template for this data source and type"
+          yesText="Reset"
+          noText="Cancel"
+          onConfirm={() => {
+            resetSql(values.type);
+            setConfirmSqlReset(false);
+          }}
+          onCancel={() => setConfirmSqlReset(false)}
+        />
+      ) : null}
       {definition}
       <Box pb="4">
         <Separator size="4" mb="4" />

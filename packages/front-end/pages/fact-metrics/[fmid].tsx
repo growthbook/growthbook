@@ -476,7 +476,8 @@ export default function FactMetricPage() {
                 <MetricDetailsRail
                   metric={factMetric}
                   canEdit={canEdit}
-                  blockedReason={quickEditBlockedReason}
+                  // Tags, projects and owner save on their own, API-only or not.
+                  blockedReason={isEditing ? EDITS_BLOCKED_REASON : null}
                 />
               }
               onEditDetails={editBlockedReason ? null : startEditingDetails}

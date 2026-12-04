@@ -7,6 +7,7 @@ import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
 import TextField from "@/ui/TextField";
 import { Select, SelectItem } from "@/ui/Select";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import {
   HALF_WIDTH,
@@ -228,6 +229,7 @@ export function FactCappingTailEditor({
 }) {
   const settings = form.watch(path) as TailSettings;
   const mode = getCappingMode(settings ?? {});
+  const changed = useUnsavedChanges();
 
   const cappingOptions = [
     { value: "", label: "No" },
@@ -316,7 +318,12 @@ export function FactCappingTailEditor({
   const rowLabel = isLower ? "Cap low values" : "Cap high values";
 
   return (
-    <SetupFieldRow label={rowLabel} tooltip={selectHelpText} content="field">
+    <SetupFieldRow
+      label={rowLabel}
+      tooltip={selectHelpText}
+      content="field"
+      changed={changed(path)}
+    >
       <Flex direction="column" gap="1">
         <Flex align="center" gap="3" wrap="wrap">
           <Box width={FIELD_WIDTH}>

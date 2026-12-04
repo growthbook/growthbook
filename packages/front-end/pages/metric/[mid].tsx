@@ -306,27 +306,63 @@ function MetricPageContent() {
 
   // Inputs outside a <form> skip the browser's checks, so they're made here.
   const { priorSettings: prior, windowSettings: metricWindow } = values;
+  const builderMode =
+    !!datasource?.properties?.hasSettings &&
+    !(supportsSQL && values.queryFormat === "sql");
+  const queryChanged = changed(
+    "type",
+    "queryFormat",
+    "table",
+    "column",
+    "conditions",
+  );
+  const saveChecks: [unknown, string][] = [
+    [
+      changed("priorSettings") &&
+        prior?.override &&
+        prior.proper &&
+        !((prior.stddev ?? NaN) > 0),
+      "Prior standard deviation must be above 0",
+    ],
+    [
+      changed("windowSettings.type", "windowSettings.windowValue") &&
+        metricWindow?.type &&
+        !((metricWindow.windowValue ?? NaN) >= 1),
+      "Metric window must be at least 1",
+    ],
+    [
+      changed("windowSettings.delayValue") &&
+        !Number.isFinite(metricWindow?.delayValue),
+      "Enter a metric delay",
+    ],
+    [
+      changed("regressionAdjustmentOverride", "regressionAdjustmentDays") &&
+        values.regressionAdjustmentOverride &&
+        !((values.regressionAdjustmentDays ?? NaN) >= 0),
+      "CUPED lookback must be 0 days or more",
+    ],
+    [
+      queryChanged && datasource?.type === "google_analytics" && !values.table,
+      "Choose a GA metric",
+    ],
+    [
+      queryChanged &&
+        builderMode &&
+        !["binomial", "count"].includes(values.type ?? "") &&
+        !values.column?.trim(),
+      supportsSQL ? "Enter a column" : "Enter an event value expression",
+    ],
+    [
+      queryChanged &&
+        builderMode &&
+        (values.conditions ?? []).some(
+          (c) => !c.column?.trim() || !c.value?.trim(),
+        ),
+      "Enter a column and value for each condition",
+    ],
+  ];
   const saveBlockedReason =
-    changed("priorSettings") &&
-    prior?.override &&
-    prior.proper &&
-    !((prior.stddev ?? NaN) > 0)
-      ? "Prior standard deviation must be above 0"
-      : changed("windowSettings.type", "windowSettings.windowValue") &&
-          metricWindow?.type &&
-          !((metricWindow.windowValue ?? NaN) >= 1)
-        ? "Metric window must be at least 1"
-        : changed("windowSettings.delayValue") &&
-            !Number.isFinite(metricWindow?.delayValue)
-          ? "Enter a metric delay"
-          : changed(
-                "regressionAdjustmentOverride",
-                "regressionAdjustmentDays",
-              ) &&
-              values.regressionAdjustmentOverride &&
-              !((values.regressionAdjustmentDays ?? NaN) >= 0)
-            ? "CUPED lookback must be 0 days or more"
-            : null;
+    saveChecks.find(([blocked]) => blocked)?.[1] ?? null;
 
   const save = async () => {
     const next = form.getValues();
@@ -817,7 +853,7 @@ function MetricPageContent() {
       saving={saving}
       saveDisabled={!!saveBlockedReason}
       notes={
-        saveBlockedReason || saveError ? (
+        (saveBlockedReason ?? saveError) ? (
           <HelperText status="error" size="sm">
             {saveBlockedReason ?? saveError}
           </HelperText>

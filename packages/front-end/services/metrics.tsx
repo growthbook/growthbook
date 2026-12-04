@@ -233,8 +233,9 @@ export function fromFactMetricFormValues(
 ): CreateFactMetricFormProps {
   const result = { ...values };
   if (result.targetMDE) result.targetMDE = result.targetMDE / 100;
-  result.minPercentChange = result.minPercentChange / 100;
-  result.maxPercentChange = result.maxPercentChange / 100;
+  // A cleared field (NaN, or null after a round trip) stays cleared, not 0.
+  result.minPercentChange = (result.minPercentChange ?? NaN) / 100;
+  result.maxPercentChange = (result.maxPercentChange ?? NaN) / 100;
 
   if (
     result.metricType !== "ratio" &&

@@ -2492,6 +2492,7 @@ export default function RuleModal({
       label: "Rule Type",
       hidden: mode !== "create",
       blocked: !overviewRuleType && "Select a rule type",
+      trackNext: true,
       content: withPrefix(overviewContent),
     },
     {
