@@ -23,7 +23,9 @@ export function useNeedsAttention(): Loadable<NeedsAttentionItem[]> {
   const healthSettings = useHealthSettings();
   const [now, setNow] = useState(() => Date.now());
 
-  const experiments = useExperiments();
+  // All Projects: the Project filter runs once, in buildNeedsAttention, which
+  // also drops archived ones. Archived are included to share Jump Back In's key.
+  const experiments = useExperiments("", true);
   const featureMeta = useFeatureMetaInfo();
   const revisions = useApi<{ revisions: FeatureRevisionInterface[] }>(
     "/revision/feature?sparse=true",

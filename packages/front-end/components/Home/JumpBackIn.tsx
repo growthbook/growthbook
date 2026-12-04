@@ -25,8 +25,9 @@ function useJumpBackIn(): Loadable<RecentItem[]> {
   const { getMetricById, getFactMetricById, getSavedGroupById } =
     useDefinitions();
   const history = useApi<{ events: HistoryEvent[] }>("/user/history");
-  // The same all-Projects SWR keys as Needs Attention.
-  const experiments = useExperiments();
+  // The same all-Projects SWR keys as Needs Attention. Archived experiments
+  // count: you may have just archived the one you want to get back to.
+  const experiments = useExperiments("", true);
   const featureMeta = useFeatureMetaInfo();
 
   const items = useMemo(() => {
