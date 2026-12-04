@@ -22,9 +22,9 @@ import {
 } from "back-end/src/types/AuthRequest";
 import { getContextFromReq } from "back-end/src/services/organizations";
 import {
-  createExperimentSnapshot,
-  createExperimentSnapshotFromPlan,
-  planExperimentSnapshot,
+  startExperimentResultsUpdate,
+  startPlannedExperimentResultsUpdate,
+  planExperimentResultsUpdate,
 } from "back-end/src/services/experiments";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
@@ -237,7 +237,7 @@ export async function refreshDashboardData(
       context.permissions.throwPermissionError();
     }
 
-    const plannedExperimentMainSnapshot = await planExperimentSnapshot({
+    const plannedUpdate = await planExperimentResultsUpdate({
       context,
       experiment,
       dimension: undefined,
@@ -248,7 +248,7 @@ export async function refreshDashboardData(
       type: "standard",
     });
 
-    const mainSnapshot = plannedExperimentMainSnapshot.snapshot;
+    const mainSnapshot = plannedUpdate.main.snapshot;
     let mainSnapshotUsed = false;
     // Copy the blocks of the dashboard to overwrite their snapshot IDs
     const newBlocks = dashboard.blocks.map((block) => {
@@ -259,8 +259,8 @@ export async function refreshDashboardData(
       return { ...block, snapshotId: mainSnapshot.id };
     });
     if (mainSnapshotUsed) {
-      await createExperimentSnapshotFromPlan({
-        plan: plannedExperimentMainSnapshot,
+      await startPlannedExperimentResultsUpdate({
+        plan: plannedUpdate,
         context,
         experiment,
       });
@@ -289,7 +289,7 @@ export async function refreshDashboardData(
     );
 
     for (const [dimensionId, blockIds] of Object.entries(dimensionsByBlocks)) {
-      const { snapshot } = await createExperimentSnapshot({
+      const { snapshot } = await startExperimentResultsUpdate({
         context,
         experiment,
         dimension: dimensionId,

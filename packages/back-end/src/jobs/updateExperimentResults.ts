@@ -9,7 +9,7 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import {
-  createSnapshot,
+  startResultsUpdate,
   determineNextDate,
   getAdditionalExperimentAnalysisSettings,
   getDefaultExperimentAnalysisSettings,
@@ -229,7 +229,7 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
       }
     }
 
-    const queryRunner = await createSnapshot({
+    const queryRunner = await startResultsUpdate({
       experiment,
       context,
       phaseIndex,
