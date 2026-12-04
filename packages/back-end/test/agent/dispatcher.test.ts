@@ -419,7 +419,7 @@ describe("dispatchInternal", () => {
     });
   });
 
-  it("forwards the caller's superAdmin flag to req.user", async () => {
+  it("never passes the caller's superAdmin flag to req.user", async () => {
     const seen: Array<boolean | undefined> = [];
     _setRoutesForTests([
       makeRoute("get", "/su", (req) => {
@@ -437,7 +437,7 @@ describe("dispatchInternal", () => {
       path: "/v1/su",
     });
 
-    expect(seen).toEqual([true, false]);
+    expect(seen).toEqual([false, false]);
   });
 
   it("ignores a query string included in the path itself", async () => {

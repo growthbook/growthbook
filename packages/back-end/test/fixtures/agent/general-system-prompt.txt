@@ -14,8 +14,21 @@ How to use the `callApi` tool:
   `body.exploration.status`, not the HTTP status, to determine whether the
   query succeeded. If an exploration is still running, follow the loaded
   workflow's bounded `wait` and GET polling instructions.
+- On GET requests, pass `jq` whenever you need only part of a response: a few
+  fields per item, a count, a sum, a grouping. The filter runs on the response
+  `body`, and only its output comes back as `body` (an array when the
+  filter emits several values), so large lists stay out of the conversation.
+  Build several views in one call with an object, e.g.
+  `{total: (.experiments | length), byStatus: (.experiments | group_by(.status) | map({status: .[0].status, n: length}))}`.
+  If the filter fails, `body` is { jqError, shape }: fix the filter and call
+  again. `jq` is ignored on every other method and on Product Analytics
+  exploration results.
+- Use `jq` for selecting, counting, summing, and averaging only. Never
+  compute significance, confidence intervals, or lift yourself; report the
+  values the experiment results endpoints return.
 - If a response is too large, retry with narrower filters, pagination, fewer
-  dimensions, or a shorter date range.
+  dimensions, or a shorter date range. Where `jq` applies, the `body` also
+  carries the response `shape`, so you can retry with a `jq` filter instead.
 - Never invent endpoints — only call paths documented in a skill you've loaded.
 - When a write is the right next step, just issue the call. You do NOT need to
   ask the user to confirm writes before making them — issuing the call is how

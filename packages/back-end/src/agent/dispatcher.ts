@@ -277,9 +277,9 @@ function buildFakeReq(
           id: ctx.userId,
           email: ctx.email ?? "",
           name: ctx.userName ?? "",
-          // Carry the super-admin flag so super-admin-gated handlers decide as
-          // they would for a real request.
-          superAdmin: ctx.superAdmin,
+          // Never a super admin here: the assistant and replayed calls stay
+          // inside the caller's own organization.
+          superAdmin: false,
         }
       : undefined,
     organization: ctx.org,

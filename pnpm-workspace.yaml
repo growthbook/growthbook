@@ -1,2 +1,5 @@
 packages:
   - 'packages/*'
+
+# Minutes a version must be on the registry before it can be installed (3 days).
+minimumReleaseAge: 4320

@@ -46,6 +46,10 @@ import {
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
 import { CreateURLRedirectProps } from "shared/types/url-redirect";
 import {
+  toPublicExperiment,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
+import {
   ContextualBanditChangesetOwner,
   ExperimentChangesetOwner,
   contextualBanditVisualChangesBlocked,
@@ -996,13 +1000,18 @@ export async function getExperimentPublic(
     organization: experiment.organization,
     project: experiment.project,
     snapshot,
+    listedMetricIds: [
+      ...experiment.goalMetrics,
+      ...experiment.secondaryMetrics,
+      ...experiment.guardrailMetrics,
+    ],
   });
 
   // Counts only: the changes themselves can hold drafts and URLs.
   res.status(200).json({
     status: 200,
-    experiment,
-    snapshot,
+    experiment: toPublicExperiment(experiment),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     linkedFeatureCount: linkedFeatures.length,
     visualChangesetCount: visualChangesets.length,
     urlRedirectCount: urlRedirects.length,

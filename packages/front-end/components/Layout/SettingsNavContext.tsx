@@ -12,8 +12,13 @@ import {
 } from "react";
 import { useRouter } from "next/router";
 import useMediaQuery from "@/hooks/useMediaQuery";
+import usePageAreaCrowded from "./usePageAreaCrowded";
+import { ROOT_CLASS, useRootClassInsertion } from "./rootState";
 import { isSettingsRoute } from "./sidebarNav";
-import { SETTINGS_NAV_MIN_WIDTH_PX } from "./constants";
+import {
+  SETTINGS_NAV_MIN_WIDTH_PX,
+  SETTINGS_WIDE_MIN_PAGE_AREA_PX,
+} from "./constants";
 
 type SettingsNavContextValue = {
   query: string;
@@ -25,8 +30,13 @@ type SettingsNavContextValue = {
   pinSection: (id: string) => void;
   counts: Record<string, number>;
   setCount: (sectionId: string, count: number | null) => void;
+  /** Sections with unsaved edits, published by SettingsFormProvider. */
+  dirtySectionIds: string[];
+  setDirtySectionIds: (ids: string[]) => void;
   searchRef: RefObject<HTMLInputElement>;
   navMode: "column" | "jumpMenu";
+  /** The docked AI panel narrows Settings (the settings-narrow class on <html>). */
+  crowded: boolean;
 };
 
 const SettingsNavContext = createContext<SettingsNavContextValue | null>(null);
@@ -37,11 +47,22 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!inSettings) setQuery("");
   }, [inSettings]);
-  const navMode: SettingsNavContextValue["navMode"] = useMediaQuery(
+  const narrowWindow = useMediaQuery(
     `(max-width: ${SETTINGS_NAV_MIN_WIDTH_PX - 1}px)`,
-  )
-    ? "jumpMenu"
-    : "column";
+  );
+  const crowded = usePageAreaCrowded(
+    SETTINGS_WIDE_MIN_PAGE_AREA_PX,
+    inSettings,
+  );
+  const navMode: SettingsNavContextValue["navMode"] =
+    narrowWindow || crowded ? "jumpMenu" : "column";
+  // Only for the docked panel: below 1024px the stylesheets' own media
+  // queries give the same layout, as they do in the old shell.
+  const crowdedSettings = inSettings && crowded;
+  // Before any layout effect: Next's route-change Head reads layout first,
+  // and read without the class, entering Settings beside the docked panel
+  // slides the page from the column nav's padding to the jump menu's.
+  useRootClassInsertion(ROOT_CLASS.settingsNarrow, crowdedSettings);
 
   const [activeSection, setActiveSection] = useState("");
   const [counts, setCounts] = useState<Record<string, number>>({});
@@ -62,6 +83,15 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const [dirtySectionIds, setDirty] = useState<string[]>([]);
+  const setDirtySectionIds = useCallback((ids: string[]) => {
+    setDirty((prev) =>
+      prev.length === ids.length && prev.every((id, i) => id === ids[i])
+        ? prev
+        : ids,
+    );
+  }, []);
+
   const value = useMemo(
     () => ({
       query,
@@ -72,10 +102,23 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
       pinSection,
       counts,
       setCount,
+      dirtySectionIds,
+      setDirtySectionIds,
       searchRef,
       navMode,
+      crowded: crowdedSettings,
     }),
-    [query, activeSection, counts, setCount, pinSection, navMode],
+    [
+      query,
+      activeSection,
+      counts,
+      setCount,
+      dirtySectionIds,
+      setDirtySectionIds,
+      pinSection,
+      navMode,
+      crowdedSettings,
+    ],
   );
 
   return (
@@ -83,6 +126,10 @@ export function SettingsNavProvider({ children }: { children: ReactNode }) {
       {children}
     </SettingsNavContext.Provider>
   );
+}
+
+export function useSettingsNarrow(): boolean {
+  return useContext(SettingsNavContext)?.crowded === true;
 }
 
 export function useSettingsNav() {

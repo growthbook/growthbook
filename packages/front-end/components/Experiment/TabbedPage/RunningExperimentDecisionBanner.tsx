@@ -4,7 +4,7 @@ import {
   expandMetricGroups,
   getLatestPhaseVariations,
   isSuspiciousUplift,
-  snapshotColumnVariationIds,
+  getVariationIdsInSnapshotOrder,
 } from "shared/experiments";
 import { getSnapshotAnalysis } from "shared/util";
 import {
@@ -94,7 +94,7 @@ function useDecisionResults(experiment: ExperimentInterfaceStringDates) {
   return {
     analysis,
     results: analysis.results?.[0]?.variations ?? [],
-    variationIds: snapshotColumnVariationIds(
+    variationIds: getVariationIdsInSnapshotOrder(
       experiment,
       snapshot.settings.variations,
     ),
