@@ -1,0 +1,132 @@
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
+import { ReqContextClass } from "back-end/src/services/context";
+import { waitForIndexes } from "back-end/src/models/BaseModel";
+import { getCollection } from "back-end/src/util/mongo.util";
+import { deleteFile } from "back-end/src/services/files";
+import { getWarehouseImport } from "back-end/src/services/savedGroupWarehouseImports";
+import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/services/savedGroupWarehouseImports.util";
+
+jest.mock("back-end/src/services/files", () => ({
+  deleteFile: jest.fn(async () => undefined),
+}));
+
+let mongo: MongoMemoryServer;
+const makeContext = () =>
+  new ReqContextClass({
+    org: {
+      id: "org_1",
+      name: "Org",
+      ownerEmail: "admin@example.com",
+      url: "",
+      dateCreated: new Date(),
+      members: [{ id: "u_1", role: "admin" }],
+    },
+    user: { id: "u_1", email: "admin@example.com" },
+    auditUser: { id: "u_1", email: "admin@example.com", name: "Admin" },
+  });
+const stagingKey = "org_1/remote-saved-groups/grp_1/staging/abc.csv";
+
+beforeAll(async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri());
+}, 30000);
+afterAll(async () => {
+  await waitForIndexes();
+  await mongoose.disconnect();
+  await mongo?.stop();
+});
+beforeEach(async () => {
+  jest.clearAllMocks();
+  const now = new Date();
+  await getCollection("savedgroups").insertOne({
+    id: "grp_1",
+    organization: "org_1",
+    groupName: "VIP",
+    owner: "",
+    type: "remote",
+    attributeKey: "user_id",
+    dateCreated: now,
+    dateUpdated: now,
+  });
+  await getCollection("populations").insertOne({
+    id: "pop_1",
+    organization: "org_1",
+    name: "Buyers",
+    description: "",
+    owner: "u_1",
+    datasource: "ds_1",
+    userIdTypes: ["user_id"],
+    steps: [],
+    dateCreated: now,
+    dateUpdated: now,
+  });
+});
+afterEach(async () => {
+  await Promise.all(
+    [
+      "savedgroups",
+      "populations",
+      "savedgroupwarehouseimports",
+      "savedgroupuploads",
+    ].map((name) => getCollection(name).deleteMany({})),
+  );
+});
+
+describe("getWarehouseImport", () => {
+  it("deletes an expired import's staged file and logs the version it published", async () => {
+    const now = new Date();
+    // A process that died after publishing, before it could record the version
+    await getCollection("savedgroupwarehouseimports").insertOne({
+      id: "sgwimp_1",
+      organization: "org_1",
+      savedGroupId: "grp_1",
+      createdBy: "u_1",
+      source: {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+        dateStart: now.toISOString(),
+        dateEnd: now.toISOString(),
+        populationSnapshot: [],
+      },
+      stagingKey,
+      fileName: "Buyers.csv",
+      queries: [],
+      runStarted: now,
+      status: "running",
+      heartbeat: new Date(now.getTime() - WAREHOUSE_IMPORT_STALE_MS - 1000),
+      error: null,
+      memberCount: null,
+      uploadVersion: null,
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    await getCollection("savedgroupuploads").insertOne({
+      id: "sgu_1",
+      organization: "org_1",
+      savedGroupId: "grp_1",
+      version: 3,
+      sourceKey: stagingKey,
+      fileKey: "org_1/remote-saved-groups/grp_1/uploads/copy.csv",
+      size: 10,
+      createdBy: "u_1",
+      status: { type: "pending" },
+      source: { type: "warehouseImport", warehouseImportId: "sgwimp_1" },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+    const context = makeContext();
+    const logError = jest.spyOn(context.logger, "error");
+
+    const result = await getWarehouseImport(context, "grp_1", "sgwimp_1");
+
+    expect(result.status).toBe("error");
+    expect(deleteFile).toHaveBeenCalledWith(stagingKey);
+    expect(logError).toHaveBeenCalledWith(
+      expect.objectContaining({ importId: "sgwimp_1", uploadVersion: 3 }),
+      "Warehouse import published a Saved Group version after it was no longer running",
+    );
+  });
+});

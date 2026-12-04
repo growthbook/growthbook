@@ -1,6 +1,8 @@
 import type { SavedGroupWarehouseImportInterface } from "shared/validators";
 import type { QueryStatus } from "shared/types/query";
 import { TooManyRequestsError } from "back-end/src/util/errors";
+import { deleteFile } from "back-end/src/services/files";
+import type { Context } from "back-end/src/models/BaseModel";
 
 // shortcut: the whole query result is held in memory, so exports are capped by
 // member count. To go higher, stream rows to storage (see the RFC's Warehouse
@@ -76,4 +78,20 @@ export function importStatusForQuery(
       throw new Error(`Unexpected query status: ${status}`);
     }
   }
+}
+
+/**
+ * Deletes a failed import's staged members CSV. Nothing retries a failed
+ * import, so the raw ids would otherwise stay in storage.
+ */
+export async function deleteStagedImportFile(
+  context: Context,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  await deleteFile(warehouseImport.stagingKey).catch((err) =>
+    context.logger.warn(
+      err,
+      "Could not delete a failed warehouse import's staged file",
+    ),
+  );
 }

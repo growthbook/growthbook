@@ -18,7 +18,10 @@ import {
   getRemoteSavedGroupForUpload,
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
-import { assertWarehouseImportSlotFree } from "back-end/src/services/savedGroupWarehouseImports.util";
+import {
+  assertWarehouseImportSlotFree,
+  deleteStagedImportFile,
+} from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
   BadRequestError,
   ConflictError,
@@ -105,6 +108,8 @@ export async function startWarehouseImport(
         dateEnd: dateRange.endDate.toISOString(),
         populationSnapshot: savedPopulation.steps,
       },
+      stagingKey: newStagingKey(context, group.id),
+      fileName: `${savedPopulation.name}.csv`,
       queries: [],
       runStarted: null,
       status: "running",
@@ -138,8 +143,6 @@ export async function startWarehouseImport(
       dateRange,
       // Never empty: getRemoteSavedGroupForUpload rejects a group without one
       attributeKey: group.attributeKey ?? "",
-      stagingKey: newStagingKey(context, group.id),
-      fileName: `${savedPopulation.name}.csv`,
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.
@@ -147,6 +150,7 @@ export async function startWarehouseImport(
       status: "error",
       error: e.message,
     });
+    await deleteStagedImportFile(context, record);
     throw e;
   }
 }
@@ -164,7 +168,7 @@ async function expireRunningImport(
   // Finished between the failed insert and now
   if (!running) return true;
   const expired = await imports.expireIfStale(running.id);
-  if (expired) await logIfVersionPublishedUnrecorded(context, expired);
+  if (expired) await onImportExpired(context, expired);
   return expired !== null;
 }
 
@@ -199,8 +203,16 @@ export async function getWarehouseImport(
   const expired = await context.models.savedGroupWarehouseImports.expireIfStale(
     found.id,
   );
-  if (expired) await logIfVersionPublishedUnrecorded(context, expired);
+  if (expired) await onImportExpired(context, expired);
   return expired ?? found;
+}
+
+async function onImportExpired(
+  context: ReqContext,
+  expired: SavedGroupWarehouseImportInterface,
+): Promise<void> {
+  await deleteStagedImportFile(context, expired);
+  await logIfVersionPublishedUnrecorded(context, expired);
 }
 
 /**
@@ -214,9 +226,9 @@ async function logIfVersionPublishedUnrecorded(
 ): Promise<void> {
   if (warehouseImport.uploadVersion !== null) return;
   try {
-    const upload = await context.models.savedGroupUploads.getByWarehouseImport(
-      warehouseImport.savedGroupId,
-      warehouseImport.id,
+    // Its staged file is the upload's source, including an upload deleted since.
+    const upload = await context.models.savedGroupUploads.getBySourceKey(
+      warehouseImport.stagingKey,
     );
     if (!upload) return;
     context.logger.error(

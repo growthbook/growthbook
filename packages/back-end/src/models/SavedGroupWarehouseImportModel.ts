@@ -18,7 +18,13 @@ const BaseClass = MakeModelClass({
   collectionName: "savedgroupwarehouseimports",
   idPrefix: "sgwimp_",
   globallyUniquePrimaryKeys: true,
-  readonlyFields: ["savedGroupId", "createdBy", "source"],
+  readonlyFields: [
+    "savedGroupId",
+    "createdBy",
+    "source",
+    "stagingKey",
+    "fileName",
+  ],
   // RUNNING_IMPORT_INDEX is built in beforeCreate, not here, so no import is
   // inserted without it.
 });

@@ -152,17 +152,6 @@ export class SavedGroupUploadModel extends BaseClass {
     return this._findOne({ sourceKey });
   }
 
-  /**
-   * The version a warehouse import published, including one deleted since.
-   * `source` is exactly these two fields, so equality is enough.
-   */
-  public getByWarehouseImport(savedGroupId: string, warehouseImportId: string) {
-    return this._findOne({
-      savedGroupId,
-      source: { type: "warehouseImport", warehouseImportId },
-    });
-  }
-
   /** A version, unless it's deleted. */
   public getVersion(savedGroupId: string, version: number) {
     return this._findOne({

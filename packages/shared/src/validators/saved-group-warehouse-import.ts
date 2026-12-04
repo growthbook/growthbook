@@ -32,6 +32,11 @@ export const savedGroupWarehouseImportValidator = baseSchema.safeExtend({
     // The definition at import time, since the Population can be edited later
     populationSnapshot: z.array(populationStepValidator),
   }),
+  // Where the query stages the members CSV for the hand-off. The upload
+  // pipeline deletes it on success; a failed import deletes it itself.
+  stagingKey: z.string(),
+  // Shown on the Saved Group's upload list
+  fileName: z.string(),
   queries: z.array(queryPointerValidator),
   runStarted: z.date().nullable(),
   // running -> success | error. Both are final, and a group has at most one

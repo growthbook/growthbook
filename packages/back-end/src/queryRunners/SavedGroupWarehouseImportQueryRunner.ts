@@ -15,9 +15,10 @@ import type {
   QueryResponse,
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { deleteFile, uploadFile } from "back-end/src/services/files";
+import { uploadFile } from "back-end/src/services/files";
 import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
+  deleteStagedImportFile,
   importStatusForQuery,
   MAX_WAREHOUSE_IMPORT_ID_LENGTH,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
@@ -31,10 +32,6 @@ export interface SavedGroupWarehouseImportParams {
   factTableMap: FactTableMap;
   dateRange: DateRange;
   attributeKey: string;
-  // Where the members CSV is written before it's handed to the upload pipeline
-  stagingKey: string;
-  // Shown on the Saved Group's upload list
-  fileName: string;
 }
 
 export interface SavedGroupWarehouseImportResult {
@@ -54,8 +51,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportParams,
   SavedGroupWarehouseImportResult
 > {
-  private params: SavedGroupWarehouseImportParams | null = null;
-
   // Runs every 30 seconds from start until the import's final status is saved,
   // so the hand-off after the query keeps the lock too.
   protected override onHeartbeat(): void {
@@ -89,7 +84,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     if (!(this.integration instanceof SqlIntegration)) {
       throw new Error("Populations only support SQL Data Sources");
     }
-    this.params = params;
     const sql = this.integration.getPopulationMembersQuery(
       params.population,
       params.factTableMap,
@@ -143,7 +137,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       rows.map((row) => row.unit_id),
       params.attributeKey,
     );
-    await uploadFile(params.stagingKey, "text/csv", Buffer.from(csv));
+    await uploadFile(this.model.stagingKey, "text/csv", Buffer.from(csv));
     return { rows: [{ memberCount: rows.length }], statistics };
   }
 
@@ -153,7 +147,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     const rows = queryMap.get("populationMembers")?.result as
       | { memberCount: number }[]
       | undefined;
-    if (!rows?.length || !this.params) {
+    if (!rows?.length) {
       throw new Error("Warehouse import query result not found");
     }
     // Moves the heartbeat forward before the copy. A rejected update means
@@ -166,24 +160,13 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       throw new Error("The warehouse import stopped before it finished.");
     }
     // Safe to repeat: the same staged file always returns the same upload.
-    const { stagingKey } = this.params;
     const upload = await createRemoteSavedGroupUpload(
       this.context,
       this.model.savedGroupId,
-      stagingKey,
-      this.params.fileName,
+      this.model.stagingKey,
+      this.model.fileName,
       { type: "warehouseImport", warehouseImportId: this.model.id },
-    ).catch(async (e) => {
-      // Nothing retries a failed import, so its staged member ids would stay
-      // in storage. A recorded upload has its own copy, so this is safe.
-      await deleteFile(stagingKey).catch((err) =>
-        this.context.logger.warn(
-          err,
-          "Could not delete a failed warehouse import's staged file",
-        ),
-      );
-      throw e;
-    });
+    );
     return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
   }
 
@@ -217,6 +200,11 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       uploadVersion: result?.uploadVersion ?? null,
     };
     if (runStarted) updates.runStarted = runStarted;
+    // Also when the update is lost: a runner that outlived its import's
+    // expiry may have staged the file after the expiry deleted it.
+    if (importStatus === "error") {
+      await deleteStagedImportFile(this.context, this.model);
+    }
 
     const updated =
       await this.context.models.savedGroupWarehouseImports.updateIfRunning(
