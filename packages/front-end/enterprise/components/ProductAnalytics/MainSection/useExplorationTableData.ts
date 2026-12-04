@@ -911,8 +911,14 @@ export default function useExplorationTableData(
       const format = getExplorationColumnFormat(col, valueFormats);
       if (format === null) continue;
       for (const key of [col.key, `${col.key}__curr`, `${col.key}__prev`]) {
-        if (key in formats) {
-          formats[key] = { type: "value", format, currency: displayCurrency };
+        const numberFormat = formats[key];
+        if (numberFormat?.type === "number") {
+          formats[key] = {
+            type: "value",
+            format,
+            currency: displayCurrency,
+            fractionDigits: numberFormat.fractionDigits,
+          };
         }
       }
     }

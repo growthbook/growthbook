@@ -76,7 +76,9 @@ import {
   compareBarFramePx,
 } from "@/enterprise/components/ProductAnalytics/comparison-chart";
 import {
+  formatExplorerAxisTick,
   formatExplorerValue,
+  getAxisTitleWithUnit,
   getExplorerValueFormats,
   getValueAxisFormat,
 } from "@/enterprise/components/ProductAnalytics/valueFormat";
@@ -738,15 +740,17 @@ function ExplorerChartPanel({
       scale:
         chartType === "line" &&
         submittedExploreState.chartSettings?.anchorYAxisToZero === false,
-      ...axisTitle(valueAxisName, valueNameMaxWidth),
+      ...axisTitle(
+        getAxisTitleWithUnit(valueAxisName, primaryAxisFormat),
+        valueNameMaxWidth,
+      ),
       nameLocation: "middle" as const,
       nameTextStyle,
       axisLabel: {
         color: textColor,
         formatter: (value: number) =>
-          formatExplorerValue(value, primaryAxisFormat, {
+          formatExplorerAxisTick(value, primaryAxisFormat, {
             currency: displayCurrency,
-            compact: true,
             formatPlain: formatNumber,
           }),
       },

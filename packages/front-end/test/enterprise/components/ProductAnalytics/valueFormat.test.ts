@@ -7,7 +7,9 @@ import type {
 import type { ExplorationConfig, ShowAs } from "shared/validators";
 import type { ExplorationRenderOpts, ValueAxis } from "shared/enterprise";
 import {
+  formatExplorerAxisTick,
   formatExplorerValue,
+  getAxisTitleWithUnit,
   getExplorationColumnFormat,
   getExplorerValueFormats,
   getValueAxisFormat,
@@ -314,6 +316,21 @@ describe("formatExplorerValue", () => {
     expect(formatExplorerValue(0, "currency", opts)).toBe("$0.00");
   });
 
+  it("gives every currency cell the column's decimal count", () => {
+    const cell = (v: number, fractionDigits: number) =>
+      formatExplorerValue(v, "currency", {
+        ...plainOpts,
+        currency: "USD",
+        fractionDigits,
+      });
+    expect([999.5, 1235, -1500.75].map((v) => cell(v, 2))).toEqual([
+      "$999.50",
+      "$1,235.00",
+      "-$1,500.75",
+    ]);
+    expect(cell(12, 0)).toBe("$12");
+  });
+
   it("formats durations, sizes and percentages", () => {
     expect(formatExplorerValue(30, "time:seconds", plainOpts)).toBe("30s");
     expect(formatExplorerValue(30_000, "time:milliseconds", plainOpts)).toBe(
@@ -323,5 +340,38 @@ describe("formatExplorerValue", () => {
     expect(formatExplorerValue(2048, "memory:bytes", plainOpts)).toBe(
       formatExplorerValue(2, "memory:kilobytes", plainOpts),
     );
+  });
+});
+
+describe("value axis ticks", () => {
+  const opts = { currency: "USD", formatPlain: (v: number) => `plain ${v}` };
+
+  it("keeps every currency tick in one notation", () => {
+    expect(
+      [0, 250, 750, 1000, 1250].map((v) =>
+        formatExplorerAxisTick(v, "currency", opts),
+      ),
+    ).toEqual(["$0", "$250", "$750", "$1K", "$1.25K"]);
+  });
+
+  it("shows durations and sizes as plain numbers with the unit in the title", () => {
+    expect(formatExplorerAxisTick(3600, "time:seconds", opts)).toBe(
+      "plain 3600",
+    );
+    expect(formatExplorerAxisTick(1500, "memory:bytes", opts)).toBe(
+      "plain 1500",
+    );
+    expect(getAxisTitleWithUnit("Session length", "time:seconds")).toBe(
+      "Session length (seconds)",
+    );
+    expect(getAxisTitleWithUnit(undefined, "memory:kilobytes")).toBe(
+      "Kilobytes",
+    );
+  });
+
+  it("leaves titles alone when the ticks carry the unit", () => {
+    expect(getAxisTitleWithUnit("Revenue", "currency")).toBe("Revenue");
+    expect(getAxisTitleWithUnit("Orders", null)).toBe("Orders");
+    expect(formatExplorerAxisTick(0.25, "percent", opts)).toBe("25%");
   });
 });

@@ -1578,6 +1578,8 @@ export type ExplorationTableColumnFormat =
       type: "value";
       format: Exclude<ExplorerValueFormat, null>;
       currency: string;
+      /** The column's shared decimal count, applied to currency amounts. */
+      fractionDigits: number;
     };
 
 /**
@@ -1597,6 +1599,7 @@ export function formatExplorationTableCell(
   ) {
     return formatExplorerValue(value, format.format, {
       currency: format.currency,
+      fractionDigits: format.fractionDigits,
       formatPlain: String,
     });
   }

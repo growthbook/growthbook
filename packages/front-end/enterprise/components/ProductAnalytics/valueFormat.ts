@@ -143,10 +143,20 @@ export function getExplorationColumnFormat(
   return valueFormats.value;
 }
 
+function formatCompactCurrency(value: number, currency: string): string {
+  return new Intl.NumberFormat(undefined, {
+    style: "currency",
+    currency,
+    notation: "compact",
+    maximumFractionDigits: 2,
+  }).format(value);
+}
+
 /**
  * Formats a number in a value format. Plain numbers use `formatPlain`, each
- * surface's own number formatter. `compact` shortens currency amounts for axis
- * ticks and big numbers: "$1.2M", and "$0" rather than "$0.00".
+ * surface's own number formatter. `compact` shortens large currency amounts
+ * for big numbers: "$1.2M". `fractionDigits` fixes a currency amount's
+ * decimals so a table column's cells align.
  */
 export function formatExplorerValue(
   value: number,
@@ -154,10 +164,12 @@ export function formatExplorerValue(
   {
     currency,
     compact = false,
+    fractionDigits,
     formatPlain,
   }: {
     currency: string;
     compact?: boolean;
+    fractionDigits?: number;
     formatPlain: (value: number) => string;
   },
 ): string {
@@ -166,14 +178,17 @@ export function formatExplorerValue(
       return formatPlain(value);
     case "currency":
       if (compact && (value === 0 || Math.abs(value) >= 1000)) {
-        return new Intl.NumberFormat(undefined, {
-          style: "currency",
-          currency,
-          notation: "compact",
-          maximumFractionDigits: 2,
-        }).format(value);
+        return formatCompactCurrency(value, currency);
       }
-      return formatCurrency(value, { currency });
+      return formatCurrency(value, {
+        currency,
+        ...(fractionDigits !== undefined
+          ? {
+              minimumFractionDigits: fractionDigits,
+              maximumFractionDigits: fractionDigits,
+            }
+          : {}),
+      });
     case "percent":
     case "time:seconds":
     case "time:milliseconds":
@@ -185,4 +200,41 @@ export function formatExplorerValue(
       return exhaustiveCheck;
     }
   }
+}
+
+const AXIS_UNITS: Partial<Record<Exclude<ExplorerValueFormat, null>, string>> =
+  {
+    "time:seconds": "seconds",
+    "time:milliseconds": "milliseconds",
+    "memory:bytes": "bytes",
+    "memory:kilobytes": "kilobytes",
+  };
+
+/**
+ * Formats a value-axis tick so every tick on the axis reads in one notation.
+ * Durations and sizes stay plain numbers: their formatters change unit with
+ * magnitude, so the unit goes in the axis title instead (`getAxisTitleWithUnit`).
+ */
+export function formatExplorerAxisTick(
+  value: number,
+  format: ExplorerValueFormat,
+  {
+    currency,
+    formatPlain,
+  }: { currency: string; formatPlain: (value: number) => string },
+): string {
+  if (format === "currency") return formatCompactCurrency(value, currency);
+  if (format !== null && AXIS_UNITS[format]) return formatPlain(value);
+  return formatExplorerValue(value, format, { currency, formatPlain });
+}
+
+/** A value axis's title, naming the unit its plain-number ticks are in. */
+export function getAxisTitleWithUnit(
+  title: string | undefined,
+  format: ExplorerValueFormat,
+): string | undefined {
+  const unit = format !== null ? AXIS_UNITS[format] : undefined;
+  if (!unit) return title;
+  if (!title) return unit.charAt(0).toUpperCase() + unit.slice(1);
+  return `${title} (${unit})`;
 }
