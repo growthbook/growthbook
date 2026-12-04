@@ -5,7 +5,7 @@ import Button from "@/ui/Button";
 import Stepper from "@/ui/Stepper";
 import { Size, TrackingEventModalProps, useModalContext } from "@/ui/Modal";
 import { useModalForm } from "../ModalForm";
-import ModalBase, { CtaBlocked, CtaColor } from "../internal/ModalBase";
+import ModalBase, { CtaBlocked } from "../internal/ModalBase";
 
 export type ModalPage = {
   id: string;
@@ -16,8 +16,6 @@ export type ModalPage = {
   blocked?: CtaBlocked;
   // Runs before leaving the page forward; throw to stay and show the error.
   onNext?: () => void | Promise<void>;
-  // Only for a page whose Next does more than move on.
-  nextLabel?: string;
   aboveFooterContent?: ReactNode;
   size?: Size;
 };
@@ -26,7 +24,6 @@ export type Props = TrackingEventModalProps & {
   open: boolean;
   close: () => void;
   header: ReactNode;
-  headerAction?: ReactNode;
   subheader?: ReactNode;
   size?: Size;
   pages: ModalPage[];
@@ -36,10 +33,6 @@ export type Props = TrackingEventModalProps & {
   // Back on the first page, e.g. to an earlier mode of that page.
   onBack?: () => void;
   cta?: string;
-  ctaColor?: CtaColor;
-  closeCta?: string;
-  // Eases the modal's width and height between pages; on unless false.
-  animateResize?: boolean;
   submit: () => void | Promise<void>;
   // Shown after a submit in place of closing, with only a Close button.
   done?: {
@@ -142,10 +135,8 @@ export default function ModalPaged({
   onBack,
   size,
   cta = "Save",
-  ctaColor,
   submit,
   done,
-  animateResize = true,
   close,
   ...props
 }: Props) {
@@ -183,7 +174,7 @@ export default function ModalPaged({
         close={close}
         closeCta="Close"
         size={size}
-        resizeKey={animateResize ? "done" : null}
+        resizeKey="done"
         footerStart={
           done.action ? (
             // Offsets the footer's leftward pull so this lines up with the body.
@@ -206,7 +197,7 @@ export default function ModalPaged({
       {...props}
       close={close}
       size={active.size ?? size}
-      resizeKey={animateResize ? active.id : null}
+      resizeKey={active.id}
       aboveBody={
         showSteps && visible.length > 1 ? (
           <PageStepper
@@ -229,8 +220,7 @@ export default function ModalPaged({
         else close();
       }}
       trackOnSubmit={isLast}
-      cta={isLast ? cta : (active.nextLabel ?? "Next")}
-      ctaColor={isLast ? ctaColor : undefined}
+      cta={isLast ? cta : "Next"}
       ctaBlocked={active.blocked ?? false}
       ctaIcon={isLast ? undefined : <PiCaretRight />}
       ctaIconPosition="right"

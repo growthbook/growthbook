@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { PiCheck } from "react-icons/pi";
 import styles from "./Stepper.module.scss";
 
-export type StepperStep = {
+type StepperStep = {
   label: string;
   disabled?: boolean;
 };

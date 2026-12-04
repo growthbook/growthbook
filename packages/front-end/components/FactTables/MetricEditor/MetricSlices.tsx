@@ -70,20 +70,18 @@ export default function MetricSlices({
         )
       ) : (
         <SetupFieldRow label="Columns" content="text">
-          {selected.length || sliceColumns.length ? (
-            selected.length ? (
-              <Text>
-                {selected
-                  .map(
-                    (col) =>
-                      factTable.columns.find((c) => c.column === col)?.name ||
-                      col,
-                  )
-                  .join(", ")}
-              </Text>
-            ) : (
-              <Text color="text-low">None</Text>
-            )
+          {selected.length ? (
+            <Text>
+              {selected
+                .map(
+                  (col) =>
+                    factTable.columns.find((c) => c.column === col)?.name ||
+                    col,
+                )
+                .join(", ")}
+            </Text>
+          ) : sliceColumns.length ? (
+            <Text color="text-low">None</Text>
           ) : (
             noColumns
           )}

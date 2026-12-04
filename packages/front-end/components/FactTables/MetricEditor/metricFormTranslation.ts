@@ -136,15 +136,15 @@ export function fitColumn(
     : (candidates[0] ?? "");
 }
 
-// Exported for read-only rendering: a shape determines its aggregation
-// deterministically (shapeFromColumnRef is the reverse mapping), so a
-// read-only display can derive "Per-User Aggregation" from shape alone
-// rather than needing the stored ColumnRef's own aggregation field.
 // Whether the shape counts a column the user picks, rather than rows or units.
 export function shapeNeedsColumn(shape: RatioShape): boolean {
   return SHAPE_SETTINGS[shape].column === null;
 }
 
+// Exported for read-only rendering: a shape determines its aggregation
+// deterministically (shapeFromColumnRef is the reverse mapping), so a
+// read-only display can derive "Per-User Aggregation" from shape alone
+// rather than needing the stored ColumnRef's own aggregation field.
 export function aggregationForShape(
   shape: RatioShape,
 ): ColumnAggregation | undefined {

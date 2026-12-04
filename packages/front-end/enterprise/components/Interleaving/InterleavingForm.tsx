@@ -292,7 +292,6 @@ export default function InterleavingForm({
         />
         <TagsInput
           label="Tags"
-          // Defaults to true, which would pull focus off Project/Name.
           value={form.watch("tags")}
           onChange={(tags) => form.setValue("tags", tags)}
         />

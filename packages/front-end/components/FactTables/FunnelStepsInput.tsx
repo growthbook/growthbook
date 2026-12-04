@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef } from "react";
+import { ComponentProps, Fragment, useEffect, useRef } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiPlus } from "react-icons/pi";
 import {
@@ -102,6 +102,54 @@ function conversionWindowUpdate(
   };
 }
 
+// Picking a table resets the step's filters to that table's inline prompts.
+function StepFactTableSelect({
+  step,
+  index,
+  factTableOptions,
+  disabled,
+  updateStep,
+  ...selectProps
+}: Pick<
+  FunnelStepInputProps,
+  "step" | "index" | "factTableOptions" | "updateStep"
+> &
+  Pick<
+    ComponentProps<typeof Select>,
+    "label" | "aria-label" | "size" | "mb"
+  > & {
+    disabled: boolean;
+  }) {
+  const { getFactTableById } = useDefinitions();
+  return (
+    <Select
+      {...selectProps}
+      disabled={disabled}
+      value={step.factTableId}
+      placeholder="Select a fact table"
+      setValue={(factTableId) => {
+        const newFactTable = getFactTableById(factTableId);
+        if (!newFactTable) return;
+        updateStep(index, {
+          factTableId,
+          rowFilters: getInitialInlineFilters(newFactTable, []),
+        });
+      }}
+    >
+      {factTableOptions.map(({ value: id, label }) => (
+        <SelectItem key={id} value={id}>
+          {label}
+          <OfficialBadge
+            managedBy={getFactTableById(id)?.managedBy}
+            type="fact table"
+            usePortal
+          />
+        </SelectItem>
+      ))}
+    </Select>
+  );
+}
+
 function FunnelStepInput({
   step,
   index,
@@ -116,7 +164,6 @@ function FunnelStepInput({
   canDelete,
   sortableId,
 }: FunnelStepInputProps) {
-  const { getFactTableById } = useDefinitions();
   const { factTable: fullFactTable } = useFullFactTable(step.factTableId);
   const { setNodeRef, style, handle } = useSortableItem(sortableId);
   // Step 1 is pinned: it's the metric's primary fact table.
@@ -198,34 +245,16 @@ function FunnelStepInput({
               </Box>
             )}
             {!inheritTable && (
-              <Select
+              <StepFactTableSelect
                 label="Fact table"
                 size="sm"
                 mb="3"
+                step={step}
+                index={index}
+                factTableOptions={factTableOptions}
                 disabled={disableFactTableSelector}
-                value={step.factTableId}
-                placeholder="Select a fact table"
-                setValue={(factTableId) => {
-                  const newFactTable = getFactTableById(factTableId);
-                  if (!newFactTable) return;
-
-                  updateStep(index, {
-                    factTableId,
-                    rowFilters: getInitialInlineFilters(newFactTable, []),
-                  });
-                }}
-              >
-                {factTableOptions.map(({ value: id, label }) => (
-                  <SelectItem key={id} value={id}>
-                    {label}
-                    <OfficialBadge
-                      managedBy={getFactTableById(id)?.managedBy}
-                      type="fact table"
-                      usePortal
-                    />
-                  </SelectItem>
-                ))}
-              </Select>
+                updateStep={updateStep}
+              />
             )}
           </Box>
         </Flex>
@@ -316,8 +345,7 @@ function FunnelStepInput({
   );
 }
 
-// The page's layout: label and value rows under the step's title, as the
-// metric's other parts are laid out.
+// The metric page's layout: labelled rows under the step's title.
 function FunnelStepRowsInput({
   step,
   index,
@@ -332,7 +360,6 @@ function FunnelStepRowsInput({
   canDelete,
   sortableId,
 }: FunnelStepInputProps) {
-  const { getFactTableById } = useDefinitions();
   const { factTable: fullFactTable } = useFullFactTable(step.factTableId);
   const { setNodeRef, style, handle } = useSortableItem(sortableId);
   const pinned = index === 0;
@@ -343,31 +370,14 @@ function FunnelStepRowsInput({
 
   const factTableSelect = (
     <Box width={FIELD_WIDTH}>
-      <Select
+      <StepFactTableSelect
         aria-label="Fact table"
+        step={step}
+        index={index}
+        factTableOptions={factTableOptions}
         disabled={disableFactTableSelector}
-        value={step.factTableId}
-        placeholder="Select a fact table"
-        setValue={(factTableId) => {
-          const newFactTable = getFactTableById(factTableId);
-          if (!newFactTable) return;
-          updateStep(index, {
-            factTableId,
-            rowFilters: getInitialInlineFilters(newFactTable, []),
-          });
-        }}
-      >
-        {factTableOptions.map(({ value: id, label }) => (
-          <SelectItem key={id} value={id}>
-            {label}
-            <OfficialBadge
-              managedBy={getFactTableById(id)?.managedBy}
-              type="fact table"
-              usePortal
-            />
-          </SelectItem>
-        ))}
-      </Select>
+        updateStep={updateStep}
+      />
     </Box>
   );
 

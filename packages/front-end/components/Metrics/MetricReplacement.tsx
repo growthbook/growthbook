@@ -29,7 +29,6 @@ export function ReplacedByCallout({ metricId }: { metricId: string }) {
   );
 }
 
-// Links to the metrics this one replaces.
 export function ReplacedMetricLinks({ replaces }: { replaces: string[] }) {
   const { getExperimentMetricById } = useDefinitions();
   return (
