@@ -1,8 +1,11 @@
 import { PermissionError } from "shared/util";
-import { DataSourceInterface } from "shared/types/datasource";
+import { DataSourceInterface, DataSourceParams } from "shared/types/datasource";
 import { updateDataSource } from "back-end/src/api/data-sources/manageDataSource";
 import { runApiHandler } from "back-end/src/util/handler";
-import { decryptDataSourceParams } from "back-end/src/services/datasource";
+import {
+  decryptDataSourceParams,
+  encryptParams,
+} from "back-end/src/services/datasource";
 import {
   getDataSourceById,
   updateDataSource as saveDataSource,
@@ -51,7 +54,7 @@ const datasource = {
   id: "ds_1",
   organization: "org_1",
   type: "postgres",
-  params: "encrypted",
+  params: encryptParams(storedParams as DataSourceParams),
   settings: {},
   projects: [],
 } as unknown as DataSourceInterface;
@@ -142,6 +145,19 @@ describe("updating a data source connection over the REST API", () => {
     expect(res.status).toBe(403);
     expect(testConnection).not.toHaveBeenCalled();
     expect(saveDataSource).not.toHaveBeenCalled();
+  });
+
+  it("skips an unchanged connection, even without params permission", async () => {
+    const res = await update(
+      { name: "Renamed", connection: { ...connection, password: "" } },
+      { canUpdateParams: false },
+    );
+
+    expect(res.status).toBe(200);
+    expect(testConnection).not.toHaveBeenCalled();
+    expect(jest.mocked(saveDataSource).mock.calls[0][2]).not.toHaveProperty(
+      "params",
+    );
   });
 
   it("leaves the connection alone when none is sent", async () => {
