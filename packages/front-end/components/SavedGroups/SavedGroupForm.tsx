@@ -522,13 +522,20 @@ const SavedGroupForm: FC<{
     useUploadVersion !== undefined || editEnvironment !== undefined;
   // Content-only edits don't touch the fields the project check is about.
   const editContentOnly = editConditionOnly || editUploadOnly;
+  const uploadChoiceMade = editEnvironment
+    ? !(environmentChoice.type === "own" && environmentChoice.version === null)
+    : uploadTarget.environments === null ||
+      uploadTarget.environments.length > 0;
+  // The same comparison the submit makes, so an empty change can't be saved
+  const uploadChanged =
+    form.watch("currentUploadVersion") !==
+      uploadBase.current.currentUploadVersion ||
+    !draftValuesEqual(
+      form.watch("environmentOverrides") ?? {},
+      uploadBase.current.environmentOverrides,
+    );
   const isValid = editUploadOnly
-    ? editEnvironment
-      ? !(
-          environmentChoice.type === "own" && environmentChoice.version === null
-        )
-      : uploadTarget.environments === null ||
-        uploadTarget.environments.length > 0
+    ? uploadChoiceMade && uploadChanged
     : editInfoOnly
       ? !!form.watch("groupName")
       : editConditionOnly
@@ -552,8 +559,17 @@ const SavedGroupForm: FC<{
       return `You don't have permission to ${current.id ? "update" : "create"} Saved Groups.`;
     }
     if (isValid) return undefined;
-    if (editEnvironment) return "Choose a version to continue.";
-    if (editUploadOnly) return "Choose an environment to continue.";
+    if (editEnvironment) {
+      return uploadChoiceMade
+        ? `${editEnvironment} already uses this upload.`
+        : "Choose a version to continue.";
+    }
+    if (editUploadOnly) {
+      if (!uploadChoiceMade) {
+        return "Choose an environment that doesn't use this version yet.";
+      }
+      return `Version ${useUploadVersion} is already the default. Choose environments to override instead.`;
+    }
     if (editConditionOnly) {
       return form.watch("condition")
         ? undefined
@@ -593,7 +609,7 @@ const SavedGroupForm: FC<{
       size="lg"
       header={
         editEnvironment
-          ? `Upload for ${editEnvironment}`
+          ? `Change Upload for ${editEnvironment}`
           : editUploadOnly
             ? `Use Version ${useUploadVersion}`
             : editInfoOnly

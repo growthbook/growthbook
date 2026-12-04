@@ -402,10 +402,12 @@ function UploadModal({
  */
 
 function UseVersionButton({
+  version,
   canUse,
   useDisabledReason,
   onUse,
 }: {
+  version: number;
   canUse: boolean;
   useDisabledReason: string | null;
   onUse: () => void;
@@ -418,7 +420,7 @@ function UseVersionButton({
         <Button
           variant="ghost"
           size="sm"
-          aria-label="Use this version"
+          aria-label={`Use version ${version}`}
           disabled={!!useDisabledReason}
           onClick={onUse}
         >
@@ -531,9 +533,9 @@ export default function RemoteSavedGroupUploads({
     !canUpload
       ? "You don't have permission to publish this Saved Group."
       : version === defaultVersion
-        ? "This is the group's default upload."
+        ? "The live group uses this version as its default."
         : usedVersions.includes(version)
-          ? "An environment uses this version."
+          ? "The live group uses this version in an environment."
           : viewing === "draft" && version === viewedVersion
             ? "The draft you're viewing uses this version."
             : null;
@@ -653,6 +655,7 @@ export default function RemoteSavedGroupUploads({
                 <TableCell onClick={(e) => e.stopPropagation()}>
                   <Flex justify="center">
                     <UseVersionButton
+                      version={upload.version}
                       canUse={upload.status.type === "valid"}
                       useDisabledReason={useVersionDisabledReason}
                       onUse={() => onUseVersion(upload.version)}

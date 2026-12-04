@@ -1,4 +1,4 @@
-import { Box, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import { datetime } from "shared/dates";
 import {
   formatByteSizeString,
@@ -18,6 +18,7 @@ import Text from "@/ui/Text";
 import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
+import HelperText from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
 import Table, {
   TableBody,
@@ -26,6 +27,10 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+
+function OverrideBadge() {
+  return <Badge label="Override" color="blue" variant="soft" radius="full" />;
+}
 
 /**
  * Which upload each environment uses in the viewed revision. Changing one goes
@@ -48,9 +53,17 @@ export default function RemoteGroupEnvironments({
     { shouldRun: () => versions.length > 0 },
   );
 
+  // Nothing to show until the group has a default upload or an override
+  if (
+    savedGroup.currentUploadVersion === undefined &&
+    !Object.keys(savedGroup.environmentOverrides ?? {}).length
+  ) {
+    return null;
+  }
+
   return (
-    <Box mb="5">
-      <Flex direction="column" gap="1" mb="3">
+    <Flex direction="column" gap="3" mb="5">
+      <Flex direction="column" gap="1">
         <Heading size="md" as="h2" mb="0">
           Environments
         </Heading>
@@ -61,7 +74,7 @@ export default function RemoteGroupEnvironments({
         </Text>
       </Flex>
       {error && (
-        <Callout status="error" size="sm" mb="3">
+        <Callout status="error" size="sm">
           Could not load uploads: {error.message}
         </Callout>
       )}
@@ -89,12 +102,15 @@ export default function RemoteGroupEnvironments({
                 </TableCell>
                 <TableCell>
                   {version === null ? (
-                    <Badge
-                      label="No IDs"
-                      color="amber"
-                      variant="soft"
-                      radius="full"
-                    />
+                    <Flex align="center" gap="2">
+                      <Badge
+                        label="No IDs"
+                        color="amber"
+                        variant="soft"
+                        radius="full"
+                      />
+                      {override && <OverrideBadge />}
+                    </Flex>
                   ) : (
                     <Flex align="center" gap="2">
                       <Tooltip
@@ -116,21 +132,22 @@ export default function RemoteGroupEnvironments({
                           Version {version}
                         </span>
                       </Tooltip>
-                      {override ? (
-                        <Badge
-                          label="Override"
-                          color="blue"
-                          variant="soft"
-                          radius="full"
-                        />
-                      ) : (
-                        <DefaultUploadBadge />
-                      )}
+                      {override ? <OverrideBadge /> : <DefaultUploadBadge />}
                     </Flex>
                   )}
                 </TableCell>
                 <TableCell>
-                  {upload && <UploadStatusBadge status={upload.status} />}
+                  {upload ? (
+                    <UploadStatusBadge status={upload.status} />
+                  ) : (
+                    // Once loaded, a missing version was deleted
+                    version !== null &&
+                    data && (
+                      <HelperText status="warning" size="sm">
+                        Deleted
+                      </HelperText>
+                    )
+                  )}
                 </TableCell>
                 <TableCell>
                   <Tooltip
@@ -157,6 +174,6 @@ export default function RemoteGroupEnvironments({
           })}
         </TableBody>
       </Table>
-    </Box>
+    </Flex>
   );
 }
