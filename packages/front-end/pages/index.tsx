@@ -1,9 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/router";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import type { AppFeatures } from "shared/types/app-features";
 import useAgentOnboarding from "@/hooks/useAgentOnboarding";
 import { useUser } from "@/services/UserContext";
 import { useAuth } from "@/services/auth";
 import GetStartedAndHomePage from "@/components/GetStarted";
+import HomePage from "@/components/Home";
+import { useNewAppShell } from "@/components/Layout/newAppShellContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { isExperimentationLeaning } from "@/services/onboarding";
 import Callout from "@/ui/Callout";
@@ -18,6 +22,8 @@ export default function Home(): React.ReactElement {
   const { apiCall } = useAuth();
   const { organization } = useUser();
   const agentOnboarding = useAgentOnboarding();
+  const newShell = useNewAppShell();
+  const homeV13 = useFeatureIsOn<AppFeatures>("home-v13");
 
   // Fetch fresh on mount — we don't want a cached "no features yet" result
   // bouncing the user back to /setup right after they create their first one.
@@ -92,5 +98,9 @@ export default function Home(): React.ReactElement {
     );
   }
   if (!data || (willRedirect && !stayHere)) return <LoadingOverlay />;
-  return <GetStartedAndHomePage showMarketingBanner />;
+  return newShell === true && homeV13 ? (
+    <HomePage />
+  ) : (
+    <GetStartedAndHomePage showMarketingBanner />
+  );
 }
