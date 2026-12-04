@@ -46,6 +46,7 @@ import {
   isMergeAggregationMetric,
   REST_API_ONLY_EDIT_MESSAGE,
 } from "@/services/factMetrics";
+import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
 import {
   ReplacedByCallout,
   ReplacedMetricLinks,
@@ -94,6 +95,7 @@ export default function FactMetricPage() {
   const preview = useDetailsPanel({
     openKey: "factMetricPreviewOpen",
     widthKey: "factMetricPreviewWidth",
+    defaultWidth: PREVIEW_RAIL_WIDTH,
     tab: activeTab,
     homeTab: "overview",
   });

@@ -20,6 +20,9 @@ import {
   getMetricPreviewCaveat,
 } from "./draftMetricPreview";
 
+// The metric pages' preview rail opens this wide.
+export const PREVIEW_RAIL_WIDTH = 480;
+
 const RAIL_FILL = {
   display: "flex",
   flexDirection: "column",
@@ -141,7 +144,11 @@ export default function PreviewPanel({
         {/* Stays mounted while hidden, so its query survives a look at the SQL. */}
         <Box
           className={styles.previewContent}
-          style={{ display: view === "preview" ? undefined : "none" }}
+          style={{
+            display: view === "preview" ? undefined : "none",
+            // A wider rail is for the SQL; the preview stays this wide.
+            maxWidth: PREVIEW_RAIL_WIDTH,
+          }}
         >
           {unavailableReason ? (
             <PreviewEmptyState

@@ -25,6 +25,7 @@ import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 import MetricWorkspace from "@/components/FactTables/MetricEditor/MetricWorkspace";
 import { DetailsPanelLayout, useDetailsPanel } from "@/components/DetailsPanel";
+import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
 import {
   parseMetricTemplate,
   parseRowFiltersParam,
@@ -38,6 +39,7 @@ export default function NewFactMetricPage() {
   const preview = useDetailsPanel({
     openKey: "factMetricPreviewOpen",
     widthKey: "factMetricPreviewWidth",
+    defaultWidth: PREVIEW_RAIL_WIDTH,
     tab: "overview",
     homeTab: "overview",
   });
