@@ -33,9 +33,11 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import PreviewPanel from "@/components/FactTables/MetricEditor/PreviewPanel";
 import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
 import AIRichTextField from "@/components/Markdown/AIRichTextField";
-import Markdown from "@/components/Markdown/Markdown";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
-import { QuickEditRow } from "@/components/Experiment/TabbedPage/QuickEditButton";
+import QuickEditButton, {
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import ExperimentTextValue from "@/components/Experiment/TabbedPage/ExperimentTextValue";
 import {
   getFunnelPreviewSQL,
   getPreviewSQL,
@@ -617,20 +619,28 @@ export default function MetricEditor({
           >
             {canEditDetails ? (
               descriptionEditor
-            ) : description ? (
-              <QuickEditRow label="Edit description" onEdit={editDescription}>
-                <Box minWidth="0">
-                  <Markdown>{description}</Markdown>
-                </Box>
-              </QuickEditRow>
             ) : onEditDetails ? (
-              <AddLink onClick={() => editDescription?.()}>
-                Add description
-              </AddLink>
+              <Flex
+                align={description ? "start" : "center"}
+                gap="2"
+                className={revealsQuickEdit}
+              >
+                <Box minWidth="0">
+                  <ExperimentTextValue
+                    field="description"
+                    value={description || ""}
+                  />
+                </Box>
+                <QuickEditButton
+                  label="Edit description"
+                  onClick={() => editDescription?.()}
+                />
+              </Flex>
             ) : (
-              <Text color="text-low" fontStyle="italic">
-                No description
-              </Text>
+              <ExperimentTextValue
+                field="description"
+                value={description || ""}
+              />
             )}
           </SetupFieldRow>
         </PageSection>
