@@ -83,13 +83,14 @@ export default function DashboardPicker({
   };
 
   const renderGroup = (
+    slug: string,
     label: string,
     items: HomeDashboardItem[],
     offset: number,
   ) =>
     items.length ? (
-      <Box role="group" aria-labelledby={`${id}-${label}`}>
-        <Box px="3" pt="2" pb="1" id={`${id}-${label}`}>
+      <Box role="group" aria-labelledby={`${id}-group-${slug}`}>
+        <Box px="3" pt="2" pb="1" id={`${id}-group-${slug}`}>
           <Text size="sm" weight="semibold" color="text-low">
             {label}
           </Text>
@@ -168,7 +169,7 @@ export default function DashboardPicker({
               role="combobox"
               aria-label="Search dashboards"
               aria-expanded
-              aria-controls={`${id}-listbox`}
+              aria-controls={options.length ? `${id}-listbox` : undefined}
               aria-autocomplete="list"
               aria-activedescendant={
                 options[active] ? optionId(active) : undefined
@@ -189,8 +190,8 @@ export default function DashboardPicker({
               aria-label="Dashboards"
               className={styles.pickerList}
             >
-              {renderGroup("Defaults", defaults, 0)}
-              {renderGroup("All dashboards", all, defaults.length)}
+              {renderGroup("defaults", "Defaults", defaults, 0)}
+              {renderGroup("all", "All dashboards", all, defaults.length)}
             </Box>
           ) : (
             <Box px="3" py="4" role="status">
