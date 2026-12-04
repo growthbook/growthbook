@@ -1,0 +1,80 @@
+import {
+  dashboardVersionInterface,
+  DashboardVersionInterface,
+} from "shared/enterprise";
+import { MakeModelClass } from "back-end/src/models/BaseModel";
+
+const BaseClass = MakeModelClass({
+  schema: dashboardVersionInterface,
+  collectionName: "dashboardversions",
+  idPrefix: "dashv_",
+  globallyUniquePrimaryKeys: true,
+  additionalIndexes: [
+    // Also what limits a dashboard to one draft: the draft's number is fixed.
+    {
+      fields: { organization: 1, dashboardId: 1, version: 1 },
+      unique: true,
+    },
+  ],
+});
+
+// Access is decided by the parent dashboard: only call this through services/dashboardVersions.
+export class DashboardVersionModel extends BaseClass {
+  protected canRead() {
+    return true;
+  }
+  protected canCreate() {
+    return true;
+  }
+  protected canUpdate() {
+    return true;
+  }
+  protected canDelete() {
+    return true;
+  }
+
+  public getDraft(dashboardId: string) {
+    return this._findOne({ dashboardId, status: "draft" });
+  }
+
+  // New chart results are no edit: saved without moving dateUpdated, which publish compares.
+  public async saveDraftResults(
+    draft: DashboardVersionInterface,
+    content: DashboardVersionInterface["content"],
+  ): Promise<boolean> {
+    const { matchedCount } = await this._dangerousGetCollection().updateOne(
+      {
+        organization: this.context.org.id,
+        id: draft.id,
+        status: "draft",
+        dateUpdated: draft.dateUpdated,
+      },
+      { $set: { content } },
+    );
+    return matchedCount > 0;
+  }
+
+  public getAllDrafts() {
+    return this._find({ status: "draft" });
+  }
+
+  // Loses to a publish that claimed the draft first, instead of deleting what it published.
+  public async deleteDraft(dashboardId: string) {
+    await this._dangerousGetCollection().deleteOne({
+      organization: this.context.org.id,
+      dashboardId,
+      status: "draft",
+    });
+  }
+
+  public getAllForDashboard(dashboardId: string) {
+    return this._find({ dashboardId });
+  }
+
+  public async deleteAllForDashboard(dashboardId: string) {
+    await this._dangerousGetCollection().deleteMany({
+      organization: this.context.org.id,
+      dashboardId,
+    });
+  }
+}
