@@ -161,3 +161,14 @@
   max-height: 200px;
   overflow-y: auto;
 }
+
+.modeToggle {
+  position: relative;
+}
+
+// Where the earlier-chats popover hangs: the Ask half of the toggle. Nested to outrank the popover's reset.
+.modeToggle .askAnchor {
+  position: absolute;
+  inset: 0 0 0 50%;
+  pointer-events: none;
+}
