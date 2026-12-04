@@ -327,7 +327,7 @@ function MetricExperimentResultTab({
         return (
           <TableCell style={{ whiteSpace: "nowrap" }}>
             <Tooltip content={datetime(e.date)}>
-              <span>
+              <span tabIndex={0}>
                 {e.status === "running"
                   ? "Started"
                   : e.status === "draft"
