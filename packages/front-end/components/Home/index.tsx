@@ -4,6 +4,7 @@ import Heading from "@/ui/Heading";
 import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { greeting } from "./greeting";
+import JumpBackIn from "./JumpBackIn";
 import NeedsAttention from "./NeedsAttention";
 import styles from "./Home.module.scss";
 
@@ -19,6 +20,7 @@ export default function HomePage(): ReactElement {
       </Box>
       {/* Keyed so a Project switch resets the card's page. */}
       <NeedsAttention key={project} />
+      <JumpBackIn />
     </Box>
   );
 }
