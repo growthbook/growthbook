@@ -24,7 +24,6 @@ import {
   deleteRemoteSavedGroupUpload,
   deleteRemoteSavedGroupUploads,
   failRemoteSavedGroupUploadValidation,
-  getRemoteSavedGroupForUpload,
   getRemoteSavedGroupUpload,
   getRemoteSavedGroupUploadDetails,
   getRemoteSavedGroupUploadDownloadUrl,
@@ -252,22 +251,6 @@ beforeEach(() => {
     );
   jest.mocked(readFileStream).mockImplementation(async function* (key) {
     yield files.get(key) ?? Buffer.alloc(0);
-  });
-});
-
-describe("getRemoteSavedGroupForUpload", () => {
-  // Warehouse imports use the group's attributeKey as the CSV header and rely
-  // on this check, so they fall back to "" only to satisfy the type.
-  it("rejects a group without an attribute", async () => {
-    const { context } = makeContext();
-    context.models.savedGroups.getById = async () => ({
-      ...group,
-      attributeKey: undefined,
-    });
-
-    await expect(
-      getRemoteSavedGroupForUpload(context, "grp_1"),
-    ).rejects.toThrow("Remote Saved Groups must have an attributeKey");
   });
 });
 

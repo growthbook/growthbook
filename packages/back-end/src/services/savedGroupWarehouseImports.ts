@@ -40,6 +40,10 @@ export async function startWarehouseImport(
   source: SavedGroupWarehouseImportSource,
 ): Promise<SavedGroupWarehouseImportInterface> {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
+  // The CSV header; an empty one would import ids under no attribute
+  if (!group.attributeKey) {
+    throw new BadRequestError("Remote Saved Groups must have an attributeKey");
+  }
 
   const savedPopulation = await getImportPopulation(
     context,
@@ -141,8 +145,7 @@ export async function startWarehouseImport(
       population,
       factTableMap: new Map([[factTable.id, factTable]]),
       dateRange,
-      // Never empty: getRemoteSavedGroupForUpload rejects a group without one
-      attributeKey: group.attributeKey ?? "",
+      attributeKey: group.attributeKey,
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.
