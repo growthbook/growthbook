@@ -38,6 +38,9 @@ import FactTableDetailsModal from "./FactTableDetailsModal";
 import FactTableColumnsTab from "./FactTableColumnsTab";
 import FactTableFiltersTab from "./FactTableFiltersTab";
 import FactTableMetricsTab from "./FactTableMetricsTab";
+import RecommendedFactMetricsModal, {
+  getRecommendedFactMetrics,
+} from "./RecommendedFactMetricsModal";
 import AggregatedFactTablesCard from "./AggregatedFactTablesCard";
 import FactTableEventsTab from "./FactTableEventsTab";
 import FactTableSampleRows from "./FactTableSampleRows";
@@ -92,8 +95,15 @@ export default function FactTableDetailsPage({
   const actions = useFactTableActions(page);
   const [editOpen, setEditOpen] = useState(false);
   const [showSql, setShowSql] = useState(false);
+  const [showRecommended, setShowRecommended] = useState(false);
 
   const permissionsUtil = usePermissionsUtil();
+  // Checked against every metric, archived ones too, so none is suggested twice
+  const recommendedMetrics = permissionsUtil.canCreateFactMetric({
+    projects: factTable.projects,
+  })
+    ? getRecommendedFactMetrics(factTable, page.metrics)
+    : [];
   const { getOwnerDisplay } = useUser();
   const { getProjectById, projects, mutateDefinitions } = useDefinitions();
 
@@ -138,7 +148,7 @@ export default function FactTableDetailsPage({
     "filters",
     "metrics",
   ];
-  // The legacy page has its own Virtual Columns tab; here they're on Columns
+  // Old #virtual-columns links land on Columns, which lists virtual columns
   const linkedTab = hash === "virtual-columns" ? "columns" : hash;
   const tab = linkedTab && tabs.includes(linkedTab) ? linkedTab : tabs[0];
   const dialect = datasource ? getDataSourceSqlDialect(datasource.type) : null;
@@ -381,6 +391,31 @@ export default function FactTableDetailsPage({
           </TabsContent>
 
           <TabsContent value="metrics">
+            {showRecommended && (
+              <RecommendedFactMetricsModal
+                factTable={factTable}
+                metrics={recommendedMetrics}
+                close={() => setShowRecommended(false)}
+              />
+            )}
+            {!metricsEvent && recommendedMetrics.length > 0 && (
+              <Callout
+                status="info"
+                mb="3"
+                action={
+                  <Link onClick={() => setShowRecommended(true)}>
+                    View recommendations
+                  </Link>
+                }
+              >
+                We recommend creating{" "}
+                <strong>{recommendedMetrics.length}</strong>{" "}
+                {recommendedMetrics.length === 1
+                  ? "Fact Metric"
+                  : "Fact Metrics"}{" "}
+                for this Fact Table.
+              </Callout>
+            )}
             {metricsEvent ? (
               <Flex align="center" gap="3" mb="3">
                 <Text color="text-mid">
