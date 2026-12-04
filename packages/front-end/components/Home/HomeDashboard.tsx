@@ -44,7 +44,8 @@ export default function HomeDashboard({
   );
   const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
 
-  if (loading || error) {
+  // A failed background refresh keeps the dashboards it already has.
+  if (loading || (error && !dashboards.length)) {
     // Show the wait or failure only when a dashboard is expected; otherwise
     // the block may not show at all, and a skeleton would shift the page.
     if (!pickId && !currentProject?.defaultDashboardId) return null;
