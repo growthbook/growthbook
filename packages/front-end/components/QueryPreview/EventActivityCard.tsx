@@ -105,7 +105,7 @@ export default function EventActivityCard({
           <PreviewExplorer
             config={config}
             trackingSource={trackingSource}
-            emptyDescription="Run the query to see daily event counts for the last 7 complete days"
+            emptyDescription="Run the query to see daily event counts"
             warehouseUnavailableText="Event counts will be available when the warehouse is ready"
             renderChart={({ exploration }) => (
               <EventsChart

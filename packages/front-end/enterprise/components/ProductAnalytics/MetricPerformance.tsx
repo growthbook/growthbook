@@ -95,8 +95,8 @@ export default function MetricPerformance({
       <PreviewExplorer
         config={config}
         trackingSource="metric-preview"
-        emptyDescription="Run the query to see live sample data for the last 7 days"
-        incompleteDescription="Complete the metric definition to see live sample data for the last 7 days"
+        emptyDescription="Run the query to see live sample data"
+        incompleteDescription="Complete the metric definition to see live sample data"
         warehouseUnavailableText="Metric performance will be available when the warehouse is ready"
         renderChart={(state) => <MetricPreviewChart {...state} />}
         note={note}

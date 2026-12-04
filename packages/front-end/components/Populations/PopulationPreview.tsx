@@ -107,7 +107,7 @@ export default function PopulationPreview({
         <PreviewExplorer
           config={config}
           trackingSource="population-preview"
-          emptyDescription="Run the query to see daily member counts for the last 7 complete days"
+          emptyDescription="Run the query to see daily member counts"
           incompleteDescription="Complete the definition to preview members"
           warehouseUnavailableText="The preview will be available when the warehouse is ready"
           renderChart={({ exploration, submittedExploreState }) => (
