@@ -1,0 +1,268 @@
+import {
+  DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
+  ExperimentSignalsDimension,
+  getDimensionSignalRows,
+  getHealthSettings,
+  getPendingDimensionFindingsEntry,
+  isSafeDimensionFindingsKey,
+} from "shared/enterprise";
+import {
+  ExperimentMetricInterface,
+  quantileMetricType,
+} from "shared/experiments";
+import { getSnapshotAnalysis } from "shared/util";
+import { ExperimentReportResultDimension } from "shared/types/report";
+import {
+  ExperimentSnapshotInterface,
+  ExperimentSnapshotSettings,
+} from "shared/types/experiment-snapshot";
+import { MetricDefaults } from "shared/types/organization";
+import { ReqContext } from "back-end/types/request";
+import { ApiReqContext } from "back-end/types/api";
+import { findSnapshotById } from "back-end/src/models/ExperimentSnapshotModel";
+import { getMetricDefaultsForOrg } from "back-end/src/services/organizations";
+import { logger } from "back-end/src/util/logger";
+
+type Context = ReqContext | ApiReqContext;
+
+// Warned about rather than capped: dropping rows would leave testsRun counting
+// tests whose rows are gone, and a reader corrects p-values with that count.
+const FINDINGS_ROW_WARN_THRESHOLD = 1000;
+
+export type DimensionFindingsRowsArgs = Parameters<
+  typeof getDimensionSignalRows
+>[0];
+
+export function getDimensionFindingsRowsArgs({
+  results,
+  overall,
+  settings,
+  metricMap,
+  metricDefaults,
+  srmThreshold,
+  fdrSome,
+}: {
+  results: ExperimentReportResultDimension[];
+  overall: ExperimentReportResultDimension;
+  settings: Pick<
+    ExperimentSnapshotSettings,
+    "variations" | "goalMetrics" | "secondaryMetrics" | "guardrailMetrics"
+  >;
+  metricMap: Map<string, ExperimentMetricInterface>;
+  metricDefaults: MetricDefaults;
+  srmThreshold: number;
+  fdrSome: number;
+}): DimensionFindingsRowsArgs {
+  const metricIds = [
+    ...new Set([
+      ...settings.goalMetrics,
+      ...settings.secondaryMetrics,
+      ...settings.guardrailMetrics,
+    ]),
+  ];
+
+  const quantileMetricIds = metricIds.filter((id) => {
+    const metric = metricMap.get(id);
+    return !!metric && !!quantileMetricType(metric);
+  });
+
+  // The same resolution hasEnoughData uses, so a value is tested here exactly
+  // when the results table would call it enough data.
+  const minSampleSizes = Object.fromEntries(
+    metricIds.map((id) => [
+      id,
+      metricMap.get(id)?.minSampleSize ?? metricDefaults.minimumSampleSize ?? 0,
+    ]),
+  );
+
+  return {
+    results,
+    overall,
+    // The analysis pairs results with variations by index, baseline first.
+    variationIds: settings.variations.map((v) => v.id),
+    metricIds,
+    goalMetricIds: settings.goalMetrics,
+    guardrailMetricIds: settings.guardrailMetrics,
+    quantileMetricIds,
+    minSampleSizes,
+    srmThreshold,
+    fdrSome,
+  };
+}
+
+type DimensionFindingsTarget = {
+  sourceSnapshotId: string;
+  dimensionId: string;
+};
+
+function getDimensionFindingsTarget(
+  context: Context,
+  snapshot: ExperimentSnapshotInterface,
+): DimensionFindingsTarget | null {
+  const sourceSnapshotId = snapshot.sourceSnapshotId;
+  if (!sourceSnapshotId) return null;
+
+  // Only a breakdown this update planned may write. An on-demand analysis of a
+  // pre-computed dimension also carries sourceSnapshotId, and its analysis
+  // settings need not match the overall its rows would be compared against.
+  if (snapshot.triggeredBy !== "dag") return null;
+
+  if (!context.hasPremiumFeature("dimension-findings")) return null;
+
+  // Not snapshot.dimension: that is free text and may carry a prefix.
+  const dimensionId = snapshot.analyses[0]?.settings.dimensions[0];
+  if (!dimensionId || !isSafeDimensionFindingsKey(dimensionId)) return null;
+
+  return { sourceSnapshotId, dimensionId };
+}
+
+export async function createDimensionFindingsForUpdate({
+  context,
+  experimentId,
+  snapshot,
+  dagId,
+  dimensionIds,
+}: {
+  context: Context;
+  experimentId: string;
+  snapshot: Pick<ExperimentSnapshotInterface, "id" | "phase">;
+  dagId: string;
+  dimensionIds: string[];
+}): Promise<void> {
+  // Checked first: create() throws synchronously without the feature.
+  if (!context.hasPremiumFeature("dimension-findings")) return;
+
+  const safeDimensionIds = dimensionIds.filter((id) =>
+    isSafeDimensionFindingsKey(id),
+  );
+  if (safeDimensionIds.length !== dimensionIds.length) {
+    logger.info(
+      {
+        experimentId,
+        skipped: dimensionIds.filter((id) => !isSafeDimensionFindingsKey(id)),
+      },
+      "Leaving dimensions that cannot key a findings document out of the update",
+    );
+  }
+  if (!safeDimensionIds.length) return;
+
+  const dimensions: Record<string, ExperimentSignalsDimension> =
+    Object.fromEntries(
+      safeDimensionIds.map((id) => [id, getPendingDimensionFindingsEntry()]),
+    );
+
+  try {
+    await context.models.dimensionFindings.create({
+      experiment: experimentId,
+      phase: snapshot.phase,
+      snapshotId: snapshot.id,
+      dagId,
+      settings: DEFAULT_EXPERIMENT_SIGNALS_SETTINGS,
+      dimensions,
+    });
+  } catch (e) {
+    // No document means the update was not checked for signals, which must not
+    // stop it from queueing its breakdowns.
+    logger.error(
+      { err: e, experimentId, snapshotId: snapshot.id },
+      "Failed to create the dimension findings of an Overall Results update",
+    );
+  }
+}
+
+export async function writeDimensionFindingsForBreakdown({
+  context,
+  snapshot,
+  metricMap,
+}: {
+  context: Context;
+  snapshot: ExperimentSnapshotInterface;
+  metricMap: Map<string, ExperimentMetricInterface>;
+}): Promise<void> {
+  const target = getDimensionFindingsTarget(context, snapshot);
+  if (!target) return;
+  const { sourceSnapshotId, dimensionId } = target;
+
+  // Cheaper than loading the main snapshot, so it gates that load.
+  const doc =
+    await context.models.dimensionFindings.getBySnapshotId(sourceSnapshotId);
+  if (!doc) return;
+  if (!Object.prototype.hasOwnProperty.call(doc.dimensions, dimensionId)) {
+    return;
+  }
+
+  const results = getSnapshotAnalysis(snapshot)?.results ?? null;
+  const mainSnapshot = await findSnapshotById(context, sourceSnapshotId);
+  const overall = mainSnapshot
+    ? (getSnapshotAnalysis(mainSnapshot)?.results[0] ?? null)
+    : null;
+
+  if (!results || !overall) {
+    await context.models.dimensionFindings.markDimensionFindingsFailed(
+      sourceSnapshotId,
+      dimensionId,
+      {
+        breakdownSnapshotId: snapshot.id,
+        error: results
+          ? "The Overall Results of this update could not be read"
+          : "The results of this breakdown could not be read",
+      },
+    );
+    return;
+  }
+
+  const { testsRun, testsByMetric, signals } = getDimensionSignalRows(
+    getDimensionFindingsRowsArgs({
+      results,
+      overall,
+      settings: snapshot.settings,
+      metricMap,
+      metricDefaults: getMetricDefaultsForOrg(context),
+      srmThreshold: getHealthSettings(context.org.settings).srmThreshold,
+      // The stored setting, not the constant: a reader corrects the p-values
+      // of every dimension with the document's own fdrSome.
+      fdrSome: doc.settings.fdrSome,
+    }),
+  );
+
+  if (signals.length > FINDINGS_ROW_WARN_THRESHOLD) {
+    logger.warn(
+      { snapshotId: snapshot.id, dimensionId, rows: signals.length },
+      "A dimension stored an unusually large number of findings rows",
+    );
+  }
+
+  await context.models.dimensionFindings.setDimensionFindingsEntry(
+    sourceSnapshotId,
+    dimensionId,
+    {
+      status: "done",
+      // The breakdown's own snapshot, which is a new one on a retry.
+      snapshotId: snapshot.id,
+      testsRun,
+      testsByMetric,
+      signals,
+    },
+  );
+}
+
+export async function markDimensionFindingsFailedForBreakdown({
+  context,
+  snapshot,
+  error,
+}: {
+  context: Context;
+  snapshot: ExperimentSnapshotInterface;
+  error: string;
+}): Promise<void> {
+  const target = getDimensionFindingsTarget(context, snapshot);
+  if (!target) return;
+
+  // The model's filter already refuses an unplanned dimension and one that is
+  // already done, so the document does not need to be read first.
+  await context.models.dimensionFindings.markDimensionFindingsFailed(
+    target.sourceSnapshotId,
+    target.dimensionId,
+    { breakdownSnapshotId: snapshot.id, error },
+  );
+}
