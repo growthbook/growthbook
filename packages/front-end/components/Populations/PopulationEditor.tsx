@@ -156,7 +156,7 @@ export default function PopulationEditor({
   if (missing.rowFilters) {
     missingFields.push("finish or remove unfinished row filters");
   }
-  if (missing.comparison) missingFields.push("enter a threshold comparison");
+  if (missing.comparison) missingFields.push("enter a threshold amount");
   const missingMessage = missingFields.length
     ? upperFirst(
         new Intl.ListFormat("en", { type: "conjunction" }).format(
@@ -403,8 +403,7 @@ export default function PopulationEditor({
                         </Flex>
                         {missing.comparison && (
                           <Text size="sm" color="text-mid" as="p">
-                            Enter a comparison, such as &quot;&gt;=3&quot;, or
-                            remove the threshold.
+                            Enter an amount, or remove the threshold
                           </Text>
                         )}
                       </Flex>

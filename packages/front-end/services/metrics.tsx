@@ -397,7 +397,7 @@ export function validateFactMetricFormValues(
   if (type !== "funnel") {
     const numerator = values.numerator;
     if (numerator.aggregateFilterColumn && !numerator.aggregateFilter?.trim()) {
-      throw new Error("Enter a threshold comparison, such as >= 3.");
+      throw new Error("Enter a threshold amount");
     }
     if (
       numerator.aggregateFilterColumn &&

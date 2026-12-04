@@ -1,7 +1,17 @@
+import { useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { FactTableDefinition } from "shared/types/fact-table";
+import { parseAggregateFilter } from "shared/aggregate-filters";
 import TextField from "@/ui/TextField";
 import Text from "@/ui/Text";
+import SelectField, {
+  FormatOptionLabelType,
+} from "@/components/Forms/SelectField";
+import {
+  COMPARISON_OPERATORS,
+  formatOperatorLabel,
+  OperatorOption,
+} from "@/components/Features/conditionOperatorOptions";
 import ShapeSelect, {
   SHAPE_LABELS,
 } from "@/components/FactTables/MetricEditor/ShapeSelect";
@@ -20,8 +30,112 @@ export type ThresholdBasisValue = {
   aggregateFilter?: string;
 };
 
+const OPERATOR_SQL: Record<string, string> = {
+  $eq: "=",
+  $ne: "!=",
+  $gt: ">",
+  $gte: ">=",
+  $lt: "<",
+  $lte: "<=",
+};
+const DEFAULT_OPERATOR = "$gte";
+// Wide enough for the symbol it shows; its menu spells each one out.
+const OPERATOR_WIDTH = "64px";
+const AMOUNT = /^\d+(\.\d+)?$/;
+
+function operatorFor(sql: string): OperatorOption | undefined {
+  const normalized = sql === "<>" ? "!=" : sql;
+  return COMPARISON_OPERATORS.find((o) => OPERATOR_SQL[o.value] === normalized);
+}
+
+// Read back with the operators' symbols, such as "≥ 3".
+function comparisonText(aggregateFilter: string): string {
+  const { conditions, invalid } = parseAggregateFilter(aggregateFilter);
+  if (!conditions.length && !invalid.length) return "—";
+  return [
+    ...conditions.map(
+      (c) => `${operatorFor(c.operator)?.icon ?? c.operator} ${c.value}`,
+    ),
+    ...invalid,
+  ].join(" and ");
+}
+
+// An operator picked from the condition editor's list, then an amount. A
+// saved filter it can't show, such as ">=3,<10", stays editable as text.
+function ComparisonInput({
+  value,
+  onChange,
+  width,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  width?: string;
+}) {
+  const { conditions, invalid } = parseAggregateFilter(value);
+  const [operator, setOperator] = useState(
+    operatorFor(conditions[0]?.operator ?? "")?.value ?? DEFAULT_OPERATOR,
+  );
+  const [amount, setAmount] = useState(conditions[0]?.value ?? "");
+
+  if (conditions.length > 1 || invalid.length) {
+    return (
+      <Box width={width}>
+        <TextField
+          aria-label="Comparison"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      </Box>
+    );
+  }
+
+  const write = (nextOperator: string, nextAmount: string) =>
+    onChange(
+      AMOUNT.test(nextAmount)
+        ? `${OPERATOR_SQL[nextOperator]}${nextAmount}`
+        : "",
+    );
+
+  return (
+    <>
+      <Box width={OPERATOR_WIDTH}>
+        <SelectField
+          size="md"
+          aria-label="Operator"
+          value={operator}
+          options={COMPARISON_OPERATORS}
+          sort={false}
+          isSearchable={false}
+          formatOptionLabel={formatOperatorLabel as FormatOptionLabelType}
+          containerStyles={{
+            menu: (base) => ({ ...base, minWidth: 240 }),
+          }}
+          onChange={(v) => {
+            setOperator(v);
+            write(v, amount);
+          }}
+        />
+      </Box>
+      <Box width={width}>
+        <TextField
+          aria-label="Amount"
+          type="number"
+          min={0}
+          step="any"
+          placeholder="3"
+          value={amount}
+          onChange={(e) => {
+            setAmount(e.target.value);
+            write(operator, e.target.value);
+          }}
+        />
+      </Box>
+    </>
+  );
+}
+
 // The ONE row (spec): Shape (count|sum only) + Column (if applicable) +
-// comparison text. Shared by the standalone Threshold type and
+// comparison. Shared by the standalone Threshold type and
 // RetentionFields' optional threshold - both write the same
 // aggregateFilterColumn/aggregateFilter pair.
 export function ThresholdBasisRow({
@@ -42,7 +156,7 @@ export function ThresholdBasisRow({
     shapeFromColumnRef({ column: value.aggregateFilterColumn || "$$count" }) ??
     "count";
 
-  // Read back as a phrase, such as "Sum of Revenue >= 3".
+  // Read back as a phrase, such as "Sum of Revenue ≥ 3".
   if (!canEdit) {
     const hasColumn =
       columnsForShape(shape, factTable, { hasCountDistinctHLL: () => false })
@@ -53,7 +167,7 @@ export function ThresholdBasisRow({
         {hasColumn
           ? ` of ${columnValueLabel(value.aggregateFilterColumn || "", factTable)}`
           : ""}{" "}
-        {value.aggregateFilter || "—"}
+        {comparisonText(value.aggregateFilter || "")}
       </Text>
     );
   }
@@ -96,17 +210,30 @@ export function ThresholdBasisRow({
           onChange({ ...value, aggregateFilterColumn: column })
         }
       />
-      <Box width={width}>
-        <TextField
-          label={inline ? undefined : "Comparison"}
-          aria-label={inline ? "Comparison" : undefined}
-          placeholder=">= 3"
+      {inline ? (
+        <ComparisonInput
+          width={width}
           value={value.aggregateFilter || ""}
-          onChange={(e) =>
-            onChange({ ...value, aggregateFilter: e.target.value })
+          onChange={(aggregateFilter) =>
+            onChange({ ...value, aggregateFilter })
           }
         />
-      </Box>
+      ) : (
+        <Flex direction="column">
+          <Text as="label" weight="semibold">
+            Comparison
+          </Text>
+          <Flex gap="2" align="center">
+            <ComparisonInput
+              width={HALF_WIDTH}
+              value={value.aggregateFilter || ""}
+              onChange={(aggregateFilter) =>
+                onChange({ ...value, aggregateFilter })
+              }
+            />
+          </Flex>
+        </Flex>
+      )}
     </Flex>
   );
 }
