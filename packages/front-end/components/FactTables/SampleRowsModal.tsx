@@ -148,12 +148,17 @@ export function RowFilterSampleRowsModal({
         ) : null}
 
         <Tabs defaultValue="results">
-          <Flex align="center" justify="between" gap="3">
-            <TabsList>
+          <Flex
+            align="center"
+            justify="between"
+            gap="3"
+            style={{ boxShadow: "inset 0 -1px 0 0 var(--slate-a3)" }}
+          >
+            <TabsList style={{ boxShadow: "none" }}>
               <TabsTrigger value="results">Sample rows</TabsTrigger>
               <TabsTrigger value="where">Generated SQL</TabsTrigger>
             </TabsList>
-            <Flex align="center" gap="3">
+            <Flex align="center" gap="3" pl="2" flexShrink="0">
               {resultsAreStale ? (
                 <HelperText status="warning" size="sm">
                   Filters changed
@@ -164,7 +169,6 @@ export function RowFilterSampleRowsModal({
                 body="Fill out all filters first"
               >
                 <Button
-                  size="sm"
                   variant="ghost"
                   disabled={!canRunQuery}
                   loading={loading}
