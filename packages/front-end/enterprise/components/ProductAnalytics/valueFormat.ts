@@ -144,10 +144,14 @@ export function getExplorationColumnFormat(
 }
 
 function formatCompactCurrency(value: number, currency: string): string {
+  // Below the first abbreviation, a fractional amount keeps both decimals:
+  // "$0.50", not "$0.5".
+  const showCents = Math.abs(value) < 1000 && !Number.isInteger(value);
   return new Intl.NumberFormat(undefined, {
     style: "currency",
     currency,
     notation: "compact",
+    minimumFractionDigits: showCents ? 2 : 0,
     maximumFractionDigits: 2,
   }).format(value);
 }

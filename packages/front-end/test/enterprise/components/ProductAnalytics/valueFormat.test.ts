@@ -354,6 +354,12 @@ describe("value axis ticks", () => {
     ).toEqual(["$0", "$250", "$750", "$1K", "$1.25K"]);
   });
 
+  it("keeps both decimals on a fractional currency tick", () => {
+    expect(
+      [0, 0.5, 1, 1.5].map((v) => formatExplorerAxisTick(v, "currency", opts)),
+    ).toEqual(["$0", "$0.50", "$1", "$1.50"]);
+  });
+
   it("shows durations and sizes as plain numbers with the unit in the title", () => {
     expect(formatExplorerAxisTick(3600, "time:seconds", opts)).toBe(
       "plain 3600",
