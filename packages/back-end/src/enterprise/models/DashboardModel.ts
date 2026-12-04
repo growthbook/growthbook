@@ -252,16 +252,22 @@ export class DashboardModel extends BaseClass {
     return true;
   }
 
+  // A dashboard with no owner is managed by admins only.
+  private isOwnerOrAdmin(doc: DashboardInterface): boolean {
+    return (
+      (!!doc.userId && doc.userId === this.context.userId) ||
+      this.context.permissions.canSuperDeleteReport()
+    );
+  }
+
   protected canUpdate(
     existing: DashboardInterface,
     updates: UpdateProps<DashboardInterface>,
   ): boolean {
-    const isOwner = this.context.userId === existing.userId;
-    const isAdmin = this.context.permissions.canSuperDeleteReport();
-    const canManageOwnerAndSharing = isOwner || isAdmin;
-
-    // Non-owners & non-admins can't update owner or sharing/edit levels for Dashboards
-    if (!canManageOwnerAndSharing) {
+    // Non-owners & non-admins can't edit private dashboards, or update owner
+    // or sharing/edit levels for any dashboard
+    if (!this.isOwnerOrAdmin(existing)) {
+      if (existing.editLevel === "private") return false;
       if ("userId" in updates && updates.userId !== existing.userId) {
         throw new Error(
           "You are not authorized to change the owner of this dashboard.",
@@ -322,9 +328,7 @@ export class DashboardModel extends BaseClass {
 
   protected canDelete(doc: DashboardInterface): boolean {
     // A user must have the permission, and be the owner or an admin to delete a dashboard
-    const isOwner = this.context.userId === doc.userId;
-    const isAdmin = this.context.permissions.canManageOrgSettings();
-    if (!isOwner && !isAdmin) {
+    if (!this.isOwnerOrAdmin(doc)) {
       return false;
     }
     if (doc.experimentId) {
