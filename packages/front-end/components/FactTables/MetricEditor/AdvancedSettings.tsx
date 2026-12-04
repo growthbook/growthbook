@@ -1,4 +1,4 @@
-import { ReactNode, useState } from "react";
+import { FocusEvent, ReactNode, useState } from "react";
 import { UseFormReturn } from "react-hook-form";
 import { DEFAULT_REGRESSION_ADJUSTMENT_DAYS } from "shared/constants";
 import { Box, Flex, Separator } from "@radix-ui/themes";
@@ -128,12 +128,25 @@ export default function AdvancedSettings({
     p.proper
       ? `Proper prior · Mean ${p.mean} · Standard deviation ${p.stddev}`
       : "Improper prior";
-  // A cleared or partial number keeps the last one, so a save never sends NaN.
-  const keepLastNumber =
-    (name: "priorSettings.mean" | "priorSettings.stddev") => (v: unknown) => {
-      const n = String(v).trim() === "" ? NaN : Number(v);
-      return Number.isFinite(n) ? n : form.getValues(name);
+  // A cleared or partial number keeps the last one, so a save never sends
+  // NaN, and the box shows that number again once it loses focus.
+  const priorNumberField = (
+    name: "priorSettings.mean" | "priorSettings.stddev",
+  ) => {
+    const field = form.register(name, {
+      setValueAs: (v: unknown) => {
+        const n = String(v).trim() === "" ? NaN : Number(v);
+        return Number.isFinite(n) ? n : form.getValues(name);
+      },
+    });
+    return {
+      ...field,
+      onBlur: async (e: FocusEvent<HTMLInputElement>) => {
+        await field.onBlur(e);
+        form.setValue(name, form.getValues(name));
+      },
     };
+  };
   const cupedText = (on: boolean | undefined, days: number | undefined) =>
     on
       ? `On · ${days ?? DEFAULT_REGRESSION_ADJUSTMENT_DAYS} day lookback`
@@ -375,9 +388,7 @@ export default function AdvancedSettings({
                           aria-label="Prior mean"
                           type="number"
                           step="any"
-                          {...form.register("priorSettings.mean", {
-                            setValueAs: keepLastNumber("priorSettings.mean"),
-                          })}
+                          {...priorNumberField("priorSettings.mean")}
                         />
                       </Box>
                       <Text>Standard deviation</Text>
@@ -386,9 +397,7 @@ export default function AdvancedSettings({
                           aria-label="Prior standard deviation"
                           type="number"
                           step="any"
-                          {...form.register("priorSettings.stddev", {
-                            setValueAs: keepLastNumber("priorSettings.stddev"),
-                          })}
+                          {...priorNumberField("priorSettings.stddev")}
                         />
                       </Box>
                     </Flex>
