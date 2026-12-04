@@ -8,6 +8,7 @@ import HelperText from "@/ui/HelperText";
 import Link from "@/ui/Link";
 import MultiSelectField from "@/ui/MultiSelectField";
 import OptionCheck from "@/components/Forms/OptionCheck";
+import Tooltip from "@/ui/Tooltip";
 import StatusDot from "@/components/Experiment/StatusDot";
 import { ColorOption } from "@/components/Tags/TagsInput";
 import styles from "./EnvironmentScopeField.module.scss";
@@ -22,8 +23,14 @@ const WIPE_MS = 200;
 // The feature's state in an environment, kept apart from the picker's checks.
 const stateColor = (on: boolean) => (on ? "var(--green-9)" : "var(--gray-a8)");
 
-function EnvironmentDot({ on }: { on: boolean }) {
-  return (
+const stateTip = (on: boolean) => (
+  <>
+    Environment is <strong>{on ? "on" : "off"}</strong>
+  </>
+);
+
+function EnvironmentDot({ on, tip }: { on: boolean; tip?: ReactNode }) {
+  const dot = (
     <StatusDot
       inline
       color={stateColor(on)}
@@ -31,6 +38,7 @@ function EnvironmentDot({ on }: { on: boolean }) {
       aria-label={on ? "On" : "Off"}
     />
   );
+  return tip ? <Tooltip content={tip}>{dot}</Tooltip> : dot;
 }
 
 // Rule-level environment scope editor. Sits under the Description field in
@@ -167,7 +175,18 @@ export default function RuleEnvironmentScopeField({
   const envValue = (id: string) =>
     chipState ? (
       <Flex as="span" align="center" gap="1" className={styles.envChip}>
-        <EnvironmentDot on={chipOn(id)} />
+        <EnvironmentDot
+          on={chipOn(id)}
+          tip={
+            pickTurnsOn ? (
+              <>
+                Environment will start <strong>on</strong>
+              </>
+            ) : (
+              stateTip(chipOn(id))
+            )
+          }
+        />
         {id}
       </Flex>
     ) : (
@@ -176,7 +195,10 @@ export default function RuleEnvironmentScopeField({
   const envOption = (id: string) =>
     stateKnown ? (
       <Flex align="center" gap="1">
-        <EnvironmentDot on={!disabledSet.has(id)} />
+        <EnvironmentDot
+          on={!disabledSet.has(id)}
+          tip={stateTip(!disabledSet.has(id))}
+        />
         {id}
       </Flex>
     ) : (
