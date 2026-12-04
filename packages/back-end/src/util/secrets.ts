@@ -420,6 +420,18 @@ if ((prod || !IS_LOCALHOST) && secretAPIKey === "dev") {
 }
 export const SECRET_API_KEY = secretAPIKey;
 
+// Docs search for agents, proxied to Mintlify.
+export const MINTLIFY_ASSISTANT_API_KEY =
+  process.env.MINTLIFY_ASSISTANT_API_KEY || "";
+export const MINTLIFY_DOCS_DOMAIN =
+  process.env.MINTLIFY_DOCS_DOMAIN || "growthbook-ea15456d";
+// Per caller, per docs route; search and page each get this many a minute.
+export const DOCS_LOOKUP_RATE_LIMIT_MAX = parseEnvInt(
+  process.env.DOCS_LOOKUP_RATE_LIMIT_MAX,
+  30,
+  { min: 1, name: "DOCS_LOOKUP_RATE_LIMIT_MAX" },
+);
+
 // Fallback provider API keys, so a self-hosted install can be configured
 // entirely from the environment. See services/aiCredentials.ts for precedence.
 export const OPENAI_API_KEY = process.env.OPENAI_API_KEY || "";
@@ -551,6 +563,11 @@ export const SUPERADMIN_DEFAULT_ROLE =
 // Super admin only applies to logins whose IdP `sub` starts with this (e.g. "google-oauth2|")
 export const SUPER_ADMIN_AUTH_SUB_PREFIX =
   process.env.SUPER_ADMIN_AUTH_SUB_PREFIX ?? "";
+
+// Ends the deprecated proxy reads a super admin's personal access token still gets
+export const DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT = stringToBoolean(
+  process.env.DISABLE_LEGACY_PROXY_SUPER_ADMIN_PAT,
+);
 
 export const CLOUD_SECRET = process.env.CLOUD_SECRET ?? "";
 

@@ -1,3 +1,4 @@
+import { diffMergePatch } from "../src/util/deep-merge";
 import {
   setOwnValueProperty,
   removeOwnValueProperty,
@@ -28,6 +29,7 @@ import {
   findSiblingSchemaConflicts,
   findIncompatibleConfigValueKeys,
   resolveConfigChain,
+  resolveConfigMergeBase,
   selectScopedOverride,
   findScopedOverrideStructuralErrors,
   configPublishEnvironments,
@@ -929,6 +931,24 @@ describe("resolveConfigChain — value merge precedence", () => {
     expect(byKey.get("c")!.source).toBe("leaf");
   });
 
+  it("puts a node's layer over its ancestors and under its own keys", () => {
+    const { fields } = resolveConfigChain(
+      [
+        { key: "base", value: JSON.stringify({ a: 1, b: { x: 1, y: 1 } }) },
+        { key: "child", value: JSON.stringify({ b: { y: 2 }, c: 3 }) },
+        { key: "leaf", value: JSON.stringify({ d: 4 }) },
+      ],
+      (node) => (node.key === "child" ? { a: 2, b: { x: 9 }, c: 0 } : null),
+    );
+    expect(Object.fromEntries(fields.map((f) => [f.key, f.value]))).toEqual({
+      a: 2,
+      b: { x: 9, y: 2 },
+      c: 3,
+      d: 4,
+    });
+    expect(fields.find((f) => f.key === "a")!.source).toBe("child");
+  });
+
   it("ignores the $extends merge directive when collecting values", () => {
     const byKey = valueByKey([
       {
@@ -1021,6 +1041,41 @@ describe("resolveConfigChain — value merge precedence", () => {
     expect(byKey.get("b")!.source).toBe("theme");
     expect(byKey.get("c")!.value).toBe(3);
     expect(byKey.get("c")!.source).toBe("leaf");
+  });
+});
+
+describe("resolveConfigMergeBase", () => {
+  const chain = [
+    { key: "root", value: JSON.stringify({ retry: { attempts: 3 } }) },
+    { key: "parent", value: JSON.stringify({ $extends: ["@const:p"] }) },
+    {
+      key: "child",
+      value: JSON.stringify({
+        $extends: ["@const:c"],
+        retry: { delay: 1 },
+        own: true,
+      }),
+    },
+  ];
+  const layers: Record<string, Record<string, unknown>> = {
+    parent: { retry: { attempts: 5 } },
+    child: { region: "eu" },
+  };
+
+  it("resolves beneath the Config's own keys, with every Constant layer", () => {
+    const base = resolveConfigMergeBase(
+      chain,
+      "child",
+      (node) => layers[node.key] ?? null,
+    );
+    expect(base.map((f) => [f.key, f.value, f.source])).toEqual([
+      ["retry", { attempts: 5 }, "parent"],
+      ["region", "eu", "child"],
+    ]);
+    // An entered value the layer overrides is kept, not read as inherited.
+    expect(
+      diffMergePatch(base[0].value, { attempts: 3, delay: 2 }).patch,
+    ).toEqual({ attempts: 3, delay: 2 });
   });
 });
 

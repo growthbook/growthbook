@@ -44,6 +44,7 @@ import {
   stemRuleId,
   stripConfigExtends,
   toApiNamespace,
+  getValidation,
   validateFeatureValue,
   contextualBanditTargetingServes,
   monitoringConfigToApi,
@@ -4264,12 +4265,28 @@ export function validateFeatureRuleValues(
   }
 }
 
+// A sparse rule's value is checked as what it serves, merged onto the default
+// value. Without one it's checked as the whole value.
+type SchemaCheckedFeature = Pick<FeatureInterface, "valueType" | "jsonSchema"> &
+  Partial<Pick<FeatureInterface, "defaultValue">>;
+
+// Only a schema judges a sparse value by what it's merged onto. A type check
+// reads the value alone, so a new default value doesn't reopen it.
+function sparseBaseFor(
+  feature: SchemaCheckedFeature,
+  values: FeatureValues,
+): string | undefined {
+  return getValidation(feature).validationEnabled
+    ? (values.defaultValue ?? feature.defaultValue)
+    : undefined;
+}
+
 // Enforce value types even when schema validation is skipped. Pass the EFFECTIVE feature —
 // i.e. one already carrying the inbound/draft `jsonSchema`, `valueType`, so a
 // request that changes the schema validates against the new schema.
 export function assertFeatureValuesValid(
   context: ReqContext | ApiReqContext,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): void {
@@ -4278,8 +4295,10 @@ export function assertFeatureValuesValid(
     : feature;
   mapChangedFeatureValues(
     values,
-    (value, label) => assertStorableFeatureValue(valueFeature, value, label),
+    (value, label, sparseBase) =>
+      assertStorableFeatureValue(valueFeature, value, label, sparseBase),
     previous,
+    sparseBaseFor(valueFeature, values),
   );
 }
 
@@ -4310,29 +4329,30 @@ export function assertHoldoutValueValid(
 // weigh them (throw, or emit a publish gate). Shared by the throwing assert and
 // the REST publish handler's gate collector.
 export function collectFeatureValueErrorsForPublish(
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): string[] {
   const errors: string[] = [];
   mapChangedFeatureValues(
     values,
-    (value, label) => {
+    (value, label, sparseBase) => {
       try {
-        validateFeatureValue(feature, value, label);
+        validateFeatureValue(feature, value, label, sparseBase);
       } catch (e) {
         errors.push(e instanceof Error ? e.message : String(e));
       }
       return value;
     },
     previous,
+    sparseBaseFor(feature, values),
   );
   return errors;
 }
 
 export function assertFeatureValuesValidForPublish(
   context: ReqContext | ApiReqContext,
-  feature: Pick<FeatureInterface, "valueType" | "jsonSchema">,
+  feature: SchemaCheckedFeature,
   values: FeatureValues,
   previous?: FeatureValues,
 ): void {
@@ -4441,6 +4461,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
               valFeature,
               v.value,
               `${ruleLabel} variation ${i + 1}`,
+              r.sparse ? feature.defaultValue : null,
             ),
           })),
           ...(r.sparse !== undefined && { sparse: r.sparse }),
@@ -4496,6 +4517,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
+            r.sparse ? feature.defaultValue : null,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],
@@ -4520,6 +4542,7 @@ export const fromApiEnvSettingsRulesToFeatureEnvSettingsRules = (
             valFeature,
             r.value,
             `${ruleLabel} value`,
+            r.sparse ? feature.defaultValue : null,
           ),
           condition: r.condition,
           savedGroups: resolveSavedGroupsInput(r) ?? [],
@@ -5170,11 +5193,15 @@ export async function getMergeResultPublishEnvs({
     ),
   ];
   const rampEnvs = rampActionFootprint({
+    featureId: feature.id,
     rampActions,
     liveRules: filledLiveRules,
     environmentIds: effectiveEnvironmentIds,
+    // Unfiltered, as the detach reads them: a hidden schedule still sizes its reach.
     schedules: detachScheduleIds.length
-      ? await context.models.rampSchedules.getByIds(detachScheduleIds)
+      ? await context.models.rampSchedules.dangerousGetByIdsBypassPermission(
+          detachScheduleIds,
+        )
       : [],
   });
   if (rampEnvs === "all") return [...effectiveEnvironmentIds];

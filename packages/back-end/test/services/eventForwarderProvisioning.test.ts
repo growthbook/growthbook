@@ -1,8 +1,14 @@
 import { BigQueryConnectionParams } from "shared/types/integrations/bigquery";
 import { DataSourceInterface } from "shared/types/datasource";
-import { provisionEventForwarderThroughLicenseServer } from "back-end/src/services/eventForwarder/connector";
+import {
+  provisionEventForwarderThroughLicenseServer,
+  updateEventForwarderCredentialsThroughLicenseServer,
+} from "back-end/src/services/eventForwarder/connector";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
-import { postProvisionEventForwarderToLicenseServer } from "back-end/src/enterprise/licenseUtil";
+import {
+  postProvisionEventForwarderToLicenseServer,
+  postUpdateEventForwarderCredentialsToLicenseServer,
+} from "back-end/src/enterprise/licenseUtil";
 import {
   decryptEventForwarderConfigModel,
   getBigQueryEventForwarderProjectId,
@@ -40,6 +46,10 @@ const mockedGetDataSourceById = getDataSourceById as jest.MockedFunction<
 const mockedProvisionRemote =
   postProvisionEventForwarderToLicenseServer as jest.MockedFunction<
     typeof postProvisionEventForwarderToLicenseServer
+  >;
+const mockedUpdateCredentialsRemote =
+  postUpdateEventForwarderCredentialsToLicenseServer as jest.MockedFunction<
+    typeof postUpdateEventForwarderCredentialsToLicenseServer
   >;
 const mockedDecrypt = decryptEventForwarderConfigModel as jest.MockedFunction<
   typeof decryptEventForwarderConfigModel
@@ -89,6 +99,21 @@ function datasource(): DataSourceInterface {
     dateUpdated: new Date(),
   };
 }
+
+const baseConfig = {
+  id: "efc_1",
+  organization: "org1",
+  datasourceId: "ds_1",
+  projects: [],
+  topic: "topic_1",
+  schemaId: 0,
+  sinkType: "bigquery" as const,
+  config: "encrypted",
+  status: "pending" as const,
+  connectorName: "connector_1",
+  connectorId: "",
+  lastProvisioningError: "",
+};
 
 describe("provisionEventForwarderThroughLicenseServer", () => {
   beforeEach(() => {
@@ -158,6 +183,15 @@ describe("provisionEventForwarderThroughLicenseServer", () => {
       { defaultProject: "my-project" } as BigQueryConnectionParams,
     );
 
+    // Exact match: warehouse credentials and attributeSchema must not be sent.
+    expect(mockedProvisionRemote).toHaveBeenCalledWith({
+      organizationId: "org1",
+      datasourceId: "ds_1",
+      topic: "topic_1",
+      sinkType: "bigquery",
+      connectorName: undefined,
+      connectorId: undefined,
+    });
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith(config, {
       schemaId: 12,
@@ -170,4 +204,60 @@ describe("provisionEventForwarderThroughLicenseServer", () => {
     expect(mockedEnsureFeatureUsage).toHaveBeenCalled();
     expect(mockedEnsureFactTable).toHaveBeenCalled();
   });
+
+  it("sends no Snowflake credentials when provisioning", async () => {
+    const context = {
+      org: { id: "org1", settings: {} },
+      models: {
+        eventForwarderConfigs: {
+          update: jest.fn(async (existing, updates) => ({
+            ...existing,
+            ...updates,
+          })),
+        },
+      },
+    };
+    mockedDecrypt.mockReturnValue({ privateKey: "secret" } as never);
+
+    await provisionEventForwarderThroughLicenseServer(
+      context as never,
+      { ...baseConfig, sinkType: "snowflake" },
+      {} as never,
+    );
+
+    expect(mockedProvisionRemote).toHaveBeenCalledWith({
+      organizationId: "org1",
+      datasourceId: "ds_1",
+      topic: "topic_1",
+      sinkType: "snowflake",
+      connectorName: "connector_1",
+      connectorId: undefined,
+    });
+  });
+});
+
+describe("updateEventForwarderCredentialsThroughLicenseServer", () => {
+  it.each(["bigquery", "snowflake"] as const)(
+    "sends no %s credentials",
+    async (sinkType) => {
+      jest.clearAllMocks();
+      const context = {
+        org: { id: "org1" },
+        models: { eventForwarderConfigs: { update: jest.fn() } },
+      };
+
+      await updateEventForwarderCredentialsThroughLicenseServer(
+        context as never,
+        { ...baseConfig, sinkType },
+      );
+
+      expect(mockedDecrypt).not.toHaveBeenCalled();
+      expect(mockedUpdateCredentialsRemote).toHaveBeenCalledWith({
+        organizationId: "org1",
+        datasourceId: "ds_1",
+        connectorName: "connector_1",
+        sinkType,
+      });
+    },
+  );
 });

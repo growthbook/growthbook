@@ -1096,9 +1096,6 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/EnvironmentSelect.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     }
@@ -1127,12 +1124,6 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
@@ -1158,9 +1149,6 @@
   "packages/front-end/components/Features/FeatureValueField.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 19
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -2866,9 +2854,6 @@
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardWorkspace.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 5
     },

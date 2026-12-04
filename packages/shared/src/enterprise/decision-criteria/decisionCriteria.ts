@@ -1120,7 +1120,7 @@ export function getPresetDecisionCriteriaForOrg(
 // relative lift, keyed by the snapshot's own variation ids (index-aligned with
 // the analysis results). Callers own loading the snapshot/metric.
 // `variationIds` names each of `variations` as the decision status does;
-// `snapshotColumnVariationIds` gives them for a snapshot's columns.
+// `getVariationIdsInSnapshotOrder` gives them for a snapshot's results.
 export function buildTiebreakerLiftMap({
   variations,
   variationIds,
