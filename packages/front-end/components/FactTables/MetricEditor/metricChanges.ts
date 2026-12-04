@@ -25,13 +25,35 @@ export function comparableFormValues(values: FormValues): FormValues {
   );
 }
 
+type SavedFormValues = Omit<FormValues, "numerator"> & {
+  numerator: FormValues["numerator"] | null;
+};
+
+// The values a save stores: only the settings the metric's type uses, not
+// those a type the user switched away from left on the form.
+export function savedFormValues(values: FormValues): SavedFormValues {
+  const { metricType } = values;
+  const usesSteps = metricType === "funnel" || metricType === "compound";
+  return {
+    ...values,
+    ...(usesSteps ? { numerator: null, metricAutoSlices: [] } : {}),
+    denominator: metricType === "ratio" ? values.denominator : null,
+    quantileSettings:
+      metricType === "quantile" ? values.quantileSettings : null,
+    funnelSettings: metricType === "funnel" ? values.funnelSettings : null,
+    compoundSettings:
+      metricType === "compound" ? values.compoundSettings : null,
+  };
+}
+
 export function pathsChanged(
   before: FormValues,
   after: FormValues,
   paths: string[],
 ) {
+  const saved = [savedFormValues(before), savedFormValues(after)];
   return paths.some(
-    (path) => !sameCanonicalValue(get(before, path), get(after, path)),
+    (path) => !sameCanonicalValue(get(saved[0], path), get(saved[1], path)),
   );
 }
 

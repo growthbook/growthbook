@@ -69,6 +69,15 @@ describe("getMetricChanges", () => {
     expect(ids({ inverse: true, minSampleSize: 10 })).toEqual(["advanced"]);
   });
 
+  it("ignores settings of a type switched away from", () => {
+    expect(
+      ids({
+        funnelSettings: { steps: [] },
+        quantileSettings: { type: "event", quantile: 0.5, ignoreZeros: false },
+      } as Partial<CreateFactMetricFormProps>),
+    ).toEqual([]);
+  });
+
   it("treats empty and missing values as the same", () => {
     expect(ids({ description: undefined, tags: undefined })).toEqual([]);
   });

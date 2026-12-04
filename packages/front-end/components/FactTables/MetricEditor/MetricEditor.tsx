@@ -240,6 +240,23 @@ export default function MetricEditor({
     !!denominator?.factTableId &&
       denominator.factTableId !== numerator.factTableId,
   );
+  // Each type's definition as the user left it, so switching back restores it.
+  const leftDefinitions = useRef<
+    Partial<
+      Record<
+        FormMetricType,
+        Pick<
+          CreateFactMetricFormProps,
+          | "metricType"
+          | "numerator"
+          | "denominator"
+          | "quantileSettings"
+          | "funnelSettings"
+          | "compoundSettings"
+        >
+      >
+    >
+  >({});
   // Tables that already got their inline-filter prompts:
   // - existing metric: its saved tables, so editing adds no empty prompts
   // - new metric, duplicate, mapped template: none, so prompts are added
@@ -378,7 +395,18 @@ export default function MetricEditor({
 
   function changeFormType(newFormType: FormMetricType) {
     const previousCapping = form.getValues("cappingSettings");
-    if (newFormType !== "ratio") denominatorTableOverridden.current = false;
+    leftDefinitions.current[formType] = {
+      metricType,
+      numerator,
+      denominator,
+      quantileSettings,
+      funnelSettings,
+      compoundSettings,
+    };
+    const left = leftDefinitions.current[newFormType];
+    denominatorTableOverridden.current =
+      !!left?.denominator?.factTableId &&
+      left.denominator.factTableId !== left.numerator.factTableId;
     const result = applyFormType(
       {
         metricType,
@@ -421,6 +449,7 @@ export default function MetricEditor({
         cappingSettings: result.cappingSettings,
       }),
       ...(result.windowSettings && { windowSettings: result.windowSettings }),
+      ...left,
     });
   }
 
@@ -545,7 +574,7 @@ export default function MetricEditor({
                 content="editor"
               >
                 <AIRichTextField
-                  value={form.watch("description") || ""}
+                  value={description || ""}
                   onChange={(v) => form.setValue("description", v)}
                   autoFocus={showDescription}
                   height="xs"
@@ -557,7 +586,7 @@ export default function MetricEditor({
                   trackingSource="fact-metric-page"
                 />
               </SetupFieldRow>
-              {showTags || !!form.watch("tags")?.length ? (
+              {showTags || tags.length ? (
                 <SetupFieldRow
                   id="metric-tags-row"
                   label="Tags"
@@ -567,7 +596,7 @@ export default function MetricEditor({
                   <TagsInput
                     id="metric-tags"
                     autoFocus={showTags}
-                    value={form.watch("tags") || []}
+                    value={tags}
                     onChange={(tags) => {
                       setShowTags(true);
                       form.setValue("tags", tags);
@@ -920,9 +949,7 @@ export default function MetricEditor({
 
           {windowOk(formType) && (
             // Set apart from the metric's part cards, as it applies to all.
-            <Box
-              mt={formType === "ratio" || isFunnel || isCompound ? "3" : "0"}
-            >
+            <Box mt={isRatioOrFunnel ? "3" : "0"}>
               <MetricWindowRow form={form} canEdit={canEdit} />
             </Box>
           )}

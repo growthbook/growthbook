@@ -44,6 +44,15 @@ import {
 } from "@/components/StagedEdits/StagedChanges";
 
 import styles from "./MetricWorkspace.module.scss";
+import { createNavigationCancellation } from "./navigationCancellation";
+import {
+  comparableFormValues,
+  getMetricChanges,
+  fieldChanged,
+  MetricChange,
+  savedFormValues,
+  UnsavedChangesProvider,
+} from "./metricChanges";
 
 /**
  * A metric page, at least a screen tall, so the save ribbon at its foot starts
@@ -72,14 +81,6 @@ export function RibbonPage({
     </Flex>
   );
 }
-import { createNavigationCancellation } from "./navigationCancellation";
-import {
-  comparableFormValues,
-  getMetricChanges,
-  fieldChanged,
-  MetricChange,
-  UnsavedChangesProvider,
-} from "./metricChanges";
 
 type DefaultsContext = Pick<
   Parameters<typeof getDefaultFactMetricProps>[0],
@@ -198,7 +199,7 @@ export default function MetricWorkspace({
   mutate: () => Promise<unknown>;
   onSaved?: (metric: FactMetricInterface) => void | Promise<unknown>;
   onCancel?: () => void;
-  // Where the save ribbon goes: the page's RibbonSlot.
+  // Where the save ribbon goes: RibbonPage's slot.
   ribbonEl: HTMLElement | null;
   // Tracking source, matching what FactMetricModal reports for the same
   // entry point.
@@ -284,10 +285,11 @@ export default function MetricWorkspace({
   const leaving = useRef(false);
   // Runs once the user confirms they want to drop unsaved changes.
   const [confirmLeave, setConfirmLeave] = useState<(() => void) | null>(null);
-  const snapshot = () => JSON.stringify(comparableFormValues(form.getValues()));
+  const snapshot = () =>
+    JSON.stringify(savedFormValues(comparableFormValues(form.getValues())));
   const resetBaseline = () => {
     baseline.current = snapshot();
-    setBaselineValues(JSON.parse(baseline.current));
+    setBaselineValues(comparableFormValues(form.getValues()));
   };
   const isDirty = () => !leaving.current && snapshot() !== baseline.current;
   useEffect(() => {
@@ -376,19 +378,7 @@ export default function MetricWorkspace({
     if (isFunnel) validateFunnelSteps(values.funnelSettings);
     if (isCompound) validateCompoundComponents(values.compoundSettings);
 
-    const payload =
-      isFunnel || isCompound
-        ? {
-            ...values,
-            numerator: null,
-            denominator: null,
-            quantileSettings: null,
-            metricAutoSlices: [],
-            ...(isFunnel
-              ? { compoundSettings: null }
-              : { funnelSettings: null }),
-          }
-        : { ...values, funnelSettings: null, compoundSettings: null };
+    const payload = savedFormValues(values);
 
     if (existing) {
       const updatePayload = omit(payload, [
@@ -464,8 +454,10 @@ export default function MetricWorkspace({
     isEditing && !!existing && !!baselineValues
       ? fieldChanged(baselineValues, values, paths)
       : false;
-  const pickPaths = (from: CreateFactMetricFormProps, paths: string[]) =>
-    Object.fromEntries(paths.map((path) => [path, get(from, path)]));
+  const pickPaths = (from: CreateFactMetricFormProps, paths: string[]) => {
+    const saved = savedFormValues(from);
+    return Object.fromEntries(paths.map((path) => [path, get(saved, path)]));
+  };
   const reviewChange = (change: MetricChange) =>
     baselineValues
       ? {
