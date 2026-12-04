@@ -17,7 +17,7 @@ import {
   ContextualBanditResult,
   runContextualStatsEngine,
 } from "back-end/src/enterprise/services/contextualBanditStats";
-import { QueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { QueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { ReqContext } from "back-end/types/api";
 

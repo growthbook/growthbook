@@ -247,7 +247,7 @@ import {
 import { LegacyMetricAnalysisQueryRunner } from "back-end/src/queryRunners/LegacyMetricAnalysisQueryRunner";
 import { ExperimentResultsQueryRunner } from "back-end/src/queryRunners/ExperimentResultsQueryRunner";
 import { generateExperimentResultQuerySql } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
-import { getQueryMap } from "back-end/src/queryRunners/QueryRunner";
+import { getQueryMap } from "back-end/src/queryRunners/QueryExecutor";
 import {
   FactTableMap,
   getFactTableMap,

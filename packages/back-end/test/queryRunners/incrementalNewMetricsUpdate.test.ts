@@ -9,7 +9,7 @@ import {
   startExperimentIncrementalRefreshQueries,
 } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import type { ExperimentIncrementalRefreshQueryParams } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
-import type { StartQueryParams } from "back-end/src/queryRunners/QueryRunner";
+import type { StartQueryParams } from "back-end/src/queryRunners/QueryExecutor";
 import { getUnitDimQueryName } from "back-end/src/queryRunners/unitDimensionQueryNaming";
 import { getMetricSettingsHashForIncrementalRefresh } from "back-end/src/enterprise/services/data-pipeline";
 import { getClusterMetricCacheLevel } from "back-end/src/integrations/sql/fact-metrics/cluster-metric-grain";
