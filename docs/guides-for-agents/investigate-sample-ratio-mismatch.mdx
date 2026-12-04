@@ -11,17 +11,19 @@ tested_stack:
 
 ## TL;DR
 
-“We set the experiment to 50/50 and have thousands of users. Can we trust the result?” Hold the decision based on the apparent lift while you check which units were supposed to enter each variation. In the worked example 1,000 control users and 800 treatment users reach the analysis. Compare those counts with the independent assignment and delivery records for that phase. Find the first boundary where the same population changes shape. A warning can identify an unusual split. The event records and serving history are what let you explain it.
+“We set the experiment to 50/50. Why does the report have 1,000 control users and only 800 treatment users?” Hold the lift-based decision while you compare the split at assignment, collector acceptance and analysis. A warning tells you which count looks unusual. Independent records can show where those users disappeared.
 
-This guide uses one fixed-allocation, two-variation experiment, a stable user identifier and read-only PostgreSQL. It yields a count by variation at each boundary, an independently reproducible balance check and an incident handoff that states which decisions the evidence supports. The investigation itself requires no change to assignments, traffic, historical rows, exposure settings or analysis windows. Any repair, rerun or product rollback has a separate owner and authorization.
+This guide follows a two-arm, user-randomized experiment across two phases with known weights. Use its read-only PostgreSQL fixture and local Python calculation to reproduce the warning, then compare the assumptions with the actual allocation and reporting population.
+
+_Give this guide to your coding agent with the saved result and the checkout that recorded assignments. Ask for distinct users at each boundary, the first discrepancy the records support and what that means for the release decision._
 
 ## Guide map
 
-| Phase | Work                                                                                               | Evidence to return                                                                                               |
-| ----- | -------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| 0     | Identify the saved analysis, real allocation history, unit and population.                         | Dated configuration and query references, the exact observed counts and unresolved gaps.                         |
-| 1     | Reproduce the balance check and follow the same units through delivery and inclusion.              | A tested count query, expected and observed units, and the earliest divergence supported by independent records. |
-| 100   | Prove a proposed repair in an isolated environment and decide what happens to the affected result. | A measurement decision, confirmed scope, recovery criteria and the responsible owners.                           |
+| Phase                                   | Work                                                                                                              | Evidence to return                                                                                          |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 0 — Recover the assignment policy       | Identify the saved analysis, population, unit, effective weights and first-assignment window.                     | Dated configuration and query references, observed arm counts and any gap in phase history.                 |
+| 1 — Reconcile by arm                    | Reproduce the balance check and trace the same units through delivery and inclusion.                              | Distinct-unit counts, expected counts, the earliest independently supported loss and two example histories. |
+| 100 — Decide how to use the measurement | Rehearse a repair and determine whether the original effect is usable, recoverable or requires fresh measurement. | A documented decision, acceptance criteria and owners for any release or analysis change.                   |
 
 ## Give this guide to your coding agent
 
@@ -46,13 +48,27 @@ failure/rollback boundaries, remaining gaps and a supported trust decision.
 
 ## Identify the population behind the warning
 
-Read the saved result before looking at the lift. Record the experiment tracking key, project or environment, analysis revision or snapshot, phase, start and end instants with offsets, analysis identifier type and numbers assigned to each variation. Include the result’s last successful update time and any existing segment or activation condition. Also capture the effective variation IDs. A report label such as “compact checkout” is useful to a person. The assignment query might store that variation as the string `1`. The mismatch between a label and an ID can break a join while the dashboard renders both labels perfectly.
+Capture the result before opening the lift estimate. Record the following from the saved analysis:
 
-Specify the subject of the experiment in one sentence, such as “Each eligible signed-in user gets one persistent checkout variation during this phase.” Follow the hash attribute from the application into the assignment event and the warehouse's identifier column. A device can belong to more than one authenticated user. A person can also sign in on several devices. Counting logins, sessions or devices as evidence of how many users were randomized changes the unit and can create an apparent imbalance. A workspace-randomized test needs workspace counts and a corresponding analysis design. [Experiment configuration](/app/experiment-configuration) · [Identifier types and assignment queries](/app/datasources)
+- **Result.** Experiment tracking key, environment, snapshot or revision and last successful update time. Include any selected segment or required activation.
+- **Time and unit.** Phase start and end with offsets, analysis identifier type and which timestamp defines entry.
+- **Counts.** Record both observed arm counts and exact variation IDs. A report may label treatment “compact checkout” while the assignment table stores `1`. Check joins against the stored IDs.
 
-This guide fits a conventional single-experiment split with two known probabilities throughout the examined phase. An adaptive bandit, interleaving experiment, randomized cluster with a member-level report, mutually exclusive experiment layer or audience-specific policy may need a different model of who was eligible at which moment. Recover the actual policy, then ask the experiment owner which count it predicts. A report with zero participants calls for tracing an individual exposure before testing a ratio. [Trace an experiment with zero users](/guides-for-agents/trace-an-experiment-with-zero-users)
+State the design in one sentence. For example, “Each eligible signed-in user gets one persistent checkout variation during this phase.” Follow the hash attribute from the application into the event and the corresponding warehouse identifier.
 
-Identify the repository and deployed revision behind the readback. The following read-only commands locate code to inspect. Run them from the application checkout and substitute the actual tracking key for the example search term. Save the matching call site, the release deployed during the reported window, and the query or transformation reading those events. A current main branch can include a repair written after the incident or omit an older worker still affecting the result.
+Sessions, devices and users can map many-to-many. A person refreshing the treatment page can create several observations from one random draw. A workspace-randomized test needs workspace counts and the corresponding analysis design. [Experiment configuration](/app/experiment-configuration) · [Identifier types and assignment queries](/app/datasources)
+
+### Check that a two-arm test fits
+
+This guide fits a conventional single-experiment split with two known probabilities throughout the examined phase. An adaptive bandit, interleaving experiment, randomized cluster with a member-level report, mutually exclusive experiment layer or audience-specific policy may need a different model of who was eligible at which moment. Recover the actual policy, then ask the experiment owner which count it predicts.
+
+A report with zero participants calls for tracing an individual exposure before testing a ratio. [Trace an experiment with zero users](/guides-for-agents/trace-an-experiment-with-zero-users)
+
+### Find the revision that served those users
+
+Identify the repository and deployed revision behind the readback. The following read-only commands locate code to inspect. Run them from the application checkout and substitute the actual tracking key for the example search term.
+
+Save the matching call site, the release deployed during the reported window, and the query or transformation reading those events. A current main branch can include a repair written after the incident or omit an older worker still affecting the result.
 
 ```sh
 git rev-parse HEAD
@@ -61,33 +77,68 @@ rg -n 'trackingCallback|experiment_viewed|experiment_id|variation_id' .
 rg -n 'activation|experiment assignment|hashAttribute|stickyBucket' .
 ```
 
-At the callback, identify when a user first becomes eligible to be counted. For a server-assigned checkout experiment, the service can make a decision before the client renders the chosen UI. An existing assignment ledger at that boundary and a later client exposure can reveal different facts about the same request. Ask what happens when the browser closes, consent is withdrawn, a route redirects, a retry fires or rendering fails. Write down which system records each boundary, which unit and variation it records, and whether recording depends on the chosen experience. Keep permissions and consent rules in place while diagnosing incomplete coverage.
+Walk one eligible checkout through its original decision, render and measurement.
+
+1. **Assignment.** Identify which process made the draw and where a durable record could establish it independently of a displayed view.
+2. **Delivery.** A server may assign before the browser paints. Find out what happens on redirects, closed windows, withdrawn consent and failed renders. Does one variation pass through a different recorder?
+3. **Storage.** Record the unit, variation, timestamp and owner for each durable boundary. For a retry check whether the transport preserves the event ID. Follow the existing consent policy.
 
 ## Recover the split that applied at assignment time
 
-Traffic coverage and variation weights answer different questions. Increasing coverage from 20% of eligible traffic to 80% can increase the number of participants while preserving a 50/50 split inside the experiment. The unassigned 80% from the first period do not all belong to the control. Conversely, changing variation weights from 90/10 to 50/50 changes the expected arm counts among participants. Capture the published values and effective times, and check the serving payload or deployment records if configuration propagation was delayed.
+### Separate coverage from weights
 
-Keep phased deployments visible. Suppose an earlier phase enrolled mostly control and a later phase targeted equal assignment. Pooling those observations and applying today's 50/50 target makes the earlier traffic look erroneous. For each homogeneous cohort, multiply its own number of counted units by its own documented weight to obtain the expected count. If phase A contains twice as many new units as phase B, a simple mean of their percentages gives the wrong expected total. Separate the phase checks. Summing their expected counts can describe the mix, but a particular statistical test on those totals requires assumptions about independence and changing probabilities.
+| Configuration change                                    | Expected effect on counts                                                                                                                                |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Increase coverage from 20% to 80%, retain 50/50 weights | More eligible units enter the experiment. Inside either interval, half are expected in each arm. Units left outside the experiment do not enter control. |
+| Change the weights from 90/10 to 50/50                  | The expected split **among assigned units** changes at the effective boundary. Check propagation across the services that assign traffic.                |
 
-Document how returning units were handled. An existing user might keep a previous assignment under sticky bucketing, be deliberately excluded from a new phase or get a fresh draw. If the audit treats every returning visit as a newly randomized unit, its arithmetic may be correct for a process nobody actually ran. Use assignment timestamps and history to distinguish new assignments from repeat activity. When those records do not exist, state which expected distribution remains unknowable from the warehouse. A hand-picked period that happens to look balanced erases useful incident evidence. [Changes to running experiments](/app/making-experiment-changes) · [Sticky bucketing](/app/sticky-bucketing) · [Carryover bias](/kb/experiments/carryover-bias)
+Get the published values, effective times and served payload revision where available. A dashboard's current percentages may postdate the reported imbalance.
+
+### Apply the weight in effect for each cohort
+
+1. **Divide the phase history.** Identify intervals of unchanged assignment probability and eligibility. An earlier predominantly control phase pooled with a later equal phase will look skewed under today's weights.
+2. **Count new units.** For each homogeneous cohort multiply its unique newly assigned units by that cohort's weight. Give each cohort its own weight and number of entrants. A simple mean of phase percentages overweights a small cohort.
+3. **Keep the comparisons separate.** Test each homogeneous phase. Summing expected counts describes the combined traffic mix. A test on those pooled totals needs its own assumptions about independence and changing probabilities.
+
+Document how returning units were handled. An existing user might keep a previous assignment under sticky bucketing, be deliberately excluded from a new phase or get a fresh draw. If the audit treats every returning visit as a newly randomized unit, its arithmetic may be correct for a process nobody actually ran. Use assignment timestamps and history to distinguish new assignments from repeat activity.
+
+When those records do not exist, state which expected distribution remains unknowable from the warehouse. A hand-picked period that happens to look balanced erases useful incident evidence. [Changes to running experiments](/app/making-experiment-changes) · [Sticky bucketing](/app/sticky-bucketing) · [Carryover bias](/kb/experiments/carryover-bias)
 
 ## Interpret the balance check before looking at outcomes
 
-GrowthBook documents a chi-squared goodness-of-fit check that compares observed units per variation with the expected allocation. The documented default warning threshold is a p-value below `0.001`. Organizations can configure the threshold, so record the setting used by the affected result. For this check a small p-value means that splits at least this discrepant would be unusual under the specified random allocation and counting assumptions. The number does not estimate the chance that the application has a bug or that a particular variation caused lift. [Experiment balance health check](/app/experiment-results)
+GrowthBook documents a chi-squared goodness-of-fit check. The default warning threshold at the cited revision is a p-value below `0.001`. Record the actual threshold on the affected result because organizations may configure it. [Experiment balance health check](/app/experiment-results)
 
-For two fixed arms, the Pearson statistic adds the squared observed-minus-expected difference divided by the expected count for each arm. A fixed 50/50 split yields expected counts equal to half the observed total. With two arms and fixed probabilities the reference chi-squared distribution has one degree of freedom. Both the relative gap and the number of units matter. A split of six against four can arise easily from ten independent draws. A similar percentage difference among thousands warrants a closer look. Tiny expected cells require an exact or otherwise appropriate small-sample method. [NIST chi-square goodness-of-fit test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm)
+A small p-value means a split at least this discrepant would be unusual under the specified probabilities and counting assumptions. It neither estimates the probability of a software defect nor estimates lift.
 
-Analyze distinct randomized units using the design's declared unit and the alert's population. The same person reloading the treatment page ten times can create ten exposure rows. Ten rows do not give that person ten independent chances of treatment in a sticky user-level test. Inspect conflicts separately when the same unit has credible records for both arms. A log count that includes duplicates on one arm can produce an impressive test statistic without saying anything about the initial randomization. Multiple-exposure warnings and SRM warnings test different properties and can occur together. [Multiple exposures](/app/experiment-results)
+### Calculate the expected counts
 
-Reserve the lift, confidence interval or probability of winning for a decision the data can actually support. Selection can operate on a variable closely related to the outcome, such as opening a slow checkout component, staying on the page or completing an order. The observed treatment population can then differ systematically from the observed control population even when the upstream hash assignments are balanced. Statistical significance on purchase rate downstream of that selection does not repair the missing comparability. The balance warning is most informative as the starting point for a diagnosis of which records survived. [Experimental failure modes in practice](https://www.microsoft.com/en-us/research/articles/diagnosing-sample-ratio-mismatch-in-a-b-testing/)
+1. **Start with the observed units.** For the checkpoint under review, multiply its distinct-unit total by each fixed arm probability. At 50/50 both expected counts equal half the total.
+2. **Compute the discrepancy.** For each arm take the squared observed-minus-expected difference divided by its expected count. Sum the terms. Two arms with prespecified probabilities give one degree of freedom.
+3. **Check the approximation.** Six versus four can occur readily in ten independent draws. A similar fractional gap in thousands is more unusual. With small expected cells, use an exact or otherwise appropriate small-sample method. [NIST goodness-of-fit test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm)
+
+Analyze distinct randomized units using the design's declared unit and the alert's population. The same person reloading the treatment page ten times can create ten exposure rows. Ten rows do not give that person ten independent chances of treatment in a sticky user-level test. Inspect conflicts separately when the same unit has credible records for both arms.
+
+A log count that includes duplicates on one arm can produce an impressive test statistic without saying anything about the initial randomization. Multiple-exposure warnings and SRM warnings test different properties and can occur together. [Multiple exposures](/app/experiment-results)
+
+### Consider whether outcome-related selection is plausible
+
+Reserve the lift, confidence interval or probability of winning for a decision the data can actually support. Selection can operate on a variable closely related to the outcome, such as opening a slow checkout component, staying on the page or completing an order. The observed treatment population can then differ systematically from the observed control population even when the upstream hash assignments are balanced.
+
+Statistical significance on purchase rate downstream of that selection does not repair the missing comparability. The balance warning is most informative as the starting point for a diagnosis of which records survived. [Experimental failure modes in practice](https://www.microsoft.com/en-us/research/articles/diagnosing-sample-ratio-mismatch-in-a-b-testing/)
 
 ## Locate the first checkpoint that loses a variation
 
-In an experiment with a planned change in allocation, answer two questions for each phase. Did assignment produce a plausible split for the planned weights? Once assignment happened, what fraction of those same units reached the collector and the assignment table? The first question compares counts to a randomization plan. The second reconciles specific units across systems. The second comparison can locate a selective loss even when the final count of event rows happens to look exactly right.
+For each phase, answer two different questions. Does the original assignment count fit the recorded probabilities? Which of those same assigned units subsequently reached the collector and the warehouse? A goodness-of-fit calculation answers the first comparison at its chosen checkpoint. Matching unit and event IDs across independent records can locate selective loss.
 
-Use the following PostgreSQL query in an empty local session. It generates the complete input in memory and only reads it. The experiment is `checkout-layout-v2`. A warehouse `user_id` corresponds to one randomization unit. Variation `0` is control and `1` is treatment. In the first week of November the planned split is 50/50. The second week has a recorded change to 80/20. Each interval starts at midnight UTC on its first day and ends immediately before the next boundary. A visit at precisely midnight November 8 belongs to the second phase. The generated IDs deliberately keep the two populations disjoint so the phase comparisons are easy to inspect. [PostgreSQL series generation](https://www.postgresql.org/docs/current/functions-srf.html)
+### Reconcile the two weeks in PostgreSQL
 
-The input has one ineligible visit and ten repeated route records in each phase. Deduplicating eligible users produces 2,000 phase entrants per week. The fixture then constructs an independently observable pre-delivery assignment record with exact counts for each arm. Its serial-number rule is only a way to generate known answers for this exercise. Your application must use its real randomizer and the experiment's recorded weights. All synthetic assigned units in this example have the necessary consent for exposure tracking. Substituting a conversion event or a consent grant that occurs after treatment for the entry population would change the question.
+Save the statement as `srm-counts.sql`. With a disposable local PostgreSQL database named `srm_fixture`, use `psql -X -v ON_ERROR_STOP=1 -d srm_fixture -f srm-counts.sql`. The query generates its inputs and only reads them.
+
+- **Design.** `checkout-layout-v2` randomizes users. `user_id` is the unit, `0` is control and `1` is treatment. Phase 1 plans 50/50 and phase 2 plans 80/20.
+- **Window.** Use half-open UTC intervals. A visit exactly at midnight November 8 enters phase 2. The fixture makes new entrant IDs disjoint across the two weeks.
+- **Known answers.** The fixture's serial-number rule generates exact arm counts for testing. The actual investigation needs the deployed randomizer, its recorded weights and a rule for returning users. [PostgreSQL series generation](https://www.postgresql.org/docs/current/functions-srf.html)
+
+Each week has one ineligible visit and ten repeated route records. Deduplicating eligible users gives 2,000 entrants. All assigned synthetic users here can be measured under the consent policy. A grant of consent, click or conversion that occurs after treatment may define a different population.
 
 ```sql
 WITH phases(phase, starts_at, ends_at, control_weight) AS (
@@ -158,23 +209,43 @@ Read the four output rows in phase and variation order. The 2,000 eligible users
 | Phase 2 control     |           80% |          1,600 |          1,600 |        1,600 |             1,600 |
 | Phase 2 treatment   |           20% |            400 |            400 |          400 |               400 |
 
-Phase 1 lost 200 of its 1,000 assigned treatment users before the collector acknowledged their exposure. Its treatment retention at that checkpoint is 80%, compared with 100% for control. The set of accepted users survives intact into the warehouse. The warehouse contains 200 extra deliveries for an already counted subset of treatment. In the fixture those records carry the same event IDs as their originals. Counting rows produces a superficially perfect 1,000/1,000 split. Counting distinct eligible units at exposure gives 1,000/800. All 3,800 accepted event IDs are present among the 4,000 stored deliveries across the two phases. In this case a healthy downstream ingestion total can coexist with a missing population upstream.
+### Find where the counts split
 
-The synthesis gives you a known point of loss. On the real service, demonstrate it by matching the IDs present at one checkpoint and absent at the next in the same interval after the ingestion watermark passes. Existing durable assignment records, an independently verified server request log or another authorized observation can establish that a missing exposure belonged to a particular arm. If your first surviving evidence is the exposure table itself, the 1,000/800 split supports investigation, but it cannot distinguish 200 lost treatment records from an upstream assignment issue. Record where independent evidence ends before describing a cause. [Experiment troubleshooting](/kb/experiments/troubleshooting-experiments) · [Microsoft Research on experiment data quality](https://www.microsoft.com/en-us/research/articles/data-quality-fundamental-building-blocks-for-trustworthy-a-b-testing-analysis/)
+1. **Assignment to acceptance.** Phase 1 assigns 1,000 users to each arm. Only 800 treatment users are acknowledged, an 80% retention rate against 100% for control. This independently locates 200 missing assigned users upstream of the acknowledgment.
+2. **Acceptance to storage.** All 3,800 acknowledged event IDs across the two phases reach storage. There are 4,000 deliveries because 200 phase 1 treatment events are copied with the same event ID.
+3. **Rows to unique people.** Phase 1 raw deliveries suggest 1,000/1,000. Distinct stored users give 1,000/800. The duplicated records cannot represent the missing users.
 
-Check null IDs, empty IDs, unexpected variation keys and units that appear in both arms before drawing comparisons. In the supplied input every user has a populated identifier and exactly one assigned variation. In an operational investigation, group the assignment source by phase and unit and inspect groups with more than one distinct variation. Also inspect records with missing identity before grouping, because a distinct count will omit nulls. One delivery retried twice is different from one person assigned two conflicting variations. GrowthBook's assignment query can return multiple legitimate exposures per user so that multiple exposures can be diagnosed. Keep underlying records and use the unit count in this diagnostic. [Assignment queries](/app/datasources) · [Experiment health checks](/app/experiment-results)
+The synthesis gives you a known point of loss. On the real service, demonstrate it by matching the IDs present at one checkpoint and absent at the next in the same interval after the ingestion watermark passes. Existing durable assignment records, an independently verified server request log or another authorized observation can establish that a missing exposure belonged to a particular arm.
 
-The second phase assigns and retains all 1,600 control users and 400 treatment users. Testing this week against 50/50 would create a false alarm from the planned 80/20 allocation. Combining both weeks yields 2,600 control and 1,200 distinct treatment users in storage, but neither week's weight describes the combined population. In a live experiment, verify first enrollment time, which units persisted across the phase change and which were re-randomized before interpreting any combined total. Use the cohort rules and selected phase in the actual analysis. [Changes to running experiments](/app/making-experiment-changes)
+If your first surviving evidence is the exposure table itself, the 1,000/800 split supports investigation, but it cannot distinguish 200 lost treatment records from an upstream assignment issue. Record where independent evidence ends before describing a cause. [Experiment troubleshooting](/kb/experiments/troubleshooting-experiments) · [Microsoft Research on experiment data quality](https://www.microsoft.com/en-us/research/articles/data-quality-fundamental-building-blocks-for-trustworthy-a-b-testing-analysis/)
 
-As a local repair rehearsal, change only the filter in `collector_acks` to `WHERE TRUE` and run the query again. Phase 1 treatment now has 1,000 assigned, accepted and stored users. The repeated deliveries still produce 1,200 raw rows. Removing that second artifact is a separate event-delivery change and has no effect on the distinct-user comparison. This rehearsal gives the incident owner an observable acceptance criterion for a prospective fix. It creates no historical exposure evidence for the real experiment.
+### Audit unusable and conflicting records
 
-To roll back that local rehearsal, restore `WHERE NOT (phase = 1 AND arm = '1' AND serial > 1800)` in the fixture and rerun the query. The treatment row should return to 800 stored users and 1,000 deliveries. The reversible edit demonstrates that the selective drop and the duplicate deliveries are independent. No deployment is required for either result.
+- **Blank identity.** Count null or empty IDs before grouping. A distinct count can omit nulls. Check the actual hash unit against the warehouse identity.
+- **Unexpected variation.** List unknown variation values separately. In a stable phase, group by unit and flag IDs with more than one distinct assigned arm.
+- **Multiple deliveries.** Group by event ID as well as unit and arm to distinguish retries, repeat visits and crossovers. Keep legitimate repeated exposures in the underlying source and use randomized units for this diagnostic. [Assignment queries](/app/datasources) · [Experiment health checks](/app/experiment-results)
+
+The second phase assigns and retains all 1,600 control users and 400 treatment users. Testing this week against 50/50 would create a false alarm from the planned 80/20 allocation. Combining both weeks yields 2,600 control and 1,200 distinct treatment users in storage, but neither week's weight describes the combined population.
+
+In a live experiment, verify first enrollment time, which units persisted across the phase change and which were re-randomized before interpreting any combined total. Use the cohort rules and selected phase in the actual analysis. [Changes to running experiments](/app/making-experiment-changes)
+
+### Rehearse and undo a collector repair
+
+1. **Remove only the synthetic loss.** In `collector_acks` replace `WHERE NOT (phase = 1 AND arm = '1' AND serial > 1800)` with `WHERE TRUE` in a copy of the query and rerun it.
+2. **Read the repaired row.** Phase 1 treatment now has 1,000 assigned, accepted and stored users. The independent duplicate-delivery behavior leaves 1,200 raw rows. This is the acceptance criterion for preserving distinct units.
+3. **Restore the original predicate.** Run the original file again. It should return 800 stored treatment users and 1,000 raw deliveries. Compare both readings to show the selective loss and retry behavior are independent.
+
+This rehearsal uses generated records. It cannot reconstruct which people the real collector missed. Preserve existing incident data if the application needs a repair.
 
 ## Reproduce the phase 1 warning with a local calculation
 
-The SQL yields 1,000 distinct control users and 800 distinct treatment users at the warehouse boundary. Under a 50/50 allocation and conditional on those 1,800 observed units, the expected counts at this checkpoint are 900 and 900. Control is 100 above expectation and treatment is 100 below. The independent assignment ledger answers a different question. Its 1,000 treatment assignments and 800 acknowledged treatment exposures establish a loss of 200 units. An apparent excess of 100 control units in the balance calculation is compatible with every control user being accounted for.
+Keep two denominators visible. The balance statistic conditions on the 1,800 observed warehouse users. Under a 50/50 null that means 900 expected users per arm, with observed deviations of +100 and −100.
 
-Save the following as `check_srm.py` in a disposable directory. It is a standalone Python calculation for two fixed arms. Python's complementary error function gives the one-degree-of-freedom chi-squared upper-tail probability. The script labels totals below 16 as insufficient traffic to illustrate the fixed-allocation Health check's default minimum at the pinned revision. That minimum uses the total across both arms and cannot guarantee adequate expected counts in a heavily unbalanced design. Inspect the actual alert and any query errors in your installation. [Python mathematical functions](https://docs.python.org/3/library/math.html#math.erfc) · [GrowthBook health check implementation](https://github.com/growthbook/growthbook/blob/212337263e262fbd1555a85890f8b9a4143b74ff/packages/shared/src/health/health.ts)
+The independent ledger records 1,000 assigned treatment users and 800 acknowledged. That comparison establishes a loss of 200. Every control can be accounted for even though control stands 100 above expectation in the balance calculation.
+
+Save `check_srm.py` in the directory with the query. For two fixed arms, Python's complementary error function supplies the upper-tail probability from the one-degree-of-freedom chi-squared distribution.
+
+The script labels fewer than 16 total units as insufficient traffic to illustrate the default minimum at the pinned GrowthBook revision. A total across both arms cannot guarantee adequate expected counts with extreme weights. Check the actual alert settings and query status. [Python mathematical functions](https://docs.python.org/3/library/math.html#math.erfc) · [GrowthBook health check implementation](https://github.com/growthbook/growthbook/blob/212337263e262fbd1555a85890f8b9a4143b74ff/packages/shared/src/health/health.ts)
 
 ```python
 import argparse
@@ -213,7 +284,9 @@ if __name__ == "__main__":
     print(f"expected={expected[0]:g}/{expected[1]:g} chi2={statistic:.6g} df=1 p={p:.6g} ({status})")
 ```
 
-Run the commands below from the directory containing the file. The third argument is the control allocation expressed as a percentage. If your organization has a different alert threshold, supply its observed value using `--threshold`. Enter the distinct units from a single phase and boundary. Substituting event rows would reproduce the misleadingly balanced result in the first phase.
+### Run one calculation per phase and checkpoint
+
+The arguments are observed control users, observed treatment users and planned control percentage. Enter the unique counts from the intended boundary. Use `--threshold` to reproduce the organization's observed setting where it differs from the example.
 
 ```sh
 python check_srm.py 1000 800 50
@@ -221,13 +294,21 @@ python check_srm.py 1000 1000 50
 python check_srm.py 1600 400 80
 ```
 
-The first command gives `chi2=22.2222`, one degree of freedom and `p=2.42847e-06`, below the default warning threshold. The second returns one for the 50/50 assignment ledger. The third returns one for the second phase under its true 80/20 weights. The perfect matches come from deterministic fixture construction. A sound randomizer generally shows ordinary fluctuation. A p-value of one on the warehouse's raw event counts would tell you only that those particular counts happen to match the split exactly.
+| Input                            | Expected, statistic and p-value            | Interpretation                                                                                                 |
+| -------------------------------- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Phase 1 stored, `1000 800 50`    | `900/900`, `chi2=22.2222`, `p=2.42847e-06` | Below the example's `0.001` threshold. Examine selective loss between the ledger and the first acknowledgment. |
+| Phase 1 assigned, `1000 1000 50` | `1000/1000`, `chi2=0`, `p=1`               | The generated assignment ledger matches its planned weights.                                                   |
+| Phase 2 stored, `1600 400 80`    | `1600/400`, `chi2=0`, `p=1`                | The second week matches **its own** 80/20 allocation.                                                          |
+
+The exact matches come from deterministic inputs. A sound randomizer normally fluctuates. Phase 1 raw delivery counts also happen to match exactly, illustrating why a p-value calculated from the wrong unit cannot validate a report.
 
 ## Trace a missing treatment unit and a duplicated one
 
-Aggregate counts identify the first suspicious boundary. Check an individual record on each side before naming a cause. In the synthetic fixture, `p1-u1801` and `p1-u1001` were both assigned treatment in phase 1. The first has no collector acknowledgment. The second has an acknowledgment and two warehouse rows for the same delivery. The extra copy cannot make the missing person's outcome observable. Two records for the same unit and arm also have a different interpretation from one unit appearing in two arms.
+In phase 1 both `p1-u1801` and `p1-u1001` were assigned treatment. Compare them to distinguish a lost person from a repeated delivery. A second copy of another person's event cannot recover the missing user's outcome.
 
-To reproduce the two histories, keep the SQL from “Locate the first checkpoint that loses a variation” through the closing parenthesis of the `checkpoints` common table expression. Replace its final `SELECT` with the following one. This is a bounded read of the same synthetic data. The subqueries count each checkpoint independently to avoid multiplying rows when an event is retried. PostgreSQL's `count(*)` returns zero for an empty match, which makes the missing acknowledgment visible even though the assignment exists.
+Make a copy of `srm-counts.sql` as `srm-witnesses.sql`. Keep the common table expressions through the closing parenthesis of `checkpoints` and replace the final `SELECT` with the block below. Run `psql -X -v ON_ERROR_STOP=1 -d srm_fixture -f srm-witnesses.sql`.
+
+Each subquery counts its own checkpoint so the join cannot multiply a retry. `count(*)` returns zero when no row matches the known assignment.
 
 ```sql
 SELECT a.phase, a.user_id, a.arm,
@@ -242,47 +323,90 @@ WHERE a.phase = 1 AND a.user_id IN ('p1-u1001', 'p1-u1801')
 ORDER BY a.user_id
 ```
 
-Expect `p1-u1001` to have one acknowledgment, two stored rows and one stored arm. Expect `p1-u1801` to have zero in all three fields. In a real incident, compare the stable event identifier across retries as well as the unit. A repeated event identifier can indicate repeated delivery. Two different event identifiers can describe two legitimate visits by the same person, and two variations for one unit within a stable phase require their own investigation. Publish aggregate results or redacted observations through the normal incident channel. Do not assume permission to share individual histories simply because an analyst can run a query.
+- **`p1-u1001`.** Expect one acknowledgment, two stored rows and one stored arm. Match event IDs on both rows to distinguish delivery retries from separate legitimate views.
+- **`p1-u1801`.** Expect zero acknowledgments, stored rows and stored arms. The independent assignment still establishes that this unit entered treatment.
+- **A unit on two arms.** This is a crossover or identity question distinct from a duplicated event. Inspect its assignment history before collapsing the unit.
+
+Publish aggregate results or redacted observations through the team's normal incident channel. The underlying user histories belong in the approved analysis environment.
 
 ## Reproduce the failure at the first divergent checkpoint
 
-The controlled data establish that 200 assigned treatment units disappear between the assignment record and the transport acknowledgment. They also show that the downstream raw row count increased through duplicate deliveries. The aggregate gap alone cannot distinguish a renderer that failed before enqueueing, an unflushed browser queue, a consent-related drop or a collector rejection. Investigate the application and transport where the two witnesses part company. An HTTP acknowledgment from the collector and a delivery confirmation from the warehouse have different meanings. Require the receipt appropriate to the claim.
+The controlled fixture establishes the first loss between assignment and transport acknowledgment. Counts alone cannot tell whether a renderer failed, a browser buffer never flushed, consent changed or the collector rejected an event. Use the assigned-but-missing and duplicated units to narrow the next test.
 
-Reproduce the suspected path on a disposable checkout with a local sink or an already authorized staging system. Give control and treatment the same synthetic request, navigation timing, consent state and browser conditions by selecting two preverified eligible assignments. Deliberately close each view at the point the incident suggests is vulnerable. Record the assignment, what the user could see, whether the code enqueued an exposure, whether the sink accepted it and whether a retry retained the event ID. Verify the test fails for the affected path before applying any proposed repair. Verify it passes afterward without inventing a treatment exposure for an unassigned or unconsented request.
+### Reproduce the difference before fixing it
 
-Repeat the comparison with a stale or missing payload. A bundled control response on initialization failure might look like a control participant to someone inspecting HTML. Check whether the SDK actually entered the person into this experiment. Verify the unique identifier the server hashed is the one carried into the warehouse, including through login, redirects, reloads and cached responses. A missing hash attribute, a persisted assignment from another phase, or an identity merge after sign-in can make one layer report a different group. Trace the actual decision and its timestamp. Re-evaluating a person's ID using today's settings can silently assign a new variation to yesterday's request.
+1. **Hold the inputs constant.** Use a disposable checkout and local sink or approved staging. Choose preverified control and treatment assignments with the same synthetic request shape, timing, browser conditions and consent state.
+2. **Exercise the suspected interruption.** Close or redirect both views at the point suggested by the incident. Compare assignment, visible state, enqueue and acknowledgment, and whether the retry kept its event ID.
+3. **Confirm the repair's boundary.** Show the affected path fails before the change and passes after. Repeat with an unassigned and an unconsented request to verify the fix cannot manufacture an exposure.
 
-Look for selection in how the analysis itself was defined. A filter requiring a completed render, finished signup, accepted cookie or checkout click may occur after the assigned experience changes that behavior. A treatment that genuinely increases load errors can remove its least successful customers from the observed cohort. Compare the predefined, independently eligible population with the filtered one. If the first is balanced and the second is skewed, the filter or the event it consumes deserves investigation. Equal counts after a filter would still permit bias if the filter kept different kinds of people from the two groups. [Experiment troubleshooting](/kb/experiments/troubleshooting-experiments)
+### Test identity, fallback and filters
 
-Use diagnostic slices that a person possessed before assignment, such as the release build, browser family or entry route. Compare those slices across the same clock window at every checkpoint. A treatment-only UI event makes a poor neutral segment. Report how many slices you examined and how you chose them. Scanning dozens of tiny segments after an alert can yield extreme results by chance. A cluster of missing acknowledgments from a particular build provides a concrete reproduction target. A small p-value in one post hoc region does not establish an independent finding about customers in that region. [Experiment dimensions](/app/dimensions)
+- **Missing or stale payload.** A control-looking fallback is not proof of assignment. Check whether the SDK entered the unit into the experiment and which config revision the process used.
+- **Changing identity.** Trace the original identifier through login, reloads, redirects and cached responses. Check sticky assignments and possible merges. Re-evaluating today's ID with today's rules cannot recreate yesterday's decision.
+- **Post-assignment selection.** A completed render, signup, consent grant or click can depend on the assigned experience. Reconcile the predefined eligible cohort against the report filter before conditioning on that later event. [Experiment troubleshooting](/kb/experiments/troubleshooting-experiments)
 
-A mismatch can also appear by chance in an otherwise correct experiment. Repeating a test at many times, across many experiments and across many slices increases opportunities for an alert. A fixed-time p-value supports an assessment for the stated counts under its null assumptions. It does not give a project-wide false-alarm probability across every repeated look. Preserve the organization's alert criteria and follow up on independent evidence of assignment, delivery and inclusion. If those systems reconcile and no defect can be demonstrated, record the finding as unresolved or consistent with chance at the stated checkpoint. The absence of a discovered bug does not certify the effect estimate.
+Equal arm totals after filtering still allow bias. For example, a slow treatment can lose less-engaged shoppers while a separate control-side failure removes different shoppers. Count agreement alone cannot show the retained users are comparable.
+
+### Use slices to locate a reproducible failure
+
+Use diagnostic slices that a person possessed before assignment, such as the release build, browser family or entry route. Compare those slices across the same clock window at every checkpoint. A treatment-only UI event makes a poor neutral segment. Report how many slices you examined and how you chose them.
+
+Scanning dozens of tiny segments after an alert can yield extreme results by chance. A cluster of missing acknowledgments from a particular build provides a concrete reproduction target. A small p-value in one post hoc region does not establish an independent finding about customers in that region. [Experiment dimensions](/app/dimensions)
+
+### Allow for chance and repeated looks
+
+A mismatch can also appear by chance in an otherwise correct experiment. Repeating a test at many times, across many experiments and across many slices increases opportunities for an alert. A fixed-time p-value supports an assessment for the stated counts under its null assumptions. It does not give a project-wide false-alarm probability across every repeated look.
+
+Preserve the organization's alert criteria and follow up on independent evidence of assignment, delivery and inclusion. If those systems reconcile and no defect can be demonstrated, record the finding as unresolved or consistent with chance at the stated checkpoint. The absence of a discovered bug does not certify the effect estimate.
 
 ## Decide what can be used and what needs a fresh run
 
-For the synthetic case, the phase 1 exposure-based lift cannot support a release decision. Treatment is missing 200 assigned people at the measured boundary, and retention in that subset can depend on the experience and the eventual outcome. Recruiting more users after the discrepancy can make the aggregate percentages look closer without recovering the missing people's histories. Multiplying the remaining treatment users by a constant corrects a margin on paper. It does not establish which outcomes disappeared, who would have qualified or how the experience affected the chance of observation.
+For the fixture, hold the release decision based on phase 1's exposure-based lift. Two hundred assigned treatment users disappeared before the measured boundary. Observation can depend on the experience and on outcomes.
 
-A report may be recoverable if the original assignment ledger is independently complete, the intended analysis population was specified on assignment, and outcomes for that population are observed on a comparable basis. Reconcile those conditions on both arms. Check durable IDs, timestamps, delayed data, crossovers and whether the same transport loss also affected the outcome events. Measuring everyone assigned estimates the effect of assignment, including those who never saw the UI. It answers a different question from the effect among users who rendered a particular screen. Document that distinction and let the experiment and data owners review a proposed separate analysis. Keep the affected snapshot and its provenance.
+Collecting more users may dilute the numerical imbalance without recovering the missing history. Multiplying retained treatment rows by a constant can repair a margin. It cannot establish which outcomes were missed or why.
 
-If the missing evidence cannot be recovered or the denominator depends on a treatment-affected trigger, preserve the incident and plan a fresh measurement after the repair is verified. Choose eligibility before the treatment can affect it, log the same boundary symmetrically under consent, and give real view or engagement events distinct names. Define the unit, key, assignment probabilities and verification checks in advance. If a new phase or rerandomization is proposed, account for sticky assignments and carryover from the prior experience. Starting a new phase can change the experience for returning users and affects live experiment state. [Running experiment changes](/app/making-experiment-changes)
+### Assess whether a separate analysis is supportable
 
-Separate the product decision from the instrumentation decision. The release owner may keep serving the current experience while the evidence is investigated, or an independently observed user-impact incident may justify reverting it. The SRM warning alone cannot identify which variation harms customers. Record the last known-good telemetry build, configuration revision, affected phase and scope. A proposed telemetry rollback can restore collection for future events after verification. It cannot recreate historical exposures. Use the existing operational rollback control and approved deployment process if a change is requested. Verify eligibility, actual rendering, transport and stored identities on both arms after any approved change.
+1. **Verify the original population.** Require an independently complete assignment ledger and a prespecified assignment-based eligibility rule. Reconcile IDs, timestamps, delayed data and crossovers on both arms.
+2. **Check outcome coverage.** Establish that outcomes were observed comparably for every assigned unit, including people who never rendered the UI. Rule out the possibility that the same transport loss affected outcomes.
+3. **Name the estimand.** An assignment-based comparison estimates the effect of assigning that experience, including nonviewers. Keep it separate from a screen-viewer comparison. Have the experiment and data owners review it and retain the original affected snapshot.
+
+### Choose a fresh run when missing data cannot be recovered
+
+- **Enrollment.** Define eligibility before treatment can affect it, log the same boundary under the existing consent policy, and name actual views or engagement separately.
+- **Design.** Record randomization unit, key, weights, start time and acceptance checks in advance. Account for sticky units and carryover if a fresh phase proposes rerandomization.
+- **Authorization.** A restart or rollout can change returning users' experience and live state. Give the experiment owner the evidence and planned readback for a separate decision. [Changes to a running experiment](/app/making-experiment-changes)
+
+### Separate telemetry rollback from a product rollback
+
+An SRM alert cannot identify a harmful variation. The release owner can keep serving traffic while the measurement is investigated, or roll back for an independently observed customer-impact incident. Record the known-good telemetry build, configuration revision, affected phase and interval.
+
+If a telemetry rollback is authorized, test both arms from eligible assignment through actual rendering, collector acceptance and stored identities after deployment. Report when collection recovered. Old exposures cannot be recreated by redeploying an earlier build.
 
 ## Choose a practical balance monitor
 
-A scheduled read-only query and a small goodness-of-fit calculation can serve one stable experiment when its owner knows the traffic plan, branch IDs and warehouse delay. Preserve the expected split, distinct-unit counts by phase, calculation method, threshold and evaluation timestamp alongside the alert. Assign an owner to respond when a ratio departs from plan. If the denominator or assignment policy changes, version the calculation with the new definition and preserve the previous results for comparison.
+A scheduled read-only query and a small goodness-of-fit calculation can serve one stable experiment when its owner knows the traffic plan, branch IDs and warehouse delay. Preserve the expected split, distinct-unit counts by phase, calculation method, threshold and evaluation timestamp alongside the alert.
 
-GrowthBook connects the configured variation weights to the warehouse-backed experiment analysis and surfaces balance and multiple-exposure warnings with the result. If the Health tab already has the extra traffic query enabled, its time and dimension breakdowns can narrow the interval or subsystem to inspect. The eligibility ledger, actual transport record and proof that a repair works still come from the application and its data owners. Opening a completed result is a read. Enabling an extra health query or starting a new analysis can consume warehouse resources and belongs to the separately authorized next step. [Experiment health checks](/app/experiment-results)
+Assign an owner to respond when a ratio departs from plan. If the denominator or assignment policy changes, version the calculation with the new definition and preserve the previous results for comparison.
+
+GrowthBook connects the configured variation weights to the warehouse-backed experiment analysis and surfaces balance and multiple-exposure warnings with the result. If the Health tab already has the extra traffic query enabled, its time and dimension breakdowns can narrow the interval or subsystem to inspect. The eligibility ledger, actual transport record and proof that a repair works still come from the application and its data owners.
+
+Opening a completed result is a read. Enabling an extra health query or starting a new analysis can consume warehouse resources and belongs to the separately authorized next step. [Experiment health checks](/app/experiment-results)
 
 ## Definition of done
 
-- Return the exact saved result, experiment tracking key, selected phase, eligible assignment unit, environment, timestamps, freshness and effective arm weights. Document why the two-arm check applies to that population.
-- Show observed and expected distinct units at the relevant checkpoint, the method used, and the warning threshold. Identify repeated event deliveries, genuine crossovers, unknown variation values and missing IDs separately.
-- Return the phase-level reconciliation and the first independently supported divergence. State which candidate explanations remain open, which observations could disprove them, and where any required source is unavailable.
-- State whether the original effect estimate can support a ship decision, whether a separately defined analysis has the evidence it requires, or whether a prospective rerun is needed. Record the named owner and authorization boundary for any release, telemetry deployment, analysis or experiment change.
+- [ ] Identify the saved result, key, phase, UTC boundaries, analysis unit, effective weights, reporting filters and freshness. Explain how returning assignments are handled and why the two-arm model fits.
+- [ ] Attach observed and expected unique units, test method, degrees of freedom, actual threshold and p-value at the named checkpoint. Quantify repeated deliveries, conflicting assignments and missing or invalid fields separately.
+- [ ] Return the assignment, accepted and stored counts per phase and arm. For the example, show where the 200 phase 1 treatment users disappear and why 1,000 raw treatment rows conceal that loss.
+- [ ] Include a redacted missing-unit trace and a separate retry trace. For a live incident, name the last independently observed boundary and which reproduction or record could distinguish the remaining causes.
+- [ ] State whether the original lift supports release, whether the evidence supports a separate assignment-based result, or whether fresh measurement is needed. Record the release owner, repair criteria, rollback build and remaining authorization or data gap.
 
 ## Sources and revalidation
 
-The database fixture was executed on PostgreSQL 19.0 through PGlite 0.6.1 with synthetic users. The local balance calculation ran on Python 3.12.10. It demonstrates how assignment, collector acceptance, repeated delivery and phase-dependent weights can produce different count distributions. No real experiment, customer data, external collector or production repair was part of that exercise. Verify the actual warehouse's timestamp behavior, identifier mapping and result SQL before adapting it. [PostgreSQL common table expressions](https://www.postgresql.org/docs/current/queries-with.html)
+The database fixture was executed on PostgreSQL 19.0 through PGlite 0.6.1 with synthetic users. The local balance calculation ran on Python 3.12.10. It demonstrates how assignment, collector acceptance, repeated delivery and phase-dependent weights can produce different count distributions.
 
-Record the GrowthBook release or source revision, the documented health-check method and actual organizational settings when reproducing a current alert. Revisit the conclusion if weights, eligibility, identity source, exposure semantics, activation criteria or refresh strategy changed during the incident. The published SRM diagnosis taxonomy includes concrete examples of failures in assignment, execution and analysis that can produce the same final symptom. Use those examples to prioritize tests of a specific incident. [Experiment balance health checks](/app/experiment-results) · [SRM diagnosis research](https://www.microsoft.com/en-us/research/publication/diagnosing-sample-ratio-mismatch-in-online-controlled-experiments-a-taxonomy-and-rules-of-thumb-for-practitioners/)
+No real experiment, customer data, external collector or production repair was part of that exercise. Verify the actual warehouse's timestamp behavior, identifier mapping and result SQL before adapting it. [PostgreSQL common table expressions](https://www.postgresql.org/docs/current/queries-with.html)
+
+Record the GrowthBook release or source revision, the documented health-check method and actual organizational settings when reproducing a current alert. Revisit the conclusion if weights, eligibility, identity source, exposure semantics, activation criteria or refresh strategy changed during the incident.
+
+The published SRM diagnosis taxonomy includes concrete examples of failures in assignment, execution and analysis that can produce the same final symptom. Use those examples to prioritize tests of a specific incident. [Experiment balance health checks](/app/experiment-results) · [SRM diagnosis research](https://www.microsoft.com/en-us/research/publication/diagnosing-sample-ratio-mismatch-in-online-controlled-experiments-a-taxonomy-and-rules-of-thumb-for-practitioners/)
