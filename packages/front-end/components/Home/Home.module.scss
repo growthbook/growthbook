@@ -42,9 +42,9 @@ $row-height: 46px;
   flex: 1;
 
   // A short last page keeps a full page's height, so the pager stays put.
-  // 6 is NEEDS_ATTENTION_PAGE_SIZE.
+  // --page-size is set from NEEDS_ATTENTION_PAGE_SIZE.
   &.paged {
-    min-height: 6 * $row-height;
+    min-height: calc(var(--page-size) * #{$row-height});
   }
 }
 

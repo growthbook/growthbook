@@ -1,4 +1,4 @@
-import { ReactElement, useState } from "react";
+import { CSSProperties, ReactElement, useState } from "react";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiCheckCircle } from "react-icons/pi";
 import clsx from "clsx";
@@ -44,6 +44,9 @@ export default function NeedsAttention(): ReactElement {
           <>
             <Box
               className={clsx(styles.rows, { [styles.paged]: pageCount > 1 })}
+              style={
+                { "--page-size": NEEDS_ATTENTION_PAGE_SIZE } as CSSProperties
+              }
             >
               {rows.map((item) => (
                 <NeedsAttentionRow key={item.key} item={item} />
