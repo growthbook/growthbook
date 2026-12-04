@@ -28,7 +28,8 @@ import {
   toMembersCsv,
   withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 
 export interface SavedGroupWarehouseImportParams {
   population: ResolvedExplorationPopulation;
