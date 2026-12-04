@@ -23,7 +23,11 @@ import {
 } from "shared/demo-datasource";
 import { isProjectListValidForProject } from "shared/util";
 import { isBinomialMetric } from "shared/experiments";
-import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
+import { OrganizationSettings } from "shared/types/organization";
+import {
+  OrganizationMetricDefaults,
+  useOrganizationMetricDefaults,
+} from "@/hooks/useOrganizationMetricDefaults";
 import { getInitialMetricQuery, validateSQL } from "@/services/datasources";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import track from "@/services/track";
@@ -121,7 +125,7 @@ function validateBasicInfo(value: { name: string }) {
   }
 }
 
-function validateQuerySettings(
+export function validateQuerySettings(
   datasourceSettingsSupport: boolean,
   sqlInput: boolean,
   value: {
@@ -206,6 +210,85 @@ function getAggregateSQLPreview({ type, column }: Partial<MetricInterface>) {
   return `MAX(value)`;
 }
 
+// The form's values a saved metric can change, seeded from it. Percentages
+// are whole numbers here, as they're typed.
+export function metricSettingsFormValues(
+  current: Partial<MetricInterface>,
+  {
+    metricDefaults,
+    getMinSampleSizeForMetric,
+    getMinPercentageChangeForMetric,
+    getMaxPercentageChangeForMetric,
+    getTargetMDEForMetric,
+  }: OrganizationMetricDefaults,
+  settings: OrganizationSettings,
+) {
+  return {
+    description: current.description || "",
+    type: current.type || ("binomial" as MetricType),
+    table: current.table || "",
+    denominator: current.denominator || "",
+    column: current.column || "",
+    inverse: !!current.inverse,
+    ignoreNulls: !!current.ignoreNulls,
+    queryFormat:
+      current.queryFormat ||
+      (current.sql ? ("sql" as const) : ("builder" as const)),
+    cappingSettings: current.cappingSettings || metricDefaults.cappingSettings,
+    windowSettings: current.windowSettings || metricDefaults.windowSettings,
+    sql: current.sql || "",
+    eventName: current.templateVariables?.eventName || "",
+    valueColumn: current.templateVariables?.valueColumn || "",
+    aggregation: current.aggregation || "",
+    conditions: current.conditions || [],
+    userIdTypes: current.userIdTypes || [],
+    userIdColumns: current.userIdColumns || {},
+    timestampColumn: current.timestampColumn || "",
+    maxPercentChange: getMaxPercentageChangeForMetric(current) * 100,
+    minPercentChange: getMinPercentageChangeForMetric(current) * 100,
+    targetMDE: getTargetMDEForMetric(current) * 100,
+    minSampleSize: getMinSampleSizeForMetric(current),
+    regressionAdjustmentOverride: current.regressionAdjustmentOverride ?? false,
+    regressionAdjustmentEnabled:
+      current.regressionAdjustmentEnabled ??
+      DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
+    regressionAdjustmentDays:
+      current.regressionAdjustmentDays ??
+      settings.regressionAdjustmentDays ??
+      DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
+    priorSettings:
+      current.priorSettings ||
+      (metricDefaults.priorSettings ?? {
+        override: false,
+        proper: false,
+        mean: 0,
+        stddev: DEFAULT_PROPER_PRIOR_STDDEV,
+      }),
+  };
+}
+
+export type MetricSettingsFormValues = ReturnType<
+  typeof metricSettingsFormValues
+>;
+
+// What the form's values save as.
+export function metricFormPayload<T extends MetricSettingsFormValues>({
+  maxPercentChange,
+  minPercentChange,
+  targetMDE,
+  eventName,
+  valueColumn,
+  ...otherValues
+}: T) {
+  return {
+    ...otherValues,
+    templateVariables: { eventName, valueColumn },
+    maxPercentChange: maxPercentChange / 100,
+    minPercentChange: minPercentChange / 100,
+    targetMDE: targetMDE / 100,
+  };
+}
+
 const MetricForm: FC<MetricFormProps> = ({
   current,
   edit,
@@ -262,13 +345,8 @@ const MetricForm: FC<MetricFormProps> = ({
 
   const displayCurrency = useCurrency();
 
-  const {
-    getMinSampleSizeForMetric,
-    getMinPercentageChangeForMetric,
-    getMaxPercentageChangeForMetric,
-    getTargetMDEForMetric,
-    metricDefaults,
-  } = useOrganizationMetricDefaults();
+  const orgMetricDefaults = useOrganizationMetricDefaults();
+  const { metricDefaults } = orgMetricDefaults;
 
   const validDatasources = datasources.filter(
     (d) =>
@@ -316,25 +394,7 @@ const MetricForm: FC<MetricFormProps> = ({
     defaultValues: {
       datasource: initialDatasource?.id || "",
       name: current.name || "",
-      description: current.description || "",
-      type: current.type || "binomial",
-      table: current.table || "",
-      denominator: current.denominator || "",
-      column: current.column || "",
-      inverse: !!current.inverse,
-      ignoreNulls: !!current.ignoreNulls,
-      queryFormat: current.queryFormat || (current.sql ? "sql" : "builder"),
-      cappingSettings:
-        current.cappingSettings || metricDefaults.cappingSettings,
-      windowSettings: current.windowSettings || metricDefaults.windowSettings,
-      sql: current.sql || "",
-      eventName: current.templateVariables?.eventName || "",
-      valueColumn: current.templateVariables?.valueColumn || "",
-      aggregation: current.aggregation || "",
-      conditions: current.conditions || [],
-      userIdTypes: current.userIdTypes || [],
-      userIdColumns: current.userIdColumns || {},
-      timestampColumn: current.timestampColumn || "",
+      ...metricSettingsFormValues(current, orgMetricDefaults, settings),
       tags: current.tags || [],
       projects:
         source === "datasource-detail" || edit || duplicate
@@ -343,27 +403,6 @@ const MetricForm: FC<MetricFormProps> = ({
               project,
               organizationId: orgId || undefined,
             }),
-      maxPercentChange: getMaxPercentageChangeForMetric(current) * 100,
-      minPercentChange: getMinPercentageChangeForMetric(current) * 100,
-      targetMDE: getTargetMDEForMetric(current) * 100,
-      minSampleSize: getMinSampleSizeForMetric(current),
-      regressionAdjustmentOverride:
-        current.regressionAdjustmentOverride ?? false,
-      regressionAdjustmentEnabled:
-        current.regressionAdjustmentEnabled ??
-        DEFAULT_REGRESSION_ADJUSTMENT_ENABLED,
-      regressionAdjustmentDays:
-        current.regressionAdjustmentDays ??
-        settings.regressionAdjustmentDays ??
-        DEFAULT_REGRESSION_ADJUSTMENT_DAYS,
-      priorSettings:
-        current.priorSettings ||
-        (metricDefaults.priorSettings ?? {
-          override: false,
-          proper: false,
-          mean: 0,
-          stddev: DEFAULT_PROPER_PRIOR_STDDEV,
-        }),
       managedBy: current.managedBy || MANAGED_BY_EMPTY,
     },
   });
@@ -511,22 +550,7 @@ const MetricForm: FC<MetricFormProps> = ({
     if (!edit || !isEqual(value.cappingSettings, current.cappingSettings)) {
       validateCappingSettingsValueEntered(value.cappingSettings, false);
     }
-    const {
-      maxPercentChange,
-      minPercentChange,
-      targetMDE,
-      eventName,
-      valueColumn,
-      ...otherValues
-    } = value;
-
-    const sendValue: Partial<MetricInterface> = {
-      ...otherValues,
-      templateVariables: { eventName, valueColumn },
-      maxPercentChange: maxPercentChange / 100,
-      minPercentChange: minPercentChange / 100,
-      targetMDE: targetMDE / 100,
-    };
+    const sendValue: Partial<MetricInterface> = metricFormPayload(value);
 
     const body = JSON.stringify(sendValue);
 

@@ -43,7 +43,7 @@ type PreviewExplorerProps = {
 };
 
 // The divider and spacing above a preview's run/refresh controls.
-function PreviewFooter({ children }: { children: ReactNode }) {
+export function PreviewFooter({ children }: { children: ReactNode }) {
   return <Box className={styles.footer}>{children}</Box>;
 }
 

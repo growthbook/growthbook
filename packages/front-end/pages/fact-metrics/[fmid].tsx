@@ -400,7 +400,7 @@ export default function FactMetricPage() {
               type="metric"
               managedBy={factMetric.managedBy || ""}
               iconSize="0.7em"
-              leftGap
+              ml="1"
             />
           </>
         }

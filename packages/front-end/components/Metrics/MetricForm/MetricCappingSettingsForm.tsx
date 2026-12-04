@@ -207,7 +207,7 @@ function getTailValueHelpText({
  * so the two tails can use different types (e.g. absolute-0 floor + percentile
  * ceiling).
  */
-function FactCappingTailEditor({
+export function FactCappingTailEditor({
   form,
   path,
   isLower,

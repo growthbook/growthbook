@@ -699,7 +699,7 @@ pre {
 // Experiment and metric pages are white (the panel color, dark in dark mode).
 .radix-themes {
   --page-bg: var(--color-background);
-  &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics)),
+  &:has(> .main:is(.experiment, .bandit, .holdout, .fact-metrics, .metric)),
   &:has(.public:is(.experiment, .bandit, .holdout)) {
     --page-bg: var(--color-panel-solid);
   }
@@ -716,6 +716,7 @@ pre {
 .main.holdout,
 .main.interleaving,
 .main.fact-metrics,
+.main.metric,
 .public.experiment,
 .public.bandit,
 .public.holdout {
