@@ -35,7 +35,7 @@ export type ExperimentSignalRow = z.infer<typeof experimentSignalRow>;
 // What one dimension's query stores for an update.
 export const experimentSignalsDimension = z
   .object({
-    status: z.enum(["pending", "done", "failed"]),
+    status: z.enum(["pending", "succeeded", "failed"]),
     snapshotId: z.string().optional(),
     error: z.string().optional(),
     testsRun: z.number(),

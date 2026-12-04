@@ -231,7 +231,7 @@ function getTier(
 }
 
 /**
- * Corrects the tests of every finished dimension together and keeps the rows
+ * Corrects the tests of every succeeded dimension together and keeps the rows
  * worth showing. A row is a corrected test when it has a `z` and its dimension
  * counted tests for its metric. The rows must have been stored with
  * `settings.fdrSome`.
@@ -254,7 +254,7 @@ export function getExperimentSignals({
   const stored: (ExperimentSignalRow & { dimensionId: string })[] = [];
   const tests: { index: number; pValue: number }[] = [];
   entries.forEach(([dimensionId, entry]) => {
-    if (entry.status !== "done") return;
+    if (entry.status !== "succeeded") return;
     familySize += entry.testsRun;
     const countedMetricIds = new Set(Object.keys(entry.testsByMetric));
     countedMetricIds.forEach((metricId) => {

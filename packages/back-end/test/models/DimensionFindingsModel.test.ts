@@ -28,8 +28,8 @@ const context = {
   models: {},
 } as unknown as Context;
 
-const doneEntry: ExperimentSignalsDimension = {
-  status: "done",
+const succeededEntry: ExperimentSignalsDimension = {
+  status: "succeeded",
   snapshotId: "snp_a",
   testsRun: 1,
   testsByMetric: { met_1: 1 },
@@ -105,11 +105,11 @@ describe("DimensionFindingsModel", () => {
         await model.setDimensionFindingsEntry(
           "snp_main",
           "dim_country",
-          doneEntry,
+          succeededEntry,
         ),
       ).toBe(true);
       expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: doneEntry,
+        dim_country: succeededEntry,
       });
     });
 
@@ -120,7 +120,7 @@ describe("DimensionFindingsModel", () => {
         await model.setDimensionFindingsEntry(
           "snp_main",
           "dim_browser",
-          doneEntry,
+          succeededEntry,
         ),
       ).toBe(false);
       expect(await readDimensions("dfnd_1")).toEqual({
@@ -135,7 +135,7 @@ describe("DimensionFindingsModel", () => {
         await model.setDimensionFindingsEntry(
           "snp_main",
           "dim_country",
-          doneEntry,
+          succeededEntry,
         ),
       ).toBe(false);
       expect(await readDimensions("dfnd_other")).toEqual({
@@ -152,17 +152,21 @@ describe("DimensionFindingsModel", () => {
       });
 
       const [first, second] = await Promise.all([
-        model.setDimensionFindingsEntry("snp_main", "dim_country", doneEntry),
+        model.setDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          succeededEntry,
+        ),
         model.setDimensionFindingsEntry("snp_main", "dim_browser", {
-          ...doneEntry,
+          ...succeededEntry,
           snapshotId: "snp_b",
         }),
       ]);
 
       expect([first, second]).toEqual([true, true]);
       expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: doneEntry,
-        dim_browser: { ...doneEntry, snapshotId: "snp_b" },
+        dim_country: succeededEntry,
+        dim_browser: { ...succeededEntry, snapshotId: "snp_b" },
       });
     });
 
@@ -170,7 +174,7 @@ describe("DimensionFindingsModel", () => {
       await seed("dfnd_1");
 
       await expect(
-        model.setDimensionFindingsEntry("snp_main", "a.b", doneEntry),
+        model.setDimensionFindingsEntry("snp_main", "a.b", succeededEntry),
       ).rejects.toThrow("Unsafe dimension key");
     });
 
@@ -181,7 +185,7 @@ describe("DimensionFindingsModel", () => {
         model.setDimensionFindingsEntry(
           { $ne: null } as unknown as string,
           "dim_country",
-          doneEntry,
+          succeededEntry,
         ),
       ).rejects.toThrow("must be a string");
       expect(await readDimensions("dfnd_1")).toEqual({
@@ -194,7 +198,7 @@ describe("DimensionFindingsModel", () => {
 
       await expect(
         model.setDimensionFindingsEntry("snp_main", "dim_country", {
-          ...doneEntry,
+          ...succeededEntry,
           testsRun: "two",
         } as unknown as ExperimentSignalsDimension),
       ).rejects.toThrow();
@@ -226,8 +230,8 @@ describe("DimensionFindingsModel", () => {
       });
     });
 
-    it("does not change a done entry", async () => {
-      await seed("dfnd_1", { dimensions: { dim_country: doneEntry } });
+    it("does not change a succeeded entry", async () => {
+      await seed("dfnd_1", { dimensions: { dim_country: succeededEntry } });
 
       expect(
         await model.markDimensionFindingsFailed("snp_main", "dim_country", {
@@ -235,7 +239,7 @@ describe("DimensionFindingsModel", () => {
         }),
       ).toBe(false);
       expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: doneEntry,
+        dim_country: succeededEntry,
       });
     });
 

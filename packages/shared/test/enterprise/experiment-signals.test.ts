@@ -459,10 +459,10 @@ describe("getDimensionSignalRows", () => {
 
 describe("getExperimentSignals", () => {
   const settings = DEFAULT_EXPERIMENT_SIGNALS_SETTINGS;
-  const done = (
+  const succeeded = (
     result: ReturnType<typeof getDimensionSignalRows>,
-  ): ExperimentSignalsDimension => ({ status: "done", ...result });
-  const countryEntry = done(
+  ): ExperimentSignalsDimension => ({ status: "succeeded", ...result });
+  const countryEntry = succeeded(
     signalRows({
       results: country,
       overall: countryOverall,
@@ -479,7 +479,7 @@ describe("getExperimentSignals", () => {
     const dimensions = {
       country: countryEntry,
       // 316 tests with nothing worth storing
-      filler: done({
+      filler: succeeded({
         testsRun: 316,
         testsByMetric: { goal: 316 },
         signals: [],
@@ -544,7 +544,7 @@ describe("getExperimentSignals", () => {
       Object.fromEntries(
         Object.entries(fixture).map(([dimensionId, results]) => [
           dimensionId,
-          done(
+          succeeded(
             signalRows({
               results,
               overall,
@@ -610,7 +610,7 @@ describe("getExperimentSignals", () => {
     );
   });
 
-  it("uses only the dimensions that are done", () => {
+  it("uses only the dimensions that succeeded", () => {
     const unfinished = {
       testsRun: 50,
       testsByMetric: { goal: 50 },
@@ -649,7 +649,7 @@ describe("getExperimentSignals", () => {
     const tier = (fdrHigh: number, fdrSome: number) =>
       getExperimentSignals({
         dimensions: {
-          plan: done({
+          plan: succeeded({
             testsRun: 1,
             testsByMetric: { goal: 1 },
             signals: [
@@ -684,7 +684,7 @@ describe("getExperimentSignals", () => {
   });
 
   it("never corrects or tiers a secondary metric", () => {
-    const entry = done(
+    const entry = succeeded(
       signalRows({
         results: country.map((result) => ({
           ...result,
@@ -719,13 +719,13 @@ describe("getExperimentSignals", () => {
   it("sums the counts of the dimensions", () => {
     const { familySize, testsByMetric } = getExperimentSignals({
       dimensions: {
-        browser: done({
+        browser: succeeded({
           testsRun: 12,
           testsByMetric: { goal: 6, guard: 6 },
           signals: [],
         }),
-        plan: done({ testsRun: 0, testsByMetric: {}, signals: [] }),
-        device: done({
+        plan: succeeded({ testsRun: 0, testsByMetric: {}, signals: [] }),
+        device: succeeded({
           testsRun: 6,
           testsByMetric: { goal: 4, guard: 2 },
           signals: [],

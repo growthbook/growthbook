@@ -119,7 +119,7 @@ export class DimensionFindingsModel extends BaseClass {
   }
 
   /**
-   * Marks one dimension failed unless it is already done, so a late failure
+   * Marks one dimension failed unless it already succeeded, so a late failure
    * from an earlier attempt cannot undo a retry that succeeded.
    */
   public async markDimensionFindingsFailed(
@@ -146,7 +146,7 @@ export class DimensionFindingsModel extends BaseClass {
         organization: this.context.org.id,
         snapshotId,
         [`dimensions.${dimensionId}`]: { $exists: true },
-        [`dimensions.${dimensionId}.status`]: { $ne: "done" },
+        [`dimensions.${dimensionId}.status`]: { $ne: "succeeded" },
       },
       {
         $set: {

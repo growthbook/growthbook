@@ -17,8 +17,8 @@ const baseDoc = {
   settings: { fdrHigh: 0.01, fdrSome: 0.05 },
   dimensions: {
     dim_pending: getPendingDimensionFindingsEntry(),
-    dim_done: {
-      status: "done",
+    dim_succeeded: {
+      status: "succeeded",
       snapshotId: "snp_a",
       testsRun: 2,
       testsByMetric: { met_1: 2 },
@@ -71,7 +71,7 @@ describe("getPendingDimensionFindingsEntry", () => {
 });
 
 describe("dimensionFindingsValidator", () => {
-  it("accepts a document with a pending and a done entry", () => {
+  it("accepts a document with a pending and a succeeded entry", () => {
     expect(dimensionFindingsValidator.parse(baseDoc)).toMatchObject({
       id: "dfnd_1",
       snapshotId: "snp_main",
