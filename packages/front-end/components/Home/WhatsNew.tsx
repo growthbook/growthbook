@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Box, Flex, IconButton, Theme } from "@radix-ui/themes";
+import { Box, Flex, IconButton, Theme, VisuallyHidden } from "@radix-ui/themes";
 import { PiCaretLeft, PiCaretRight, PiPause, PiPlay } from "react-icons/pi";
 import clsx from "clsx";
 import Heading from "@/ui/Heading";
@@ -102,6 +102,10 @@ export default function WhatsNew(): ReactElement {
           if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
         }}
       >
+        {/* The design shows no card title; this gives the slide h3s a parent. */}
+        <VisuallyHidden>
+          <Heading as="h2">What&apos;s New</Heading>
+        </VisuallyHidden>
         <Box
           className={styles.slideTrack}
           style={{ "--slide": index } as CSSProperties}
