@@ -26,14 +26,21 @@ export default function HomeDashboard({
 }: {
   orgId: string;
 }): ReactElement | null {
+  const { project } = useDefinitions();
+  const pickKey = dashboardPickKey(orgId, project);
+  return <PickedDashboard key={pickKey} pickKey={pickKey} />;
+}
+
+function PickedDashboard({
+  pickKey,
+}: {
+  pickKey: string;
+}): ReactElement | null {
   const { project, projects, getProjectById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const [settingDefault, setSettingDefault] = useState(false);
   const currentProject = project ? (getProjectById(project) ?? null) : null;
-  const [pickId, setPickId] = useSessionStorage<string | null>(
-    dashboardPickKey(orgId, project),
-    null,
-  );
+  const [pickId, setPickId] = useSessionStorage<string | null>(pickKey, null);
   const { dashboards, loading, error, mutateDashboards } = useDashboards(false);
   const editable = projects.filter((p) =>
     permissionsUtil.canUpdateProject(p.id),

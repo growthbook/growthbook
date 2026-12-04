@@ -30,7 +30,7 @@ export default function HomePage(): ReactElement {
         <QuickLinks />
       </Flex>
       {orgId && hasCommercialFeature("product-analytics-dashboards") ? (
-        <HomeDashboard key={`dashboard:${orgId}:${project}`} orgId={orgId} />
+        <HomeDashboard orgId={orgId} />
       ) : null}
     </Box>
   );
