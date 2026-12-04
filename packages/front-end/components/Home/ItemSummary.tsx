@@ -18,7 +18,7 @@ export default function ItemSummary({
 }: {
   type: ItemType;
   name: string;
-  badge?: { label: string; color: RadixColor; tooltip: string };
+  badge?: { label: string; color: RadixColor; description: string };
   summary?: string;
   meta?: ReactNode;
   children: ReactNode;
@@ -58,7 +58,7 @@ export default function ItemSummary({
             </Flex>
             {badge ? (
               <Text size="sm" color="text-mid">
-                {badge.tooltip}
+                {badge.description}
               </Text>
             ) : null}
             <Text
@@ -69,7 +69,7 @@ export default function ItemSummary({
             >
               {name}
             </Text>
-            {summary && summary !== badge?.tooltip ? (
+            {summary && summary !== badge?.description ? (
               <Text color="text-high">{summary}</Text>
             ) : null}
             {meta ? (
