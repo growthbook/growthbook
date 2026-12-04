@@ -51,36 +51,38 @@ export default function NeedsAttention(): ReactElement {
                 <NeedsAttentionRow key={item.key} item={item} />
               ))}
             </Box>
-            <Flex align="center" justify="between" className={styles.pager}>
-              <Text size="sm" color="text-mid">
-                {first === last ? first : `${first}–${last}`} of {total}
-              </Text>
-              <Flex gap="1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  color="gray"
-                  icon={<PiCaretLeft />}
-                  aria-label="Previous page"
-                  disabled={page <= 1}
-                  onClick={() => setRequestedPage(page - 1)}
-                >
-                  Previous
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  color="gray"
-                  icon={<PiCaretRight />}
-                  iconPosition="right"
-                  aria-label="Next page"
-                  disabled={page >= pageCount}
-                  onClick={() => setRequestedPage(page + 1)}
-                >
-                  Next
-                </Button>
+            {pageCount > 1 ? (
+              <Flex align="center" justify="between" className={styles.pager}>
+                <Text size="sm" color="text-mid">
+                  {first === last ? first : `${first}–${last}`} of {total}
+                </Text>
+                <Flex gap="1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    color="gray"
+                    icon={<PiCaretLeft />}
+                    aria-label="Previous page"
+                    disabled={page <= 1}
+                    onClick={() => setRequestedPage(page - 1)}
+                  >
+                    Previous
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    color="gray"
+                    icon={<PiCaretRight />}
+                    iconPosition="right"
+                    aria-label="Next page"
+                    disabled={page >= pageCount}
+                    onClick={() => setRequestedPage(page + 1)}
+                  >
+                    Next
+                  </Button>
+                </Flex>
               </Flex>
-            </Flex>
+            ) : null}
           </>
         );
       }}
