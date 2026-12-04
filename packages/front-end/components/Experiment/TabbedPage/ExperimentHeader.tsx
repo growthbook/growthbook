@@ -22,7 +22,6 @@ import {
   useRef,
   useState,
 } from "react";
-import clsx from "clsx";
 import Collapsible from "react-collapsible";
 import {
   PiCheck,
@@ -78,7 +77,6 @@ import StartHoldoutModal from "@/components/Experiment/TabbedPage/StartHoldoutMo
 import PhaseSelector from "@/components/Experiment/PhaseSelector";
 import TemplateForm from "@/components/Experiment/Templates/TemplateForm";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
-import usePinnedHeader from "@/hooks/usePinnedHeader";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
 import { DetailsPanelToggle } from "@/components/CollapsiblePanelLayout";
 import { PageBleed } from "@/components/Layout/PageFrame";
@@ -369,8 +367,6 @@ export default function ExperimentHeader({
   const reportArgs: ExperimentSnapshotReportArgs = {
     userIdType: userIdType as "user" | "anonymous" | undefined,
   };
-  const [tabsPinSentinelRef, headerPinned] =
-    usePinnedHeader(!showDashboardView);
 
   const phases = experiment.phases || [];
   const hasMultiplePhases = phases.length > 1;
@@ -1499,116 +1495,97 @@ export default function ExperimentHeader({
       </PageBleed>
 
       {showDashboardView ? null : (
-        <>
-          <div
-            ref={tabsPinSentinelRef}
-            aria-hidden
-            className="d-print-none"
-            style={{
-              height: 1,
-              width: "100%",
-              pointerEvents: "none",
-            }}
-          />
-          <PageBleed
-            className={clsx("experiment-tabs d-print-none", {
-              pinned: headerPinned,
-            })}
-          >
-            <div className="position-relative">
-              <div className="d-flex align-items-center header-tabs">
-                <Tabs
-                  value={tab}
-                  onValueChange={setTab}
-                  // Its dates end under the actions above: into the toggle's
-                  // margin, then back by a border as wide as a card's.
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    marginRight: -12,
-                    borderRight: "1px solid transparent",
-                  }}
-                >
-                  <TabsList size="lg">
-                    <Flex align="center" className="flex-1" minWidth="0">
-                      <TabsTrigger value="overview">Setup</TabsTrigger>
-                      <TabsTrigger value="results">Results</TabsTrigger>
-                      {isBandit ? (
-                        <TabsTrigger value="explore">Explore</TabsTrigger>
-                      ) : null}
-                      {!isBandit && !isHoldout && (
-                        <TabsTrigger value="dashboards">Dashboard</TabsTrigger>
-                      )}
-                      {disableHealthTab ? (
-                        <DisabledHealthTabTooltip
-                          reason={
-                            !experiment.datasource
-                              ? "NO_DATASOURCE"
-                              : dataSource
-                                ? "UNSUPPORTED_DATASOURCE"
-                                : datasourceMissing
-                                  ? "DELETED_DATASOURCE"
-                                  : "RESTRICTED_DATASOURCE"
-                          }
-                        >
-                          <TabsTrigger disabled value="health">
-                            Health
-                          </TabsTrigger>
-                        </DisabledHealthTabTooltip>
-                      ) : (
-                        <TabsTrigger
-                          value="health"
-                          onClick={() => {
-                            track("Open health tab", { source: "tab-click" });
-                          }}
-                        >
+        <PageBleed className="experiment-tabs d-print-none">
+          <div className="position-relative">
+            <div className="d-flex align-items-center header-tabs">
+              <Tabs
+                value={tab}
+                onValueChange={setTab}
+                // Its dates end under the actions above: into the toggle's
+                // margin, then back by a border as wide as a card's.
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  marginRight: -12,
+                  borderRight: "1px solid transparent",
+                }}
+              >
+                <TabsList size="lg">
+                  <Flex align="center" className="flex-1" minWidth="0">
+                    <TabsTrigger value="overview">Setup</TabsTrigger>
+                    <TabsTrigger value="results">Results</TabsTrigger>
+                    {isBandit ? (
+                      <TabsTrigger value="explore">Explore</TabsTrigger>
+                    ) : null}
+                    {!isBandit && !isHoldout && (
+                      <TabsTrigger value="dashboards">Dashboard</TabsTrigger>
+                    )}
+                    {disableHealthTab ? (
+                      <DisabledHealthTabTooltip
+                        reason={
+                          !experiment.datasource
+                            ? "NO_DATASOURCE"
+                            : dataSource
+                              ? "UNSUPPORTED_DATASOURCE"
+                              : datasourceMissing
+                                ? "DELETED_DATASOURCE"
+                                : "RESTRICTED_DATASOURCE"
+                        }
+                      >
+                        <TabsTrigger disabled value="health">
                           Health
-                          {healthNotificationCount > 0 ? (
-                            <Avatar size="sm" ml="2" color="red">
-                              {healthNotificationCount}
-                            </Avatar>
-                          ) : null}
                         </TabsTrigger>
-                      )}
-                      <div className="flex-1" />
-                      {/* One date item at a time: the phases, or the dates. */}
-                      {hasMultiplePhases ? (
-                        <Text size="md">
-                          <PhaseSelector
-                            phase={phase}
-                            phases={experiment.phases}
-                            isBandit={experiment.type === "multi-armed-bandit"}
-                            isHoldout={experiment.type === "holdout"}
-                            holdout={holdout}
-                            details={phaseDetails}
-                          />
-                        </Text>
-                      ) : (
-                        // Short of room, it ends in an ellipsis; its tooltip
-                        // has every date.
-                        <Box
-                          ref={datesBox}
-                          minWidth="0"
-                          style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {datesLine(true)}
-                        </Box>
-                      )}
-                    </Flex>
-                  </TabsList>
-                </Tabs>
-                <DetailsPanelToggle
-                  open={detailsOpen}
-                  setOpen={setDetailsOpen}
-                />
-              </div>
+                      </DisabledHealthTabTooltip>
+                    ) : (
+                      <TabsTrigger
+                        value="health"
+                        onClick={() => {
+                          track("Open health tab", { source: "tab-click" });
+                        }}
+                      >
+                        Health
+                        {healthNotificationCount > 0 ? (
+                          <Avatar size="sm" ml="2" color="red">
+                            {healthNotificationCount}
+                          </Avatar>
+                        ) : null}
+                      </TabsTrigger>
+                    )}
+                    <div className="flex-1" />
+                    {/* One date item at a time: the phases, or the dates. */}
+                    {hasMultiplePhases ? (
+                      <Text size="md">
+                        <PhaseSelector
+                          phase={phase}
+                          phases={experiment.phases}
+                          isBandit={experiment.type === "multi-armed-bandit"}
+                          isHoldout={experiment.type === "holdout"}
+                          holdout={holdout}
+                          details={phaseDetails}
+                        />
+                      </Text>
+                    ) : (
+                      // Short of room, it ends in an ellipsis; its tooltip
+                      // has every date.
+                      <Box
+                        ref={datesBox}
+                        minWidth="0"
+                        style={{
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
+                        {datesLine(true)}
+                      </Box>
+                    )}
+                  </Flex>
+                </TabsList>
+              </Tabs>
+              <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
             </div>
-          </PageBleed>
-        </>
+          </div>
+        </PageBleed>
       )}
     </>
   );
