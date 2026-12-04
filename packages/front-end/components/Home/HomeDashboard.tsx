@@ -17,6 +17,7 @@ import { useSessionStorage } from "@/hooks/useSessionStorage";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import DashboardPicker from "./DashboardPicker";
 import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
+import HomeCard from "./HomeCard";
 import SetProjectDefaultModal from "./SetProjectDefaultModal";
 import styles from "./Home.module.scss";
 
@@ -36,24 +37,48 @@ export default function HomeDashboard({
     dashboardPickKey(orgId, project),
     null,
   );
-  const { dashboards } = useDashboards(false);
+  const { dashboards, loading, error, mutateDashboards } = useDashboards(false);
   // The one list of Projects this user can set a default for.
   const editable = projects.filter((p) =>
     permissionsUtil.canUpdateProject(p.id),
   );
+  const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
 
-  // Hidden while loading or on error too: nothing resolves yet, and a
-  // skeleton for a block that may not show would shift the page.
+  if (loading || error) {
+    // Show the wait or failure only when a dashboard is expected; otherwise
+    // the block may not show at all, and a skeleton would shift the page.
+    if (!pickId && !currentProject?.defaultDashboardId) return null;
+    return (
+      <Box className={styles.full}>
+        <HomeCard
+          title="Dashboard"
+          skeletonRows={6}
+          state={
+            error
+              ? { status: "error", retry: () => mutateDashboards() }
+              : { status: "loading" }
+          }
+        >
+          {() => null}
+        </HomeCard>
+      </Box>
+    );
+  }
+
   const shown = resolveHomeDashboard({
     dashboards,
     project: currentProject,
     pickId,
   });
-  if (!shown) return null;
+  // Nothing resolves: Project editors get a slim header to pick or set a
+  // default; everyone else sees no block.
+  if (!shown && !onSetDefault) return null;
 
   const isProjectDefault =
-    currentProject !== null && isProjectDefaultDashboard(currentProject, shown);
-  const dateRange = shown.globalControls?.dateRange;
+    !!shown &&
+    currentProject !== null &&
+    isProjectDefaultDashboard(currentProject, shown);
+  const dateRange = shown?.globalControls?.dateRange;
 
   return (
     <Frame px="0" py="0" mb="0" className={`${styles.card} ${styles.full}`}>
@@ -72,7 +97,7 @@ export default function HomeDashboard({
           project={currentProject}
           selected={shown}
           onPick={setPickId}
-          onSetDefault={editable.length ? () => setSettingDefault(true) : null}
+          onSetDefault={onSetDefault}
         />
         {isProjectDefault && currentProject ? (
           <Tooltip
@@ -86,18 +111,24 @@ export default function HomeDashboard({
             {formatExplorationDateRange(dateRange)}
           </Text>
         ) : null}
-        <Box flexGrow="1" />
-        <Text size="sm" color="text-low">
-          Updated {ago(shown.lastUpdated ?? shown.dateUpdated)}
-        </Text>
-        <Link href={`/product-analytics/dashboards/${shown.id}`}>
-          Open dashboard <PiArrowUpRight aria-hidden />
-        </Link>
+        {shown ? (
+          <>
+            <Box flexGrow="1" />
+            <Text size="sm" color="text-low">
+              Updated {ago(shown.lastUpdated ?? shown.dateUpdated)}
+            </Text>
+            <Link href={`/product-analytics/dashboards/${shown.id}`}>
+              Open dashboard <PiArrowUpRight aria-hidden />
+            </Link>
+          </>
+        ) : null}
       </Flex>
-      <Box p="3">
-        {/* Keyed so each dashboard gets a fresh snapshot provider. */}
-        <DashboardView key={shown.id} dashboard={shown} />
-      </Box>
+      {shown ? (
+        <Box p="3">
+          {/* Keyed so each dashboard gets a fresh snapshot provider. */}
+          <DashboardView key={shown.id} dashboard={shown} />
+        </Box>
+      ) : null}
       {settingDefault ? (
         <SetProjectDefaultModal
           initialProjectId={project || null}
