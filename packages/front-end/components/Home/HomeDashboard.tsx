@@ -95,7 +95,8 @@ export default function HomeDashboard({
         </Link>
       </Flex>
       <Box p="3">
-        <DashboardView dashboard={shown} />
+        {/* Keyed so each dashboard gets a fresh snapshot provider. */}
+        <DashboardView key={shown.id} dashboard={shown} />
       </Box>
       {settingDefault ? (
         <SetProjectDefaultModal
