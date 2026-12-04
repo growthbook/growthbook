@@ -89,14 +89,27 @@ type IndicatorInput = Pick<
   "needsAttention" | "decisionCategory" | "detailedStatus" | "tooltip"
 > & { resultStatus?: Pick<ExperimentResultStatusData, "status"> };
 
+// A null userId (no signed-in user) owns nothing, so nothing is a draft of yours.
 function experimentStatus(
   e: ExperimentInput,
-  indicator: IndicatorInput,
-  userId: string,
-): NeedsAttentionStatus | null {
+  indicatorFor: () => IndicatorInput,
+  userId: string | null,
+): { status: NeedsAttentionStatus; indicator: IndicatorInput } | null {
   if (e.archived) return null;
-  if (e.status === "draft") return e.owner === userId ? "draft" : null;
-  if (e.status !== "running" || !indicator.needsAttention) return null;
+  if (e.status === "draft") {
+    return userId !== null && e.owner === userId
+      ? { status: "draft", indicator: {} }
+      : null;
+  }
+  if (e.status !== "running") return null;
+  // Only now, since the indicator is costly to compute for every experiment.
+  const indicator = indicatorFor();
+  const status = runningStatus(indicator);
+  return status ? { status, indicator } : null;
+}
+
+function runningStatus(indicator: IndicatorInput): NeedsAttentionStatus | null {
+  if (!indicator.needsAttention) return null;
   switch (indicator.decisionCategory) {
     case "has-issue":
       return "unhealthy";
@@ -112,11 +125,12 @@ function experimentStatus(
 
 export function fromExperiment(
   e: ExperimentInput,
-  indicator: IndicatorInput,
-  userId: string,
+  indicatorFor: () => IndicatorInput,
+  userId: string | null,
 ): NeedsAttentionItem | null {
-  const status = experimentStatus(e, indicator, userId);
-  if (!status) return null;
+  const found = experimentStatus(e, indicatorFor, userId);
+  if (!found) return null;
+  const { status, indicator } = found;
   const { label, tooltip } = NEEDS_ATTENTION_STATUS[status];
   return {
     key: `exp:${e.id}`,
@@ -159,7 +173,7 @@ const OWN_DRAFT_REASON: Partial<
 
 export function fromRevision(
   r: RevisionInput,
-  userId: string,
+  userId: string | null,
 ): NeedsAttentionItem | null {
   const meta = r.featureMeta;
   // No meta: the caller can't read the Feature Flag. A newer meta date: the
@@ -168,7 +182,7 @@ export function fromRevision(
   if (new Date(meta.dateCreated) > new Date(r.dateCreated)) return null;
 
   const ownReason =
-    eventUserPersonId(r.createdBy) === userId
+    userId !== null && eventUserPersonId(r.createdBy) === userId
       ? OWN_DRAFT_REASON[r.status]
       : undefined;
   const status: NeedsAttentionStatus | null =
@@ -254,14 +268,14 @@ export function buildNeedsAttention<E extends ExperimentInput>(input: {
   safeRollouts: readonly SafeRolloutInterface[];
   featureMeta: ReadonlyMap<string, NonNullable<SafeRolloutMeta>>;
   healthSettings: ExperimentHealthSettings;
-  userId: string;
+  userId: string | null;
   project: string;
   now: number;
 }): NeedsAttentionItem[] {
   const { userId, project } = input;
   const items = [
     ...input.experiments.map((e) =>
-      fromExperiment(e, input.indicatorFor(e), userId),
+      fromExperiment(e, () => input.indicatorFor(e), userId),
     ),
     ...input.revisions.map((r) => fromRevision(r, userId)),
     ...input.safeRollouts.map((sr) =>
