@@ -319,9 +319,9 @@ export default function DimensionsList() {
                     {" doesn't"}
                   </>
                 ) : (
-                  `${overBudget.length} pre-computed dimensions don't`
+                  `${overBudget.length} post-stratified dimensions don't`
                 )}{" "}
-                {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
+                {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell post-stratification limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
               </Callout>
             )}
 

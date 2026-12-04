@@ -74,6 +74,9 @@ export interface AgentConfig<TParams = unknown> {
   /** Parse agent-specific params from the full request body */
   parseParams: (body: Record<string, unknown>) => TParams;
 
+  /** The page an agent that lives on one page is on, when the request carries none. */
+  currentPage?: (params: TParams) => string;
+
   /** Build the system prompt for the current request */
   buildSystemPrompt: (ctx: ReqContext, params: TParams) => Promise<string>;
 
@@ -427,7 +430,8 @@ async function executeAgentTurn<TParams>({
           method: pendingAction.method,
           path: pendingAction.path,
           currentPage:
-            typeof body.currentPage === "string" ? body.currentPage : null,
+            config.currentPage?.(params) ??
+            (typeof body.currentPage === "string" ? body.currentPage : null),
         })
       : undefined;
     await resolvePendingAction(

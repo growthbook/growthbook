@@ -24,13 +24,14 @@ function makeQuery(
 }
 
 describe("getDimensionConfigRows", () => {
-  it("reports flagged columns past the budget, skipping queries without values", () => {
+  it("reports flagged post-stratified columns that fall off the end of the list", () => {
     const settings: DataSourceSettings = {
       dimensionSettingsConfirmed: true,
       dimensionSettings: [
         { dimension: "exp:a", precompute: true },
         { dimension: "exp:big", precompute: true },
         { dimension: "exp:c", precompute: true },
+        { dimension: "exp:unlisted", precompute: true },
         { dimension: "exp:off", precompute: false },
       ],
       queries: {
@@ -41,11 +42,23 @@ describe("getDimensionConfigRows", () => {
               ["a", 20],
               ["big", 20],
               ["c", 20],
-              ["off", 0],
+              ["unlisted", 20],
+              ["off", 20],
             ],
-            { postStratificationDimensions: ["exp:a"] },
+            {
+              // 21 * 21 * 2 cells fit; a third column doesn't
+              postStratificationDimensions: [
+                "exp:c",
+                "exp:a",
+                "exp:big",
+                "exp:off",
+              ],
+            },
           ),
-          makeQuery("q2", [["c", 0]], { userIdTypes: ["anonymous_id"] }),
+          makeQuery("q2", [["c", 0]], {
+            userIdTypes: ["anonymous_id"],
+            postStratificationDimensions: ["exp:c"],
+          }),
         ],
       },
     };
@@ -55,21 +68,20 @@ describe("getDimensionConfigRows", () => {
         { id: "dim_1", name: "Plan", userIdType: "user_id", precompute: true },
       ],
     });
+    const overBudget = (dimension: string) =>
+      rows.find((r) => r.dimension === dimension)?.overBudgetExposureQueryIds;
 
-    expect(rows.find((r) => r.dimension === "exp:a")).toMatchObject({
-      source: "exposureQuery",
-      precompute: true,
-      postStratificationExposureQueryIds: ["q1"],
-      overBudgetExposureQueryIds: [],
-    });
+    expect(overBudget("exp:big")).toEqual(["q1"]);
+    expect(overBudget("exp:a")).toEqual([]);
+    expect(overBudget("exp:c")).toEqual([]);
+    expect(overBudget("exp:unlisted")).toEqual([]);
+    expect(overBudget("exp:off")).toEqual([]);
     expect(rows.find((r) => r.dimension === "exp:c")).toMatchObject({
+      source: "exposureQuery",
       exposureQueryIds: ["q1", "q2"],
       identifierTypes: ["user_id", "anonymous_id"],
-      overBudgetExposureQueryIds: ["q1"],
+      postStratificationExposureQueryIds: ["q1", "q2"],
     });
-    expect(
-      rows.find((r) => r.dimension === "exp:off")?.overBudgetExposureQueryIds,
-    ).toEqual([]);
     expect(rows.find((r) => r.dimension === "dim_1")).toMatchObject({
       source: "sql",
       identifierTypes: ["user_id"],

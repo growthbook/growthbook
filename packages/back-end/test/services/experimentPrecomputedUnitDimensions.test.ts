@@ -5,6 +5,7 @@ import {
   assertExperimentPrecomputedUnitDimensionIdsAreValid,
   datasourceHasWritableEphemeralPipeline,
   getEligiblePrecomputedUnitDimensionIds,
+  planSnapshotDimensions,
 } from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
@@ -259,6 +260,50 @@ describe("getEligiblePrecomputedUnitDimensionIds", () => {
       }),
     ).resolves.toEqual([]);
   });
+});
+
+describe("planSnapshotDimensions", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPipelineEligible();
+    (getExposureQuery as jest.Mock).mockReturnValue({ userIdType: "user_id" });
+    (findDimensionsByIds as jest.Mock).mockResolvedValue([
+      makeDimension({ id: "dim_country" }),
+    ]);
+  });
+
+  it.each([
+    { expected: ["dim_country"] },
+    { snapshotType: "exploratory" as const, expected: [] },
+    { dimension: "exp:browser", expected: [] },
+    { experimentType: "multi-armed-bandit" as const, expected: [] },
+  ])(
+    "computes standalone dimensions only inside the Overall Results of a standard experiment: %o",
+    async ({
+      snapshotType = "standard",
+      dimension = null,
+      experimentType = "standard",
+      expected,
+    }) => {
+      const planned = await planSnapshotDimensions({
+        context,
+        experiment: {
+          id: "exp_1",
+          type: experimentType,
+          exposureQueryId: "exposure",
+          precomputedUnitDimensionIds: ["dim_country"],
+          variations: [{ name: "Control" }, { name: "Treatment" }],
+          phases: [{}],
+        } as unknown as ExperimentInterface,
+        datasource: makeDatasource(writableEphemeralPipeline),
+        runnerKind: "results",
+        snapshotType,
+        dimension,
+        unitsTableDimensions: null,
+      });
+      expect(planned.precomputedUnitDimensionIds).toEqual(expected);
+    },
+  );
 });
 
 describe("assertExperimentPrecomputedUnitDimensionIdsAreValid", () => {

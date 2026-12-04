@@ -18,6 +18,10 @@ import {
   setCorrectedPValues,
 } from "shared/experiments";
 import { ExperimentInterface } from "shared/types/experiment";
+import {
+  toPublicReport,
+  toPublicSnapshot,
+} from "back-end/src/util/publicShare";
 import { ReqContext } from "back-end/types/request";
 import { generateId } from "back-end/src/util/uuid";
 import { assumeUtc } from "back-end/src/util/dates";
@@ -358,25 +362,24 @@ export async function getReportPublic(
   const _experiment = report.experimentId
     ? (await getExperimentById(context, report.experimentId || "")) || undefined
     : undefined;
-  const experiment = pick(_experiment, [
-    "id",
-    "name",
-    "type",
-    "uid",
-    "project",
-  ]);
+  const experiment = pick(_experiment, ["id", "name", "type", "project"]);
 
   const ssrData = await generateExperimentReportSSRData({
     context,
     organization: report.organization,
     project: _experiment?.project,
     snapshot,
+    listedMetricIds: [
+      ...report.experimentAnalysisSettings.goalMetrics,
+      ...report.experimentAnalysisSettings.secondaryMetrics,
+      ...report.experimentAnalysisSettings.guardrailMetrics,
+    ],
   });
 
   res.status(200).json({
     status: 200,
-    report,
-    snapshot,
+    report: toPublicReport(report),
+    snapshot: snapshot ? toPublicSnapshot(snapshot) : undefined,
     experiment,
     ssrData,
   });

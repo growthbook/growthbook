@@ -1,13 +1,13 @@
-import { DataSourceSettings } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
+import { ExperimentDimensionWithSpecifiedSlices } from "shared/types/integrations";
+import { DataSourceSettings, ExposureQuery } from "shared/types/datasource";
 import {
   DIMENSION_SETTINGS_BUDGET_VARIATIONS,
-  getColumnsWithValues,
   getExperimentDimensionKey,
-  getExposureQueryEligibleDimensions,
-  getPrecomputeFlags,
+  trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
 import { getExposureQueryIdentifierTypes } from "shared/util";
+
 export type DimensionConfigRow = {
   // Dimension key for assignment query columns, dimension id for SQL dimensions
   dimension: string;
@@ -19,10 +19,38 @@ export type DimensionConfigRow = {
   precompute: boolean;
   // Assignment queries whose post-stratification list includes the dimension
   postStratificationExposureQueryIds: string[];
-  // Assignment queries where the flagged column has values but doesn't fit
-  // the cell budget
+  // Assignment queries whose post-stratification list includes the flagged
+  // column but can't fit it in the cell budget
   overBudgetExposureQueryIds: string[];
 };
+
+// Only post-stratified dimensions count against the cell budget. The list is
+// kept in order, so the ones at the end are the first to go.
+function getOverBudgetColumns(exposureQuery: ExposureQuery): Set<string> {
+  const listed = [
+    ...new Set(exposureQuery.postStratificationDimensions ?? []),
+  ].flatMap((key): ExperimentDimensionWithSpecifiedSlices[] => {
+    const metadata = exposureQuery.dimensionMetadata?.find(
+      (m) => getExperimentDimensionKey(m.dimension) === key,
+    );
+    return metadata?.specifiedSlices?.length
+      ? [
+          {
+            type: "experiment",
+            id: metadata.dimension,
+            specifiedSlices: metadata.specifiedSlices,
+          },
+        ]
+      : [];
+  });
+  const fits = new Set(
+    trimPrecomputedDimensionsToMaxCells(
+      listed,
+      DIMENSION_SETTINGS_BUDGET_VARIATIONS,
+    ).map((d) => d.id),
+  );
+  return new Set(listed.map((d) => d.id).filter((id) => !fits.has(id)));
+}
 
 // Expects settings as returned by the API, where unconfirmed settings are
 // already derived.
@@ -37,7 +65,14 @@ export function getDimensionConfigRows({
   >[];
 }): DimensionConfigRow[] {
   const exposureQueries = settings.queries?.exposure ?? [];
-  const flags = getPrecomputeFlags(settings.dimensionSettings);
+  const flags = new Set(
+    (settings.dimensionSettings ?? [])
+      .filter((s) => s.precompute)
+      .map((s) => s.dimension),
+  );
+  const overBudget = new Map(
+    exposureQueries.map((q) => [q.id, getOverBudgetColumns(q)]),
+  );
   const columns = [
     ...new Set(exposureQueries.flatMap((q) => q.dimensions ?? [])),
   ];
@@ -50,20 +85,7 @@ export function getDimensionConfigRows({
     const precompute = flags.has(dimension);
     const overBudgetExposureQueryIds = precompute
       ? queries
-          .filter((q) => {
-            if (!getColumnsWithValues(q).has(column)) return false;
-            const { eligibleDimensionsWithSlicesUnderMaxCells: underBudget } =
-              getExposureQueryEligibleDimensions({
-                exposureQuery: q,
-                datasourceSettings: {
-                  ...settings,
-                  dimensionSettingsConfirmed: true,
-                },
-                unitsTableDimensions: null,
-                nVariations: DIMENSION_SETTINGS_BUDGET_VARIATIONS,
-              });
-            return !underBudget.some((d) => d.id === column);
-          })
+          .filter((q) => overBudget.get(q.id)?.has(column))
           .map((q) => q.id)
       : [];
     return {

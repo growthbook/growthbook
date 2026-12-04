@@ -1,13 +1,37 @@
+// The leaf indent below is built from these, so they are set once.
+$icon-size: 16px;
+$icon-gap: var(--space-2);
+$row-height: 28px;
+
 .row {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 28px;
+  gap: $icon-gap;
+  min-height: $row-height;
 }
 
+.icon {
+  display: block;
+  flex-shrink: 0;
+  width: $icon-size;
+  height: $icon-size;
+}
+
+.schemaTrigger {
+  display: flex;
+  align-items: center;
+  gap: $icon-gap;
+  min-height: $row-height;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-2);
+}
+
+// Leaf icons line up under the schema name: trigger padding + chevron + gap.
+// The right inset matches the 2px a 24px action button leaves above and below.
 .hoverRow {
   border-radius: var(--radius-2);
-  padding-right: var(--space-2);
+  padding: 0 2px 0 calc(var(--space-2) + #{$icon-size} + #{$icon-gap});
 }
 
 .hoverRow:hover {
@@ -22,15 +46,33 @@
   background-color: var(--accent-a5);
 }
 
+// Fixed layout: the columns keep their widths whatever a row holds, so showing
+// a row's actions on hover can't widen the table past its panel.
+.columnTable {
+  table-layout: fixed;
+  width: 100%;
+}
+
+.columnTable td:nth-child(2) {
+  width: 40%;
+  overflow-wrap: anywhere;
+}
+
 .columnTable tbody tr:hover td {
   background-color: var(--accent-a3);
 }
 
+// Hidden actions take no room, so names use the full row. They stay in the
+// tab order and join the row's flow once it is hovered, focused, or focused
+// within.
 .actions {
+  position: absolute;
+  inset-inline-end: 2px;
   display: flex;
   align-items: center;
   flex-shrink: 0;
   opacity: 0;
+  pointer-events: none;
 }
 
 .actionsEnd {
@@ -38,31 +80,11 @@
 }
 
 .row:hover .actions,
+.row:focus-visible .actions,
 .row:has(:focus-visible) .actions,
 .columnTable tbody tr:hover .actions,
 .columnTable tbody tr:has(:focus-visible) .actions {
+  position: static;
   opacity: 1;
-}
-
-.actions :global(button) {
-  width: var(--space-5);
-  min-width: var(--space-5);
-  height: var(--space-5);
-  padding: 0;
-}
-
-.actions :global(button .rt-Text) {
-  display: none;
-}
-
-.actions :global(button:hover),
-.actions :global(button:active) {
-  background-color: var(--accent-a4);
-}
-
-.label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  pointer-events: auto;
 }

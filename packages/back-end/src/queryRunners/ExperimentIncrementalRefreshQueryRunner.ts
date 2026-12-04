@@ -4,10 +4,10 @@ import {
   getClusterSubUnit,
   getFactMetricFactTableIds,
   getIsolatedDimensionIds,
-  getExposureQueryEligibleDimensions,
   getNewMetricsUpdate,
   isFactMetric,
   isRegressionAdjusted,
+  parseDimensionId,
   quantileMetricType,
 } from "shared/experiments";
 import { PRECOMPUTED_DIMENSION_PREFIX } from "shared/constants";
@@ -59,6 +59,7 @@ import {
   getFactTablesNeedingRebuild,
   assertIncrementalRefreshPrerequisites,
 } from "back-end/src/enterprise/services/data-pipeline";
+import { getExperimentDimensionsWithSlices } from "back-end/src/services/dimensions";
 import {
   getQueryableMetricsFromSnapshotSettings,
   maxColumnsNeededForMetric,
@@ -90,14 +91,13 @@ import {
   getNewMetricsUpdateStartQuery,
 } from "back-end/src/services/experimentResults/query/newMetricsUpdateQueries";
 import { SnapshotResult } from "./ExperimentResultsQueryRunner";
+import { QueryRunner } from "./QueryRunner";
 import {
-  QueryRunner,
   QueryMap,
   ProcessedRowsType,
   RowsType,
   StartQueryParams,
-} from "./QueryRunner";
-import { shouldRunHealthTrafficQuery } from "./snapshotQueryHelpers";
+} from "./QueryExecutor";
 import { getUnitDimQueryName } from "./unitDimensionQueryNaming";
 import {
   CLUSTER_HEALTH_QUERY_NAME,
@@ -120,13 +120,11 @@ function tableNameFromFullName(fullName: string) {
 export function getStatisticsQueryVariants({
   baseName,
   breakdownsDisabled,
-  parentFanOutDisabled,
   parentPrecomputedDimensions,
   isolatedPrecomputedDimensions,
 }: {
   baseName: string;
   breakdownsDisabled: boolean;
-  parentFanOutDisabled: boolean;
   parentPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
   isolatedPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[];
 }): {
@@ -136,13 +134,10 @@ export function getStatisticsQueryVariants({
   if (breakdownsDisabled) {
     return [{ name: baseName, dimensionsForPrecomputation: [] }];
   }
-  const parentDimensions = parentFanOutDisabled
-    ? []
-    : parentPrecomputedDimensions;
   return [
     {
       name: baseName,
-      dimensionsForPrecomputation: parentDimensions,
+      dimensionsForPrecomputation: parentPrecomputedDimensions,
     },
     ...isolatedPrecomputedDimensions.map((d) => ({
       name: getUnitDimQueryName(
@@ -396,8 +391,6 @@ export const startExperimentIncrementalRefreshQueries = async (
   // writes only the caches it builds or rebuilds.
   const appendsToStoredTables = !isNewMetricsUpdate;
 
-  const { org } = context;
-
   const activationMetric = snapshotSettings.activationMetric
     ? (metricMap.get(snapshotSettings.activationMetric) ?? null)
     : null;
@@ -560,34 +553,36 @@ export const startExperimentIncrementalRefreshQueries = async (
     resolvedExposureQuery,
   );
 
-  const {
-    eligibleDimensions,
-    // Used for traffic analysis
-    eligibleDimensionsWithSlices,
-    // Used for pre-computing/post-stratification
-    eligibleDimensionsWithSlicesUnderMaxCells,
-  } = getExposureQueryEligibleDimensions({
-    exposureQuery,
-    datasourceSettings: settings,
-    unitsTableDimensions: incrementalRefreshModel?.unitsDimensions ?? null,
-    nVariations: params.variationNames.length,
-  });
+  const { exposureDimensions } = snapshotSettings;
+  const unitsQueryDimensions = (exposureDimensions?.unitsQuery ?? []).map(
+    (d) => d.id,
+  );
+  const healthQueryDimensions = exposureDimensions?.healthQuery ?? null;
 
-  const isClusterExperiment = getClusterSubUnit(snapshotSettings) !== null;
+  const parentPrecomputedDimensions = getExperimentDimensionsWithSlices(
+    exposureDimensions?.postStratification,
+  );
   const isolatedDimensionIds = new Set(
     getIsolatedDimensionIds(snapshotSettings),
   );
-  const parentPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[] =
-    isClusterExperiment ? [] : eligibleDimensionsWithSlicesUnderMaxCells;
   // Only breakdowns that a corresponding analysis actually requests (those in
   // snapshotSettings.dimensions, surfaced via getIsolatedDimensionIds) get an
   // isolated query.
   const isolatedPrecomputedDimensions: ExperimentDimensionWithSpecifiedSlices[] =
-    isClusterExperiment
-      ? eligibleDimensionsWithSlicesUnderMaxCells.filter((d) =>
-          isolatedDimensionIds.has(`${PRECOMPUTED_DIMENSION_PREFIX}${d.id}`),
-        )
-      : [];
+    snapshotSettings.dimensions.flatMap((d) => {
+      const parsed = parseDimensionId(d.id);
+      return isolatedDimensionIds.has(d.id) &&
+        parsed.kind === "experiment" &&
+        parsed.precomputed
+        ? [
+            {
+              type: "experiment",
+              id: parsed.column,
+              specifiedSlices: d.slices ?? [],
+            },
+          ]
+        : [];
+    });
 
   const unitQueryParams: UpdateExperimentIncrementalUnitsQueryParams = {
     unitsTableFullName: unitsTableFullName,
@@ -595,7 +590,7 @@ export const startExperimentIncrementalRefreshQueries = async (
     settings: snapshotSettings,
     exposureQuery: resolvedExposureQuery,
     activationMetric: null, // TODO(incremental-refresh): activation metric
-    dimensions: eligibleDimensions,
+    dimensions: unitsQueryDimensions.map((id) => ({ type: "experiment", id })),
     segment: segmentObj,
     incrementalRefreshStartTime: params.incrementalRefreshStartTime,
     factTableMap: params.factTableMap,
@@ -726,7 +721,7 @@ export const startExperimentIncrementalRefreshQueries = async (
                   snapshotSettings,
                   integration.datasource.settings.queries?.exposure ?? [],
                 ),
-              unitsDimensions: eligibleDimensions.map((d) => d.id),
+              unitsDimensions: unitsQueryDimensions,
             },
           );
         if (lockHeld !== true) {
@@ -1290,7 +1285,6 @@ export const startExperimentIncrementalRefreshQueries = async (
         for (const variant of getStatisticsQueryVariants({
           baseName: baseStatisticsName,
           breakdownsDisabled: runOverallQuantileAnalysis,
-          parentFanOutDisabled: !!org.settings?.disablePrecomputedDimensions,
           parentPrecomputedDimensions,
           isolatedPrecomputedDimensions,
         })) {
@@ -1382,7 +1376,6 @@ export const startExperimentIncrementalRefreshQueries = async (
       baseName: baseStatisticsName,
       // Multi-source stats never run the quantile overall-only path.
       breakdownsDisabled: false,
-      parentFanOutDisabled: !!org.settings?.disablePrecomputedDimensions,
       parentPrecomputedDimensions,
       isolatedPrecomputedDimensions,
     })) {
@@ -1418,19 +1411,16 @@ export const startExperimentIncrementalRefreshQueries = async (
     }
   }
 
-  const runTrafficQuery = shouldRunHealthTrafficQuery({
-    snapshotType: params.snapshotType,
-    snapshotDimensions: snapshotSettings.dimensions,
-    runHealthTrafficQuery: org.settings?.runHealthTrafficQuery,
-  });
-
-  if (runTrafficQuery) {
+  if (healthQueryDimensions !== null) {
+    const dimensionsForTraffic = getExperimentDimensionsWithSlices(
+      healthQueryDimensions,
+    );
     const trafficQuery = await startQuery({
       name: TRAFFIC_QUERY_NAME,
       query: integration.getExperimentAggregateUnitsQuery({
         ...unitQueryParams,
         unitsSettings,
-        dimensions: eligibleDimensionsWithSlices,
+        dimensions: dimensionsForTraffic,
         useUnitsTable: true,
       }),
       dependencies: [...afterUnits.alter],
@@ -1450,7 +1440,7 @@ export const startExperimentIncrementalRefreshQueries = async (
         query: integration.getExperimentAggregateUnitsQuery({
           ...unitQueryParams,
           unitsSettings,
-          dimensions: eligibleDimensionsWithSlices,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: true,
           clusterGrain: true,
         }),
@@ -1470,7 +1460,7 @@ export const startExperimentIncrementalRefreshQueries = async (
         query: integration.getExperimentClusterHealthQuery({
           ...unitQueryParams,
           unitsSettings,
-          dimensions: eligibleDimensionsWithSlices,
+          dimensions: dimensionsForTraffic,
           useUnitsTable: true,
         }),
         dependencies: [...afterUnits.alter],
