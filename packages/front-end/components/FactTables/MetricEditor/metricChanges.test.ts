@@ -178,6 +178,23 @@ describe("rebaseDraft", () => {
     expect(rebaseDraft(capped, draft, current)).toEqual(draft);
   });
 
+  it("keeps a newer window under a draft's type change", () => {
+    const draft = {
+      ...base,
+      metricType: "mean",
+      denominator: null,
+    } as CreateFactMetricFormProps;
+    const current = {
+      ...base,
+      windowSettings: { ...base.windowSettings, windowValue: 7 },
+    };
+    expect(rebaseDraft(base, draft, current)).toEqual({
+      ...current,
+      metricType: "mean",
+      denominator: null,
+    });
+  });
+
   it("carries the draft's whole definition, data source included", () => {
     const denominator = { ...base.denominator!, factTableId: "ft3" };
     const draft = { ...base, denominator };

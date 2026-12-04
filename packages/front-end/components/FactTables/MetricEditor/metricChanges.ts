@@ -82,6 +82,13 @@ const WINDOW_PATHS = [
   "windowSettings.windowUnit",
 ];
 const DELAY_PATHS = ["windowSettings.delayValue", "windowSettings.delayUnit"];
+// TYPE_RESET_PATHS as the settings that move whole.
+const TYPE_RESET_SETTINGS = [
+  WINDOW_PATHS,
+  DELAY_PATHS,
+  ["cappingSettings"],
+  ["lowerCappingSettings"],
+];
 const OWN_PATHS = new Set([
   "name",
   "description",
@@ -161,7 +168,13 @@ export function rebaseDraft(
   const paths = getMetricChanges(base, draft).flatMap((change) => {
     if (change.id === "slices") return sameTable ? change.paths : [];
     if (DEFINITION_PATHS.includes(change.paths[0])) {
-      return [...DEFINITION_PATHS, ...change.paths, "metricAutoSlices"];
+      // Of what a type change may reset, only the settings it changed.
+      const reset = change.id === "type" ? TYPE_RESET_SETTINGS : [];
+      return [
+        ...DEFINITION_PATHS,
+        "metricAutoSlices",
+        ...reset.filter((setting) => pathsChanged(base, draft, setting)).flat(),
+      ];
     }
     if (change.id !== "advanced") return change.paths;
     const settings = change.paths

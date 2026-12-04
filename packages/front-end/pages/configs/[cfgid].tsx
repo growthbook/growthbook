@@ -467,17 +467,19 @@ export default function ConfigDetailPage(): React.ReactElement {
   // The key whose field definition is open, or a blank form for a new field.
   const [schemaEdit, setSchemaEdit] = useState<string | null>(null);
   const [addingField, setAddingField] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [fieldDirty, setFieldDirty] = useState(false);
   // An open edit holds the page, as other pages' edit ribbons do: other edits
   // wait. Leaving, or switching away from it, asks first if it has changes.
   const [jsonDirty, setJsonDirty] = useState(false);
   const editOpen =
     editKey !== null || schemaEdit !== null || addingField || jsonDirty;
-  const editsBlocked = editOpen
-    ? EDITS_BLOCKED_REASON
-    : openingDraft
-      ? "Opening a draft…"
-      : null;
+  const editsBlocked =
+    editOpen || renaming
+      ? EDITS_BLOCKED_REASON
+      : openingDraft
+        ? "Opening a draft…"
+        : null;
   const valueDirty =
     editKey !== null &&
     (editText !== editSeed.text || editKind !== editSeed.kind);
@@ -2110,6 +2112,7 @@ export default function ConfigDetailPage(): React.ReactElement {
         title={displayedConfig.name}
         name={displayedConfig.name}
         renameTarget={`${config.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
         onRename={canDraft ? renameConfig : null}
         renameBlockedReason={
           pastRevisionEditReason(selectedRevision) ??

@@ -178,6 +178,7 @@ export default function SDKConnectionPage() {
   const [revisionToRevert, setRevisionToRevert] = useState<Revision | null>(
     null,
   );
+  const [renaming, setRenaming] = useState(false);
 
   const [tab, setTab] = useState<SDKConnectionTab>("overview");
   const setTabAndScroll = (next: SDKConnectionTab) => {
@@ -350,7 +351,9 @@ export default function SDKConnectionPage() {
   // Edits staged on a revision that has since been discarded or superseded
   // have nowhere to be saved or discarded from, so they hold nothing.
   const hasUnsavedEdits = staged.dirty && !isReadOnly;
-  const stagedBlockedReason = hasUnsavedEdits ? EDITS_BLOCKED_REASON : null;
+  // An open rename holds the revision too.
+  const holdsRevision = hasUnsavedEdits || renaming;
+  const stagedBlockedReason = holdsRevision ? EDITS_BLOCKED_REASON : null;
 
   const supportsBucketingV2 =
     getConnectionSDKCapabilities(displayedConnection).includes("bucketingV2");
@@ -576,6 +579,7 @@ export default function SDKConnectionPage() {
         title={displayedConnection.name}
         name={displayedConnection.name}
         renameTarget={`${connection.id}:${selectedRevision?.id ?? "live"}`}
+        onRenamingChange={setRenaming}
         onRename={
           canUpdate
             ? async (name) => {
@@ -695,7 +699,7 @@ export default function SDKConnectionPage() {
         revisionPicker={
           hasRevisions ? (
             // Held while edits are staged, which belong to the viewed revision.
-            <Tooltip content={EDITS_BLOCKED_REASON} enabled={hasUnsavedEdits}>
+            <Tooltip content={EDITS_BLOCKED_REASON} enabled={holdsRevision}>
               <div>
                 <RevisionDropdown
                   entityId={connection.id}
@@ -705,7 +709,7 @@ export default function SDKConnectionPage() {
                   requiresApproval={approvalRequired}
                   context="header"
                   width={REVISION_SELECTOR_WIDTH_PX}
-                  disabled={hasUnsavedEdits}
+                  disabled={holdsRevision}
                 />
               </div>
             </Tooltip>
