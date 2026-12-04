@@ -3,7 +3,6 @@ import { PiBookOpen, PiChats, PiQuestion, PiSparkle } from "react-icons/pi";
 import type { CommercialFeature } from "shared/enterprise";
 import { docSections, docsOrigin } from "@/components/docSections";
 
-// The release the What's New eyebrow and the release-notes Quick link name.
 export const WHATS_NEW_RELEASE = "5.2";
 
 export type Slide = {
@@ -13,7 +12,6 @@ export type Slide = {
   cta: string;
   href: string;
   external: boolean;
-  // Shows the paid badge when the org doesn't have it.
   commercialFeature?: CommercialFeature;
 };
 
@@ -80,8 +78,6 @@ export const QUICK_LINKS: { label: string; href: string; Icon: IconType }[] = [
   { label: "FAQs", href: `${docsOrigin}/faq`, Icon: PiQuestion },
 ];
 
-// The slide autoplay shows after `index`, or null once every slide has shown
-// once since autoplay started on `start`.
 export function nextSlide(
   index: number,
   count: number,

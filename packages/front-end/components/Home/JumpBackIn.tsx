@@ -20,13 +20,10 @@ import {
 } from "./recentItems";
 import styles from "./Home.module.scss";
 
-// Spans all Projects: it's the user's own recent edits.
 function useJumpBackIn(): Loadable<RecentItem[]> {
   const { getMetricById, getFactMetricById, getSavedGroupById } =
     useDefinitions();
   const history = useApi<{ events: HistoryEvent[] }>("/user/history");
-  // The same all-Projects SWR keys as Needs Attention. Archived experiments
-  // count: you may have just archived the one you want to get back to.
   const experiments = useExperiments("", true);
   const featureMeta = useFeatureMetaInfo();
 
@@ -117,8 +114,6 @@ function RecentRow({ item }: { item: RecentItem }): ReactElement {
     <ItemSummary
       type={item.type}
       name={item.name}
-      // The summary carries the full Project name and the exact time, so the
-      // row needs no tooltip of its own.
       meta={[projectName, `Last activity ${datetime(new Date(item.at))}`]
         .filter(Boolean)
         .join(" · ")}

@@ -87,8 +87,6 @@ $row-height: 46px;
   color: var(--green-11);
 }
 
-// What's New: always dark (wrapped in a dark Radix Theme), on the brand navy.
-// White text on #1f2d5c is about 13:1.
 $landmark: #1f2d5c;
 
 .whatsNew {
@@ -113,8 +111,6 @@ $landmark: #1f2d5c;
 .slide {
   flex: 0 0 100%;
   padding: var(--space-4) var(--space-4) var(--space-8);
-  // Off-screen slides leave the tab order and the accessibility tree once
-  // they've slid out.
   visibility: hidden;
   transition: visibility 0s 500ms;
 
