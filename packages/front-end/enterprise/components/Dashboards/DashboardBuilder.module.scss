@@ -147,3 +147,8 @@
     animation: none;
   }
 }
+
+// Named so the input moves, not fades, between the Build and Ask layouts.
+.planComposer {
+  view-transition-name: dashboard-composer;
+}

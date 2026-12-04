@@ -1,6 +1,7 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { useRouter } from "next/router";
 import { useCallback, useState } from "react";
+import { flushSync } from "react-dom";
 import type { IconType } from "react-icons";
 import {
   PiCaretDown,
@@ -62,6 +63,17 @@ export default function DashboardBuilderEmptyState() {
   const { datasources, project } = useDefinitions();
   const { mutateDashboards } = useDashboards(false);
   const [mode, setMode] = useState<"build" | "ask">("build");
+  // The input glides to its new place and the rest cross-fades, where the browser can.
+  const switchMode = (next: typeof mode) => {
+    if (
+      !("startViewTransition" in document) ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setMode(next);
+      return;
+    }
+    document.startViewTransition(() => flushSync(() => setMode(next)));
+  };
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -170,89 +182,94 @@ export default function DashboardBuilderEmptyState() {
     />
   );
   const composer = (
-    <ChatComposer
-      // The editor reads its placeholder once, so each mode gets its own.
-      key={mode}
-      variant="hero"
-      minRows={asking ? 2 : 4}
-      autoFocus
-      placeholder={
-        asking
-          ? "Ask about your data, or talk through what the dashboard should show…"
-          : "e.g. Weekly product health: signups, activation, retention and the pages people land on"
-      }
-      value={input}
-      onChange={setInput}
-      onSend={
-        asking
-          ? ({ text, mentions }) => chat.onSend(text, mentions)
-          : startBuild
-      }
-      onCancel={chat.onCancel}
-      loading={creating || chat.loading}
-      isLocalStream={chat.isLocalStream}
-      disabled={creating}
-      mentionItems={chat.mentionItems}
-      mentionItemsReady={chat.mentionItemsReady}
-      sendLabel={asking ? "Ask" : "Generate dashboard"}
-      heroToolbar={
-        <>
-          <SegmentedControl
-            aria-label="Mode"
-            size="sm"
-            value={mode}
-            setValue={setMode}
-            options={[
-              {
-                value: "build",
-                label: (
-                  <Flex align="center" gap="1">
-                    <PiLayout />
-                    Build
-                  </Flex>
-                ),
-              },
-              {
-                value: "ask",
-                label: (
-                  <Flex align="center" gap="1">
-                    <PiChatText />
-                    Ask
-                  </Flex>
-                ),
-              },
-            ]}
-          />
-          <Flex align="center" gap="2">
-            <Text color="text-mid" size="sm">
-              Data Source
-            </Text>
-            <Select
-              aria-label="Data Source"
-              size="sm"
-              value={datasourceId}
-              setValue={setDatasourceId}
-              disabled={creating || chat.loading}
-            >
-              {datasources.map((d) => {
-                const connection = dataSourceConnections.find(
-                  (c) => c.type === d.type,
-                );
-                return (
-                  <SelectItem key={d.id} value={d.id}>
-                    <Flex align="center" gap="2">
-                      {connection?.icon}
-                      {connection ? `${connection.display} · ` : ""}
-                      {d.name}
-                    </Flex>
-                  </SelectItem>
-                );
-              })}
-            </Select>
-          </Flex>
-        </>
-      }
-    />
+    <div className={styles.planComposer}>
+      <ChatComposer
+        // The editor reads its placeholder once, so each mode gets its own.
+        key={mode}
+        variant="hero"
+        minRows={asking ? 2 : 4}
+        autoFocus
+        placeholder={
+          asking
+            ? "Ask about your data, or talk through what the dashboard should show…"
+            : "e.g. Weekly product health: signups, activation, retention and the pages people land on"
+        }
+        value={input}
+        onChange={setInput}
+        onSend={
+          asking
+            ? ({ text, mentions }) => chat.onSend(text, mentions)
+            : startBuild
+        }
+        onCancel={chat.onCancel}
+        loading={creating || chat.loading}
+        isLocalStream={chat.isLocalStream}
+        disabled={creating}
+        mentionItems={chat.mentionItems}
+        mentionItemsReady={chat.mentionItemsReady}
+        sendLabel={asking ? "Ask" : "Generate dashboard"}
+        heroToolbar={
+          <>
+            {/* Once planning has started, Build dashboard is the way on. */}
+            {planned ? null : (
+              <SegmentedControl
+                aria-label="Mode"
+                size="sm"
+                value={mode}
+                setValue={switchMode}
+                options={[
+                  {
+                    value: "build",
+                    label: (
+                      <Flex align="center" gap="1">
+                        <PiLayout />
+                        Build
+                      </Flex>
+                    ),
+                  },
+                  {
+                    value: "ask",
+                    label: (
+                      <Flex align="center" gap="1">
+                        <PiChatText />
+                        Ask
+                      </Flex>
+                    ),
+                  },
+                ]}
+              />
+            )}
+            <Flex align="center" gap="2">
+              <Text color="text-mid" size="sm">
+                Data Source
+              </Text>
+              <Select
+                aria-label="Data Source"
+                size="sm"
+                value={datasourceId}
+                setValue={setDatasourceId}
+                disabled={creating || chat.loading}
+              >
+                {datasources.map((d) => {
+                  const connection = dataSourceConnections.find(
+                    (c) => c.type === d.type,
+                  );
+                  return (
+                    <SelectItem key={d.id} value={d.id}>
+                      <Flex align="center" gap="2">
+                        {connection?.icon}
+                        {connection ? `${connection.display} · ` : ""}
+                        {d.name}
+                      </Flex>
+                    </SelectItem>
+                  );
+                })}
+              </Select>
+            </Flex>
+          </>
+        }
+      />
+    </div>
   );
 
   // Planning: the conversation runs above an input pinned to the bottom; nothing is created yet.
@@ -298,7 +315,7 @@ export default function DashboardBuilderEmptyState() {
         </div>
         <Flex
           direction="column"
-          gap="3"
+          gap="1"
           pb="4"
           mx="auto"
           width="100%"
