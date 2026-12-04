@@ -103,10 +103,6 @@ $row-height: 46px;
   flex-direction: column;
 }
 
-.summary {
-  width: min(320px, calc(100vw - 16px));
-}
-
 // What's New: always dark (wrapped in a dark Radix Theme), on the brand navy.
 // White text on #1f2d5c is about 13:1.
 $landmark: #1f2d5c;
@@ -151,21 +147,6 @@ $landmark: #1f2d5c;
 
 .eyebrow {
   color: var(--mint-11);
-}
-
-.slideCta {
-  display: inline-flex;
-  align-items: center;
-  height: 30px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--gray-a11);
-  border-radius: var(--radius-2);
-  background: var(--black-a5);
-  font-weight: 600;
-
-  &:hover {
-    background: var(--white-a3);
-  }
 }
 
 .slideControls {

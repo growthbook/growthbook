@@ -116,6 +116,27 @@ export default function PopoverStories() {
           ))}
         </Flex>
       </Box>
+
+      <Box>
+        <Box mb="2">
+          <Text weight="medium">Flush, at a fixed width</Text>
+        </Box>
+        <Popover
+          flush
+          width={240}
+          align="start"
+          trigger={<Button variant="outline">Open list</Button>}
+          content={
+            <Flex direction="column">
+              {["Checkout", "Pricing page", "Onboarding"].map((name) => (
+                <Box key={name} px="3" py="2">
+                  <Text>{name}</Text>
+                </Box>
+              ))}
+            </Flex>
+          }
+        />
+      </Box>
     </Flex>
   );
 }
