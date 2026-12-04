@@ -21,6 +21,7 @@ import ConfirmActionCard, {
   type ConfirmActionPrompt,
 } from "@/components/Agent/ConfirmActionCard";
 import Badge from "@/ui/Badge";
+import ExpandableBlock from "@/ui/ExpandableBlock";
 import Callout from "@/ui/Callout";
 import SegmentedControl from "@/ui/SegmentedControl";
 import Text from "@/ui/Text";
@@ -99,15 +100,21 @@ function StepIcon({ state }: { state: BuilderStep["state"] }) {
   );
 }
 
+// Height an earlier turn is cut to, about five lines.
+const CLAMP_PX = 100;
+
 function AiMessage({
   calls,
   texts,
   active = false,
+  collapsed = false,
 }: {
   calls: BuilderToolCall[];
   texts: string[];
   // The turn still running: it keeps its steps open and its accent border.
   active?: boolean;
+  // A turn with a later message below it: cut short until the user opens it.
+  collapsed?: boolean;
 }) {
   const steps = builderSteps(calls);
   const changes = builderChanges(calls);
@@ -135,61 +142,69 @@ function AiMessage({
           }
         />
       </Flex>
-      {steps.length > 0 && !active ? (
-        <Box className={styles.stepsDone}>
-          <CollapsedSteps
-            count={steps.length}
-            items={steps.map((step) => ({
-              key: step.key,
-              kind: "tool",
-              label: `${step.label} ${step.detail}`.trim(),
-              status: step.state === "done" ? "done" : "error",
-            }))}
-          />
-        </Box>
-      ) : null}
-      {steps.length > 0 && active ? (
-        <Flex direction="column" gap="1" p="2" className={styles.card}>
-          {steps.map((step) => (
-            <Flex key={step.key} align="start" gap="2">
-              <Flex align="center" height="var(--line-height-1)" flexShrink="0">
-                <StepIcon state={step.state} />
-              </Flex>
-              <Text
-                size="sm"
-                overflowWrap="anywhere"
-                color={step.state === "pending" ? "text-low" : undefined}
-              >
-                <Text size="sm" mono>
-                  {step.label}
-                </Text>{" "}
-                <Text size="sm" color="text-low" overflowWrap="anywhere">
-                  {step.detail}
-                </Text>
-              </Text>
+      <ExpandableBlock maxHeight={CLAMP_PX} clamp={collapsed}>
+        <Flex direction="column" gap="2">
+          {steps.length > 0 && !active ? (
+            <Box className={styles.stepsDone}>
+              <CollapsedSteps
+                count={steps.length}
+                items={steps.map((step) => ({
+                  key: step.key,
+                  kind: "tool",
+                  label: `${step.label} ${step.detail}`.trim(),
+                  status: step.state === "done" ? "done" : "error",
+                }))}
+              />
+            </Box>
+          ) : null}
+          {steps.length > 0 && active ? (
+            <Flex direction="column" gap="1" p="2" className={styles.card}>
+              {steps.map((step) => (
+                <Flex key={step.key} align="start" gap="2">
+                  <Flex
+                    align="center"
+                    height="var(--line-height-1)"
+                    flexShrink="0"
+                  >
+                    <StepIcon state={step.state} />
+                  </Flex>
+                  <Text
+                    size="sm"
+                    overflowWrap="anywhere"
+                    color={step.state === "pending" ? "text-low" : undefined}
+                  >
+                    <Text size="sm" mono>
+                      {step.label}
+                    </Text>{" "}
+                    <Text size="sm" color="text-low" overflowWrap="anywhere">
+                      {step.detail}
+                    </Text>
+                  </Text>
+                </Flex>
+              ))}
             </Flex>
+          ) : null}
+          {texts.map((text, i) => (
+            <Markdown key={i}>{text}</Markdown>
           ))}
+          {changes.length > 0 ? (
+            <Flex direction="column" gap="1" p="2" className={styles.card}>
+              <Text size="sm" weight="semibold" color="text-low">
+                Changes to dashboard
+              </Text>
+              {changes.map((change, i) => {
+                const Icon = CHANGE_ICONS[change.kind];
+                return (
+                  <Flex key={i} align="center" gap="2">
+                    <Icon color="var(--slate-10)" />
+                    <Text size="sm">{change.text}</Text>
+                  </Flex>
+                );
+              })}
+            </Flex>
+          ) : null}
         </Flex>
-      ) : null}
-      {texts.map((text, i) => (
-        <Markdown key={i}>{text}</Markdown>
-      ))}
-      {changes.length > 0 ? (
-        <Flex direction="column" gap="1" p="2" className={styles.card}>
-          <Text size="sm" weight="semibold" color="text-low">
-            Changes to dashboard
-          </Text>
-          {changes.map((change, i) => {
-            const Icon = CHANGE_ICONS[change.kind];
-            return (
-              <Flex key={i} align="center" gap="2">
-                <Icon color="var(--slate-10)" />
-                <Text size="sm">{change.text}</Text>
-              </Flex>
-            );
-          })}
-        </Flex>
-      ) : null}
+      </ExpandableBlock>
     </Flex>
   );
 }
@@ -302,13 +317,18 @@ export default function DashboardBuilderRail({
               </Text>
             </Flex>
           ) : null}
-          {turns.map((turn) =>
+          {turns.map((turn, i) =>
             turn.kind === "user" ? (
               <UserBubble key={turn.id}>
                 <Text size="md">{turn.text}</Text>
               </UserBubble>
             ) : (
-              <AiMessage key={turn.id} calls={turn.calls} texts={turn.texts} />
+              <AiMessage
+                key={turn.id}
+                calls={turn.calls}
+                texts={turn.texts}
+                collapsed={i < turns.length - 1 || loading}
+              />
             ),
           )}
           {hasActive ? (
