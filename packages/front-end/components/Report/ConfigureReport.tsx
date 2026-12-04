@@ -53,6 +53,7 @@ import UpgradeMessage from "@/components/Marketing/UpgradeMessage";
 import UpgradeModal from "@/components/Settings/UpgradeModal";
 
 type TabOptions = "overview" | "metrics" | "analysis" | "variations";
+const NO_METRICS: string[] = [];
 export default function ConfigureReport({
   report,
   mutate,
@@ -230,13 +231,12 @@ export default function ConfigureReport({
       ),
     [form],
   );
-  const goalMetrics = form.watch("experimentAnalysisSettings.goalMetrics");
-  const secondaryMetrics = form.watch(
-    "experimentAnalysisSettings.secondaryMetrics",
-  );
-  const guardrailMetrics = form.watch(
-    "experimentAnalysisSettings.guardrailMetrics",
-  );
+  const goalMetrics =
+    form.watch("experimentAnalysisSettings.goalMetrics") ?? NO_METRICS;
+  const secondaryMetrics =
+    form.watch("experimentAnalysisSettings.secondaryMetrics") ?? NO_METRICS;
+  const guardrailMetrics =
+    form.watch("experimentAnalysisSettings.guardrailMetrics") ?? NO_METRICS;
   const clusterIdentifier = assignmentQuerySelection.identifierType;
   // Same check as the experiment editor, so both agree on what's eligible.
   const ineligibleClusterMetrics = useMemo(() => {
@@ -976,9 +976,10 @@ export default function ConfigureReport({
                   return {
                     value: v.key || "",
                     name: v.name,
-                    weight: form.watch(
-                      `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
-                    ),
+                    weight:
+                      form.watch(
+                        `experimentMetadata.phases.${latestPhaseIndex}.variationWeights.${i}`,
+                      ) ?? 0,
                     id: v.id,
                   };
                 }) ?? []
