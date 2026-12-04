@@ -152,28 +152,32 @@ export default function WhatsNew(): ReactElement {
         <Flex align="center" gap="2" className={styles.slideControls}>
           <Flex role="tablist" aria-label="Slides" align="center">
             {slides.map((slide, i) => (
-              <IconButton
-                key={slide.title}
-                ref={(el) => {
-                  tabs.current[i] = el;
-                }}
-                type="button"
-                role="tab"
-                variant="ghost"
-                color="gray"
-                size="1"
-                aria-selected={i === index}
-                aria-controls={`${id}-slide-${i}`}
-                aria-label={slide.title}
-                tabIndex={i === index ? 0 : -1}
-                className={styles.dotTab}
-                onClick={() => show(i)}
-                onKeyDown={(e) => onTabKey(e, i)}
-              >
-                <span
-                  className={clsx(styles.dot, { [styles.active]: i === index })}
-                />
-              </IconButton>
+              <Tooltip key={slide.title} content={slide.title}>
+                <IconButton
+                  ref={(el) => {
+                    tabs.current[i] = el;
+                  }}
+                  type="button"
+                  role="tab"
+                  variant="ghost"
+                  color="gray"
+                  size="1"
+                  aria-selected={i === index}
+                  aria-controls={`${id}-slide-${i}`}
+                  aria-label={slide.title}
+                  tabIndex={i === index ? 0 : -1}
+                  // Radix ghost buttons carry a negative margin.
+                  style={{ margin: 0 }}
+                  onClick={() => show(i)}
+                  onKeyDown={(e) => onTabKey(e, i)}
+                >
+                  <span
+                    className={clsx(styles.dot, {
+                      [styles.active]: i === index,
+                    })}
+                  />
+                </IconButton>
+              </Tooltip>
             ))}
           </Flex>
           <Box flexGrow="1" />

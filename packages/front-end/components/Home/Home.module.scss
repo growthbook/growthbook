@@ -45,15 +45,18 @@ $row-height: 46px;
   }
 }
 
-.naRow {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-2);
-
+.naRow,
+.recentRow {
   &:hover,
   :focus-visible > & {
     background: var(--gray-a2);
   }
+}
+
+.naRow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
 
   &.withProject {
     grid-template-columns: auto minmax(0, 1fr) 56px auto;
@@ -64,11 +67,6 @@ $row-height: 46px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--space-3);
-
-  &:hover,
-  &:focus-visible {
-    background: var(--gray-a2);
-  }
 }
 
 .typeIcon {
@@ -157,13 +155,7 @@ $landmark: #1f2d5c;
   background: linear-gradient(to top, $landmark 40%, transparent);
 }
 
-.dotTab {
-  // 24px hit area around a 6px dot.
-  width: 24px;
-  height: 24px;
-  margin: 0;
-}
-
+// A 6px dot in a 24px (size 1) IconButton hit area.
 .dot {
   width: 6px;
   height: 6px;
