@@ -5,43 +5,17 @@ import clsx from "clsx";
 import Text from "@/ui/Text";
 import Heading from "@/ui/Heading";
 import Frame from "@/ui/Frame";
+import { LABEL_WIDTH } from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import styles from "./cardLayout.module.scss";
 
 // Every row's control is as wide, so the rows line up; a pair, or a small
 // field beside other text, takes half of it.
 export const FIELD_WIDTH = "240px";
 export const HALF_WIDTH = `calc((${FIELD_WIDTH} - var(--space-3)) / 2)`;
-
-// A part of the card under its own heading, as the experiment overview
-// splits its card; `divided` rules it off from the part above.
-export function CardPart({
-  title,
-  actions,
-  divided = false,
-  children,
-}: {
-  title?: ReactNode;
-  actions?: ReactNode;
-  divided?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <>
-      {divided ? <Separator size="4" my="2" /> : null}
-      <Box pt={divided ? "4" : "1"} pb="2">
-        {title || actions ? (
-          <Flex align="center" justify="between" gap="3" mb="1">
-            <Heading color="text-high" as="h4" size="sm" mb="0">
-              {title}
-            </Heading>
-            {actions}
-          </Flex>
-        ) : null}
-        {children}
-      </Box>
-    </>
-  );
-}
+// Rows inside a part card label narrower than the page's.
+const PART_LABEL_WIDTH = "140px";
+// Where part cards start, past the label column.
+export const PART_CARD_INSET = `calc(${LABEL_WIDTH} + var(--space-4))`;
 
 // A section of the page as the experiment page draws one: under its heading,
 // ruled off from the section above unless it's the first.
@@ -74,19 +48,62 @@ export function PageSection({
   );
 }
 
-// A metric's part (ratio side, funnel step, compound component) as its own
-// card. Opaque, so a dragged card hides what it passes over.
-export function PartCard({ children }: { children: ReactNode }) {
+// A metric's part (ratio side, funnel step, compound component) as a row:
+// its label on the left, its fields in a card. Opaque, so a dragged card
+// hides what it passes over.
+export function PartCard({
+  label,
+  title,
+  actions,
+  children,
+}: {
+  label: ReactNode;
+  title?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <Frame mb="0" px="5" py="2" style={{ backgroundColor: "var(--gray-2)" }}>
-      {children}
-    </Frame>
+    <Flex gap="4" py="2" wrap="wrap">
+      <Box flexShrink="0" width={LABEL_WIDTH} pt="4">
+        {typeof label === "string" ? (
+          <Text weight="medium" color="text-high">
+            {label}
+          </Text>
+        ) : (
+          label
+        )}
+      </Box>
+      <Frame
+        mb="0"
+        px="4"
+        py="2"
+        flexGrow="1"
+        flexBasis="0"
+        style={{
+          minWidth: "min(100%, 360px)",
+          backgroundColor: "var(--gray-2)",
+          ["--setup-label-width" as string]: PART_LABEL_WIDTH,
+        }}
+      >
+        {title || actions ? (
+          <Flex align="center" justify="between" gap="3" py="2">
+            {title}
+            {actions}
+          </Flex>
+        ) : null}
+        {children}
+      </Frame>
+    </Flex>
   );
 }
 
-// Between part cards, outside them, holding what joins them.
+// Between part cards, under the cards, holding what joins them.
 export function PartGap({ children }: { children: ReactNode }) {
-  return <Box my="2">{children}</Box>;
+  return (
+    <Box my="1" style={{ paddingLeft: PART_CARD_INSET }}>
+      {children}
+    </Box>
+  );
 }
 
 // Joins the parts of a metric (ratio sides, funnel steps, compound

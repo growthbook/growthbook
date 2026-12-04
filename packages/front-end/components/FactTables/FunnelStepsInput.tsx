@@ -47,15 +47,15 @@ import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
-  CardPart,
   FIELD_WIDTH,
   HALF_WIDTH,
+  PART_CARD_INSET,
   PartCard,
 } from "@/components/FactTables/MetricEditor/cardLayout";
 import {
   conversionWindowEnd,
   FunnelStepGap,
-  FunnelStepTitle,
+  FunnelStepLabel,
 } from "@/components/FactTables/MetricEditor/funnelStepParts";
 import FunnelStepActionsMenu from "./FunnelStepActionsMenu";
 import FunnelStepDragHandle from "./FunnelStepDragHandle";
@@ -386,156 +386,151 @@ function FunnelStepRowsInput({
       ref={pinned ? undefined : setNodeRef}
       style={pinned ? undefined : style}
     >
-      <PartCard>
-        <CardPart
-          title={
-            <FunnelStepTitle
-              index={index}
-              before={
-                pinned ? undefined : (
-                  // Hangs in the card's padding, so every number lines up.
-                  <Box ml="-20px" mr="-2px">
-                    <FunnelStepDragHandle
-                      handleProps={handle}
-                      label={step.name || `step ${index + 1}`}
-                    />
-                  </Box>
-                )
-              }
-              name={
-                <TextField
-                  aria-label={`Step ${index + 1} name`}
-                  placeholder={`Step ${index + 1}`}
-                  value={step.name}
-                  onChange={(e) => updateStep(index, { name: e.target.value })}
-                  required
-                  className={styles.stepName}
-                  containerClassName={styles.stepNameContainer}
+      <PartCard
+        label={
+          <FunnelStepLabel
+            index={index}
+            after={
+              pinned ? undefined : (
+                <FunnelStepDragHandle
+                  handleProps={handle}
+                  label={step.name || `step ${index + 1}`}
                 />
-              }
+              )
+            }
+          />
+        }
+        title={
+          <TextField
+            aria-label={`Step ${index + 1} name`}
+            placeholder={`Step ${index + 1}`}
+            value={step.name}
+            onChange={(e) => updateStep(index, { name: e.target.value })}
+            required
+            className={styles.stepName}
+            containerClassName={styles.stepNameContainer}
+          />
+        }
+        actions={
+          <FunnelStepActionsMenu
+            rowFilters={step.rowFilters || []}
+            canInsertAbove={canAddStep && !pinned}
+            canInsertBelow={canAddStep}
+            canDelete={canDelete}
+            onInsertAbove={() => insertStep(index)}
+            onInsertBelow={() => insertStep(index + 1)}
+            onDelete={() => removeStep(index)}
+            menuVariant="soft"
+          />
+        }
+      >
+        {index > 0 ? (
+          <SetupFieldRow
+            label="Fact table"
+            content="text"
+            changed={changed(`${path}.factTableId`)}
+          >
+            <Flex direction="column" gap="2" align="start">
+              <Checkbox
+                label="Keep fact table from previous step"
+                weight="regular"
+                value={inheritTable}
+                setValue={(v) => setInheritTable(v === true)}
+              />
+              {!inheritTable && factTableSelect}
+            </Flex>
+          </SetupFieldRow>
+        ) : (
+          <SetupFieldRow
+            label="Fact table"
+            labelAlign="center"
+            changed={changed(`${path}.factTableId`)}
+          >
+            {factTableSelect}
+          </SetupFieldRow>
+        )}
+        {step.factTableId ? (
+          <>
+            <RowFilterRow
+              value={step.rowFilters || []}
+              onChange={(rowFilters) => updateStep(index, { rowFilters })}
+              factTable={fullFactTable}
+              canEdit
+              changed={changed(`${path}.rowFilters`)}
             />
-          }
-          actions={
-            <FunnelStepActionsMenu
-              rowFilters={step.rowFilters || []}
-              canInsertAbove={canAddStep && !pinned}
-              canInsertBelow={canAddStep}
-              canDelete={canDelete}
-              onInsertAbove={() => insertStep(index)}
-              onInsertBelow={() => insertStep(index + 1)}
-              onDelete={() => removeStep(index)}
-              menuVariant="soft"
-            />
-          }
-        >
-          {index > 0 ? (
             <SetupFieldRow
-              label="Fact table"
-              content="text"
-              changed={changed(`${path}.factTableId`)}
+              label="Conversion window"
+              content="field"
+              changed={changed(`${path}.conversionWindow`)}
             >
               <Flex direction="column" gap="2" align="start">
-                <Checkbox
-                  label="Keep fact table from previous step"
-                  weight="regular"
-                  value={inheritTable}
-                  setValue={(v) => setInheritTable(v === true)}
-                />
-                {!inheritTable && factTableSelect}
+                <Box width={FIELD_WIDTH}>
+                  <Select
+                    aria-label="Conversion window"
+                    value={step.conversionWindow ? "limit" : "none"}
+                    setValue={(v) =>
+                      setConversionWindow(v === "none" ? null : {})
+                    }
+                  >
+                    <SelectItem value="none">None</SelectItem>
+                    <SelectItem value="limit">Time limit</SelectItem>
+                  </Select>
+                </Box>
+                {step.conversionWindow ? (
+                  <Flex align="center" gap="3" wrap="wrap">
+                    <Text>Within</Text>
+                    <Box width={HALF_WIDTH}>
+                      <TextField
+                        aria-label="Conversion window length"
+                        type="number"
+                        min={1}
+                        value={step.conversionWindow.value}
+                        onChange={(e) =>
+                          setConversionWindow({
+                            value: Math.max(
+                              1,
+                              Number(e.currentTarget.value) || 1,
+                            ),
+                          })
+                        }
+                      />
+                    </Box>
+                    <Box width={HALF_WIDTH}>
+                      <Select
+                        aria-label="Conversion window unit"
+                        value={step.conversionWindow.unit}
+                        setValue={(unit) =>
+                          setConversionWindow({
+                            unit: unit as ConversionWindow["unit"],
+                          })
+                        }
+                      >
+                        {CONVERSION_WINDOW_UNITS.map((unit) => (
+                          <SelectItem key={unit} value={unit}>
+                            {unit}
+                          </SelectItem>
+                        ))}
+                      </Select>
+                    </Box>
+                    <Text>{conversionWindowEnd(index)}</Text>
+                  </Flex>
+                ) : null}
               </Flex>
             </SetupFieldRow>
-          ) : (
             <SetupFieldRow
-              label="Fact table"
-              labelAlign="center"
-              changed={changed(`${path}.factTableId`)}
+              label="Optional"
+              content="text"
+              changed={changed(`${path}.optional`)}
             >
-              {factTableSelect}
-            </SetupFieldRow>
-          )}
-          {step.factTableId ? (
-            <>
-              <RowFilterRow
-                value={step.rowFilters || []}
-                onChange={(rowFilters) => updateStep(index, { rowFilters })}
-                factTable={fullFactTable}
-                canEdit
-                changed={changed(`${path}.rowFilters`)}
+              <Checkbox
+                label="Users can skip this step without breaking the funnel"
+                weight="regular"
+                value={step.optional}
+                setValue={(v) => updateStep(index, { optional: v === true })}
               />
-              <SetupFieldRow
-                label="Conversion window"
-                content="field"
-                changed={changed(`${path}.conversionWindow`)}
-              >
-                <Flex direction="column" gap="2" align="start">
-                  <Box width={FIELD_WIDTH}>
-                    <Select
-                      aria-label="Conversion window"
-                      value={step.conversionWindow ? "limit" : "none"}
-                      setValue={(v) =>
-                        setConversionWindow(v === "none" ? null : {})
-                      }
-                    >
-                      <SelectItem value="none">None</SelectItem>
-                      <SelectItem value="limit">Time limit</SelectItem>
-                    </Select>
-                  </Box>
-                  {step.conversionWindow ? (
-                    <Flex align="center" gap="3" wrap="wrap">
-                      <Text>Within</Text>
-                      <Box width={HALF_WIDTH}>
-                        <TextField
-                          aria-label="Conversion window length"
-                          type="number"
-                          min={1}
-                          value={step.conversionWindow.value}
-                          onChange={(e) =>
-                            setConversionWindow({
-                              value: Math.max(
-                                1,
-                                Number(e.currentTarget.value) || 1,
-                              ),
-                            })
-                          }
-                        />
-                      </Box>
-                      <Box width={HALF_WIDTH}>
-                        <Select
-                          aria-label="Conversion window unit"
-                          value={step.conversionWindow.unit}
-                          setValue={(unit) =>
-                            setConversionWindow({
-                              unit: unit as ConversionWindow["unit"],
-                            })
-                          }
-                        >
-                          {CONVERSION_WINDOW_UNITS.map((unit) => (
-                            <SelectItem key={unit} value={unit}>
-                              {unit}
-                            </SelectItem>
-                          ))}
-                        </Select>
-                      </Box>
-                      <Text>{conversionWindowEnd(index)}</Text>
-                    </Flex>
-                  ) : null}
-                </Flex>
-              </SetupFieldRow>
-              <SetupFieldRow
-                label="Optional"
-                content="text"
-                changed={changed(`${path}.optional`)}
-              >
-                <Checkbox
-                  label="Users can skip this step without breaking the funnel"
-                  weight="regular"
-                  value={step.optional}
-                  setValue={(v) => updateStep(index, { optional: v === true })}
-                />
-              </SetupFieldRow>
-            </>
-          ) : null}
-        </CardPart>
+            </SetupFieldRow>
+          </>
+        ) : null}
       </PartCard>
     </Box>
   );
@@ -771,7 +766,10 @@ export default function FunnelStepsInput({
         </SortableContext>
       </DndContext>
 
-      <Box py={layout === "rows" ? "3" : "0"}>
+      <Box
+        py={layout === "rows" ? "3" : "0"}
+        style={layout === "rows" ? { paddingLeft: PART_CARD_INSET } : undefined}
+      >
         <Button
           variant="ghost"
           disabled={value.steps.length >= MAX_FUNNEL_STEPS}

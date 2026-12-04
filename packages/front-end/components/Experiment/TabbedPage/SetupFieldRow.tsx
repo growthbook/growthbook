@@ -79,7 +79,8 @@ export default function SetupFieldRow({
     >
       <Box
         flexShrink="0"
-        width={stacked ? "100%" : LABEL_WIDTH}
+        // Narrowed by `--setup-label-width` for rows nested in a card.
+        width={stacked ? "100%" : `var(--setup-label-width, ${LABEL_WIDTH})`}
         style={{
           paddingTop:
             stacked || content === "text" || labelAlign === "center"

@@ -13,21 +13,18 @@ export function FunnelThenDivider() {
   );
 }
 
-// `name` is the step's name, or the field that edits it.
-export function FunnelStepTitle({
+// A step's number, and the handle that moves it if it can move.
+export function FunnelStepLabel({
   index,
-  name,
-  before,
+  after,
 }: {
   index: number;
-  name: ReactNode;
-  before?: ReactNode;
+  after?: ReactNode;
 }) {
   return (
-    <Flex align="center" gap="2" minWidth="0">
-      {before}
+    <Flex align="center" gap="2">
       <Avatar size="sm">{index + 1}</Avatar>
-      {name}
+      {after}
     </Flex>
   );
 }

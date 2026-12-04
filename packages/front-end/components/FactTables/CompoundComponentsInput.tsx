@@ -15,8 +15,8 @@ import { OfficialBadge } from "@/components/Metrics/MetricName";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
 import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import {
-  CardPart,
   FIELD_WIDTH,
+  PART_CARD_INSET,
   PartCard,
   PartDivider,
   PartGap,
@@ -57,60 +57,58 @@ function CompoundComponentInput({
   const path = `compoundSettings.components.${index}`;
 
   return (
-    <PartCard>
-      <CardPart>
-        <SetupFieldRow
-          label="Fact table"
-          labelAlign="center"
-          changed={changed(`${path}.factTableId`)}
-        >
-          <Flex align="center" gap="3">
-            <Box width={FIELD_WIDTH}>
-              <Select
-                aria-label="Fact table"
-                value={component.factTableId}
-                placeholder="Select a fact table"
-                setValue={(factTableId) => {
-                  const newFactTable = getFactTableById(factTableId);
-                  if (!newFactTable) return;
-                  // Filters reference the old table's columns.
-                  update({
-                    factTableId,
-                    rowFilters: getInitialInlineFilters(newFactTable, []),
-                  });
-                }}
-              >
-                {factTableOptions.map(({ value: id, label }) => (
-                  <SelectItem key={id} value={id}>
-                    {label}
-                    <OfficialBadge
-                      managedBy={getFactTableById(id)?.managedBy}
-                      type="fact table"
-                      usePortal
-                    />
-                  </SelectItem>
-                ))}
-              </Select>
-            </Box>
-            <Button
-              variant="ghost"
-              color="gray"
-              aria-label="Remove component"
-              disabled={!canRemove}
-              onClick={remove}
+    <PartCard label={`Component ${index + 1}`}>
+      <SetupFieldRow
+        label="Fact table"
+        labelAlign="center"
+        changed={changed(`${path}.factTableId`)}
+      >
+        <Flex align="center" gap="3">
+          <Box width={FIELD_WIDTH}>
+            <Select
+              aria-label="Fact table"
+              value={component.factTableId}
+              placeholder="Select a fact table"
+              setValue={(factTableId) => {
+                const newFactTable = getFactTableById(factTableId);
+                if (!newFactTable) return;
+                // Filters reference the old table's columns.
+                update({
+                  factTableId,
+                  rowFilters: getInitialInlineFilters(newFactTable, []),
+                });
+              }}
             >
-              <PiX />
-            </Button>
-          </Flex>
-        </SetupFieldRow>
-        <RowFilterRow
-          value={component.rowFilters}
-          onChange={(rowFilters) => update({ rowFilters })}
-          factTable={factTable}
-          canEdit
-          changed={changed(`${path}.rowFilters`)}
-        />
-      </CardPart>
+              {factTableOptions.map(({ value: id, label }) => (
+                <SelectItem key={id} value={id}>
+                  {label}
+                  <OfficialBadge
+                    managedBy={getFactTableById(id)?.managedBy}
+                    type="fact table"
+                    usePortal
+                  />
+                </SelectItem>
+              ))}
+            </Select>
+          </Box>
+          <Button
+            variant="ghost"
+            color="gray"
+            aria-label="Remove component"
+            disabled={!canRemove}
+            onClick={remove}
+          >
+            <PiX />
+          </Button>
+        </Flex>
+      </SetupFieldRow>
+      <RowFilterRow
+        value={component.rowFilters}
+        onChange={(rowFilters) => update({ rowFilters })}
+        factTable={factTable}
+        canEdit
+        changed={changed(`${path}.rowFilters`)}
+      />
     </PartCard>
   );
 }
@@ -194,7 +192,7 @@ export default function CompoundComponentsInput({
           />
         </Fragment>
       ))}
-      <Box pb="2">
+      <Box pb="2" style={{ paddingLeft: PART_CARD_INSET }}>
         <Button
           variant="ghost"
           disabled={value.components.length >= MAX_COMPOUND_COMPONENTS}

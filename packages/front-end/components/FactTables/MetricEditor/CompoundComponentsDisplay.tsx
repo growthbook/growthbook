@@ -5,10 +5,7 @@ import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import { CompoundAndGap } from "@/components/FactTables/CompoundComponentsInput";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
-import {
-  CardPart,
-  PartCard,
-} from "@/components/FactTables/MetricEditor/cardLayout";
+import { PartCard } from "@/components/FactTables/MetricEditor/cardLayout";
 
 export default function CompoundComponentsDisplay({
   compoundSettings,
@@ -22,18 +19,16 @@ export default function CompoundComponentsDisplay({
       {compoundSettings.components.map((component, i) => (
         <Fragment key={i}>
           {i > 0 && <CompoundAndGap />}
-          <PartCard>
-            <CardPart>
-              <SetupFieldRow label="Fact table" content="text">
-                <FactTableLink id={component.factTableId} />
-              </SetupFieldRow>
-              <RowFilterRow
-                value={component.rowFilters}
-                onChange={() => {}}
-                factTable={getFactTableById(component.factTableId) ?? null}
-                canEdit={false}
-              />
-            </CardPart>
+          <PartCard label={`Component ${i + 1}`}>
+            <SetupFieldRow label="Fact table" content="text">
+              <FactTableLink id={component.factTableId} />
+            </SetupFieldRow>
+            <RowFilterRow
+              value={component.rowFilters}
+              onChange={() => {}}
+              factTable={getFactTableById(component.factTableId) ?? null}
+              canEdit={false}
+            />
           </PartCard>
         </Fragment>
       ))}

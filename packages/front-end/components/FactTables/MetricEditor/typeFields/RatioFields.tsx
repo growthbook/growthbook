@@ -14,7 +14,6 @@ import ColumnSelect, {
   ColumnValue,
 } from "@/components/FactTables/MetricEditor/ColumnSelect";
 import {
-  CardPart,
   FIELD_WIDTH,
   HALF_WIDTH,
   PartCard,
@@ -65,74 +64,72 @@ function RatioPart({
   const changed = useUnsavedChanges();
 
   return (
-    <PartCard>
-      <CardPart title={label}>
-        {canEdit ? (
-          factTableSelect ? (
-            <SetupFieldRow
-              label="Fact table"
-              labelAlign="center"
-              changed={changed(`${path}.factTableId`)}
-            >
-              <Box width={FIELD_WIDTH}>{factTableSelect}</Box>
-            </SetupFieldRow>
-          ) : null
-        ) : (
-          <SetupFieldRow label="Fact table" content="text">
-            {/* An empty id means the metric's primary fact table. */}
-            <FactTableLink id={value.factTableId || factTable?.id} />
-          </SetupFieldRow>
-        )}
-        <RowFilterRow
-          value={value.rowFilters || []}
-          onChange={(rowFilters) => onChange({ ...value, rowFilters })}
-          factTable={factTable}
-          canEdit={canEdit}
-          changed={changed(`${path}.rowFilters`)}
-        />
-        {canEdit ? (
+    <PartCard label={label}>
+      {canEdit ? (
+        factTableSelect ? (
           <SetupFieldRow
-            label="Value"
-            content="field"
-            changed={changed(`${path}.column`, `${path}.aggregation`)}
+            label="Fact table"
+            labelAlign="center"
+            changed={changed(`${path}.factTableId`)}
           >
-            <Flex gap="3" align="center" wrap="wrap">
-              <ShapeSelect
-                label="Aggregation"
-                width={shapeNeedsColumn(shape) ? HALF_WIDTH : FIELD_WIDTH}
-                value={shape}
-                shapes={RATIO_SHAPES}
-                factTable={factTable}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                onChange={(newShape) =>
-                  onChange(
-                    onShapeChange(value, newShape, factTable, {
-                      hasCountDistinctHLL: () => hasCountDistinctHLL,
-                    }),
-                  )
-                }
-              />
-              <ColumnSelect
-                shape={shape}
-                factTable={factTable}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                width={HALF_WIDTH}
-                value={value.column}
-                onChange={(column) => onChange({ ...value, column })}
-              />
-            </Flex>
+            <Box width={FIELD_WIDTH}>{factTableSelect}</Box>
           </SetupFieldRow>
-        ) : (
-          <SetupFieldRow label="Value" content="text">
-            <ColumnValue
-              shape={shape}
-              column={value.column}
+        ) : null
+      ) : (
+        <SetupFieldRow label="Fact table" content="text">
+          {/* An empty id means the metric's primary fact table. */}
+          <FactTableLink id={value.factTableId || factTable?.id} />
+        </SetupFieldRow>
+      )}
+      <RowFilterRow
+        value={value.rowFilters || []}
+        onChange={(rowFilters) => onChange({ ...value, rowFilters })}
+        factTable={factTable}
+        canEdit={canEdit}
+        changed={changed(`${path}.rowFilters`)}
+      />
+      {canEdit ? (
+        <SetupFieldRow
+          label="Value"
+          content="field"
+          changed={changed(`${path}.column`, `${path}.aggregation`)}
+        >
+          <Flex gap="3" align="center" wrap="wrap">
+            <ShapeSelect
+              label="Aggregation"
+              width={shapeNeedsColumn(shape) ? HALF_WIDTH : FIELD_WIDTH}
+              value={shape}
+              shapes={RATIO_SHAPES}
               factTable={factTable}
+              hasCountDistinctHLL={hasCountDistinctHLL}
+              onChange={(newShape) =>
+                onChange(
+                  onShapeChange(value, newShape, factTable, {
+                    hasCountDistinctHLL: () => hasCountDistinctHLL,
+                  }),
+                )
+              }
             />
-          </SetupFieldRow>
-        )}
-        {after}
-      </CardPart>
+            <ColumnSelect
+              shape={shape}
+              factTable={factTable}
+              hasCountDistinctHLL={hasCountDistinctHLL}
+              width={HALF_WIDTH}
+              value={value.column}
+              onChange={(column) => onChange({ ...value, column })}
+            />
+          </Flex>
+        </SetupFieldRow>
+      ) : (
+        <SetupFieldRow label="Value" content="text">
+          <ColumnValue
+            shape={shape}
+            column={value.column}
+            factTable={factTable}
+          />
+        </SetupFieldRow>
+      )}
+      {after}
     </PartCard>
   );
 }

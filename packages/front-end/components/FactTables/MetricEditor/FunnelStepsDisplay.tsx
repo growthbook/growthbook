@@ -5,14 +5,11 @@ import Text from "@/ui/Text";
 import SetupFieldRow from "@/components/Experiment/TabbedPage/SetupFieldRow";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
 import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
-import {
-  CardPart,
-  PartCard,
-} from "@/components/FactTables/MetricEditor/cardLayout";
+import { PartCard } from "@/components/FactTables/MetricEditor/cardLayout";
 import {
   conversionWindowText,
   FunnelStepGap,
-  FunnelStepTitle,
+  FunnelStepLabel,
 } from "@/components/FactTables/MetricEditor/funnelStepParts";
 
 export default function FunnelStepsDisplay({
@@ -29,35 +26,33 @@ export default function FunnelStepsDisplay({
         return (
           <Fragment key={i}>
             {i > 0 && <FunnelStepGap />}
-            <PartCard>
-              <CardPart
-                title={
-                  <FunnelStepTitle
-                    index={i}
-                    name={step.name || `Step ${i + 1}`}
-                  />
-                }
-              >
-                <SetupFieldRow label="Fact table" content="text">
-                  <FactTableLink id={step.factTableId} />
+            <PartCard
+              label={<FunnelStepLabel index={i} />}
+              title={
+                <Text weight="semibold" color="text-high">
+                  {step.name || `Step ${i + 1}`}
+                </Text>
+              }
+            >
+              <SetupFieldRow label="Fact table" content="text">
+                <FactTableLink id={step.factTableId} />
+              </SetupFieldRow>
+              <RowFilterRow
+                value={step.rowFilters || []}
+                onChange={() => {}}
+                factTable={getFactTableById(step.factTableId) ?? null}
+                canEdit={false}
+              />
+              {window ? (
+                <SetupFieldRow label="Conversion window" content="text">
+                  <Text>{window}</Text>
                 </SetupFieldRow>
-                <RowFilterRow
-                  value={step.rowFilters || []}
-                  onChange={() => {}}
-                  factTable={getFactTableById(step.factTableId) ?? null}
-                  canEdit={false}
-                />
-                {window ? (
-                  <SetupFieldRow label="Conversion window" content="text">
-                    <Text>{window}</Text>
-                  </SetupFieldRow>
-                ) : null}
-                {step.optional ? (
-                  <SetupFieldRow label="Optional" content="text">
-                    <Text>Users can skip this step</Text>
-                  </SetupFieldRow>
-                ) : null}
-              </CardPart>
+              ) : null}
+              {step.optional ? (
+                <SetupFieldRow label="Optional" content="text">
+                  <Text>Users can skip this step</Text>
+                </SetupFieldRow>
+              ) : null}
             </PartCard>
           </Fragment>
         );
