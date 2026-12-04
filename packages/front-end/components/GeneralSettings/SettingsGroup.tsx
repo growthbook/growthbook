@@ -4,9 +4,10 @@ import Badge from "@/ui/Badge";
 import Frame from "@/ui/Frame";
 import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
+import { useSettingsNarrow } from "@/components/Layout/SettingsNavContext";
+import UnsavedDot from "@/components/UnsavedDot";
 import { SettingsCard } from "./SettingsSection";
 import { useOptionalSettingsForm } from "./SettingsFormProvider";
-import styles from "./SettingsSection.module.scss";
 
 export function SettingsGroup({
   id,
@@ -23,12 +24,15 @@ export function SettingsGroup({
   keywords?: string;
   children: ReactNode;
 }) {
+  // A narrow window stacks by the breakpoints below; the docked AI panel can
+  // also narrow Settings on a wide one.
+  const narrow = useSettingsNarrow();
   return (
     <SettingsCard id={id} keywords={keywords}>
-      <Frame mb="3" p={{ initial: "4", md: "5" }}>
+      <Frame mb="3" p={narrow ? "4" : { initial: "4", md: "5" }}>
         <Grid
-          columns={{ initial: "1", md: "220px 1fr" }}
-          gap={{ initial: "3", md: "7" }}
+          columns={narrow ? "1" : { initial: "1", md: "220px 1fr" }}
+          gap={narrow ? "3" : { initial: "3", md: "7" }}
         >
           <Flex direction="column" gap="2">
             <Flex align="center" gap="2" wrap="wrap">
@@ -76,9 +80,7 @@ export function SettingsField({
     <Box>
       {/* Bootstrap gives labels a 0.5rem bottom margin; the design wants 2px. */}
       <Box mb="2px" position="relative">
-        {dirty && (
-          <span className={styles.fieldDot} role="img" aria-label="Unsaved" />
-        )}
+        {dirty && <UnsavedDot />}
         <Flex align="center" justify="between" gap="3">
           <Text
             as={htmlFor ? "label" : "div"}
@@ -116,9 +118,7 @@ export function UnsavedMark({
     dirty ?? (!!isFieldDirty && [name ?? []].flat().some(isFieldDirty));
   return (
     <Box position="relative">
-      {show && (
-        <span className={styles.checkDot} role="img" aria-label="Unsaved" />
-      )}
+      {show && <UnsavedDot align="firstLine" />}
       {children}
     </Box>
   );

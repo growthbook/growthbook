@@ -21,6 +21,7 @@ import {
   ColumnAggregation,
   FactTableColumnType,
   StandardFactMetricInterface,
+  RowFilter,
 } from "shared/types/fact-table";
 import {
   getAggregateFilters,
@@ -81,6 +82,7 @@ import { DocLink } from "@/components/DocLink";
 export interface Props {
   close?: () => void;
   initialFactTable?: string;
+  initialRowFilters?: RowFilter[];
   source: string;
   datasource?: string;
 }
@@ -1170,6 +1172,7 @@ export default function FactMetricModal(props: Props) {
 function StandardFactMetricModal({
   close,
   initialFactTable,
+  initialRowFilters,
   source,
   datasource,
 }: Props) {
@@ -1210,6 +1213,7 @@ function StandardFactMetricModal({
     initialFactTable: initialFactTable
       ? getFactTableById(initialFactTable) || undefined
       : undefined,
+    initialRowFilters,
     initialDatasource: datasource,
   });
 
@@ -2059,26 +2063,24 @@ function StandardFactMetricModal({
 
               <MetricWindowSettingsForm form={form} type={type} />
 
-              {type !== "funnel" && (
-                <SelectField
-                  size="legacy"
-                  label="Metric Goal"
-                  value={form.watch("inverse") ? "1" : "0"}
-                  onChange={(v) => {
-                    form.setValue("inverse", v === "1");
-                  }}
-                  options={[
-                    {
-                      value: "0",
-                      label: `Increase the metric value`,
-                    },
-                    {
-                      value: "1",
-                      label: `Decrease the metric value`,
-                    },
-                  ]}
-                />
-              )}
+              <SelectField
+                size="legacy"
+                label="Metric Goal"
+                value={form.watch("inverse") ? "1" : "0"}
+                onChange={(v) => {
+                  form.setValue("inverse", v === "1");
+                }}
+                options={[
+                  {
+                    value: "0",
+                    label: `Increase the metric value`,
+                  },
+                  {
+                    value: "1",
+                    label: `Decrease the metric value`,
+                  },
+                ]}
+              />
 
               {hasMetricSlicesFeature &&
                 (() => {

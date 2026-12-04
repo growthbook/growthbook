@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import { BarStack } from "@visx/shape";
 import { scaleBand, scaleLinear, scaleOrdinal } from "@visx/scale";
 import { ParentSizeModern } from "@visx/responsive";
@@ -33,7 +32,7 @@ import { localPoint } from "@visx/event";
 import { datetime } from "shared/dates";
 import stringify from "json-stringify-pretty-compact";
 import { FaBoltLightning } from "react-icons/fa6";
-import { PiCaretRightBold, PiXBold } from "react-icons/pi";
+import { PiXBold } from "react-icons/pi";
 import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { growthbook } from "@/services/utils";
@@ -47,7 +46,6 @@ import Badge from "@/ui/Badge";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import Tooltip from "@/ui/Tooltip";
-import { useFeaturePageRedesign } from "./FeaturePageRedesign";
 import styles from "./FeatureUsageGraph.module.scss";
 
 function generateTimeSeries(lookback: FeatureUsageLookback, keys: string[]) {
@@ -1160,7 +1158,6 @@ export function FeatureUsageSparkline({
 }) {
   const { sparkFeatureUsage, showFeatureUsage, managedWarehouseUnavailable } =
     useFeatureUsage();
-  const redesign = useFeaturePageRedesign();
   const [modalOpen, setModalOpen] = useState(false);
   const router = useRouter();
   const useDummyData = router.query["dummy"] === "true";
@@ -1207,18 +1204,17 @@ export function FeatureUsageSparkline({
   const hasData = rawMaxValue > 0;
   const maxValue = rawMaxValue || 1;
 
-  // Short enough that it, with its padding, fits a header row's 32px; the
-  // page it's tested against keeps its larger one.
-  const W = redesign ? 76 : 90;
+  // Short enough that it, with its padding, fits a header row's 32px.
+  const W = 76;
   const BOTTOM_PAD = 2;
-  const H = redesign ? 20 : 28;
+  const H = 20;
   const AXIS_H = 1;
   const CHART_H = H - AXIS_H;
 
   const xScale = scaleBand({
     domain: xDomain,
     range: [0, W],
-    padding: redesign ? 0.35 : 0.2,
+    padding: 0.35,
   });
   const yScale = scaleLinear<number>({
     domain: [0, maxValue],
@@ -1232,7 +1228,7 @@ export function FeatureUsageSparkline({
           align="center"
           gap="1"
           onClick={() => setModalOpen(true)}
-          className={clsx(styles.sparkTrigger, !redesign && styles.legacy)}
+          className={styles.sparkTrigger}
         >
           <svg width={W} height={H + BOTTOM_PAD}>
             <defs>
@@ -1362,7 +1358,6 @@ export function FeatureUsageSparkline({
               style={{ pointerEvents: "none" }}
             />
           </svg>
-          {redesign ? null : <PiCaretRightBold className={styles.sparkCaret} />}
         </Flex>
       </Tooltip>
       {modalOpen && (

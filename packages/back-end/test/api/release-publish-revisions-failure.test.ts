@@ -125,6 +125,43 @@ jest.mock("back-end/src/revisions/bulkPublish/registry", () => {
   );
 });
 
+// A Constant or Config update logs its `.updated` event from a fire-and-forget payload
+// refresh, so it can land after the request returns — and after the shared cleanup,
+// inside the next test. Track those refreshes so they can be awaited.
+const mockPendingRefreshes = new Set<Promise<unknown>>();
+jest.mock("back-end/src/services/constants", () => {
+  const actual = jest.requireActual("back-end/src/services/constants");
+  return {
+    ...actual,
+    resolvableValueChanged: (...args: unknown[]) => {
+      const p = actual.resolvableValueChanged(...args);
+      mockPendingRefreshes.add(p);
+      p.finally(() => mockPendingRefreshes.delete(p)).catch(() => {});
+      return p;
+    },
+  };
+});
+
+async function settleRefreshes() {
+  while (mockPendingRefreshes.size) {
+    await Promise.allSettled([...mockPendingRefreshes]);
+  }
+}
+
+// `updateFeature` logs `feature.updated` from its own fire-and-forget `onFeatureUpdate`,
+// a same-module call the mock above can't see, so wait for the event itself.
+async function waitForEvent(filter: Record<string, unknown>) {
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    const found = await mongoose.connection
+      .collection("events")
+      .findOne({ organizationId: ORG_ID, ...filter });
+    if (found) return;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error(`timed out waiting for event ${JSON.stringify(filter)}`);
+}
+
 const ORG_ID = "org_publish_failure";
 
 const org = {
@@ -151,7 +188,9 @@ function makeContext(): ReqContextClass {
 const { app, setReqContext } = setupApp();
 
 describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
-  afterEach(() => {
+  // Runs before the shared cleanup, so no Constant or Config event outlives its test.
+  afterEach(async () => {
+    await settleRefreshes();
     mockConstantNoOpReplay = null;
     mockFailConstantNoOpMerge = false;
     mockFailFeatureApply = false;
@@ -1199,6 +1238,8 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
     // compensation. Dropping every deferred event — the behaviour before ownership
     // was tracked — leaves consumers permanently behind live state, and passed the
     // whole suite. The constant rolled back, so its event must NOT appear.
+    await waitForEvent({ event: "feature.updated", objectId: "sat-feat" });
+    await settleRefreshes();
     const events = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID })
@@ -1447,6 +1488,7 @@ describe("POST /api/v1/releases/publish-revisions — commit failure", () => {
 
     // So its event has to reach consumers. Dropping the buffer wholesale on abort —
     // the behaviour before this — left a durable change permanently unannounced.
+    await settleRefreshes();
     const events = await mongoose.connection
       .collection("events")
       .find({ organizationId: ORG_ID })

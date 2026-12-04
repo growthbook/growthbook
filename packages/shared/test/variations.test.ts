@@ -3,7 +3,8 @@
 import { ExperimentInterface } from "shared/types/experiment";
 import {
   getLatestPhaseVariations,
-  snapshotColumnVariationIds,
+  getVariationIdsInSnapshotOrder,
+  getVariationsInSnapshotOrder,
 } from "../src/experiments/variations";
 
 declare const describe: (name: string, fn: () => void) => void;
@@ -156,10 +157,10 @@ describe("getLatestPhaseVariations", () => {
   });
 });
 
-describe("snapshotColumnVariationIds", () => {
-  it("names each column by its saved key, whatever the order now", () => {
+describe("getVariationIdsInSnapshotOrder", () => {
+  it("names each result by its saved key, whatever the order now", () => {
     expect(
-      snapshotColumnVariationIds(makeExperiment(), [
+      getVariationIdsInSnapshotOrder(makeExperiment(), [
         { id: "control" },
         { id: "treatment" },
       ]),
@@ -168,10 +169,56 @@ describe("snapshotColumnVariationIds", () => {
 
   it("leaves a key no variation has now unnamed", () => {
     expect(
-      snapshotColumnVariationIds(makeExperiment(), [
+      getVariationIdsInSnapshotOrder(makeExperiment(), [
         { id: "control" },
         { id: "removed" },
       ]),
     ).toEqual(["v0", ""]);
+  });
+});
+
+describe("getVariationsInSnapshotOrder", () => {
+  const variations = [
+    { id: "v0", key: "0" },
+    { id: "v1", key: "a" },
+    { id: "v2", key: "b" },
+  ];
+  const [v0, v1, v2] = variations;
+  const inSnapshotOrder = (...keys: string[]) =>
+    getVariationsInSnapshotOrder(
+      variations,
+      keys.map((id) => ({ id })),
+    );
+
+  it("follows the snapshot's keys when the order differs", () => {
+    expect(inSnapshotOrder("0", "b", "a")).toEqual([v0, v2, v1]);
+  });
+
+  it("accepts a variation id where a key is expected", () => {
+    expect(inSnapshotOrder("v0", "v2")).toEqual([v0, v2]);
+  });
+
+  it("leaves a key no variation has now unmatched", () => {
+    expect(inSnapshotOrder("gone", "a", "b")).toEqual([null, v1, v2]);
+    expect(inSnapshotOrder("0", "gone", "a", "b")).toEqual([v0, null, v1, v2]);
+  });
+
+  it("pairs by position when no saved key matches", () => {
+    expect(inSnapshotOrder()).toEqual(variations);
+    expect(inSnapshotOrder("x", "y", "z")).toEqual(variations);
+  });
+
+  it("matches a variation with no key by the position saved in its place", () => {
+    const keyless = { id: "v1", key: "" };
+    const keyed = { id: "v0", key: "0" };
+    const snapshotVariations = [{ id: "0" }, { id: "1" }];
+
+    expect(
+      getVariationsInSnapshotOrder([keyed, keyless], snapshotVariations),
+    ).toEqual([keyed, keyless]);
+    // A real key wins over a position.
+    expect(
+      getVariationsInSnapshotOrder([keyless, keyed], snapshotVariations),
+    ).toEqual([keyed, null]);
   });
 });

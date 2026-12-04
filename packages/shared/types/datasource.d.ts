@@ -410,6 +410,9 @@ interface DataSourceBase {
   projects?: string[];
   settings: DataSourceSettings;
   type: DataSourceType;
+  // Postgres family with a CA cert: true rejects a server cert the CA doesn't
+  // vouch for, false tolerates it, and null lets the next query decide.
+  verifyServerCert?: boolean | null;
 }
 
 export interface GrowthbookClickhouseDataSource extends DataSourceBase {

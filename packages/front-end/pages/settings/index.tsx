@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import escapeRegExp from "lodash/escapeRegExp";
+import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { hasFileConfig, isCloud } from "@/services/env";
 import { useUser } from "@/services/UserContext";
@@ -54,6 +55,7 @@ const GeneralSettingsPage = (): React.ReactElement => {
     pinnedSection,
     pinSection,
     counts,
+    crowded,
   } = useSettingsNav();
   const { settings, organization, refreshOrganization } = useUser();
   const { promptForm } = useSettingsForm();
@@ -167,19 +169,28 @@ const GeneralSettingsPage = (): React.ReactElement => {
     <>
       <SettingsPage
         title="General Settings"
-        description="Organization-wide defaults. Projects can override some of these."
-        headerClassName={sectionStyles.wideHidden}
+        headerClassName={sectionStyles.visuallyHidden}
         breadcrumb={[
-          { display: "General", href: "/settings" },
+          // Plain text: on this page it would only link back to itself.
+          { display: "General" },
           ...(activeTitle ? [{ display: activeTitle }] : []),
         ]}
-        contentClassName={sectionStyles.generalContent}
+        contentClassName={clsx(
+          sectionStyles.generalContent,
+          crowded && sectionStyles.crowded,
+        )}
       >
         {/* Injected at runtime: Turbopack's CSS parser rejects ::highlight(). */}
         <style>{SEARCH_HIGHLIGHT_CSS}</style>
         <div ref={pageRef}>
           {hasQuery && total > 0 && (
-            <Flex align="center" gap="3" mt="3" wrap="wrap">
+            <Flex
+              align="center"
+              gap="3"
+              mt="3"
+              wrap="wrap"
+              className={sectionStyles.searchSummary}
+            >
               <Box flexGrow="1" aria-live="polite">
                 <Text size="sm" color="text-mid">
                   {`${total} match${total === 1 ? "" : "es"} for "${query.trim()}" in ${matchedSections} section${matchedSections === 1 ? "" : "s"}.`}

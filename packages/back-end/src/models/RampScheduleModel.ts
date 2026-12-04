@@ -482,9 +482,28 @@ export class RampScheduleModel extends BaseClass {
     );
   }
 
+  // Raw anchor projects: the feature ref cache omits flags the caller can't read.
+  private anchorProjects = new Map<string, string | undefined>();
+  protected override async populateForeignRefs(docs: RampScheduleInterface[]) {
+    await super.populateForeignRefs(docs);
+    const missing = [...new Set(docs.map((d) => d.entityId))].filter(
+      (id) => !this.anchorProjects.has(id),
+    );
+    const { getFeatureProjectsByIds } = await import(
+      "back-end/src/models/FeatureModel"
+    );
+    const projects = await getFeatureProjectsByIds(this.context, missing);
+    projects.forEach((project, id) => this.anchorProjects.set(id, project));
+  }
+
+  // Ids of `docs` the caller can't read, so messages can leave them out.
+  public async unreadableIds(docs: RampScheduleInterface[]) {
+    await this.populateForeignRefs(docs);
+    return new Set(docs.filter((d) => !this.canRead(d)).map((d) => d.id));
+  }
+
   private getProject(doc: RampScheduleInterface): string | undefined {
-    const { feature } = this.getForeignRefs(doc, false);
-    return feature?.project;
+    return this.anchorProjects.get(doc.entityId);
   }
 
   protected canRead(doc: RampScheduleInterface) {
@@ -936,7 +955,7 @@ export class RampScheduleModel extends BaseClass {
   ) {
     const schedule = await this.getById(req.params.id);
     if (!schedule) {
-      throw new Error("Ramp schedule not found");
+      throw new NotFoundError("Ramp schedule not found");
     }
 
     if (schedule.status === "running") {
@@ -1008,20 +1027,43 @@ export class RampScheduleModel extends BaseClass {
     });
   }
 
-  // Schedules whose anchor a publish of `featureId` must reconcile with.
+  // Schedules whose anchor a publish of `featureId` must reconcile with. Unfiltered:
+  // the publish gate authorizes them, even when the anchor's project is unreadable.
   public async findAnchoredByTargetFeature(
     featureId: string,
   ): Promise<RampScheduleInterface[]> {
-    return this._find({
-      status: { $in: ANCHORED_RAMP_SCHEDULE_STATUSES },
-      targets: {
-        $elemMatch: {
-          entityType: "feature",
-          entityId: featureId,
-          status: "active",
+    return this._find(
+      {
+        status: { $in: ANCHORED_RAMP_SCHEDULE_STATUSES },
+        targets: {
+          $elemMatch: {
+            entityType: "feature",
+            entityId: featureId,
+            status: "active",
+          },
         },
       },
-    });
+      { bypassReadPermissionChecks: true },
+    );
+  }
+
+  public async dangerousGetByIdBypassPermission(
+    id: string,
+  ): Promise<RampScheduleInterface | null> {
+    const [doc] = await this._find(
+      { id },
+      { bypassReadPermissionChecks: true },
+    );
+    return doc ?? null;
+  }
+
+  public async dangerousGetByIdsBypassPermission(
+    ids: string[],
+  ): Promise<RampScheduleInterface[]> {
+    return this._find(
+      { id: { $in: ids } },
+      { bypassReadPermissionChecks: true },
+    );
   }
 
   public async findByTargetRule(

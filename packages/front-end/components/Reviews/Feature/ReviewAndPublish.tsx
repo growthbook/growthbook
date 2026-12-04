@@ -84,6 +84,7 @@ import {
 } from "@/services/features";
 import { getFutureScheduledStartDate } from "@/services/experiments";
 import Frame from "@/ui/Frame";
+import QaOverridesStartNote from "@/components/Experiment/QaOverrides/QaOverridesStartNote";
 import {
   SummaryGrid,
   SummaryRow,
@@ -1333,7 +1334,7 @@ export default function ReviewAndPublish({
   };
 
   const pageWrapper = (children: React.ReactNode) => (
-    <Box className="contents container-fluid pagecontents pt-4">{children}</Box>
+    <Box className="contents container-fluid pagecontents">{children}</Box>
   );
 
   // After a reviewer chooses "Submit and Publish", go on to the pre-launch
@@ -2665,6 +2666,7 @@ export default function ReviewAndPublish({
                 </SummaryGrid>
               }
             />
+            <QaOverridesStartNote experiment={experiment} mt="3" />
           </Frame>
         );
       })}

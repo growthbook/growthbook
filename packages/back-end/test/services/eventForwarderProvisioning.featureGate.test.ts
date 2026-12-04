@@ -1,26 +1,16 @@
-import { pauseEventForwarderThroughLicenseServer } from "back-end/src/services/eventForwarder/connector";
-import { postPauseEventForwarderToLicenseServer } from "back-end/src/enterprise/licenseUtil";
+import { pauseEventForwarder } from "back-end/src/services/eventForwarder/connector";
 
 jest.mock("back-end/src/enterprise/licenseUtil", () => ({
-  postPauseEventForwarderToLicenseServer: jest.fn(),
+  postEventForwarderStatusToLicenseServer: jest.fn(),
   postProvisionEventForwarderToLicenseServer: jest.fn(),
+  postRestartEventForwarderToLicenseServer: jest.fn(),
   postResumeEventForwarderToLicenseServer: jest.fn(),
   postTeardownEventForwarderToLicenseServer: jest.fn(),
   postUpdateEventForwarderCredentialsToLicenseServer: jest.fn(),
 }));
 
-describe("pauseEventForwarderThroughLicenseServer", () => {
-  const pauseRemoteMock =
-    postPauseEventForwarderToLicenseServer as jest.MockedFunction<
-      typeof postPauseEventForwarderToLicenseServer
-    >;
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    pauseRemoteMock.mockResolvedValue(undefined);
-  });
-
-  it("calls license server and updates config when ready", async () => {
+describe("pauseEventForwarder", () => {
+  it("marks a ready forwarder paused", async () => {
     const update = jest.fn().mockResolvedValue(undefined);
     const context = {
       org: { id: "org1" },
@@ -34,7 +24,7 @@ describe("pauseEventForwarderThroughLicenseServer", () => {
       },
     } as never;
 
-    await pauseEventForwarderThroughLicenseServer(context, {
+    await pauseEventForwarder(context, {
       id: "ef_2",
       organization: "org1",
       datasourceId: "ds_2",
@@ -49,14 +39,15 @@ describe("pauseEventForwarderThroughLicenseServer", () => {
       dateUpdated: new Date(),
     });
 
-    expect(pauseRemoteMock).toHaveBeenCalledWith({
-      organizationId: "org1",
-      datasourceId: "ds_2",
-      connectorName: "connector_2",
-    });
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({ id: "ef_2" }),
       expect.objectContaining({ status: "paused" }),
     );
+    const licenseUtil = jest.requireMock<Record<string, jest.Mock>>(
+      "back-end/src/enterprise/licenseUtil",
+    );
+    for (const fn of Object.values(licenseUtil)) {
+      expect(fn).not.toHaveBeenCalled();
+    }
   });
 });

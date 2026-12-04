@@ -44,6 +44,7 @@ import {
   getDefaultRegressionAdjustmentDays,
 } from "../src/experiments";
 import { createLikeStringMatchFn } from "../src/sql";
+import { athenaDialect, prestoDialect } from "../src/dialects";
 import { LookbackOverride } from "../src/validators/experiments";
 
 describe("Experiments", () => {
@@ -657,6 +658,26 @@ describe("Experiments", () => {
               stringMatch,
             }),
           ).toStrictEqual(`(${boolColumn.column} IS FALSE)`);
+        });
+        it("uses equality for boolean filters on Presto and Athena", () => {
+          for (const dialect of [prestoDialect, athenaDialect]) {
+            for (const value of ["true", "false"]) {
+              expect(
+                getRowFilterSQL({
+                  factTable,
+                  rowFilter: {
+                    column: boolColumn.column,
+                    operator: "=",
+                    values: [value],
+                  },
+                  escapeStringLiteral,
+                  jsonExtract,
+                  evalBoolean: dialect.evalBoolean,
+                  stringMatch,
+                }),
+              ).toStrictEqual(`(${boolColumn.column} = ${value})`);
+            }
+          }
         });
         it("can detect column types for JSON fields", () => {
           expect(

@@ -1324,6 +1324,17 @@ export type ScopeCell = {
 // (used when targeting all projects). Unscoped rules occupy it; never displayed.
 export const OTHER_PROJECT_BUCKET = " other";
 
+// The default value as an untargeted rule after the last one, so it reads as
+// unreachable once a rule above serves everyone.
+export const DEFAULT_VALUE_RULE: FeatureRule = {
+  id: "__default_value__",
+  type: "force",
+  value: "",
+  description: "",
+  enabled: true,
+  allEnvironments: true,
+};
+
 function ruleInProjectBucket(rule: FeatureRule, project: string): boolean {
   const scope = ruleProjectScope(rule); // null = all projects
   return scope === null || scope.includes(project);

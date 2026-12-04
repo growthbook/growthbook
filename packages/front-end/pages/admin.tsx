@@ -13,6 +13,8 @@ import LoadingOverlay from "@/components/LoadingOverlay";
 import PageHead from "@/components/Layout/PageHead";
 import CreateOrganization from "@/components/Admin/CreateOrganization";
 import ManagedWarehouseRecreates from "@/components/Admin/ManagedWarehouseRecreate";
+import SuperAdminTokens from "@/components/Admin/SuperAdminTokens";
+import AutoExperimentsBackfill from "@/components/Admin/AutoExperimentsBackfill";
 import { AdminMember, formatSuperAdmin } from "@/components/Admin/EditMember";
 import { PlanBadge, StatusBadge } from "@/components/Admin/OrgBadges";
 import ShowLicenseInfo from "@/components/License/ShowLicenseInfo";
@@ -603,11 +605,17 @@ export default function Admin() {
             {!isCloud() && <TabsTrigger value="license">License</TabsTrigger>}
             <TabsTrigger value="organizations">Organizations</TabsTrigger>
             <TabsTrigger value="members">Members</TabsTrigger>
+            {!isCloud() && (
+              <TabsTrigger value="super-admin-tokens">
+                Super Admin Tokens
+              </TabsTrigger>
+            )}
             {isCloud() && (
               <TabsTrigger value="managed-warehouses">
                 Managed Warehouses
               </TabsTrigger>
             )}
+            <TabsTrigger value="maintenance">Maintenance</TabsTrigger>
           </TabsList>
         </Box>
         {!isCloud() && (
@@ -623,6 +631,11 @@ export default function Admin() {
         <TabsContent value="members">
           <MemberList filters={memberFilters} setFilters={setMemberFilters} />
         </TabsContent>
+        {!isCloud() && (
+          <TabsContent value="super-admin-tokens">
+            <SuperAdminTokens />
+          </TabsContent>
+        )}
         {isCloud() && (
           <TabsContent value="managed-warehouses">
             <ManagedWarehouseRecreates
@@ -630,6 +643,9 @@ export default function Admin() {
             />
           </TabsContent>
         )}
+        <TabsContent value="maintenance">
+          <AutoExperimentsBackfill canRun={superAdmin === true} />
+        </TabsContent>
       </Tabs>
     </Box>
   );

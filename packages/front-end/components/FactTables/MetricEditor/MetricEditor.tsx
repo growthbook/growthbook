@@ -1,6 +1,7 @@
 import { UseFormReturn } from "react-hook-form";
 import { useEffect, useRef, useState } from "react";
 import { Flex, Grid } from "@radix-ui/themes";
+import clsx from "clsx";
 import { ColumnRef, FactMetricInterface } from "shared/types/fact-table";
 import { reconcileInlineFilterPrompts } from "shared/experiments";
 import {
@@ -8,6 +9,7 @@ import {
   getInitialInlineFilters,
 } from "@/services/metrics";
 import { useDefinitions } from "@/services/DefinitionsContext";
+import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
 import { useUser } from "@/services/UserContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
 import Frame from "@/ui/Frame";
@@ -57,6 +59,7 @@ import {
   UnrepresentableReason,
   windowOk,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
+import styles from "./MetricEditor.module.scss";
 
 const UNREPRESENTABLE_REASON_COPY: Record<UnrepresentableReason, string> = {
   "retention-lookback-window":
@@ -94,6 +97,7 @@ export default function MetricEditor({
     project,
   } = useDefinitions();
   const { hasCommercialFeature } = useUser();
+  const panelBesidePage = useAgentPanelBesidePage();
   const [showDescription, setShowDescription] = useState(false);
   const [showTags, setShowTags] = useState(false);
   const [showCappingConversionNotice, setShowCappingConversionNotice] =
@@ -384,7 +388,11 @@ export default function MetricEditor({
   const valueShape = shapeForValueType(formType);
 
   const grid = (
-    <Grid columns={{ initial: "1", md: "minmax(0, 1fr) 380px" }} gap="4">
+    <Grid
+      columns={{ initial: "1", md: "minmax(0, 1fr) 380px" }}
+      gap="4"
+      className={clsx(styles.layout, panelBesidePage && styles.panelBesidePage)}
+    >
       <Flex direction="column" gap="4" minWidth="0">
         <Frame px="4" py="4" mb="0">
           <Heading as="h4" size="sm" mb="3">
@@ -403,7 +411,14 @@ export default function MetricEditor({
                 onChange={(e) => form.setValue("name", e.target.value)}
                 required
               />
-              <Grid columns={{ initial: "1", sm: "2" }} gap="4">
+              <Grid
+                columns={{ initial: "1", sm: "2" }}
+                gap="4"
+                className={clsx(
+                  styles.fields,
+                  panelBesidePage && styles.panelBesidePage,
+                )}
+              >
                 <div style={{ minWidth: 0 }}>
                   {showDescription || form.watch("description") ? (
                     <Field

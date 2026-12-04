@@ -18,7 +18,6 @@ import {
   sameRoleValue,
   actsAsUser,
   hasSuperAdminPermission,
-  normalizeSuperAdmin,
 } from "shared/permissions";
 import {
   DUPLICATE_PROJECT_ROLES_MESSAGE,
@@ -79,7 +78,11 @@ import { MetricInterface } from "shared/types/metric";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterface } from "shared/types/datasource";
 import { LegacyExperimentPhase } from "shared/types/experiment";
-import { PValueCorrection } from "shared/types/stats";
+import {
+  DifferenceType,
+  PValueCorrection,
+  StatsEngine,
+} from "shared/types/stats";
 import { getScopedSettings } from "shared/settings";
 import { TeamInterface } from "shared/types/team";
 import { isExpired } from "shared/api-key-expiration";
@@ -132,6 +135,7 @@ import { logger } from "back-end/src/util/logger";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
 import {
   BadRequestError,
+  NotFoundError,
   PaymentRequiredError,
 } from "back-end/src/util/errors";
 import { getAnalysisEndDateSettingsError } from "back-end/src/services/scheduledAnalysisEndDate";
@@ -166,6 +170,7 @@ import { TeamModel } from "back-end/src/models/TeamModel";
 import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
+import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
 import {
   encryptParams,
   getSourceIntegrationObject,
@@ -180,6 +185,7 @@ import {
 } from "./email";
 import { ReqContextClass } from "./context";
 import { queueSDKPayloadRefresh } from "./features";
+import { getAutoExperimentSettingsUpdate } from "./autoExperiments";
 
 export {
   getEnvironments,
@@ -369,6 +375,43 @@ export async function getSignificanceSettingsForProject(
     pValueThreshold:
       settings.pValueThreshold.value ?? DEFAULT_P_VALUE_THRESHOLD,
     pValueCorrection: settings.pValueCorrection.value ?? null,
+  };
+}
+
+/**
+ * The settings `getMetricResultStatus` needs to call a metric's result won,
+ * lost or not significant: the stats engine, the significance thresholds and
+ * the metric defaults. The p-value threshold is the one the analysis ran at
+ * when it stored one, so that the status only changes when the results do.
+ */
+export async function getMetricResultStatusSettings(
+  context: ReqContext,
+  projectId: string | undefined,
+  analysisSettings: {
+    statsEngine: StatsEngine;
+    pValueThreshold?: number;
+    differenceType?: DifferenceType;
+  },
+): Promise<{
+  statsEngine: StatsEngine;
+  differenceType: DifferenceType;
+  pValueThreshold: number;
+  ciUpper: number;
+  ciLower: number;
+  metricDefaults: MetricDefaults;
+}> {
+  const significance = await getSignificanceSettingsForProject(
+    context,
+    projectId,
+  );
+  return {
+    statsEngine: analysisSettings.statsEngine,
+    differenceType: analysisSettings.differenceType ?? "relative",
+    pValueThreshold:
+      analysisSettings.pValueThreshold ?? significance.pValueThreshold,
+    ciUpper: significance.ciUpper,
+    ciLower: significance.ciLower,
+    metricDefaults: getMetricDefaultsForOrg(context),
   };
 }
 
@@ -961,8 +1004,13 @@ export function assertCanChangeTeamMembership(
   context: ReqContext | ApiReqContext,
   team: TeamInterface,
   userIds: string[],
+  action: "add" | "remove",
 ) {
-  if (!context.permissions.canManageTeamMembership(team)) {
+  if (
+    action === "add"
+      ? !context.permissions.canAddTeamMembers(team)
+      : !context.permissions.canManageTeamMembership(team)
+  ) {
     context.permissions.throwPermissionError();
   }
   if (
@@ -1129,7 +1177,7 @@ export async function acceptInvite(key: string, userId: string, email: string) {
 
   const invite = organization.invites.filter((invite) => invite.key === key)[0];
   if (!invite) {
-    throw new Error("Could not find invitation with that key");
+    throw new NotFoundError("Could not find invitation with that key");
   }
 
   // Ensure the invite was issued to the authenticated user's email; otherwise a
@@ -1164,7 +1212,7 @@ export async function acceptInvite(key: string, userId: string, email: string) {
       );
     }
     if (!latestOrganization.invites.some((existing) => existing.key === key)) {
-      throw new Error("Could not find invitation with that key");
+      throw new NotFoundError("Could not find invitation with that key");
     }
     throw new Error("Unable to accept organization invitation");
   }
@@ -1467,6 +1515,13 @@ export async function importConfig(
     const settings = {
       ...organization.settings,
       ...config.organization.settings,
+      // An import is held to the same rules as the settings page.
+      ...(config.organization.settings.autoExperiments !== undefined && {
+        autoExperiments: getAutoExperimentSettingsUpdate(
+          context,
+          config.organization.settings.autoExperiments,
+        ),
+      }),
     };
     await updateOrganization(organization.id, { settings });
 
@@ -1520,6 +1575,12 @@ export async function importConfig(
             // If params are changing, merge them with existing and test the connection
             if (ds.params) {
               const integration = getSourceIntegrationObject(context, existing);
+              await assertEventForwarderKeyStaysWithDestination(
+                context,
+                existing,
+                integration.params,
+                ds.params,
+              );
               // A blank YAML value parses as null, which would remove a stored secret
               const secrets = secretParamKeys(existing.type);
               mergeParams(
@@ -2017,13 +2078,7 @@ export async function getContextForApiKeyIdInOrg(
   if (key.userId && (!user || org.settings?.disablePersonalAccessTokens)) {
     return null;
   }
-  // Super-admin authority bypasses roles, so a scoped token never carries it.
-  const superAdmin = key.scoped ? false : normalizeSuperAdmin(user?.superAdmin);
-  if (
-    user &&
-    !hasSuperAdminPermission(superAdmin, "impersonate") &&
-    !org.members.some((m) => m.id === user.id)
-  ) {
+  if (user && !org.members.some((m) => m.id === user.id)) {
     return null;
   }
   // Like a user who armed it and left, a requester who left fires nothing.
@@ -2051,7 +2106,13 @@ export async function getContextForApiKeyIdInOrg(
       },
     }),
     user: user
-      ? { id: user.id, email: user.email, name: user.name || "", superAdmin }
+      ? {
+          id: user.id,
+          email: user.email,
+          name: user.name || "",
+          // A user's tokens never carry their super admin access
+          superAdmin: false,
+        }
       : undefined,
     role: key.role,
     apiKey: apiKeyId,

@@ -8,6 +8,7 @@ import {
   updateFactFilterPropsValidator,
   updateColumnPropsValidator,
   updateFactTablePropsValidator,
+  putFactTableBodyValidator,
   columnRefValidator,
   metricTypeValidator,
   factTableColumnTypeValidator,
@@ -38,6 +39,7 @@ import {
   funnelSettingsValidator,
   conditionalInlineFiltersValidator,
 } from "shared/validators";
+import type { DatasetType } from "shared/validators";
 import { CreateProps, UpdateProps } from "shared/types/base-model";
 import { TestQueryRow } from "shared/types/integrations";
 
@@ -56,6 +58,13 @@ export type NumberFormat = z.infer<typeof numberFormatValidator>;
 
 export type JSONColumnFields = z.infer<typeof jsonColumnFieldsValidator>;
 
+// One top values query result. A column stores it as topValueCounts and
+// topValuesDate.
+export type TopValuesSnapshot = {
+  values: { value: string; count?: number }[];
+  refreshedAt: Date;
+};
+
 export interface ColumnInterface {
   dateCreated: Date;
   dateUpdated: Date;
@@ -71,6 +80,11 @@ export interface ColumnInterface {
   conditionalInlineFilters?: ConditionalInlineFilters;
   topValues?: string[];
   topValuesDate?: Date;
+  // The stored top values, ranked, each with its row count when the query
+  // returned one. Counts are approximate on warehouses with a native top-k
+  // aggregate. Older rows have no counts. topValues is derived from this on
+  // read.
+  topValueCounts?: { value: string; count?: number }[];
   jsonFields?: JSONColumnFields;
   deleted: boolean;
   isAutoSliceColumn?: boolean;
@@ -100,6 +114,10 @@ export interface FactTableInterface {
   managedBy?: FactManagedBy;
   dateCreated: Date | null;
   dateUpdated: Date | null;
+  // Last time `sql` changed. dateUpdated also moves on column and filter
+  // writes, so cached query results compare against this instead. Absent on
+  // fact tables whose SQL hasn't changed since this field was added.
+  sqlUpdated?: Date;
   name: string;
   description: string;
   owner: string;
@@ -224,6 +242,7 @@ export type CreateFactTableProps = z.infer<
 export type UpdateFactTableProps = z.infer<
   typeof updateFactTablePropsValidator
 >;
+export type PutFactTableBody = z.infer<typeof putFactTableBodyValidator>;
 export type CreateFactFilterProps = z.infer<
   typeof createFactFilterPropsValidator
 >;
@@ -274,4 +293,15 @@ export type RowFilterTestResults = FactFilterTestResults & {
   where: string;
   // The whole query, when the filters apply to SQL we generated
   generatedSql?: string;
+};
+
+// Cached explorations that use a virtual column, shown before it's deleted.
+export type ColumnCachedExplorations = {
+  total: number;
+  explorations: {
+    id: string;
+    datasetType: DatasetType;
+    dateUpdated: Date;
+    url: string;
+  }[];
 };
