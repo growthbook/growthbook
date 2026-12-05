@@ -1388,7 +1388,10 @@ export async function postExperiments(
     metricOverrides: data.metricOverrides || [],
     segment: data.segment || "",
     queryFilter: data.queryFilter || "",
-    skipPartialData: !!data.skipPartialData,
+    skipPartialData: !!(
+      data.skipPartialData ??
+      org.settings?.excludeInProgressConversionsByDefault
+    ),
     attributionModel: data.attributionModel || "firstExposure",
     variations: data.variations || [],
     implementation: data.implementation || "code",

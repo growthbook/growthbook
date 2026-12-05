@@ -427,6 +427,18 @@ export default function ExperimentSettings() {
           />
         </SettingsField>
 
+        <UnsavedMark name="excludeInProgressConversionsByDefault">
+          <Checkbox
+            id="toggle-excludeInProgressConversionsByDefault"
+            label="Exclude in-progress conversions in new experiments"
+            description="New experiments and Experiment Templates start with this on. Existing ones keep their own setting."
+            value={!!form.watch("excludeInProgressConversionsByDefault")}
+            setValue={(v) =>
+              form.setValue("excludeInProgressConversionsByDefault", v)
+            }
+          />
+        </UnsavedMark>
+
         <UnsavedMark name="disablePrecomputedDimensions">
           <Checkbox
             id="toggle-precomputed-dimensions"

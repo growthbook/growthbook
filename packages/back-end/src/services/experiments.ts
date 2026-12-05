@@ -5751,7 +5751,9 @@ export function postExperimentApiPayloadToInterface(
     decisionFrameworkSettings: payload.decisionFrameworkSettings ?? {},
     segment: payload.segmentId || "",
     queryFilter: payload.queryFilter || "",
-    skipPartialData: payload.inProgressConversions === "strict",
+    skipPartialData: payload.inProgressConversions
+      ? payload.inProgressConversions === "strict"
+      : !!organization.settings?.excludeInProgressConversionsByDefault,
     attributionModel: payload.attributionModel || "firstExposure",
     ...(payload.lookbackOverride
       ? {

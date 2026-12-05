@@ -1500,6 +1500,50 @@ describe("putMetricApiPayloadToMetricInterface", () => {
       expect(out.phases[0].variationWeights).toEqual([0.75, 0.25]);
     });
 
+    describe("postExperimentApiPayloadToInterface in-progress conversions", () => {
+      const payload: z.infer<typeof postExperimentValidator.bodySchema> = {
+        trackingKey: "track_in_progress",
+        name: "Experiment C",
+        assignmentQueryId: "exp_query_1",
+        variations: [
+          { key: "0", name: "Control" },
+          { key: "1", name: "Treatment" },
+        ],
+      };
+      const excludingOrg = {
+        id: "org_excluding",
+        settings: { excludeInProgressConversionsByDefault: true },
+      } as OrganizationInterface;
+
+      it("uses the org default when inProgressConversions is left out", () => {
+        expect(
+          postExperimentApiPayloadToInterface(payload, org, datasource)
+            .skipPartialData,
+        ).toBe(false);
+        expect(
+          postExperimentApiPayloadToInterface(payload, excludingOrg, datasource)
+            .skipPartialData,
+        ).toBe(true);
+      });
+
+      it("lets inProgressConversions override the org default", () => {
+        expect(
+          postExperimentApiPayloadToInterface(
+            { ...payload, inProgressConversions: "loose" },
+            excludingOrg,
+            datasource,
+          ).skipPartialData,
+        ).toBe(false);
+        expect(
+          postExperimentApiPayloadToInterface(
+            { ...payload, inProgressConversions: "strict" },
+            org,
+            datasource,
+          ).skipPartialData,
+        ).toBe(true);
+      });
+    });
+
     it("updateExperimentApiPayloadToInterface sets exposureQueryId from assignmentQueryId", () => {
       const experiment = {
         status: "draft",
