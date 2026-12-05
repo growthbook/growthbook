@@ -141,22 +141,27 @@
   }
 }
 
-// One earlier chat: the whole row reopens it.
-.planRow {
-  all: unset;
-  display: flex;
+// One earlier chat: the whole row reopens it. Doubled to win over the button's own layout.
+.planRow.planRow {
   align-items: flex-start;
+  justify-content: flex-start;
   gap: var(--space-2);
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-2);
-  border-radius: var(--radius-2);
+  color: inherit;
+  white-space: normal;
   font-size: var(--font-size-2);
   line-height: var(--line-height-2);
-  cursor: pointer;
+  text-align: left;
 
-  &:hover {
-    background: var(--slate-a3);
+  // The label: the question, then its age at the far end.
+  > span:last-child {
+    display: flex;
+    flex: 1;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-block: var(--space-2);
+    font-weight: var(--font-weight-regular);
   }
 
   &:focus-visible {
@@ -167,7 +172,7 @@
 
 .planIcon {
   flex-shrink: 0;
-  margin-top: 2px;
+  margin-top: calc(var(--space-2) + 2px);
   color: var(--color-text-low);
 }
 
