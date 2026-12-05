@@ -1539,5 +1539,30 @@ describe("attribution across callers", () => {
       );
       expect(recent.map((a) => a.entity.id)).toContain("checkout-flow");
     });
+
+    it("keeps older items in recent activity after many edits to one item", async () => {
+      const start = Date.now();
+      await insertAudit({
+        organization: ORG_ID,
+        user: dana,
+        event: "feature.update",
+        entity: { object: "feature", id: "older-flag" },
+        dateCreated: new Date(start - 60_000),
+      });
+      for (let i = 0; i < 12; i++) {
+        await insertAudit({
+          organization: ORG_ID,
+          user: dana,
+          event: "feature.update",
+          entity: { object: "feature", id: "busy-flag" },
+          dateCreated: new Date(start + i),
+        });
+      }
+      const recent = await findRecentAuditByUserIdAndOrganization(
+        dana.id,
+        ORG_ID,
+      );
+      expect(recent.map((a) => a.entity.id)).toContain("older-flag");
+    });
   });
 });

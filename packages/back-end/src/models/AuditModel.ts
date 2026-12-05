@@ -196,7 +196,8 @@ export async function findRecentAuditByUserIdAndOrganization(
     ],
   })
     .select("-details")
-    .limit(10)
+    // Callers dedupe by entity, so repeated edits to one item need headroom.
+    .limit(100)
     .sort({ dateCreated: -1 });
   const transformed = userAudits.map((doc) => toInterface(doc));
   return transformed;
