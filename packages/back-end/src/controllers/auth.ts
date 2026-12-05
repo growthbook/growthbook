@@ -22,6 +22,7 @@ import {
   RefreshTokenCookie,
   SSOConnectionIdCookie,
   isIdTokenExpired,
+  isIdTokenUnverified,
   setIdTokenCookie,
 } from "back-end/src/util/cookie";
 import {
@@ -62,14 +63,17 @@ export async function postRefresh(req: Request, res: Response) {
   // the JWT (e.g. provider access_token TTL > id_token TTL), drop it and
   // fall through to the refresh-token flow so the session self-heals.
   const idToken = IdTokenCookie.getValue(req);
-  if (idToken && !isIdTokenExpired(idToken)) {
+  // A token issued before the user verified their email still says unverified,
+  // so the app can ask for a new one. Verified tokens are never re-fetched.
+  const force = !!req.query.force && isIdTokenUnverified(idToken);
+  if (idToken && !isIdTokenExpired(idToken) && !force) {
     return res.json({
       status: 200,
       token: idToken,
       ssoConnectionId: getSsoConnectionIdForResponse(req),
     });
   }
-  if (idToken) {
+  if (idToken && !force) {
     IdTokenCookie.setValue("", req, res);
   }
 
@@ -104,6 +108,14 @@ export async function postRefresh(req: Request, res: Response) {
       ssoConnectionId: getSsoConnectionIdForResponse(req),
     });
   } catch (e) {
+    // A failed forced refresh keeps the session it already had
+    if (force && !isIdTokenExpired(idToken)) {
+      return res.json({
+        status: 200,
+        token: idToken,
+        ssoConnectionId: getSsoConnectionIdForResponse(req),
+      });
+    }
     // Could not refresh
     const data = await auth.getUnauthenticatedResponse(req, res);
     return res.json({

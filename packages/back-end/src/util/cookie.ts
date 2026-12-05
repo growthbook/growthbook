@@ -88,6 +88,15 @@ function getJwtExpMs(idToken: string): number | null {
   return null;
 }
 
+export function isIdTokenUnverified(idToken: string): boolean {
+  try {
+    const decoded = jwt.decode(idToken) as { email_verified?: boolean } | null;
+    return decoded?.email_verified === false;
+  } catch (_) {
+    return false;
+  }
+}
+
 // Set the AUTH_ID_TOKEN cookie that expires based on the JWT's `exp` claim
 export function setIdTokenCookie(idToken: string, req: Request, res: Response) {
   const expMs = getJwtExpMs(idToken);
