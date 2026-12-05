@@ -14,7 +14,11 @@ import {
   resolveOwnerForCreate,
   resolveOwnerEmail,
 } from "back-end/src/services/owner";
-import { createFeature, getFeature } from "back-end/src/models/FeatureModel";
+import {
+  createFeature,
+  FEATURE_KEY_EXISTS_MESSAGE,
+  getFeature,
+} from "back-end/src/models/FeatureModel";
 import { getExperimentMapForFeature } from "back-end/src/models/ExperimentModel";
 import {
   addIdsToFlatRules,
@@ -87,7 +91,7 @@ export const postFeature = createApiRequestHandler(postFeatureValidator)(async (
 
   const existing = await getFeature(req.context, req.body.id);
   if (existing) {
-    throw new Error(`Feature id '${req.body.id}' already exists.`);
+    throw new Error(FEATURE_KEY_EXISTS_MESSAGE);
   }
 
   if (!new RegExp(FEATURE_KEY_PATTERN).test(req.body.id)) {

@@ -14,7 +14,11 @@ import {
   assertValidFeatureRules,
   validatePrerequisiteConditions,
 } from "back-end/src/api/features/validations";
-import { createFeature, getFeature } from "back-end/src/models/FeatureModel";
+import {
+  createFeature,
+  FEATURE_KEY_EXISTS_MESSAGE,
+  getFeature,
+} from "back-end/src/models/FeatureModel";
 import { normalizeRulesInputToV2 } from "back-end/src/models/FeatureRevisionModel";
 import { assertCanCreateFeatureInState } from "back-end/src/revisions/featureDraftAuthority";
 import { auditDetailsCreate } from "back-end/src/services/audit";
@@ -118,9 +122,7 @@ export async function prepareNewFeature(
 
   const existing = await getFeature(context, id);
   if (existing) {
-    throw new Error(
-      "This feature key already exists. Feature keys must be unique.",
-    );
+    throw new Error(FEATURE_KEY_EXISTS_MESSAGE);
   }
 
   const initialJsonSchema = getInitialFeatureJsonSchema(jsonSchema);
