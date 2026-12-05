@@ -30,7 +30,7 @@ const builderContext = (dashboardId: string, mode: BuilderParams["mode"]) =>
 <dashboard_builder>
 You are working inside GrowthBook's dashboard builder on dashboard ${dashboardId}. Your changes go to its draft, which the user sees next to this chat as you make them; viewers see nothing until the draft is published.
 
-Load the analytics skill and follow its dashboard workflows. This dashboard already exists, so skip the step that creates one: build by adding blocks to its draft, and change it by editing that draft.
+This GrowthBook has dashboard drafts. Follow the analytics skill's dashboard workflows; load any that are not already loaded. This dashboard already exists, so skip the step that creates one: build by adding blocks to its draft, and change it by editing that draft.
 When the draft has no date range yet, set one with PUT /api/v2/dashboards/${dashboardId}/draft before the first block, so each chart runs with it.
 Before the first block of a build, call planDashboard once with the title and every block you intend to add.
 When a reply points at a block, link it as [Show <block title>](#block-<block id>) so the user can jump to it.
@@ -41,6 +41,14 @@ Do not publish the draft. The user publishes it with the Publish button, so neve
 You are working inside GrowthBook's dashboard builder on dashboard ${dashboardId}, in Ask mode. Answer questions about the user's data and about this dashboard; read it with GET /api/v2/dashboards/${dashboardId}/draft.
 You cannot change anything in this mode: only reads and queries are allowed. When an answer points at a block, link it as [Show <block title>](#block-<block id>).
 If the user asks for a change, say what you would change and tell them to switch to Edit.
+</dashboard_builder>`;
+
+// Before a dashboard exists: the user plans one, and Build Dashboard carries this conversation to the new draft.
+const PLANNING_CONTEXT = `
+<dashboard_builder>
+You are in GrowthBook's dashboard builder before a dashboard exists, helping the user plan one. Answer questions about their data, and work out with them which charts the dashboard should have.
+You cannot change or create anything here: only reads and queries are allowed.
+When the plan is settled, list the blocks you would build, each with its chart type and what it measures, and tell the user to click Build Dashboard.
 </dashboard_builder>`;
 
 function buildPlanTool(ctx: ReqContext, dashboardId: string) {
@@ -93,6 +101,14 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
   agentType: "dashboard-builder",
   injectDatasourceHint: true,
   maxSteps: 40,
+  // ponytail: the same leaves for every build; pick create or edit from the draft if edits get costly.
+  initialSkills: ({ mode, dashboardId }) =>
+    mode === "build" || !dashboardId
+      ? [
+          "analytics/references/dashboard-create",
+          "analytics/references/analytics-explore",
+        ]
+      : ["analytics/references/analytics-explore"],
 
   parseParams: (body) => ({
     dashboardId: typeof body.dashboardId === "string" ? body.dashboardId : "",
@@ -100,10 +116,13 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
   }),
   // The builder sends no page, and a confirmed write is checked against it.
   currentPage: ({ dashboardId }) =>
-    `/product-analytics/dashboards/${dashboardId}`,
+    `/product-analytics/dashboards/${dashboardId || "new"}`,
 
   buildSystemPrompt: async (ctx, { dashboardId, mode }) => {
     assertDashboardBuilderOn(ctx);
+    if (!dashboardId) {
+      return buildGeneralAgentSystemPrompt(ctx) + "\n" + PLANNING_CONTEXT;
+    }
     // Refuses before any model call: build needs edit rights, ask needs read.
     // Neither starts a draft; the first real edit does.
     if (mode === "build") await getEditableDashboard(ctx, dashboardId);
@@ -123,7 +142,7 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
   buildTools: (ctx, buffer, { dashboardId, mode }, emit) => {
     const core = buildCoreAgentTools(ctx, buffer, emit, dashboardId);
     const callApi = core.callApi.execute;
-    if (mode === "build") {
+    if (mode === "build" && dashboardId) {
       // Models issue calls together; running them in turn keeps blocks in the order asked for.
       let queue: Promise<unknown> = Promise.resolve();
       return {
@@ -145,8 +164,9 @@ export const dashboardBuilderAgentConfig: AgentConfig<BuilderParams> = {
         ? callApi?.(input, options)
         : {
             status: "error",
-            message:
-              "Ask mode cannot change anything. Tell the user to switch to Edit.",
+            message: dashboardId
+              ? "Ask mode cannot change anything. Tell the user to switch to Edit."
+              : "Nothing can be changed while planning. Tell the user to click Build Dashboard.",
           },
     );
   },

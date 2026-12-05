@@ -198,6 +198,8 @@ export function useAIChat({
                 return;
               setMessages(poll.messages ?? []);
               if (!poll.isStreaming) {
+                // The finished run may have left a call parked for approval.
+                onConversationLoadedRef.current?.(poll);
                 clearRemotePoll();
                 setIsRemoteStream(false);
                 setLoading(false);

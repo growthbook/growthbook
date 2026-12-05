@@ -23,6 +23,18 @@ describe("dashboard builder agent", () => {
     expect(tools("ask")).not.toContain("planDashboard");
   });
 
+  it("keeps planning read-only: no dashboard means no plan tool, whatever the mode", () => {
+    const planning = Object.keys(
+      dashboardBuilderAgentConfig.buildTools(
+        {} as ReqContext,
+        {} as ConversationBuffer,
+        dashboardBuilderAgentConfig.parseParams({ mode: "build" }),
+      ),
+    );
+    expect(planning).toContain("callApi");
+    expect(planning).not.toContain("planDashboard");
+  });
+
   it("defaults to build and ignores an unknown mode", () => {
     expect(dashboardBuilderAgentConfig.parseParams({}).mode).toBe("build");
     expect(dashboardBuilderAgentConfig.parseParams({ mode: "x" }).mode).toBe(

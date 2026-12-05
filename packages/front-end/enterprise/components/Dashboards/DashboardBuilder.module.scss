@@ -1,0 +1,227 @@
+.rail {
+  width: 380px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--slate-a5);
+  // As the global AI Assistant panel.
+  background: var(--color-panel-solid);
+}
+
+// Full height over the header, as the global AI Assistant panel (AgentPanel.module.scss).
+.docked {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1020;
+  transition: right var(--agent-dock-duration) var(--agent-dock-easing);
+  animation: dockIn var(--agent-dock-duration) var(--agent-dock-easing);
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes dockIn {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+.railHeader,
+.railFooter {
+  flex-shrink: 0;
+  background: var(--color-panel-solid);
+}
+
+.railHeader {
+  border-bottom: 1px solid var(--slate-a4);
+}
+
+.railFooter {
+  border-top: 1px solid var(--slate-a4);
+}
+
+.messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.aiMessage {
+  // Markdown paragraphs carry their own bottom margin.
+  :global(p:last-child) {
+    margin-bottom: 0;
+  }
+}
+
+// A finished turn's steps: one collapsed line, ruled off from the reply.
+.stepsDone {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--slate-a4);
+}
+
+.card {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--slate-a4);
+  border-radius: var(--radius-3);
+}
+
+.pulse {
+  animation: builderPulse 1.2s ease-in-out infinite;
+}
+
+.titleTile {
+  width: var(--space-7);
+  height: var(--space-7);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-4);
+  background: var(--violet-9);
+  color: var(--violet-contrast);
+}
+
+.placeholder {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--slate-a4);
+  border-radius: var(--radius-4);
+}
+
+// Drawn over the block, so neither its card nor the scroll area's edge hides it.
+.highlight::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--violet-9);
+  border-radius: var(--radius-3);
+  pointer-events: none;
+}
+
+.shimmer {
+  height: 160px;
+  border-radius: var(--radius-3);
+  background: linear-gradient(
+    90deg,
+    var(--slate-3) 25%,
+    var(--violet-3) 50%,
+    var(--slate-3) 75%
+  );
+  background-size: 200% 100%;
+  animation: builderShimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes builderPulse {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes builderShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse,
+  .shimmer {
+    animation: none;
+  }
+}
+
+// One earlier chat: the whole row reopens it. Doubled to win over the button's own layout.
+.planRow.planRow {
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  width: 100%;
+  color: inherit;
+  white-space: normal;
+  font-size: var(--font-size-2);
+  line-height: var(--line-height-2);
+  text-align: left;
+
+  // The label: the question, then its age at the far end.
+  > span:last-child {
+    display: flex;
+    flex: 1;
+    gap: var(--space-2);
+    min-width: 0;
+    padding-block: var(--space-2);
+    font-weight: var(--font-weight-regular);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: -2px;
+  }
+}
+
+.planIcon {
+  flex-shrink: 0;
+  margin-top: calc(var(--space-2) + 2px);
+  color: var(--color-text-low);
+}
+
+// A long question is cut at two lines.
+.planText {
+  display: -webkit-box;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// Earlier planning chats scroll past a few rows.
+.planList {
+  max-height: 200px;
+  // Rows pad themselves, so their icons line up with the heading.
+  margin: 0 calc(-1 * var(--space-2));
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--slate-a4);
+  overflow-y: auto;
+}
+
+.modeToggle {
+  position: relative;
+}
+
+// Where the earlier-chats popover hangs: the Ask half of the toggle. Nested to outrank the popover's reset.
+.modeToggle .askAnchor {
+  position: absolute;
+  inset: 0 0 0 50%;
+  pointer-events: none;
+}
+
+// Fills the page frame from under the header to the bottom edge.
+.shell {
+  height: calc(100vh - var(--page-top-offset));
+  min-height: 0;
+  margin-top: calc(-1 * var(--page-top-padding));
+  margin-bottom: calc(-1 * var(--page-bottom-padding));
+}
+
+.shellFlush {
+  margin-right: calc(-1 * var(--page-padding));
+}
+
+// A hairline either side of a label.
+.divider {
+  flex-grow: 1;
+  height: 1px;
+  background: var(--slate-a5);
+}
