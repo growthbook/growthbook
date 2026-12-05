@@ -1,0 +1,172 @@
+import {
+  Lookup,
+  recentItems,
+  soleProject,
+} from "@/components/Home/recentItems";
+
+function known(items: Record<string, { name: string; projectId?: string }>) {
+  const lookup: Lookup = (id) =>
+    items[id]
+      ? { name: items[id].name, projectId: items[id].projectId ?? null }
+      : undefined;
+  return lookup;
+}
+
+const none: Lookup = () => undefined;
+
+function event(object: string, id: string, dateCreated: string) {
+  return { entity: { object, id }, dateCreated };
+}
+
+describe("recentItems", () => {
+  it("keeps the newest event for an item edited more than once", () => {
+    const items = recentItems(
+      [
+        event("feature", "checkout-v2", "2026-12-03T10:00:00.000Z"),
+        event("experiment", "exp_1", "2026-12-03T09:00:00.000Z"),
+        event("feature", "checkout-v2", "2026-12-02T08:00:00.000Z"),
+      ],
+      {
+        experiment: known({
+          exp_1: { name: "Pricing page", projectId: "prj_a" },
+        }),
+        feature: known({ "checkout-v2": { name: "checkout-v2" } }),
+        metric: none,
+        savedGroup: none,
+      },
+    );
+    expect(items).toEqual([
+      {
+        key: "feature:checkout-v2",
+        type: "feature-flag",
+        name: "checkout-v2",
+        href: "/features/checkout-v2",
+        projectId: null,
+        at: Date.parse("2026-12-03T10:00:00.000Z"),
+      },
+      {
+        key: "experiment:exp_1",
+        type: "experiment",
+        name: "Pricing page",
+        href: "/experiment/exp_1",
+        projectId: "prj_a",
+        at: Date.parse("2026-12-03T09:00:00.000Z"),
+      },
+    ]);
+  });
+
+  it("orders items newest first whatever order the events arrive in", () => {
+    const items = recentItems(
+      [
+        event("feature", "old-flag", "2026-12-01T10:00:00.000Z"),
+        event("feature", "new-flag", "2026-12-03T10:00:00.000Z"),
+        event("feature", "old-flag", "2026-12-02T10:00:00.000Z"),
+        event("feature", "mid-flag", "2026-12-02T12:00:00.000Z"),
+      ],
+      {
+        experiment: none,
+        feature: known({
+          "old-flag": { name: "old-flag" },
+          "new-flag": { name: "new-flag" },
+          "mid-flag": { name: "mid-flag" },
+        }),
+        metric: none,
+        savedGroup: none,
+      },
+    );
+    expect(items.map(({ name, at }) => [name, at])).toEqual([
+      ["new-flag", Date.parse("2026-12-03T10:00:00.000Z")],
+      ["mid-flag", Date.parse("2026-12-02T12:00:00.000Z")],
+      ["old-flag", Date.parse("2026-12-02T10:00:00.000Z")],
+    ]);
+  });
+
+  it("stops at six items", () => {
+    const flags = Object.fromEntries(
+      Array.from({ length: 8 }, (_, i) => [`flag-${i}`, { name: `flag-${i}` }]),
+    );
+    const items = recentItems(
+      Array.from({ length: 8 }, (_, i) =>
+        event("feature", `flag-${i}`, `2026-12-0${8 - i}T00:00:00.000Z`),
+      ),
+      {
+        experiment: none,
+        feature: known(flags),
+        metric: none,
+        savedGroup: none,
+      },
+    );
+    expect(items.map((i) => i.name)).toEqual([
+      "flag-0",
+      "flag-1",
+      "flag-2",
+      "flag-3",
+      "flag-4",
+      "flag-5",
+    ]);
+  });
+
+  it("skips objects it can't link to and items that were deleted, without spending a slot", () => {
+    const items = recentItems(
+      [
+        event("datasource", "ds_1", "2026-12-03T06:00:00.000Z"),
+        event("experiment", "exp_gone", "2026-12-03T05:00:00.000Z"),
+        event("savedGroup", "grp_1", "2026-12-03T04:00:00.000Z"),
+      ],
+      {
+        experiment: none,
+        feature: none,
+        metric: none,
+        savedGroup: known({ grp_1: { name: "Beta testers" } }),
+      },
+      1,
+    );
+    expect(items).toEqual([
+      {
+        key: "savedGroup:grp_1",
+        type: "saved-group",
+        name: "Beta testers",
+        href: "/saved-groups/grp_1",
+        projectId: null,
+        at: Date.parse("2026-12-03T04:00:00.000Z"),
+      },
+    ]);
+  });
+
+  it("links a fact metric to its own page", () => {
+    const items = recentItems(
+      [
+        event("metric", "fact__revenue", "2026-12-03T02:00:00.000Z"),
+        event("metric", "met_signups", "2026-12-03T01:00:00.000Z"),
+      ],
+      {
+        experiment: none,
+        feature: none,
+        metric: known({
+          fact__revenue: { name: "Revenue" },
+          met_signups: { name: "Signups" },
+        }),
+        savedGroup: none,
+      },
+    );
+    expect(items.map((i) => [i.type, i.href])).toEqual([
+      ["metric", "/fact-metrics/fact__revenue"],
+      ["metric", "/metric/met_signups"],
+    ]);
+  });
+});
+
+describe("soleProject", () => {
+  it("returns the Project when there is exactly one", () => {
+    expect(soleProject(["prj_a"])).toBe("prj_a");
+  });
+
+  it("returns no Project for an item in several Projects", () => {
+    expect(soleProject(["prj_a", "prj_b"])).toBe(null);
+  });
+
+  it("returns no Project when the list is empty or missing", () => {
+    expect(soleProject([])).toBe(null);
+    expect(soleProject(undefined)).toBe(null);
+  });
+});
