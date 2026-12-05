@@ -15,6 +15,7 @@ import {
   EventUserLoggedIn,
 } from "shared/types/events/event-types";
 import { logger } from "back-end/src/util/logger";
+import { suspendedMessage } from "back-end/src/util/errors";
 import {
   IS_CLOUD,
   IS_LOCALHOST,
@@ -135,11 +136,6 @@ export function getInitialDataFromJWT(user: IdToken): JWTInfo {
   };
 }
 
-// Self-hosted users are suspended by their own admin, not by GrowthBook
-export const USER_SUSPENDED_MESSAGE = `Your account has been suspended. Please contact ${
-  IS_CLOUD ? "support@growthbook.io" : "your GrowthBook administrator"
-} for assistance.`;
-
 export async function processJWT(
   req: AuthRequest & { user: IdToken },
   res: Response<unknown, EventUserForResponseLocals>,
@@ -193,7 +189,9 @@ export async function processJWT(
 
   if (user) {
     if (user.suspended) {
-      res.status(403).json({ status: 403, message: USER_SUSPENDED_MESSAGE });
+      res
+        .status(403)
+        .json({ status: 403, message: suspendedMessage("Your account") });
       return;
     }
 

@@ -127,7 +127,8 @@ it("refuses a suspended organization", async () => {
     .mockResolvedValueOnce({ id: "org1", suspended: true } as never);
   expect(await resolveSlackAssistantTarget(request)).toMatchObject({
     ok: false,
-    reason: "not_a_member",
+    reason: "org_suspended",
+    message: expect.stringContaining("organization has been suspended"),
   });
   expect(getContextForUserIdInOrg).not.toHaveBeenCalled();
 });
