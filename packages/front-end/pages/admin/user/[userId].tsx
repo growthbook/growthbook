@@ -5,6 +5,7 @@ import { date, datetime } from "shared/dates";
 import {
   hasSuperAdminPermission,
   holdsAllSuperAdminPermissions,
+  normalizeSuperAdmin,
 } from "shared/permissions";
 import useApi from "@/hooks/useApi";
 import { useAuth } from "@/services/auth";
@@ -156,12 +157,10 @@ export default function AdminUserPage() {
 
       <Flex gap="4" wrap="wrap" align="start">
         <Flex direction="column" flexGrow="999" flexBasis="640px" minWidth="0">
-          <Frame px="0" pt="4" pb="0">
-            <Box px="5" mb="3">
-              <Heading as="h2" size="md" mb="0">
-                Organizations
-              </Heading>
-            </Box>
+          <Box mb="4">
+            <Heading as="h2" size="md" mb="3">
+              Organizations
+            </Heading>
             <Table variant="list" stickyHeader scrollX>
               <TableHeader>
                 <TableRow>
@@ -187,7 +186,7 @@ export default function AdminUserPage() {
                         <Link href={`/admin/org/${o.id}`}>{o.name}</Link>
                       </TableCell>
                       <TableCell>
-                        <code>{o.id}</code>
+                        <CopyableCode value={o.id} />
                       </TableCell>
                       <TableCell>{o.role ?? "-"}</TableCell>
                       <TableCell>
@@ -198,14 +197,12 @@ export default function AdminUserPage() {
                 )}
               </TableBody>
             </Table>
-          </Frame>
+          </Box>
 
-          <Frame px="0" pt="4" pb="0">
-            <Box px="5" mb="3">
-              <Heading as="h2" size="md" mb="0">
-                Recent Logins
-              </Heading>
-            </Box>
+          <Box mb="4">
+            <Heading as="h2" size="md" mb="3">
+              Recent Logins
+            </Heading>
             <Table variant="list" stickyHeader scrollX>
               <TableHeader>
                 <TableRow>
@@ -228,7 +225,7 @@ export default function AdminUserPage() {
                     <TableRow key={`${login.dateCreated}-${i}`}>
                       <TableCell>{datetime(login.dateCreated)}</TableCell>
                       <TableCell>
-                        <code>{login.ip}</code>
+                        <CopyableCode value={login.ip} />
                       </TableCell>
                       <TableCell style={{ overflowWrap: "anywhere" }}>
                         {login.userAgent}
@@ -238,7 +235,7 @@ export default function AdminUserPage() {
                 )}
               </TableBody>
             </Table>
-          </Frame>
+          </Box>
         </Flex>
 
         <Flex direction="column" flexGrow="1" flexBasis="360px" minWidth="0">
@@ -288,11 +285,18 @@ export default function AdminUserPage() {
                   : undefined
               }
             />
-            <KeyValues
-              items={[
-                { label: "Access", value: formatSuperAdmin(user.superAdmin) },
-              ]}
-            />
+            {normalizeSuperAdmin(user.superAdmin) ? (
+              <KeyValues
+                items={[
+                  {
+                    label: "Access",
+                    value: formatSuperAdmin(user.superAdmin),
+                  },
+                ]}
+              />
+            ) : (
+              <Text color="text-mid">Regular user. No super admin access.</Text>
+            )}
           </Frame>
 
           {hasSuperAdminPermission(superAdmin, "suspend") && (
