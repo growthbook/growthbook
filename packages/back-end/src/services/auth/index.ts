@@ -187,6 +187,15 @@ export async function processJWT(
   const user = await getUserFromJWT(parsedJWT);
 
   if (user) {
+    if (user.suspended) {
+      res.status(403).json({
+        status: 403,
+        message:
+          "Your account has been suspended. Please contact support@growthbook.io for assistance.",
+      });
+      return;
+    }
+
     const superAdminAllowed = canUseSuperAdmin({
       orgScopedLogin: isOrgScopedLogin(req),
       requireVerified: IS_CLOUD && !IS_LOCALHOST,

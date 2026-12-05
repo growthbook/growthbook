@@ -83,7 +83,7 @@ type OrgDetailResponse = {
   };
 };
 
-type DangerAction = "suspend" | "unsuspend" | "disable" | "enable";
+type DangerAction = "suspend" | "unsuspend" | "enable";
 
 const BANNER_LEVELS: Record<
   OrganizationMessage["level"],
@@ -252,7 +252,7 @@ function OrganizationDetail({
         }),
       });
     } else {
-      await apiCall(`/admin/organization/${action}`, {
+      await apiCall("/admin/organization/enable", {
         method: "PUT",
         body: JSON.stringify({ orgId: org.id }),
       });
@@ -308,15 +308,13 @@ function OrganizationDetail({
             {
               suspend: "Suspend Organization",
               unsuspend: "Unsuspend Organization",
-              disable: "Disable Organization",
               enable: "Enable Organization",
             }[dangerAction]
           }
           content={
             {
-              suspend: `Members of ${org.name} won't be able to use the app or API until it's unsuspended.`,
+              suspend: `Members of ${org.name} won't be able to use the app or API, and scheduled experiment updates will stop. SDK endpoints keep serving Feature Flags.`,
               unsuspend: `Members of ${org.name} will regain access.`,
-              disable: `Members of ${org.name} will lose access, and its SSO connections will be disabled.`,
               enable: `Members of ${org.name} will regain access, and its SSO connections will be re-enabled.`,
             }[dangerAction]
           }
@@ -324,15 +322,10 @@ function OrganizationDetail({
             {
               suspend: "Suspend",
               unsuspend: "Unsuspend",
-              disable: "Disable",
               enable: "Enable",
             }[dangerAction]
           }
-          color={
-            dangerAction === "suspend" || dangerAction === "disable"
-              ? "red"
-              : "violet"
-          }
+          color={dangerAction === "suspend" ? "red" : "violet"}
           onConfirm={async () => {
             await runDangerAction(dangerAction);
             setDangerAction(null);
@@ -931,29 +924,20 @@ function OrganizationDetail({
                     {org.suspended ? "Unsuspend" : "Suspend"}
                   </Button>
                 </Flex>
-                <Flex align="center" justify="between" gap="3">
-                  <Flex direction="column">
-                    <Text>
-                      {org.disabled ? "Enable" : "Disable"} organization
-                    </Text>
-                    {isCurrent && (
-                      <Text size="sm" color="text-mid">
-                        Switch to another organization first.
-                      </Text>
-                    )}
+                {/* Disabling is retired in favor of suspending; orgs disabled earlier can still be enabled */}
+                {org.disabled && (
+                  <Flex align="center" justify="between" gap="3">
+                    <Text>Enable organization</Text>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      color="violet"
+                      onClick={() => setDangerAction("enable")}
+                    >
+                      Enable
+                    </Button>
                   </Flex>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    color={org.disabled ? "violet" : "red"}
-                    disabled={isCurrent}
-                    onClick={() =>
-                      setDangerAction(org.disabled ? "enable" : "disable")
-                    }
-                  >
-                    {org.disabled ? "Enable" : "Disable"}
-                  </Button>
-                </Flex>
+                )}
               </Flex>
             </Frame>
           )}

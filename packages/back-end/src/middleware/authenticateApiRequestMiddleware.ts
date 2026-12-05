@@ -299,6 +299,12 @@ function authenticateWithApiKey(
         if (!req.user) {
           throw new Error("Could not find user attached to this API key");
         }
+        if (req.user.suspended) {
+          return res.status(403).json({
+            message:
+              "Your account has been suspended. Please contact support@growthbook.io for assistance.",
+          });
+        }
         // A user's tokens never carry their super admin access; that takes a
         // super admin token. Deprecated exception: a self-hosted GrowthBook
         // Proxy set up with a super admin's token keeps the requests it
