@@ -45,6 +45,8 @@ type PopoverProps = (ControlledPopoverProps | UncontrolledPopoverProps) & {
   anchorDisplay?: "inline-flex" | "block";
   contentStyle?: React.CSSProperties;
   contentClassName?: string;
+  /** Accessible name for the popover's dialog. */
+  ariaLabel?: string;
   /** No padding: the content sets its own spacing, e.g. a list edge to edge. */
   flush?: boolean;
   /** Fixed width in px, narrowed to fit a small screen. */
@@ -98,6 +100,7 @@ export function Popover({
   anchorDisplay = "inline-flex",
   contentStyle,
   contentClassName,
+  ariaLabel,
   flush = false,
   width,
   maxHeight,
@@ -264,6 +267,7 @@ export function Popover({
                 contentClassName,
               )}
               style={appliedContentStyle}
+              aria-label={ariaLabel}
               {...hoverHandlers}
               onAnimationStart={openOnHover ? fitBridge : undefined}
               onOpenAutoFocus={

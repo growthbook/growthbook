@@ -151,6 +151,31 @@ export default function PopoverStories() {
           }
         />
       </Box>
+
+      <Box>
+        <Box mb="1">
+          <Text weight="medium">With an accessible name</Text>
+        </Box>
+        <Box mb="2">
+          <Text size="1" color="gray">
+            ariaLabel names the popover&apos;s dialog for screen readers when
+            its content has no heading of its own.
+          </Text>
+        </Box>
+        <Popover
+          ariaLabel="Choose a color"
+          trigger={<Button variant="outline">Choose a color</Button>}
+          content={
+            <Flex gap="2">
+              {["Red", "Green", "Blue"].map((color) => (
+                <Button key={color} size="sm" variant="soft">
+                  {color}
+                </Button>
+              ))}
+            </Flex>
+          }
+        />
+      </Box>
     </Flex>
   );
 }

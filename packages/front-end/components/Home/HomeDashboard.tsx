@@ -1,0 +1,151 @@
+import { ReactElement, useState } from "react";
+import { Box, Flex } from "@radix-ui/themes";
+import { isProjectDefaultDashboard } from "shared/enterprise";
+import { ago, datetime } from "shared/dates";
+import Badge from "@/ui/Badge";
+import Frame from "@/ui/Frame";
+import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import DashboardView from "@/enterprise/components/Dashboards/DashboardView";
+import { formatExplorationDateRange } from "@/enterprise/components/ProductAnalytics/dateRangeLabels";
+import { useDashboards } from "@/hooks/useDashboards";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
+import { useSessionStorage } from "@/hooks/useSessionStorage";
+import { useDefinitions } from "@/services/DefinitionsContext";
+import DashboardPicker from "./DashboardPicker";
+import { dashboardPickKey, resolveHomeDashboard } from "./dashboard";
+import HomeCard from "./HomeCard";
+import SetProjectDefaultModal from "./SetProjectDefaultModal";
+import styles from "./Home.module.scss";
+
+export default function HomeDashboard({
+  orgId,
+}: {
+  orgId: string;
+}): ReactElement | null {
+  const { project } = useDefinitions();
+  const pickKey = dashboardPickKey(orgId, project);
+  return <PickedDashboard key={pickKey} pickKey={pickKey} />;
+}
+
+function PickedDashboard({
+  pickKey,
+}: {
+  pickKey: string;
+}): ReactElement | null {
+  const { project, projects, getProjectById } = useDefinitions();
+  const permissionsUtil = usePermissionsUtil();
+  const [settingDefault, setSettingDefault] = useState(false);
+  const currentProject = project ? (getProjectById(project) ?? null) : null;
+  const [pickId, setPickId] = useSessionStorage<string | null>(pickKey, null);
+  const { dashboards, loading, error, mutateDashboards } = useDashboards(false);
+  const editable = projects.filter((p) =>
+    permissionsUtil.canUpdateProject(p.id),
+  );
+  const onSetDefault = editable.length ? () => setSettingDefault(true) : null;
+
+  if (loading || (error && !dashboards.length)) {
+    const expectsCard =
+      pickId || currentProject?.defaultDashboardId || (error && onSetDefault);
+    if (!expectsCard) return null;
+    return (
+      <Box className={styles.full}>
+        <HomeCard
+          title="Dashboard"
+          skeletonRows={6}
+          state={
+            error
+              ? { status: "error", retry: () => mutateDashboards() }
+              : { status: "loading" }
+          }
+        >
+          {() => null}
+        </HomeCard>
+      </Box>
+    );
+  }
+
+  const shown = resolveHomeDashboard({
+    dashboards,
+    project: currentProject,
+    pickId,
+  });
+  if (!shown && !onSetDefault) return null;
+
+  const isProjectDefault =
+    !!shown &&
+    currentProject !== null &&
+    isProjectDefaultDashboard(currentProject, shown);
+  const dateRange = shown?.globalControls?.dateRange;
+
+  return (
+    <Frame px="0" py="0" mb="0" className={`${styles.card} ${styles.full}`}>
+      <Flex
+        align="center"
+        wrap="wrap"
+        gapX="3"
+        gapY="2"
+        className={`${styles.cardHeader} ${shown ? "" : styles.cardHeaderOnly}`}
+      >
+        <Heading as="h2" size="xs">
+          Dashboard
+        </Heading>
+        <DashboardPicker
+          dashboards={dashboards}
+          project={currentProject}
+          selected={shown}
+          onPick={setPickId}
+          onSetDefault={onSetDefault}
+        />
+        {isProjectDefault && currentProject ? (
+          <Tooltip
+            content={`Everyone in ${currentProject.name} sees this dashboard on Home.`}
+          >
+            <Badge label="Project default" color="violet" tabIndex={0} />
+          </Tooltip>
+        ) : null}
+        {dateRange ? (
+          <Text size="sm" color="text-low">
+            {formatExplorationDateRange(dateRange)}
+          </Text>
+        ) : null}
+        {shown ? (
+          <>
+            <Box flexGrow="1" />
+            <Text size="sm" color="text-low">
+              Updated{" "}
+              <Tooltip
+                content={datetime(shown.lastUpdated ?? shown.dateUpdated)}
+              >
+                <span tabIndex={0}>
+                  {ago(shown.lastUpdated ?? shown.dateUpdated)}
+                </span>
+              </Tooltip>
+            </Text>
+            <Link href={`/product-analytics/dashboards/${shown.id}`}>
+              Open dashboard
+            </Link>
+          </>
+        ) : null}
+      </Flex>
+      {shown ? (
+        <Box p="3">
+          <DashboardView dashboard={shown} />
+        </Box>
+      ) : null}
+      {settingDefault ? (
+        <SetProjectDefaultModal
+          initialProjectId={project || null}
+          editable={editable}
+          dashboards={dashboards}
+          onClose={() => setSettingDefault(false)}
+          onSaved={(savedProjectId) => {
+            if (savedProjectId === project) setPickId(null);
+          }}
+        />
+      ) : null}
+    </Frame>
+  );
+}

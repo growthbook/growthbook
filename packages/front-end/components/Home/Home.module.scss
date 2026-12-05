@@ -27,6 +27,10 @@
   border-bottom: 1px solid var(--gray-a4);
 }
 
+.cardHeaderOnly {
+  border-bottom: none;
+}
+
 $row-height: 46px;
 
 .row {
@@ -153,6 +157,31 @@ $slide-duration: 500ms;
     width: 18px;
     background: var(--mint-11);
   }
+}
+
+.pickerList {
+  max-height: 320px;
+  overflow-y: auto;
+  padding-bottom: var(--space-1);
+}
+
+.pickerOption {
+  min-height: 40px;
+  padding: var(--space-1) var(--space-3);
+  cursor: pointer;
+
+  &.active {
+    background: var(--violet-a3);
+  }
+}
+
+.pickerCheck {
+  flex-shrink: 0;
+  color: var(--violet-11);
+}
+
+.pickerFooter {
+  border-top: 1px solid var(--gray-a4);
 }
 
 .quickLinks {
