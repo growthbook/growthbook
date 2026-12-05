@@ -339,8 +339,12 @@ app.get("/js/:key.js", (req, res) => {
 app.use("/integrations/slack", slackActionsRouter);
 
 // 2mb default; 10mb for screenshot upload and the visual-editor AI routes
-// that accept base64-encoded images.
+// that accept base64-encoded images; 64kb for public OAuth client registration.
 app.use((req, res, next) => {
+  // Express routing ignores case and a trailing slash, so match the same way.
+  if (req.method === "POST" && /^\/oauth\/register\/?$/i.test(req.path)) {
+    return bodyParser.json({ limit: "64kb" })(req, res, next);
+  }
   const isScreenshotUpload =
     req.method === "POST" &&
     /^\/api\/v1\/experiments\/[^/]+\/variation\/[^/]+\/screenshot\/upload$/.test(

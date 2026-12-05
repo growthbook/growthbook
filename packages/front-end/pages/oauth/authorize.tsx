@@ -2,7 +2,7 @@ import { useRouter } from "next/router";
 import { ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { PiArrowCounterClockwise, PiLock, PiUserCircle } from "react-icons/pi";
-import { LOOPBACK_HOSTS } from "shared/validators";
+import { getOAuthRedirectDestination } from "shared/validators";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
 import { DefinitionsProvider } from "@/services/DefinitionsContext";
@@ -38,30 +38,6 @@ type AuthorizeInfoResponse = {
   organizations?: { id: string; name: string }[];
   user?: { id: string; email: string; name: string };
 };
-
-// Where the authorization code will be delivered. This is the one signal on
-// this page the app cannot fake: the code always goes to a redirect_uri
-// pre-registered by the client.
-//
-// `isLocal` decides whether it is worth mentioning at all. Loopback and
-// custom-scheme targets hand the code to something already running on this
-// machine, so a bare "localhost:8787" is noise. Only a remote host is
-// surfaced, and only as an informational note.
-function describeRedirectTarget(
-  redirectUri?: string,
-): { host: string; isLocal: boolean } | null {
-  if (!redirectUri) return null;
-  try {
-    const url = new URL(redirectUri);
-    if (url.protocol === "http:" || url.protocol === "https:") {
-      return { host: url.host, isLocal: LOOPBACK_HOSTS.includes(url.hostname) };
-    }
-    // Custom schemes (cursor://, etc.) hand off to a locally installed app.
-    return { host: url.protocol.replace(":", "") + "://", isLocal: true };
-  } catch {
-    return null;
-  }
-}
 
 // Shared narrow-page wrapper so the consent and success screens can't drift.
 function ConsentPageWrapper({ children }: { children: ReactNode }) {
@@ -404,7 +380,7 @@ export default function OAuthAuthorizePage() {
   }
 
   const claimedName = info?.client?.clientName;
-  const redirectTarget = describeRedirectTarget(info?.redirectUri);
+  const redirectDestination = getOAuthRedirectDestination(info?.redirectUri);
   const showDetails = !!info?.client && !fatalError;
 
   return (
@@ -423,11 +399,6 @@ export default function OAuthAuthorizePage() {
             Name provided by the application. GrowthBook does not verify
             application identity.
           </Text>
-          {redirectTarget && !redirectTarget.isLocal ? (
-            <HelperText status="info" size="sm" mt="2">
-              Authorizing or denying will return you to {redirectTarget.host}.
-            </HelperText>
-          ) : null}
         </Flex>
       ) : (
         <Heading as="h1" size="xl" mb="4">
@@ -559,6 +530,21 @@ export default function OAuthAuthorizePage() {
               </AccessItem>
             </Flex>
           </Frame>
+
+          {redirectDestination ? (
+            <HelperText status="info" size="sm" mb="3">
+              Authorizing or denying will return you to{" "}
+              <Text
+                as="span"
+                size="inherit"
+                weight="medium"
+                mono
+                overflowWrap="anywhere"
+              >
+                {redirectDestination}
+              </Text>
+            </HelperText>
+          ) : null}
 
           <Flex gap="3">
             <Button
