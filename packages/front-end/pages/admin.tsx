@@ -492,7 +492,7 @@ function MemberList({
               <TableColumnHeader>Name</TableColumnHeader>
               <TableColumnHeader>Email</TableColumnHeader>
               <TableColumnHeader>Created</TableColumnHeader>
-              <TableColumnHeader>Verified</TableColumnHeader>
+              <TableColumnHeader>Status</TableColumnHeader>
               <TableColumnHeader>Super admin</TableColumnHeader>
               <TableColumnHeader />
             </TableRow>
@@ -518,10 +518,14 @@ function MemberList({
                   {m.dateCreated ? date(m.dateCreated) : "-"}
                 </TableCell>
                 <TableCell>
-                  <Badge
-                    label={m.verified ? "Verified" : "Unverified"}
-                    color={m.verified ? "green" : "amber"}
-                  />
+                  {m.suspended ? (
+                    <Badge label="Suspended" color="red" />
+                  ) : (
+                    <Badge
+                      label={m.verified ? "Verified" : "Unverified"}
+                      color={m.verified ? "green" : "amber"}
+                    />
+                  )}
                 </TableCell>
                 <TableCell maxWidth="200px" style={WRAP}>
                   {formatSuperAdmin(m.superAdmin)}
