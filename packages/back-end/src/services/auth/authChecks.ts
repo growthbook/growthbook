@@ -98,3 +98,24 @@ export function canUseSuperAdmin({
   if (requireVerified && !verified) return false;
   return !requiredSubPrefix || authSubject.startsWith(requiredSubPrefix);
 }
+
+// Only Cloud email/password logins can be unverified. Google is always
+// verified, and enterprise SSO and Vercel logins never carry an "auth0|" subject.
+export function needsEmailVerification({
+  isCloud,
+  authSubject,
+  ssoConnectionId,
+  verified,
+}: {
+  isCloud: boolean;
+  authSubject: string | undefined;
+  ssoConnectionId: string | undefined;
+  verified: boolean | undefined;
+}): boolean {
+  return (
+    isCloud &&
+    !ssoConnectionId &&
+    !verified &&
+    getProvider(authSubject || "") === "auth0"
+  );
+}

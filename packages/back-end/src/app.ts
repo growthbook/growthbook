@@ -33,6 +33,7 @@ import {
 } from "./util/secrets";
 import { getAuthConnection, processJWT, usingOpenId } from "./services/auth";
 import { rejectQueryOperators } from "./middleware/rejectQueryOperators";
+import { requireVerifiedEmail } from "./middleware/requireVerifiedEmail";
 import { trackRequestCompletion } from "./services/growthbook";
 import { wrapController } from "./routers/wrapController";
 import apiRouter from "./api/api.router";
@@ -629,12 +630,14 @@ app.use("/auto-runs", autoRunRouter);
 app.post("/oauth/google", datasourcesController.postGoogleOauthRedirect);
 app.post(
   "/subscription/new-pro-trial",
+  requireVerifiedEmail,
   subscriptionController.postNewProTrialSubscription,
 );
 
 if (IS_CLOUD) {
   app.post(
     "/subscription/payment-methods/setup-intent",
+    requireVerifiedEmail,
     subscriptionController.postSetupIntent,
   );
   app.get(
@@ -651,10 +654,12 @@ if (IS_CLOUD) {
   );
   app.post(
     "/subscription/setup-intent",
+    requireVerifiedEmail,
     subscriptionController.postNewProSubscriptionIntent,
   );
   app.post(
     "/subscription/start-new-pro",
+    requireVerifiedEmail,
     subscriptionController.postInlineProSubscription,
   );
   app.post("/subscription/cancel", subscriptionController.cancelSubscription);
@@ -670,7 +675,11 @@ if (IS_CLOUD) {
   app.get("/billing/usage", subscriptionController.getUsage);
   app.get("/billing/usage/by-key", subscriptionController.getUsageByKey);
 }
-app.post("/subscription/new", subscriptionController.postNewProSubscription);
+app.post(
+  "/subscription/new",
+  requireVerifiedEmail,
+  subscriptionController.postNewProSubscription,
+);
 app.post(
   "/subscription/manage",
   subscriptionController.postCreateBillingSession,
@@ -1099,7 +1108,11 @@ app.get(
   "/event-forwarder/connected",
   datasourcesController.getEventForwarderConnected,
 );
-app.post("/datasources", datasourcesController.postDataSources);
+app.post(
+  "/datasources",
+  requireVerifiedEmail,
+  datasourcesController.postDataSources,
+);
 app.post(
   "/datasources/test-connection",
   datasourcesController.postTestDataSourceConnection,

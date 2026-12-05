@@ -6,6 +6,7 @@ import {
   getSignInMethodName,
   isNonceExpired,
   loginMethodOwnsOrg,
+  needsEmailVerification,
   nonceFromState,
 } from "back-end/src/services/auth/authChecks";
 
@@ -188,5 +189,35 @@ describe("canUseSuperAdmin", () => {
         requiredSubPrefix: "",
       }),
     ).toBe(true);
+  });
+});
+
+describe("needsEmailVerification", () => {
+  const unverifiedPassword = {
+    isCloud: true,
+    authSubject: "auth0|abc",
+    ssoConnectionId: undefined,
+    verified: false,
+  };
+
+  it("applies to an unverified Cloud email/password login", () => {
+    expect(needsEmailVerification(unverifiedPassword)).toBe(true);
+  });
+
+  it("does not apply once verified, off Cloud, or to other sign-in methods", () => {
+    const exempt = [
+      { verified: true },
+      { isCloud: false },
+      { ssoConnectionId: "sso_1" },
+      // Enterprise SSO and SCIM-provisioned users have no verified flag
+      { authSubject: "samlp|acme|abc" },
+      { authSubject: "google-oauth2|123" },
+      { authSubject: undefined },
+    ];
+    exempt.forEach((override) => {
+      expect(
+        needsEmailVerification({ ...unverifiedPassword, ...override }),
+      ).toBe(false);
+    });
   });
 });

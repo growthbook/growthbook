@@ -40,6 +40,8 @@ import { getFeature } from "back-end/src/models/FeatureModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { findRecentAuditByUserIdAndOrganization } from "back-end/src/models/AuditModel";
 import { NotFoundError } from "back-end/src/util/errors";
+import { isEmailVerificationRequired } from "back-end/src/middleware/requireVerifiedEmail";
+import { resendVerificationEmail } from "back-end/src/services/auth/auth0Management";
 
 function isValidWatchEntityType(type: string): boolean {
   if (type === "experiment" || type === "feature") {
@@ -141,6 +143,7 @@ export async function getUser(req: AuthRequest, res: Response) {
     email: req.email,
     pylonHmacHash: createPylonHmacHash(req.email),
     superAdmin: req.superAdmin ?? false,
+    emailVerificationRequired: isEmailVerificationRequired(req),
     // Only the date is sent: the client uses it for the re-survey window, and
     // nothing reads the status, so it stays server-side.
     npsSurveyAt: req.currentUser?.npsSurveyAt?.toISOString(),
@@ -158,6 +161,14 @@ export async function getUser(req: AuthRequest, res: Response) {
       };
     }),
   });
+}
+
+export async function postVerificationEmail(req: AuthRequest, res: Response) {
+  if (!isEmailVerificationRequired(req) || !req.authSubject) {
+    throw new Error("Your email address is already verified");
+  }
+  await resendVerificationEmail(req.authSubject);
+  res.status(200).json({ status: 200 });
 }
 
 export async function putUserName(

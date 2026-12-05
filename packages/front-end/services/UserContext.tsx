@@ -119,6 +119,8 @@ export interface UserContextValue {
   pylonHmacHash?: string;
   email?: string;
   superAdmin?: SuperAdmin;
+  // Cloud email/password accounts that haven't clicked their verification link
+  emailVerificationRequired?: boolean;
   npsSurveyAt?: string;
   accountCreatedAt?: string;
   npsSurveyEnabled?: boolean;
@@ -177,6 +179,7 @@ interface UserResponse {
   pylonHmacHash: string;
   verified: boolean;
   superAdmin: SuperAdmin;
+  emailVerificationRequired?: boolean;
   npsSurveyAt?: string;
   accountCreatedAt?: string;
   npsSurveyEnabled?: boolean;
@@ -625,6 +628,7 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         email: data?.email,
         pylonHmacHash: data?.pylonHmacHash,
         superAdmin: data?.superAdmin,
+        emailVerificationRequired: data?.emailVerificationRequired,
         npsSurveyAt: data?.npsSurveyAt,
         accountCreatedAt: data?.accountCreatedAt,
         npsSurveyEnabled: data?.npsSurveyEnabled,

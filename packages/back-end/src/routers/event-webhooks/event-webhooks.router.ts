@@ -5,6 +5,7 @@ import {
   eventWebHookRequestBodySchema,
 } from "shared/validators";
 import { wrapController } from "back-end/src/routers/wrapController";
+import { requireVerifiedEmail } from "back-end/src/middleware/requireVerifiedEmail";
 import { validateRequestMiddleware } from "back-end/src/routers/utils/validateRequestMiddleware";
 import * as rawEventWebHooksController from "./event-webhooks.controller";
 
@@ -24,6 +25,7 @@ router.get("/event-webhooks", eventWebHooksController.getEventWebHooks);
  */
 router.post(
   "/event-webhooks",
+  requireVerifiedEmail,
   validateRequestMiddleware({
     body: eventWebHookRequestBodySchema,
   }),
