@@ -1091,10 +1091,6 @@ importers:
         version: 5.7.3
 
   packages/sdk-js:
-    dependencies:
-      dom-mutator:
-        specifier: ^0.6.0
-        version: 0.6.0
     devDependencies:
       '@babel/cli':
         specifier: ^7.28.3
@@ -8668,10 +8664,6 @@ packages:
 
   dom-helpers@5.2.1:
     resolution: {integrity: sha512-nRCa7CK3VTrM2NmGkIy4cbK7IZlgBE/PYMn55rrXefr5xXDP0LdtfPnblFDoVdcAfslJ7or6iqAUnx0CCGIWQA==}
-
-  dom-mutator@0.6.0:
-    resolution: {integrity: sha512-iCt9o0aYfXMUkz/43ZOAUFQYotjGB+GNbYJiJdz4TgXkyToXbbRy5S6FbTp72lRBtfpUMwEc1KmpFEU4CZeoNg==}
-    engines: {node: '>=10'}
 
   dom-serializer@2.0.0:
     resolution: {integrity: sha512-wIkAryiqt/nV5EQKqQpo3SToSOV9J0DnbJqwK7Wv/Trc92zIAYZ4FlMu+JPFW1DfGFt81ZTCGgDEabffXeLyJg==}
@@ -23068,8 +23060,6 @@ snapshots:
     dependencies:
       '@babel/runtime': 7.28.6
       csstype: 3.0.8
-
-  dom-mutator@0.6.0: {}
 
   dom-serializer@2.0.0:
     dependencies:
