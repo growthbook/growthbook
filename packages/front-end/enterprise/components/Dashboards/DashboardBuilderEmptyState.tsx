@@ -313,24 +313,30 @@ export default function DashboardBuilderEmptyState() {
                       </Flex>
                       <Flex direction="column" className={styles.planList}>
                         {plans.map((plan) => (
-                          <button
+                          // On the row itself, so keyboard focus shows the exact time too.
+                          <Tooltip
                             key={plan.id}
-                            type="button"
-                            className={styles.planRow}
-                            onClick={() => {
-                              void loadConversation(plan.id);
-                              setResumeOpen(false);
-                              switchMode("ask");
-                            }}
+                            content={datetime(new Date(plan.at))}
+                            side="right"
                           >
-                            <PiChatText className={styles.planIcon} />
-                            <span className={styles.planText}>{plan.text}</span>
-                            <Tooltip content={datetime(new Date(plan.at))}>
+                            <button
+                              type="button"
+                              className={styles.planRow}
+                              onClick={() => {
+                                void loadConversation(plan.id);
+                                setResumeOpen(false);
+                                switchMode("ask");
+                              }}
+                            >
+                              <PiChatText className={styles.planIcon} />
+                              <span className={styles.planText}>
+                                {plan.text}
+                              </span>
                               <Text size="sm" color="text-low">
                                 {formatShortAgo(plan.at)}
                               </Text>
-                            </Tooltip>
-                          </button>
+                            </button>
+                          </Tooltip>
                         ))}
                       </Flex>
                     </Flex>
