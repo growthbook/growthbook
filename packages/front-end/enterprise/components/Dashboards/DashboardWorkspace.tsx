@@ -9,7 +9,6 @@ import {
   CREATE_BLOCK_TYPE,
   getBlockData,
   getInitialConfigByBlockType,
-  DASHBOARD_GRID_COLS,
   isDashboardGlobalControlSupportedBlock,
   isDashboardExperimentBlock,
   autoEnrollDashboardBlocksInDateControl,
@@ -45,7 +44,7 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import LoadingSpinner from "@/components/LoadingSpinner";
 import { useExploreData } from "@/enterprise/components/ProductAnalytics/useExploreData";
 import DashboardEditor, { DASHBOARD_TOPBAR_HEIGHT } from "./DashboardEditor";
-import { getGridKeyForBlock } from "./DashboardEditor/DashboardCanvas";
+import { applyGridLayout } from "./DashboardEditor/DashboardCanvas";
 import { SubmitDashboard, UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardEditorSidebar from "./DashboardEditor/DashboardEditorSidebar";
 import { isBlockTypeAllowed } from "./DashboardEditor/dashboardBlockTypes";
@@ -669,34 +668,8 @@ export default function DashboardWorkspace({
                 scrollAreaRef: scrollAreaRef,
                 updateLayout: (layouts: readonly LayoutItem[]) => {
                   if (stagedInsert) return;
-                  const byId = new Map(layouts.map((l) => [l.i, l] as const));
-                  let changed = false;
-                  const next = blocks.map((b, index) => {
-                    const l = byId.get(getGridKeyForBlock(b, index));
-                    if (!l) return b;
-                    const w = Math.min(l.w, DASHBOARD_GRID_COLS);
-                    const h = Math.max(1, l.h);
-                    const nextLayout = {
-                      x: l.x,
-                      y: l.y,
-                      w,
-                      h,
-                      ...(b.layout?.static ? { static: true } : {}),
-                    };
-                    const prev = b.layout;
-                    if (
-                      prev &&
-                      prev.x === nextLayout.x &&
-                      prev.y === nextLayout.y &&
-                      prev.w === nextLayout.w &&
-                      prev.h === nextLayout.h
-                    ) {
-                      return b;
-                    }
-                    changed = true;
-                    return { ...b, layout: nextLayout };
-                  });
-                  if (!changed) return;
+                  const next = applyGridLayout(blocks, layouts);
+                  if (!next) return;
                   if (isDefined(editingBlockIndex)) {
                     const editedLayout = next[editingBlockIndex]?.layout;
                     if (editedLayout) {

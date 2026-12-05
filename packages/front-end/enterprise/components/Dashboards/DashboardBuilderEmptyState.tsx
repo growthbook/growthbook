@@ -70,6 +70,10 @@ export default function DashboardBuilderEmptyState() {
   const { apiCall } = useAuth();
   const { datasources, project } = useDefinitions();
   const { mutateDashboards } = useDashboards(false);
+  // The global AI Assistant links here with the user's request filled in.
+  const [input, setInput] = useState(
+    typeof router.query.prompt === "string" ? router.query.prompt : "",
+  );
   const [mode, setMode] = useState<"build" | "ask">("build");
   // The input glides to its new place and the rest cross-fades, where the browser can.
   const switchMode = (next: typeof mode) =>
@@ -89,7 +93,6 @@ export default function DashboardBuilderEmptyState() {
     loadConversation,
     rail: { scrollContainerRef, messagesEndRef, onScroll, ...chat },
   } = useDashboardBuilderChat(null, noop, datasourceId);
-  const { input, setInput } = chat;
   // ponytail: remembered per browser, newest first; list them from the server if they must follow the user.
   const [plans, setPlans] = useLocalStorage<PlanningChat[]>(
     `dashboard-builder-plans:${owner}`,
@@ -240,6 +243,7 @@ export default function DashboardBuilderEmptyState() {
                   },
                   ...all.filter((p) => p.id !== conversationId),
                 ]);
+                setInput("");
               }
             : startBuild
         }

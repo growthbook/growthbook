@@ -3,7 +3,6 @@ import clsx from "clsx";
 import pick from "lodash/pick";
 import {
   KeyboardEvent,
-  MouseEvent,
   useContext,
   useEffect,
   useMemo,
@@ -11,7 +10,6 @@ import {
   useState,
 } from "react";
 import {
-  PiChartLine,
   PiArrowCounterClockwise,
   PiCloudArrowUp,
   PiDatabase,
@@ -19,12 +17,15 @@ import {
   PiSparkle,
 } from "react-icons/pi";
 import {
+  DashboardBlockInterface,
+  DashboardBlockInterfaceOrData,
   DashboardDraftOpInput,
   DashboardInterface,
   DashboardVersionInterface,
 } from "shared/enterprise";
 import { usePageAssistant } from "@/components/Agent/AgentPanelContext";
 import useApi from "@/hooks/useApi";
+import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useAuth } from "@/services/auth";
 import PageHead from "@/components/Layout/PageHead";
 import LoadingOverlay from "@/components/LoadingOverlay";
@@ -37,12 +38,22 @@ import { TextField } from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import DashboardEditor from "./DashboardEditor";
+import { applyGridLayout } from "./DashboardEditor/DashboardCanvas";
+import DashboardBlockEditPanel, {
+  withStagedBlock,
+} from "./DashboardBlockEditPanel";
+import type { UpdateDashboardArgs } from "./DashboardsTab";
 import DashboardModal from "./DashboardModal";
+import { DashboardCommentsProvider } from "./DashboardComments";
 import DashboardDraftChanges from "./DashboardDraftChanges";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
 } from "./DashboardSnapshotProvider";
-import DashboardBuilderRail, { BUILDER_NAME } from "./DashboardBuilderRail";
+import DashboardBuilderRail, {
+  BUILDER_NAME,
+  DOCKED_PANEL_WIDTH,
+  useDockedPanels,
+} from "./DashboardBuilderRail";
 import {
   useDashboardBuilderChat,
   useDashboardBuilderEnabled,
@@ -143,6 +154,7 @@ export default function DashboardBuilderView({
   mutate: () => Promise<unknown> | void;
 }) {
   const { apiCall } = useAuth();
+  const permissionsUtil = usePermissionsUtil();
   // Off when the flag or AI was turned off after this draft was started.
   const assistantOn = useDashboardBuilderEnabled();
   const [railOpen, setRailOpen] = useState(true);
@@ -161,6 +173,20 @@ export default function DashboardBuilderView({
     `/dashboards/${dashboard.id}/draft`,
   );
   const draft = draftData?.draft ?? null;
+  // The draft a whole-content save starts from; a save moves it on before the next.
+  const draftSeen = useRef(draft?.dateUpdated);
+  useEffect(() => {
+    draftSeen.current = draft?.dateUpdated;
+  }, [draft]);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
+  // The block open in the edit panel, with its unsaved changes.
+  const [staged, setStaged] =
+    useState<DashboardBlockInterfaceOrData<DashboardBlockInterface> | null>(
+      null,
+    );
+  const railShown = assistantOn && railOpen;
+  // The edit panel sits left of the assistant; without one it takes its own room.
+  const docked = useDockedPanels(staged && !railShown ? DOCKED_PANEL_WIDTH : 0);
   const content = draft?.content ?? dashboard;
   // Stable while the note is typed: the publish form resets whenever this changes.
   const publishInitial = useMemo(
@@ -176,7 +202,7 @@ export default function DashboardBuilderView({
     [content.title, dashboard],
   );
 
-  const { mode, datasourceName, loading, activeTurnItems, rail } =
+  const { mode, datasourceName, send, loading, activeTurnItems, rail } =
     useDashboardBuilderChat(dashboard.id, () => void mutateDraft());
 
   const buildingBlocks = activeTurnItems.flatMap((item) => {
@@ -208,20 +234,28 @@ export default function DashboardBuilderView({
     }
   };
   const editDraft = (op: DashboardDraftOpInput) => draftCall("/ops", op);
-
-  // Replies link to a block as #block-<id>; scroll to it and flash it.
-  const showBlock = (e: MouseEvent<HTMLElement>) => {
-    const id = (e.target as HTMLElement)
-      .closest("a")
-      ?.getAttribute("href")
-      ?.match(/^#block-(.+)$/)?.[1];
-    if (!id) return;
-    e.preventDefault();
-    const el = document.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add(styles.highlight);
-    setTimeout(() => el.classList.remove(styles.highlight), 1500);
+  // Whole-content saves, one at a time, each from the draft the last one left.
+  const saveContent = (data: UpdateDashboardArgs["data"]) => {
+    const save = saveQueue.current.then(async () => {
+      const res = await apiCall<{ draft: DashboardVersionInterface }>(
+        `/dashboards/${dashboard.id}/draft`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            ...pick(data, ["title", "blocks", "globalControls"]),
+            // An absent comparison would be read as "leave it alone".
+            ...("comparison" in data
+              ? { comparison: data.comparison ?? { enabled: false } }
+              : {}),
+            ...(data.blocks ? { dateUpdated: draftSeen.current } : {}),
+          }),
+        },
+      );
+      draftSeen.current = res.draft.dateUpdated;
+      await mutateDraft({ draft: res.draft }, { revalidate: false });
+    });
+    saveQueue.current = save.catch(() => undefined);
+    return save;
   };
 
   if (draftLoading) return <LoadingOverlay />;
@@ -236,7 +270,6 @@ export default function DashboardBuilderView({
 
   return (
     <Flex
-      onClick={showBlock}
       // To the page's right edge too, so the rail sits flush.
       className={clsx(styles.shell, styles.shellFlush)}
     >
@@ -319,12 +352,14 @@ export default function DashboardBuilderView({
         minWidth="0"
         pr="5"
         pb="6"
-        style={{ overflowY: "auto", paddingTop: "var(--page-top-padding)" }}
+        style={{
+          overflowY: "auto",
+          paddingTop: "var(--page-top-padding)",
+          // Undocked, the edit panel floats over this side.
+          marginRight: staged && !railShown && !docked ? DOCKED_PANEL_WIDTH : 0,
+        }}
       >
         <Flex align="center" gap="3" mb="3" wrap="wrap">
-          <span className={styles.titleTile}>
-            <PiChartLine size={18} />
-          </span>
           <Flex
             direction="column"
             gap="1"
@@ -414,47 +449,118 @@ export default function DashboardBuilderView({
         ) : null}
 
         {blockCount > 0 ? (
-          <DashboardSnapshotProvider
-            dashboard={{ ...dashboard, ...content }}
-            mutateDefinitions={mutateDraft}
+          <DashboardCommentsProvider
+            canComment={permissionsUtil.canAddComment(dashboard.projects ?? [])}
+            // Only people who can edit the dashboard reach the builder.
+            canEdit
+            dashboardId={dashboard.id}
+            version={draft?.version ?? 1}
+            assistant={
+              assistantOn
+                ? {
+                    open: () => setRailOpen(true),
+                    // Not offered mid-reply: a message sent then would be dropped.
+                    send: loading
+                      ? undefined
+                      : (text) => {
+                          setRailOpen(true);
+                          send(text);
+                        },
+                  }
+                : undefined
+            }
           >
-            <RefreshBlockData stamp={String(draft?.dateUpdated ?? "")} />
-            <DashboardEditor
-              hideHeader
-              isTabActive
-              id={dashboard.id}
-              initialEditLevel={dashboard.editLevel}
-              ownerId={dashboard.userId}
-              initialShareLevel={dashboard.shareLevel}
-              dashboardOwnerId={dashboard.userId}
-              isGeneralDashboard={true}
-              isEditing={false}
-              title={content.title}
-              blocks={content.blocks}
-              globalControls={content.globalControls}
-              enableAutoUpdates={dashboard.enableAutoUpdates}
-              setBlock={undefined}
-              projects={dashboard.projects ?? []}
-              mutate={() => void mutateDraft()}
-              updateSchedule={dashboard.updateSchedule || undefined}
-              nextUpdate={dashboard.nextUpdate}
-              dashboardLastUpdated={dashboard.lastUpdated}
-              dashboardComparison={content.comparison}
-              onGlobalControlsChange={(globalControls) =>
-                editDraft({
-                  op: "set-settings",
-                  settings: { globalControls },
-                })
-              }
-              onDashboardComparisonChange={(comparison) =>
-                editDraft({
-                  op: "set-settings",
-                  // An absent comparison would be read as "leave it alone".
-                  settings: { comparison: comparison ?? { enabled: false } },
-                })
-              }
-            />
-          </DashboardSnapshotProvider>
+            <DashboardSnapshotProvider
+              dashboard={{ ...dashboard, ...content }}
+              mutateDefinitions={mutateDraft}
+            >
+              <RefreshBlockData stamp={String(draft?.dateUpdated ?? "")} />
+              <DashboardEditor
+                hideHeader
+                isTabActive
+                id={dashboard.id}
+                initialEditLevel={dashboard.editLevel}
+                ownerId={dashboard.userId}
+                initialShareLevel={dashboard.shareLevel}
+                dashboardOwnerId={dashboard.userId}
+                isGeneralDashboard={true}
+                isEditing={false}
+                title={content.title}
+                blocks={withStagedBlock(content.blocks, staged)}
+                globalControls={content.globalControls}
+                enableAutoUpdates={dashboard.enableAutoUpdates}
+                // Not while the assistant is writing to the same draft.
+                setBlock={
+                  loading
+                    ? undefined
+                    : (i, block) => {
+                        if (!("id" in block)) return;
+                        // The block being edited keeps its changes in the panel until Save & Close.
+                        if (
+                          staged &&
+                          "id" in staged &&
+                          block.id === staged.id
+                        ) {
+                          setStaged(block);
+                          return;
+                        }
+                        editDraft({ op: "update-block", block });
+                      }
+                }
+                // Not while the assistant is writing to the same draft.
+                arrange={
+                  loading
+                    ? undefined
+                    : (layout) => {
+                        const blocks = applyGridLayout(content.blocks, layout);
+                        if (!blocks) return;
+                        saveContent({ blocks }).catch((e) =>
+                          setActionError(e.message),
+                        );
+                      }
+                }
+                enterEditModeForBlock={
+                  loading ? undefined : (i) => setStaged(content.blocks[i])
+                }
+                projects={dashboard.projects ?? []}
+                mutate={() => void mutateDraft()}
+                updateSchedule={dashboard.updateSchedule || undefined}
+                nextUpdate={dashboard.nextUpdate}
+                dashboardLastUpdated={dashboard.lastUpdated}
+                dashboardComparison={content.comparison}
+                onGlobalControlsChange={(globalControls) =>
+                  editDraft({
+                    op: "set-settings",
+                    settings: { globalControls },
+                  })
+                }
+                onDashboardComparisonChange={(comparison) =>
+                  editDraft({
+                    op: "set-settings",
+                    // An absent comparison would be read as "leave it alone".
+                    settings: { comparison: comparison ?? { enabled: false } },
+                  })
+                }
+              />
+              {staged ? (
+                <DashboardBlockEditPanel
+                  dashboardId={dashboard.id}
+                  projects={dashboard.projects ?? []}
+                  globalControls={content.globalControls}
+                  block={staged}
+                  setBlock={setStaged}
+                  close={() => setStaged(null)}
+                  save={(block) =>
+                    saveContent({
+                      blocks: withStagedBlock(content.blocks, block),
+                    }).then(() => setStaged(null))
+                  }
+                  docked={docked}
+                  beside={railShown ? DOCKED_PANEL_WIDTH : 0}
+                />
+              ) : null}
+            </DashboardSnapshotProvider>
+          </DashboardCommentsProvider>
         ) : buildingBlocks.length === 0 ? (
           <Flex
             direction="column"
@@ -507,7 +613,11 @@ export default function DashboardBuilderView({
       </Box>
 
       {assistantOn && railOpen ? (
-        <DashboardBuilderRail {...rail} onClose={() => setRailOpen(false)} />
+        <DashboardBuilderRail
+          {...rail}
+          onClose={() => setRailOpen(false)}
+          besideLeft={staged ? DOCKED_PANEL_WIDTH : 0}
+        />
       ) : null}
     </Flex>
   );

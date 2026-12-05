@@ -1,7 +1,8 @@
 import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { RefObject } from "react";
+import { MouseEvent, RefObject } from "react";
 import clsx from "clsx";
 import {
+  PiChartBar,
   PiChatText,
   PiCircle,
   PiPencilSimple,
@@ -52,10 +53,62 @@ import {
 } from "./dashboardBuilderSteps";
 import styles from "./DashboardBuilder.module.scss";
 
+// Replies link to a block as #block-<id>; scroll to it and flash it.
+function showLinkedBlock(e: MouseEvent<HTMLElement>) {
+  const id = (e.target as HTMLElement)
+    .closest("a")
+    ?.getAttribute("href")
+    ?.match(/^#block-(.+)$/)?.[1];
+  if (!id) return;
+  e.preventDefault();
+  const el = document.querySelector(`[data-block-id="${CSS.escape(id)}"]`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.add(styles.highlight);
+  setTimeout(() => el.classList.remove(styles.highlight), 1500);
+}
+
 export type BuilderMode = "build" | "ask";
 
 // Its own name, apart from the app-wide AI Assistant.
 export const BUILDER_NAME = "AI Dashboard Builder";
+
+export type BlockRef = { id: string; title: string };
+
+// A message about one block opens with a link to it; the rail shows that link as a chip.
+export function blockRefMessage(
+  block: BlockRef,
+  text: string,
+  fromComment = false,
+) {
+  return `[${block.title}](#block-${block.id})${fromComment ? " · from comment" : ""}\n\n${text}`;
+}
+const BLOCK_REF =
+  /^\[(.*)\]\(#block-([^)\s]+)\)( · from comment)?\n\n([\s\S]*)$/;
+
+function UserMessage({ text }: { text: string }) {
+  const ref = text.match(BLOCK_REF);
+  if (!ref) {
+    return (
+      <UserBubble>
+        <Text size="md">{text}</Text>
+      </UserBubble>
+    );
+  }
+  return (
+    <Flex direction="column" align="end" gap="1">
+      {/* The rail's click handler scrolls to the block and flashes it. */}
+      <a href={`#block-${ref[2]}`} className={styles.blockChip}>
+        <PiChartBar color="var(--slate-10)" />
+        <span className={styles.blockChipTitle}>{ref[1]}</span>
+        {ref[3] ? <Text color="text-low">· from comment</Text> : null}
+      </a>
+      <UserBubble>
+        <Text size="md">{ref[4]}</Text>
+      </UserBubble>
+    </Flex>
+  );
+}
 
 type Turn =
   | { kind: "user"; id: string; text: string }
@@ -281,9 +334,7 @@ export function DashboardBuilderMessages({
       ) : null}
       {turns.map((turn, i) =>
         turn.kind === "user" ? (
-          <UserBubble key={turn.id}>
-            <Text size="md">{turn.text}</Text>
-          </UserBubble>
+          <UserMessage key={turn.id} text={turn.text} />
         ) : (
           <AiMessage
             key={turn.id}
@@ -348,6 +399,7 @@ export default function DashboardBuilderRail({
   onCancel,
   onClose,
   beside = 0,
+  besideLeft = 0,
   scrollContainerRef,
   messagesEndRef,
   onScroll,
@@ -373,6 +425,8 @@ export default function DashboardBuilderRail({
   onClose: () => void;
   // Width of a panel docked to its right.
   beside?: number;
+  // Width of a panel docked to its left.
+  besideLeft?: number;
   scrollContainerRef: RefObject<HTMLDivElement>;
   messagesEndRef: RefObject<HTMLDivElement>;
   onScroll: () => void;
@@ -381,12 +435,13 @@ export default function DashboardBuilderRail({
     mode === "build"
       ? "Edits stay in the draft until you publish."
       : "Ask never changes the dashboard.";
-  const docked = useDockedPanels(DOCKED_PANEL_WIDTH + beside);
+  const docked = useDockedPanels(DOCKED_PANEL_WIDTH + beside + besideLeft);
 
   return (
     <div
       className={clsx(styles.rail, docked && styles.docked)}
       style={docked && beside ? { right: beside } : undefined}
+      onClick={showLinkedBlock}
     >
       <Flex align="center" gap="2" px="3" py="3" className={styles.railHeader}>
         <Box flexGrow="1">

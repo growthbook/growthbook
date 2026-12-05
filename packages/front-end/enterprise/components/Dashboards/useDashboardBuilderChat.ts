@@ -112,6 +112,7 @@ export function useDashboardBuilderChat(
     newChat,
     loadConversation,
     loading,
+    isLoadingConversation,
     isLocalStream,
     error,
     input,
@@ -177,6 +178,13 @@ export function useDashboardBuilderChat(
     wasLoading.current = loading;
   }, [loading]);
 
+  // The stored conversation has been read, so `loading` now tells of a run already going.
+  const [loadStarted, setLoadStarted] = useState(false);
+  if (isLoadingConversation && !loadStarted) setLoadStarted(true);
+  // A message sent before that read returned leaves it marked loading for good.
+  const [sent, setSent] = useState(false);
+  if (loadStarted && loading && !sent) setSent(true);
+
   return {
     mode,
     datasourceName,
@@ -186,6 +194,7 @@ export function useDashboardBuilderChat(
     conversationId,
     loadConversation,
     loading,
+    ready: loadStarted && (!isLoadingConversation || sent),
     activeTurnItems,
     // Spread onto DashboardBuilderRail, which also needs a title and onClose.
     rail: {
