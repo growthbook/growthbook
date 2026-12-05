@@ -6,7 +6,7 @@ This is the Javascript client library that lets you evaluate feature flags and r
 
 ![Build Status](https://github.com/growthbook/growthbook/workflows/CI/badge.svg) ![GZIP Size](https://img.shields.io/badge/gzip%20size-6.9KB-informational) ![NPM Version](https://img.shields.io/npm/v/@growthbook/growthbook)
 
-- **No external dependencies**
+- Uses `dom-mutator` for visual experiments
 - **Lightweight and fast**
 - Supports both **modern browsers and Node.js**
 - Local targeting and evaluation, **no HTTP requests**
