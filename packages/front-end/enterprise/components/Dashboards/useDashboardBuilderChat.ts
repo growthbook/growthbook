@@ -29,8 +29,14 @@ export function useDashboardBuilderEnabled() {
 
 // The dashboard's one AI conversation: everything the rail needs, plus what the page reads.
 // Where a dashboard's conversation id is kept; "new" is the planning chat before one exists.
-export const builderChatKey = (dashboardId: string | null) =>
-  `dashboard-builder-chat:${dashboardId ?? "new"}`;
+// `owner` is the org and user: a conversation is readable only by the one who started it.
+export const builderChatKey = (dashboardId: string | null, owner: string) =>
+  `dashboard-builder-chat:${dashboardId ?? "new"}:${owner}`;
+
+export function useBuilderChatOwner() {
+  const { organization, userId } = useUser();
+  return `${organization.id}:${userId}`;
+}
 
 export function useDashboardBuilderChat(
   // Null while planning a dashboard that does not exist yet: read-only, on `planningDatasourceId`.
@@ -43,6 +49,7 @@ export function useDashboardBuilderChat(
     changed.current = onDraftChange;
   }, [onDraftChange]);
   const { defaultAIModel } = useAISettings();
+  const owner = useBuilderChatOwner();
   const { getDatasourceById } = useDefinitions();
   const [handoff] = useState(() =>
     dashboardId ? takeDashboardBuilderHandoff(dashboardId) : null,
@@ -113,7 +120,7 @@ export function useDashboardBuilderChat(
   } = useAIChat({
     endpoint: "/dashboards/chat",
     buildRequestBody,
-    conversationStorageKey: builderChatKey(dashboardId),
+    conversationStorageKey: builderChatKey(dashboardId, owner),
     getConversationEndpoint: (cid) => `/dashboards/chat/${cid}`,
     getCancelEndpoint: (cid) => `/dashboards/chat/${cid}/cancel`,
     onSSEEvent: (event) => {

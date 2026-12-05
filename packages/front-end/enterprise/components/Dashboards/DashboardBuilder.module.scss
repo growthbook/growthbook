@@ -155,9 +155,13 @@
   line-height: var(--line-height-2);
   cursor: pointer;
 
-  &:hover,
-  &:focus-visible {
+  &:hover {
     background: var(--slate-a3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: -2px;
   }
 }
 
@@ -196,4 +200,23 @@
   position: absolute;
   inset: 0 0 0 50%;
   pointer-events: none;
+}
+
+// Fills the page frame from under the header to the bottom edge.
+.shell {
+  height: calc(100vh - var(--page-top-offset));
+  min-height: 0;
+  margin-top: calc(-1 * var(--page-top-padding));
+  margin-bottom: calc(-1 * var(--page-bottom-padding));
+}
+
+.shellFlush {
+  margin-right: calc(-1 * var(--page-padding));
+}
+
+// A hairline either side of a label.
+.divider {
+  flex-grow: 1;
+  height: 1px;
+  background: var(--slate-a5);
 }

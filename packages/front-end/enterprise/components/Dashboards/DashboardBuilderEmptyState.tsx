@@ -1,20 +1,15 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { useRouter } from "next/router";
 import { useCallback, useState } from "react";
-import { flushSync } from "react-dom";
-import type { IconType } from "react-icons";
 import {
   PiCaretDown,
-  PiChartBar,
   PiChatText,
-  PiCode,
-  PiFunnel,
   PiLayout,
   PiPlus,
   PiSparkle,
-  PiTextAlignLeft,
 } from "react-icons/pi";
 import { DashboardBlockType, DashboardInterface } from "shared/enterprise";
+import { datetime, formatShortAgo } from "shared/dates";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAuth } from "@/services/auth";
 import { useDashboards } from "@/hooks/useDashboards";
@@ -29,6 +24,12 @@ import SegmentedControl from "@/ui/SegmentedControl";
 import { Select, SelectItem } from "@/ui/Select";
 import { dataSourceConnections } from "@/services/eventSchema";
 import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import ConfirmDialog from "@/ui/ConfirmDialog";
+import {
+  withViewTransition,
+  viewTransitionProps,
+} from "@/services/viewTransition";
 import ChatComposer, {
   type ComposerSubmission,
 } from "@/enterprise/components/AIChat/Composer/ChatComposer";
@@ -39,6 +40,7 @@ import { BUILDER_NAME, DashboardBuilderMessages } from "./DashboardBuilderRail";
 import { storeDashboardBuilderHandoff } from "./dashboardBuilderHandoff";
 import {
   builderChatKey,
+  useBuilderChatOwner,
   useDashboardBuilderChat,
 } from "./useDashboardBuilderChat";
 import styles from "./DashboardBuilder.module.scss";
@@ -49,11 +51,11 @@ const BLANK_DASHBOARD_HREF = "/product-analytics/dashboards/new?blank=1";
 const blankHref = (blockType?: DashboardBlockType) =>
   `${BLANK_DASHBOARD_HREF}${blockType ? `&block=${blockType}` : ""}`;
 
-const QUICK_BLOCKS: { type: DashboardBlockType; icon: IconType }[] = [
-  { type: "metric-exploration", icon: PiChartBar },
-  { type: "funnel-exploration", icon: PiFunnel },
-  { type: "sql-exploration", icon: PiCode },
-  { type: "markdown", icon: PiTextAlignLeft },
+const QUICK_BLOCKS: DashboardBlockType[] = [
+  "metric-exploration",
+  "funnel-exploration",
+  "sql-exploration",
+  "markdown",
 ];
 
 const BUILD_FROM_PLAN = "Build the dashboard we planned.";
@@ -63,14 +65,6 @@ const noop = () => undefined;
 // A planning chat this browser can reopen, shown by its first question.
 type PlanningChat = { id: string; text: string; at: number };
 
-// "5m", "2h", "3d": how long ago, short enough for a row's corner.
-const shortAgo = (at: number) => {
-  const minutes = Math.max(1, Math.round((Date.now() - at) / 60000));
-  if (minutes < 60) return `${minutes}m`;
-  if (minutes < 1440) return `${Math.round(minutes / 60)}h`;
-  return `${Math.round(minutes / 1440)}d`;
-};
-
 export default function DashboardBuilderEmptyState() {
   const router = useRouter();
   const { apiCall } = useAuth();
@@ -78,16 +72,8 @@ export default function DashboardBuilderEmptyState() {
   const { mutateDashboards } = useDashboards(false);
   const [mode, setMode] = useState<"build" | "ask">("build");
   // The input glides to its new place and the rest cross-fades, where the browser can.
-  const switchMode = (next: typeof mode) => {
-    if (
-      !("startViewTransition" in document) ||
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      setMode(next);
-      return;
-    }
-    document.startViewTransition(() => flushSync(() => setMode(next)));
-  };
+  const switchMode = (next: typeof mode) =>
+    withViewTransition(() => setMode(next));
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -95,7 +81,8 @@ export default function DashboardBuilderEmptyState() {
   const datasourceId = storedDatasourceId ?? "";
   // Ask mode plans here, read-only; no dashboard exists until a build starts.
   // Each visit starts a fresh chat; earlier ones are reopened from the list.
-  useState(() => sessionStorage.removeItem(builderChatKey(null)));
+  const owner = useBuilderChatOwner();
+  useState(() => sessionStorage.removeItem(builderChatKey(null, owner)));
   const {
     newChat,
     conversationId,
@@ -105,12 +92,13 @@ export default function DashboardBuilderEmptyState() {
   const { input, setInput } = chat;
   // ponytail: remembered per browser, newest first; list them from the server if they must follow the user.
   const [plans, setPlans] = useLocalStorage<PlanningChat[]>(
-    "dashboard-builder-plans",
+    `dashboard-builder-plans:${owner}`,
     [],
   );
   const forgetPlan = (id: string) =>
     setPlans((all) => all.filter((p) => p.id !== id));
   const [resumeOpen, setResumeOpen] = useState(false);
+  const [discarding, setDiscarding] = useState(false);
   const planned = chat.messages.length > 0;
 
   const startBuild = useCallback(
@@ -148,7 +136,7 @@ export default function DashboardBuilderEmptyState() {
         // The plan goes with it: the new dashboard's chat continues this conversation.
         if (planned) {
           sessionStorage.setItem(
-            builderChatKey(res.dashboard.id),
+            builderChatKey(res.dashboard.id, owner),
             conversationId,
           );
           setPlans((all) => all.filter((p) => p.id !== conversationId));
@@ -172,6 +160,7 @@ export default function DashboardBuilderEmptyState() {
       datasourceId,
       mode,
       mutateDashboards,
+      owner,
       planned,
       project,
       router,
@@ -221,8 +210,8 @@ export default function DashboardBuilderEmptyState() {
     />
   );
   const composer = (
-    // A global class: a CSS module would rename the transition that global.scss times.
-    <div className="dashboard-composer-transition">
+    // Named only while it moves; global.scss times the move.
+    <div {...viewTransitionProps("dashboard-composer")}>
       <ChatComposer
         // The editor reads its placeholder once, so each mode gets its own.
         key={mode}
@@ -306,7 +295,9 @@ export default function DashboardBuilderEmptyState() {
                   content={
                     <Flex direction="column" gap="2" width="420px">
                       <Flex align="center" justify="between" gap="3">
-                        <Text weight="semibold">Earlier Planning Chats</Text>
+                        <Heading as="h2" size="sm" mb="0">
+                          Earlier Planning Chats
+                        </Heading>
                         <Button
                           size="sm"
                           variant="outline"
@@ -334,9 +325,11 @@ export default function DashboardBuilderEmptyState() {
                           >
                             <PiChatText className={styles.planIcon} />
                             <span className={styles.planText}>{plan.text}</span>
-                            <Text size="sm" color="text-low">
-                              {shortAgo(plan.at)}
-                            </Text>
+                            <Tooltip content={datetime(new Date(plan.at))}>
+                              <Text size="sm" color="text-low">
+                                {formatShortAgo(plan.at)}
+                              </Text>
+                            </Tooltip>
                           </button>
                         ))}
                       </Flex>
@@ -383,16 +376,28 @@ export default function DashboardBuilderEmptyState() {
   // Planning: the conversation runs above an input pinned to the bottom; nothing is created yet.
   if (asking) {
     return (
-      <Flex
-        direction="column"
-        style={{
-          height: "calc(100vh - var(--page-top-offset))",
-          marginTop: "calc(-1 * var(--page-top-padding))",
-          marginBottom: "calc(-1 * var(--page-bottom-padding))",
-          minHeight: 0,
-        }}
-      >
+      <Flex direction="column" className={styles.shell}>
         {breadcrumb}
+        {discarding ? (
+          <ConfirmDialog
+            title="Discard Chat"
+            content={`This deletes the planning chat that starts with “${
+              plans.find((p) => p.id === conversationId)?.text ??
+              "your first question"
+            }”. You can't reopen it.`}
+            yesText="Discard chat"
+            color="red"
+            onConfirm={async () => {
+              await apiCall(`/dashboards/chat/${conversationId}`, {
+                method: "DELETE",
+              });
+              forgetPlan(conversationId);
+              newChat();
+              setDiscarding(false);
+            }}
+            onCancel={() => setDiscarding(false)}
+          />
+        ) : null}
         <div
           className={styles.messages}
           role="log"
@@ -441,7 +446,7 @@ export default function DashboardBuilderEmptyState() {
               className={styles.card}
             >
               <Flex direction="column">
-                <Text weight="semibold">Ready to Build?</Text>
+                <Text weight="semibold">Ready to build?</Text>
                 <Text color="text-low" size="sm">
                   The {BUILDER_NAME} turns this plan into a draft dashboard.
                 </Text>
@@ -451,13 +456,7 @@ export default function DashboardBuilderEmptyState() {
                   variant="ghost"
                   color="red"
                   disabled={creating || chat.loading}
-                  onClick={() => {
-                    apiCall(`/dashboards/chat/${conversationId}`, {
-                      method: "DELETE",
-                    }).catch((e) => setError(e.message));
-                    forgetPlan(conversationId);
-                    newChat();
-                  }}
+                  onClick={() => setDiscarding(true)}
                 >
                   Discard chat
                 </Button>
@@ -510,32 +509,24 @@ export default function DashboardBuilderEmptyState() {
         {composer}
 
         <Flex align="center" gap="3">
-          <Box
-            flexGrow="1"
-            height="1px"
-            style={{ background: "var(--slate-a5)" }}
-          />
+          <div className={styles.divider} />
           <Text color="text-low" size="sm">
             or add a block yourself
           </Text>
-          <Box
-            flexGrow="1"
-            height="1px"
-            style={{ background: "var(--slate-a5)" }}
-          />
+          <div className={styles.divider} />
         </Flex>
         <Flex gap="2" justify="center" wrap="wrap">
-          {QUICK_BLOCKS.map(({ type, icon: Icon }) => (
-            <Button
+          {QUICK_BLOCKS.map((type) => (
+            <LinkButton
               key={type}
+              href={blankHref(type)}
               variant="outline"
               color="gray"
-              icon={<Icon />}
+              icon={BLOCK_TYPE_INFO[type].icon}
               disabled={creating}
-              onClick={() => router.push(blankHref(type))}
             >
               {BLOCK_TYPE_INFO[type].name}
-            </Button>
+            </LinkButton>
           ))}
           <AddBlockDropdown
             isGeneralDashboard
