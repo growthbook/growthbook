@@ -319,23 +319,24 @@ export default function DashboardBuilderEmptyState() {
                             content={datetime(new Date(plan.at))}
                             side="right"
                           >
-                            <button
-                              type="button"
+                            <Button
+                              variant="ghost"
+                              color="gray"
                               className={styles.planRow}
+                              icon={<PiChatText className={styles.planIcon} />}
                               onClick={() => {
                                 void loadConversation(plan.id);
                                 setResumeOpen(false);
                                 switchMode("ask");
                               }}
                             >
-                              <PiChatText className={styles.planIcon} />
                               <span className={styles.planText}>
                                 {plan.text}
                               </span>
                               <Text size="sm" color="text-low">
                                 {formatShortAgo(plan.at)}
                               </Text>
-                            </button>
+                            </Button>
                           </Tooltip>
                         ))}
                       </Flex>
