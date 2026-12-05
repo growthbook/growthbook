@@ -69,6 +69,10 @@ import {
 } from "back-end/src/revisions/util";
 import { getAdapter } from "back-end/src/revisions";
 import { isPureRevertPatch } from "back-end/src/revisions/revertPurity";
+import {
+  isValidRevertBypass,
+  revertRestoresTargetSnapshot,
+} from "back-end/src/services/configRevertBypass";
 import { canLandArchivedState } from "back-end/src/revisions/archiveTransition";
 import {
   dispatchSavedGroupRevisionEvent,
@@ -993,6 +997,67 @@ export const putSavedGroup = async (
     context.permissions.throwPermissionError();
   }
 
+  // autoPublish is the "metadata-only shortcut": it lets non-admins publish
+  // changes immediately when the org has disabled metadata review. It must
+  // NOT be usable to bypass full content review — otherwise any editor could
+  // append `?autoPublish=1` to skip the approval flow. Enforce server-side
+  // that autoPublish is only honoured when (a) the change is limited to
+  // metadata fields AND metadata review is disabled, (b) it is a genuine
+  // revert the org lets bypass approval, or (c) the caller has the admin
+  // bypass permission. Checked before the revision is written.
+  if (autoPublish && approvalRequired && !canBypass) {
+    // A revert counts only when `revertedFrom` names a published revision of
+    // this group and the changes restore its state. Mirrors config and constant.
+    const revertSource = revertedFrom
+      ? await context.models.revisions.getByIdReadable(revertedFrom)
+      : null;
+    let isRevertBypass = false;
+    if (
+      isValidRevertBypass({
+        revision: revertSource,
+        entityType: "saved-group",
+        entityId: savedGroup.id,
+        revertsBypassApproval: !!org.settings?.revertsBypassApproval,
+      }) &&
+      revertSource
+    ) {
+      const revertAdapter = getAdapter("saved-group");
+      const targetSnap = revertAdapter.buildSnapshot(
+        applyPatchToSnapshot(
+          revertSource.target.snapshot as Record<string, unknown>,
+          revertSource.target.proposedChanges,
+        ),
+      ) as Record<string, unknown>;
+      const proposedSnap = revertAdapter.buildSnapshot(
+        applyPatchToSnapshot(
+          savedGroup as unknown as Record<string, unknown>,
+          patchOps,
+        ),
+      ) as Record<string, unknown>;
+      isRevertBypass = revertRestoresTargetSnapshot({
+        changedFields: Object.keys(fieldsToUpdate),
+        proposedSnapshot: proposedSnap,
+        targetSnapshot: targetSnap,
+      });
+    }
+    if (!isRevertBypass) {
+      const isMetadataOnlyChange =
+        Object.keys(fieldsToUpdate).length > 0 &&
+        Object.keys(fieldsToUpdate).every((k) =>
+          SAVED_GROUP_METADATA_FIELDS.has(k),
+        );
+      const metadataReviewRequired =
+        getApprovalFlowSettings(
+          org.settings?.approvalFlows,
+          "saved-group",
+          savedGroup.projects ?? [],
+        )?.requireMetadataReview ?? true;
+      if (!isMetadataOnlyChange || metadataReviewRequired) {
+        context.permissions.throwPermissionError();
+      }
+    }
+  }
+
   // When updating a revision, merge changes (don't replace) to preserve other fields
   let revision = await createOrUpdateRevision(
     context,
@@ -1012,37 +1077,6 @@ export const putSavedGroup = async (
   );
 
   if (wantsMerge) {
-    // autoPublish is the "metadata-only shortcut": it lets non-admins publish
-    // changes immediately when the org has disabled metadata review. It must
-    // NOT be usable to bypass full content review — otherwise any editor could
-    // append `?autoPublish=1` to skip the approval flow. Enforce server-side
-    // that autoPublish is only honoured when (a) the change is limited to
-    // metadata fields AND metadata review is disabled, or (b) the caller has
-    // the admin bypass permission.
-    if (autoPublish && approvalRequired && !canBypass) {
-      // Reverts restore an already-reviewed state. When the org enables
-      // "reverts bypass approval", any editor may publish a revert without
-      // approval (edit permission already enforced earlier in this handler).
-      const isRevertBypass =
-        !!revertedFrom && !!org.settings?.revertsBypassApproval;
-      if (!isRevertBypass) {
-        const isMetadataOnlyChange =
-          Object.keys(fieldsToUpdate).length > 0 &&
-          Object.keys(fieldsToUpdate).every((k) =>
-            SAVED_GROUP_METADATA_FIELDS.has(k),
-          );
-        const metadataReviewRequired =
-          getApprovalFlowSettings(
-            org.settings?.approvalFlows,
-            "saved-group",
-            savedGroup.projects ?? [],
-          )?.requireMetadataReview ?? true;
-        if (!isMetadataOnlyChange || metadataReviewRequired) {
-          context.permissions.throwPermissionError();
-        }
-      }
-    }
-
     const canImmediatelyMerge =
       !approvalRequired || bypassApproval || autoPublish;
 
