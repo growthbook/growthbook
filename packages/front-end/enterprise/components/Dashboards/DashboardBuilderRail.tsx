@@ -129,22 +129,39 @@ function AiMessage({
   const ran = steps.filter((step) => step.state !== "pending");
   const doneCount = ran.filter((step) => step.state === "done").length;
   const changes = builderChanges(calls);
-  const editing = calls.some(isBuilderWrite);
+  // A write that failed or was declined changed nothing.
+  const editing = calls.some((c) => c.status !== "error" && isBuilderWrite(c));
+  const failed = ran.filter((step) => step.state === "error");
   const body = (
     <Flex direction="column" gap="2">
       {doneCount > 0 && !active ? (
         <Box className={styles.stepsDone}>
           <CollapsedSteps
             count={doneCount}
-            items={ran.map((step) => ({
-              key: step.key,
-              kind: "tool",
-              label: `${step.label} ${step.detail}`.trim(),
-              status: step.state === "done" ? "done" : "error",
-            }))}
+            items={ran
+              .filter((step) => step.state === "done")
+              .map((step) => ({
+                key: step.key,
+                kind: "tool",
+                label: `${step.label} ${step.detail}`.trim(),
+                status: "done",
+              }))}
           />
         </Box>
       ) : null}
+      {/* Stays in view once the turn ends: a step that failed changed nothing. */}
+      {active
+        ? null
+        : failed.map((step) => (
+            <Flex key={step.key} align="start" gap="2">
+              <Flex align="center" height="var(--line-height-1)" flexShrink="0">
+                <ToolStatusIcon status="error" />
+              </Flex>
+              <Text size="sm" overflowWrap="anywhere">
+                Not applied: {`${step.label} ${step.detail}`.trim()}
+              </Text>
+            </Flex>
+          ))}
       {steps.length > 0 && active ? (
         <Flex direction="column" gap="1" p="2" className={styles.card}>
           {steps.map((step) => (
@@ -301,12 +318,13 @@ export const DOCKED_PANEL_WIDTH = 380;
 
 // Full-height panels beside the page, as the global AI Assistant: the page leaves `width` for them.
 export function useDockedPanels(width: number): boolean {
-  const { docked } = useAgentPanel();
+  const { docked, presence } = useAgentPanel();
+  // Set again when the global panel closes: its own cleanup clears the same property.
   useIsomorphicLayoutEffect(() => {
     if (!docked || !width) return;
     setRootProperty(ROOT_PROPERTY.agentRailWidth, `${width}px`);
     return () => removeRootProperty(ROOT_PROPERTY.agentRailWidth);
-  }, [docked, width]);
+  }, [docked, width, presence]);
   return docked;
 }
 

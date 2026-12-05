@@ -4179,10 +4179,6 @@ input:disabled {
 @import "../components/Layout/legacy/shell-globals";
 
 // The new-dashboard input glides between its Build and Ask places while the rest cross-fades.
-.dashboard-composer-transition {
-  view-transition-name: dashboard-composer;
-}
-
 ::view-transition-group(dashboard-composer),
 ::view-transition-old(dashboard-composer),
 ::view-transition-new(dashboard-composer) {

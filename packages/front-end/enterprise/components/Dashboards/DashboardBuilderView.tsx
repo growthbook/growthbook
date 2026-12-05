@@ -1,4 +1,5 @@
 import { Box, Flex, IconButton } from "@radix-ui/themes";
+import clsx from "clsx";
 import pick from "lodash/pick";
 import {
   KeyboardEvent,
@@ -219,14 +220,8 @@ export default function DashboardBuilderView({
   return (
     <Flex
       onClick={showBlock}
-      // Fills the page frame to its top, right and bottom edges so the rail sits flush.
-      style={{
-        height: "calc(100vh - var(--page-top-offset))",
-        marginTop: "calc(-1 * var(--page-top-padding))",
-        marginRight: "calc(-1 * var(--page-padding))",
-        marginBottom: "calc(-1 * var(--page-bottom-padding))",
-        minHeight: 0,
-      }}
+      // To the page's right edge too, so the rail sits flush.
+      className={clsx(styles.shell, styles.shellFlush)}
     >
       <PageHead
         breadcrumb={[
@@ -291,7 +286,7 @@ export default function DashboardBuilderView({
               );
             } catch (e) {
               throw new Error(
-                `Published, but the settings were not saved: ${e instanceof Error ? e.message : String(e)} Save again, or cancel to open the dashboard.`,
+                `Published, but the settings were not saved: ${(e instanceof Error ? e.message : String(e)).replace(/\.$/, "")}. Select Publish to save them again, or Cancel to open the dashboard.`,
               );
             }
             await mutate();
