@@ -2,6 +2,7 @@ import {
   dashboardVersionInterface,
   DashboardVersionInterface,
 } from "shared/enterprise";
+import { isUndefined, omitBy } from "lodash";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
 
 const BaseClass = MakeModelClass({
@@ -49,7 +50,8 @@ export class DashboardVersionModel extends BaseClass {
         status: "draft",
         dateUpdated: draft.dateUpdated,
       },
-      { $set: { content } },
+      // A raw write: an undefined key would be stored as null, which the schema refuses.
+      { $set: { content: omitBy(content, isUndefined) } },
     );
     return matchedCount > 0;
   }

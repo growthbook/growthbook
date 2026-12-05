@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
+import { AppFeatures } from "shared/types/app-features";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/router";
 import { Flex, Box } from "@radix-ui/themes";
@@ -113,6 +115,7 @@ export default function SaveToDashboardModal({
   const { projects, project } = useDefinitions();
   const { hasCommercialFeature, permissionsUtil } = useUser();
   const { apiCall } = useAuth();
+  const builderOn = useFeatureIsOn<AppFeatures>("new-dashboard-builder");
 
   const [createOrAdd, setCreateOrAdd] = useState<"new" | "existing">(
     dashboards.length === 0 ? "new" : "existing",
@@ -183,6 +186,7 @@ export default function SaveToDashboardModal({
     };
 
     let dashboardId: string;
+    let addedToDraft = false;
 
     if (createOrAdd === "new") {
       const formValues = form.getValues();
@@ -214,19 +218,31 @@ export default function SaveToDashboardModal({
       const selectedDashboard = dashboardsMap.get(selectedDashboardId);
       if (!selectedDashboard) throw new Error("Dashboard not found");
 
-      const updatedBlocks = [
-        ...(selectedDashboard.blocks || []).map(getBlockData),
-        newBlock,
-      ];
-      const res = await apiCall<{
-        status: number;
-        dashboard: DashboardInterface;
-      }>(`/dashboards/${selectedDashboardId}`, {
-        method: "PUT",
-        body: JSON.stringify({ blocks: updatedBlocks }),
-      });
-      if (res.status !== 200)
-        throw new Error("Failed to add block to dashboard");
+      const { draft } = await apiCall<{ draft: unknown }>(
+        `/dashboards/${selectedDashboardId}/draft`,
+      );
+      if (builderOn || draft) {
+        // Content edits go to the draft; a direct one is refused while a draft exists.
+        await apiCall(`/dashboards/${selectedDashboardId}/draft/ops`, {
+          method: "POST",
+          body: JSON.stringify({ op: "add-block", block: newBlock }),
+        });
+        addedToDraft = true;
+      } else {
+        const updatedBlocks = [
+          ...(selectedDashboard.blocks || []).map(getBlockData),
+          newBlock,
+        ];
+        const res = await apiCall<{
+          status: number;
+          dashboard: DashboardInterface;
+        }>(`/dashboards/${selectedDashboardId}`, {
+          method: "PUT",
+          body: JSON.stringify({ blocks: updatedBlocks }),
+        });
+        if (res.status !== 200)
+          throw new Error("Failed to add block to dashboard");
+      }
       dashboardId = selectedDashboardId;
     }
 
@@ -241,7 +257,12 @@ export default function SaveToDashboardModal({
       });
     }
 
-    router.push(`/product-analytics/dashboards/${dashboardId}`);
+    // A chart added to a draft is not on the published view.
+    router.push(
+      `/product-analytics/dashboards/${dashboardId}${
+        addedToDraft ? "?view=draft" : ""
+      }`,
+    );
   };
 
   const ctaEnabled =

@@ -6,11 +6,13 @@ import {
   MouseEvent,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import {
   PiChartLine,
+  PiArrowCounterClockwise,
   PiCloudArrowUp,
   PiDatabase,
   PiPencilSimple,
@@ -36,6 +38,7 @@ import Tooltip from "@/ui/Tooltip";
 import Text from "@/ui/Text";
 import DashboardEditor from "./DashboardEditor";
 import DashboardModal from "./DashboardModal";
+import DashboardDraftChanges from "./DashboardDraftChanges";
 import DashboardSnapshotProvider, {
   DashboardSnapshotContext,
 } from "./DashboardSnapshotProvider";
@@ -146,6 +149,7 @@ export default function DashboardBuilderView({
   usePageAssistant(assistantOn, railOpen, setRailOpen, BUILDER_NAME);
   const [publishOpen, setPublishOpen] = useState(false);
   const published = useRef(false);
+  const [note, setNote] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
   const {
@@ -158,6 +162,19 @@ export default function DashboardBuilderView({
   );
   const draft = draftData?.draft ?? null;
   const content = draft?.content ?? dashboard;
+  // Stable while the note is typed: the publish form resets whenever this changes.
+  const publishInitial = useMemo(
+    () => ({
+      title: content.title,
+      editLevel: dashboard.editLevel,
+      shareLevel: dashboard.shareLevel,
+      enableAutoUpdates: dashboard.enableAutoUpdates,
+      updateSchedule: dashboard.updateSchedule || undefined,
+      projects: dashboard.projects ?? [],
+      userId: dashboard.userId,
+    }),
+    [content.title, dashboard],
+  );
 
   const { mode, datasourceName, loading, activeTurnItems, rail } =
     useDashboardBuilderChat(dashboard.id, () => void mutateDraft());
@@ -236,15 +253,7 @@ export default function DashboardBuilderView({
           type="general"
           dashboardFirstSave
           publish
-          initial={{
-            title: content.title,
-            editLevel: dashboard.editLevel,
-            shareLevel: dashboard.shareLevel,
-            enableAutoUpdates: dashboard.enableAutoUpdates,
-            updateSchedule: dashboard.updateSchedule || undefined,
-            projects: dashboard.projects ?? [],
-            userId: dashboard.userId,
-          }}
+          initial={publishInitial}
           close={() => {
             setPublishOpen(false);
             // Published but the settings failed: leave the builder all the same.
@@ -267,7 +276,10 @@ export default function DashboardBuilderView({
                 });
                 seen = renamed.draft?.dateUpdated ?? seen;
               }
-              await post("/draft/publish", "POST", { dateUpdated: seen });
+              await post("/draft/publish", "POST", {
+                ...(note.trim() ? { note } : {}),
+                dateUpdated: seen,
+              });
               published.current = true;
             }
             // After publishing: a draft is only readable by its owner, so a new owner would lock this out.
@@ -291,7 +303,16 @@ export default function DashboardBuilderView({
             }
             await mutate();
           }}
-        />
+        >
+          {draft ? (
+            <DashboardDraftChanges
+              dashboard={dashboard}
+              draft={draft}
+              note={note}
+              setNote={setNote}
+            />
+          ) : null}
+        </DashboardModal>
       ) : null}
       <Box
         flexGrow="1"
@@ -351,6 +372,14 @@ export default function DashboardBuilderView({
               </Text>
             </Flex>
           </Flex>
+          <Button
+            variant="outline"
+            icon={<PiArrowCounterClockwise />}
+            onClick={() => draftCall("/undo")}
+            disabled={loading || !draft?.undo?.length}
+          >
+            Undo
+          </Button>
           <Tooltip
             enabled={loading || blockCount === 0}
             content={

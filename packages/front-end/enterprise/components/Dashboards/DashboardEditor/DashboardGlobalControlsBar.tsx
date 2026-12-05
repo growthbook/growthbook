@@ -20,6 +20,7 @@ import { DashboardSnapshotContext } from "@/enterprise/components/Dashboards/Das
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import Heading from "@/ui/Heading";
 import Button from "@/ui/Button";
+import styles from "@/enterprise/components/Dashboards/DashboardBuilder.module.scss";
 import DashboardDateControlsDropdown from "./DashboardDateControlsDropdown";
 import DashboardFilterPills from "./DashboardFilterPills";
 import DashboardAddFilterDropdown from "./DashboardAddFilterDropdown";
@@ -262,7 +263,14 @@ export default function DashboardGlobalControlsBar({
   const controlsDisabled = !canModifyControls || saving;
 
   return (
-    <Flex direction="column" gap="3" mt="3" p="3">
+    <Flex
+      direction="column"
+      gap="3"
+      mt="3"
+      px="3"
+      py="2"
+      className={styles.card}
+    >
       <Flex align="center" gap="3" justify="between">
         <Flex align="center" gap="2" wrap="wrap">
           <Flex direction="row" align="center" gap="1" mr="1">
