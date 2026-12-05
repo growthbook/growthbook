@@ -9,6 +9,7 @@ import {
   getUserCodesForOrg,
 } from "back-end/src/services/licenseData";
 import { getContextForUserIdInOrg } from "back-end/src/services/organizations";
+import { findOrganizationById } from "back-end/src/models/OrganizationModel";
 import { SlackUserLinkModel } from "back-end/src/models/SlackUserLinkModel";
 import { SlackWorkspaceConnectionModel } from "back-end/src/models/SlackWorkspaceConnectionModel";
 import type { ApiReqContext } from "back-end/types/api";
@@ -18,10 +19,10 @@ jest.mock("back-end/src/models/EventWebhookModel", () => ({
   EventWebHookModel: { find: () => ({ lean: () => webhooks() }) },
 }));
 jest.mock("back-end/src/models/OrganizationModel", () => ({
-  findOrganizationById: async (id: string) => ({
+  findOrganizationById: jest.fn(async (id: string) => ({
     id,
     name: `Organization ${id}`,
-  }),
+  })),
 }));
 jest.mock("back-end/src/models/SlackUserLinkModel", () => ({
   SlackUserLinkModel: { dangerousFindAllBySlackIdentity: jest.fn() },
@@ -119,6 +120,16 @@ it("rechecks revoked membership", async () => {
     reason: "not_a_member",
   });
   expect(licenseInit).not.toHaveBeenCalled();
+});
+it("refuses a suspended organization", async () => {
+  jest
+    .mocked(findOrganizationById)
+    .mockResolvedValueOnce({ id: "org1", suspended: true } as never);
+  expect(await resolveSlackAssistantTarget(request)).toMatchObject({
+    ok: false,
+    reason: "not_a_member",
+  });
+  expect(getContextForUserIdInOrg).not.toHaveBeenCalled();
 });
 it("loads the organization license for the resolved context", async () => {
   await resolveSlackAssistantTarget(request);

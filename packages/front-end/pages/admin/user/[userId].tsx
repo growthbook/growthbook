@@ -227,8 +227,8 @@ export default function AdminUserPage() {
                       <TableCell>
                         <CopyableCode value={login.ip} />
                       </TableCell>
-                      <TableCell style={{ overflowWrap: "anywhere" }}>
-                        {login.userAgent}
+                      <TableCell>
+                        <Text overflowWrap="anywhere">{login.userAgent}</Text>
                       </TableCell>
                     </TableRow>
                   ))

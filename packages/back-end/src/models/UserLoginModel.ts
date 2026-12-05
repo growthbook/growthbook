@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { logger } from "back-end/src/util/logger";
 
 export interface UserLoginRecord {
   userId: string;
@@ -24,6 +25,7 @@ const UserLoginModel = mongoose.model<UserLoginRecord>(
   userLoginSchema,
 );
 
+// Never throws: a failed write must not block the login or its events
 export async function recordUserLogin(
   userId: string,
   { ip, userAgent }: Pick<UserLoginRecord, "ip" | "userAgent">,
@@ -33,7 +35,7 @@ export async function recordUserLogin(
     ip,
     userAgent,
     dateCreated: new Date(),
-  });
+  }).catch((e) => logger.error(e, "Failed to record login"));
 }
 
 export async function getRecentUserLogins(

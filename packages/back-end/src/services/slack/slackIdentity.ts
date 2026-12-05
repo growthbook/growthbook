@@ -164,9 +164,10 @@ export async function resolveSlackAssistantTarget({
         "Link your Slack account to the GrowthBook organization connected to this workspace.",
     };
   const org = await findOrganizationById(connection.organization);
-  const context = org
-    ? await getContextForUserIdInOrg(org, link.growthbookUserId)
-    : null;
+  const context =
+    org && !org.suspended
+      ? await getContextForUserIdInOrg(org, link.growthbookUserId)
+      : null;
   if (!context)
     return {
       ok: false,

@@ -87,10 +87,7 @@ export async function getUser(req: AuthRequest, res: Response) {
     req.userId = user.id;
     req.currentUser = user;
     // The login callback ran before this user existed, so it recorded nothing
-    await recordUserLogin(
-      user.id,
-      getUserLoginPropertiesFromRequest(req),
-    ).catch((e) => req.log.error(e, "Failed to record first login"));
+    await recordUserLogin(user.id, getUserLoginPropertiesFromRequest(req));
   }
 
   if (!req.userId) {

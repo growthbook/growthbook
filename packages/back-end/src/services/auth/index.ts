@@ -135,6 +135,11 @@ export function getInitialDataFromJWT(user: IdToken): JWTInfo {
   };
 }
 
+// Self-hosted users are suspended by their own admin, not by GrowthBook
+export const USER_SUSPENDED_MESSAGE = `Your account has been suspended. Please contact ${
+  IS_CLOUD ? "support@growthbook.io" : "your GrowthBook administrator"
+} for assistance.`;
+
 export async function processJWT(
   req: AuthRequest & { user: IdToken },
   res: Response<unknown, EventUserForResponseLocals>,
@@ -188,11 +193,7 @@ export async function processJWT(
 
   if (user) {
     if (user.suspended) {
-      res.status(403).json({
-        status: 403,
-        message:
-          "Your account has been suspended. Please contact support@growthbook.io for assistance.",
-      });
+      res.status(403).json({ status: 403, message: USER_SUSPENDED_MESSAGE });
       return;
     }
 

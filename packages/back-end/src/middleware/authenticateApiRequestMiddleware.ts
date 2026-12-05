@@ -59,7 +59,11 @@ import {
   isProxyLoadReport,
   isProxyTokenRequest,
 } from "back-end/src/util/superAdminRequests";
-import { getAuthConnection, processJWT } from "back-end/src/services/auth";
+import {
+  getAuthConnection,
+  processJWT,
+  USER_SUSPENDED_MESSAGE,
+} from "back-end/src/services/auth";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import {
   getRequestSource,
@@ -300,10 +304,7 @@ function authenticateWithApiKey(
           throw new Error("Could not find user attached to this API key");
         }
         if (req.user.suspended) {
-          return res.status(403).json({
-            message:
-              "Your account has been suspended. Please contact support@growthbook.io for assistance.",
-          });
+          return res.status(403).json({ message: USER_SUSPENDED_MESSAGE });
         }
         // A user's tokens never carry their super admin access; that takes a
         // super admin token. Deprecated exception: a self-hosted GrowthBook

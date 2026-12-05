@@ -2088,7 +2088,10 @@ export async function getContextForApiKeyIdInOrg(
     return null;
   }
   const user = key.userId ? await getUserById(key.userId) : null;
-  if (key.userId && (!user || org.settings?.disablePersonalAccessTokens)) {
+  if (
+    key.userId &&
+    (!user || user.suspended || org.settings?.disablePersonalAccessTokens)
+  ) {
     return null;
   }
   if (user && !org.members.some((m) => m.id === user.id)) {
@@ -2098,7 +2101,10 @@ export async function getContextForApiKeyIdInOrg(
   const requester = requesterId ? await getUserById(requesterId) : null;
   if (
     requesterId &&
-    (key.userId || !requester || !org.members.some((m) => m.id === requesterId))
+    (key.userId ||
+      !requester ||
+      requester.suspended ||
+      !org.members.some((m) => m.id === requesterId))
   ) {
     return null;
   }
@@ -2215,7 +2221,7 @@ export async function getContextForUserIdInOrg(
   userId: string,
 ): Promise<ApiReqContext | null> {
   const user = await getUserById(userId);
-  if (!user) return null;
+  if (!user || user.suspended) return null;
 
   const isMember = org.members.some((m) => m.id === user.id);
   if (!isMember) return null;
