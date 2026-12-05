@@ -2644,7 +2644,7 @@ export async function postSnapshot(
       experiment,
       datasource,
       dimension,
-      organization: context.org.id,
+      context,
       phase: phaseIndex,
     });
   }

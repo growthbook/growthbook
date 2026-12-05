@@ -59,7 +59,10 @@ const writableEphemeralPipeline = {
   writeDataset: "gb",
 };
 
-const context = { org: { id: "org_1" } } as never;
+const context = {
+  org: { id: "org_1" },
+  permissions: { canReadMultiProjectResource: () => true },
+} as never;
 
 function mockPipelineEligible() {
   (getSourceIntegrationObject as jest.Mock).mockReturnValue({

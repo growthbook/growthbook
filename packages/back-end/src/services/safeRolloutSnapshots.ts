@@ -19,6 +19,8 @@ import {
   expandMetricGroups,
   ExperimentMetricInterface,
   getAllMetricIdsFromExperiment,
+  getDimensionsWithSpecifiedSlices,
+  getExposureQueryDimensions,
   getMetricSnapshotSettings,
   isBinomialMetric,
   isFactMetric,
@@ -67,11 +69,7 @@ import { createEvent, CreateEventData } from "back-end/src/models/EventModel";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
 import { determineNextSafeRolloutSnapshotAttempt } from "back-end/src/enterprise/saferollouts/safeRolloutUtils";
 import { getPValueThresholdForProject } from "back-end/src/services/organizations";
-import {
-  getDimensionsWithSpecifiedSlices,
-  getExposureQueryDimensions,
-  planResultsRunnerQueryDimensions,
-} from "back-end/src/services/dimensions";
+import { planResultsRunnerQueryDimensions } from "back-end/src/services/dimensions";
 import { getSourceIntegrationObject } from "./datasource";
 import { computeResultsStatus, isJoinableMetric } from "./experiments";
 

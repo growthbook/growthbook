@@ -655,6 +655,7 @@ export async function planExperimentUpdate(
         exposureQueryId: effectiveExposureQueryId,
         exposureQueryIdentifierType: effectiveExposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
+        previousDimensionIds: experiment.precomputedUnitDimensionIds,
       });
     }
   }

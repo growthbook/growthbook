@@ -1,5 +1,6 @@
 export * from "./dimension-ids";
 export * from "./dimension-timing";
+export * from "./dimension-settings";
 export * from "./experiments";
 export * from "./adjustment-impact";
 export * from "./new-metrics-update";

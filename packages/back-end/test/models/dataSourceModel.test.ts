@@ -1,7 +1,9 @@
 import { Permissions, roleToPermissionMap } from "shared/permissions";
+import cloneDeep from "lodash/cloneDeep";
 import {
   DataSourceInterface,
   DataSourceSettings,
+  ExposureQuery,
 } from "shared/types/datasource";
 import { OrganizationInterface } from "shared/types/organization";
 import {
@@ -15,6 +17,7 @@ import { testQueryValidity } from "back-end/src/services/datasource";
 import { usingFileConfig } from "back-end/src/init/config";
 import { ReqContext } from "back-end/types/request";
 import { getCollection } from "back-end/src/util/mongo.util";
+import { upgradeDatasourceObject } from "back-end/src/util/migrations";
 import {
   connectTestMongo,
   disconnectTestMongo,
@@ -672,5 +675,96 @@ describe("removeProjectFromDatasources", () => {
       (await datasources().findOne({ id: "ds_other_org" }))?.projects,
     ).toEqual(["prj_a"]);
     expect(await queryProjects("ds_other_org")).toEqual([["prj_a"]]);
+  });
+});
+
+describe("storing dimension settings", () => {
+  const datasources = () => getCollection("datasources");
+  const org = { id: "org_dims" } as OrganizationInterface;
+  const context = {
+    org,
+    permissions: new Permissions({
+      global: {
+        permissions: roleToPermissionMap("admin", org),
+        limitAccessByEnvironment: false,
+        environments: [],
+      },
+      projects: {},
+    }),
+    forgetDataSourceRefs: () => undefined,
+    auditLog: jest.fn(),
+  } as unknown as ReqContext;
+  const query: ExposureQuery = {
+    id: "eq_users",
+    name: "Users",
+    userIdType: "user_id",
+    userIdTypes: ["user_id"],
+    query: "SELECT 1",
+    dimensions: ["country"],
+    dimensionMetadata: [{ dimension: "country", specifiedSlices: ["US"] }],
+  };
+  const stored = (settings: DataSourceSettings) => ({
+    id: "ds_dims",
+    organization: org.id,
+    name: "Warehouse",
+    type: "postgres",
+    params: "",
+    projects: [],
+    settings,
+    dateCreated: new Date(),
+    dateUpdated: new Date(),
+  });
+
+  // Saves a rename of the query, starting from the data source as a read
+  // returns it, and returns the settings left in the database.
+  async function renameQuery(settings: DataSourceSettings) {
+    await datasources().insertOne(stored(cloneDeep(settings)));
+    const datasource = upgradeDatasourceObject(
+      stored(cloneDeep(settings)) as DataSourceInterface,
+    );
+    const [readQuery] = datasource.settings.queries?.exposure ?? [];
+    await updateDataSource(
+      context,
+      datasource,
+      {
+        settings: {
+          ...datasource.settings,
+          queries: { exposure: [{ ...readQuery, name: "Renamed" }] },
+        },
+      },
+      { skipExposureQueryValidation: true },
+    );
+    return (await datasources().findOne({ id: "ds_dims" }))?.settings;
+  }
+
+  beforeAll(connectTestMongo);
+  afterAll(disconnectTestMongo);
+  beforeEach(() => mockedUsingFileConfig.mockReturnValue(false));
+  afterEach(() => datasources().deleteMany({}));
+
+  it("stores dimension settings only once the data source is confirmed", async () => {
+    const unconfirmed = await renameQuery({ queries: { exposure: [query] } });
+    expect(unconfirmed.queries.exposure[0].name).toBe("Renamed");
+    expect(unconfirmed).not.toHaveProperty("exposureDimensionSettings");
+    expect(unconfirmed.queries.exposure[0]).not.toHaveProperty(
+      "postStratificationDimensions",
+    );
+
+    await datasources().deleteMany({});
+    const confirmed = await renameQuery({
+      exposureDimensionSettingsConfirmed: true,
+      exposureDimensionSettings: [
+        { dimension: "exp:country", precompute: false },
+      ],
+      queries: {
+        exposure: [{ ...query, postStratificationDimensions: [] }],
+      },
+    });
+    expect(confirmed.exposureDimensionSettings).toEqual([
+      { dimension: "exp:country", precompute: false },
+    ]);
+    expect(confirmed.queries.exposure[0].postStratificationDimensions).toEqual(
+      [],
+    );
   });
 });

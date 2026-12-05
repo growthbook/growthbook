@@ -12,8 +12,11 @@ import {
 } from "shared/validators";
 import {
   DEFAULT_DIMENSION_TIMING,
+  getDimensionsWithSpecifiedSlices,
+  getExposureQueryDimensions,
   getLatestPhaseVariations,
   parseDimensionId,
+  trimPrecomputedDimensionsToMaxCells,
 } from "shared/experiments";
 import {
   MAX_CLUSTER_SUBUNIT_DIMENSIONS,
@@ -21,7 +24,7 @@ import {
   PRECOMPUTED_DIMENSION_PREFIX,
 } from "shared/constants";
 import { isExperimentCoveredByIncrementalPipeline } from "shared/enterprise";
-import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
+import { DataSourceInterface } from "shared/types/datasource";
 import { DimensionInterface } from "shared/types/dimension";
 import {
   DimensionForSnapshot,
@@ -30,7 +33,10 @@ import {
   SnapshotType,
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
-import { findDimensionsByIds } from "back-end/src/models/DimensionModel";
+import {
+  findDimensionsByOrganization,
+  findDimensionsByIds,
+} from "back-end/src/models/DimensionModel";
 import { getExposureQuery } from "back-end/src/integrations/sql/queries/exposure-query";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
 import {
@@ -38,77 +44,6 @@ import {
   testDimensionQueryValidity,
 } from "back-end/src/services/datasource";
 import { logger } from "back-end/src/util/logger";
-
-// Gets all Dimensions from the exposure query
-export function getExposureQueryDimensions({
-  exposureQuery,
-}: {
-  exposureQuery: ExposureQuery;
-}): ExperimentDimension[] {
-  return exposureQuery.dimensions.map((d) => {
-    return {
-      type: "experiment",
-      id: d,
-    };
-  });
-}
-
-// Gets all exposure query dimensions with specified slices
-export function getDimensionsWithSpecifiedSlices({
-  dimensions,
-  exposureQuery,
-}: {
-  dimensions: ExperimentDimension[];
-  exposureQuery: ExposureQuery;
-}): ExperimentDimensionWithSpecifiedSlices[] {
-  return (
-    exposureQuery.dimensionMetadata?.flatMap((d) => {
-      if (
-        d.specifiedSlices?.length &&
-        dimensions.some((dim) => dim.id === d.dimension)
-      ) {
-        return [
-          {
-            type: "experiment",
-            id: d.dimension,
-            specifiedSlices: d.specifiedSlices,
-          },
-        ];
-      }
-      return [];
-    }) ?? []
-  );
-}
-
-export function trimPrecomputedDimensionsToMaxCells(
-  dimensions: ExperimentDimensionWithSpecifiedSlices[],
-  nVariations: number,
-): ExperimentDimensionWithSpecifiedSlices[] {
-  let totalLevels = countDimensionLevels(dimensions, nVariations);
-  const maxCells = 1000;
-  while (totalLevels > maxCells) {
-    dimensions = dimensions.slice(0, -1);
-    if (dimensions.length === 0) {
-      break;
-    }
-    totalLevels = countDimensionLevels(dimensions, nVariations);
-  }
-
-  return dimensions;
-}
-
-export function countDimensionLevels(
-  dimensions: ExperimentDimensionWithSpecifiedSlices[],
-  nVariations: number,
-): number {
-  const nLevels: number[] = [];
-  dimensions.forEach((dim) => {
-    // add 1 for __other__ slice
-    nLevels.push(dim.specifiedSlices.length + 1);
-  });
-
-  return nLevels.reduce((acc, n) => acc * n, 1) * nVariations;
-}
 
 type PrecomputedUnitDimensionSkip = {
   reason:
@@ -278,7 +213,8 @@ export async function getEligiblePrecomputedUnitDimensionIds({
   return dimensions.map((dimension) => dimension.id);
 }
 
-export function datasourceHasWritableEphemeralPipeline({
+// Either Pipeline Mode
+export function datasourceHasWritablePipeline({
   context,
   datasource,
 }: {
@@ -290,9 +226,21 @@ export function datasourceHasWritableEphemeralPipeline({
   return (
     !!integration.getSourceProperties().supportsWritingTables &&
     !!pipelineSettings?.allowWriting &&
-    pipelineSettings?.mode === "ephemeral" &&
     !!pipelineSettings?.writeDataset &&
     orgHasPremiumFeature(context.org, "pipeline-mode")
+  );
+}
+
+export function datasourceHasWritableEphemeralPipeline({
+  context,
+  datasource,
+}: {
+  context: ReqContext;
+  datasource: DataSourceInterface;
+}): boolean {
+  return (
+    datasource.settings.pipelineSettings?.mode === "ephemeral" &&
+    datasourceHasWritablePipeline({ context, datasource })
   );
 }
 
@@ -309,6 +257,7 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   exposureQueryId,
   exposureQueryIdentifierType,
   dimensionIds,
+  previousDimensionIds = [],
 }: {
   context: ReqContext;
   datasource: DataSourceInterface | null;
@@ -317,6 +266,9 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
   exposureQueryId: string | undefined;
   exposureQueryIdentifierType?: string;
   dimensionIds: string[];
+  // Already on the experiment: not re-checked for read access, so other edits
+  // keep working after a dimension's projects change.
+  previousDimensionIds?: string[];
 }): Promise<void> {
   // Nothing to validate when clearing the config
   if (dimensionIds.length === 0) {
@@ -359,12 +311,21 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     dimensionIds,
   });
 
-  const missing = skipped.filter((s) => s.reason === "not-found");
+  const addedIds = dimensionIds.filter(
+    (id) => !previousDimensionIds.includes(id),
+  );
+  const unreadable = (
+    await findDimensionsByIds(addedIds, context.org.id)
+  ).filter((d) => !context.permissions.canReadMultiProjectResource(d.projects));
+  const missing = [
+    ...skipped
+      .filter((s) => s.reason === "not-found")
+      .map((s) => s.dimensionId),
+    ...unreadable.map((d) => d.id),
+  ];
   if (missing.length > 0) {
     throw new Error(
-      `Unknown precomputedUnitDimensionIds: ${missing
-        .map((s) => s.dimensionId)
-        .join(", ")}`,
+      `Unknown precomputedUnitDimensionIds: ${missing.join(", ")}`,
     );
   }
 
@@ -390,6 +351,65 @@ export async function assertExperimentPrecomputedUnitDimensionIdsAreValid({
     }
     throw new Error(
       `precomputedUnitDimension "${invalidDimension.dimensionId}" userIdType does not match the experiment exposure query`,
+    );
+  }
+}
+
+type DimensionWriteFields = Pick<
+  DimensionInterface,
+  "datasource" | "userIdType" | "precompute" | "projects"
+> & { id?: string };
+
+export async function assertDimensionWriteAllowed(
+  context: ReqContext,
+  datasource: DataSourceInterface,
+  dimension: DimensionWriteFields,
+  existing?: DimensionWriteFields,
+): Promise<void> {
+  const datasourceProjects = datasource.projects ?? [];
+  // Unchanged scopes are left alone so existing dimensions stay editable.
+  const scopeChanged =
+    !existing ||
+    existing.datasource !== dimension.datasource ||
+    !isEqual(existing.projects ?? [], dimension.projects ?? []);
+  const outsideDatasource =
+    scopeChanged && datasourceProjects.length
+      ? (dimension.projects ?? []).filter(
+          (p) => !datasourceProjects.includes(p),
+        )
+      : [];
+  if (outsideDatasource.length) {
+    throw new Error(
+      `Projects ${outsideDatasource.join(", ")} are not part of the Data Source's Projects`,
+    );
+  }
+
+  const precomputeChanged =
+    !existing?.precompute ||
+    existing.datasource !== dimension.datasource ||
+    existing.userIdType !== dimension.userIdType;
+  if (!dimension.precompute || !precomputeChanged) return;
+
+  // Pre-computing a SQL dimension adds warehouse queries to every experiment
+  // refresh, so it is capped like the experiment-level list. The Incremental
+  // Pipeline runs each one as a breakdown after the Overall Results update.
+  if (!datasourceHasWritablePipeline({ context, datasource })) {
+    throw new Error(
+      "Pre-computing a dimension requires a Data Source with Pipeline Mode enabled",
+    );
+  }
+  const precomputed = (
+    await findDimensionsByOrganization(context.org.id)
+  ).filter(
+    (d) =>
+      d.datasource === datasource.id &&
+      d.precompute &&
+      d.userIdType === dimension.userIdType &&
+      d.id !== dimension.id,
+  );
+  if (precomputed.length >= MAX_PRECOMPUTED_UNIT_DIMENSIONS) {
+    throw new Error(
+      `A maximum of ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} dimensions per identifier type can be pre-computed`,
     );
   }
 }
