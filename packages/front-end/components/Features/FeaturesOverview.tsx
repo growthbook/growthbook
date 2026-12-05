@@ -73,10 +73,7 @@ import useApi from "@/hooks/useApi";
 import { useContextualBandits } from "@/hooks/useContextualBandits";
 import PremiumTooltip from "@/components/Marketing/PremiumTooltip";
 import { useUser } from "@/services/UserContext";
-import {
-  FeatureUsageSparkline,
-  useFeatureUsage,
-} from "@/components/Features/FeatureUsageGraph";
+import EvaluationsGraph from "@/components/Features/EvaluationsGraph";
 import useOrgSettings from "@/hooks/useOrgSettings";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
@@ -222,8 +219,6 @@ export default function FeaturesOverview({
   const { apiCall } = useAuth();
 
   const { hasCommercialFeature } = useUser();
-
-  const { showFeatureUsage } = useFeatureUsage();
 
   const allEnvironments = useEnvironments();
   const environments = useMemo(
@@ -1043,14 +1038,14 @@ export default function FeaturesOverview({
 
         {/* Its box brings its own margin; without markdown it renders nothing. */}
         <CustomMarkdown page={"feature"} variables={variables} />
+        <Box mb="4" minWidth="0">
+          <EvaluationsGraph feature={feature} />
+        </Box>
         <SectionFrame
           title="Environments"
           mb="4"
           actions={
             <Flex align="center" gap="5">
-              {showFeatureUsage ? (
-                <FeatureUsageSparkline valueType={feature.valueType} />
-              ) : null}
               {environmentActions}
             </Flex>
           }

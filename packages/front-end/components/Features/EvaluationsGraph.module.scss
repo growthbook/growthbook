@@ -1,0 +1,16 @@
+.ghostBar {
+  background: var(--gray-a4);
+  border-radius: 2px 2px 0 0;
+}
+
+.setupCard {
+  max-width: 460px;
+  text-align: center;
+  background: var(--color-panel-solid);
+  border-radius: var(--radius-3);
+  box-shadow: var(--shadow-3);
+}
+
+.swatch {
+  border-radius: 2px;
+}

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   assertTargetingDestination,
   canCommentOnRevisionEntity,
@@ -54,6 +55,8 @@ import {
   getFeaturePageDefaultVersion,
   naiveFlattenV1Rules,
   evalDeterministicPrereqValue,
+  getDataSourceEnvironments,
+  isFeatureUsageDataSource,
 } from "shared/util";
 import {
   statusFromStandingVerdicts,
@@ -78,8 +81,8 @@ import {
   RevisionRampUpdateAction,
   SafeRolloutInterface,
   SafeRolloutRule,
+  featureUsageRangeValidator,
 } from "shared/validators";
-import { FeatureUsageLookback } from "shared/types/integrations";
 import {
   ContextualBanditRefRule,
   ExperimentRefRule,
@@ -89,8 +92,6 @@ import {
   FeatureTestResult,
   FeatureMetaInfo,
   JSONSchemaDef,
-  FeatureUsageData,
-  FeatureUsageDataPoint,
 } from "shared/types/feature";
 import { FeatureUsageRecords } from "shared/types/realtime";
 import { EventUserForResponseLocals } from "shared/types/events/event-types";
@@ -288,9 +289,12 @@ import {
 } from "back-end/src/models/ExperimentModel";
 import { ApiReqContext } from "back-end/types/api";
 import { getAllCodeRefsForFeature } from "back-end/src/models/FeatureCodeRefs";
-import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import { repairFeatureDriftIfNeeded } from "back-end/src/services/featureDriftRepair";
-import { getGrowthbookDatasource } from "back-end/src/models/DataSourceModel";
+import { getDataSourceById } from "back-end/src/models/DataSourceModel";
+import {
+  FeatureUsageGraphResponse,
+  getFeatureUsageGraph,
+} from "back-end/src/services/featureUsageGraph";
 import {
   assertCanPublishPendingFeatureDrafts,
   assertValidExperimentPhases,
@@ -308,7 +312,11 @@ import {
 } from "back-end/src/services/experiment-feature";
 import { validateSafeRolloutFields } from "back-end/src/validators/safe-rollout";
 import { getSafeRolloutRuleFromFeature } from "back-end/src/routers/safe-rollout/safe-rollout.helper";
-import { UnrecoverableApiError, NotFoundError } from "back-end/src/util/errors";
+import {
+  BadRequestError,
+  UnrecoverableApiError,
+  NotFoundError,
+} from "back-end/src/util/errors";
 import {
   MAX_IDS_QUERY_LENGTH,
   parseIdsQuery,
@@ -350,6 +358,7 @@ import {
   NewFeatureInput,
   prepareNewFeature,
 } from "back-end/src/services/featureCreate";
+import { getEventForwarderMetadataForDatasource } from "back-end/src/services/eventForwarder/config";
 import {
   getSavedGroupIdsForFeatureDefinitions,
   loadSavedGroupsWithNested,
@@ -6315,117 +6324,62 @@ export async function getFeatureById(
   });
 }
 
+const featureUsageQueryValidator = z.object({
+  datasourceId: z.string(),
+  environments: z.string().optional(),
+  range: featureUsageRangeValidator.optional(),
+});
+
 export async function getFeatureUsage(
-  req: AuthRequest<null, { id: string }, { lookback?: FeatureUsageLookback }>,
-  res: Response<{ status: 200; usage: FeatureUsageData }>,
+  req: AuthRequest<null, { id: string }, unknown>,
+  res: Response<{ status: 200 } & FeatureUsageGraphResponse>,
 ) {
   const context = getContextFromReq(req);
-  const { org } = context;
+  const query = featureUsageQueryValidator.parse(req.query);
 
-  const { id } = req.params;
-  const feature = await getFeature(context, id);
-
+  const feature = await getFeature(context, req.params.id);
   if (!feature) {
-    throw new NotFoundError("Could not find feature");
+    throw new NotFoundError("Could not find Feature Flag");
+  }
+  const datasource = await getDataSourceById(context, query.datasourceId);
+  if (!datasource) {
+    throw new NotFoundError("Could not find Data Source");
+  }
+  if (!isFeatureUsageDataSource(datasource, feature.project)) {
+    throw new BadRequestError(
+      "This Data Source can't show evaluations for this Feature Flag.",
+    );
   }
 
-  const allEnvironments = getEnvironments(org);
-
-  const environments = filterEnvironmentsByFeature(allEnvironments, feature);
-
-  //TODO: handle multiple datasources with feature tracking
-  const ds = await getGrowthbookDatasource(context);
-  if (!ds) {
-    throw new Error("No tracking datasource configured");
-  }
-
-  const integration = getSourceIntegrationObject(context, ds, true);
-  if (!integration.getFeatureUsage) {
-    throw new Error("Tracking datasource does not support feature usage");
-  }
-
-  const lookback = req.query.lookback || "15minute";
-
-  const { start, rows } = await integration.getFeatureUsage(
-    feature.id,
-    lookback,
+  // Each set of environments is its own saved result, so only the ones the
+  // picker offers count: the Data Source's own (or its Event Forwarder's), or
+  // every environment when it lists none
+  const environments = [
+    ...new Set((query.environments ?? "").split(",").filter(Boolean)),
+  ].sort();
+  const orgEnvironments = getEnvironmentIdsFromOrg(context.org);
+  // The stored Data Source has no Event Forwarder config, whose environments
+  // replace its own list, so it's loaded the way the picker gets it
+  const datasourceEnvironments = getDataSourceEnvironments({
+    ...datasource,
+    eventForwarderConfig: await getEventForwarderMetadataForDatasource(
+      context,
+      datasource,
+    ),
+  }).filter((e) => orgEnvironments.includes(e));
+  const known = new Set(
+    datasourceEnvironments.length ? datasourceEnvironments : orgEnvironments,
   );
-
-  function createTimeseries() {
-    const datapoints: FeatureUsageDataPoint[] = [];
-    for (let i = 0; i < 50; i++) {
-      const ts = new Date(start);
-      if (lookback === "15minute") {
-        ts.setMinutes(ts.getMinutes() + i);
-      } else if (lookback === "hour") {
-        ts.setMinutes(ts.getMinutes() + 5 * i);
-      } else if (lookback === "day") {
-        ts.setHours(ts.getHours() + i);
-      } else {
-        ts.setHours(ts.getHours() + 6 * i);
-      }
-
-      if (ts > new Date()) {
-        break;
-      }
-
-      datapoints.push({
-        t: ts.getTime(),
-        v: {},
-      });
-    }
-    return datapoints;
+  const unknown = environments.filter((e) => !known.has(e));
+  if (unknown.length) {
+    throw new BadRequestError(`Unknown environments: ${unknown.join(", ")}.`);
   }
 
-  const getTSIndex = (timestamp: Date, data: FeatureUsageDataPoint[]) => {
-    const t = timestamp.getTime();
-
-    for (let i = 0; i < data.length; i++) {
-      if (data[i].t > t) {
-        return i - 1;
-      }
-    }
-    // If we get here, the timestamp is in the future
-    return data.length - 1;
-  };
-
-  const usage: FeatureUsageData = {
-    byRuleId: createTimeseries(),
-    bySource: createTimeseries(),
-    byValue: createTimeseries(),
-    total: 0,
-  };
-
-  const validEnvs = new Set(environments.map((e) => e.id));
-
-  function updateRecord(
-    data: FeatureUsageDataPoint[],
-    key: string,
-    ts: Date,
-    evaluations: number,
-  ) {
-    const idx = getTSIndex(ts, data);
-    if (!data[idx]) return;
-    data[idx].v[key] = (data[idx].v[key] || 0) + evaluations;
-  }
-
-  rows.forEach((d) => {
-    // Skip invalid environments (sanity check)
-    if (!d.environment || !validEnvs.has(d.environment)) return;
-
-    // Overall
-    usage.total += d.evaluations;
-    updateRecord(usage.bySource, d.source, d.timestamp, d.evaluations);
-    updateRecord(usage.byValue, d.value, d.timestamp, d.evaluations);
-    if (d.ruleId) {
-      updateRecord(usage.byRuleId, d.ruleId, d.timestamp, d.evaluations);
-    }
+  const response = await getFeatureUsageGraph(context, feature, datasource, {
+    environments,
+    range: query.range ?? "30d",
   });
-
-  res.status(200).json({
-    status: 200,
-    usage,
-  });
+  res.status(200).json({ status: 200, ...response });
 }
 
 export async function getRealtimeUsage(

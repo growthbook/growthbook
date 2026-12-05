@@ -86,6 +86,7 @@ const dataSourceAuditConfig = {
     "dateUpdated",
     "type",
     "projects",
+    "environments",
     "settings",
   ],
 } as const;
@@ -108,6 +109,7 @@ const dataSourceSchema = new mongoose.Schema<DataSourceDocument>({
     type: [String],
     index: true,
   },
+  environments: [String],
   settings: {},
   verifyServerCert: Boolean,
 });
@@ -546,6 +548,7 @@ export async function createDataSource(
   id?: string,
   description: string = "",
   projects?: string[],
+  environments?: string[],
 ) {
   if (usingFileConfig()) {
     throw new Error("Cannot add. Data sources managed by config.yml");
@@ -592,6 +595,9 @@ export async function createDataSource(
     params: encryptParams(params),
     projects,
     verifyServerCert: getNextVerifyServerCert(type, {}, params, null),
+    ...(environments?.length
+      ? { environments: [...new Set(environments)] }
+      : {}),
   };
 
   const skipManagedWarehouseConnection =
@@ -1021,8 +1027,13 @@ export async function _dangerousGetAllDatasources(): Promise<
   return all.map(toInterface);
 }
 
+/**
+ * @param forwarderEnvironments The Event Forwarder's environments, which
+ * replace the Data Source's own list when it has a forwarder.
+ */
 export function toDataSourceApiInterface(
   datasource: DataSourceInterface,
+  forwarderEnvironments?: string[],
 ): ApiDataSource {
   const settings = datasource.settings;
   // As the query runner reads them; negatives are left out so a GET echo saves
@@ -1036,6 +1047,7 @@ export function toDataSourceApiInterface(
     name: datasource.name || "",
     description: datasource.description || "",
     projectIds: datasource.projects || [],
+    environments: forwarderEnvironments ?? datasource.environments ?? [],
     identifierTypes: (settings?.userIdTypes || []).map((identifier) => ({
       id: identifier.userIdType,
       description: identifier.description || "",

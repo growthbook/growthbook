@@ -1081,9 +1081,6 @@
   },
   "packages/front-end/components/Features/FeatureDiagnostics.tsx": {
     "no-restricted-syntax": {
-      "count": 2
-    },
-    "react-hooks/incompatible-library": {
       "count": 1
     }
   },
@@ -1139,11 +1136,6 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 2
-    }
-  },
-  "packages/front-end/components/Features/FeatureUsageGraph.tsx": {
-    "no-restricted-imports": {
-      "count": 1
     }
   },
   "packages/front-end/components/Features/FeatureValueField.tsx": {

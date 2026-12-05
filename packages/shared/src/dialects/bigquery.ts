@@ -151,6 +151,7 @@ export const bigQueryDialect: SqlDialect = {
   // DATETIME column is its own wall-clock value, so it round-trips exactly.
   exactTimestampLiteral: (quoted: string) => quoted,
   castToString: (col: string) => `cast(${col} as string)`,
+  jsonToString: (col: string) => `TO_JSON_STRING(${col})`,
   ...createLikeMatchFns({
     escapeStringLiteral: bigQueryEscapeStringLiteral,
     emitEscapeClause: false,

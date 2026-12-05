@@ -98,6 +98,11 @@ export const apiDataSourceValidator = namedSchema(
       name: z.string(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH),
       projectIds: z.array(z.string()),
+      environments: z
+        .array(z.string())
+        .describe(
+          "Environments this Data Source holds data for; empty means any. An Event Forwarder Data Source uses its forwarder's environments instead.",
+        ),
       eventTracker: z.string(),
       identifierTypes: z.array(
         z.object({
@@ -297,6 +302,12 @@ export const updateDataSourceValidator = {
       name: z.string().min(1).optional(),
       description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
       projectIds: z.array(z.string()).optional(),
+      environments: z
+        .array(z.string())
+        .optional()
+        .describe(
+          "Replaces the list; send `[]` for any environment. Not accepted for an Event Forwarder Data Source, whose environments are set on the forwarder.",
+        ),
       ...dataSourceSettingsInput,
     })
     .strict(),
@@ -500,6 +511,10 @@ export const postDataSourceValidator = {
       name: z.string().min(1),
       description: z.string().max(MAX_DESCRIPTION_LENGTH).optional(),
       projectIds: z.array(z.string()).optional(),
+      environments: z
+        .array(z.string())
+        .optional()
+        .describe("Leave out for any environment"),
       connection: apiDataSourceConnectionValidator.describe(
         "Credentials are stored encrypted and never returned",
       ),

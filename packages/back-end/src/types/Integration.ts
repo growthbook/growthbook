@@ -1,3 +1,4 @@
+import type { FeatureUsageResultRow } from "shared/validators";
 import { ExperimentMetricInterface } from "shared/experiments";
 import { TemplateVariables } from "shared/types/sql";
 import {
@@ -37,8 +38,6 @@ import {
   ExperimentExposuresQueryResponse,
   FeatureEvalDiagnosticsQueryParams,
   FeatureEvalDiagnosticsQueryResponse,
-  FeatureUsageAggregateRow,
-  FeatureUsageLookback,
   IncrementalRefreshStatisticsQueryParams,
   IncrementalWithNoOutputQueryResponse,
   InformationSchema,
@@ -80,6 +79,7 @@ import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import { DimensionInterface } from "shared/types/dimension";
 import { FactMetricInterface } from "shared/types/fact-table";
 import { MetricInterface, MetricType } from "shared/types/metric";
+import type { FeatureUsageGraphQueryParams } from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import { ReqContext } from "back-end/types/request";
 
 export type { MetricAnalysisParams };
@@ -360,8 +360,6 @@ export interface SourceIntegrationInterface<
     externalId: string,
     metadata?: Record<string, string>,
   ): Promise<ExternalQueryStatus>;
-  getFeatureUsage?(
-    feature: string,
-    lookback: FeatureUsageLookback,
-  ): Promise<{ start: number; rows: FeatureUsageAggregateRow[] }>;
+  getFeatureUsageGraphQuery?(params: FeatureUsageGraphQueryParams): string;
+  runFeatureUsageGraphQuery?(query: string): Promise<FeatureUsageResultRow[]>;
 }

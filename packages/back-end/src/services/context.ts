@@ -42,6 +42,7 @@ import {
   InternalServerError,
 } from "back-end/src/util/errors";
 import { SdkConnectionCacheModel } from "back-end/src/models/SdkConnectionCacheModel";
+import { FeatureUsageResultModel } from "back-end/src/models/FeatureUsageResultModel";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
 import { DashboardVersionModel } from "back-end/src/enterprise/models/DashboardVersionModel";
 import { orgHasPremiumFeature } from "back-end/src/enterprise";
@@ -172,6 +173,7 @@ export type ModelName =
   | "experimentSnapshotAnalysisChunks"
   | "sqlResultChunks"
   | "sdkConnectionCache"
+  | "featureUsageResults"
   | "sdkWebhooks"
   | "savedGroups"
   | "savedGroupUploads"
@@ -244,6 +246,7 @@ export const modelClasses = {
   experimentSnapshotAnalysisChunks: ExperimentSnapshotAnalysisChunkModel,
   sqlResultChunks: SqlResultChunkModel,
   sdkConnectionCache: SdkConnectionCacheModel,
+  featureUsageResults: FeatureUsageResultModel,
   sdkWebhooks: SdkWebhookModel,
   savedGroups: SavedGroupModel,
   savedGroupUploads: SavedGroupUploadModel,
@@ -450,6 +453,7 @@ export class ReqContextClass {
         new ExperimentSnapshotAnalysisChunkModel(this),
       sqlResultChunks: new SqlResultChunkModel(this),
       sdkConnectionCache: new SdkConnectionCacheModel(this),
+      featureUsageResults: new FeatureUsageResultModel(this),
       sdkWebhooks: new SdkWebhookModel(this),
       savedGroups: new SavedGroupModel(this),
       savedGroupUploads: new SavedGroupUploadModel(this),

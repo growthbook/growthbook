@@ -1,0 +1,186 @@
+import { createHash } from "crypto";
+import { FeatureInterface } from "shared/types/feature";
+import { DataSourceInterface } from "shared/types/datasource";
+import {
+  ExplorationConfig,
+  FeatureUsageRange,
+  FeatureUsageResultInterface,
+} from "shared/validators";
+import {
+  calculateProductAnalyticsDateRange,
+  getDateGranularity,
+} from "shared/enterprise";
+import {
+  formatQueryExecutionErrorForApi,
+  getActiveFeatureUsageQuery,
+} from "shared/util";
+import { getSourceIntegrationObject } from "back-end/src/services/datasource";
+import { FEATURE_USAGE_CACHE_MINUTES } from "back-end/src/util/secrets";
+import { ReqContext } from "back-end/types/request";
+import { logger } from "back-end/src/util/logger";
+
+// Any viewer runs the query when the saved result is older than the cache
+// time. It returns only counts by value, and the cache keeps warehouse load to
+// one query per cache period for each Feature Flag and set of options.
+const FEATURE_USAGE_CACHE_MS = FEATURE_USAGE_CACHE_MINUTES * 60 * 1000;
+
+// Error results are rerun sooner, so a fixed query shows up quickly
+const FEATURE_USAGE_ERROR_CACHE_MS = 5 * 60 * 1000;
+
+// Results kept per Feature Flag, across its Data Sources, ranges and
+// environment sets
+const MAX_RESULTS_PER_FEATURE = 20;
+
+// Product Analytics' date ranges: 24 hours back from now, or from UTC
+// midnight 6 or 29 days ago
+const DATE_RANGES: Record<FeatureUsageRange, ExplorationConfig["dateRange"]> = {
+  "1d": {
+    predefined: "customLookback",
+    lookbackValue: 24,
+    lookbackUnit: "hour",
+  },
+  "7d": { predefined: "last7Days" },
+  "30d": { predefined: "last30Days" },
+};
+
+/** The range's start and end, and its bucket size, as Product Analytics picks them. */
+export function getFeatureUsageDateRange(range: FeatureUsageRange): {
+  start: Date;
+  end: Date;
+  bucket: "hour" | "day";
+} {
+  const dateRange = calculateProductAnalyticsDateRange(DATE_RANGES[range]);
+  // Every range here is under 63 days, so this is hour or day
+  const bucket =
+    getDateGranularity("auto", dateRange) === "hour" ? "hour" : "day";
+  return { start: dateRange.startDate, end: dateRange.endDate, bucket };
+}
+
+/** Changes when the Data Source's feature usage query or its mapping does. */
+export function getFeatureUsageQueryHash(datasource: DataSourceInterface) {
+  const query = getActiveFeatureUsageQuery(
+    datasource.settings?.queries?.featureUsage,
+  );
+  return createHash("sha256")
+    .update(
+      JSON.stringify([
+        datasource.type,
+        query?.query ?? null,
+        query?.columnMapping ?? null,
+        query?.columns ?? null,
+      ]),
+    )
+    .digest("hex");
+}
+
+// Viewers who load the same stale graph at once share one query. Per server:
+// another server could still run its own.
+const inFlight = new Map<string, Promise<FeatureUsageResultInterface>>();
+
+export type FeatureUsageGraphResponse = {
+  result: Pick<
+    FeatureUsageResultInterface,
+    "bucket" | "start" | "end" | "rows" | "dateUpdated" | "ranAt"
+  > | null;
+  error?: string;
+};
+
+/**
+ * The saved evaluation counts for a Feature Flag, run again first when there
+ * are none or they're older than the cache time.
+ */
+export async function getFeatureUsageGraph(
+  context: ReqContext,
+  feature: Pick<FeatureInterface, "id" | "project">,
+  datasource: DataSourceInterface,
+  options: {
+    environments: string[];
+    range: FeatureUsageRange;
+  },
+): Promise<FeatureUsageGraphResponse> {
+  const key = {
+    feature: feature.id,
+    datasource: datasource.id,
+    environments: options.environments,
+    range: options.range,
+  };
+  const queryHash = getFeatureUsageQueryHash(datasource);
+  const saved = await context.models.featureUsageResults.getLatest(key);
+  if (saved && saved.queryHash === queryHash) {
+    const lastRun = saved.error ? saved.failedAt : saved.ranAt;
+    const maxAge = saved.error
+      ? FEATURE_USAGE_ERROR_CACHE_MS
+      : FEATURE_USAGE_CACHE_MS;
+    if (lastRun && Date.now() - lastRun.getTime() < maxAge) {
+      return { result: saved, error: saved.error };
+    }
+  }
+
+  const integration = getSourceIntegrationObject(context, datasource);
+  if (
+    !integration.getFeatureUsageGraphQuery ||
+    !integration.runFeatureUsageGraphQuery
+  ) {
+    return {
+      result: saved,
+      error: "This Data Source can't chart feature evaluations.",
+    };
+  }
+
+  const getQuery = integration.getFeatureUsageGraphQuery.bind(integration);
+  const runQuery = integration.runFeatureUsageGraphQuery.bind(integration);
+  const inFlightKey = JSON.stringify([
+    context.org.id,
+    key.feature,
+    key.datasource,
+    [...key.environments].sort(),
+    key.range,
+    // A run started before the query was edited isn't joined
+    queryHash,
+  ]);
+  let run = inFlight.get(inFlightKey);
+  if (!run) {
+    run = (async () => {
+      const { start, end, bucket } = getFeatureUsageDateRange(options.range);
+      try {
+        const sql = getQuery({
+          feature: feature.id,
+          environments: options.environments,
+          start,
+          end,
+          bucket,
+        });
+        const rows = await runQuery(sql);
+        return await context.models.featureUsageResults.save(key, {
+          bucket,
+          start,
+          end,
+          queryHash,
+          rows,
+        });
+      } catch (e) {
+        // Saved too, so a failing query isn't rerun on every view
+        return context.models.featureUsageResults.save(key, {
+          bucket,
+          start,
+          end,
+          queryHash,
+          error: formatQueryExecutionErrorForApi(e),
+        });
+      }
+    })().finally(() => {
+      inFlight.delete(inFlightKey);
+      // Not awaited: a failure here shouldn't affect the graph
+      context.models.featureUsageResults
+        .prune(
+          feature.id,
+          MAX_RESULTS_PER_FEATURE,
+          new Date(Date.now() - FEATURE_USAGE_CACHE_MS),
+        )
+        .catch((e) => logger.error(e, "Failed to prune feature usage results"));
+    });
+    inFlight.set(inFlightKey, run);
+  }
+  const result = await run;
+  return { result, error: result.error };
+}

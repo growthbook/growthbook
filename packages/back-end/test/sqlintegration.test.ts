@@ -1957,6 +1957,24 @@ describe("getFeatureEvalDiagnosticsQuery column mapping", () => {
     }).datasource;
   }
 
+  it("filters on the mapped environment column when environments are given", () => {
+    const sql = getFeatureEvalDiagnosticsQuery(
+      bigQueryDialect,
+      datasourceWith({ environmentColumn: "env" }),
+      { feature: "f", environments: ["production", "it's"] },
+    );
+    expect(sql).toMatch(/env\s+IN\s+\('production',\s*'it\\'s'\)/);
+  });
+
+  it("doesn't filter on environment for all environments", () => {
+    const sql = getFeatureEvalDiagnosticsQuery(
+      bigQueryDialect,
+      datasourceWith({ environmentColumn: "env" }),
+      { feature: "f", environments: [] },
+    );
+    expect(sql).not.toMatch(/\bIN\s*\(/);
+  });
+
   it("filters and orders on the mapped feature key and timestamp columns", () => {
     const datasource = {
       type: "bigquery",
