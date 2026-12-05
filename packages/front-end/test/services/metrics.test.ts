@@ -209,7 +209,7 @@ describe("validateFactMetricFormValues", () => {
     expect(validate({ minSampleSize: NaN })).toThrow(/Minimum sample size/);
   });
 
-  it("requires a threshold comparison", () => {
+  it("requires a threshold amount", () => {
     expect(
       validate({
         metricType: "proportion",
@@ -221,7 +221,7 @@ describe("validateFactMetricFormValues", () => {
           aggregateFilter: "",
         },
       }),
-    ).toThrow(/threshold comparison/);
+    ).toThrow(/threshold amount/);
   });
 
   it("rejects capping with a ratio user filter", () => {

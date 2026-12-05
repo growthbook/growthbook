@@ -858,7 +858,6 @@ export default function FeatureFromExperimentModal({
               selectedEnvironments={ruleSelectedEnvironments}
               setSelectedEnvironments={setRuleSelectedEnvironments}
               label="Environments"
-              collapsible
               my="5"
             />
 
@@ -896,6 +895,16 @@ export default function FeatureFromExperimentModal({
                 setAllEnvironments={setRuleAllEnvironments}
                 selectedEnvironments={ruleSelectedEnvironments}
                 setSelectedEnvironments={setRuleSelectedEnvironments}
+                disabledEnvironmentIds={
+                  enabledEnvsForDestination
+                    ? environments
+                        .filter(
+                          (e) => !enabledEnvsForDestination.includes(e.id),
+                        )
+                        .map((e) => e.id)
+                    : undefined
+                }
+                warnDisabled={false}
                 label="Environments"
               />
 

@@ -8,6 +8,7 @@ Rules for adding or changing a component in `packages/front-end/ui/`. To use the
 - Every new component, prop, variant, or state gets a case in its `.stories.tsx` file. `packages/front-end/pages/design-system/index.tsx` imports the stories of a new component.
 - A change to a default changes every caller. Check the callers, or make the new behavior opt-in.
 - When a caller needs something a component cannot do, add a prop or variant. Do not fork the component, and do not let callers restyle it from outside.
+- A piece that `@/ui/` components share but callers must not use goes in an `internal/` folder, such as `ui/Modal/internal/ModalBase.tsx`. `no-restricted-imports` blocks `@/ui/**/internal/*` outside `ui/`.
 - When a component wraps a Radix primitive, add the primitive to the `@radix-ui/themes` entry of `no-restricted-imports` in `eslint.config.mjs`, so no new code imports it directly. Record the existing direct imports in `eslint-suppressions.json`, so they can migrate later.
 
 ## Size props

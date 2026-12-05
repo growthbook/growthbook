@@ -1,10 +1,11 @@
 import { Flex } from "@radix-ui/themes";
+import clsx from "clsx";
 import {
   PiArrowLineUp,
   PiCalendarCheck,
   PiCalendarDots,
   PiChartBarHorizontal,
-  PiDivide,
+  PiDivideBold,
   PiFingerprint,
   PiFunnel,
   PiHash,
@@ -80,10 +81,30 @@ const TYPE_ICONS = {
   colMax: PiArrowLineUp,
   countDist: PiFingerprint,
   activeDays: PiCalendarDots,
-  ratio: PiDivide,
+  ratio: PiDivideBold,
   quantile: PiChartBarHorizontal,
   dailyParticipation: PiCalendarCheck,
 } satisfies Record<FormMetricType, typeof PiPercent>;
+// The type's icon on its tile; small beside a read-only value.
+export function MetricTypeIcon({
+  type,
+  small = false,
+}: {
+  type: FormMetricType;
+  small?: boolean;
+}) {
+  const Icon = TYPE_ICONS[type];
+  // The divide sign's dots are too small to read at the others' size.
+  const size = (small ? 14 : 20) + (type === "ratio" ? (small ? 3 : 4) : 0);
+  return (
+    <span
+      className={clsx(styles.icon, small && styles.small)}
+      aria-hidden="true"
+    >
+      <Icon size={size} />
+    </span>
+  );
+}
 
 type Gate = { kind: "commercial" } | { kind: "datasource"; suffix: string };
 
@@ -133,7 +154,6 @@ export default function MetricTypeSelect({
     <Flex direction="column" gap="1">
       <Select
         aria-label="Metric type"
-        label="Metric type"
         triggerClassName={styles.trigger}
         value={value}
         setValue={(v) => onChange(v as FormMetricType)}
@@ -143,7 +163,6 @@ export default function MetricTypeSelect({
             <SelectLabel>{group.label}</SelectLabel>
             {group.types.map((type) => {
               const g = gate[type];
-              const Icon = TYPE_ICONS[type];
               return (
                 <SelectItem
                   key={type}
@@ -153,9 +172,7 @@ export default function MetricTypeSelect({
                   textValue={TYPE_LABELS[type]}
                 >
                   <span className={styles.option}>
-                    <span className={styles.icon} aria-hidden="true">
-                      <Icon size={20} />
-                    </span>
+                    <MetricTypeIcon type={type} />
                     <span className={styles.copy}>
                       <Flex as="span" align="center" gap="2">
                         <span className={styles.title}>

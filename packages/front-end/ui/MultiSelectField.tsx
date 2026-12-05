@@ -37,6 +37,7 @@ import VirtualizedMenuList from "@/components/Forms/VirtualizedMenuList";
 import Text, { TextSizes, TextWeights } from "@/ui/Text";
 import { CopyFieldIndicator } from "@/ui/FieldIndicator";
 import Tooltip from "@/ui/Tooltip";
+import { OPTION_HOVER_DELAY_MS } from "@/ui/Popover";
 import Badge from "@/ui/Badge";
 import {
   ReactSelectProps,
@@ -94,7 +95,13 @@ const SortableMultiValueLabel = (
       <components.MultiValueLabel {...props} />
     </span>
   );
-  return tooltip ? <Tooltip content={tooltip}>{label}</Tooltip> : label;
+  return tooltip ? (
+    <Tooltip content={tooltip} delayDuration={OPTION_HOVER_DELAY_MS}>
+      {label}
+    </Tooltip>
+  ) : (
+    label
+  );
 };
 
 // Whether a menu row reads as selected, when that isn't just its value being picked.
@@ -115,7 +122,11 @@ const OptionWithTooltip = (
   // the text and stays out of the way while moving down the list.
   return (
     <components.Option {...props} innerProps={innerProps}>
-      <Tooltip content={tooltip} side="right">
+      <Tooltip
+        content={tooltip}
+        side="right"
+        delayDuration={OPTION_HOVER_DELAY_MS}
+      >
         <span style={{ display: "inline-block" }}>{props.children}</span>
       </Tooltip>
     </components.Option>
@@ -139,6 +150,7 @@ const Input = (props: InputProps) => {
 // Hide heading only for the first *visible* group when its label is empty.
 // If the first group has all options selected (group hidden), the second group
 // becomes the first visible one and should not show an empty heading either.
+// A menu that keeps selected options shows every group.
 function GroupHeading(
   props: React.ComponentProps<typeof components.GroupHeading>,
 ) {
@@ -147,13 +159,17 @@ function GroupHeading(
   const selectProps = props.selectProps as {
     options?: GroupedValue[];
     value?: SingleValue[];
+    hideSelectedOptions?: boolean;
   };
+  const hidesSelected = selectProps?.hideSelectedOptions !== false;
   const options = selectProps?.options ?? [];
   const selectedSet = new Set(
     (selectProps?.value ?? []).map((v) => v?.value).filter(Boolean),
   );
   const firstVisibleGroup = options.find((g) =>
-    (g?.options ?? []).some((opt) => opt.value && !selectedSet.has(opt.value)),
+    (g?.options ?? []).some(
+      (opt) => opt.value && !(hidesSelected && selectedSet.has(opt.value)),
+    ),
   );
   const isFirstVisibleGroup = firstVisibleGroup === group;
   const hasLabel = label && label !== "";
@@ -299,6 +315,8 @@ export type MultiSelectFieldProps = Omit<
   maxMenuHeight?: number;
   /** Names the control when its visible label isn't the `label` prop. */
   "aria-label"?: string;
+  /** Off for a short list picked only from the menu: no typing to search. */
+  isSearchable?: boolean;
   /** Hover text on each chosen value: its option's tooltip. */
   valueTooltips?: boolean;
   labelSize?: TextSizes;
@@ -339,6 +357,7 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
   maxMenuHeight,
   "aria-label": ariaLabel,
   valueTooltips = true,
+  isSearchable = true,
   labelSize,
   labelWeight = "semibold",
   errorLevel = "error",
@@ -669,6 +688,7 @@ const MultiSelectField: FC<MultiSelectFieldProps> = ({
                     filterOption={filterOption}
                     {...(onKeyDown ? { onKeyDown } : {})}
                     {...{ ...ReactSelectProps, ...mergeStyles }}
+                    isSearchable={isSearchable}
                   />
                   {required && (
                     <input

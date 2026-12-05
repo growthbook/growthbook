@@ -192,6 +192,19 @@ function NonSortableStory() {
   );
 }
 
+function NotSearchableStory() {
+  const [value, setValue] = useState<string[]>(["apple", "banana"]);
+  return (
+    <MultiSelectField
+      label="Not searchable"
+      value={value}
+      options={FRUIT_OPTIONS}
+      onChange={setValue}
+      isSearchable={false}
+    />
+  );
+}
+
 export default function MultiSelectFieldStories() {
   return (
     <Flex direction="column" gap="4" maxWidth="420px">
@@ -202,6 +215,7 @@ export default function MultiSelectFieldStories() {
       <CreatableNoMenuStory />
       <NoCopyButtonStory />
       <NonSortableStory />
+      <NotSearchableStory />
       <DisabledStory />
       <WithErrorStory />
       <WithWarningStory />

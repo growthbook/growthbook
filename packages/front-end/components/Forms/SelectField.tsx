@@ -230,6 +230,8 @@ export const ReactSelectProps = {
         color: "var(--text-color-main)",
         ...(isFocused && {
           gridTemplateColumns: "0 minmax(2px, 1fr)",
+          // Only typed text sizes the column, so opening doesn't widen it
+          "& input": { width: "0 !important", minWidth: "100% !important" },
         }),
       };
     },

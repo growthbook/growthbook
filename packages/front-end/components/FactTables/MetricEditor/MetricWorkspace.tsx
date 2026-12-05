@@ -1,8 +1,7 @@
 import { quantileSettingsValidator } from "shared/validators";
 import { useForm } from "react-hook-form";
 import { useRouter } from "next/router";
-import { isEmptyInlineFilterPlaceholder } from "shared/experiments";
-import { useEffect, useRef, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import omit from "lodash/omit";
 import { Flex } from "@radix-ui/themes";
@@ -16,6 +15,7 @@ import {
   UpdateFactMetricProps,
 } from "shared/types/fact-table";
 import Text from "@/ui/Text";
+import HelperText from "@/ui/HelperText";
 import {
   CreateFactMetricFormProps,
   fromFactMetricFormValues,
@@ -29,16 +29,30 @@ import { useAuth } from "@/services/auth";
 import track from "@/services/track";
 import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import Button from "@/ui/Button";
+import useSessionStagedState from "@/hooks/useSessionStagedState";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import MetricEditor from "@/components/FactTables/MetricEditor/MetricEditor";
 import TemplateFieldMapping from "@/components/FactTables/MetricEditor/TemplateFieldMapping";
 import { FactMetricSeed } from "@/components/FactTables/MetricEditor/templateMetric";
-import { readHeaderHeight } from "@/components/Layout/headerHeight";
+import StagedEditsBar from "@/components/StagedEdits/StagedEditsBar";
+import {
+  StagedChange,
+  StagedChangesPopover,
+} from "@/components/StagedEdits/StagedChanges";
 
-import styles from "./MetricWorkspace.module.scss";
 import { createNavigationCancellation } from "./navigationCancellation";
+import {
+  comparableFormValues,
+  getMetricChanges,
+  fieldChanged,
+  MetricChange,
+  pickPaths,
+  rebaseDraft,
+  restorePaths,
+  savedFormValues,
+  UnsavedChangesProvider,
+} from "./metricChanges";
 
 type DefaultsContext = Pick<
   Parameters<typeof getDefaultFactMetricProps>[0],
@@ -110,26 +124,6 @@ function validateFunnelSteps(funnelSettings: FunnelSettings | null): void {
   }
 }
 
-// Where a page's header holds MetricWorkspace's Cancel/Save (its
-// actionsContainer): centered on the row, and as tall as the buttons while
-// they show.
-export function MetricActionsSlot({
-  slotRef,
-  reserveSpace,
-}: {
-  slotRef: (el: HTMLDivElement | null) => void;
-  reserveSpace: boolean;
-}) {
-  return (
-    <Flex
-      ref={slotRef}
-      align="center"
-      minHeight={reserveSpace ? "var(--space-6)" : "0"}
-      minWidth="1px"
-    />
-  );
-}
-
 export default function MetricWorkspace({
   existing,
   duplicateFrom,
@@ -141,10 +135,20 @@ export default function MetricWorkspace({
   mutate,
   onSaved,
   onCancel,
-  actionsContainer,
+  ribbonEl,
+  previewEl,
   source,
+  railDetails = null,
+  detailsOnly = false,
+  onEditDetails = null,
 }: {
   existing: FactMetricInterface | null;
+  // Under the preview in the rail, for a saved metric's details.
+  railDetails?: ReactNode;
+  // Only the description is editable, and only it is saved.
+  detailsOnly?: boolean;
+  // Opens details editing from a view-mode pencil; null without edit access.
+  onEditDetails?: (() => void) | null;
   // Seeds defaults for a brand-new metric (create payload, not update) -
   // distinct from `existing`, which also decides POST vs PUT. Partial since
   // a metric template has no id/owner/tags/etc. of its own yet. When its
@@ -168,7 +172,10 @@ export default function MetricWorkspace({
   mutate: () => Promise<unknown>;
   onSaved?: (metric: FactMetricInterface) => void | Promise<unknown>;
   onCancel?: () => void;
-  actionsContainer: HTMLDivElement | null;
+  // Where the save ribbon goes: the page's footer.
+  ribbonEl: HTMLElement | null;
+  // Where the preview goes: the page's right rail.
+  previewEl: HTMLElement | null;
   // Tracking source, matching what FactMetricModal reports for the same
   // entry point.
   source: string;
@@ -205,41 +212,6 @@ export default function MetricWorkspace({
         ? !!compoundComponents?.length &&
           compoundComponents.every((c) => !!c.factTableId)
         : !!numeratorTable && (metricType !== "ratio" || !!denominatorTable);
-  const workspaceRef = useRef<HTMLDivElement>(null);
-  const [actionsRight, setActionsRight] = useState(16);
-  const [floating, setFloating] = useState(false);
-  useEffect(() => {
-    if (!actionsContainer || !isEditing) {
-      setFloating(false);
-      return;
-    }
-    const updateFloating = () => {
-      // Keep the actions inline until the full header button area has passed
-      // behind the top navigation, rather than switching at its first edge.
-      // The floating card only fits while the preview is pinned beside the
-      // form (PreviewPanel.module.scss); one column, it would cover the form.
-      const preview = workspaceRef.current?.querySelector(
-        "[data-metric-preview]",
-      );
-      setFloating(
-        !!preview &&
-          getComputedStyle(preview).position === "sticky" &&
-          window.scrollY > 0 &&
-          actionsContainer.getBoundingClientRect().bottom < readHeaderHeight(),
-      );
-    };
-    updateFloating();
-    window.addEventListener("scroll", updateFloating, { passive: true });
-    window.addEventListener("resize", updateFloating);
-    // Docking or undocking the AI panel resizes the workspace, not the window.
-    const resizeObserver = new ResizeObserver(updateFloating);
-    if (workspaceRef.current) resizeObserver.observe(workspaceRef.current);
-    return () => {
-      window.removeEventListener("scroll", updateFloating);
-      window.removeEventListener("resize", updateFloating);
-      resizeObserver.disconnect();
-    };
-  }, [actionsContainer, isEditing]);
   const [error, setError] = useState<string | null>(null);
   // The error shows above the form, so bring it into view on a failed save.
   const errorRef = useRef<HTMLDivElement>(null);
@@ -267,6 +239,13 @@ export default function MetricWorkspace({
   // for the overwhelmingly common case (a fresh create, or an ordinary
   // existing metric) while MetricEditor's own effect reports the real value.
   const [representable, setRepresentable] = useState(true);
+  const saveBlockedReason = detailsOnly
+    ? null
+    : !representable
+      ? "This definition can't be edited here"
+      : !hasFactTables
+        ? "Choose a fact table for each part"
+        : null;
   // A duplicateFrom with a real (non-null - a funnel duplicate's is null,
   // not this) numerator but no factTableId is an incomplete template seed:
   // nothing else ever constructs one - existing is always a real stored
@@ -278,37 +257,62 @@ export default function MetricWorkspace({
     () => !!duplicateFrom?.numerator && !duplicateFrom.numerator.factTableId,
   );
 
-  useEffect(() => {
-    const workspace = workspaceRef.current;
-    if (!workspace) return;
-    const observer = new ResizeObserver(() => {
-      setActionsRight(
-        document.documentElement.clientWidth -
-          workspace.getBoundingClientRect().right,
-      );
-    });
-    observer.observe(workspace);
-    return () => observer.disconnect();
-  }, [needsMapping]);
-
   // Unsaved-changes guard. Snapshots skip unfilled inline-filter prompts,
   // which MetricEditor adds on its own when editing starts.
   const router = useRouter();
   const baseline = useRef("");
+  // The same, as values, to list and mark what changed.
+  const [baselineValues, setBaselineValues] =
+    useState<CreateFactMetricFormProps | null>(null);
   const leaving = useRef(false);
   // Runs once the user confirms they want to drop unsaved changes.
   const [confirmLeave, setConfirmLeave] = useState<(() => void) | null>(null);
   const snapshot = () =>
-    JSON.stringify(form.getValues(), (key, value) =>
-      key === "rowFilters" && Array.isArray(value)
-        ? value.filter((rf) => !isEmptyInlineFilterPlaceholder(rf))
-        : value,
-    );
+    JSON.stringify(savedFormValues(comparableFormValues(form.getValues())));
+  const resetBaseline = (base = comparableFormValues(form.getValues())) => {
+    baseline.current = JSON.stringify(savedFormValues(base));
+    setBaselineValues(base);
+  };
   const isDirty = () => !leaving.current && snapshot() !== baseline.current;
+
+  // A saved metric's unsaved edits wait in the session, so leaving the page
+  // keeps them instead of asking first.
+  const [draft, setDraft, clearDraft] = useSessionStagedState<{
+    values: CreateFactMetricFormProps;
+    base: CreateFactMetricFormProps;
+  } | null>(existing ? `factMetricEdits:${existing.id}:values` : null, null);
+  const stopEditing = () => {
+    clearDraft();
+    setIsEditing(false);
+  };
+  useEffect(() => {
+    if (!isEditing || !existing || !baselineValues) return;
+    const { unsubscribe } = form.watch(() => {
+      if (isDirty())
+        setDraft({ values: form.getValues(), base: baselineValues });
+      else clearDraft();
+    });
+    return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isEditing, existing, baselineValues]);
+
   useEffect(() => {
     if (!isEditing) return;
     leaving.current = false;
-    baseline.current = snapshot();
+    if (draft) {
+      // Saved again since the draft began, it carries only its own edits over.
+      const current = comparableFormValues(form.getValues());
+      const stale =
+        JSON.stringify(savedFormValues(draft.base)) !==
+        JSON.stringify(savedFormValues(current));
+      form.reset(
+        stale ? rebaseDraft(draft.base, draft.values, current) : draft.values,
+      );
+      resetBaseline(stale ? current : draft.base);
+    } else {
+      resetBaseline();
+    }
+    if (existing) return;
     const cancellation = createNavigationCancellation();
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (isDirty()) e.preventDefault();
@@ -335,7 +339,7 @@ export default function MetricWorkspace({
 
   function resync(source: FactMetricSeed | null) {
     form.reset(buildFormDefaults(source, defaultsCtx));
-    baseline.current = snapshot();
+    resetBaseline();
   }
 
   // useForm's defaultValues are only read once, at mount - view mode would
@@ -352,6 +356,22 @@ export default function MetricWorkspace({
   }, [seedSource, isEditing]);
 
   async function handleSave() {
+    if (existing && detailsOnly) {
+      const details: UpdateFactMetricProps = {
+        description: form.getValues("description"),
+      };
+      await apiCall(`/fact-metrics/${existing.id}`, {
+        method: "PUT",
+        body: JSON.stringify(details),
+      });
+      track(
+        "Edit Fact Metric",
+        getFactMetricTrackProps(existing, source, "page"),
+      );
+      await mutate();
+      stopEditing();
+      return;
+    }
     const values = fromFactMetricFormValues(form.getValues());
     validateFactMetricFormValues(values);
     // Save calls form.getValues() directly, not a native form submit, so the
@@ -369,19 +389,7 @@ export default function MetricWorkspace({
     if (isFunnel) validateFunnelSteps(values.funnelSettings);
     if (isCompound) validateCompoundComponents(values.compoundSettings);
 
-    const payload =
-      isFunnel || isCompound
-        ? {
-            ...values,
-            numerator: null,
-            denominator: null,
-            quantileSettings: null,
-            metricAutoSlices: [],
-            ...(isFunnel
-              ? { compoundSettings: null }
-              : { funnelSettings: null }),
-          }
-        : { ...values, funnelSettings: null, compoundSettings: null };
+    const payload = savedFormValues(values);
 
     if (existing) {
       const updatePayload = omit(payload, [
@@ -397,7 +405,7 @@ export default function MetricWorkspace({
       );
       // Await so view mode doesn't resync from the pre-edit metric.
       await mutate();
-      setIsEditing(false);
+      stopEditing();
     } else {
       // New metrics have no Projects field of their own yet (matches
       // FactMetricModal's own create payload) - default to the numerator
@@ -436,6 +444,39 @@ export default function MetricWorkspace({
     }
   }
 
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    setSaving(true);
+    setError(null);
+    try {
+      await handleSave();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const values = comparableFormValues(form.watch());
+  const changes =
+    isEditing && baselineValues ? getMetricChanges(baselineValues, values) : [];
+  const [changesOpen, setChangesOpen] = useState(false);
+  const changed = (...paths: string[]) =>
+    isEditing && !!existing && !!baselineValues
+      ? fieldChanged(baselineValues, values, paths)
+      : false;
+  const reviewChange = (change: MetricChange) =>
+    baselineValues
+      ? {
+          before: pickPaths(savedFormValues(baselineValues), change.paths),
+          after: pickPaths(savedFormValues(values), change.paths),
+        }
+      : null;
+  function discardChange(change: MetricChange) {
+    if (!baselineValues) return;
+    form.reset(restorePaths(form.getValues(), baselineValues, change.paths));
+  }
+
   function handleDiscard() {
     if (isDirty()) setConfirmLeave(() => discard);
     else discard();
@@ -449,7 +490,7 @@ export default function MetricWorkspace({
     }
     resync(seedSource);
     setError(null);
-    setIsEditing(false);
+    stopEditing();
   }
 
   // A template with no fact table yet: complete the seed before showing the
@@ -486,60 +527,69 @@ export default function MetricWorkspace({
     />
   );
 
-  const actions = (
-    <Flex
-      direction="column"
-      gap="3"
-      className={floating ? styles.floatingActions : undefined}
-      style={floating ? { right: actionsRight } : undefined}
-    >
-      <Flex gap="3" justify="between" align="center">
-        {floating && (
-          <Flex direction="column" className={styles.title}>
-            <Text weight="semibold" truncate>
-              {form.watch("name") || "New Fact Metric"}
-            </Text>
-            <Text size="sm" color="text-mid">
-              {existing ? "Unsaved changes" : "Unsaved draft"}
-            </Text>
-          </Flex>
-        )}
-        <Flex gap="2" ml="auto" flexShrink="0">
-          <Button variant="soft" color="gray" onClick={handleDiscard}>
-            Cancel
-          </Button>
-          <Button
-            onClick={handleSave}
-            setError={setError}
-            disabled={!representable || !hasFactTables}
+  const ribbon = (
+    <StagedEditsBar
+      changes={
+        !existing ? (
+          <Text weight="medium">New Fact Metric</Text>
+        ) : changes.length ? (
+          <StagedChangesPopover
+            open={changesOpen}
+            onOpenChange={setChangesOpen}
+            count={changes.length}
           >
-            Save metric
-          </Button>
-        </Flex>
-      </Flex>
-    </Flex>
+            {changes.map((change) => (
+              <StagedChange
+                key={change.id}
+                label={change.label}
+                review={reviewChange(change)}
+                discard={() => discardChange(change)}
+                keepMine={null}
+                incompatible={null}
+                saving={saving}
+              />
+            ))}
+          </StagedChangesPopover>
+        ) : (
+          <Text color="text-mid">No unsaved changes</Text>
+        )
+      }
+      saving={saving}
+      notes={
+        saveBlockedReason ? (
+          <HelperText status="warning" size="sm">
+            {saveBlockedReason}
+          </HelperText>
+        ) : null
+      }
+      saveDisabled={!!saveBlockedReason}
+      onDiscard={handleDiscard}
+      onSave={save}
+    />
   );
 
   return (
-    <Flex
-      direction="column"
-      gap="3"
-      ref={workspaceRef}
-      className={isEditing && floating ? styles.withFloatingActions : undefined}
-    >
+    <Flex direction="column" gap="3">
       {leaveDialog}
-      {isEditing && actionsContainer && createPortal(actions, actionsContainer)}
+      {isEditing && ribbonEl && createPortal(ribbon, ribbonEl)}
       {error && (
         <Callout ref={errorRef} status="error">
           {error}
         </Callout>
       )}
-      <MetricEditor
-        existingMetric={existing}
-        form={form}
-        canEdit={isEditing}
-        onRepresentableChange={setRepresentable}
-      />
+      <UnsavedChangesProvider value={changed}>
+        <MetricEditor
+          onEditDetails={onEditDetails}
+          existingMetric={existing}
+          form={form}
+          canEdit={isEditing && !detailsOnly}
+          railDetails={railDetails}
+          canEditDetails={isEditing}
+          onRepresentableChange={setRepresentable}
+          previewEl={previewEl}
+          editBaseline={baselineValues}
+        />
+      </UnsavedChangesProvider>
     </Flex>
   );
 }

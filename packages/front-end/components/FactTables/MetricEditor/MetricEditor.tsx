@@ -1,48 +1,57 @@
 import { UseFormReturn } from "react-hook-form";
-import { useEffect, useRef, useState } from "react";
-import { Flex, Grid } from "@radix-ui/themes";
-import clsx from "clsx";
+import { ReactNode, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { Box, Flex } from "@radix-ui/themes";
+import { PiPlus } from "react-icons/pi";
 import { ColumnRef, FactMetricInterface } from "shared/types/fact-table";
-import { reconcileInlineFilterPrompts } from "shared/experiments";
 import {
   CreateFactMetricFormProps,
   getInitialInlineFilters,
 } from "@/services/metrics";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import { useAgentPanelBesidePage } from "@/components/Agent/AgentPanelContext";
+import { useUnsavedChanges } from "@/components/FactTables/MetricEditor/metricChanges";
 import { useUser } from "@/services/UserContext";
 import useFullFactTable from "@/hooks/useFullFactTable";
-import Frame from "@/ui/Frame";
-import Heading from "@/ui/Heading";
 import Text from "@/ui/Text";
 import Link from "@/ui/Link";
 import TextField from "@/ui/TextField";
 import { Select, SelectItem } from "@/ui/Select";
 import Callout from "@/ui/Callout";
-import { MetricWindowSettingsForm } from "@/components/Metrics/MetricForm/MetricWindowSettingsForm";
-import Field from "@/components/Forms/Field";
-import DataList from "@/ui/DataList";
 import TagsInput from "@/components/Tags/TagsInput";
-import { RowFilterInput } from "@/components/FactTables/RowFilterInput";
 import FunnelStepsInput from "@/components/FactTables/FunnelStepsInput";
 import CompoundComponentsInput from "@/components/FactTables/CompoundComponentsInput";
 import MetricTypeSelect, {
+  MetricTypeIcon,
+  TYPE_DESCRIPTIONS,
   TYPE_LABELS,
 } from "@/components/FactTables/MetricEditor/MetricTypeSelect";
 import AdvancedSettings from "@/components/FactTables/MetricEditor/AdvancedSettings";
 import MetricSlices from "@/components/FactTables/MetricEditor/MetricSlices";
 import FactTableLink from "@/components/FactTables/MetricEditor/FactTableLink";
-import FilterSummary from "@/components/FactTables/MetricEditor/FilterSummary";
 import FunnelStepsDisplay from "@/components/FactTables/MetricEditor/FunnelStepsDisplay";
 import CompoundComponentsDisplay from "@/components/FactTables/MetricEditor/CompoundComponentsDisplay";
-import DataSourcePicker from "@/components/DataSourcePicker";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import PreviewPanel from "@/components/FactTables/MetricEditor/PreviewPanel";
-import MetricDescription from "@/components/FactTables/MetricEditor/MetricDescription";
+import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
+import AIRichTextField from "@/components/Markdown/AIRichTextField";
+import SetupFieldRow, {
+  InfoTip,
+} from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import QuickEditButton, {
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import ExperimentTextValue from "@/components/Experiment/TabbedPage/ExperimentTextValue";
 import {
   getFunnelPreviewSQL,
   getPreviewSQL,
 } from "@/components/FactTables/MetricEditor/previewSql";
 import ColumnSelect from "@/components/FactTables/MetricEditor/ColumnSelect";
+import RowFilterRow from "@/components/FactTables/MetricEditor/RowFilterRow";
+import { MetricWindowRow } from "@/components/FactTables/MetricEditor/SettingRows";
+import {
+  PageSection,
+  WIDE_FIELD_WIDTH,
+} from "@/components/FactTables/MetricEditor/cardLayout";
 import ThresholdBasisRow, {
   ThresholdBasisValue,
 } from "@/components/FactTables/MetricEditor/typeFields/ThresholdBasisRow";
@@ -59,7 +68,6 @@ import {
   UnrepresentableReason,
   windowOk,
 } from "@/components/FactTables/MetricEditor/metricFormTranslation";
-import styles from "./MetricEditor.module.scss";
 
 const UNREPRESENTABLE_REASON_COPY: Record<UnrepresentableReason, string> = {
   "retention-lookback-window":
@@ -74,15 +82,49 @@ const UNREPRESENTABLE_REASON_COPY: Record<UnrepresentableReason, string> = {
     "its threshold comparison uses a column or basis that isn't supported here",
 };
 
+// An add action as the experiment page draws them: a plus, then its name.
+function AddLink({
+  onClick,
+  children,
+}: {
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <Link onClick={onClick}>
+      {/* Inline, so the link's hover underline reaches the text. */}
+      <PiPlus style={{ verticalAlign: "-0.125em", marginRight: 4 }} />
+      {children}
+    </Link>
+  );
+}
+
+const DESCRIPTION_ROW_ID = "metric-description-row";
+
 export default function MetricEditor({
   form,
   canEdit,
+  canEditDetails = canEdit,
   onRepresentableChange,
   existingMetric,
+  railDetails = null,
+  onEditDetails = null,
+  previewEl,
+  editBaseline = null,
 }: {
   existingMetric?: FactMetricInterface | null;
+  // Where the preview goes: the page's right rail.
+  previewEl: HTMLElement | null;
+  // Under the rail's preview, for a saved metric's details.
+  railDetails?: ReactNode;
+  // The values this edit started from, which the preview compares against.
+  editBaseline?: CreateFactMetricFormProps | null;
+  // Opens description editing from view mode; null without edit access.
+  onEditDetails?: (() => void) | null;
   form: UseFormReturn<CreateFactMetricFormProps>;
   canEdit: boolean;
+  // Edits the description alone.
+  canEditDetails?: boolean;
   // Lets MetricWorkspace gate its Save button on the same representable
   // check this component already computes for its own unrepresentable-
   // definition Callout, instead of deriving formTypeFromStored a second time
@@ -96,10 +138,55 @@ export default function MetricEditor({
     datasources,
     project,
   } = useDefinitions();
+  const changed = useUnsavedChanges();
   const { hasCommercialFeature } = useUser();
-  const panelBesidePage = useAgentPanelBesidePage();
+  const suggestDescription = useSuggestMetricDescription(
+    existingMetric?.id ?? null,
+  );
   const [showDescription, setShowDescription] = useState(false);
   const [showTags, setShowTags] = useState(false);
+  const [pendingDatasource, setPendingDatasource] = useState<string | null>(
+    null,
+  );
+  const description = form.watch("description");
+  const tags = form.watch("tags") ?? [];
+  // The view-mode description opens its editor where it was on screen.
+  const jumpTop = useRef<number | null>(null);
+  const editDescription = () => {
+    setShowDescription(true);
+    jumpTop.current =
+      document.getElementById(DESCRIPTION_ROW_ID)?.getBoundingClientRect()
+        .top ?? null;
+    onEditDetails?.();
+  };
+  useEffect(() => {
+    const top = jumpTop.current;
+    if (!canEditDetails || top === null) return;
+    jumpTop.current = null;
+    const anchor = document.getElementById(DESCRIPTION_ROW_ID);
+    if (!anchor) return;
+    const pin = () =>
+      window.scrollBy({
+        top: anchor.getBoundingClientRect().top - top,
+        // Held in place, not carried there by the page's smooth scrolling.
+        behavior: "instant",
+      });
+    pin();
+    // Content that loads late above it, such as the description's editor,
+    // would push it down; it stays put until that settles or the user scrolls.
+    const observer = new ResizeObserver(pin);
+    observer.observe(document.body);
+    const stop = () => observer.disconnect();
+    const timer = setTimeout(stop, 1000);
+    window.addEventListener("wheel", stop, { once: true });
+    window.addEventListener("touchmove", stop, { once: true });
+    return () => {
+      clearTimeout(timer);
+      stop();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchmove", stop);
+    };
+  }, [canEditDetails]);
   const [showCappingConversionNotice, setShowCappingConversionNotice] =
     useState(false);
   // Funnel steps and compound components only have row filters, so a
@@ -116,6 +203,27 @@ export default function MetricEditor({
     !!denominator?.factTableId &&
       denominator.factTableId !== numerator.factTableId,
   );
+  // Each type's definition as the user left it, so switching back restores it.
+  // Only for this edit, and only on this data source.
+  const leftDefinitions = useRef<
+    Partial<
+      Record<
+        FormMetricType,
+        Pick<
+          CreateFactMetricFormProps,
+          | "metricType"
+          | "numerator"
+          | "denominator"
+          | "quantileSettings"
+          | "funnelSettings"
+          | "compoundSettings"
+        >
+      >
+    >
+  >({});
+  useEffect(() => {
+    leftDefinitions.current = {};
+  }, [canEdit]);
   // Tables that already got their inline-filter prompts:
   // - existing metric: its saved tables, so editing adds no empty prompts
   // - new metric, duplicate, mapped template: none, so prompts are added
@@ -239,6 +347,18 @@ export default function MetricEditor({
   // Definitions the form can't represent (spec) are opened read-only with an
   // explanation rather than coerced to the nearest type, which would silently
   // rewrite the definition on save - this applies regardless of canEdit.
+  const rail =
+    previewEl &&
+    createPortal(
+      <PreviewPanel
+        draft={canEdit && formTypeResult.representable ? form.watch() : null}
+        previewSql={previewSql}
+        metric={existingMetric}
+        baseline={editBaseline}
+        details={railDetails}
+      />,
+      previewEl,
+    );
   if (!formTypeResult.representable) {
     return (
       <Flex direction="column" gap="3">
@@ -247,6 +367,7 @@ export default function MetricEditor({
           {UNREPRESENTABLE_REASON_COPY[formTypeResult.reason]}. Edit it via the
           API, or contact support if this is unexpected.
         </Callout>
+        {rail}
       </Flex>
     );
   }
@@ -254,7 +375,18 @@ export default function MetricEditor({
 
   function changeFormType(newFormType: FormMetricType) {
     const previousCapping = form.getValues("cappingSettings");
-    if (newFormType !== "ratio") denominatorTableOverridden.current = false;
+    leftDefinitions.current[formType] = {
+      metricType,
+      numerator,
+      denominator,
+      quantileSettings,
+      funnelSettings,
+      compoundSettings,
+    };
+    const left = leftDefinitions.current[newFormType];
+    denominatorTableOverridden.current =
+      !!left?.denominator?.factTableId &&
+      left.denominator.factTableId !== left.numerator.factTableId;
     const result = applyFormType(
       {
         metricType,
@@ -297,6 +429,7 @@ export default function MetricEditor({
         cappingSettings: result.cappingSettings,
       }),
       ...(result.windowSettings && { windowSettings: result.windowSettings }),
+      ...left,
     });
   }
 
@@ -327,6 +460,7 @@ export default function MetricEditor({
   function changeDatasource(newDatasourceId: string) {
     const dialect = { hasCountDistinctHLL: () => hasCountDistinctHLL };
     denominatorTableOverridden.current = false;
+    leftDefinitions.current = {};
     form.setValue("datasource", newDatasourceId);
     form.setValue("metricAutoSlices", []);
     form.setValue("numerator", onFactTableChange(numerator, null, dialect));
@@ -367,7 +501,7 @@ export default function MetricEditor({
   const isRatioOrFunnel = formType === "ratio" || isFunnel || isCompound;
   const primaryFactTableSelect = (
     <Select
-      label="Fact table"
+      aria-label="Fact table"
       placeholder="Select a fact table"
       value={primaryFactTableId}
       setValue={changeFactTable}
@@ -387,123 +521,185 @@ export default function MetricEditor({
     form.setValue("numerator", { ...numerator, ...v });
   const valueShape = shapeForValueType(formType);
 
-  const grid = (
-    <Grid
-      columns={{ initial: "1", md: "minmax(0, 1fr) 380px" }}
-      gap="4"
-      className={clsx(styles.layout, panelBesidePage && styles.panelBesidePage)}
-    >
-      <Flex direction="column" gap="4" minWidth="0">
-        <Frame px="4" py="4" mb="0">
-          <Heading as="h4" size="sm" mb="3">
-            Details
-          </Heading>
-          {canEdit ? (
-            <Flex direction="column" gap="3">
-              <Text color="text-mid">
-                Define this metric with a clear name, description, and tags.
-              </Text>
-              <TextField
-                label="Name"
-                autoFocus
-                markRequired
-                value={form.watch("name")}
-                onChange={(e) => form.setValue("name", e.target.value)}
-                required
-              />
-              <Grid
-                columns={{ initial: "1", sm: "2" }}
-                gap="4"
-                className={clsx(
-                  styles.fields,
-                  panelBesidePage && styles.panelBesidePage,
-                )}
-              >
-                <div style={{ minWidth: 0 }}>
-                  {showDescription || form.watch("description") ? (
-                    <Field
-                      label="Description"
-                      textarea
-                      autoFocus={showDescription}
-                      value={form.watch("description")}
-                      onChange={(e) => {
-                        setShowDescription(true);
-                        form.setValue("description", e.target.value);
-                      }}
-                    />
-                  ) : (
-                    <Flex direction="column" align="start" gap="3">
-                      <Text weight="semibold">Description</Text>
-                      <Link size="sm" onClick={() => setShowDescription(true)}>
-                        + Add a description
-                      </Link>
-                    </Flex>
-                  )}
-                </div>
-                <div style={{ minWidth: 0 }}>
-                  {showTags || !!form.watch("tags")?.length ? (
-                    <TagsInput
-                      label="Tags"
-                      autoFocus={showTags}
-                      value={form.watch("tags") || []}
-                      onChange={(tags) => {
-                        setShowTags(true);
-                        form.setValue("tags", tags);
-                      }}
-                    />
-                  ) : (
-                    <Flex direction="column" align="start" gap="3">
-                      <Text weight="semibold">Tags</Text>
-                      <Link size="sm" onClick={() => setShowTags(true)}>
-                        + Group with related metrics
-                      </Link>
-                    </Flex>
-                  )}
-                </div>
-              </Grid>
-            </Flex>
-          ) : (
-            <Flex direction="column" gap="6">
-              <DataList
-                columns={1}
-                data={[{ label: "Name", value: form.watch("name") }]}
-              />
-              {existingMetric && <MetricDescription metric={existingMetric} />}
-            </Flex>
-          )}
-        </Frame>
+  const descriptionEditor = (
+    <AIRichTextField
+      value={description || ""}
+      onChange={(v) => form.setValue("description", v)}
+      autoFocus={showDescription}
+      height="xs"
+      collapsibleToolbar
+      aiSuggestFunction={existingMetric ? suggestDescription : undefined}
+      aiButtonText="Suggest description"
+      trackingSource="fact-metric-page"
+    />
+  );
 
-        <Frame px="4" py="4" mb="0">
-          {!canEdit && (
-            <Heading as="h4" size="sm" mb="3">
-              Metric Type
-            </Heading>
-          )}
-          {canEdit ? (
-            <MetricTypeSelect
-              value={formType}
-              onChange={changeFormType}
-              hasRetentionMetrics={hasCommercialFeature("retention-metrics")}
-              hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
-              hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
-              hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
-              quantileAvailableForDatasource={quantileAvailableForDatasource}
+  return (
+    // A block, so its sections space themselves as the experiment page's do.
+    <Box>
+      {isNew ? (
+        <PageSection name="details" title="Details" first>
+          <SetupFieldRow
+            label="Name"
+            htmlFor="metric-name"
+            labelAlign="center"
+            required
+          >
+            <TextField
+              id="metric-name"
+              autoFocus
+              value={form.watch("name")}
+              onChange={(e) => form.setValue("name", e.target.value)}
+              required
             />
+          </SetupFieldRow>
+          <SetupFieldRow label="Description" content="editor">
+            {descriptionEditor}
+          </SetupFieldRow>
+          {showTags || tags.length ? (
+            <SetupFieldRow label="Tags" htmlFor="metric-tags">
+              <Box width={WIDE_FIELD_WIDTH}>
+                <TagsInput
+                  id="metric-tags"
+                  autoFocus={showTags}
+                  value={tags}
+                  onChange={(tags) => {
+                    setShowTags(true);
+                    form.setValue("tags", tags);
+                  }}
+                />
+              </Box>
+            </SetupFieldRow>
           ) : (
-            <Flex direction="column" gap="1">
-              <Text weight="semibold" as="div">
-                {TYPE_LABELS[formType]}
-              </Text>
-            </Flex>
+            <SetupFieldRow label="Tags" content="text">
+              <AddLink onClick={() => setShowTags(true)}>Add tags</AddLink>
+            </SetupFieldRow>
           )}
-        </Frame>
+          <SetupFieldRow label="Data Source" labelAlign="center">
+            <Box width={WIDE_FIELD_WIDTH}>
+              <Select
+                aria-label="Data Source"
+                placeholder="Select a Data Source"
+                value={datasourceId}
+                setValue={(id) =>
+                  // Switching clears the chosen fact tables, so confirm once there are any.
+                  hasChosenFactTable
+                    ? setPendingDatasource(id)
+                    : changeDatasource(id)
+                }
+              >
+                {datasourceOptions.map((ds) => (
+                  <SelectItem key={ds.id} value={ds.id}>
+                    {ds.name}
+                  </SelectItem>
+                ))}
+              </Select>
+            </Box>
+          </SetupFieldRow>
+        </PageSection>
+      ) : (
+        // A saved metric's other details are in the rail, under the preview.
+        <PageSection name="details" first>
+          <SetupFieldRow
+            id={DESCRIPTION_ROW_ID}
+            label="Description"
+            labelSize="lg"
+            changed={changed("description")}
+            content={canEditDetails ? "control" : "text"}
+            // One line with its pencil, so the label centres on it.
+            labelAlign={!canEditDetails && !description ? "center" : "top"}
+          >
+            {canEditDetails ? (
+              descriptionEditor
+            ) : onEditDetails ? (
+              <Flex
+                align={description ? "start" : "center"}
+                gap="2"
+                className={revealsQuickEdit}
+              >
+                <Box minWidth="0">
+                  <ExperimentTextValue
+                    field="description"
+                    value={description || ""}
+                  />
+                </Box>
+                <QuickEditButton
+                  label="Edit description"
+                  onClick={editDescription}
+                />
+              </Flex>
+            ) : (
+              <ExperimentTextValue
+                field="description"
+                value={description || ""}
+              />
+            )}
+          </SetupFieldRow>
+        </PageSection>
+      )}
+      {pendingDatasource ? (
+        <ModalStandard
+          trackingEventModalType=""
+          header="Change Data Source"
+          open
+          close={() => setPendingDatasource(null)}
+          cta="Change"
+          ctaColor="violet"
+          submit={() => changeDatasource(pendingDatasource)}
+        >
+          Changing the Data Source clears the fact tables you&apos;ve chosen.
+          Switch to &quot;
+          {datasourceOptions.find((d) => d.id === pendingDatasource)?.name}
+          &quot;?
+        </ModalStandard>
+      ) : null}
 
+      <PageSection name="definition" title="Definition">
+        <Box mb="3">
+          {canEdit ? (
+            <SetupFieldRow
+              label="Type"
+              labelAlign="center"
+              changed={changed("metricType")}
+            >
+              <Box width={WIDE_FIELD_WIDTH}>
+                <MetricTypeSelect
+                  value={formType}
+                  onChange={changeFormType}
+                  hasRetentionMetrics={hasCommercialFeature(
+                    "retention-metrics",
+                  )}
+                  hasFunnelMetrics={hasCommercialFeature("funnel-metrics")}
+                  hasCompoundMetrics={hasCommercialFeature("compound-metrics")}
+                  hasQuantileMetrics={hasCommercialFeature("quantile-metrics")}
+                  quantileAvailableForDatasource={
+                    quantileAvailableForDatasource
+                  }
+                />
+              </Box>
+            </SetupFieldRow>
+          ) : (
+            // Centred, as the icon leads the value.
+            <SetupFieldRow label="Type" content="text" labelAlign="center">
+              <Flex align="center" gap="2">
+                <MetricTypeIcon type={formType} small />
+                <Text weight="semibold">{TYPE_LABELS[formType]}</Text>
+                <InfoTip
+                  content={
+                    <Text align="left">{TYPE_DESCRIPTIONS[formType]}</Text>
+                  }
+                />
+              </Flex>
+            </SetupFieldRow>
+          )}
+        </Box>
         {canEdit &&
           formType === "ratio" &&
           showCappingConversionNotice &&
           cappingSettings.type === "percentile" &&
           cappingSettings.value === 0 && (
             <Callout
+              mb="2"
               status="warning"
               role="status"
               action={
@@ -514,8 +710,8 @@ export default function MetricEditor({
             >
               Switching to ratio automatically changed absolute capping to
               percentile capping and reset the value to 0. Choose a percentile
-              before saving in Advanced Settings → Analysis settings → &quot;Cap
-              high values&quot; → &quot;Upper tail (ceiling percentile)&quot;.
+              under Advanced → Analysis → &quot;Cap high values&quot; before
+              saving.
             </Callout>
           )}
 
@@ -523,6 +719,7 @@ export default function MetricEditor({
           (formType === "compound" || formType === "funnel") &&
           showThresholdDroppedNotice && (
             <Callout
+              mb="2"
               status="warning"
               role="status"
               action={
@@ -538,214 +735,172 @@ export default function MetricEditor({
             </Callout>
           )}
 
-        <Frame px="4" py="4" mb="0">
-          <Heading as="h4" size="sm" mb="3">
-            Definition
-          </Heading>
-          <Flex direction="column" gap="3">
-            {canEdit && !isRatioOrFunnel && primaryFactTableSelect}
-            {!canEdit && !isRatioOrFunnel && (
-              <DataList
-                columns={1}
-                data={[
-                  {
-                    label: "Fact table",
-                    value: <FactTableLink id={primaryFactTableId} />,
-                  },
-                ]}
-              />
-            )}
+        {!isRatioOrFunnel &&
+          (canEdit ? (
+            <SetupFieldRow
+              label="Fact table"
+              labelAlign="center"
+              changed={changed("numerator.factTableId")}
+            >
+              <Box width={WIDE_FIELD_WIDTH}>{primaryFactTableSelect}</Box>
+            </SetupFieldRow>
+          ) : (
+            <SetupFieldRow label="Fact table" content="text">
+              <FactTableLink id={primaryFactTableId} />
+            </SetupFieldRow>
+          ))}
 
-            {!isRatioOrFunnel &&
-              (canEdit ? (
-                factTable && (
-                  <RowFilterInput
-                    factTable={factTable}
-                    value={numerator.rowFilters || []}
-                    setValue={(rowFilters) =>
-                      form.setValue("numerator", {
-                        ...numerator,
-                        rowFilters: reconcileInlineFilterPrompts(
-                          factTable,
-                          numerator.rowFilters || [],
-                          rowFilters,
-                        ),
-                      })
+        {!isRatioOrFunnel && (
+          <RowFilterRow
+            value={numerator.rowFilters || []}
+            onChange={(rowFilters) =>
+              form.setValue("numerator", { ...numerator, rowFilters })
+            }
+            factTable={factTable}
+            canEdit={canEdit}
+            changed={changed("numerator.rowFilters")}
+          />
+        )}
+        {formType === "threshold" && (
+          <SetupFieldRow
+            label="Threshold"
+            content={canEdit ? "field" : "text"}
+            changed={changed(
+              "numerator.aggregateFilter",
+              "numerator.aggregateFilterColumn",
+            )}
+          >
+            <ThresholdBasisRow
+              inline
+              value={thresholdValue}
+              onChange={onThresholdChange}
+              factTable={factTable}
+              canEdit={canEdit}
+            />
+          </SetupFieldRow>
+        )}
+
+        {formType === "retention" && (
+          <RetentionFields
+            windowSettings={form.watch("windowSettings")}
+            onWindowSettingsChange={(v) => form.setValue("windowSettings", v)}
+            threshold={thresholdValue}
+            onThresholdChange={onThresholdChange}
+            factTable={factTable}
+            canEdit={canEdit}
+          />
+        )}
+
+        {valueShape && (
+          <ColumnSelect
+            row
+            shape={valueShape}
+            factTable={factTable}
+            hasCountDistinctHLL={hasCountDistinctHLL}
+            value={numerator.column}
+            onChange={(column) => {
+              const refit = onShapeChange(numerator, valueShape, factTable, {
+                hasCountDistinctHLL: () => hasCountDistinctHLL,
+              });
+              form.setValue("numerator", { ...refit, column });
+            }}
+            canEdit={canEdit}
+            changed={changed("numerator.column", "numerator.aggregation")}
+          />
+        )}
+
+        {formType === "quantile" && quantileSettings && (
+          <QuantileFields
+            quantileSettings={quantileSettings}
+            onQuantileSettingsChange={(v) =>
+              form.setValue("quantileSettings", v)
+            }
+            numerator={numerator}
+            onNumeratorChange={(v: ColumnRef) => form.setValue("numerator", v)}
+            factTable={factTable}
+            hasCountDistinctHLL={hasCountDistinctHLL}
+            canEdit={canEdit}
+          />
+        )}
+
+        {formType === "ratio" && denominator && (
+          <RatioFields
+            numeratorFactTableSelect={primaryFactTableSelect}
+            numerator={numerator}
+            onNumeratorChange={(v: ColumnRef) => form.setValue("numerator", v)}
+            denominator={denominator}
+            onDenominatorChange={(v: ColumnRef) => {
+              if (v.factTableId !== denominator?.factTableId) {
+                denominatorTableOverridden.current = true;
+              }
+              form.setValue("denominator", v);
+            }}
+            factTable={factTable}
+            availableFactTables={sameDatasourceFactTables}
+            getFactTableById={(id) => getFactTableById(id) ?? null}
+            hasCountDistinctHLL={hasCountDistinctHLL}
+            canEdit={canEdit}
+          />
+        )}
+
+        {isFunnel &&
+          (canEdit ? (
+            <FunnelStepsInput
+              layout="rows"
+              value={funnelSettings ?? { steps: [] }}
+              setValue={(v) => form.setValue("funnelSettings", v)}
+              datasource={datasourceId}
+              project={project}
+            />
+          ) : (
+            <FunnelStepsDisplay
+              funnelSettings={funnelSettings ?? { steps: [] }}
+            />
+          ))}
+
+        {isCompound &&
+          (canEdit ? (
+            <CompoundComponentsInput
+              value={compoundSettings ?? { components: [] }}
+              setValue={(v) => form.setValue("compoundSettings", v)}
+              datasource={datasourceId}
+              project={project}
+            />
+          ) : (
+            <CompoundComponentsDisplay
+              compoundSettings={compoundSettings ?? { components: [] }}
+            />
+          ))}
+
+        {windowOk(formType) && (
+          // Set apart from the metric's part cards, as it applies to all.
+          <Box mt={isRatioOrFunnel ? "3" : "0"}>
+            <MetricWindowRow
+              windowSettings={form.watch("windowSettings")}
+              edit={
+                canEdit
+                  ? {
+                      setType: (v) => form.setValue("windowSettings.type", v),
+                      setUnit: (v) =>
+                        form.setValue("windowSettings.windowUnit", v),
+                      valueProps: form.register("windowSettings.windowValue", {
+                        valueAsNumber: true,
+                      }),
                     }
-                  />
-                )
-              ) : (
-                <FilterSummary
-                  rowFilters={numerator.rowFilters || []}
-                  factTable={factTable}
-                />
-              ))}
-            {formType === "threshold" && (
-              <ThresholdBasisRow
-                value={thresholdValue}
-                onChange={onThresholdChange}
-                factTable={factTable}
-                canEdit={canEdit}
-              />
-            )}
-
-            {formType === "retention" && (
-              <RetentionFields
-                windowSettings={form.watch("windowSettings")}
-                onWindowSettingsChange={(v) =>
-                  form.setValue("windowSettings", v)
-                }
-                threshold={thresholdValue}
-                onThresholdChange={onThresholdChange}
-                factTable={factTable}
-                canEdit={canEdit}
-              />
-            )}
-
-            {valueShape && (
-              <ColumnSelect
-                shape={valueShape}
-                factTable={factTable}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                value={numerator.column}
-                onChange={(column) => {
-                  const refit = onShapeChange(
-                    numerator,
-                    valueShape,
-                    factTable,
-                    { hasCountDistinctHLL: () => hasCountDistinctHLL },
-                  );
-                  form.setValue("numerator", { ...refit, column });
-                }}
-                canEdit={canEdit}
-              />
-            )}
-
-            {formType === "quantile" && quantileSettings && (
-              <QuantileFields
-                quantileSettings={quantileSettings}
-                onQuantileSettingsChange={(v) =>
-                  form.setValue("quantileSettings", v)
-                }
-                numerator={numerator}
-                onNumeratorChange={(v: ColumnRef) =>
-                  form.setValue("numerator", v)
-                }
-                factTable={factTable}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                canEdit={canEdit}
-              />
-            )}
-
-            {formType === "ratio" && denominator && (
-              <RatioFields
-                numeratorFactTableSelect={primaryFactTableSelect}
-                numerator={numerator}
-                onNumeratorChange={(v: ColumnRef) =>
-                  form.setValue("numerator", v)
-                }
-                denominator={denominator}
-                onDenominatorChange={(v: ColumnRef) => {
-                  if (v.factTableId !== denominator?.factTableId) {
-                    denominatorTableOverridden.current = true;
-                  }
-                  form.setValue("denominator", v);
-                }}
-                factTable={factTable}
-                availableFactTables={sameDatasourceFactTables}
-                getFactTableById={(id) => getFactTableById(id) ?? null}
-                hasCountDistinctHLL={hasCountDistinctHLL}
-                canEdit={canEdit}
-              />
-            )}
-
-            {isFunnel &&
-              (canEdit ? (
-                <FunnelStepsInput
-                  value={funnelSettings ?? { steps: [] }}
-                  setValue={(v) => form.setValue("funnelSettings", v)}
-                  datasource={datasourceId}
-                  project={project}
-                />
-              ) : (
-                <FunnelStepsDisplay
-                  funnelSettings={funnelSettings ?? { steps: [] }}
-                />
-              ))}
-
-            {isCompound &&
-              (canEdit ? (
-                <CompoundComponentsInput
-                  value={compoundSettings ?? { components: [] }}
-                  setValue={(v) => form.setValue("compoundSettings", v)}
-                  datasource={datasourceId}
-                  project={project}
-                />
-              ) : (
-                <CompoundComponentsDisplay
-                  compoundSettings={compoundSettings ?? { components: [] }}
-                />
-              ))}
-
-            {windowOk(formType) &&
-              (canEdit ? (
-                <MetricWindowSettingsForm
-                  form={form}
-                  type={metricType}
-                  autoFocus={false}
-                  className=""
-                />
-              ) : (
-                <DataList
-                  data={[
-                    {
-                      label: "Metric window",
-                      value: windowSettings.type
-                        ? `${windowSettings.type === "conversion" ? "Conversion" : "Lookback"}: ${windowSettings.windowValue} ${windowSettings.windowUnit}`
-                        : "None",
-                    },
-                  ]}
-                />
-              ))}
-          </Flex>
-        </Frame>
-        {!isFunnel &&
-          !isCompound &&
-          factTable &&
-          hasCommercialFeature("metric-slices") && (
-            <MetricSlices form={form} factTable={factTable} canEdit={canEdit} />
-          )}
-        <AdvancedSettings form={form} formType={formType} canEdit={canEdit} />
-      </Flex>
-
-      <Flex direction="column" gap="4" minWidth="0">
-        <PreviewPanel
-          draft={canEdit ? form.watch() : null}
-          previewSql={previewSql}
-          metric={canEdit ? null : existingMetric}
-        />
-      </Flex>
-    </Grid>
-  );
-
-  if (!isNew) return grid;
-  return (
-    <Flex direction="column" gap="3">
-      <Flex mt="-2">
-        <DataSourcePicker
-          value={datasourceId}
-          options={datasourceOptions}
-          onChange={changeDatasource}
-          // Switching clears the chosen fact tables, so confirm once there are any.
-          confirmMessage={
-            hasChosenFactTable
-              ? (name) =>
-                  `Changing the Data Source clears the fact tables you've chosen. Switch to "${name}"?`
-              : null
-          }
-        />
-      </Flex>
-      {grid}
-    </Flex>
+                  : undefined
+              }
+            />
+          </Box>
+        )}
+      </PageSection>
+      {!isFunnel &&
+        !isCompound &&
+        factTable &&
+        hasCommercialFeature("metric-slices") && (
+          <MetricSlices form={form} factTable={factTable} canEdit={canEdit} />
+        )}
+      <AdvancedSettings form={form} formType={formType} canEdit={canEdit} />
+      {rail}
+    </Box>
   );
 }

@@ -1,0 +1,31 @@
+.check {
+  opacity: 0;
+}
+
+.checked {
+  opacity: 1;
+}
+
+.implied {
+  opacity: 0.4;
+}
+
+// Preview what a click would do to the checkmark, unless the pointer is on a
+// control inside the row.
+:global(
+    .gb-multi-select__option:not(.gb-multi-select__option--is-disabled)
+  ):hover:not(:has([data-row-control]:hover)) {
+  .check {
+    opacity: 0.4;
+  }
+
+  .checked {
+    opacity: 1;
+    color: var(--violet-11);
+  }
+
+  // A click drops an implied pick, so it fades further.
+  .checked.implied {
+    opacity: 0.2;
+  }
+}

@@ -1,74 +1,168 @@
 import { useRouter } from "next/router";
-import React, {
-  FC,
-  useState,
-  useEffect,
-  Fragment,
-  ReactNode,
-  ReactElement,
-} from "react";
-import { FaQuestionCircle, FaTimes } from "react-icons/fa";
+import React, { Fragment, ReactElement, ReactNode, useState } from "react";
+import { createPortal } from "react-dom";
+import { useForm, useWatch } from "react-hook-form";
+import get from "lodash/get";
+import isEqual from "lodash/isEqual";
+import pick from "lodash/pick";
 import { MetricInterface } from "shared/types/metric";
-import { useForm } from "react-hook-form";
-import { BsGear, BsThreeDotsVertical } from "react-icons/bs";
 import { IdeaInterface } from "shared/types/idea";
-import { date } from "shared/dates";
-import { formatAIRateLimitRetryMessage } from "shared/ai";
-import { Box, Flex, IconButton } from "@radix-ui/themes";
-import { isBinomialMetric } from "shared/experiments";
-import { useGrowthBook } from "@growthbook/growthbook-react";
+import { abbreviateAgo, datetime } from "shared/dates";
+import { validateCappingSettingsValueEntered } from "shared/validators";
+import { Box, Flex, Separator } from "@radix-ui/themes";
+import { PiInfo } from "react-icons/pi";
 import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import Text from "@/ui/Text";
-import Heading from "@/ui/Heading";
+import Badge from "@/ui/Badge";
+import Button from "@/ui/Button";
 import Metadata from "@/ui/Metadata";
+import Switch from "@/ui/Switch";
+import Tooltip from "@/ui/Tooltip";
+import HelperText from "@/ui/HelperText";
+import ConfirmDialog from "@/ui/ConfirmDialog";
+import useUnsavedChangesGuard from "@/hooks/useUnsavedChangesGuard";
 import {
-  DropdownMenu,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/ui/DropdownMenu";
+import { TabsTrigger } from "@/ui/Tabs";
 import useApi from "@/hooks/useApi";
 import useOrgSettings from "@/hooks/useOrgSettings";
-import DiscussionThread from "@/components/DiscussionThread";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import LoadingOverlay from "@/components/LoadingOverlay";
 import { useAuth } from "@/services/auth";
+import { withViewTransition } from "@/services/viewTransition";
 import { getMetricFormatter } from "@/services/metrics";
-import MetricForm, { usesValueColumn } from "@/components/Metrics/MetricForm";
-import { TabsList, Tabs, TabsContent, TabsTrigger } from "@/ui/Tabs";
+import {
+  metricFormPayload,
+  MetricSettingsFormValues,
+  metricSettingsFormValues,
+  validateQuerySettings,
+} from "@/components/Metrics/MetricForm";
+import LegacyMetricSections, {
+  LEGACY_METRIC_CHANGES,
+} from "@/components/Metrics/LegacyMetricSections";
 import HistoryTable from "@/components/HistoryTable";
 import DateGraph from "@/components/Metrics/DateGraph";
 import RunQueriesButton, {
   getQueryStatus,
 } from "@/components/Queries/RunQueriesButton";
 import ViewAsyncQueriesButton from "@/components/Queries/ViewAsyncQueriesButton";
-import RightRailSection from "@/components/Layout/RightRailSection";
-import RightRailSectionGroup from "@/components/Layout/RightRailSectionGroup";
 import { useDefinitions } from "@/services/DefinitionsContext";
-import Code from "@/components/SyntaxHighlighting/Code";
 import PickSegmentModal from "@/components/Segments/PickSegmentModal";
 import EditTagsForm from "@/components/Tags/EditTagsForm";
 import EditOwnerModal from "@/components/Owner/EditOwnerModal";
-import MarkdownInlineEdit from "@/components/Markdown/MarkdownInlineEdit";
-import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
-import ProjectBadges from "@/components/ProjectBadges";
 import EditProjectsForm from "@/components/Projects/EditProjectsForm";
-import { GBCuped, GBEdit } from "@/components/Icons";
-import Switch from "@/ui/Switch";
-import Tooltip from "@/components/Tooltip/Tooltip";
+import AIRichTextField from "@/components/Markdown/AIRichTextField";
+import { useOrganizationMetricDefaults } from "@/hooks/useOrganizationMetricDefaults";
 import { useCurrency } from "@/hooks/useCurrency";
-import { useUser } from "@/services/UserContext";
 import PageHead from "@/components/Layout/PageHead";
 import { ReplacedByCallout } from "@/components/Metrics/MetricReplacement";
-import { capitalizeFirstLetter } from "@/services/utils";
-import MetricName from "@/components/Metrics/MetricName";
+import { OfficialBadge } from "@/components/Metrics/MetricName";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
-import MetricPriorRightRailSectionGroup from "@/components/Metrics/MetricPriorRightRailSectionGroup";
 import CustomMarkdown from "@/components/Markdown/CustomMarkdown";
 import MetricExperiments from "@/components/MetricExperiments/MetricExperiments";
 import { MetricModal } from "@/components/FactTables/NewMetricModal";
+import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
+import DetailsPanel, {
+  DetailsPanelLayout,
+  PanelSection,
+  useDetailsPanel,
+} from "@/components/DetailsPanel";
+import {
+  OwnerField,
+  PanelEditButton,
+  PanelText,
+  ProjectsField,
+  TagsField,
+} from "@/components/DetailsPanelFields";
+import {
+  DetailsPageActions,
+  DetailsPageMenu,
+  DetailsPageTabs,
+  DetailsPageTitleBar,
+} from "@/components/Layout/DetailsPageHeader";
+import SetupFieldRow, {
+  InfoTip,
+} from "@/components/Experiment/TabbedPage/SetupFieldRow";
+import ExperimentTextValue from "@/components/Experiment/TabbedPage/ExperimentTextValue";
+import QuickEditButton, {
+  revealsQuickEdit,
+} from "@/components/Experiment/TabbedPage/QuickEditButton";
+import StagedEditsBar, {
+  EDITS_BLOCKED_REASON,
+} from "@/components/StagedEdits/StagedEditsBar";
+import {
+  StagedChange,
+  StagedChangesPopover,
+} from "@/components/StagedEdits/StagedChanges";
+import {
+  pickPaths,
+  restorePaths,
+  UnsavedChangesProvider,
+} from "@/components/FactTables/MetricEditor/metricChanges";
+import {
+  Muted,
+  PageSection,
+} from "@/components/FactTables/MetricEditor/cardLayout";
+import PreviewEmptyState from "@/components/QueryPreview/PreviewEmptyState";
+import PreviewHeadline from "@/components/QueryPreview/PreviewHeadline";
+import RevisionStatusBarView, {
+  useRevisionStatusBarHeight,
+} from "@/components/Reviews/RevisionStatusBarView";
+import { useTabsBottom } from "@/components/Layout/pageTopOffset";
+import { docSections, docsOrigin } from "@/components/docSections";
+import { PREVIEW_RAIL_WIDTH } from "@/components/FactTables/MetricEditor/PreviewPanel";
+import { PreviewFooter } from "@/enterprise/components/ProductAnalytics/PreviewExplorer";
+import { useSuggestMetricDescription } from "@/components/FactTables/MetricEditor/useSuggestMetricDescription";
 
-const MetricPage: FC = () => {
+type RailEdit = "tags" | "projects" | "owner" | "segment";
+
+// As tall as the preview's placeholder bars.
+const GRAPH_HEIGHT = 160;
+
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+// A daily chart's title, its explanation, and its smoothing switch.
+function GraphHeader({
+  title,
+  tip,
+  id,
+  smoothed,
+  setSmoothed,
+}: {
+  title: string;
+  tip: ReactNode;
+  id: string;
+  smoothed: boolean;
+  setSmoothed: (smoothed: boolean) => void;
+}) {
+  return (
+    <Flex align="center" justify="between" gap="3" mt="3" mb="1">
+      <Flex align="center" gap="1">
+        <Text weight="medium">{title}</Text>
+        <InfoTip content={tip} />
+      </Flex>
+      <Switch
+        id={id}
+        size="sm"
+        label="7-day smoothing"
+        value={smoothed}
+        onChange={setSmoothed}
+      />
+    </Flex>
+  );
+}
+
+// Another metric gets a fresh page, so an open edit can't carry over to it.
+export default function MetricPage() {
+  const { mid } = useRouter().query;
+  return <MetricPageContent key={String(mid)} />;
+}
+
+function MetricPageContent() {
   const router = useRouter();
   const { mid } = router.query;
   const permissionsUtil = usePermissionsUtil();
@@ -78,58 +172,74 @@ const MetricPage: FC = () => {
     mutateDefinitions,
     getDatasourceById,
     getSegmentById,
-    getMetricById,
-    getProjectById,
     metrics,
     segments,
   } = useDefinitions();
   const settings = useOrgSettings();
-  const { getOwnerDisplay } = useUser();
-  const gb = useGrowthBook();
+  const suggestDescription = useSuggestMetricDescription(
+    typeof mid === "string" ? mid : null,
+  );
 
-  const [editModalOpen, setEditModalOpen] = useState<boolean | number>(false);
-  const [duplicateModalOpen, setDuplicateModalOpen] = useState<boolean>(false);
+  // Details: the description alone, from its pencil. Full: everything.
+  const [editMode, setEditMode] = useState<"details" | "full" | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [baseline, setBaseline] = useState<MetricSettingsFormValues | null>(
+    null,
+  );
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [changesOpen, setChangesOpen] = useState(false);
+  const [footerEl, setFooterEl] = useState<HTMLDivElement | null>(null);
+  const form = useForm<MetricSettingsFormValues>();
+  const [duplicateModalOpen, setDuplicateModalOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
-  const [editTags, setEditTags] = useState(false);
-  const [editProjects, setEditProjects] = useState(false);
-  const [editOwnerModal, setEditOwnerModal] = useState(false);
-  const [segmentOpen, setSegmentOpen] = useState(false);
-  const storageKeyAvg = `metric_smoothBy_avg`; // to make metric-specific, include `${mid}`
-  const storageKeySum = `metric_smoothBy_sum`;
+  const [auditModal, setAuditModal] = useState(false);
+  const [railEdit, setRailEdit] = useState<RailEdit | null>(null);
   const [smoothByAvg, setSmoothByAvg] = useLocalStorage<"day" | "week">(
-    storageKeyAvg,
+    "metric_smoothBy_avg",
     "day",
   );
   const [smoothBySum, setSmoothBySum] = useLocalStorage<"day" | "week">(
-    storageKeySum,
+    "metric_smoothBy_sum",
     "day",
   );
-
   const [hoverDate, setHoverDate] = useState<number | null>(null);
-  const onHoverCallback = (ret: { d: number | null }) => {
-    setHoverDate(ret.d);
-  };
+
+  const [tab, setTab] = useLocalStorage<string | null>(
+    `metricTabbedPageTab__${mid}`,
+    "overview",
+  );
+  const activeTab = tab === "experiments" ? "experiments" : "overview";
+  const details = useDetailsPanel({
+    openKey: "metricDetailsOpen",
+    widthKey: "metricDetailsWidth",
+    defaultWidth: PREVIEW_RAIL_WIDTH,
+    tab: activeTab,
+    homeTab: "overview",
+  });
+
+  const tabsBottom = useTabsBottom();
+  const [setRibbonEl, ribbonHeight] = useRevisionStatusBarHeight();
 
   const { data, error, mutate } = useApi<{
     metric: MetricInterface;
   }>(`/metric/${mid}`);
 
-  const {
-    metricDefaults,
-    getMinSampleSizeForMetric,
-    getMinPercentageChangeForMetric,
-    getMaxPercentageChangeForMetric,
-    getTargetMDEForMetric,
-  } = useOrganizationMetricDefaults();
-
-  const form = useForm<{ name: string; description: string }>();
-
-  useEffect(() => {
-    if (data?.metric) {
-      form.setValue("name", data.metric.name || "");
-      form.setValue("description", data.metric.description || "");
-    }
-  }, [data]);
+  const orgMetricDefaults = useOrganizationMetricDefaults();
+  const values = useWatch({ control: form.control });
+  const changed = (...paths: string[]) =>
+    !!baseline &&
+    paths.some((path) => !isEqual(get(values, path), get(baseline, path)));
+  const changes = LEGACY_METRIC_CHANGES.filter((c) => changed(...c.paths));
+  const stopEditing = () =>
+    withViewTransition(() => {
+      setEditMode(null);
+      setBaseline(null);
+    });
+  const navigationGuard = useUnsavedChangesGuard(
+    changes.length > 0,
+    stopEditing,
+  );
 
   if (error) {
     return <Callout status="error">{error.message}</Callout>;
@@ -143,60 +253,162 @@ const MetricPage: FC = () => {
     // Don't pass in managedBy as we allow non-admins to duplicate official metrics - the duplicated metric will be non-official
     projects: metric.projects,
   });
-  let canEditMetric = permissionsUtil.canUpdateMetric(metric, {});
-  let canDeleteMetric = permissionsUtil.canDeleteMetric(metric);
-
-  // Additional check if managed by api or config
-  if (metric.managedBy && ["api", "config"].includes(metric.managedBy)) {
-    canEditMetric = false;
-    canDeleteMetric = false;
-  }
+  const managedExternally =
+    !!metric.managedBy && ["api", "config"].includes(metric.managedBy);
+  const canEditMetric =
+    !managedExternally && permissionsUtil.canUpdateMetric(metric, {});
+  const canDeleteMetric =
+    !managedExternally && permissionsUtil.canDeleteMetric(metric);
   const datasource = metric.datasource
     ? getDatasourceById(metric.datasource)
     : null;
   const canRunMetricQuery =
-    datasource && permissionsUtil.canRunMetricQueries(datasource);
+    !!datasource && permissionsUtil.canRunMetricQueries(datasource);
 
-  let analysis = data.metric.analysis || null;
-  if (!analysis || !("average" in analysis)) {
-    analysis = null;
-  }
-
+  const analysis =
+    metric.analysis && "average" in metric.analysis ? metric.analysis : null;
   const segment = getSegmentById(metric.segment || "");
-
   const supportsSQL = datasource?.properties?.queryLanguage === "sql";
-  const customzeTimestamp = supportsSQL;
-  const customizeUserIds = supportsSQL;
-
   const { status } = getQueryStatus(metric.queries || [], metric.analysisError);
   const hasQueries = metric.queries?.length > 0;
+  const binomial = metric.type === "binomial";
+  const isEditing = editMode !== null;
+  const editsBlocked = isEditing || renaming ? EDITS_BLOCKED_REASON : null;
 
-  let regressionAdjustmentAvailableForMetric = true;
-  let regressionAdjustmentAvailableForMetricReason = <></>;
   const denominator = metric.denominator
     ? metrics.find((m) => m.id === metric.denominator)
     : undefined;
-  if (denominator && !isBinomialMetric(denominator)) {
-    regressionAdjustmentAvailableForMetric = false;
-    regressionAdjustmentAvailableForMetricReason = (
-      <>
-        Not available for non-fact ratio metrics with{" "}
-        <em>{denominator.type}</em> denominators.
-      </>
-    );
-  }
-  if (metric.aggregation) {
-    regressionAdjustmentAvailableForMetric = false;
-    regressionAdjustmentAvailableForMetricReason = (
-      <>Not available for metrics with custom aggregations.</>
-    );
-  }
 
   const variables = {
     metricName: metric.name,
     tags: metric.tags || [],
     metricType: metric.type,
     metricDatasource: datasource?.name || "",
+  };
+
+  const update = async (changes: Partial<MetricInterface>) => {
+    await apiCall(`/metric/${metric.id}`, {
+      method: "PUT",
+      body: JSON.stringify(changes),
+    });
+    mutateDefinitions({});
+    await mutate();
+  };
+
+  const startEditing = (mode: "details" | "full") => {
+    const seed = metricSettingsFormValues(metric, orgMetricDefaults, settings);
+    form.reset(seed);
+    setBaseline(seed);
+    setSaveError(null);
+    // Sections grow or shrink into place as editing starts and ends.
+    withViewTransition(() => setEditMode(mode));
+  };
+
+  // Inputs outside a <form> skip the browser's checks, so they're made here.
+  const { priorSettings: prior, windowSettings: metricWindow } = values;
+  const builderMode =
+    !!datasource?.properties?.hasSettings &&
+    !(supportsSQL && values.queryFormat === "sql");
+  const queryChanged = changed(
+    "type",
+    "queryFormat",
+    "table",
+    "column",
+    "conditions",
+  );
+  const saveChecks: [unknown, string][] = [
+    [
+      changed("priorSettings") &&
+        prior?.override &&
+        prior.proper &&
+        !((prior.stddev ?? NaN) > 0),
+      "Prior standard deviation must be above 0",
+    ],
+    [
+      changed("windowSettings.type", "windowSettings.windowValue") &&
+        metricWindow?.type &&
+        !((metricWindow.windowValue ?? NaN) >= 1),
+      "Metric window must be at least 1",
+    ],
+    [
+      changed("windowSettings.delayValue") &&
+        !Number.isFinite(metricWindow?.delayValue),
+      "Enter a metric delay",
+    ],
+    [
+      changed("regressionAdjustmentOverride", "regressionAdjustmentDays") &&
+        values.regressionAdjustmentOverride &&
+        !((values.regressionAdjustmentDays ?? NaN) >= 0),
+      "CUPED lookback must be 0 days or more",
+    ],
+    [
+      queryChanged && datasource?.type === "google_analytics" && !values.table,
+      "Choose a GA metric",
+    ],
+    [
+      queryChanged &&
+        builderMode &&
+        !["binomial", "count"].includes(values.type ?? "") &&
+        !values.column?.trim(),
+      supportsSQL ? "Enter a column" : "Enter an event value expression",
+    ],
+    [
+      queryChanged &&
+        builderMode &&
+        (values.conditions ?? []).some(
+          (c) => !c.column?.trim() || !c.value?.trim(),
+        ),
+      "Enter a column and value for each condition",
+    ],
+  ];
+  const saveBlockedReason =
+    saveChecks.find(([blocked]) => blocked)?.[1] ?? null;
+
+  const save = async () => {
+    const next = form.getValues();
+    setSaveError(null);
+    try {
+      if (
+        changed(
+          "type",
+          "queryFormat",
+          "sql",
+          "table",
+          "eventName",
+          "valueColumn",
+          "userIdTypes",
+        )
+      ) {
+        validateQuerySettings(
+          !!datasource?.properties?.hasSettings,
+          supportsSQL && next.queryFormat === "sql",
+          {
+            ...next,
+            templateVariables: {
+              eventName: next.eventName,
+              valueColumn: next.valueColumn,
+            },
+          },
+        );
+      }
+      if (changed("cappingSettings")) {
+        validateCappingSettingsValueEntered(next.cappingSettings, false);
+      }
+      // Only what changed, so the rest keeps following organization defaults.
+      const keys = new Set(
+        changes.flatMap((c) => c.paths.map((path) => path.split(".")[0])),
+      );
+      if (keys.has("eventName") || keys.has("valueColumn")) {
+        keys.add("templateVariables");
+      }
+      setSaving(true);
+      await update(pick(metricFormPayload(next), [...keys]));
+      stopEditing();
+    } catch (e) {
+      setSaveError(e.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
   const getMetricUsage = (metric: MetricInterface) => {
@@ -302,22 +514,381 @@ const MetricPage: FC = () => {
     };
   };
 
-  return (
-    <div className="container-fluid pagecontents">
-      {editModalOpen !== false && (
-        <MetricForm
-          current={metric}
-          edit={true}
-          source="metrics-detail"
-          initialStep={editModalOpen !== true ? editModalOpen : 0}
-          onClose={() => {
-            setEditModalOpen(false);
-          }}
-          onSuccess={() => {
-            mutate();
-          }}
-        />
+  const closeMenuAnd = (action: () => void) => () => {
+    setDropdownOpen(false);
+    action();
+  };
+
+  const menu = (
+    <DetailsPageMenu
+      open={dropdownOpen}
+      onOpenChange={setDropdownOpen}
+      disabledReason={editsBlocked}
+    >
+      <DropdownMenuGroup>
+        {canDuplicateMetric && (
+          <DropdownMenuItem
+            onClick={closeMenuAnd(() => setDuplicateModalOpen(true))}
+          >
+            Duplicate
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem onClick={closeMenuAnd(() => setAuditModal(true))}>
+          Audit history
+        </DropdownMenuItem>
+      </DropdownMenuGroup>
+      {canEditMetric || canDeleteMetric ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuGroup>
+            {canEditMetric && (
+              <DropdownMenuItem
+                onClick={async () => {
+                  setDropdownOpen(false);
+                  await update({
+                    status:
+                      metric.status === "archived" ? "active" : "archived",
+                  });
+                }}
+              >
+                {metric.status === "archived" ? "Unarchive" : "Archive"}
+              </DropdownMenuItem>
+            )}
+            {canDeleteMetric && (
+              <DropdownMenuItem
+                color="red"
+                confirmation={{
+                  confirmationTitle: `Delete Metric '${metric.name}'`,
+                  cta: "Delete",
+                  getConfirmationContent: getMetricUsage(metric),
+                  submit: async () => {
+                    await apiCall(`/metric/${metric.id}`, {
+                      method: "DELETE",
+                    });
+                    mutateDefinitions({});
+                    router.push("/metrics");
+                  },
+                  closeDropdown: () => setDropdownOpen(false),
+                }}
+              >
+                Delete
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuGroup>
+        </>
+      ) : null}
+    </DetailsPageMenu>
+  );
+
+  const pencil = (label: string, edit: RailEdit) =>
+    canEditMetric ? (
+      <PanelEditButton label={label} onClick={() => setRailEdit(edit)} />
+    ) : null;
+
+  const runAnalysis = canRunMetricQuery ? (
+    <RunQueriesButton
+      icon="refresh"
+      cta={analysis ? "Refresh" : "Run analysis"}
+      radixVariant={analysis ? "ghost" : "solid"}
+      mutate={mutate}
+      model={metric}
+      cancelEndpoint={`/metric/${metric.id}/analysis/cancel`}
+      onSubmit={async () => {
+        try {
+          await apiCall(`/metric/${metric.id}/analysis`, {
+            method: "POST",
+          });
+          mutate();
+        } catch (e) {
+          console.error(e);
+        }
+      }}
+    />
+  ) : null;
+
+  const preview = datasource ? (
+    <Flex direction="column" gap="3">
+      {segments.length > 0 && (
+        <Flex align="center" gap="2">
+          <Text color="text-mid">
+            Segment: {segment?.name || <Muted>Everyone</Muted>}
+          </Text>
+          {canEditMetric && canRunMetricQuery
+            ? pencil("Change segment", "segment")
+            : null}
+        </Flex>
       )}
+      {denominator && (
+        <Text size="sm" color="text-low">
+          Only the numerator is aggregated here. The denominator (
+          {denominator.name}) is only used in experiment analyses.
+        </Text>
+      )}
+      {hasQueries && status === "failed" && (
+        <Callout status="error" size="sm">
+          Error running the analysis.{" "}
+          <ViewAsyncQueriesButton
+            queries={metric.queries.map((q) => q.query)}
+            error={metric.analysisError}
+            ctaComponent={(onClick) => (
+              <Link onClick={onClick}>View queries</Link>
+            )}
+          />
+        </Callout>
+      )}
+      {hasQueries && status === "running" && (
+        <Callout status="info" size="sm">
+          Your analysis is running.{" "}
+          {analysis && "The data below is from the previous run."}
+        </Callout>
+      )}
+      {analysis &&
+        status === "succeeded" &&
+        (metric.segment || analysis.segment) &&
+        metric.segment !== analysis.segment && (
+          <Callout status="info" size="sm">
+            The graphs below use an old Segment. Refresh them to see the latest
+            numbers.
+          </Callout>
+        )}
+      {!analysis ? (
+        <PreviewEmptyState
+          description={
+            canRunMetricQuery
+              ? "Run an analysis to preview this metric"
+              : "No data for this metric yet"
+          }
+        />
+      ) : !analysis.dates?.length ? (
+        <PreviewEmptyState
+          title="No data"
+          description="Nothing matched this metric"
+          placeholder={false}
+        />
+      ) : (
+        <>
+          {!binomial && (
+            <Box>
+              <Text as="div" color="text-mid">
+                Average
+              </Text>
+              <PreviewHeadline
+                value={getMetricFormatter(metric.type)(analysis.average, {
+                  currency: displayCurrency,
+                })}
+              />
+            </Box>
+          )}
+          <Box>
+            {!binomial && (
+              <>
+                <GraphHeader
+                  title="Daily average"
+                  id="toggle-group-by-avg"
+                  tip="The average metric value on a day, divided by the number of unique units (e.g. users) that day. Smoothing averages values and standard deviations over the 7 trailing days."
+                  smoothed={smoothByAvg === "week"}
+                  setSmoothed={(on) => setSmoothByAvg(on ? "week" : "day")}
+                />
+                <DateGraph
+                  type={metric.type}
+                  method="avg"
+                  dates={analysis.dates}
+                  smoothBy={smoothByAvg}
+                  onHover={({ d }) => setHoverDate(d)}
+                  hoverDate={hoverDate}
+                  height={GRAPH_HEIGHT}
+                />
+              </>
+            )}
+            <GraphHeader
+              title={binomial ? "Daily count" : "Daily sum"}
+              id="toggle-group-by-sum"
+              tip={
+                binomial
+                  ? "The count of units (e.g. users) in the metric source each day. Smoothing averages counts over the 7 trailing days."
+                  : "The sum of values in the metric source each day. Smoothing averages values over the 7 trailing days."
+              }
+              smoothed={smoothBySum === "week"}
+              setSmoothed={(on) => setSmoothBySum(on ? "week" : "day")}
+            />
+            <DateGraph
+              type={metric.type}
+              method="sum"
+              dates={analysis.dates}
+              smoothBy={smoothBySum}
+              onHover={({ d }) => setHoverDate(d)}
+              hoverDate={hoverDate}
+              height={GRAPH_HEIGHT}
+            />
+          </Box>
+        </>
+      )}
+      <PreviewFooter>
+        <Flex justify="between" align="center" gap="3">
+          <Flex direction="column" minWidth="0">
+            {analysis ? (
+              <Tooltip content={datetime(analysis.createdAt)}>
+                <span tabIndex={0}>
+                  <Text size="sm" color="text-mid">
+                    Updated {abbreviateAgo(analysis.createdAt)}
+                  </Text>
+                </span>
+              </Tooltip>
+            ) : null}
+            {hasQueries && status !== "failed" && (
+              <ViewAsyncQueriesButton
+                queries={metric.queries.map((q) => q.query)}
+                error={metric.analysisError}
+                ctaComponent={(onClick) => (
+                  <Link size="sm" onClick={onClick}>
+                    View queries
+                  </Link>
+                )}
+              />
+            )}
+          </Flex>
+          {runAnalysis}
+        </Flex>
+      </PreviewFooter>
+    </Flex>
+  ) : null;
+
+  const rail = (
+    <DetailsPanel
+      tab={details.panelTab}
+      setTab={details.setPanelTab}
+      discussion={{
+        type: "metric",
+        id: metric.id,
+        projects: metric.projects || [],
+        allowNewComments: true,
+      }}
+    >
+      {preview ? (
+        <>
+          {preview}
+          {/* Across the rail, as between the fact metric page's preview and details. */}
+          <Box mx="-5">
+            <Separator size="4" />
+          </Box>
+        </>
+      ) : null}
+      <PanelSection title="Details">
+        <TagsField
+          tags={metric.tags}
+          type="metrics"
+          action={pencil("Edit tags", "tags")}
+        />
+        <ProjectsField
+          projects={metric.projects ?? []}
+          action={pencil("Edit projects", "projects")}
+        />
+        <OwnerField
+          owner={metric.owner || ""}
+          action={pencil("Edit owner", "owner")}
+        />
+        <Metadata
+          size="sm"
+          stacked
+          label="Type"
+          value={<PanelText>{capitalize(metric.type)}</PanelText>}
+        />
+        <Metadata
+          size="sm"
+          stacked
+          label="Data Source"
+          value={
+            <PanelText>
+              {datasource ? (
+                <Link href={`/datasources/${datasource.id}`}>
+                  {datasource.name}
+                </Link>
+              ) : (
+                "None"
+              )}
+            </PanelText>
+          }
+        />
+      </PanelSection>
+    </DetailsPanel>
+  );
+
+  const ribbon = (
+    <StagedEditsBar
+      changes={
+        changes.length ? (
+          <StagedChangesPopover
+            open={changesOpen}
+            onOpenChange={setChangesOpen}
+            count={changes.length}
+          >
+            {changes.map((change) => (
+              <StagedChange
+                key={change.label}
+                label={change.label}
+                review={
+                  baseline
+                    ? {
+                        before: pickPaths(baseline, change.paths),
+                        after: pickPaths(values, change.paths),
+                      }
+                    : null
+                }
+                discard={() => {
+                  if (!baseline) return;
+                  form.reset(
+                    restorePaths(form.getValues(), baseline, change.paths),
+                  );
+                }}
+                keepMine={null}
+                incompatible={null}
+                saving={saving}
+              />
+            ))}
+          </StagedChangesPopover>
+        ) : (
+          <Text color="text-mid">No unsaved changes</Text>
+        )
+      }
+      saving={saving}
+      saveDisabled={!!saveBlockedReason}
+      notes={
+        (saveBlockedReason ?? saveError) ? (
+          <HelperText status="error" size="sm">
+            {saveBlockedReason ?? saveError}
+          </HelperText>
+        ) : null
+      }
+      onDiscard={() => navigationGuard.confirmThen(stopEditing)}
+      onSave={save}
+    />
+  );
+
+  return (
+    <>
+      {isEditing && footerEl && createPortal(ribbon, footerEl)}
+      {navigationGuard.pendingHref || navigationGuard.confirmingSwitch ? (
+        <ConfirmDialog
+          title={
+            navigationGuard.pendingHref
+              ? "Leave without saving?"
+              : "Discard unsaved changes?"
+          }
+          content={
+            navigationGuard.pendingHref
+              ? "You have unsaved changes to this metric. Leaving this page discards them."
+              : "Your changes to this metric will be lost."
+          }
+          // Staying is the primary action; leaving is the secondary one.
+          yesText="Keep editing"
+          noText={
+            navigationGuard.pendingHref ? "Leave page" : "Discard changes"
+          }
+          onConfirm={navigationGuard.cancelNavigation}
+          onCancel={navigationGuard.confirmNavigation}
+          onDismiss={navigationGuard.cancelNavigation}
+        />
+      ) : null}
       {duplicateModalOpen && (
         <MetricModal
           mode="duplicate"
@@ -331,82 +902,58 @@ const MetricPage: FC = () => {
           source="metrics-detail"
         />
       )}
-      {editTags && (
+      {auditModal && (
+        <ModalStandard
+          trackingEventModalType=""
+          open={true}
+          header="Audit Log"
+          close={() => setAuditModal(false)}
+          size="lg"
+          closeCta="Close"
+        >
+          <HistoryTable type="metric" id={metric.id} />
+        </ModalStandard>
+      )}
+      {railEdit === "tags" && (
         <EditTagsForm
-          cancel={() => setEditTags(false)}
+          cancel={() => setRailEdit(null)}
           mutate={mutate}
           tags={metric.tags || []}
-          save={async (tags) => {
-            await apiCall(`/metric/${metric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                tags,
-              }),
-            });
-          }}
+          save={(tags) => update({ tags })}
           source="mid"
         />
       )}
-      {editProjects && (
+      {railEdit === "projects" && (
         <EditProjectsForm
-          label={
-            <>
-              Projects{" "}
-              <Tooltip
-                body={
-                  "The dropdown below has been filtered to only include projects where you have permission to update Metrics"
-                }
-              />
-            </>
-          }
-          cancel={() => setEditProjects(false)}
+          label={<>Projects</>}
+          cancel={() => setRailEdit(null)}
           entityName="Metric"
           mutate={mutate}
           value={metric.projects || []}
           permissionRequired={(project) =>
             permissionsUtil.canUpdateMetric({ projects: [project] }, {})
           }
-          save={async (projects) => {
-            await apiCall(`/metric/${metric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                projects,
-              }),
-            });
-            mutateDefinitions({});
-          }}
+          save={(projects) => update({ projects })}
         />
       )}
-      {editOwnerModal && (
+      {railEdit === "owner" && (
         <EditOwnerModal
-          cancel={() => setEditOwnerModal(false)}
+          cancel={() => setRailEdit(null)}
           owner={metric.owner}
-          save={async (owner) => {
-            await apiCall(`/metric/${metric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({ owner }),
-            });
-          }}
+          save={(owner) => update({ owner })}
           mutate={mutate}
         />
       )}
-      {segmentOpen && (
+      {railEdit === "segment" && (
         <PickSegmentModal
-          close={() => setSegmentOpen(false)}
+          close={() => setRailEdit(null)}
           datasource={metric.datasource || ""}
           save={async (s) => {
-            // Update the segment
-            await apiCall(`/metric/${metric.id}`, {
-              method: "PUT",
-              body: JSON.stringify({
-                segment: s || "",
-              }),
-            });
+            await update({ segment: s || "" });
             // Run the analysis with the new segment
             await apiCall(`/metric/${metric.id}/analysis`, {
               method: "POST",
             });
-            mutateDefinitions({});
             mutate();
           }}
           segment={metric.segment || ""}
@@ -420,1002 +967,156 @@ const MetricPage: FC = () => {
         ]}
       />
 
-      {metric.status === "archived" && (
-        <Callout status="info" mb="2">
-          <strong>This metric is archived.</strong> Existing references will
-          continue working, but you will be unable to add this metric to new
-          experiments.
-        </Callout>
-      )}
-      <ReplacedByCallout metricId={metric.id} />
-
-      <Flex align="start" justify="between" gap="2" mb="2">
-        <Flex align="center" gap="3">
-          <Heading size="xl" as="h1" overflowWrap="anywhere" mb="0">
-            <MetricName id={metric.id} />
-          </Heading>
-        </Flex>
-        <Flex align="center" pr="2">
-          <DropdownMenu
-            trigger={
-              <IconButton
-                variant="ghost"
-                color="gray"
-                radius="full"
-                size="2"
-                highContrast
-                // Within the title row, level with the title, which starts
-                // --page-top-padding under the header.
-                style={{ marginTop: 0, marginBottom: 0 }}
-              >
-                <BsThreeDotsVertical size={16} />
-              </IconButton>
+      <DetailsPageTitleBar
+        title={
+          <>
+            {metric.name}
+            <OfficialBadge
+              type="metric"
+              managedBy={metric.managedBy || ""}
+              iconSize="0.7em"
+              ml="1"
+              mr="0"
+            />
+          </>
+        }
+        name={metric.name}
+        renameTarget={metric.id}
+        onRename={canEditMetric ? (name) => update({ name }) : null}
+        onRenamingChange={setRenaming}
+        badges={
+          metric.status === "archived" ? (
+            <Badge label="Archived" color="gray" />
+          ) : null
+        }
+        actions={
+          <DetailsPageActions
+            newDraft={
+              canEditMetric && !isEditing ? (
+                <Tooltip content={editsBlocked} enabled={renaming}>
+                  <Button
+                    disabled={renaming}
+                    onClick={() => startEditing("full")}
+                  >
+                    Edit metric
+                  </Button>
+                </Tooltip>
+              ) : null
             }
-            menuPlacement="end"
-            open={dropdownOpen}
-            onOpenChange={setDropdownOpen}
-          >
-            {canEditMetric && (
-              <DropdownMenuItem
-                onClick={() => {
-                  setEditModalOpen(true);
-                  setDropdownOpen(false);
-                }}
-              >
-                Edit metric
-              </DropdownMenuItem>
-            )}
-            {canDuplicateMetric && (
-              <DropdownMenuItem
-                onClick={() => {
-                  setDuplicateModalOpen(true);
-                  setDropdownOpen(false);
-                }}
-              >
-                Duplicate metric
-              </DropdownMenuItem>
-            )}
-            {canEditMetric && (
-              <DropdownMenuItem
-                onClick={async () => {
-                  setDropdownOpen(false);
-                  const newStatus =
-                    metric.status === "archived" ? "active" : "archived";
-                  await apiCall(`/metric/${metric.id}`, {
-                    method: "PUT",
-                    body: JSON.stringify({ status: newStatus }),
-                  });
-                  mutateDefinitions({});
-                  mutate();
-                }}
-              >
-                {metric.status === "archived" ? "Unarchive" : "Archive"}
-              </DropdownMenuItem>
-            )}
-            {canDeleteMetric && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  color="red"
-                  confirmation={{
-                    confirmationTitle: `Delete Metric '${metric.name}'`,
-                    cta: "Delete",
-                    getConfirmationContent: getMetricUsage(metric),
-                    submit: async () => {
-                      await apiCall(`/metric/${metric.id}`, {
-                        method: "DELETE",
-                      });
-                      mutateDefinitions({});
-                      router.push("/metrics");
-                    },
-                    closeDropdown: () => setDropdownOpen(false),
-                  }}
-                >
-                  Delete
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenu>
-        </Flex>
-      </Flex>
-      <Flex gap="4" align="center" wrap="wrap" mb="3">
-        <Metadata
-          label="Projects"
-          value={
-            <Flex gap="1" align="center">
-              {metric?.projects?.length ? (
-                <Text weight="regular" color="text-mid">
-                  {metric.projects
-                    .map((p) => getProjectById(p)?.name || p)
-                    .join(", ")}
-                </Text>
-              ) : (
-                <Text weight="regular" color="text-mid" fontStyle="italic">
-                  All Projects
-                </Text>
-              )}
-              {canEditMetric && (
-                <Link
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setEditProjects(true);
-                  }}
-                >
-                  <GBEdit />
+            menu={menu}
+          />
+        }
+      >
+        {metric.status === "archived" && (
+          <Callout status="info" mt="3">
+            <strong>This metric is archived.</strong> Existing references will
+            continue working, but you will be unable to add this metric to new
+            experiments.
+          </Callout>
+        )}
+        <ReplacedByCallout metricId={metric.id} />
+      </DetailsPageTitleBar>
+
+      <DetailsPageTabs
+        value={activeTab}
+        onValueChange={setTab}
+        triggers={
+          <>
+            <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="experiments">Experiments</TabsTrigger>
+          </>
+        }
+        detailsOpen={details.open}
+        setDetailsOpen={activeTab === "overview" ? details.toggle : null}
+        statusBar={
+          <div ref={setRibbonEl}>
+            <RevisionStatusBarView
+              flush
+              draft={false}
+              icon={<PiInfo />}
+              label="Legacy metric"
+              message="Fact Metrics are recommended for new metrics"
+              actions={
+                <Link external href={`${docsOrigin}${docSections.factTables}`}>
+                  Learn about Fact Metrics
                 </Link>
-              )}
-            </Flex>
-          }
-        />
-      </Flex>
-
-      <div className="mt-3">
-        <CustomMarkdown page={"metric"} variables={variables} />
-      </div>
-
-      <div className="row">
-        <div className="col-12 col-md-8">
-          <Tabs defaultValue="info" persistInURL={true}>
-            <TabsList>
-              <TabsTrigger value="info">Info</TabsTrigger>
-              <TabsTrigger value="experiments">Experiments</TabsTrigger>
-              <TabsTrigger value="discussion">Discussion</TabsTrigger>
-              <TabsTrigger value="history">History</TabsTrigger>
-            </TabsList>
-            <Box pt="4">
-              <TabsContent value="info">
-                <Box className="appbox px-4 py-3 mb-5">
-                  <div className="row">
-                    <div className="col-12">
-                      <MarkdownInlineEdit
-                        header="Description"
-                        save={async (description) => {
-                          await apiCall(`/metric/${metric.id}`, {
-                            method: "PUT",
-                            body: JSON.stringify({
-                              description,
-                            }),
-                          });
-                          await mutate();
-                          mutateDefinitions({});
-                        }}
-                        aiSuggestFunction={async () => {
-                          // Only evaluate the feature flag if suggestion is requested
-                          const aiTemperature =
-                            gb?.getFeatureValue(
-                              "ai-suggestions-temperature",
-                              0.1,
-                            ) || 0.1;
-
-                          const res = await apiCall<{
-                            status: number;
-                            data: {
-                              description: string;
-                            };
-                          }>(
-                            `/metrics/${metric.id}/gen-description?temperature=${aiTemperature}`,
-                            {
-                              method: "GET",
-                            },
-                            (responseData) => {
-                              if (responseData.status === 429) {
-                                throw new Error(
-                                  formatAIRateLimitRetryMessage(
-                                    responseData.retryAfter,
-                                  ),
-                                );
-                              } else if (responseData.message) {
-                                throw new Error(responseData.message);
-                              } else {
-                                throw new Error("Error getting AI suggestion");
-                              }
-                            },
-                          );
-                          if (res?.status !== 200) {
-                            throw new Error("Could not load AI suggestions");
-                          }
-                          return res.data.description;
-                        }}
-                        aiButtonText="Suggest Description"
-                        aiSuggestionHeader="Suggested Description"
-                        emptyHelperText="Add a description to keep your team informed about how to apply this metric."
-                        value={metric.description}
-                        canCreate={canEditMetric}
-                        canEdit={canEditMetric}
-                        label="Description"
-                      />
-                    </div>
-                  </div>
-                </Box>
-                {!!datasource && (
-                  <div className="appbox px-4 py-3 mb-5">
-                    <div className="row mb-1 align-items-center">
-                      <div className="col-auto">
-                        <h3 className="d-inline-block mb-0">Data Preview</h3>
-                      </div>
-                      <div className="small col-auto">
-                        {segments.length > 0 && (
-                          <>
-                            {segment?.name ? (
-                              <>
-                                Segment applied:{" "}
-                                <span className="badge badge-primary mr-1">
-                                  {segment?.name || "Everyone"}
-                                </span>
-                              </>
-                            ) : (
-                              <span className="mr-1">Apply a segment</span>
-                            )}
-                            {canEditMetric && canRunMetricQuery && (
-                              <a
-                                onClick={(e) => {
-                                  e.preventDefault();
-                                  setSegmentOpen(true);
-                                }}
-                                href="#"
-                              >
-                                <BsGear />
-                              </a>
-                            )}
-                          </>
-                        )}
-                      </div>
-                      <div style={{ flex: 1 }} />
-                      <div className="col-auto">
-                        {canRunMetricQuery && (
-                          <RunQueriesButton
-                            icon="refresh"
-                            cta={analysis ? "Refresh Data" : "Run Analysis"}
-                            mutate={mutate}
-                            model={metric}
-                            cancelEndpoint={`/metric/${metric.id}/analysis/cancel`}
-                            onSubmit={async () => {
-                              try {
-                                await apiCall(`/metric/${metric.id}/analysis`, {
-                                  method: "POST",
-                                });
-                                mutate();
-                              } catch (e) {
-                                console.error(e);
-                              }
-                            }}
-                          />
-                        )}
-                      </div>
-                    </div>
-                    <div className="row flex justify-content-between">
-                      <div className="small text-muted col">
-                        {denominator && (
-                          <>
-                            The data below only aggregates the numerator. The
-                            denominator ({denominator.name}) is only used in
-                            experiment analyses.
-                          </>
-                        )}
-                      </div>
-                      {analysis && (
-                        <div className="small text-muted col-auto">
-                          Last updated on {date(analysis?.createdAt)}
-                        </div>
-                      )}
-                    </div>
-                    {hasQueries && status === "failed" && (
-                      <Callout status="error" my="3">
-                        Error running the analysis.{" "}
-                        <ViewAsyncQueriesButton
-                          queries={metric.queries.map((q) => q.query)}
-                          error={metric.analysisError}
-                          ctaComponent={(onClick) => (
-                            <Link onClick={onClick}>View Queries</Link>
-                          )}
-                        />{" "}
-                        for more info
-                      </Callout>
-                    )}
-                    {hasQueries && status === "running" && (
-                      <Callout status="info">
-                        Your analysis is currently running.{" "}
-                        {analysis && "The data below is from the previous run."}
-                      </Callout>
-                    )}
-                    {analysis &&
-                      status === "succeeded" &&
-                      (metric.segment || analysis.segment) &&
-                      metric.segment !== analysis.segment && (
-                        <Callout status="info">
-                          The graphs below are using an old Segment. Update them
-                          to see the latest numbers.
-                        </Callout>
-                      )}
-                    {analysis && (
-                      <div className="mb-4">
-                        {metric.type !== "binomial" && (
-                          <div className="d-flex flex-row align-items-end">
-                            <div style={{ fontSize: "2.5em" }}>
-                              {getMetricFormatter(metric.type)(
-                                analysis.average,
-                                {
-                                  currency: displayCurrency,
-                                },
-                              )}
-                            </div>
-                            <div className="pb-2 ml-1">average</div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                    {analysis?.dates && analysis.dates.length > 0 && (
-                      <div className="mb-4">
-                        <div className="row mt-3">
-                          <div className="col-auto">
-                            <h5 className="mb-1 mt-1">
-                              {metric.type === "binomial"
-                                ? "Conversions"
-                                : "Metric Value"}{" "}
-                              Over Time
-                            </h5>
-                          </div>
-                        </div>
-
-                        {metric.type !== "binomial" && (
-                          <>
-                            <div className="row mt-4 mb-1">
-                              <div className="col">
-                                <Tooltip
-                                  body={
-                                    <>
-                                      <p>
-                                        This figure shows the average metric
-                                        value on a day divided by number of
-                                        unique units (e.g. users) in the metric
-                                        source on that day.
-                                      </p>
-                                      <p>
-                                        The standard deviation shows the spread
-                                        of the daily user metric values.
-                                      </p>
-                                      <p>
-                                        When smoothing is turned on, we simply
-                                        average values and standard deviations
-                                        over the 7 trailing days (including the
-                                        selected day).
-                                      </p>
-                                    </>
-                                  }
-                                >
-                                  <strong className="ml-4 align-bottom">
-                                    Daily Average <FaQuestionCircle />
-                                  </strong>
-                                </Tooltip>
-                              </div>
-                              <div className="col">
-                                <div className="float-right mr-2">
-                                  <Flex align="center" gap="1">
-                                    <Switch
-                                      value={smoothByAvg === "week"}
-                                      onChange={() =>
-                                        setSmoothByAvg(
-                                          smoothByAvg === "week"
-                                            ? "day"
-                                            : "week",
-                                        )
-                                      }
-                                      id="toggle-group-by-avg"
-                                    />
-                                    <label
-                                      className="small my-0 mr-2 text-right align-middle"
-                                      htmlFor="toggle-group-by-avg"
-                                    >
-                                      Smoothing
-                                      <br />
-                                      (7 day trailing)
-                                    </label>
-                                  </Flex>
-                                </div>
-                              </div>
-                            </div>
-                            <DateGraph
-                              type={metric.type}
-                              method="avg"
-                              dates={analysis.dates}
-                              smoothBy={smoothByAvg}
-                              onHover={onHoverCallback}
-                              hoverDate={hoverDate}
-                            />
-                          </>
-                        )}
-
-                        <div className="row mt-4 mb-1">
-                          <div className="col">
-                            <Tooltip
-                              body={
-                                <>
-                                  {metric.type !== "binomial" ? (
-                                    <>
-                                      <p>
-                                        This figure shows the daily sum of
-                                        values in the metric source on that day.
-                                      </p>
-                                      <p>
-                                        When smoothing is turned on, we simply
-                                        average values over the 7 trailing days
-                                        (including the selected day).
-                                      </p>
-                                    </>
-                                  ) : (
-                                    <>
-                                      <p>
-                                        This figure shows the total count of
-                                        units (e.g. users) in the metric source
-                                        on that day.
-                                      </p>
-                                      <p>
-                                        When smoothing is turned on, we simply
-                                        average counts over the 7 trailing days
-                                        (including the selected day).
-                                      </p>
-                                    </>
-                                  )}
-                                </>
-                              }
-                            >
-                              <strong className="ml-4 align-bottom">
-                                Daily{" "}
-                                {metric.type !== "binomial" ? "Sum" : "Count"}{" "}
-                                <FaQuestionCircle />
-                              </strong>
-                            </Tooltip>
-                          </div>
-                          <div className="col">
-                            <div className="float-right mr-2">
-                              <Flex align="center" gap="1">
-                                <Switch
-                                  value={smoothBySum === "week"}
-                                  onChange={() =>
-                                    setSmoothBySum(
-                                      smoothBySum === "week" ? "day" : "week",
-                                    )
-                                  }
-                                  id="toggle-group-by-sum"
-                                />
-                                <label
-                                  className="small my-0 mr-2 text-right align-middle"
-                                  htmlFor="toggle-group-by-sum"
-                                >
-                                  Smoothing
-                                  <br />
-                                  (7 day trailing)
-                                </label>
-                              </Flex>
-                            </div>
-                          </div>
-                        </div>
-                        <DateGraph
-                          type={metric.type}
-                          method="sum"
-                          dates={analysis.dates}
-                          smoothBy={smoothBySum}
-                          onHover={onHoverCallback}
-                          hoverDate={hoverDate}
-                        />
-                      </div>
-                    )}
-
-                    {!analysis && (
-                      <div>
-                        <em>
-                          No data for this metric yet.{" "}
-                          {canRunMetricQuery
-                            ? "Click the Run Analysis button above."
-                            : null}
-                        </em>
-                      </div>
-                    )}
-
-                    {hasQueries && (
-                      <div className="row my-3">
-                        <div className="col-auto">
-                          <ViewAsyncQueriesButton
-                            queries={metric.queries.map((q) => q.query)}
-                            color={status === "failed" ? "danger" : "info"}
-                            error={metric.analysisError}
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </TabsContent>
-              <TabsContent value="experiments">
-                <Box>
-                  <MetricExperiments metric={metric} outerClassName="" />
-                </Box>
-              </TabsContent>
-              <TabsContent value="discussion">
-                <Box>
-                  <h3>Comments</h3>
-                  <DiscussionThread
-                    type="metric"
-                    id={data.metric.id}
-                    projects={metric.projects || []}
-                  />
-                </Box>
-              </TabsContent>
-              <TabsContent value="history">
-                <HistoryTable type="metric" id={metric.id} />
-              </TabsContent>
-            </Box>
-          </Tabs>
-        </div>
-        <div className="col-12 col-md-4 mt-md-5">
-          <div className="appbox p-3 mb-0" style={{ marginTop: "7px" }}>
-            <RightRailSection
-              title="Owner"
-              open={() => setEditOwnerModal(true)}
-              canOpen={canEditMetric}
-            >
-              <RightRailSectionGroup type="custom">
-                {getOwnerDisplay(metric.owner) || "None"}
-              </RightRailSectionGroup>
-            </RightRailSection>
-
-            <hr />
-            <RightRailSection
-              title="Basic Info"
-              open={() => setEditModalOpen(0)}
-              canOpen={canEditMetric}
-            >
-              <RightRailSectionGroup title="Type" type="commaList">
-                {metric.type}
-              </RightRailSectionGroup>
-              {datasource && (
-                <RightRailSectionGroup
-                  title="Data Source"
-                  type="commaList"
-                  titleClassName="align-top"
-                >
-                  <div className="d-inline-block" style={{ maxWidth: 280 }}>
-                    <div>
-                      <Link href={`/datasources/${datasource?.id}`}>
-                        {datasource.name}
-                      </Link>
-                    </div>
-                    <div className="text-gray font-weight-normal small text-ellipsis">
-                      {datasource?.description}
-                    </div>
-                  </div>
-                </RightRailSectionGroup>
-              )}
-              {datasource?.type === "google_analytics" && (
-                <RightRailSectionGroup title="GA Metric" type="commaList">
-                  {metric.table}
-                </RightRailSectionGroup>
-              )}
-            </RightRailSection>
-
-            <hr />
-            <RightRailSection
-              title="Tags"
-              open={() => setEditTags(true)}
-              canOpen={canEditMetric}
-            >
-              <RightRailSectionGroup type="tags">
-                {metric.tags}
-              </RightRailSectionGroup>
-            </RightRailSection>
-
-            <hr />
-            <RightRailSection
-              title="Projects"
-              open={() => setEditProjects(true)}
-              canOpen={canEditMetric}
-            >
-              <RightRailSectionGroup>
-                {metric?.projects?.length ? (
-                  <ProjectBadges
-                    resourceType="metric"
-                    projectIds={metric.projects}
-                  />
-                ) : (
-                  <ProjectBadges resourceType="metric" />
-                )}
-              </RightRailSectionGroup>
-            </RightRailSection>
-
-            {datasource?.properties?.hasSettings && (
-              <>
-                <hr />
-                <RightRailSection
-                  title="Query Settings"
-                  open={() => setEditModalOpen(1)}
-                  canOpen={canEditMetric}
-                >
-                  {supportsSQL &&
-                  metric.queryFormat !== "builder" &&
-                  metric.sql ? (
-                    <>
-                      {metric.userIdTypes && customizeUserIds && (
-                        <RightRailSectionGroup
-                          title="Identifier Types"
-                          type="commaList"
-                        >
-                          {metric.userIdTypes}
-                        </RightRailSectionGroup>
-                      )}
-                      {metric.templateVariables?.eventName && (
-                        <RightRailSectionGroup title="Event Name" type="custom">
-                          <span className="font-weight-bold">
-                            {metric.templateVariables.eventName}
-                          </span>
-                        </RightRailSectionGroup>
-                      )}
-                      {metric.type != "binomial" &&
-                        metric.templateVariables?.valueColumn &&
-                        usesValueColumn(metric.sql) && (
-                          <RightRailSectionGroup
-                            title="Value Column"
-                            type="custom"
-                          >
-                            <span className="font-weight-bold">
-                              {metric.templateVariables.valueColumn}
-                            </span>
-                          </RightRailSectionGroup>
-                        )}
-                      <RightRailSectionGroup title="Metric SQL" type="custom">
-                        <Code language="sql" code={metric.sql} />
-                      </RightRailSectionGroup>
-                      {metric.type !== "binomial" && metric.aggregation && (
-                        <RightRailSectionGroup
-                          title="User Value Aggregation"
-                          type="custom"
-                        >
-                          <Code language="sql" code={metric.aggregation} />
-                        </RightRailSectionGroup>
-                      )}
-                      <RightRailSectionGroup title="Denominator" type="custom">
-                        <strong>
-                          {metric.denominator ? (
-                            <Link href={`/metric/${metric.denominator}`}>
-                              {getMetricById(metric.denominator)?.name ||
-                                "Unknown"}
-                            </Link>
-                          ) : (
-                            "All Experiment Users"
-                          )}
-                        </strong>
-                      </RightRailSectionGroup>
-                    </>
-                  ) : (
-                    <>
-                      <RightRailSectionGroup
-                        title={supportsSQL ? "Table Name" : "Event Name"}
-                        type="code"
-                      >
-                        {metric.table}
-                      </RightRailSectionGroup>
-                      {metric.conditions && metric.conditions.length > 0 && (
-                        <RightRailSectionGroup title="Conditions" type="list">
-                          {metric.conditions.map(
-                            (c) => `${c.column} ${c.operator} "${c.value}"`,
-                          )}
-                        </RightRailSectionGroup>
-                      )}
-                      {metric.type !== "binomial" &&
-                        metric.column &&
-                        supportsSQL && (
-                          <RightRailSectionGroup title="Column" type="code">
-                            {metric.column}
-                          </RightRailSectionGroup>
-                        )}
-                      {metric.type !== "binomial" &&
-                        metric.column &&
-                        !supportsSQL && (
-                          <div className="mt-2">
-                            <span className="text-muted">
-                              Event Value Expression
-                            </span>
-                            <Code language="javascript" code={metric.column} />
-                          </div>
-                        )}
-                      {metric.type !== "binomial" &&
-                        metric.aggregation &&
-                        !supportsSQL && (
-                          <div className="mt-2">
-                            <span className="text-muted">
-                              User Value Aggregation:
-                            </span>
-                            <Code
-                              language="javascript"
-                              code={metric.aggregation}
-                            />
-                          </div>
-                        )}
-                      {customzeTimestamp && (
-                        <RightRailSectionGroup
-                          title="Timestamp Col"
-                          type="code"
-                        >
-                          {metric.timestampColumn}
-                        </RightRailSectionGroup>
-                      )}
-                      {metric.userIdTypes && customizeUserIds && (
-                        <RightRailSectionGroup
-                          title="Identifier Columns"
-                          type="custom"
-                        >
-                          <ul>
-                            {metric.userIdTypes?.map((type) => (
-                              <li key={type}>
-                                <strong>{type}</strong>:{" "}
-                                {metric.userIdColumns?.[type] || type}
-                              </li>
-                            ))}
-                          </ul>
-                        </RightRailSectionGroup>
-                      )}
-                    </>
-                  )}
-                </RightRailSection>
-              </>
-            )}
-
-            <hr />
-            <RightRailSection
-              title="Behavior"
-              open={() => setEditModalOpen(2)}
-              canOpen={canEditMetric}
-            >
-              <RightRailSectionGroup type="custom" empty="" className="mt-3">
-                <ul className="right-rail-subsection list-unstyled mb-4">
-                  {metric.inverse && (
-                    <li className="mb-2">
-                      <span className="text-gray">Goal:</span>{" "}
-                      <span className="font-weight-bold">Inverse</span>
-                    </li>
-                  )}
-                  {metric.cappingSettings.type &&
-                    metric.cappingSettings.value && (
-                      <>
-                        <li className="mb-2">
-                          <span className="uppercase-title lg">
-                            {capitalizeFirstLetter(metric.cappingSettings.type)}
-                            {" capping"}
-                          </span>
-                        </li>
-                        <li>
-                          <span className="font-weight-bold">
-                            {metric.cappingSettings.value}
-                          </span>{" "}
-                          {metric.cappingSettings.type === "percentile" ? (
-                            <span className="text-gray">{`(${
-                              100 * metric.cappingSettings.value
-                            }%${
-                              metric.cappingSettings.ignoreZeros
-                                ? ", ignore zeros"
-                                : ""
-                            })`}</span>
-                          ) : (
-                            ""
-                          )}{" "}
-                        </li>
-                      </>
-                    )}
-                  {metric.ignoreNulls && (
-                    <li className="mb-2">
-                      <span className="text-gray">Converted users only:</span>{" "}
-                      <span className="font-weight-bold">Yes</span>
-                    </li>
-                  )}
-                </ul>
-              </RightRailSectionGroup>
-
-              <RightRailSectionGroup type="custom" empty="">
-                <ul className="right-rail-subsection list-unstyled mb-4">
-                  <li className="mt-3 mb-1">
-                    <span className="uppercase-title lg">Metric Window</span>
-                  </li>
-                  {metric.windowSettings.type === "conversion" ? (
-                    <>
-                      <li>
-                        <span className="font-weight-bold">
-                          Conversion Window
-                        </span>
-                      </li>
-                      <li>
-                        <span className="text-gray">
-                          {`Require conversions to happen within `}
-                        </span>
-                        <strong>
-                          {metric.windowSettings.windowValue}{" "}
-                          {metric.windowSettings.windowUnit}
-                        </strong>
-                        <span className="text-gray">{` 
-                        of first experiment exposure
-                        ${
-                          metric.windowSettings.delayValue
-                            ? " plus the metric delay"
-                            : ""
-                        }`}</span>
-                      </li>
-                    </>
-                  ) : metric.windowSettings.type === "lookback" ? (
-                    <>
-                      <li>
-                        <span className="font-weight-bold">
-                          Lookback Window
-                        </span>
-                      </li>
-                      <li>
-                        <span className="text-gray">{`Require metric data to be in latest `}</span>
-                        <strong>
-                          {metric.windowSettings.windowValue}{" "}
-                          {metric.windowSettings.windowUnit}
-                        </strong>
-                        <span className="text-gray"> of the experiment</span>
-                      </li>
-                    </>
-                  ) : (
-                    <>
-                      <li>
-                        <span className="font-weight-bold">Disabled</span>
-                      </li>
-                      <li>
-                        <span className="text-gray">{`Include all metric data after first experiment exposure
-                      ${
-                        metric.windowSettings.delayValue
-                          ? " plus the metric delay"
-                          : ""
-                      }`}</span>
-                      </li>
-                    </>
-                  )}
-                  {metric.windowSettings.delayValue ? (
-                    <>
-                      <li className="mt-3 mb-1">
-                        <span className="uppercase-title lg">Metric Delay</span>
-                      </li>
-                      <li className="mt-1">
-                        <span className="font-weight-bold">
-                          {`${metric.windowSettings.delayValue} ${metric.windowSettings.delayUnit}`}
-                        </span>
-                      </li>
-                    </>
-                  ) : null}
-                </ul>
-              </RightRailSectionGroup>
-
-              <RightRailSectionGroup type="custom" empty="">
-                <ul className="right-rail-subsection list-unstyled mb-4">
-                  <li className="mt-3 mb-1">
-                    <span className="uppercase-title lg">
-                      Experiment Decision Framework
-                    </span>
-                  </li>
-                  <li className="mb-2">
-                    <span className="text-gray">Target MDE:</span>{" "}
-                    <span className="font-weight-bold">
-                      {getTargetMDEForMetric(metric) * 100}%
-                    </span>
-                  </li>
-                </ul>
-              </RightRailSectionGroup>
-
-              <RightRailSectionGroup type="custom" empty="">
-                <ul className="right-rail-subsection list-unstyled mb-4">
-                  <li className="mt-3 mb-1">
-                    <span className="uppercase-title lg">
-                      Display Thresholds
-                    </span>
-                  </li>
-                  <li className="mb-2">
-                    <span className="text-gray">Minimum metric total:</span>{" "}
-                    <span className="font-weight-bold">
-                      {getMetricFormatter(metric.type)(
-                        getMinSampleSizeForMetric(metric),
-                        {
-                          currency: displayCurrency,
-                        },
-                      )}
-                    </span>
-                  </li>
-                  <li className="mb-2">
-                    <span className="text-gray">Max percent change:</span>{" "}
-                    <span className="font-weight-bold">
-                      {getMaxPercentageChangeForMetric(metric) * 100}%
-                    </span>
-                  </li>
-                  <li className="mb-2">
-                    <span className="text-gray">Min percent change:</span>{" "}
-                    <span className="font-weight-bold">
-                      {getMinPercentageChangeForMetric(metric) * 100}%
-                    </span>
-                  </li>
-                </ul>
-              </RightRailSectionGroup>
-
-              <MetricPriorRightRailSectionGroup
-                metric={metric}
-                metricDefaults={metricDefaults}
-              />
-
-              <RightRailSectionGroup type="custom" empty="">
-                <ul className="right-rail-subsection list-unstyled mb-2">
-                  <li className="mt-3 mb-2">
-                    <span className="uppercase-title lg">
-                      <GBCuped size={14} /> Regression Adjustment (CUPED)
-                    </span>
-                  </li>
-                  {!regressionAdjustmentAvailableForMetric ? (
-                    <li className="mb-2">
-                      <div className="text-muted small">
-                        <FaTimes className="text-danger" />{" "}
-                        {regressionAdjustmentAvailableForMetricReason}
-                      </div>
-                    </li>
-                  ) : metric?.regressionAdjustmentOverride ? (
-                    <>
-                      <li className="mb-2">
-                        <span className="text-gray">
-                          Apply regression adjustment:
-                        </span>{" "}
-                        <span className="font-weight-bold">
-                          {metric?.regressionAdjustmentEnabled ? "On" : "Off"}
-                        </span>
-                      </li>
-                      <li className="mb-2">
-                        <span className="text-gray">
-                          Lookback period (days):
-                        </span>{" "}
-                        <span className="font-weight-bold">
-                          {metric?.regressionAdjustmentDays}
-                        </span>
-                      </li>
-                    </>
-                  ) : settings.regressionAdjustmentEnabled ? (
-                    <>
-                      <li className="mb-1">
-                        <div className="mb-1">
-                          <em className="text-gray">
-                            Using organization defaults
-                          </em>
-                        </div>
-                        <div className="ml-2 px-2 border-left">
-                          <div className="mb-1 small">
-                            <span className="text-gray">
-                              Apply regression adjustment:
-                            </span>{" "}
-                            <span className="font-weight-bold">
-                              {settings?.regressionAdjustmentEnabled
-                                ? "On"
-                                : "Off"}
-                            </span>
-                          </div>
-                          <div className="mb-1 small">
-                            <span className="text-gray">
-                              Lookback period (days):
-                            </span>{" "}
-                            <span className="font-weight-bold">
-                              {settings?.regressionAdjustmentDays}
-                            </span>
-                          </div>
-                        </div>
-                      </li>
-                    </>
-                  ) : (
-                    <li className="mb-2">
-                      <div className="mb-1">
-                        <em className="text-gray">Disabled</em>
-                      </div>
-                    </li>
-                  )}
-                </ul>
-              </RightRailSectionGroup>
-            </RightRailSection>
+              }
+            />
           </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+        }
+      />
 
-export default MetricPage;
+      <DetailsPanelLayout
+        details={details}
+        stickyTop={tabsBottom + ribbonHeight}
+        panel={activeTab === "overview" ? rail : null}
+        footer={<div ref={setFooterEl} />}
+      >
+        <Box className="details-column" pt="2">
+          {activeTab === "overview" ? (
+            <>
+              <CustomMarkdown page="metric" variables={variables} />
+              <PageSection name="details" first>
+                <SetupFieldRow
+                  label="Description"
+                  labelSize="lg"
+                  changed={changed("description")}
+                  content={isEditing ? "control" : "text"}
+                  // One line with its pencil, so the label centres on it.
+                  labelAlign={
+                    !isEditing && !metric.description ? "center" : "top"
+                  }
+                >
+                  {isEditing ? (
+                    <AIRichTextField
+                      value={values.description || ""}
+                      onChange={(v) => form.setValue("description", v)}
+                      autoFocus={editMode === "details"}
+                      height="xs"
+                      collapsibleToolbar
+                      aiSuggestFunction={suggestDescription}
+                      aiButtonText="Suggest description"
+                      trackingSource="metric-page"
+                    />
+                  ) : canEditMetric ? (
+                    <Flex
+                      align={metric.description ? "start" : "center"}
+                      gap="2"
+                      className={revealsQuickEdit}
+                    >
+                      <Box minWidth="0">
+                        <ExperimentTextValue
+                          field="description"
+                          value={metric.description || ""}
+                        />
+                      </Box>
+                      <QuickEditButton
+                        label="Edit description"
+                        onClick={() => startEditing("details")}
+                        blockedReason={editsBlocked}
+                      />
+                    </Flex>
+                  ) : (
+                    <ExperimentTextValue
+                      field="description"
+                      value={metric.description || ""}
+                    />
+                  )}
+                </SetupFieldRow>
+              </PageSection>
+              <UnsavedChangesProvider value={changed}>
+                <LegacyMetricSections
+                  metric={metric}
+                  form={form}
+                  editing={editMode === "full"}
+                />
+              </UnsavedChangesProvider>
+            </>
+          ) : (
+            <MetricExperiments metric={metric} outerClassName="" />
+          )}
+        </Box>
+      </DetailsPanelLayout>
+    </>
+  );
+}
