@@ -268,7 +268,7 @@ function buildFakeReq(
     originalUrl: canonicalPath,
     baseUrl: "",
     params,
-    query: input.query ?? {},
+    query: { ...queryFromPath(input.path), ...(input.query ?? {}) },
     body: input.body ?? {},
     headers,
     context: ctx,
@@ -379,6 +379,26 @@ function compileRoutes(): CompiledRoute[] {
       };
     });
   return compiled;
+}
+
+// Skills write query strings into the path (`gb-call GET '/x?limit=10'`), so
+// keep them rather than letting normalizePath drop them.
+export function queryFromPath(
+  rawPath: string,
+): Record<string, string | string[]> {
+  const i = rawPath.indexOf("?");
+  if (i === -1) return {};
+  const out: Record<string, string | string[]> = {};
+  for (const [key, value] of new URLSearchParams(rawPath.slice(i + 1))) {
+    const prev = out[key];
+    out[key] =
+      prev === undefined
+        ? value
+        : Array.isArray(prev)
+          ? [...prev, value]
+          : [prev, value];
+  }
+  return out;
 }
 
 /**
