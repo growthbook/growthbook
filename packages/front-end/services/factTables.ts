@@ -311,10 +311,22 @@ export async function createGA4EventsFactTable(
   if (error) throw new Error(error);
 }
 
+// Native JSON types, plus "json" itself: an unlisted table's columns come
+// from query detection, which already reports enum values
+const JSON_TYPE = /^(json|jsonb|variant|object|super)\b/i;
+
+/**
+ * Table columns typed like SQL mode's detection: JSON columns are "json", so
+ * their fields can be mapped, and other complex types are "other".
+ */
 export const getPickerTableColumns = (columns: Column[]): DetectedColumn[] =>
   columns.map((c) => ({
     column: c.columnName,
-    datatype: mapDatabaseTypeToEnum(c.dataType),
+    datatype: JSON_TYPE.test(
+      c.dataType.replace(/^((nullable|lowcardinality)\()+/i, ""),
+    )
+      ? "json"
+      : mapDatabaseTypeToEnum(c.dataType),
   }));
 
 // String partitions (Hive-style `dt`) can be any format, so only a partitioned
