@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   assertTargetingDestination,
   canCommentOnRevisionEntity,
@@ -123,6 +124,10 @@ import {
   stagingTargetingBase,
 } from "back-end/src/revisions/featureDraftAuthority";
 import { assertCanRevertRevision } from "back-end/src/revisions/revertActions";
+import {
+  getRevisionApproverRoles,
+  type RevisionApproverRoles,
+} from "back-end/src/revisions/approverRoles";
 import { AuthRequest } from "back-end/src/types/AuthRequest";
 import {
   getContextForAgendaJobByOrgId,
@@ -6152,6 +6157,37 @@ export async function getRevisionLog(
     status: 200,
     log: log,
   });
+}
+
+// Roles of the members and keys who reviewed this revision, for the review panel
+export async function getFeatureRevisionApproverRoles(
+  req: AuthRequest<null, { id: string; version: string }, { ids?: unknown }>,
+  res: Response<{ status: 200 } & RevisionApproverRoles>,
+) {
+  const context = getContextFromReq(req);
+  const { id, version } = req.params;
+
+  const feature = await getFeature(context, id);
+  if (!feature) {
+    throw new NotFoundError("Could not find feature");
+  }
+  const revision = await getRevision({
+    context,
+    organization: context.org.id,
+    featureId: feature.id,
+    feature,
+    version: parseInt(version),
+  });
+  if (!revision) {
+    throw new NotFoundError("Could not find feature revision");
+  }
+
+  const approverRoles = await getRevisionApproverRoles(
+    context,
+    revision.reviews ?? [],
+    z.string().catch("").parse(req.query.ids).split(","),
+  );
+  res.json({ status: 200, ...approverRoles });
 }
 
 export async function getFeatureById(

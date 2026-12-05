@@ -3,6 +3,7 @@ import {
   EnvScopedPermission,
   GlobalPermission,
   ExpandedMember,
+  Member,
   OrganizationInterface,
   OrganizationSettings,
   Permission,
@@ -337,8 +338,9 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
     const userMap = new Map<string, ExpandedMember>();
     const members = currentOrg?.members;
     if (!members) return userMap;
+    // Unless the viewer manages members, others carry only id, name and email
     members.forEach((member) => {
-      userMap.set(member.id, member);
+      userMap.set(member.id, member as ExpandedMember);
     });
     return userMap;
   }, [currentOrg?.members]);
@@ -355,7 +357,8 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
         },
         [],
       );
-      return { ...team, members: hydratedMembers };
+      // Role fields are absent on teams the viewer can't manage and isn't in
+      return { ...team, members: hydratedMembers } as Team;
     });
   }, [currentOrg?.teams, users]);
 
@@ -587,8 +590,15 @@ export function UserContextProvider({ children }: { children: ReactNode }) {
     if (data) setReady(true);
   }, [data]);
 
-  const organization: Partial<OrganizationInterface> | undefined =
-    currentOrg?.organization;
+  const organization = useMemo<Partial<OrganizationInterface> | undefined>(
+    () =>
+      currentOrg?.organization && {
+        ...currentOrg.organization,
+        // Unless the viewer manages members, others carry only their id
+        members: currentOrg.organization.members as Member[],
+      },
+    [currentOrg?.organization],
+  );
   const subscription = currentOrg?.subscription || null;
   const license = currentOrg?.license;
 

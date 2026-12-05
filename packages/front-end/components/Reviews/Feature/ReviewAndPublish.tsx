@@ -161,6 +161,7 @@ import PermissionBlocker from "@/ui/PermissionBlocker";
 import Metadata from "@/ui/Metadata";
 import ReviewCommentPopover from "@/components/Reviews/ReviewCommentPopover";
 import ApprovalStatusBand from "@/components/Reviews/ApprovalStatusBand";
+import ApproverRolesStatus from "@/components/Reviews/ApproverRolesStatus";
 import CommentComposer from "@/components/Comments/CommentComposer";
 import {
   DropdownMenu,
@@ -809,6 +810,8 @@ export default function ReviewAndPublish({
     hasUncoveredApproval,
     requiredTeams,
     requiredProjects,
+    rolesStatus,
+    retryRoles,
   } = useApprovalCoverage({
     reviewers,
     footprint: reviewFootprint,
@@ -818,6 +821,7 @@ export default function ReviewAndPublish({
     reviewRules,
     approverProjects,
     governingRules,
+    approverRolesPath: `/feature/${feature.id}/${revision?.version ?? 0}/approver-roles`,
   });
 
   // An open revert draft also removes the ramps its target predates; they show
@@ -1019,6 +1023,7 @@ export default function ReviewAndPublish({
   const canArmWhenApproved =
     autopublishOnApproval &&
     canArmSchedule &&
+    rolesStatus === "ready" &&
     (revision?.status !== "approved" || !approvalsCoverFootprint);
   const canArmOnDate = canArmSchedule;
   // A persisted "when approved" arm shows as itself, even where it can't be re-armed.
@@ -2837,23 +2842,29 @@ export default function ReviewAndPublish({
             contradiction. */}
         {showApprovalBand && (
           <Box mt="4">
-            <ApprovalStatusBand
-              phase={
-                revision.status === "approved"
-                  ? "gated"
-                  : state.waitingForReview && !canReview && !showPublishSection
-                    ? "waiting"
-                    : "draft"
-              }
-              footprint={reviewFootprint}
-              unmet={requiredTeams.unmet}
-              unmetProjects={requiredProjects.unmet}
-              coverageMessage={coverageBlockMessage}
-              showSelfApprovalNote={!!isBlockedContributor && canReview}
-              canRecallReview={state.canRecallReview}
-              recallDisabled={secondaryLoading !== null}
-              onRecallReview={doRecallReview}
-            />
+            {revision.status === "approved" && rolesStatus !== "ready" ? (
+              <ApproverRolesStatus status={rolesStatus} onRetry={retryRoles} />
+            ) : (
+              <ApprovalStatusBand
+                phase={
+                  revision.status === "approved"
+                    ? "gated"
+                    : state.waitingForReview &&
+                        !canReview &&
+                        !showPublishSection
+                      ? "waiting"
+                      : "draft"
+                }
+                footprint={reviewFootprint}
+                unmet={requiredTeams.unmet}
+                unmetProjects={requiredProjects.unmet}
+                coverageMessage={coverageBlockMessage}
+                showSelfApprovalNote={!!isBlockedContributor && canReview}
+                canRecallReview={state.canRecallReview}
+                recallDisabled={secondaryLoading !== null}
+                onRecallReview={doRecallReview}
+              />
+            )}
           </Box>
         )}
 
@@ -3265,17 +3276,24 @@ export default function ReviewAndPublish({
                           !requiredProjects.satisfied ||
                           hasUncoveredApproval) && (
                           <Box mb="4">
-                            <ApprovalStatusBand
-                              phase="gated"
-                              footprint={reviewFootprint}
-                              unmet={
-                                requiredTeams.satisfied
-                                  ? []
-                                  : requiredTeams.unmet
-                              }
-                              unmetProjects={requiredProjects.unmet}
-                              coverageMessage={coverageBlockMessage}
-                            />
+                            {rolesStatus !== "ready" ? (
+                              <ApproverRolesStatus
+                                status={rolesStatus}
+                                onRetry={retryRoles}
+                              />
+                            ) : (
+                              <ApprovalStatusBand
+                                phase="gated"
+                                footprint={reviewFootprint}
+                                unmet={
+                                  requiredTeams.satisfied
+                                    ? []
+                                    : requiredTeams.unmet
+                                }
+                                unmetProjects={requiredProjects.unmet}
+                                coverageMessage={coverageBlockMessage}
+                              />
+                            )}
                           </Box>
                         )}
 
