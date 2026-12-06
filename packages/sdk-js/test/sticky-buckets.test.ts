@@ -489,6 +489,19 @@ describe("sticky-buckets", () => {
     // console.log("cookie D", document.cookie);
   });
 
+  it("returns empty docs without calling mget when no attributes are given", async () => {
+    const redis = new Redis();
+    const mgetSpy = jest.spyOn(redis, "mget");
+    const service = new RedisStickyBucketService({ redis });
+
+    const result = await service.getAllAssignments({});
+
+    expect(result).toEqual({});
+    expect(mgetSpy).not.toHaveBeenCalled();
+    mgetSpy.mockRestore();
+    redis.flushall();
+  });
+
   it("reads, writes, and upgrades sticky buckets using ioredis driver", async () => {
     await clearCache();
     const [, cleanup] = mockApi(sdkPayload);
