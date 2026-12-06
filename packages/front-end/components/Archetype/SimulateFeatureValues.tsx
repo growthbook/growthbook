@@ -114,6 +114,13 @@ export const SimulateFeatureValues: FC<{
     const end = start + NUM_PER_PAGE;
     return envFilteredItems.slice(start, end);
   }, [envFilteredItems, currentPage]);
+  const featureIdsKey = JSON.stringify(
+    featureItems.map((feature) => feature.id),
+  );
+  const featureIds = useMemo(
+    () => JSON.parse(featureIdsKey) as string[],
+    [featureIdsKey],
+  );
 
   // refresh the results of the assignment of features for the attributes set
   const refreshResults = useCallback(() => {
@@ -122,8 +129,7 @@ export const SimulateFeatureValues: FC<{
       evaluatedEnvironment !== selectedEnvironment ||
       evaluatedHashSecureAttributes !== hashSecureAttributes ||
       JSON.stringify(attributes) !== JSON.stringify(evaluatedAttributes) ||
-      JSON.stringify(evaluatedFeatures) !==
-        JSON.stringify(featureItems.map((f) => f.id))
+      JSON.stringify(evaluatedFeatures) !== featureIdsKey
     ) {
       const request = ++latestRequest.current;
       apiCall<{
@@ -132,7 +138,7 @@ export const SimulateFeatureValues: FC<{
         method: "POST",
         body: JSON.stringify({
           attributes: attributes,
-          featureIds: featureItems.map((f) => f.id),
+          featureIds,
           environment: selectedEnvironment === "all" ? "" : selectedEnvironment,
           hashSecureAttributes,
         }),
@@ -153,7 +159,7 @@ export const SimulateFeatureValues: FC<{
             setFeatureResultsMap(featureResultsMap);
             // keep track of what we evaluated so we don't have to do it again.
             setEvaluatedAttributes(attributes);
-            setEvaluatedFeatures(featureItems.map((f) => f.id));
+            setEvaluatedFeatures(featureIds);
             setEvaluatedEnvironment(selectedEnvironment);
             setEvaluatedHashSecureAttributes(hashSecureAttributes);
           }
@@ -161,7 +167,8 @@ export const SimulateFeatureValues: FC<{
         .catch((e) => console.error(e));
     }
   }, [
-    featureItems,
+    featureIds,
+    featureIdsKey,
     attributes,
     evaluatedAttributes,
     evaluatedFeatures,
@@ -174,11 +181,11 @@ export const SimulateFeatureValues: FC<{
 
   useEffect(() => {
     latestRequest.current++;
-  }, [attributes, featureItems, selectedEnvironment, hashSecureAttributes]);
+  }, [attributes, featureIdsKey, selectedEnvironment, hashSecureAttributes]);
 
   useEffect(() => {
     refreshResults();
-  }, [featureItems, currentPage, refreshResults, selectedEnvironment]);
+  }, [featureIdsKey, currentPage, refreshResults, selectedEnvironment]);
 
   const archetypeMap = new Map<string, ArchetypeInterface>();
   if (archetypes) {
