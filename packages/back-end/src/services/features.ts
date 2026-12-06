@@ -2775,6 +2775,32 @@ export async function getFeatureDefinitions(
   });
 }
 
+export function getHashedSimulationGroups(
+  groupMap: GroupMap,
+  attributes: SDKAttributeSchema,
+  salt: string,
+): SavedGroupsValues {
+  return Object.fromEntries(
+    Array.from(groupMap.entries())
+      .filter(([, group]) => group.type === "list" && group.values)
+      .map(([id, group]) => {
+        const attribute = attributes.find(
+          (a) => a.property === group.attributeKey,
+        );
+        return [
+          id,
+          hashStrings({
+            obj: group.values,
+            salt,
+            attributes,
+            attribute,
+            doHash: !!attribute && shouldHash(attribute),
+          }),
+        ];
+      }),
+  );
+}
+
 export function evaluateFeature({
   feature,
   attributes,
@@ -2789,6 +2815,7 @@ export function evaluateFeature({
   namespaces,
   organization,
   constants,
+  hashSecureAttributes = false,
 }: {
   feature: FeatureInterface;
   attributes: ArchetypeAttributeValues;
@@ -2810,6 +2837,7 @@ export function evaluateFeature({
   // When provided, `@const:` references are resolved so preview/test results
   // match what the SDK payload actually serves (same as generateFeaturesPayload).
   constants?: ConstantInterface[];
+  hashSecureAttributes?: boolean;
 }) {
   const results: FeatureTestResult[] = [];
   const savedGroups = getSavedGroupsValuesFromGroupMap(groupMap);
@@ -2855,11 +2883,27 @@ export function evaluateFeature({
       });
 
       if (definition) {
+        let evaluatedDefinition = definition;
+        let evaluatedSavedGroups = savedGroups;
+        const schema = organization?.settings?.attributeSchema;
+        const salt = organization?.settings?.secureAttributeSalt;
+        if (hashSecureAttributes && schema && salt !== undefined) {
+          evaluatedDefinition = applyFeatureHashing(
+            { [feature.id]: cloneDeep(definition) },
+            schema,
+            salt,
+          )[feature.id];
+          evaluatedSavedGroups = getHashedSimulationGroups(
+            groupMap,
+            schema,
+            salt,
+          );
+        }
         // Prerequisite scrubbing:
         const rulesWithPrereqs: FeatureDefinitionRule[] = [];
         if (scrubPrerequisites) {
-          definition.rules = definition.rules
-            ? definition?.rules
+          evaluatedDefinition.rules = evaluatedDefinition.rules
+            ? evaluatedDefinition.rules
                 ?.map((rule) => {
                   if (rule?.parentConditions?.length) {
                     rulesWithPrereqs.push(rule);
@@ -2879,16 +2923,16 @@ export function evaluateFeature({
             : undefined;
         }
 
-        thisEnvResult.featureDefinition = definition;
+        thisEnvResult.featureDefinition = evaluatedDefinition;
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const log: [string, any][] = [];
         // Evaluates a customer's feature, so opt out of our own registered types
         const gb = new GrowthBook<Record<string, unknown>, Attributes>({
           features: {
-            [feature.id]: definition,
+            [feature.id]: evaluatedDefinition,
           },
-          savedGroups: savedGroups,
+          savedGroups: evaluatedSavedGroups,
           attributes: attributes ? attributes : {},
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           log: (msg: string, ctx: any) => {
@@ -2928,6 +2972,7 @@ export async function evaluateAllFeatures({
   environments,
   groupMap,
   safeRolloutMap,
+  hashSecureAttributes = false,
 }: {
   features: FeatureInterface[];
   context: ReqContext | ApiReqContext;
@@ -2935,6 +2980,7 @@ export async function evaluateAllFeatures({
   groupMap: GroupMap;
   environments?: (Environment | undefined)[];
   safeRolloutMap: Map<string, SafeRolloutInterface>;
+  hashSecureAttributes?: boolean;
 }) {
   const results: { [key: string]: FeatureTestResult }[] = [];
   const savedGroups = getSavedGroupsValuesFromGroupMap(groupMap);
@@ -2990,9 +3036,19 @@ export async function evaluateAllFeatures({
 
     // now we have all the definitions, lets evaluate them. These are a
     // customer's features, so opt out of our own registered types
+    const schema = context.org.settings?.attributeSchema;
+    const salt = context.org.settings?.secureAttributeSalt;
+    const evaluatedFeatureDefinitions =
+      hashSecureAttributes && schema && salt !== undefined
+        ? applyFeatureHashing(featureDefinitions, schema, salt)
+        : featureDefinitions;
+    const evaluatedSavedGroups =
+      hashSecureAttributes && schema && salt !== undefined
+        ? getHashedSimulationGroups(groupMap, schema, salt)
+        : savedGroups;
     const gb = new GrowthBook<Record<string, unknown>, Attributes>({
-      features: featureDefinitions,
-      savedGroups: savedGroups,
+      features: evaluatedFeatureDefinitions,
+      savedGroups: evaluatedSavedGroups,
       attributes: attributeValues,
     });
     gb.debug = true;
