@@ -1,7 +1,15 @@
-import React from "react";
+import React, { useState } from "react";
 import type { SnapshotMetric } from "shared/types/experiment-snapshot";
 import type { DifferenceType } from "shared/types/stats";
 import type { ExperimentReportVariation } from "shared/types/report";
+import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import VariationLabel from "@/ui/VariationLabel";
 
 const skipped: Record<string, string> = {
@@ -28,44 +36,53 @@ export function MetricDrilldownPrior({
   variations: Pick<ExperimentReportVariation, "index" | "name">[];
   results: SnapshotMetric[];
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details>
-      <summary>Fitted prior details</summary>
-      {variations.map(({ index, name }) => {
-        const result = results[index];
-        const { customPriorVersion, customPriorSkipped } =
-          result?.realizedSettings ?? {};
-        if (!customPriorVersion && !customPriorSkipped) return null;
-        return (
-          <div key={index} role="group" aria-label={name}>
-            <VariationLabel number={index} name={name} />
-            {customPriorSkipped
-              ? (skipped[customPriorSkipped] ?? "Fitted prior skipped")
-              : `Applied version ${customPriorVersion}`}
-            {!!result.posteriorComponents?.length && (
-              <table>
-                <caption>Posterior components, {differenceType} lift</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Weight</th>
-                    <th scope="col">Mean</th>
-                    <th scope="col">Standard deviation</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {result.posteriorComponents.map((c, index) => (
-                    <tr key={index}>
-                      {[c.weight, c.mean, c.stddev].map((value, j) => (
-                        <td key={j}>{Number(value.toPrecision(5))}</td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        );
-      })}
-    </details>
+    <>
+      <CollapseTrigger open={open} onOpenChange={setOpen}>
+        Fitted prior details
+      </CollapseTrigger>
+      <Collapse open={open}>
+        {variations.map(({ index, name }) => {
+          const result = results[index];
+          const { customPriorVersion, customPriorSkipped } =
+            result?.realizedSettings ?? {};
+          if (!customPriorVersion && !customPriorSkipped) return null;
+          return (
+            <div key={index} role="group" aria-label={name}>
+              <VariationLabel number={index} name={name} />
+              {customPriorSkipped
+                ? (skipped[customPriorSkipped] ?? "Fitted prior skipped")
+                : `Applied version ${customPriorVersion}`}
+              {!!result.posteriorComponents?.length && (
+                <Table size="sm" variant="ghost">
+                  <caption>Posterior components, {differenceType} lift</caption>
+                  <TableHeader>
+                    <TableRow>
+                      <TableColumnHeader scope="col">Weight</TableColumnHeader>
+                      <TableColumnHeader scope="col">Mean</TableColumnHeader>
+                      <TableColumnHeader scope="col">
+                        Standard deviation
+                      </TableColumnHeader>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {result.posteriorComponents.map((c, index) => (
+                      <TableRow key={index}>
+                        {[c.weight, c.mean, c.stddev].map((value, j) => (
+                          <TableCell key={j}>
+                            {Number(value.toPrecision(5))}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </div>
+          );
+        })}
+      </Collapse>
+    </>
   );
 }
