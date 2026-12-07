@@ -84,13 +84,14 @@ export function assertMemberIdsFit(ids: unknown[]): void {
 
 /**
  * The CSV of streamed rows, chunk by chunk, counting into `written` as it goes.
- * Throws on no members, a too-long id, or past either streaming limit, which
- * stops the write so no file is stored.
+ * Throws on no members, a too-long id, past `maxMembers`, or past the byte
+ * limit, which stops the write so no file is stored.
  */
 export async function* streamMembersCsv(
   rowChunks: AsyncIterable<Record<string, unknown>[]>,
   attributeKey: string,
   written: { members: number; bytes: number },
+  maxMembers: number,
 ): AsyncGenerator<Uint8Array> {
   const write = (text: string) => {
     const chunk = Buffer.from(text);
@@ -105,8 +106,8 @@ export async function* streamMembersCsv(
   yield write(csvLine(attributeKey));
   for await (const rows of rowChunks) {
     written.members += rows.length;
-    if (written.members > MAX_STREAMED_IMPORT_MEMBERS) {
-      throw tooManyMembersError(MAX_STREAMED_IMPORT_MEMBERS);
+    if (written.members > maxMembers) {
+      throw tooManyMembersError(maxMembers);
     }
     const ids = rows.map((row) => row.unit_id);
     assertMemberIdsFit(ids);

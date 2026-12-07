@@ -375,3 +375,74 @@ describe("ClickHouse password with TLS", () => {
     ).toBeUndefined();
   });
 });
+
+describe("ClickHouse streamQuery", () => {
+  const params = {
+    url: "https://clickhouse.local",
+    port: 8443,
+    username: "growthbook",
+    password: "secret",
+    database: "analytics",
+    ssl: true,
+    caCert: CA,
+  };
+
+  function integration() {
+    // @ts-expect-error -- only the datasource type is needed here
+    const clickhouse = new ClickHouse("", { type: "clickhouse" });
+    clickhouse.params = params;
+    return clickhouse;
+  }
+
+  afterEach(() => jest.clearAllMocks());
+
+  it("rejects a second statement before opening a client", async () => {
+    const clickhouse = integration();
+    const rows: Record<string, unknown>[][] = [];
+    await expect(
+      (async () => {
+        for await (const chunk of clickhouse.streamQuery!(
+          "SELECT 1; SELECT 2",
+          { queryType: "connectionTest" },
+        )) {
+          rows.push(chunk);
+        }
+      })(),
+    ).rejects.toThrow("Multi-statement queries are not supported");
+    expect(rows).toEqual([]);
+    expect(mockCreateClient).not.toHaveBeenCalled();
+  });
+
+  it("yields JSONEachRow objects and closes the client when the caller stops", async () => {
+    const close = jest.fn().mockResolvedValue(undefined);
+    const query = jest.fn().mockResolvedValue({
+      stream: () =>
+        (async function* () {
+          yield [
+            { json: () => ({ unit_id: "a" }) },
+            { json: () => ({ unit_id: "b" }) },
+          ];
+          yield [{ json: () => ({ unit_id: "c" }) }];
+        })(),
+    });
+    mockCreateClient.mockReturnValue({
+      query,
+      close,
+    } as unknown as ReturnType<typeof createClient>);
+
+    const clickhouse = integration();
+    const iter = clickhouse.streamQuery!("SELECT unit_id", {
+      queryType: "connectionTest",
+    })[Symbol.asyncIterator]();
+    await expect(iter.next()).resolves.toEqual({
+      done: false,
+      value: [{ unit_id: "a" }, { unit_id: "b" }],
+    });
+    await iter.return?.();
+
+    expect(query).toHaveBeenCalledWith(
+      expect.objectContaining({ format: "JSONEachRow" }),
+    );
+    expect(close).toHaveBeenCalled();
+  });
+});

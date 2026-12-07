@@ -3,7 +3,6 @@ import {
   importStatusForQuery,
   assertWarehouseImportSlotFree,
   MAX_RUNNING_WAREHOUSE_IMPORTS,
-  MAX_STREAMED_IMPORT_MEMBERS,
   streamMembersCsv,
   toMembersCsv,
   toSavedGroupWarehouseImportResponse,
@@ -73,6 +72,7 @@ describe("streamMembersCsv", () => {
         ),
         "user_id",
         written,
+        10,
       ),
     );
     expect(csv).toBe(toMembersCsv(["a", "with,comma", 3], "user_id"));
@@ -83,28 +83,38 @@ describe("streamMembersCsv", () => {
 
   it("fails when there are no members", async () => {
     await expect(
-      readCsv(streamMembersCsv(chunks([]), "id", { members: 0, bytes: 0 })),
+      readCsv(streamMembersCsv(chunks([]), "id", { members: 0, bytes: 0 }, 10)),
     ).rejects.toThrow("no members");
   });
 
   it("fails on an id longer than the limit", async () => {
     await expect(
       readCsv(
-        streamMembersCsv(chunks([{ unit_id: "x".repeat(256) }]), "id", {
-          members: 0,
-          bytes: 0,
-        }),
+        streamMembersCsv(
+          chunks([{ unit_id: "x".repeat(256) }]),
+          "id",
+          {
+            members: 0,
+            bytes: 0,
+          },
+          10,
+        ),
       ),
     ).rejects.toThrow("longer than 255");
   });
 
-  it("fails past the member limit, before writing those rows", async () => {
-    // Sparse, so the test doesn't build millions of rows.
-    const tooMany = new Array(MAX_STREAMED_IMPORT_MEMBERS + 1);
+  it("fails past the member cap it was given, before writing those rows", async () => {
     const written = { members: 0, bytes: 0 };
     await expect(
-      readCsv(streamMembersCsv(chunks(tooMany), "id", written)),
-    ).rejects.toThrow("more than 10,000,000 members");
+      readCsv(
+        streamMembersCsv(
+          chunks([{ unit_id: "a" }, { unit_id: "b" }]),
+          "id",
+          written,
+          1,
+        ),
+      ),
+    ).rejects.toThrow("more than 1 member");
     expect(written.bytes).toBe(Buffer.byteLength('"id"\n'));
   });
 });

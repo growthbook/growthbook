@@ -15,22 +15,19 @@ import type {
   QueryResponse,
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
-import { uploadFile, writeFileStream } from "back-end/src/services/files";
+import { writeFileStream } from "back-end/src/services/files";
 import {
   createRemoteSavedGroupUpload,
   deleteStagedFile,
 } from "back-end/src/services/remoteSavedGroups";
 import {
-  assertMemberIdsFit,
   importStatusForQuery,
   logImportEnded,
   logUnrecordedImportVersion,
+  MAX_STREAMED_IMPORT_BYTES,
   MAX_STREAMED_IMPORT_MEMBERS,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
-  NO_MEMBERS_MESSAGE,
   streamMembersCsv,
-  toMembersCsv,
-  tooManyMembersError,
   withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner } from "./QueryRunner";
@@ -51,10 +48,9 @@ export interface SavedGroupWarehouseImportResult {
 /**
  * Lists a Population's members and records them as the next upload version of
  * a remote Saved Group. Warehouses with streamQuery stream rows straight to
- * storage; the rest hold the whole result in memory, so their query returns at
- * most one row past MAX_WAREHOUSE_IMPORT_MEMBERS. The members are written to
- * storage by the query itself: only their count is saved with the query, never
- * the ids.
+ * storage. The rest hold the whole result in memory, so their query returns at
+ * most one row past MAX_WAREHOUSE_IMPORT_MEMBERS. Either way the members are
+ * written as one CSV: only their count is saved with the query, never the ids.
  */
 export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
   SavedGroupWarehouseImportInterface,
@@ -102,9 +98,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       params.population,
       params.factTableMap,
       params.dateRange,
-      (this.integration.streamQuery
-        ? MAX_STREAMED_IMPORT_MEMBERS
-        : MAX_WAREHOUSE_IMPORT_MEMBERS) + 1,
+      this.memberCap(integration) + 1,
     );
     return [
       await this.startQuery({
@@ -126,6 +120,14 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     ];
   }
 
+  // One past this cap makes the CSV writer fail the import, so the SQL limit
+  // asks for that extra row. Streaming warehouses can hold the higher cap.
+  private memberCap(integration: SqlIntegration): number {
+    return integration.streamQuery
+      ? MAX_STREAMED_IMPORT_MEMBERS
+      : MAX_WAREHOUSE_IMPORT_MEMBERS;
+  }
+
   private async writeMembers(
     integration: SqlIntegration,
     params: SavedGroupWarehouseImportParams,
@@ -133,35 +135,35 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
     setExternalId: ExternalIdCallback,
     queryMetadata: RunQueryMetadata,
   ): Promise<QueryResponse<{ memberCount: number }[]>> {
-    if (this.integration.streamQuery) {
-      this.written = { members: 0, bytes: 0 };
-      await writeFileStream(
-        this.model.stagingKey,
-        "text/csv",
-        streamMembersCsv(
-          this.integration.streamQuery(query, setExternalId, queryMetadata),
-          params.attributeKey,
-          this.written,
-        ),
-      );
-      return { rows: [{ memberCount: this.written.members }] };
-    }
+    let statistics: QueryResponse["statistics"];
+    const rowChunks: AsyncIterable<Record<string, unknown>[]> =
+      integration.streamQuery
+        ? integration.streamQuery(query, queryMetadata)
+        : (async function* () {
+            const result = await integration.runQuery(
+              query,
+              setExternalId,
+              queryMetadata,
+            );
+            statistics = result.statistics;
+            yield result.rows;
+          })();
 
-    const { rows, statistics } = await integration.runQuery(
-      query,
-      setExternalId,
-      queryMetadata,
+    this.written = { members: 0, bytes: 0 };
+    await writeFileStream(
+      this.model.stagingKey,
+      "text/csv",
+      streamMembersCsv(
+        rowChunks,
+        params.attributeKey,
+        this.written,
+        this.memberCap(integration),
+      ),
     );
-    if (rows.length > MAX_WAREHOUSE_IMPORT_MEMBERS) {
-      throw tooManyMembersError(MAX_WAREHOUSE_IMPORT_MEMBERS);
-    }
-    if (!rows.length) throw new Error(NO_MEMBERS_MESSAGE);
-    const ids = rows.map((row) => row.unit_id);
-    assertMemberIdsFit(ids);
-    const csv = Buffer.from(toMembersCsv(ids, params.attributeKey));
-    await uploadFile(this.model.stagingKey, "text/csv", csv);
-    this.written = { members: rows.length, bytes: csv.length };
-    return { rows: [{ memberCount: rows.length }], statistics };
+    return {
+      rows: [{ memberCount: this.written.members }],
+      ...(statistics ? { statistics } : {}),
+    };
   }
 
   async runAnalysis(
@@ -189,6 +191,7 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       this.model.stagingKey,
       this.model.fileName,
       { type: "warehouseImport", warehouseImportId: this.model.id },
+      MAX_STREAMED_IMPORT_BYTES,
     );
     return { memberCount: rows[0].memberCount, uploadVersion: upload.version };
   }

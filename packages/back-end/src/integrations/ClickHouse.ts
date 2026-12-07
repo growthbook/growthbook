@@ -238,7 +238,9 @@ export default class ClickHouse extends SqlIntegration {
       // eslint-disable-next-line
       const data: ResponseJSON<Record<string, any>[]> = await results.json();
       const rows = data.data ? data.data : [];
-      this.processRows(rows, data.meta);
+      if (isManagedWarehouse(this.datasource)) {
+        normalizeManagedWarehouseDatetimes(rows, data.meta);
+      }
       return {
         rows,
         columns: data.meta?.map((col) => {
@@ -263,45 +265,19 @@ export default class ClickHouse extends SqlIntegration {
 
   async *streamQuery(
     sql: string,
-    setExternalId: ExternalIdCallback,
     metadata: RunQueryMetadata,
   ): AsyncGenerator<Record<string, unknown>[]> {
     const client = await this.createQueryClient();
     try {
-      // The first two lines are the column names and types, which the shared
-      // post-processing needs; every line after is one row's values.
+      // One JSON object per row. Closing this generator closes the client,
+      // which aborts the HTTP query when the caller stops early.
       const results = await client.query({
         query: sql,
-        format: "JSONCompactEachRowWithNamesAndTypes",
+        format: "JSONEachRow",
       });
-      let names: string[] | null = null;
-      let meta: { name: string; type: string }[] | null = null;
-      for await (const lines of results.stream()) {
-        const rows: Record<string, unknown>[] = [];
-        for (const line of lines) {
-          const values = line.json<unknown[]>();
-          if (!names) {
-            names = values.map(String);
-            continue;
-          }
-          const columnNames = names;
-          if (!meta) {
-            meta = values.map((type, i) => ({
-              name: columnNames[i],
-              type: String(type),
-            }));
-          } else {
-            rows.push(
-              Object.fromEntries(
-                values.map((value, i) => [columnNames[i], value]),
-              ),
-            );
-          }
-        }
-        if (rows.length) {
-          this.processRows(rows, meta ?? undefined);
-          yield rows;
-        }
+      for await (const lines of results.stream<Record<string, unknown>>()) {
+        const rows = lines.map((line) => line.json());
+        if (rows.length) yield rows;
       }
     } catch (e) {
       throw this.toQueryError(e, metadata);
@@ -350,17 +326,6 @@ export default class ClickHouse extends SqlIntegration {
           : {}),
       },
     });
-  }
-
-  /** Post-processing shared by runQuery (all rows) and streamQuery (each chunk). */
-  private processRows(
-    // eslint-disable-next-line
-    rows: Record<string, any>[],
-    meta: Array<{ name: string; type: string }> | undefined,
-  ): void {
-    if (isManagedWarehouse(this.datasource)) {
-      normalizeManagedWarehouseDatetimes(rows, meta);
-    }
   }
 
   /** Records a managed warehouse failure and returns the error to throw. */

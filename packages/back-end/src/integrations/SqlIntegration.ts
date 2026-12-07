@@ -378,6 +378,12 @@ export default abstract class SqlIntegration
     setExternalId: ExternalIdCallback | undefined,
     metadata: RunQueryMetadata,
   ): Promise<QueryResponse>;
+  // Chunks of rows as they arrive. The caller stopping this iterator ends the
+  // query. No external id is registered, so another request cannot cancel it.
+  streamQuery?(
+    sql: string,
+    metadata: RunQueryMetadata,
+  ): AsyncIterable<Record<string, unknown>[]>;
   getSqlDialect(): SqlDialect {
     const dialect = getDataSourceSqlDialect(this.datasource.type);
     if (!dialect) {
@@ -388,6 +394,7 @@ export default abstract class SqlIntegration
 
   constructor(context: ReqContextClass, datasource: DataSourceInterface) {
     this.wrapRunQuery();
+    this.wrapStreamQuery();
     this.datasource = datasource;
     this.context = context;
     this.decryptionError = false;
@@ -399,6 +406,19 @@ export default abstract class SqlIntegration
     }
   }
 
+  // Same checks and query-log row for runQuery and streamQuery.
+  private gateQuery(sql: string, metadata: RunQueryMetadata): RunQueryMetadata {
+    if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
+      throw new Error("Multi-statement queries are not supported");
+    }
+    return {
+      ...metadata,
+      userId: this.context.actingUserId,
+      userName: this.context.actingUserName,
+      ...this.additionalMetadata,
+    };
+  }
+
   private wrapRunQuery() {
     const originalRunQuery = this.runQuery;
     this.runQuery = async (
@@ -406,15 +426,7 @@ export default abstract class SqlIntegration
       setExternalId: ExternalIdCallback | undefined,
       metadata: RunQueryMetadata,
     ) => {
-      if (isMultiStatementSQL(sql, getSqlStringRules(this.getSqlDialect()))) {
-        throw new Error("Multi-statement queries are not supported");
-      }
-      metadata = {
-        ...metadata,
-        userId: this.context.actingUserId,
-        userName: this.context.actingUserName,
-        ...this.additionalMetadata,
-      };
+      metadata = this.gateQuery(sql, metadata);
       const startedAt = new Date();
       let externalId: string | undefined;
       try {
@@ -441,6 +453,41 @@ export default abstract class SqlIntegration
     };
   }
 
+  private wrapStreamQuery() {
+    const original = this.streamQuery;
+    if (!original) return;
+    this.streamQuery = (sql, metadata) =>
+      this.streamRows(original, sql, metadata);
+  }
+
+  private async *streamRows(
+    original: NonNullable<SqlIntegration["streamQuery"]>,
+    sql: string,
+    metadata: RunQueryMetadata,
+  ): AsyncGenerator<Record<string, unknown>[]> {
+    const stamped = this.gateQuery(sql, metadata);
+    const startedAt = new Date();
+    let failure: unknown;
+    try {
+      yield* original.call(this, sql, stamped);
+    } catch (e) {
+      failure = e;
+      throw e;
+    } finally {
+      // Stopping early still records the query: the warehouse call ran.
+      if (failure) {
+        void this.recordQueryLog(stamped, startedAt, undefined, {
+          error: getErrorMessage(failure),
+          errorCode: getWarehouseErrorCode(failure),
+        });
+      } else {
+        void this.recordQueryLog(stamped, startedAt, undefined, {
+          streamed: true,
+        });
+      }
+    }
+  }
+
   // One row per warehouse query; not awaited, so it never delays or fails the query
   private async recordQueryLog(
     metadata: RunQueryMetadata,
@@ -448,7 +495,8 @@ export default abstract class SqlIntegration
     externalId: string | undefined,
     outcome:
       | { response: QueryResponse }
-      | { error: string; errorCode?: string },
+      | { error: string; errorCode?: string }
+      | { streamed: true },
   ) {
     const response = "response" in outcome ? outcome.response : undefined;
     try {
@@ -457,7 +505,7 @@ export default abstract class SqlIntegration
         datasourceType: this.datasource.type,
         // A few integration-internal callers still omit metadata
         queryType: metadata.queryType || "unknown",
-        status: response ? "succeeded" : "failed",
+        status: "error" in outcome ? "failed" : "succeeded",
         startedAt,
         durationMs: Date.now() - startedAt.getTime(),
         externalId,
