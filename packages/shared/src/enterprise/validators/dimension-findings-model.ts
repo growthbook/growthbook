@@ -31,6 +31,8 @@ export const dimensionFindingsValidator = baseSchema
     phase: z.number(),
     // The update's main (Overall Results) snapshot. Unique per organization.
     snapshotId: z.string(),
+    // When the update stopped producing entries; null while more may arrive.
+    completedAt: z.date().nullable(),
     // What the run was computed with.
     settings: experimentFindingsSettings,
     // Keyed by dimension ID; each breakdown's runner replaces its own entry.
