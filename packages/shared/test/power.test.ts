@@ -804,4 +804,38 @@ describe("analyzeExperimentPower", () => {
       power({ statsEngine: "frequentist", pValueThreshold: 0.01 }),
     ).toBeLessThan(power({ statsEngine: "frequentist" }) ?? 0);
   });
+
+  // The stats engine returns power: null for metric/statistic types with no
+  // mid-experiment power response (e.g. switchback metrics). That null must be
+  // treated as "no power data", not dereferenced -- otherwise the whole
+  // snapshot analysis crashes with "Cannot read properties of null".
+  it("does not crash when a metric's power is null (e.g. switchback)", () => {
+    expect(() =>
+      analyzeExperimentPower({
+        trafficHealth: {
+          overall: { name: "All", srm: 1, variationUnits: [500, 500] },
+          dimension: {},
+        },
+        targetDaysRemaining: 7,
+        analysis: {
+          settings: { statsEngine: "frequentist" },
+          results: [
+            {
+              name: "",
+              srm: 1,
+              variations: [
+                { users: 500, metrics: {} },
+                { users: 500, metrics: { met: { power: null } } },
+              ],
+            },
+          ],
+        } as unknown as ExperimentSnapshotAnalysis,
+        goalMetrics: ["met"],
+        variationsSettings: [
+          { id: "0", weight: 0.5 },
+          { id: "1", weight: 0.5 },
+        ],
+      }),
+    ).not.toThrow();
+  });
 });
