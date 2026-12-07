@@ -8,6 +8,7 @@ import {
   countLiveImports,
   getWarehouseImport,
   runWarehouseImport,
+  startWarehouseImport,
 } from "back-end/src/services/savedGroupWarehouseImports";
 import {
   QUEUED_WAREHOUSE_IMPORT_STALE_MS,
@@ -19,7 +20,7 @@ jest.mock("back-end/src/services/files", () => ({
 }));
 
 let mongo: MongoMemoryServer;
-const makeContext = () =>
+const makeContext = (userId = "u_1") =>
   new ReqContextClass({
     org: {
       id: "org_1",
@@ -29,7 +30,7 @@ const makeContext = () =>
       dateCreated: new Date(),
       members: [{ id: "u_1", role: "admin" }],
     },
-    user: { id: "u_1", email: "admin@example.com" },
+    user: { id: userId, email: "admin@example.com" },
     auditUser: { id: "u_1", email: "admin@example.com", name: "Admin" },
   });
 const stagingKey = "org_1/remote-saved-groups/grp_1/staging/abc.csv";
@@ -237,5 +238,21 @@ describe("runWarehouseImport", () => {
     expect(deleteFile).toHaveBeenCalledWith(
       "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
     );
+  });
+});
+
+describe("startWarehouseImport", () => {
+  it("refuses someone who isn't a member, such as a super admin, before queuing an import that couldn't run", async () => {
+    await expect(
+      startWarehouseImport(makeContext("u_2"), "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      }),
+    ).rejects.toThrow("Only members of this organization");
+    expect(
+      await getCollection("savedgroupwarehouseimports").countDocuments(),
+    ).toBe(0);
   });
 });

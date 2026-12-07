@@ -32,6 +32,7 @@ import { queueWarehouseImport } from "back-end/src/jobs/runSavedGroupWarehouseIm
 import {
   BadRequestError,
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   TooManyRequestsError,
 } from "back-end/src/util/errors";
@@ -47,6 +48,14 @@ export async function startWarehouseImport(
   savedGroupId: string,
   source: SavedGroupWarehouseImportSource,
 ): Promise<SavedGroupWarehouseImportInterface> {
+  // The job runs the import as whoever started it, which only works for
+  // members. A super admin can open an organization they aren't in, so they
+  // are refused here rather than failing once the import is queued.
+  if (!context.org.members.some((m) => m.id === context.actorId)) {
+    throw new ForbiddenError(
+      "Only members of this organization can start a warehouse import.",
+    );
+  }
   const { group, savedPopulation, datasource } = await loadImportInputs(
     context,
     savedGroupId,
