@@ -244,7 +244,7 @@ const SAFE_ROLLOUT_COPY: Partial<
 const SAFE_ROLLOUT_NO_DATA = {
   reason: "No data collected",
   summary:
-    "This Safe Rollout hasn't collected any users. Check its data source and exposure query.",
+    "This Safe Rollout hasn't collected any users. Check its Data Source and Experiment Assignment Table.",
 };
 
 export function fromSafeRollout(
