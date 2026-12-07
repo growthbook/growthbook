@@ -9,6 +9,7 @@ export default function TextFieldStories() {
   const [quantity, setQuantity] = useState("1");
   const [code, setCode] = useState("");
   const [notes, setNotes] = useState("");
+  const [date, setDate] = useState("");
   const [formMessage, setFormMessage] = useState<string | null>(null);
 
   const handleValidationSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -78,6 +79,20 @@ export default function TextFieldStories() {
           errorLevel="warning"
           value={value}
           onChange={(e) => setValue(e.target.value)}
+        />
+        <TextField
+          label="Invalid (message shown elsewhere)"
+          placeholder="Enter a value"
+          invalid
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+        <TextField
+          label="Date without the native picker button"
+          type="date"
+          hideNativePicker
+          value={date}
+          onChange={(e) => setDate(e.target.value)}
         />
         <TextField
           label="Disabled"

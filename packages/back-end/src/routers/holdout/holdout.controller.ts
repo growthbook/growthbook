@@ -46,7 +46,7 @@ import {
   removeHoldoutFromFeature,
 } from "back-end/src/models/FeatureModel";
 import { logger } from "back-end/src/util/logger";
-import { createExperimentSnapshot } from "back-end/src/services/experiments";
+import { startExperimentResultsUpdate } from "back-end/src/services/experiments";
 import { auditDetailsCreate } from "back-end/src/services/audit";
 import { SoftWarningError } from "back-end/src/util/errors";
 import { PrivateApiErrorResponse } from "back-end/types/api";
@@ -154,7 +154,7 @@ export const createHoldout = async (
 
     if (datasource && req.query.autoRefreshResults && metricIds.length > 0) {
       try {
-        await createExperimentSnapshot({
+        await startExperimentResultsUpdate({
           context,
           experiment,
           datasource,

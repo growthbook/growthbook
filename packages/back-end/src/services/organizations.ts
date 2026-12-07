@@ -171,6 +171,7 @@ import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
 import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
+import { assertDimensionWriteAllowed } from "back-end/src/services/dimensions";
 import {
   encryptParams,
   getSourceIntegrationObject,
@@ -1687,11 +1688,21 @@ export async function importConfig(
           const existing = await findDimensionById(k, organization.id);
           if (
             existing
-              ? !context.permissions.canUpdateDimension()
-              : !context.permissions.canCreateDimension()
+              ? !context.permissions.canUpdateDimension(existing, d)
+              : !context.permissions.canCreateDimension(d)
           ) {
             context.permissions.throwPermissionError();
           }
+          const next = { ...existing, ...d };
+          const datasource = await getDataSourceById(context, next.datasource);
+          if (!datasource)
+            throw new Error(`Could not find Data Source ${next.datasource}`);
+          await assertDimensionWriteAllowed(
+            context,
+            datasource,
+            { ...next, id: k },
+            existing ?? undefined,
+          );
           if (existing) {
             const updates: Partial<DimensionInterface> = {
               ...d,
