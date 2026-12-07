@@ -402,6 +402,11 @@ const SavedGroupForm: FC<{
         ),
       uploadBase.current.environmentOverrides,
     );
+  // Only "Use … as the default" changes the default. Other upload changes
+  // never send it, so a stale form value can't undo someone else's change
+  // after a conflict.
+  const setsDefaultUpload =
+    useUploadVersion !== undefined && uploadTarget.environments === null;
   /** Rebuilds the upload fields from `uploadBase` plus the user's choice. */
   const reapplyUploadChoice = () => {
     if (useUploadVersion !== undefined) {
@@ -574,8 +579,9 @@ const SavedGroupForm: FC<{
       uploadTarget.environments.length > 0;
   // The same comparison the submit makes, so an empty change can't be saved
   const uploadChanged =
-    form.watch("currentUploadVersion") !==
-      uploadBase.current.currentUploadVersion ||
+    (setsDefaultUpload &&
+      form.watch("currentUploadVersion") !==
+        uploadBase.current.currentUploadVersion) ||
     !draftValuesEqual(
       editedOverrides(form.watch("environmentOverrides")),
       uploadBase.current.environmentOverrides,
@@ -612,7 +618,11 @@ const SavedGroupForm: FC<{
     }
     if (editUploadOnly) {
       if (uploadTarget.environments === null) {
-        return `Version ${useUploadVersion} is already the default. To pin environments to it, choose "For specific environments".`;
+        const formDefault = form.watch("currentUploadVersion");
+        // After taking their version in a conflict, the default is theirs
+        return formDefault !== useUploadVersion
+          ? `Version ${formDefault} is the default now.`
+          : `Version ${useUploadVersion} is already the default. To pin environments to it, choose "For specific environments".`;
       }
       return environments.every(
         ({ id }) =>
@@ -732,7 +742,8 @@ const SavedGroupForm: FC<{
               value.environmentOverrides,
             );
             payload = {
-              ...(value.currentUploadVersion !== base.currentUploadVersion
+              ...(setsDefaultUpload &&
+              value.currentUploadVersion !== base.currentUploadVersion
                 ? { currentUploadVersion: value.currentUploadVersion }
                 : {}),
               ...(!draftValuesEqual(
@@ -824,7 +835,8 @@ const SavedGroupForm: FC<{
                   responseData?.status === 409 ? responseData.conflict : null,
                 );
                 const server = latest.success ? latest.data.current : null;
-                // It only has the fields the request sent
+                // It has the baseline's fields, which can include ones this
+                // request didn't send
                 if (server) {
                   uploadBase.current = {
                     currentUploadVersion:
