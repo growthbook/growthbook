@@ -651,7 +651,6 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
     }
 
     if (
-      updates.status !== "running" &&
       (await getSnapshotStatusById(this.context, this.model.id)) !== "running"
     ) {
       this.context.logger.warn(

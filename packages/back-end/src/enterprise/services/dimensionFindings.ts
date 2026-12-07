@@ -160,7 +160,7 @@ export async function createDimensionFindingsForUpdate({
       dimensions,
     });
   } catch (e) {
-    // No document means the update was not checked for signals, which must not
+    // No document means the update was not checked for dimension findings, which must not
     // stop it from queueing its breakdowns.
     logger.error(
       { err: e, experimentId, snapshotId: snapshot.id },

@@ -14,6 +14,8 @@ jest.mock("back-end/src/models/ExperimentSnapshotModel", () => ({
   updateSnapshot: jest.fn(),
   // True: the caller takes false to mean another actor concluded the run.
   finalizeSnapshotIfRunning: jest.fn().mockResolvedValue(true),
+  // The exploratory runner checks it still owns the snapshot before writing.
+  getSnapshotStatusById: jest.fn().mockResolvedValue("running"),
 }));
 const context = {
   org: { id: "org_test" },

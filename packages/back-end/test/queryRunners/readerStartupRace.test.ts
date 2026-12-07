@@ -268,6 +268,29 @@ describe("reader interrupted while its queries are starting", () => {
     expect(promoteDimensionFindingsForBreakdown).toHaveBeenCalled();
   });
 
+  it("writes nothing once another attempt owns its snapshot", async () => {
+    const { reader, snapshot } = await startReader();
+    // The reaper concluded this attempt while it was still running, and the
+    // DAG retried under a new snapshot. The dead attempt must not replace the
+    // live one's entry.
+    await errorSnapshotIfStillRunning(
+      context,
+      snapshot.id,
+      { error: "Snapshot stalled: the update did not start." },
+      "unknown",
+      { concludedBy: "reaper" },
+    );
+
+    await reader.startAnalysis(params);
+    reader.finishQuery();
+    await reader.waitForResults();
+
+    expect(writeDimensionFindingsForBreakdown).not.toHaveBeenCalled();
+    expect(promoteDimensionFindingsForBreakdown).not.toHaveBeenCalled();
+    const final = await findSnapshotById(context, snapshot.id);
+    expect(final?.status).toBe("error");
+  });
+
   it("still succeeds when no writer arrives", async () => {
     const { reader, snapshot } = await startReader();
 
