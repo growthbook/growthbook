@@ -558,7 +558,10 @@ export default function RemoteSavedGroupUploads({
               content={uploadDisabledReason ?? ""}
               enabled={!!uploadDisabledReason}
             >
-              <span>
+              <span
+                tabIndex={uploadDisabledReason ? 0 : undefined}
+                aria-label={uploadDisabledReason ?? undefined}
+              >
                 <Button
                   variant="outline"
                   icon={<PiDatabase />}
@@ -574,7 +577,10 @@ export default function RemoteSavedGroupUploads({
             content={uploadDisabledReason ?? ""}
             enabled={!!uploadDisabledReason}
           >
-            <span>
+            <span
+              tabIndex={uploadDisabledReason ? 0 : undefined}
+              aria-label={uploadDisabledReason ?? undefined}
+            >
               <Button
                 variant="outline"
                 icon={<PiUploadSimple />}

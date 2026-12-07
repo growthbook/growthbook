@@ -25,6 +25,7 @@ import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
+import TruncatedText from "@/ui/TruncatedText";
 
 // Custom ranges need date inputs; the fixed ranges cover v1
 const DATE_RANGES = [
@@ -114,9 +115,19 @@ export default function PopulationImportModal({
   });
 
   const [stage, setStage] = useState<UploadStage | null>(null);
-  // An import that started but hasn't finished. Retrying after a failed poll
-  // waits for it again instead of starting another.
-  const running = useRef<string | null>(null);
+  // An import that started but whose version hasn't been checked yet, with
+  // that version once it's known. Retrying after a failed poll resumes it
+  // instead of starting another, so the inputs stay locked to what it used.
+  const pending = useRef<{ importId: string; version: number | null } | null>(
+    null,
+  );
+  const [locked, setLocked] = useState(false);
+  const setPending = (
+    next: { importId: string; version: number | null } | null,
+  ) => {
+    pending.current = next;
+    setLocked(next !== null);
+  };
   // Stops polling once the modal is closed or unmounted. Set again on mount,
   // since a dev hot reload runs the cleanup without closing.
   const closed = useRef(false);
@@ -146,8 +157,8 @@ export default function PopulationImportModal({
 
   const importAndCheck = async () => {
     if (!selected || !selectedUnit) return;
-    setStage({ type: "importing" });
-    if (running.current === null) {
+    if (pending.current === null) {
+      setStage({ type: "importing" });
       const { warehouseImport } = await apiCall<{
         warehouseImport: SavedGroupWarehouseImportResponse;
       }>(`/saved-groups/${savedGroup.id}/warehouse-imports`, {
@@ -161,17 +172,24 @@ export default function PopulationImportModal({
           },
         }),
       });
-      running.current = warehouseImport.id;
+      setPending({ importId: warehouseImport.id, version: null });
     }
-    const finished = await waitForImport(running.current);
-    if (!finished) return;
-    running.current = null;
-    if (finished.status === "error" || finished.uploadVersion === null) {
-      throw new Error(finished.error ?? "The import failed.");
+    const { importId } = pending.current ?? {};
+    let version = pending.current?.version ?? null;
+    if (version === null) {
+      if (!importId) return;
+      setStage({ type: "importing" });
+      const finished = await waitForImport(importId);
+      if (!finished) return;
+      if (finished.status === "error" || finished.uploadVersion === null) {
+        setPending(null);
+        throw new Error(finished.error ?? "The import failed.");
+      }
+      version = finished.uploadVersion;
+      setPending({ importId, version });
+      await onImported();
+      if (closed.current) return;
     }
-    const version = finished.uploadVersion;
-    await onImported();
-    if (closed.current) return;
 
     setStage({ type: "validating" });
     const status = await waitForUploadCheck(
@@ -181,6 +199,7 @@ export default function PopulationImportModal({
       () => closed.current,
     );
     if (!status) return;
+    setPending(null);
     await onImported();
     if (closed.current) return;
     if (status.type === "invalid") {
@@ -203,7 +222,7 @@ export default function PopulationImportModal({
     }
   };
 
-  const formDisabled = stage !== null;
+  const formDisabled = stage !== null || locked;
 
   return (
     <Modal.Root
@@ -232,7 +251,7 @@ export default function PopulationImportModal({
           ) : !selected ? (
             <Callout status="info">
               No Population can fill this group. A Population needs an
-              identifier type linked to the <code>{attributeKey}</code>{" "}
+              identifier type linked to the <Text mono>{attributeKey}</Text>{" "}
               attribute on its Data Source, and you need permission to query
               that Data Source.{" "}
               <Link href="/populations">View Populations</Link>
@@ -246,8 +265,16 @@ export default function PopulationImportModal({
                 disabled={formDisabled}
               >
                 {options.map(({ population }) => (
-                  <SelectItem key={population.id} value={population.id}>
-                    {population.name}
+                  <SelectItem
+                    key={population.id}
+                    value={population.id}
+                    textValue={population.name}
+                  >
+                    <TruncatedText
+                      text={population.name}
+                      maxWidth={400}
+                      focusable={false}
+                    />
                   </SelectItem>
                 ))}
               </Select>
@@ -260,8 +287,8 @@ export default function PopulationImportModal({
                     disabled={formDisabled}
                   >
                     {selected.units.map((u) => (
-                      <SelectItem key={u} value={u}>
-                        {u}
+                      <SelectItem key={u} value={u} textValue={u}>
+                        <Text mono>{u}</Text>
                       </SelectItem>
                     ))}
                   </Select>
@@ -273,7 +300,8 @@ export default function PopulationImportModal({
                 )}
                 <Text size="sm" color="text-low">
                   The identifier type linked to the group&apos;s{" "}
-                  <code>{attributeKey}</code> attribute on this Data Source.
+                  <Text mono>{attributeKey}</Text> attribute on this Data
+                  Source.
                 </Text>
               </Flex>
               <Flex direction="column" gap="1">
