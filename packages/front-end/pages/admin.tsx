@@ -75,7 +75,7 @@ function getOrgFilterOptions() {
     status: [
       ...(cloud ? cloudStatuses : []),
       ["suspended", "Suspended"],
-      ["disabled", "Disabled"],
+      ["disabled", "Archived"],
       ["has_banner", "Has banner"],
     ],
     members: Object.entries(MEMBER_RANGES).map(([value, r]) => [

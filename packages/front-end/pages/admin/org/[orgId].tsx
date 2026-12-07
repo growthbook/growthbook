@@ -83,7 +83,7 @@ type OrgDetailResponse = {
   };
 };
 
-type DangerAction = "suspend" | "unsuspend" | "enable";
+type DangerAction = "suspend" | "unsuspend" | "disable" | "enable";
 
 const BANNER_LEVELS: Record<
   OrganizationMessage["level"],
@@ -252,7 +252,7 @@ function OrganizationDetail({
         }),
       });
     } else {
-      await apiCall("/admin/organization/enable", {
+      await apiCall(`/admin/organization/${action}`, {
         method: "PUT",
         body: JSON.stringify({ orgId: org.id }),
       });
@@ -308,13 +308,15 @@ function OrganizationDetail({
             {
               suspend: "Suspend Organization",
               unsuspend: "Unsuspend Organization",
-              enable: "Enable Organization",
+              disable: "Archive Organization",
+              enable: "Unarchive Organization",
             }[dangerAction]
           }
           content={
             {
               suspend: `Members of ${org.name} won't be able to use the app or API, and scheduled experiment updates will stop. SDK endpoints keep serving Feature Flags.`,
               unsuspend: `Members of ${org.name} will regain access.`,
+              disable: `${org.name} will be hidden from its members, who will lose access, and its SSO connections will be disabled. Use this for duplicate or abandoned organizations.`,
               enable: `Members of ${org.name} will regain access, and its SSO connections will be re-enabled.`,
             }[dangerAction]
           }
@@ -322,10 +324,15 @@ function OrganizationDetail({
             {
               suspend: "Suspend",
               unsuspend: "Unsuspend",
-              enable: "Enable",
+              disable: "Archive",
+              enable: "Unarchive",
             }[dangerAction]
           }
-          color={dangerAction === "suspend" ? "red" : "violet"}
+          color={
+            dangerAction === "suspend" || dangerAction === "disable"
+              ? "red"
+              : "violet"
+          }
           onConfirm={async () => {
             await runDangerAction(dangerAction);
             setDangerAction(null);
@@ -908,7 +915,7 @@ function OrganizationDetail({
                       </Text>
                     ) : org.disabled ? (
                       <Text size="sm" color="text-mid">
-                        Enable this organization first.
+                        Unarchive this organization first.
                       </Text>
                     ) : null}
                   </Flex>
@@ -924,20 +931,30 @@ function OrganizationDetail({
                     {org.suspended ? "Unsuspend" : "Suspend"}
                   </Button>
                 </Flex>
-                {/* Disabling is retired in favor of suspending; orgs disabled earlier can still be enabled */}
-                {org.disabled && (
-                  <Flex align="center" justify="between" gap="3">
-                    <Text>Enable organization</Text>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      color="violet"
-                      onClick={() => setDangerAction("enable")}
-                    >
-                      Enable
-                    </Button>
+                {/* Stored as `disabled`. For duplicate or abandoned orgs, not abuse */}
+                <Flex align="center" justify="between" gap="3">
+                  <Flex direction="column">
+                    <Text>
+                      {org.disabled ? "Unarchive" : "Archive"} organization
+                    </Text>
+                    {isCurrent && (
+                      <Text size="sm" color="text-mid">
+                        Switch to another organization first.
+                      </Text>
+                    )}
                   </Flex>
-                )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    color={org.disabled ? "violet" : "red"}
+                    disabled={isCurrent}
+                    onClick={() =>
+                      setDangerAction(org.disabled ? "enable" : "disable")
+                    }
+                  >
+                    {org.disabled ? "Unarchive" : "Archive"}
+                  </Button>
+                </Flex>
               </Flex>
             </Frame>
           )}
