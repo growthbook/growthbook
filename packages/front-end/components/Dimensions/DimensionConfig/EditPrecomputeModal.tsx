@@ -5,6 +5,7 @@ import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
@@ -45,6 +46,7 @@ export default function EditPrecomputeModal({
   const { apiCall } = useAuth();
   const { mutateDefinitions } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
+  const { hasCommercialFeature } = useUser();
   const [draft, setDraft] = useState<Record<string, boolean>>({});
 
   // Post-stratified dimensions are always pre-computed, and change with
@@ -81,6 +83,12 @@ export default function EditPrecomputeModal({
     }
     if (checked(row)) return null;
     if (!hasPipeline) {
+      if (!datasource.properties?.supportsWritingTables) {
+        return `${datasource.name} doesn't support Pipeline Mode, so its SQL dimensions can't be pre-computed.`;
+      }
+      if (!hasCommercialFeature("pipeline-mode")) {
+        return "Pre-computing SQL dimensions needs Pipeline Mode, which your plan doesn't include.";
+      }
       return "Turn on Pipeline Mode for this Data Source to pre-compute SQL dimensions.";
     }
     if (
