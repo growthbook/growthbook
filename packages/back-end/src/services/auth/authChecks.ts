@@ -129,3 +129,16 @@ export function isTokenOlderThan(
   if (!issuedAtSeconds || !date) return false;
   return issuedAtSeconds < Math.floor(date.getTime() / 1000);
 }
+
+// REST API routes that create what the app's verified-email gate guards. A new
+// REST route for one of those actions has to be added here too.
+const GATED_API_CREATES = [
+  /^\/v\d+\/data-sources\/?$/,
+  /^\/v\d+\/event-webhooks\/?$/,
+  /^\/v\d+\/sdk-connections\/[^/]+\/webhooks\/?$/,
+  /^\/v\d+\/sdk-connections-revisions\/[^/]+\/[^/]+\/webhooks\/?$/,
+];
+
+export function isGatedApiCreate(method: string, path: string): boolean {
+  return method === "POST" && GATED_API_CREATES.some((re) => re.test(path));
+}

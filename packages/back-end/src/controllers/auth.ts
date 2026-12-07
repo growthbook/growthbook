@@ -79,6 +79,12 @@ export async function postRefresh(req: Request, res: Response) {
   // A token issued before the user verified their email still says unverified,
   // so the app can ask for a new one. Verified tokens are never re-fetched.
   const force = !!req.query.force && isIdTokenUnverified(idToken);
+  if (force) {
+    // A forced refresh must stay on the session's own connection, so a crafted
+    // link can't send the refresh token to another one
+    delete req.query.ssoId;
+    delete req.headers["x-sso-connection-id"];
+  }
   if (idToken && !isIdTokenExpired(idToken) && !force) {
     return res.json({
       status: 200,

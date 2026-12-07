@@ -4,6 +4,7 @@ import {
   deriveAuthChecks,
   getAuthSubjectAction,
   getSignInMethodName,
+  isGatedApiCreate,
   isNonceExpired,
   isTokenOlderThan,
   loginMethodOwnsOrg,
@@ -237,5 +238,32 @@ describe("isTokenOlderThan", () => {
   it("is false when either side is missing", () => {
     expect(isTokenOlderThan(undefined, date)).toBe(false);
     expect(isTokenOlderThan(seconds - 1, undefined)).toBe(false);
+  });
+});
+
+describe("isGatedApiCreate", () => {
+  it("matches the creates the app gates", () => {
+    expect(isGatedApiCreate("POST", "/v1/data-sources")).toBe(true);
+    expect(isGatedApiCreate("POST", "/v1/event-webhooks/")).toBe(true);
+    expect(isGatedApiCreate("POST", "/v1/sdk-connections/sdk_1/webhooks")).toBe(
+      true,
+    );
+    expect(
+      isGatedApiCreate(
+        "POST",
+        "/v1/sdk-connections-revisions/sdk_1/3/webhooks",
+      ),
+    ).toBe(true);
+  });
+
+  it("leaves reads and other writes alone", () => {
+    expect(isGatedApiCreate("GET", "/v1/data-sources")).toBe(false);
+    expect(
+      isGatedApiCreate("POST", "/v1/data-sources/ds_1/sql/run-query"),
+    ).toBe(false);
+    expect(isGatedApiCreate("POST", "/v1/event-webhooks/ewh_1/test")).toBe(
+      false,
+    );
+    expect(isGatedApiCreate("POST", "/v1/features")).toBe(false);
   });
 });

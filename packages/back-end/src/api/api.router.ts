@@ -5,6 +5,7 @@ import rateLimit from "express-rate-limit";
 import bodyParser from "body-parser";
 import * as Sentry from "@sentry/node";
 import authenticateApiRequestMiddleware from "back-end/src/middleware/authenticateApiRequestMiddleware";
+import { requireVerifiedEmailForApi } from "back-end/src/middleware/requireVerifiedEmail";
 import { DashboardModel } from "back-end/src/enterprise/models/DashboardModel";
 import { ContextualBanditModel } from "back-end/src/enterprise/models/ContextualBanditModel";
 import { ContextualBanditQueryModel } from "back-end/src/enterprise/models/ContextualBanditQueryModel";
@@ -130,6 +131,7 @@ router.get("/v1/openapi.yaml", (req, res) => {
 });
 
 router.use(authenticateApiRequestMiddleware as RequestHandler);
+router.use(requireVerifiedEmailForApi);
 
 // Usage telemetry for calls from the GrowthBook MCP server. Mounted before the
 // rate limiter so rate-limited calls are counted too.
