@@ -1,3 +1,4 @@
+import omit from "lodash/omit";
 import { PermissionError } from "shared/util";
 import { DataSourceInterface } from "shared/types/datasource";
 import { updateDataSource } from "back-end/src/api/data-sources/manageDataSource";
@@ -29,7 +30,7 @@ const testConnection = jest.fn();
 jest.mock("back-end/src/services/datasource", () => ({
   ...jest.requireActual("back-end/src/services/datasource"),
   getSourceIntegrationObject: (
-    _context: unknown,
+    context: unknown,
     datasource: DataSourceInterface,
   ) => {
     // Stands in for the stored, decrypted params
@@ -119,8 +120,9 @@ describe("updating a data source connection over the REST API", () => {
     });
 
     expect(res.status).toBe(200);
-    const { caCert: _ca, defaultSchema: _schema, ...kept } = storedParams;
-    expect(savedParams()).toEqual(kept);
+    expect(savedParams()).toEqual(
+      omit(storedParams, ["caCert", "defaultSchema"]),
+    );
   });
 
   it("refuses a different connection type", async () => {
