@@ -1,5 +1,6 @@
 import React from "react";
 import type { SnapshotPriorSelection } from "shared/validators";
+import type { DifferenceType } from "shared/types/stats";
 import type { SnapshotMetric } from "shared/types/experiment-snapshot";
 import type { ExperimentReportVariation } from "shared/types/report";
 import VariationLabel from "@/ui/VariationLabel";
@@ -53,9 +54,11 @@ function ComponentTable({
 
 export function MetricDrilldownPrior({
   fittedPrior,
+  differenceType,
   variations,
   results,
 }: {
+  differenceType: DifferenceType;
   fittedPrior?: Extract<SnapshotPriorSelection, { prior: unknown }>;
   variations: Pick<ExperimentReportVariation, "index" | "name">[];
   results: SnapshotMetric[];
@@ -82,7 +85,7 @@ export function MetricDrilldownPrior({
               : `Applied version ${customPriorVersion}`}
             {!!result.posteriorComponents?.length && (
               <ComponentTable
-                caption="Posterior components"
+                caption={`Posterior components, ${differenceType} lift`}
                 components={result.posteriorComponents}
               />
             )}

@@ -13,6 +13,7 @@ import {
 import { LookbackOverride } from "shared/validators";
 import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import { StatsEngine } from "shared/types/stats";
+import type { DifferenceType } from "shared/types/stats";
 import type { ExperimentReportVariation } from "shared/types/report";
 import { date } from "shared/dates";
 import Metadata from "@/ui/Metadata";
@@ -36,6 +37,7 @@ function formatPercentileCap(
 
 export function MetricDrilldownMetadata({
   fittedPrior,
+  differenceType,
   statsEngine,
   variations,
   lookbackOverride,
@@ -43,6 +45,7 @@ export function MetricDrilldownMetadata({
 }: {
   fittedPrior?: SnapshotPriorSelection;
   statsEngine: StatsEngine;
+  differenceType: DifferenceType;
   variations: ExperimentReportVariation[];
   lookbackOverride?: LookbackOverride;
   row: ExperimentTableRow;
@@ -193,6 +196,7 @@ export function MetricDrilldownMetadata({
               fittedPrior={
                 fittedPrior && "prior" in fittedPrior ? fittedPrior : undefined
               }
+              differenceType={differenceType}
               variations={variations}
               results={row.variations}
             />
