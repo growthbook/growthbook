@@ -64,7 +64,7 @@ def normal_mixture_result(
     sd = float(np.hypot.reduce(np.sqrt(weights) * np.hypot(stddevs, means - mean)))
 
     z = means / stddevs
-    chance = float(weights @ ndtr(-z if inverse else z))
+    chance = float(np.clip(weights @ ndtr(-z if inverse else z), 0, 1))
     # Both expected losses share the same small tail term.
     with np.errstate(over="ignore"):
         density = np.exp(-0.5 * z**2) / np.sqrt(2 * np.pi)

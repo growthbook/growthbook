@@ -451,7 +451,10 @@ def get_mid_experiment_power_inputs(
             0 if res.errorMessage is not None else effect_moments.standard_error**2
         ),
         priorProper=(
-            (metric.prior_proper and metric.custom_prior is None)
+            (
+                metric.prior_proper
+                and not isinstance(res, NormalMixtureBayesianTestResult)
+            )
             if is_bayesian
             else None
         ),
