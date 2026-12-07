@@ -507,15 +507,8 @@ function authenticateWithSuperAdminToken(
 
   _dangerousUseSuperAdminToken(secretKey)
     .then(async (token) => {
-      // Suspending a super admin cuts off the tokens they created too
-      const creator = token.createdBy
-        ? await getUserByEmail(token.createdBy)
-        : null;
-      if (creator?.suspended) {
-        return res.status(403).json({
-          message: suspendedMessage("The account that created this token"),
-        });
-      }
+      // A token isn't tied to its creator: suspending them leaves it working,
+      // so it has to be deleted separately
       // `proxy` acts as `impersonate`, but only on the proxy's own requests
       const proxyAccess =
         token.permissions.includes("proxy") && isProxyTokenRequest(req);

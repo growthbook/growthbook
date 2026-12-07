@@ -10,10 +10,7 @@ import { IS_CLOUD } from "back-end/src/util/secrets";
 
 // Self-hosted suspensions come from the instance's own admin, not GrowthBook
 export function suspendedMessage(
-  subject:
-    | "Your account"
-    | "This organization"
-    | "The account that created this token",
+  subject: "Your account" | "This organization",
 ) {
   return `${subject} has been suspended. Please contact ${
     IS_CLOUD ? "support@growthbook.io" : "your GrowthBook administrator"
