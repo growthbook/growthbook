@@ -67,6 +67,7 @@ function findingRows(
     Partial<FindingRowsArgs>,
 ) {
   return getDimensionFindingRows({
+    differenceType: "relative",
     variationIds: ["control", "treatment"],
     goalMetricIds: ["goal"],
     guardrailMetricIds: [],
@@ -128,6 +129,20 @@ describe("getDimensionFindingRows", () => {
     expect(Germany.ciLower).toBeCloseTo(-9.06, 2);
     expect(Germany.ciUpper).toBeCloseTo(-0.94, 2);
   });
+
+  it.each(["absolute", "scaled"] as const)(
+    "throws for the %s analysis",
+    (differenceType) => {
+      expect(() =>
+        findingRows({
+          differenceType,
+          results: country,
+          overall: countryOverall,
+          metricIds: ["goal"],
+        }),
+      ).toThrow("relative analysis");
+    },
+  );
 
   it("keeps a row only when a read could show it", () => {
     const { findings, testsRun } = findingRows({

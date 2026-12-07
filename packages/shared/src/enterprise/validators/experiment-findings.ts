@@ -14,7 +14,8 @@ export type ExperimentFindingsSettings = z.infer<
   typeof experimentFindingsSettings
 >;
 
-// One metric, one non-baseline variation and one value of a dimension.
+// One metric, one non-baseline variation and one value of a dimension. `gap`,
+// `lift` and the bounds are relative, whichever difference type is viewed.
 export const experimentFindingRow = z
   .object({
     metricId: z.string(),

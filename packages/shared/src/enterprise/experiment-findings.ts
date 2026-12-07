@@ -1,5 +1,6 @@
 import normal from "@stdlib/stats/base/dists/normal";
 import { ExperimentReportResultDimension } from "shared/types/report";
+import { DifferenceType } from "shared/types/stats";
 import type {
   ExperimentFindingComputedRow,
   ExperimentFindingRow,
@@ -122,6 +123,10 @@ function getTestedSlices(
  * `overall` must be the same analysis with the first variation as its baseline,
  * and `variationIds` must be in the order of their variations.
  *
+ * Throws unless the analysis is relative: the weights of the rest are the
+ * baseline metric totals, which only combine relative lifts, and a scaled
+ * effect grows with the size of its slice.
+ *
  * A value whose SRM p-value is below `srmThreshold` gets no rows. A value is
  * not tested when it or the rest is below the metric's entry in
  * `minSampleSizes`; a metric without an entry has no minimum. The metrics in
@@ -132,6 +137,7 @@ function getTestedSlices(
  * `fdrSome`. Correcting never lowers a p-value, so no other row can get a tier.
  */
 export function getDimensionFindingRows({
+  differenceType,
   results,
   overall,
   variationIds,
@@ -143,6 +149,7 @@ export function getDimensionFindingRows({
   srmThreshold,
   fdrSome,
 }: {
+  differenceType: DifferenceType;
   results: ExperimentReportResultDimension[];
   overall: ExperimentReportResultDimension;
   variationIds: string[];
@@ -156,6 +163,14 @@ export function getDimensionFindingRows({
 }): Pick<ExperimentFindingsDimension, "testsRun" | "testsByMetric"> & {
   findings: ExperimentFindingRow[];
 } {
+  if (differenceType !== "relative") {
+    // The methods here could be extended to absolute analyses but that is unnecessary
+    // for the first version of dimension findings.
+    throw new Error(
+      `Dimension findings need a relative analysis, not ${differenceType}`,
+    );
+  }
+
   const units = results.map((result) =>
     result.variations.reduce((sum, variation) => sum + variation.users, 0),
   );
