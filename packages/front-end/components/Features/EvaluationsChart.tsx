@@ -57,11 +57,13 @@ export default function EvaluationsChart({
     buckets.length - 1,
   ]);
   // In UTC, like Product Analytics
-  const formatBucket = (iso: string) =>
-    formatDateByGranularity(new Date(iso), result.bucket, "utc", {
-      compact: true,
-      showYear: false,
-    });
+  const formatBucket = (iso: string, compact = true) =>
+    result.bucket === "minute"
+      ? iso.slice(11, 16)
+      : formatDateByGranularity(new Date(iso), result.bucket, "utc", {
+          compact,
+          showYear: false,
+        });
   // Top of the stack first, as the bars read; each row's share of its bucket
   const formatTooltip = (params: unknown) => {
     const points = Array.isArray(params) ? params : [params];
@@ -84,12 +86,7 @@ export default function EvaluationsChart({
         </div>`;
       })
       .join("");
-    return `<div style="margin-bottom:6px">${escape(
-      formatDateByGranularity(new Date(buckets[index]), result.bucket, "utc", {
-        compact: false,
-        showYear: false,
-      }),
-    )} (UTC)</div>${rows}`;
+    return `<div style="margin-bottom:6px">${escape(formatBucket(buckets[index], false))} (UTC)</div>${rows}`;
   };
 
   return (
@@ -121,7 +118,7 @@ export default function EvaluationsChart({
             color: axisLabelColor,
             fontSize: 11,
             interval: (i: number) => labeled.has(i),
-            formatter: formatBucket,
+            formatter: (iso: string) => formatBucket(iso),
           },
         },
         // Just 0 and the busiest bucket

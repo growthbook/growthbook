@@ -15,7 +15,10 @@ import {
   getActiveFeatureUsageQuery,
 } from "shared/util";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
-import { FEATURE_USAGE_CACHE_MINUTES } from "back-end/src/util/secrets";
+import {
+  FEATURE_USAGE_CACHE_MINUTES,
+  FEATURE_USAGE_LIVE_REFRESH_SECONDS,
+} from "back-end/src/util/secrets";
 import { ReqContext } from "back-end/types/request";
 import { logger } from "back-end/src/util/logger";
 
@@ -27,13 +30,24 @@ const FEATURE_USAGE_CACHE_MS = FEATURE_USAGE_CACHE_MINUTES * 60 * 1000;
 // Error results are rerun sooner, so a fixed query shows up quickly
 const FEATURE_USAGE_ERROR_CACHE_MS = 5 * 60 * 1000;
 
+// The live graph polls every few seconds, so its results are reused for only
+// that long. A failing live query waits a minute before it runs again.
+const FEATURE_USAGE_LIVE_CACHE_MS = FEATURE_USAGE_LIVE_REFRESH_SECONDS * 1000;
+const FEATURE_USAGE_LIVE_ERROR_CACHE_MS = Math.max(
+  FEATURE_USAGE_LIVE_CACHE_MS,
+  60 * 1000,
+);
+
 // Results kept per Feature Flag, across its Data Sources, ranges and
 // environment sets
 const MAX_RESULTS_PER_FEATURE = 20;
 
 // Product Analytics' date ranges: 24 hours back from now, or from UTC
 // midnight 6 or 29 days ago
-const DATE_RANGES: Record<FeatureUsageRange, ExplorationConfig["dateRange"]> = {
+const DATE_RANGES: Record<
+  Exclude<FeatureUsageRange, "1h">,
+  ExplorationConfig["dateRange"]
+> = {
   "1d": {
     predefined: "customLookback",
     lookbackValue: 24,
@@ -43,12 +57,22 @@ const DATE_RANGES: Record<FeatureUsageRange, ExplorationConfig["dateRange"]> = {
   "30d": { predefined: "last30Days" },
 };
 
-/** The range's start and end, and its bucket size, as Product Analytics picks them. */
+/**
+ * The range's start and end, and its bucket size, as Product Analytics picks
+ * them. The past hour, which Product Analytics doesn't offer, is 60 minutes.
+ */
 export function getFeatureUsageDateRange(range: FeatureUsageRange): {
   start: Date;
   end: Date;
-  bucket: "hour" | "day";
+  bucket: FeatureUsageResultInterface["bucket"];
 } {
+  if (range === "1h") {
+    const now = new Date();
+    const start = new Date(now);
+    start.setUTCSeconds(0, 0);
+    start.setUTCMinutes(start.getUTCMinutes() - 59);
+    return { start, end: now, bucket: "minute" };
+  }
   const dateRange = calculateProductAnalyticsDateRange(DATE_RANGES[range]);
   // Every range here is under 63 days, so this is hour or day
   const bucket =
@@ -108,13 +132,28 @@ export async function getFeatureUsageGraph(
     environments: options.environments,
     range: options.range,
   };
+  const live = options.range === "1h";
+  if (
+    live &&
+    !getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
+      ?.liveRefresh
+  ) {
+    return {
+      result: null,
+      error: "Live refresh is off for this Data Source's feature usage query.",
+    };
+  }
   const queryHash = getFeatureUsageQueryHash(datasource);
   const saved = await context.models.featureUsageResults.getLatest(key);
   if (saved && saved.queryHash === queryHash) {
     const lastRun = saved.error ? saved.failedAt : saved.ranAt;
-    const maxAge = saved.error
-      ? FEATURE_USAGE_ERROR_CACHE_MS
-      : FEATURE_USAGE_CACHE_MS;
+    const maxAge = live
+      ? saved.error
+        ? FEATURE_USAGE_LIVE_ERROR_CACHE_MS
+        : FEATURE_USAGE_LIVE_CACHE_MS
+      : saved.error
+        ? FEATURE_USAGE_ERROR_CACHE_MS
+        : FEATURE_USAGE_CACHE_MS;
     if (lastRun && Date.now() - lastRun.getTime() < maxAge) {
       return { result: saved, error: saved.error };
     }

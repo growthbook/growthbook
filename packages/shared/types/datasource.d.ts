@@ -223,6 +223,11 @@ export interface FeatureUsageQuery {
    * column mapping can be edited without re-running the query.
    */
   columns?: Pick<DetectedColumn, "column" | "datatype">[];
+  /**
+   * Offers a past hour graph of the flag's evaluations that refreshes every
+   * few seconds. Off by default, since each refresh queries the warehouse.
+   */
+  liveRefresh?: boolean;
 }
 
 export interface UserIdType {

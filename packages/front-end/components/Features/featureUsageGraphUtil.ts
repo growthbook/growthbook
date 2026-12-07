@@ -16,6 +16,7 @@ import {
 } from "./FeatureUsageGraphContext";
 
 export const RANGE_LABELS: Record<FeatureUsageRange, string> = {
+  "1h": "Past hour",
   "1d": "Past 24 hours",
   "7d": "Past 7 days",
   "30d": "Past 30 days",
@@ -53,19 +54,34 @@ function seriesColor(key: string, index: number) {
   return cssColorToHex(VALUE_COLORS[index % VALUE_COLORS.length]);
 }
 
-// The UTC hour or day a time falls in, like Product Analytics' bucket keys
-export function bucketKey(iso: string, bucket: "hour" | "day") {
-  return iso.slice(0, bucket === "hour" ? 13 : 10);
+type Bucket = NonNullable<FeatureUsageResponse["result"]>["bucket"];
+
+// The UTC minute, hour or day a time falls in, like Product Analytics' bucket
+// keys
+export function bucketKey(iso: string, bucket: Bucket) {
+  return iso.slice(0, { minute: 16, hour: 13, day: 10 }[bucket]);
 }
 
-/** Every hour or day in the range, so empty buckets show as 0. */
+/** Every minute, hour or day in the range, so empty buckets show as 0. */
 export function getBuckets(
   result: NonNullable<FeatureUsageResponse["result"]>,
 ): string[] {
+  const start = new Date(result.start);
+  const end = new Date(result.end ?? result.dateUpdated);
+  if (result.bucket === "minute") {
+    // Product Analytics has no minute buckets
+    const buckets: string[] = [];
+    const t = new Date(start);
+    t.setUTCSeconds(0, 0);
+    for (; t <= end; t.setUTCMinutes(t.getUTCMinutes() + 1)) {
+      buckets.push(t.toISOString());
+    }
+    return buckets;
+  }
   return enumerateProductAnalyticsDateBuckets({
     resolvedGranularity: result.bucket,
-    rangeStart: new Date(result.start),
-    rangeEnd: new Date(result.end ?? result.dateUpdated),
+    rangeStart: start,
+    rangeEnd: end,
   });
 }
 
@@ -102,7 +118,7 @@ export const percent = (part: number, whole: number) =>
  */
 export function getSeries(
   rows: FeatureUsageResultRow[],
-  bucket: "hour" | "day",
+  bucket: Bucket,
   breakdown: Breakdown,
   ruleLabels: Map<string, string>,
   valueType: FeatureValueType,

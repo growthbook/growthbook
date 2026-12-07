@@ -1057,6 +1057,7 @@ export function toDataSourceApiInterface(
       identifierTypes: q.userIdTypes || [],
       ...(q.columnMapping ? { columnMapping: q.columnMapping } : {}),
       managed: isEventForwarderManaged(q),
+      ...(q.liveRefresh ? { liveRefresh: true } : {}),
       ...(q.error ? { error: q.error } : {}),
     })),
     identifierJoinQueries: (settings?.queries?.identityJoins || []).map(

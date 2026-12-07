@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { PiCheck } from "react-icons/pi";
 import { Box, Flex } from "@radix-ui/themes";
-import { FeatureUsageRange } from "shared/validators";
 import { ago, datetime } from "shared/dates";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import useOrgSettings from "@/hooks/useOrgSettings";
@@ -117,6 +116,7 @@ export default function EvaluationsGraph() {
   const {
     valueType,
     source,
+    ranges,
     range,
     setRange,
     chartType,
@@ -177,6 +177,7 @@ export default function EvaluationsGraph() {
   const headline = [
     // The buckets and labels are in UTC, like Product Analytics
     `${RANGE_LABELS[range]} (UTC)`,
+    ...(range === "1h" ? ["Live"] : []),
     ...(total !== null
       ? [
           `${compactNumber.format(total)} in ${
@@ -261,8 +262,12 @@ export default function EvaluationsGraph() {
             menuWidth={240}
           >
             <DropdownMenuLabel>Time range</DropdownMenuLabel>
-            {(Object.keys(RANGE_LABELS) as FeatureUsageRange[]).map((r) =>
-              menuItem(RANGE_LABELS[r], r === range, () => setRange(r)),
+            {ranges.map((r) =>
+              menuItem(
+                r === "1h" ? `${RANGE_LABELS[r]} (live)` : RANGE_LABELS[r],
+                r === range,
+                () => setRange(r),
+              ),
             )}
             {breakdowns.length > 1 && (
               <>

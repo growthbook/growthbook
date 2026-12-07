@@ -143,12 +143,18 @@ export const apiDataSourceValidator = namedSchema(
             columnMapping: featureUsageQueryColumnMappingValidator
               .optional()
               .describe(
-                "The column `sql` returns for each role, where it isn't the standard name (`timestamp`, `feature_key`, `environment`, `value`, `rule_id`, `variation_id`, `source`, `revision`, or the identifier type's own name). An identifier can be a field inside a JSON column, like `attributes.customerId`. Roles not listed use the standard name.",
+                "The column `sql` returns for each role, where it isn't the standard name (`timestamp`, `feature_key`, `environment`, `value`, `rule_id`, `variation_id`, `source`, or the identifier type's own name). An identifier can be a field inside a JSON column, like `attributes.customerId`. Roles not listed use the standard name.",
               ),
             managed: z
               .boolean()
               .describe(
                 "Generated and kept up to date by GrowthBook, for example by the Event Forwarder",
+              ),
+            liveRefresh: z
+              .boolean()
+              .optional()
+              .describe(
+                "Offers a past hour graph of evaluations that refreshes every few seconds",
               ),
             error: z.string().optional(),
           }),

@@ -3,6 +3,7 @@ import { FeatureInterface } from "shared/types/feature";
 import { FeatureRevisionInterface } from "shared/types/feature-revision";
 import {
   FeatureUsageRange,
+  featureUsageRanges,
   FeatureUsageResultInterface,
   FeatureUsageResultRow,
 } from "shared/validators";
@@ -14,6 +15,7 @@ import {
 } from "shared/util";
 import useApi from "@/hooks/useApi";
 import { useLocalStorage } from "@/hooks/useLocalStorage";
+import usePageAttention from "@/hooks/usePageAttention";
 import useFeatureUsageSource from "./useFeatureUsageSource";
 
 export type ChartType = "bar" | "area";
@@ -28,6 +30,14 @@ export type FeatureUsageResponse = {
   > | null;
   error?: string;
 };
+
+// How often the live graph refreshes, as the old usage graph did: sooner when
+// there are evaluations, slower when no one has touched the page for a minute,
+// and not at all when the tab is hidden. The server caches results for
+// FEATURE_USAGE_LIVE_REFRESH_SECONDS, which caps warehouse load.
+const LIVE_REFRESH_MS = 5_000;
+const LIVE_REFRESH_EMPTY_MS = 15_000;
+const LIVE_REFRESH_IDLE_MS = 60_000;
 
 /** The rule ID the SDK sends when the default value is served. */
 export const DEFAULT_RULE_ID = "$default";
@@ -89,7 +99,7 @@ function useFeatureUsageGraphState(
 ) {
   const source = useFeatureUsageSource(feature);
   const { datasource, environments } = source;
-  const [range, setRange] = useLocalStorage<FeatureUsageRange>(
+  const [pickedRange, setRange] = useLocalStorage<FeatureUsageRange>(
     "evaluations-graph-range",
     "30d",
   );
@@ -101,6 +111,12 @@ function useFeatureUsageGraphState(
   const activeQuery = datasource
     ? getActiveFeatureUsageQuery(datasource.settings?.queries?.featureUsage)
     : undefined;
+  // The past hour is only offered when the query has live refresh on
+  const ranges = featureUsageRanges.filter(
+    (r) => r !== "1h" || !!activeQuery?.liveRefresh,
+  );
+  const range = ranges.includes(pickedRange) ? pickedRange : "30d";
+  const attention = usePageAttention();
   const breakdowns: Breakdown[] = [
     "value",
     ...(activeQuery && featureUsageQueryReturnsColumn(activeQuery, "source")
@@ -137,6 +153,15 @@ function useFeatureUsageGraphState(
 
   const { data, error } = useApi<FeatureUsageResponse>(path, {
     shouldRun: () => !!datasource && !unavailable,
+    // SWR also refetches as soon as the window regains focus
+    refreshInterval: (latest) =>
+      range !== "1h" || attention === "away"
+        ? 0
+        : attention === "idle"
+          ? LIVE_REFRESH_IDLE_MS
+          : latest?.result?.rows.length
+            ? LIVE_REFRESH_MS
+            : LIVE_REFRESH_EMPTY_MS,
   });
 
   const ruleLabels = useMemo(() => getRuleLabels(revision), [revision]);
@@ -145,6 +170,7 @@ function useFeatureUsageGraphState(
     featureId: feature.id,
     valueType: feature.valueType,
     source,
+    ranges,
     range,
     setRange,
     chartType,

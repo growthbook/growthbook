@@ -1,14 +1,15 @@
 import { z } from "zod";
 import { baseSchema } from "./base-model";
 
-export const featureUsageRanges = ["1d", "7d", "30d"] as const;
+/** "1h" is only offered when the feature usage query has live refresh on. */
+export const featureUsageRanges = ["1h", "1d", "7d", "30d"] as const;
 export const featureUsageRangeValidator = z.enum(featureUsageRanges);
 
 /** Stands for every value past the most common ones in saved results. */
 export const FEATURE_USAGE_OTHER_VALUE = "\u0000other";
 
 export const featureUsageResultRowValidator = z.object({
-  /** Start of the hour or day, as an ISO date in UTC */
+  /** Start of the minute, hour or day, as an ISO date in UTC */
   t: z.string(),
   value: z.string(),
   /** The value source, like force or experiment; absent when not mapped */
@@ -30,7 +31,7 @@ export const featureUsageResultValidator = baseSchema.extend({
    */
   environmentsKey: z.string(),
   range: featureUsageRangeValidator,
-  bucket: z.enum(["hour", "day"]),
+  bucket: z.enum(["minute", "hour", "day"]),
   /** The first and last instants counted, from Product Analytics' date range */
   start: z.date(),
   end: z.date().optional(),

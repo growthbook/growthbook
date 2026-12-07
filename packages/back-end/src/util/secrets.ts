@@ -259,6 +259,13 @@ export const FEATURE_USAGE_CACHE_MINUTES = parseEnvInt(
   { min: 1, name: "FEATURE_USAGE_CACHE_MINUTES" },
 );
 
+/** How long a live (past hour) evaluations graph result is reused before any viewer runs it again (default 5). */
+export const FEATURE_USAGE_LIVE_REFRESH_SECONDS = parseEnvInt(
+  process.env.FEATURE_USAGE_LIVE_REFRESH_SECONDS,
+  5,
+  { min: 1, name: "FEATURE_USAGE_LIVE_REFRESH_SECONDS" },
+);
+
 // Upper bound for the per-webhook request timeout users can configure
 export const MAX_WEBHOOK_TIMEOUT_SECONDS = parseEnvInt(
   process.env.MAX_WEBHOOK_TIMEOUT_SECONDS,

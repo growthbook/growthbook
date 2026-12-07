@@ -29,6 +29,7 @@ import { DetectedColumn } from "shared/types/fact-table";
 import { getDataSourceSqlDialect } from "shared/dialects";
 import SourceStep from "@/components/SchemaBrowser/SourceStep";
 import { useSourceTable } from "@/components/SchemaBrowser/useSourceTable";
+import Switch from "@/ui/Switch";
 import ColumnMappingRow, {
   validColumn,
 } from "@/components/SchemaBrowser/ColumnMappingRow";
@@ -294,6 +295,9 @@ export const FeatureEvaluationQueryModal = ({
 
   const [timestampColumn, setTimestampColumn] = useState(
     savedRoleColumns.timestamp ?? "",
+  );
+  const [liveRefresh, setLiveRefresh] = useState(
+    !!featureUsageQuery?.liveRefresh,
   );
   const [featureKeyColumn, setFeatureKeyColumn] = useState(
     savedRoleColumns.feature_key ?? "",
@@ -637,7 +641,7 @@ export const FeatureEvaluationQueryModal = ({
 
     const saved: FeatureUsageQuery = {
       // Keep fields this modal doesn't edit, but not a stale mapping.
-      ...omit(featureUsageQuery ?? {}, "columnMapping"),
+      ...omit(featureUsageQuery ?? {}, ["columnMapping", "liveRefresh"]),
       id: featureUsageQuery?.id ?? uniqId("fuq_"),
       query: querySql,
       userIdTypes: mappedUserIdTypes,
@@ -650,6 +654,7 @@ export const FeatureEvaluationQueryModal = ({
           }
         : {}),
       ...(Object.keys(columnMapping).length ? { columnMapping } : {}),
+      ...(liveRefresh ? { liveRefresh } : {}),
     };
 
     await onSave(saved);
@@ -835,6 +840,13 @@ export const FeatureEvaluationQueryModal = ({
                 SQL, for example with COALESCE.
               </Text>
             ) : null}
+            <Switch
+              mt="2"
+              value={liveRefresh}
+              onChange={setLiveRefresh}
+              label="Live refresh"
+              description="Adds a past hour graph that refreshes every few seconds. Each refresh queries your warehouse."
+            />
           </Flex>
         </Box>
       </Page>

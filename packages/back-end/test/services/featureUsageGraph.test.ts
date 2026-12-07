@@ -9,8 +9,10 @@ import { buildManagedWarehouseFeatureUsageQuery } from "shared/util";
 import { getFeatureUsageGraphQuery } from "back-end/src/integrations/sql/queries/feature-usage-graph-query";
 import {
   getFeatureUsageDateRange,
+  getFeatureUsageGraph,
   getFeatureUsageQueryHash,
 } from "back-end/src/services/featureUsageGraph";
+import { ReqContext } from "back-end/types/request";
 
 const now = new Date("2026-11-30T15:42:10Z");
 const range = {
@@ -40,6 +42,14 @@ describe("getFeatureUsageDateRange", () => {
     jest.setSystemTime(now);
   });
   afterAll(() => jest.useRealTimers());
+
+  it("covers the past hour by minute, starting on a whole minute", () => {
+    expect(getFeatureUsageDateRange("1h")).toEqual({
+      start: new Date("2026-11-30T14:43:00Z"),
+      end: now,
+      bucket: "minute",
+    });
+  });
 
   it("covers the past 24 hours by hour", () => {
     expect(getFeatureUsageDateRange("1d")).toEqual({
@@ -338,6 +348,29 @@ describe("getFeatureUsageGraphQuery without optional columns", () => {
     );
     expect(legacySql).toMatch(/'All evaluations' as string\) AS v\b/i);
     expect(legacySql).not.toMatch(/\bIN\s*\(/);
+  });
+});
+
+describe("getFeatureUsageGraph for the past hour", () => {
+  it("doesn't query when the feature usage query has live refresh off", async () => {
+    const datasource = bigQueryDatasource({
+      queries: {
+        featureUsage: [{ id: "fuq_1", query: "SELECT * FROM evals" }],
+      },
+    });
+    // Returns before reading saved results or the warehouse
+    const context = {} as ReqContext;
+    await expect(
+      getFeatureUsageGraph(
+        context,
+        { id: "my-flag", project: "" },
+        datasource,
+        { environments: [], range: "1h" },
+      ),
+    ).resolves.toEqual({
+      result: null,
+      error: "Live refresh is off for this Data Source's feature usage query.",
+    });
   });
 });
 

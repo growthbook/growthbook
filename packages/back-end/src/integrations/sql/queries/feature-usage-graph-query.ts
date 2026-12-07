@@ -8,6 +8,7 @@ import {
 } from "shared/util";
 import type { DataSourceInterface } from "shared/types/datasource";
 import type { SqlDialect } from "shared/types/sql";
+import type { FeatureUsageResultInterface } from "shared/validators";
 import { compileSqlTemplate } from "back-end/src/util/sql";
 import { getEnvironmentFilterSql } from "./feature-eval-diagnostics-query";
 
@@ -22,7 +23,7 @@ export type FeatureUsageGraphQueryParams = {
   environments: string[];
   start: Date;
   end: Date;
-  bucket: "hour" | "day";
+  bucket: FeatureUsageResultInterface["bucket"];
 };
 
 type CountsSource = {
