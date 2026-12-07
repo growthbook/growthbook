@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import type { Request } from "express";
 import type { OrganizationInterface } from "shared/types/organization";
+import { getRolePermissions } from "shared/permissions";
 import { ReqContextClass } from "back-end/src/services/context";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { findDimensionsByDataSource } from "back-end/src/models/DimensionModel";
@@ -28,21 +29,39 @@ const org = {
 const datasources = () => mongoose.connection.collection("datasources");
 const dimensions = () => mongoose.connection.collection("dimensions");
 
-function makeContext(role: "admin" | "engineer") {
+type Role = "admin" | "engineer";
+
+// `projectRole` applies to project "p1" only
+function makeContext(role: Role, projectRole?: string) {
+  const access = { limitAccessByEnvironment: false, environments: [] };
   return new ReqContextClass({
     org,
     auditUser: { type: "api_key", apiKey: "key_test" },
     role,
     req: { query: {}, headers: {} } as unknown as Request,
+    userPermissions: projectRole
+      ? getRolePermissions(
+          {
+            role,
+            ...access,
+            projectRoles: [{ project: "p1", role: projectRole, ...access }],
+          },
+          org,
+          [],
+        )
+      : undefined,
   });
 }
 
 async function seed({
   sqlPrecomputed,
   mode = "ephemeral",
+  projects = [],
 }: {
   sqlPrecomputed: string[];
   mode?: "ephemeral" | "incremental";
+  // Set on the assignment query and on SQL dimension "a"
+  projects?: string[];
 }) {
   await datasources().insertOne({
     id: DS_ID,
@@ -65,6 +84,7 @@ async function seed({
             userIdType: "user_id",
             userIdTypes: ["user_id"],
             query: "SELECT 1",
+            projects,
             dimensions: ["country", "browser"],
             dimensionMetadata: [
               { dimension: "country", specifiedSlices: ["US", "CA"] },
@@ -86,6 +106,7 @@ async function seed({
       name: id,
       sql: "SELECT 1",
       precompute: sqlPrecomputed.includes(id),
+      projects: id === "a" ? projects : [],
       dateCreated: new Date(),
       dateUpdated: new Date(),
     })),
@@ -93,10 +114,11 @@ async function seed({
 }
 
 async function save(
-  role: "admin" | "engineer",
+  role: Role,
   settings: { dimension: string; precompute: boolean }[],
+  projectRole?: string,
 ) {
-  const context = makeContext(role);
+  const context = makeContext(role, projectRole);
   const datasource = await getDataSourceById(context, DS_ID);
   if (!datasource) throw new Error("seed missing");
   return saveDimensionConfig(context, datasource, settings);
@@ -179,5 +201,29 @@ describe("saveDimensionConfig", () => {
     expect(
       (await stored()).datasource?.exposureDimensionSettingsConfirmed,
     ).toBe(undefined);
+  });
+
+  it("needs permission on the assignment queries whose post-stratification changes", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+
+    await expect(
+      save(
+        "admin",
+        [{ dimension: "exp:country", precompute: false }],
+        "readonly",
+      ),
+    ).rejects.toThrow("You do not have permission");
+
+    expect(
+      (await stored()).datasource?.exposureDimensionSettingsConfirmed,
+    ).toBe(undefined);
+  });
+
+  it("treats SQL dimensions the user can't read as unknown", async () => {
+    await seed({ sqlPrecomputed: [], projects: ["p1"] });
+
+    await expect(
+      save("admin", [{ dimension: "a", precompute: false }], "noaccess"),
+    ).rejects.toThrow("Unknown dimension: a");
   });
 });

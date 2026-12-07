@@ -4,7 +4,10 @@ import {
   ExperimentDimension,
   ExperimentDimensionWithSpecifiedSlices,
 } from "shared/types/integrations";
-import { resolveAnalysisIdentifierType } from "shared/util";
+import {
+  getSavedQueriesSharingId,
+  resolveAnalysisIdentifierType,
+} from "shared/util";
 import {
   ExperimentInterface,
   ExposureDimensionsForSnapshot,
@@ -38,6 +41,7 @@ import {
 } from "shared/types/experiment-snapshot";
 import { ReqContext } from "back-end/types/request";
 import {
+  canReadDimension,
   findDimensionsByOrganization,
   findDimensionsByIds,
   findDimensionsByDataSource,
@@ -793,9 +797,11 @@ export async function saveDimensionConfig(
     datasource.id,
     context.org.id,
   );
+  const readableIds = new Set([datasource.id]);
   const sqlUpdates = [...sqlSettings].flatMap(([id, precompute]) => {
     const dimension = sqlDimensions.find((d) => d.id === id);
-    if (!dimension) {
+    // Hidden dimensions get the same error as missing ones
+    if (!dimension || !canReadDimension(context, dimension, readableIds)) {
       throw new BadRequestError(`Unknown dimension: ${id}`);
     }
     if (!!dimension.precompute === precompute) return [];
@@ -852,6 +858,17 @@ export async function saveDimensionConfig(
       ));
     } catch (e) {
       throw new BadRequestError(e.message);
+    }
+    const saved = datasource.settings?.queries?.exposure ?? [];
+    const changedQueryIds = new Set(
+      changes.flatMap((c) => c.postStratificationExposureQueryIds),
+    );
+    if (
+      [...changedQueryIds]
+        .flatMap((id) => getSavedQueriesSharingId(saved, id))
+        .some((q) => !context.permissions.canUpdateExposureQuery(q, datasource))
+    ) {
+      context.permissions.throwPermissionError();
     }
   }
 

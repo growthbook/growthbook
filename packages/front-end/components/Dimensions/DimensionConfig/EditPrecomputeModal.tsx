@@ -69,7 +69,13 @@ export default function EditPrecomputeModal({
 
   const disabledReason = (row: PrecomputeRow): string | null => {
     if (row.source === "exposureQuery") {
-      return canEditColumns
+      const queries = (datasource.settings.queries?.exposure ?? []).filter(
+        (q) => row.exposureQueryIds.includes(q.id),
+      );
+      return canEditColumns &&
+        queries.every((q) =>
+          permissionsUtil.canUpdateExposureQuery(q, datasource),
+        )
         ? null
         : "You don't have permission to edit this Data Source's settings.";
     }
