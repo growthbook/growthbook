@@ -18,7 +18,6 @@ const BaseClass = MakeModelClass({
     deleteEvent: "savedQuery.delete",
     toAuditDetails: savedQueryAuditDetails,
   },
-  skipAuditLogFields: ["results", "dateLastRan", "resultsExpiredAt"],
   globallyUniquePrimaryKeys: false,
   additionalIndexes: [
     {

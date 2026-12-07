@@ -275,6 +275,19 @@ describe("expireProductAnalyticsResults", () => {
     }
   });
 
+  it("audits a results-only saved query update without the rows", async () => {
+    const savedQuery = await seedSavedQuery(RECENT());
+    await context.models.savedQueries.update(savedQuery, {
+      results: { results: [{ email: "other@example.com" }] },
+    });
+
+    const updates = await collection("audits")
+      .find({ "entity.id": savedQuery.id, event: "savedQuery.update" })
+      .toArray();
+    expect(updates).toHaveLength(1);
+    expect(updates[0].details).not.toContain("other@example.com");
+  });
+
   it("removes result rows from saved query audit entries stored before the change", async () => {
     const legacyDoc = {
       id: "sq_legacy",
