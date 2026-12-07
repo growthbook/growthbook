@@ -254,6 +254,7 @@ function MetricDrilldownOverview({
           Metric definition
         </Text>
         <MetricDrilldownMetadata
+          variationNames={variations.map((v) => v.name)}
           statsEngine={statsEngine}
           lookbackOverride={lookbackOverride}
           row={row}
