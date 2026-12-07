@@ -528,6 +528,7 @@ export async function postResetPassword(
   await updatePassword(userId, password);
   await deleteForgotPasswordToken(token);
   await clearPasswordAttempts(userId);
+  rememberPasswordDevice(req as Request, res, userId);
 
   // Revoke all refresh tokens for the user
   // Revoke all active JWT sessions for the user
