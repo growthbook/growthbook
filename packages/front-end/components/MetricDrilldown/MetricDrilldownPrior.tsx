@@ -1,8 +1,16 @@
-import React from "react";
+import React, { useState } from "react";
 import type { SnapshotPriorSelection } from "shared/validators";
 import type { DifferenceType } from "shared/types/stats";
 import type { SnapshotMetric } from "shared/types/experiment-snapshot";
 import type { ExperimentReportVariation } from "shared/types/report";
+import Collapse, { CollapseTrigger } from "@/ui/Collapse";
+import Table, {
+  TableBody,
+  TableCell,
+  TableColumnHeader,
+  TableHeader,
+  TableRow,
+} from "@/ui/Table";
 import VariationLabel from "@/ui/VariationLabel";
 
 const skipped: Record<string, string> = {
@@ -30,25 +38,25 @@ function ComponentTable({
   components: NonNullable<SnapshotMetric["posteriorComponents"]>;
 }) {
   return (
-    <table>
+    <Table size="sm" variant="ghost">
       <caption>{caption}</caption>
-      <thead>
-        <tr>
-          <th scope="col">Weight</th>
-          <th scope="col">Mean</th>
-          <th scope="col">Standard deviation</th>
-        </tr>
-      </thead>
-      <tbody>
+      <TableHeader>
+        <TableRow>
+          <TableColumnHeader scope="col">Weight</TableColumnHeader>
+          <TableColumnHeader scope="col">Mean</TableColumnHeader>
+          <TableColumnHeader scope="col">Standard deviation</TableColumnHeader>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {components.map((c, index) => (
-          <tr key={index}>
+          <TableRow key={index}>
             {[c.weight, c.mean, c.stddev].map((value, j) => (
-              <td key={j}>{Number(value.toPrecision(5))}</td>
+              <TableCell key={j}>{Number(value.toPrecision(5))}</TableCell>
             ))}
-          </tr>
+          </TableRow>
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
@@ -63,35 +71,40 @@ export function MetricDrilldownPrior({
   variations: Pick<ExperimentReportVariation, "index" | "name">[];
   results: SnapshotMetric[];
 }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details>
-      <summary>Fitted prior details</summary>
-      {fittedPrior && (
-        <ComponentTable
-          caption={`Fitted prior ${fittedPrior.prior.version}${fittedPrior.label ? ` (${fittedPrior.label})` : ""}, relative lift`}
-          components={fittedPrior.prior.components}
-        />
-      )}
-      {variations.map(({ index, name }) => {
-        const result = results[index];
-        const { customPriorVersion, customPriorSkipped } =
-          result?.realizedSettings ?? {};
-        if (!customPriorVersion && !customPriorSkipped) return null;
-        return (
-          <div key={index} role="group" aria-label={name}>
-            <VariationLabel number={index} name={name} />
-            {customPriorSkipped
-              ? (skipped[customPriorSkipped] ?? "Fitted prior skipped")
-              : `Applied version ${customPriorVersion}`}
-            {!!result.posteriorComponents?.length && (
-              <ComponentTable
-                caption={`Posterior components, ${differenceType} lift`}
-                components={result.posteriorComponents}
-              />
-            )}
-          </div>
-        );
-      })}
-    </details>
+    <>
+      <CollapseTrigger open={open} onOpenChange={setOpen}>
+        Fitted prior details
+      </CollapseTrigger>
+      <Collapse open={open}>
+        {fittedPrior && (
+          <ComponentTable
+            caption={`Fitted prior ${fittedPrior.prior.version}${fittedPrior.label ? ` (${fittedPrior.label})` : ""}, relative lift`}
+            components={fittedPrior.prior.components}
+          />
+        )}
+        {variations.map(({ index, name }) => {
+          const result = results[index];
+          const { customPriorVersion, customPriorSkipped } =
+            result?.realizedSettings ?? {};
+          if (!customPriorVersion && !customPriorSkipped) return null;
+          return (
+            <div key={index} role="group" aria-label={name}>
+              <VariationLabel number={index} name={name} />
+              {customPriorSkipped
+                ? (skipped[customPriorSkipped] ?? "Fitted prior skipped")
+                : `Applied version ${customPriorVersion}`}
+              {!!result.posteriorComponents?.length && (
+                <ComponentTable
+                  caption={`Posterior components, ${differenceType} lift`}
+                  components={result.posteriorComponents}
+                />
+              )}
+            </div>
+          );
+        })}
+      </Collapse>
+    </>
   );
 }

@@ -1,8 +1,12 @@
 import React from "react";
 import { TooltipProvider } from "@radix-ui/react-tooltip";
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { MetricDrilldownPrior } from "@/components/MetricDrilldown/MetricDrilldownPrior";
+
+vi.mock("@/components/Layout/pageTopOffset", () => ({
+  usePageTopOffset: () => 0,
+}));
 
 it.each(["relative", "absolute"] as const)(
   "attributes %s lift in its displayed units to the correct variations",
@@ -48,7 +52,13 @@ it.each(["relative", "absolute"] as const)(
       />,
       { wrapper: TooltipProvider },
     );
-    fireEvent.click(screen.getByText("Fitted prior details"));
+    const trigger = screen.getByRole("button", {
+      name: "Fitted prior details",
+      expanded: false,
+    });
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    fireEvent.click(trigger);
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
 
     const fitted = screen.getByRole("table", {
       name: "Fitted prior 2026-11-02 (November fit), relative lift",
