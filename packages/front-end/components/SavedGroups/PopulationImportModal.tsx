@@ -27,6 +27,10 @@ import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Link from "@/ui/Link";
 import TruncatedText from "@/ui/TruncatedText";
+import HiddenPopulationsReasons, {
+  countHiddenPopulations,
+  HiddenPopulations,
+} from "@/components/SavedGroups/HiddenPopulationsReasons";
 
 // Custom ranges need date inputs; the fixed ranges cover v1
 const DATE_RANGES = [
@@ -90,18 +94,19 @@ export default function PopulationImportModal({
 
   // Only Populations the server would accept: a SQL Data Source the user can
   // query, and an identifier type that fits (see getPopulationImportUnits).
-  // Notes why others were left out, so an empty list names only what applies.
-  const excluded = {
-    athena: false,
-    permission: false,
-    link: false,
-    broken: false,
+  // Counts why others were left out, so the picker and an empty list say
+  // only what applies.
+  const hidden: HiddenPopulations = {
+    link: 0,
+    permission: 0,
+    athena: 0,
+    broken: [],
   };
   const queryable = populations.flatMap((population) => {
     const datasource = getDatasourceById(population.datasource);
     if (!datasource) return [];
     if (datasource.type === "athena") {
-      excluded.athena = true;
+      hidden.athena++;
       return [];
     }
     if (
@@ -110,7 +115,7 @@ export default function PopulationImportModal({
         "population",
       )
     ) {
-      excluded.permission = true;
+      hidden.permission++;
       return [];
     }
     return [{ population, datasource }];
@@ -163,11 +168,14 @@ export default function PopulationImportModal({
         ? checkUnits(r, getFullRuleFactTable)
         : r.result;
     if (reason) {
-      excluded[reason] = true;
+      if (reason === "link") hidden.link++;
+      else hidden.broken.push(r.population);
       return [];
     }
     return [{ population: r.population, units }];
   });
+
+  const hiddenCount = countHiddenPopulations(hidden);
 
   const [populationId, setPopulationId] = useState<string | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
@@ -321,43 +329,48 @@ export default function PopulationImportModal({
               <Callout status="info">
                 No Population can fill this group.{" "}
                 {!populations.length && "There are no Populations yet. "}
-                {excluded.link && (
-                  <>
-                    A Population needs an identifier type linked to the{" "}
-                    <Text mono>{attributeKey}</Text> attribute on its Data
-                    Source.{" "}
-                  </>
-                )}
-                {excluded.permission &&
-                  "Some Populations are on Data Sources you don't have permission to query. "}
-                {excluded.athena &&
-                  "Imports don't support Athena Data Sources yet. "}
-                {excluded.broken &&
-                  "Some Populations no longer work, for example because a Saved Filter or Fact Table they use was deleted. Edit them to fix their definitions. "}
+                <HiddenPopulationsReasons
+                  hidden={hidden}
+                  attributeKey={attributeKey}
+                />
                 <Link href="/populations">View Populations</Link>
               </Callout>
             ) : (
               <Flex direction="column" gap="4">
-                <Select
-                  label="Population"
-                  value={selected.population.id}
-                  setValue={setPopulationId}
-                  disabled={formDisabled}
-                >
-                  {options.map(({ population }) => (
-                    <SelectItem
-                      key={population.id}
-                      value={population.id}
-                      textValue={population.name}
-                    >
-                      <TruncatedText
-                        text={population.name}
-                        maxWidth={400}
-                        focusable={false}
+                <Flex direction="column" gap="1">
+                  <Select
+                    label="Population"
+                    value={selected.population.id}
+                    setValue={setPopulationId}
+                    disabled={formDisabled}
+                  >
+                    {options.map(({ population }) => (
+                      <SelectItem
+                        key={population.id}
+                        value={population.id}
+                        textValue={population.name}
+                      >
+                        <TruncatedText
+                          text={population.name}
+                          maxWidth={400}
+                          focusable={false}
+                        />
+                      </SelectItem>
+                    ))}
+                  </Select>
+                  {hiddenCount > 0 && (
+                    <Text as="p" size="sm" color="text-low">
+                      {hiddenCount}{" "}
+                      {hiddenCount === 1
+                        ? "Population isn't listed."
+                        : "Populations aren't listed."}{" "}
+                      <HiddenPopulationsReasons
+                        hidden={hidden}
+                        attributeKey={attributeKey}
                       />
-                    </SelectItem>
-                  ))}
-                </Select>
+                    </Text>
+                  )}
+                </Flex>
                 <Flex direction="column" gap="1">
                   {selected.units.length > 1 ? (
                     <Select
