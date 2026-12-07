@@ -366,8 +366,8 @@ export default function PopulationImportModal({
             {locked && !stage && (
               <Text as="p" size="sm" color="text-low">
                 This import already started, so its settings can&apos;t change.
-                Resume it to keep checking, or close this to start a different
-                one.
+                Select Resume import to keep checking it, or Close to choose
+                different settings. Closing doesn&apos;t stop the import.
               </Text>
             )}
           </Flex>
@@ -375,7 +375,7 @@ export default function PopulationImportModal({
         <Modal.Footer justify="between">
           <Modal.Close>
             <Button variant="ghost" onClick={closeModal}>
-              {stage ? "Close" : "Cancel"}
+              {stage || locked ? "Close" : "Cancel"}
             </Button>
           </Modal.Close>
           {stage?.type !== "valid" ? (
