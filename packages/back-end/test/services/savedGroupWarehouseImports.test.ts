@@ -20,7 +20,7 @@ jest.mock("back-end/src/services/files", () => ({
 }));
 
 let mongo: MongoMemoryServer;
-const makeContext = (userId = "u_1") =>
+const makeContext = () =>
   new ReqContextClass({
     org: {
       id: "org_1",
@@ -30,7 +30,7 @@ const makeContext = (userId = "u_1") =>
       dateCreated: new Date(),
       members: [{ id: "u_1", role: "admin" }],
     },
-    user: { id: userId, email: "admin@example.com" },
+    user: { id: "u_1", email: "admin@example.com" },
     auditUser: { id: "u_1", email: "admin@example.com", name: "Admin" },
   });
 const stagingKey = "org_1/remote-saved-groups/grp_1/staging/abc.csv";
@@ -242,9 +242,20 @@ describe("runWarehouseImport", () => {
 });
 
 describe("startWarehouseImport", () => {
-  it("refuses someone who isn't a member, such as a super admin, before queuing an import that couldn't run", async () => {
+  it("refuses a super admin who isn't a member, before queuing an import that couldn't run", async () => {
+    // Super admins can open organizations they aren't members of
+    const context = new ReqContextClass({
+      org: makeContext().org,
+      user: {
+        id: "u_2",
+        email: "support@example.com",
+        superAdmin: ["impersonate"],
+      },
+      auditUser: { id: "u_2", email: "support@example.com", name: "Support" },
+    });
+
     await expect(
-      startWarehouseImport(makeContext("u_2"), "grp_1", {
+      startWarehouseImport(context, "grp_1", {
         type: "population",
         populationId: "pop_1",
         unit: "user_id",
