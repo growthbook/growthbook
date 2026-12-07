@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import { Request, Response } from "express";
+import jwt from "jsonwebtoken";
 import { UserInterface } from "shared/types/user";
 import {
   createForgotPasswordToken,
@@ -14,7 +16,7 @@ import {
   clearPasswordAttempts,
   startPasswordAttempt,
 } from "back-end/src/models/PasswordAttemptModel";
-import { IS_CLOUD, IS_LOCALHOST } from "back-end/src/util/secrets";
+import { IS_CLOUD, IS_LOCALHOST, JWT_SECRET } from "back-end/src/util/secrets";
 import { formatRetryWait } from "back-end/src/util/passwordAttempts";
 import { isEmailEnabled } from "back-end/src/services/email";
 import {
@@ -25,6 +27,7 @@ import {
 } from "back-end/src/services/auth";
 import {
   IdTokenCookie,
+  PasswordDeviceCookie,
   RefreshTokenCookie,
   SSOConnectionIdCookie,
   isIdTokenExpired,
@@ -219,9 +222,10 @@ export async function postLogin(
   validatePasswordFormat(password);
 
   const user = await getUserByEmail(email);
-  const waitSeconds = await startPasswordAttempt(
-    user?.id ?? email.toLowerCase(),
-  );
+  const attemptKey = user
+    ? getPasswordAttemptKey(req, user.id)
+    : email.toLowerCase();
+  const waitSeconds = await startPasswordAttempt(attemptKey);
   if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
   const valid = await verifyPassword(user, password);
@@ -233,8 +237,50 @@ export async function postLogin(
     });
   }
 
-  await clearPasswordAttempts(user.id);
+  await finishPasswordAttempt(req, res, user.id, attemptKey);
   sendLocalSuccessResponse(req, res, user);
+}
+
+const PASSWORD_DEVICE_AUDIENCE = "growthbook-password-device";
+
+// A browser that signed in with the password before gets its own counter, so others can't lock it out
+function getPasswordAttemptKey(req: Request, userId: string): string {
+  try {
+    const { sub, jti } = jwt.verify(
+      PasswordDeviceCookie.getValue(req),
+      JWT_SECRET,
+      { algorithms: ["HS256"], audience: PASSWORD_DEVICE_AUDIENCE },
+    ) as jwt.JwtPayload;
+    if (sub === userId && jti) return `${userId}:${jti}`;
+  } catch {
+    // Missing, expired or forged: use the account-wide counter
+  }
+  return userId;
+}
+
+async function finishPasswordAttempt(
+  req: Request,
+  res: Response,
+  userId: string,
+  attemptKey: string,
+) {
+  await clearPasswordAttempts(userId);
+  if (attemptKey !== userId) {
+    await clearPasswordAttempts(attemptKey);
+  } else {
+    rememberPasswordDevice(req, res, userId);
+  }
+}
+
+function rememberPasswordDevice(req: Request, res: Response, userId: string) {
+  const token = jwt.sign({}, JWT_SECRET, {
+    algorithm: "HS256",
+    audience: PASSWORD_DEVICE_AUDIENCE,
+    subject: userId,
+    jwtid: crypto.randomUUID(),
+    expiresIn: "365d",
+  });
+  PasswordDeviceCookie.setValue(token, req, res);
 }
 
 function sendTooManyAttempts(res: Response, waitSeconds: number) {
@@ -267,7 +313,8 @@ export async function postRegister(
   const existingUser = await getUserByEmail(email);
   if (existingUser) {
     // Try to login to existing account
-    const waitSeconds = await startPasswordAttempt(existingUser.id);
+    const attemptKey = getPasswordAttemptKey(req, existingUser.id);
+    const waitSeconds = await startPasswordAttempt(attemptKey);
     if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
     const valid = await verifyPassword(existingUser, password);
@@ -278,12 +325,13 @@ export async function postRegister(
       });
     }
 
-    await clearPasswordAttempts(existingUser.id);
+    await finishPasswordAttempt(req, res, existingUser.id, attemptKey);
     return sendLocalSuccessResponse(req, res, existingUser);
   }
 
   // Create new account
   const user = await createUser({ name, email, password });
+  rememberPasswordDevice(req, res, user.id);
   sendLocalSuccessResponse(req, res, user);
 }
 
@@ -349,6 +397,7 @@ export async function postFirstTimeRegister(
     name: "My First Project",
   });
 
+  rememberPasswordDevice(req, res, user.id);
   sendLocalSuccessResponse(req, res, user, project.id);
 }
 
@@ -508,7 +557,8 @@ export async function postChangePassword(
     throw new Error("Invalid user");
   }
 
-  const waitSeconds = await startPasswordAttempt(user.id);
+  const attemptKey = getPasswordAttemptKey(req as Request, user.id);
+  const waitSeconds = await startPasswordAttempt(attemptKey);
   if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
   const valid = await verifyPassword(user, currentPassword);
@@ -516,7 +566,7 @@ export async function postChangePassword(
     throw new Error("Current password is incorrect");
   }
 
-  await clearPasswordAttempts(user.id);
+  await finishPasswordAttempt(req as Request, res, user.id, attemptKey);
   await updatePassword(user.id, newPassword);
 
   // Revoke all refresh tokens for the user
