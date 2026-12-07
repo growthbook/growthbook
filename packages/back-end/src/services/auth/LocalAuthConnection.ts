@@ -47,7 +47,7 @@ export class LocalAuthConnection implements AuthConnection {
     }
 
     // Browsers that stay signed in get a device cookie without another password sign-in
-    if (getPasswordAttemptKey(req, user.id) === user.id) {
+    if (getPasswordAttemptKey(req, user) === user.id) {
       rememberPasswordDevice(req, res, user.id);
     }
 

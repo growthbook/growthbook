@@ -224,7 +224,7 @@ export async function postLogin(
 
   const user = await getUserByEmail(email);
   const attemptKey = user
-    ? getPasswordAttemptKey(req, user.id)
+    ? getPasswordAttemptKey(req, user)
     : email.toLowerCase();
   const waitSeconds = await startPasswordAttempt(attemptKey);
   if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
@@ -286,7 +286,7 @@ export async function postRegister(
   const existingUser = await getUserByEmail(email);
   if (existingUser) {
     // Try to login to existing account
-    const attemptKey = getPasswordAttemptKey(req, existingUser.id);
+    const attemptKey = getPasswordAttemptKey(req, existingUser);
     const waitSeconds = await startPasswordAttempt(attemptKey);
     if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
@@ -501,7 +501,6 @@ export async function postResetPassword(
   await updatePassword(userId, password);
   await deleteForgotPasswordToken(token);
   await clearPasswordAttempts(userId);
-  rememberPasswordDevice(req as Request, res, userId);
 
   // Revoke all refresh tokens for the user
   // Revoke all active JWT sessions for the user
@@ -509,6 +508,7 @@ export async function postResetPassword(
   await AuthRefreshModel.deleteMany({
     userId: userId,
   });
+  rememberPasswordDevice(req as Request, res, userId);
 
   res.status(200).json({
     status: 200,
@@ -530,8 +530,9 @@ export async function postChangePassword(
   if (!user) {
     throw new Error("Invalid user");
   }
+  validatePasswordFormat(newPassword);
 
-  const attemptKey = getPasswordAttemptKey(req as Request, user.id);
+  const attemptKey = getPasswordAttemptKey(req as Request, user);
   const waitSeconds = await startPasswordAttempt(attemptKey);
   if (waitSeconds > 0) return sendTooManyAttempts(res, waitSeconds);
 
@@ -540,7 +541,7 @@ export async function postChangePassword(
     throw new Error("Current password is incorrect");
   }
 
-  await finishPasswordAttempt(req as Request, res, user.id, attemptKey);
+  await clearPasswordAttempts(user.id);
   await updatePassword(user.id, newPassword);
 
   // Revoke all refresh tokens for the user
@@ -549,6 +550,8 @@ export async function postChangePassword(
   await AuthRefreshModel.deleteMany({
     userId: userId,
   });
+  // The change revoked every device token, this browser's included
+  rememberPasswordDevice(req as Request, res, user.id);
 
   // Send back an updated token for the current user so they are not logged out
   sendLocalSuccessResponse(req as Request, res, user);
