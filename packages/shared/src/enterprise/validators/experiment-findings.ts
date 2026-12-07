@@ -37,7 +37,10 @@ export const MAX_FINDINGS_ERROR_LENGTH = 500;
 // What one dimension's query stores for an update.
 export const experimentFindingsDimension = z
   .object({
-    status: z.enum(["pending", "succeeded", "failed"]),
+    // `prepared` is written before the breakdown claims its snapshot, and
+    // promoted to `succeeded` once it does. A reader treats it as not yet
+    // arrived.
+    status: z.enum(["pending", "prepared", "succeeded", "failed"]),
     snapshotId: z.string().optional(),
     error: z.string().max(MAX_FINDINGS_ERROR_LENGTH).optional(),
     testsRun: z.number(),

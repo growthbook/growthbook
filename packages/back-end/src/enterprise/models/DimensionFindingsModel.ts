@@ -64,6 +64,97 @@ export class DimensionFindingsModel extends BaseClass {
     return this._find({ snapshotId: { $in: snapshotIds } });
   }
 
+  public async getLatestByExperimentPhase(
+    experiment: string,
+    phase: number,
+    limit = 1,
+  ): Promise<DimensionFindingsInterface[]> {
+    if (typeof experiment !== "string" || !experiment) return [];
+    if (typeof phase !== "number" || !Number.isInteger(phase)) return [];
+    return this._find(
+      { experiment, phase },
+      { sort: { dateCreated: -1 }, limit, bypassReadPermissionChecks: true },
+    );
+  }
+
+  public async prepareDimensionFindingsEntry(
+    snapshotId: string,
+    dimensionId: string,
+    entry: Omit<ExperimentSignalsDimension, "status">,
+  ): Promise<boolean> {
+    assertSafeWriteTarget(snapshotId, dimensionId);
+    const parsed = parseDimensionFindingsEntry({
+      ...entry,
+      status: "prepared",
+    });
+
+    const result = await this._dangerousGetCollection().updateOne(
+      {
+        organization: this.context.org.id,
+        snapshotId,
+        [`dimensions.${dimensionId}`]: { $exists: true },
+      },
+      {
+        $set: {
+          [`dimensions.${dimensionId}`]: parsed,
+          dateUpdated: new Date(),
+        },
+      },
+    );
+    return result.matchedCount > 0;
+  }
+
+  public async promoteDimensionFindingsEntry(
+    snapshotId: string,
+    dimensionId: string,
+    breakdownSnapshotId: string,
+  ): Promise<boolean> {
+    assertSafeWriteTarget(snapshotId, dimensionId);
+
+    const result = await this._dangerousGetCollection().updateOne(
+      {
+        organization: this.context.org.id,
+        snapshotId,
+        [`dimensions.${dimensionId}.status`]: "prepared",
+        [`dimensions.${dimensionId}.snapshotId`]: breakdownSnapshotId,
+      },
+      {
+        $set: {
+          [`dimensions.${dimensionId}.status`]: "done",
+          dateUpdated: new Date(),
+        },
+      },
+    );
+    return result.matchedCount > 0;
+  }
+
+  public async retractDimensionFindingsEntry(
+    snapshotId: string,
+    dimensionId: string,
+    breakdownSnapshotId: string,
+  ): Promise<boolean> {
+    assertSafeWriteTarget(snapshotId, dimensionId);
+
+    const result = await this._dangerousGetCollection().updateOne(
+      {
+        organization: this.context.org.id,
+        snapshotId,
+        [`dimensions.${dimensionId}.status`]: "done",
+        [`dimensions.${dimensionId}.snapshotId`]: breakdownSnapshotId,
+      },
+      {
+        $set: {
+          [`dimensions.${dimensionId}.status`]: "failed",
+          [`dimensions.${dimensionId}.signals`]: null,
+          [`dimensions.${dimensionId}.error`]:
+            "The breakdown was concluded before its results were stored",
+          dateUpdated: new Date(),
+        },
+      },
+    );
+    return result.matchedCount > 0;
+  }
+
   /**
    * Replaces one dimension's entry, only where that dimension was planned.
    * Several breakdowns can finish at once, so this never reads the document

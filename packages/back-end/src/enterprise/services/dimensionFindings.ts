@@ -232,17 +232,50 @@ export async function writeDimensionFindingsForBreakdown({
     );
   }
 
-  await context.models.dimensionFindings.setDimensionFindingsEntry(
+  await context.models.dimensionFindings.prepareDimensionFindingsEntry(
     sourceSnapshotId,
     dimensionId,
     {
-      status: "done",
       // The breakdown's own snapshot, which is a new one on a retry.
       snapshotId: snapshot.id,
       testsRun,
       testsByMetric,
       signals,
     },
+  );
+}
+
+export async function promoteDimensionFindingsForBreakdown({
+  context,
+  snapshot,
+}: {
+  context: Context;
+  snapshot: ExperimentSnapshotInterface;
+}): Promise<void> {
+  const target = getDimensionFindingsTarget(context, snapshot);
+  if (!target) return;
+
+  await context.models.dimensionFindings.promoteDimensionFindingsEntry(
+    target.sourceSnapshotId,
+    target.dimensionId,
+    snapshot.id,
+  );
+}
+
+export async function retractDimensionFindingsForBreakdown({
+  context,
+  snapshot,
+}: {
+  context: Context;
+  snapshot: ExperimentSnapshotInterface;
+}): Promise<void> {
+  const target = getDimensionFindingsTarget(context, snapshot);
+  if (!target) return;
+
+  await context.models.dimensionFindings.retractDimensionFindingsEntry(
+    target.sourceSnapshotId,
+    target.dimensionId,
+    snapshot.id,
   );
 }
 

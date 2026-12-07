@@ -193,6 +193,130 @@ describe("DimensionFindingsModel", () => {
     });
   });
 
+  describe("prepareDimensionFindingsEntry and promoteDimensionFindingsEntry", () => {
+    const { status: _status, ...prepared } = doneEntry;
+
+    it("stores a prepared entry and publishes it on promote", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.prepareDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          prepared,
+        ),
+      ).toBe(true);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "prepared",
+      );
+
+      expect(
+        await model.promoteDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_a",
+        ),
+      ).toBe(true);
+      expect(await readDimensions("dfnd_1")).toEqual({
+        dim_country: doneEntry,
+      });
+    });
+
+    it("refuses to prepare a dimension that was not planned", async () => {
+      await seed("dfnd_1");
+
+      expect(
+        await model.prepareDimensionFindingsEntry(
+          "snp_main",
+          "dim_other",
+          prepared,
+        ),
+      ).toBe(false);
+    });
+
+    it("refuses a promote from a superseded attempt", async () => {
+      await seed("dfnd_1");
+      await model.prepareDimensionFindingsEntry(
+        "snp_main",
+        "dim_country",
+        prepared,
+      );
+
+      // An earlier attempt's snapshot; the retry prepared this entry.
+      expect(
+        await model.promoteDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_old",
+        ),
+      ).toBe(false);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "prepared",
+      );
+    });
+
+    it("promotes nothing when there is no prepared entry", async () => {
+      await seed("dfnd_1", { dimensions: { dim_country: doneEntry } });
+
+      expect(
+        await model.promoteDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_a",
+        ),
+      ).toBe(false);
+    });
+
+    it("retracts an entry this breakdown published", async () => {
+      await seed("dfnd_1", { dimensions: { dim_country: doneEntry } });
+
+      expect(
+        await model.retractDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_a",
+        ),
+      ).toBe(true);
+      const entry = (await readDimensions("dfnd_1"))?.dim_country;
+      expect(entry?.status).toBe("failed");
+      expect(entry?.signals).toBeNull();
+    });
+
+    it("refuses to retract an entry another breakdown published", async () => {
+      await seed("dfnd_1", { dimensions: { dim_country: doneEntry } });
+
+      expect(
+        await model.retractDimensionFindingsEntry(
+          "snp_main",
+          "dim_country",
+          "snp_other",
+        ),
+      ).toBe(false);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "done",
+      );
+    });
+
+    it("lets a lost claim mark a prepared entry failed", async () => {
+      await seed("dfnd_1");
+      await model.prepareDimensionFindingsEntry(
+        "snp_main",
+        "dim_country",
+        prepared,
+      );
+
+      expect(
+        await model.markDimensionFindingsFailed("snp_main", "dim_country", {
+          breakdownSnapshotId: "snp_a",
+          error: "concluded elsewhere",
+        }),
+      ).toBe(true);
+      expect((await readDimensions("dfnd_1"))?.dim_country?.status).toBe(
+        "failed",
+      );
+    });
+  });
+
   describe("markDimensionFindingsFailed", () => {
     it("marks a pending entry failed", async () => {
       await seed("dfnd_1");

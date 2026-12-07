@@ -17989,6 +17989,17 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/Advisory'
+                  advisoriesStatus:
+                    description: >-
+                      Whether everything behind `advisories` has finished
+                      computing. `analyzing` means more advisories may still
+                      appear for this snapshot, so it is worth asking again;
+                      `done` means the list is complete. Absent when nothing
+                      beyond the results themselves was checked.
+                    type: string
+                    enum:
+                      - analyzing
+                      - done
                   result:
                     $ref: '#/components/schemas/ExperimentResults'
                 required:

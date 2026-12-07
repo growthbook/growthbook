@@ -3159,6 +3159,12 @@ export const getExperimentResultsValidator = {
         .describe(
           `Interesting findings about these results that are worth a look, most important first. At most ${MAX_API_ADVISORIES} are returned, so less important findings may be left out. An empty list means there is nothing to surface.`,
         ),
+      advisoriesStatus: z
+        .enum(["analyzing", "done"])
+        .optional()
+        .describe(
+          "Whether everything behind `advisories` has finished computing. `analyzing` means more advisories may still appear for this snapshot, so it is worth asking again; `done` means the list is complete. Absent when nothing beyond the results themselves was checked.",
+        ),
       result: apiExperimentResultsValidator,
     })
     .strict(),

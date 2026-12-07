@@ -24,6 +24,7 @@ import {
 import { ApiReqContext } from "back-end/types/api";
 import {
   errorSnapshotIfStillRunning,
+  finalizeSnapshotIfRunning,
   findSnapshotById,
   updateSnapshot,
 } from "back-end/src/models/ExperimentSnapshotModel";
@@ -46,6 +47,8 @@ import { updateReport } from "back-end/src/models/ReportModel";
 import { parseDimension } from "back-end/src/services/experiments";
 import {
   markDimensionFindingsFailedForBreakdown,
+  promoteDimensionFindingsForBreakdown,
+  retractDimensionFindingsForBreakdown,
   writeDimensionFindingsForBreakdown,
 } from "back-end/src/enterprise/services/dimensionFindings";
 import {
@@ -633,26 +636,9 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
             ? "error"
             : "success",
     };
-    await updateSnapshot({
-      context: this.context,
-      id: this.model.id,
-      updates,
-      failureCause,
-      conclusion: { concludedBy: this.concludedBy },
-      experimentUpdateExecutionLogger: this.experimentUpdateExecutionLogger,
-    });
-    if (
-      this.model.report &&
-      ["failed", "partially-succeeded", "succeeded"].includes(status)
-    ) {
-      await updateReport(this.model.organization, this.model.report, {
-        snapshot: this.model.id,
-      });
-    }
+    // updates, not this.model, carries the results this run just produced.
+    const updated = { ...this.model, ...updates };
 
-    // Release the incremental refresh lock on any terminal status. This runner
-    // acquires the lock (see startPlannedResultsUpdate) so that it does not read
-    // the shared pipeline tables while an incremental refresh is mutating them.
     if (updates.status !== "running") {
       await this.context.models.incrementalRefresh
         .releaseLock(this.model.experiment, this.model.id)
@@ -664,8 +650,6 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
         );
     }
 
-    // updates, not this.model, carries the results this run just produced.
-    const updated = { ...this.model, ...updates };
     if (updates.status === "success") {
       await writeDimensionFindingsForBreakdown({
         context: this.context,
@@ -687,6 +671,53 @@ export class ExperimentIncrementalRefreshExploratoryQueryRunner extends QueryRun
       }).catch((e) =>
         this.context.logger.warn(e, "Failed to mark dimension findings failed"),
       );
+    }
+
+    if (updates.status === "success") {
+      await promoteDimensionFindingsForBreakdown({
+        context: this.context,
+        snapshot: updated,
+      }).catch((e) =>
+        this.context.logger.warn(e, "Failed to publish dimension findings"),
+      );
+    }
+
+    const args = {
+      context: this.context,
+      id: this.model.id,
+      updates,
+      failureCause,
+      conclusion: { concludedBy: this.concludedBy },
+      experimentUpdateExecutionLogger: this.experimentUpdateExecutionLogger,
+    };
+    let claimed = true;
+    if (updates.status === "running") {
+      await updateSnapshot(args);
+    } else {
+      claimed = await finalizeSnapshotIfRunning(args);
+    }
+
+    if (!claimed) {
+      this.context.logger.warn(
+        { snapshotId: this.model.id, status: updates.status },
+        "Breakdown was concluded elsewhere; leaving its stored status alone",
+      );
+      await retractDimensionFindingsForBreakdown({
+        context: this.context,
+        snapshot: updated,
+      }).catch((e) =>
+        this.context.logger.warn(e, "Failed to retract dimension findings"),
+      );
+      return updated;
+    }
+
+    if (
+      this.model.report &&
+      ["failed", "partially-succeeded", "succeeded"].includes(status)
+    ) {
+      await updateReport(this.model.organization, this.model.report, {
+        snapshot: this.model.id,
+      });
     }
 
     return updated;

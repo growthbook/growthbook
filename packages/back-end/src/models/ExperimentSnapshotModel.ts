@@ -511,14 +511,7 @@ export async function updateSnapshotsOnPhaseDelete(
   );
 }
 
-export async function updateSnapshot({
-  context,
-  id,
-  updates,
-  failureCause,
-  conclusion,
-  experimentUpdateExecutionLogger,
-}: {
+type SnapshotWriteArgs = {
   context: Context;
   id: string;
   updates: Partial<ExperimentSnapshotInterface>;
@@ -527,7 +520,17 @@ export async function updateSnapshot({
   // updates that never change its status.
   conclusion: SnapshotConclusion | null;
   experimentUpdateExecutionLogger?: ExperimentUpdateExecutionLogger | null;
-}) {
+};
+
+async function writeSnapshot({
+  context,
+  id,
+  updates,
+  failureCause,
+  conclusion,
+  experimentUpdateExecutionLogger,
+  requireRunning,
+}: SnapshotWriteArgs & { requireRunning: boolean }): Promise<boolean> {
   const organization = context.org.id;
 
   const existingSnapshotModel = await ExperimentSnapshotModel.findOne({
@@ -535,6 +538,7 @@ export async function updateSnapshot({
     id,
   });
   if (!existingSnapshotModel) {
+    if (requireRunning) return false;
     throw "Cannot update snapshot that does not exist.";
   }
 
@@ -612,15 +616,17 @@ export async function updateSnapshot({
       };
     }
 
-    await ExperimentSnapshotModel.updateOne(
+    const applied = await ExperimentSnapshotModel.updateOne(
       {
         organization,
         id,
+        ...(requireRunning ? { status: "running" } : {}),
       },
       {
         $set: updatesForDb,
       },
     );
+    if (requireRunning && applied.matchedCount === 0) return false;
 
     if (deleteExistingChunksAfterUpdate) {
       await context.models.experimentSnapshotAnalysisChunks.deleteBySnapshotId(
@@ -792,6 +798,18 @@ export async function updateSnapshot({
       await updateDashboardWithSnapshot(dashboard);
     }
   }
+
+  return true;
+}
+
+export async function updateSnapshot(args: SnapshotWriteArgs): Promise<void> {
+  await writeSnapshot({ ...args, requireRunning: false });
+}
+
+export async function finalizeSnapshotIfRunning(
+  args: SnapshotWriteArgs,
+): Promise<boolean> {
+  return writeSnapshot({ ...args, requireRunning: true });
 }
 
 export type AddOrUpdateSnapshotAnalysisParams = {

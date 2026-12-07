@@ -90,7 +90,7 @@ function makeMainSnapshot(results = [resultDimension("")]) {
 function makeContext({ premium = true } = {}) {
   const create = jest.fn();
   const getBySnapshotId = jest.fn();
-  const setDimensionFindingsEntry = jest.fn();
+  const prepareDimensionFindingsEntry = jest.fn();
   const markDimensionFindingsFailed = jest.fn();
   const context = {
     org: { id: "org_1", settings: {} },
@@ -99,7 +99,7 @@ function makeContext({ premium = true } = {}) {
       dimensionFindings: {
         create,
         getBySnapshotId,
-        setDimensionFindingsEntry,
+        prepareDimensionFindingsEntry,
         markDimensionFindingsFailed,
       },
     },
@@ -108,7 +108,7 @@ function makeContext({ premium = true } = {}) {
     context,
     create,
     getBySnapshotId,
-    setDimensionFindingsEntry,
+    prepareDimensionFindingsEntry,
     markDimensionFindingsFailed,
   };
 }
@@ -364,7 +364,7 @@ describe("writeDimensionFindingsForBreakdown", () => {
 
     expect(ctx.getBySnapshotId).not.toHaveBeenCalled();
     expect(mockFindSnapshotById).not.toHaveBeenCalled();
-    expect(ctx.setDimensionFindingsEntry).not.toHaveBeenCalled();
+    expect(ctx.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
   });
 
   it("skips without the feature before reading anything", async () => {
@@ -383,7 +383,7 @@ describe("writeDimensionFindingsForBreakdown", () => {
     await write(ctx, makeBreakdown());
 
     expect(mockFindSnapshotById).not.toHaveBeenCalled();
-    expect(ctx.setDimensionFindingsEntry).not.toHaveBeenCalled();
+    expect(ctx.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
   });
 
   it("does not load the main snapshot when the dimension was not planned", async () => {
@@ -395,21 +395,21 @@ describe("writeDimensionFindingsForBreakdown", () => {
     await write(ctx, makeBreakdown());
 
     expect(mockFindSnapshotById).not.toHaveBeenCalled();
-    expect(ctx.setDimensionFindingsEntry).not.toHaveBeenCalled();
+    expect(ctx.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
   });
 
-  it("writes a done entry with the breakdown's snapshot id", async () => {
+  it("prepares an entry carrying the breakdown's snapshot id", async () => {
     const ctx = makeContext();
     ctx.getBySnapshotId.mockResolvedValue(findingsDoc());
     mockFindSnapshotById.mockResolvedValue(makeMainSnapshot());
 
     await write(ctx, makeBreakdown());
 
-    expect(ctx.setDimensionFindingsEntry).toHaveBeenCalledWith(
+    // No status: the model stores it as prepared until the run claims it.
+    expect(ctx.prepareDimensionFindingsEntry).toHaveBeenCalledWith(
       "snp_main",
       "dim_a",
       {
-        status: "done",
         snapshotId: "snp_breakdown",
         testsRun: 2,
         testsByMetric: { met_goal: 2 },
@@ -457,7 +457,7 @@ describe("writeDimensionFindingsForBreakdown", () => {
       "dim_a",
       expect.objectContaining({ breakdownSnapshotId: "snp_breakdown" }),
     );
-    expect(ctx.setDimensionFindingsEntry).not.toHaveBeenCalled();
+    expect(ctx.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
   });
 
   it("marks the entry failed when the main snapshot has no analysis", async () => {
@@ -471,7 +471,7 @@ describe("writeDimensionFindingsForBreakdown", () => {
     await write(ctx, makeBreakdown());
 
     expect(ctx.markDimensionFindingsFailed).toHaveBeenCalled();
-    expect(ctx.setDimensionFindingsEntry).not.toHaveBeenCalled();
+    expect(ctx.prepareDimensionFindingsEntry).not.toHaveBeenCalled();
   });
 
   it("warns about a very large entry without dropping rows", async () => {
@@ -490,9 +490,9 @@ describe("writeDimensionFindingsForBreakdown", () => {
     await write(ctx, makeBreakdown());
 
     expect(logger.warn).toHaveBeenCalled();
-    expect(ctx.setDimensionFindingsEntry.mock.calls[0][2].signals).toHaveLength(
-      1001,
-    );
+    expect(
+      ctx.prepareDimensionFindingsEntry.mock.calls[0][2].signals,
+    ).toHaveLength(1001);
   });
 });
 

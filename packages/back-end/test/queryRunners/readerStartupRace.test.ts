@@ -14,6 +14,7 @@ import { ExperimentSnapshotAnalysisChunkModel } from "back-end/src/models/Experi
 import { SqlResultChunkModel } from "back-end/src/models/SqlResultChunkModel";
 import {
   createExperimentSnapshotModel,
+  errorSnapshotIfStillRunning,
   findSnapshotById,
 } from "back-end/src/models/ExperimentSnapshotModel";
 import { getQueriesByIds } from "back-end/src/models/QueryModel";
@@ -27,11 +28,27 @@ import {
   SNAPSHOT_INTERRUPTED_ERROR,
 } from "back-end/src/services/snapshotCancellation";
 import { getIntegrationFromDatasourceId } from "back-end/src/services/datasource";
+import {
+  promoteDimensionFindingsForBreakdown,
+  retractDimensionFindingsForBreakdown,
+  writeDimensionFindingsForBreakdown,
+} from "back-end/src/enterprise/services/dimensionFindings";
 import { SourceIntegrationInterface } from "back-end/src/types/Integration";
 import { ReqContext } from "back-end/types/request";
 
 jest.mock("back-end/src/services/datasource", () => ({
   getIntegrationFromDatasourceId: jest.fn(),
+}));
+
+// Stubbed so a test can take the lock from inside the findings write, which
+// runs after the refresh loop's terminal check and before the status write.
+jest.mock("back-end/src/enterprise/services/dimensionFindings", () => ({
+  writeDimensionFindingsForBreakdown: jest.fn().mockResolvedValue(undefined),
+  markDimensionFindingsFailedForBreakdown: jest
+    .fn()
+    .mockResolvedValue(undefined),
+  promoteDimensionFindingsForBreakdown: jest.fn().mockResolvedValue(undefined),
+  retractDimensionFindingsForBreakdown: jest.fn().mockResolvedValue(undefined),
 }));
 
 const organization = "org_1";
@@ -202,6 +219,59 @@ describe("reader interrupted while its queries are starting", () => {
     expect(final?.error).toBe(SNAPSHOT_INTERRUPTED_ERROR);
   });
 
+  it("is not interrupted by a writer that arrives once its queries are done", async () => {
+    const { reader, snapshot } = await startReader();
+    // The lock is released before the findings are written, so this run is no
+    // longer in the reader set: the writer has nothing to cancel, and the run
+    // keeps the results it already read under the lock.
+    (
+      writeDimensionFindingsForBreakdown as jest.MockedFunction<
+        typeof writeDimensionFindingsForBreakdown
+      >
+    ).mockImplementationOnce(async () => {
+      await writerTakesOver("snp_writer");
+    });
+
+    await reader.startAnalysis(params);
+    reader.finishQuery();
+    await reader.waitForResults();
+
+    const final = await findSnapshotById(context, snapshot.id);
+    expect(final?.status).toBe("success");
+    expect(final?.error).toBe("");
+  });
+
+  it("does not overwrite a conclusion reached while its findings are written", async () => {
+    const { reader, snapshot } = await startReader();
+    // A user cancel or the stall reaper takes no lock, so ordering cannot keep
+    // it out of this window. The runner's terminal write is a claim, and
+    // losing it leaves the other actor's conclusion standing.
+    (
+      writeDimensionFindingsForBreakdown as jest.MockedFunction<
+        typeof writeDimensionFindingsForBreakdown
+      >
+    ).mockImplementationOnce(async () => {
+      await errorSnapshotIfStillRunning(
+        context,
+        snapshot.id,
+        { error: "Update cancelled by user" },
+        "cancelled",
+        { concludedBy: "cancel" },
+      );
+    });
+
+    await reader.startAnalysis(params);
+    reader.finishQuery();
+    await reader.waitForResults();
+
+    const final = await findSnapshotById(context, snapshot.id);
+    expect(final?.status).toBe("error");
+    expect(final?.error).toBe("Update cancelled by user");
+    // Published before the claim, then withdrawn when the claim was lost.
+    expect(promoteDimensionFindingsForBreakdown).toHaveBeenCalled();
+    expect(retractDimensionFindingsForBreakdown).toHaveBeenCalled();
+  });
+
   it("still succeeds when no writer arrives", async () => {
     const { reader, snapshot } = await startReader();
 
@@ -212,6 +282,8 @@ describe("reader interrupted while its queries are starting", () => {
     const final = await findSnapshotById(context, snapshot.id);
     expect(final?.status).toBe("success");
     expect(final?.error).toBe("");
+    expect(promoteDimensionFindingsForBreakdown).toHaveBeenCalled();
+    expect(retractDimensionFindingsForBreakdown).not.toHaveBeenCalled();
     const doc =
       await context.models.incrementalRefresh.getByExperimentIdAndPhase(
         experimentId,
