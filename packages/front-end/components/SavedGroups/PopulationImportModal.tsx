@@ -88,26 +88,6 @@ export default function PopulationImportModal({
   } = usePopulations();
   const attributeKey = savedGroup.attributeKey ?? "";
 
-  // The rule check needs full Fact Tables: the definitions list leaves out
-  // JSON sub-fields' types, so a threshold on one would look invalid. Deleted
-  // or unreadable Fact Tables aren't in the definitions and never load.
-  const factTableIds = [
-    ...new Set(
-      populations.flatMap((p) => p.steps.map((s) => s.source.factTableId)),
-    ),
-  ].filter((id) => getFactTableById(id));
-  const fullFactTables = useFullFactTables(factTableIds);
-  const getRuleFactTable = (id: string) => {
-    const definition = getFactTableById(id);
-    if (!definition) return null;
-    return {
-      ...definition,
-      columns: fullFactTables.getById(id)?.columns ?? definition.columns,
-    };
-  };
-  const loading =
-    populationsLoading || !fullFactTables.isLoadedFor(factTableIds);
-
   // Only Populations the server would accept: a SQL Data Source the user can
   // query, and an identifier type that fits (see getPopulationImportUnits).
   // Notes why others were left out, so an empty list names only what applies.
@@ -117,7 +97,7 @@ export default function PopulationImportModal({
     link: false,
     broken: false,
   };
-  const options = populations.flatMap((population) => {
+  const queryable = populations.flatMap((population) => {
     const datasource = getDatasourceById(population.datasource);
     if (!datasource) return [];
     if (datasource.type === "athena") {
@@ -133,17 +113,60 @@ export default function PopulationImportModal({
       excluded.permission = true;
       return [];
     }
-    const { units, excluded: reason } = getPopulationImportUnits({
+    return [{ population, datasource }];
+  });
+  const checkUnits = (
+    { population, datasource }: (typeof queryable)[number],
+    getRuleFactTable: typeof getFactTableById,
+  ) =>
+    getPopulationImportUnits({
       population,
       datasource,
       attributeKey,
       getFactTableById: getRuleFactTable,
     });
+
+  // The definitions list leaves out JSON sub-fields' types, so a threshold on
+  // one looks invalid there. Populations that look broken are checked again
+  // against their full Fact Tables, which the endpoint returns up to 50 at a
+  // time. Deleted or unreadable Fact Tables aren't in the definitions.
+  const firstPass = queryable.map((q) => ({
+    ...q,
+    result: checkUnits(q, getFactTableById),
+  }));
+  const recheckIds = [
+    ...new Set(
+      firstPass
+        .filter((r) => r.result.excluded === "broken")
+        .flatMap((r) => r.population.steps.map((s) => s.source.factTableId)),
+    ),
+  ]
+    .filter((id) => getFactTableById(id))
+    .slice(0, 50);
+  const fullFactTables = useFullFactTables(recheckIds);
+  // Waits for the full tables, but a failed request keeps the first verdict
+  // rather than blocking every import
+  const loading =
+    populationsLoading ||
+    (!fullFactTables.error && !fullFactTables.isLoadedFor(recheckIds));
+  const getFullRuleFactTable = (id: string) => {
+    const definition = getFactTableById(id);
+    const full = fullFactTables.getById(id);
+    return definition && full
+      ? { ...definition, columns: full.columns }
+      : definition;
+  };
+
+  const options = firstPass.flatMap((r) => {
+    const { units, excluded: reason } =
+      r.result.excluded === "broken"
+        ? checkUnits(r, getFullRuleFactTable)
+        : r.result;
     if (reason) {
       excluded[reason] = true;
       return [];
     }
-    return [{ population, units }];
+    return [{ population: r.population, units }];
   });
 
   const [populationId, setPopulationId] = useState<string | null>(null);
@@ -288,11 +311,8 @@ export default function PopulationImportModal({
             </Text>
             {populationsError ? (
               <Callout status="error">
-                Could not load Populations: {populationsError.message}
-              </Callout>
-            ) : fullFactTables.error ? (
-              <Callout status="error">
-                Could not load Fact Tables: {fullFactTables.error.message}
+                Could not load Populations: {populationsError.message}. Close
+                this and open Import from Population again to retry.
               </Callout>
             ) : loading ? (
               <Text color="text-low">Loading Populations...</Text>
