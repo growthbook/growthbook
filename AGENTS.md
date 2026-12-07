@@ -116,7 +116,7 @@ Three tiers: global (`manageTeam`, `manageBilling`), project-scoped (`manageFeat
 - **Logging** — back-end uses `import { logger } from "util/logger"`, not `console.log`.
 - **Zod as source of truth** — infer types from schemas (`z.infer<typeof mySchema>`); do not duplicate type definitions.
 - **ESLint suppression** — never suppress lint errors by prefixing variables, params, or imports with `_`; remove unused code.
-- **Nullish comparisons** — use strict `===`/`!==`, never loose `==`/`!=`. When both `null` and `undefined` mean absent, normalize first: `(x ?? null) !== null`. Use `null`, not `undefined`, as the explicit “no value” sentinel in state and APIs when possible.
+- **Nullish values** — when both `null` and `undefined` mean absent, compare `(x ?? null) !== null` (`eqeqeq` rejects `x != null`). Use `null`, not `undefined`, as the explicit “no value” sentinel in state and APIs when possible.
 
 ## Testing
 

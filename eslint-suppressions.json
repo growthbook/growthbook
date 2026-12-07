@@ -1,7 +1,197 @@
 {
+  "packages/back-end/src/api/contextual-bandits/_shared.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/api/experiments/updateExperiment.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/api/fact-metrics/postFactMetric.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/api/fact-metrics/updateFactMetric.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/api/features/updateFeature.ts": {
+    "eqeqeq": {
+      "count": 21
+    }
+  },
+  "packages/back-end/src/api/features/updateFeatureV2.ts": {
+    "eqeqeq": {
+      "count": 20
+    }
+  },
+  "packages/back-end/src/api/visual-editor-ai/aiTools/getExperimentVariations.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/controllers/features.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/enterprise/licenseUtil.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/enterprise/services/ai.ts": {
+    "eqeqeq": {
+      "count": 6
+    }
+  },
+  "packages/back-end/src/enterprise/services/dashboards.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/enterprise/services/product-analytics-agent.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/enterprise/services/stream-processor.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/back-end/src/events/eventEnvironments.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/back-end/src/events/handlers/legacy.ts": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 1
+    }
+  },
+  "packages/back-end/src/integrations/SqlIntegration.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/integrations/sql/columns/quantile-bounds-from-query-response.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/integrations/sql/queries/metric-analysis-query.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/models/DataSourceModel.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/models/ExperimentModel.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/models/ExperimentSnapshotModel.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/models/FeatureModel.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/back-end/src/models/FeatureRevisionModel.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/models/RampScheduleModel.ts": {
+    "eqeqeq": {
+      "count": 4
+    }
+  },
+  "packages/back-end/src/routers/dashboards/dashboards.controller.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/routers/saved-group/saved-group.controller.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/scripts/generate-openapi.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/experiments.ts": {
+    "eqeqeq": {
+      "count": 5
+    }
+  },
+  "packages/back-end/src/services/features.ts": {
+    "eqeqeq": {
+      "count": 8
+    }
+  },
+  "packages/back-end/src/services/figma.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/services/rampSchedule.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/back-end/src/services/stats.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/util/definitionsEtag.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/util/errors.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/back-end/src/util/featureRevision.util.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/util/features.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/back-end/src/util/flattenRules.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/back-end/src/util/migrations.ts": {
+    "eqeqeq": {
+      "count": 4
+    }
+  },
+  "packages/back-end/test/integrations/integration-query-generator.ts": {
+    "eqeqeq": {
+      "count": 5
     }
   },
   "packages/front-end/components/Admin/EditSSOModal.tsx": {
@@ -102,6 +292,11 @@
   "packages/front-end/components/AuditHistoryExplorer/useAuditComparison.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 4
+    }
+  },
+  "packages/front-end/components/AuditHistoryExplorer/useAuditDiff.ts": {
+    "eqeqeq": {
+      "count": 1
     }
   },
   "packages/front-end/components/AuditHistoryExplorer/useAuditEntries.ts": {
@@ -214,6 +409,11 @@
       "count": 1
     }
   },
+  "packages/front-end/components/ContextualBandit/ContextualBanditLinkedFeatureFlag.tsx": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
   "packages/front-end/components/ContextualBandit/ContextualBanditOverviewModal.tsx": {
     "react-hooks/incompatible-library": {
       "count": 1
@@ -235,6 +435,9 @@
     }
   },
   "packages/front-end/components/ContextualBandit/EditContextualBanditFeatureValuesModal.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
@@ -281,6 +484,9 @@
     }
   },
   "packages/front-end/components/DataViz/DataVizConfigPanel.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 1
     }
@@ -291,6 +497,9 @@
     }
   },
   "packages/front-end/components/DataViz/DataVizFilter.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 1
     }
@@ -314,6 +523,9 @@
     }
   },
   "packages/front-end/components/DataViz/SqlExplorerDataVisualization.tsx": {
+    "eqeqeq": {
+      "count": 4
+    },
     "no-restricted-imports": {
       "count": 1
     }
@@ -384,6 +596,11 @@
       "count": 1
     }
   },
+  "packages/front-end/components/DraftSelector.tsx": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Dropdown/Dropdown.tsx": {
     "react-hooks/immutability": {
       "count": 2
@@ -446,11 +663,17 @@
     }
   },
   "packages/front-end/components/Experiment/AlignedGraph.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "react-hooks/immutability": {
       "count": 1
     }
   },
   "packages/front-end/components/Experiment/AnalysisForm.tsx": {
+    "eqeqeq": {
+      "count": 2
+    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
@@ -492,6 +715,11 @@
   "packages/front-end/components/Experiment/CompletedExperimentList.tsx": {
     "no-restricted-imports": {
       "count": 2
+    }
+  },
+  "packages/front-end/components/Experiment/DateResults.tsx": {
+    "eqeqeq": {
+      "count": 1
     }
   },
   "packages/front-end/components/Experiment/DifferenceTypeChooser.tsx": {
@@ -649,6 +877,9 @@
     }
   },
   "packages/front-end/components/Experiment/NewExperimentForm.tsx": {
+    "eqeqeq": {
+      "count": 2
+    },
     "no-restricted-imports": {
       "count": 1
     },
@@ -696,6 +927,9 @@
     }
   },
   "packages/front-end/components/Experiment/ReleaseChangesForm.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-syntax": {
       "count": 1
     }
@@ -737,6 +971,9 @@
     }
   },
   "packages/front-end/components/Experiment/SafeRolloutTimeSeriesGraph.tsx": {
+    "eqeqeq": {
+      "count": 4
+    },
     "no-restricted-imports": {
       "count": 1
     },
@@ -750,6 +987,9 @@
     }
   },
   "packages/front-end/components/Experiment/StopExperimentForm.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-syntax": {
       "count": 3
     },
@@ -1033,6 +1273,11 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Features/DraftSelectorDropdown.tsx": {
+    "eqeqeq": {
+      "count": 4
+    }
+  },
   "packages/front-end/components/Features/EditDefaultValueModal.tsx": {
     "react-hooks/incompatible-library": {
       "count": 1
@@ -1085,6 +1330,11 @@
     },
     "react-hooks/incompatible-library": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/Features/FeatureDiffRenders.tsx": {
+    "eqeqeq": {
+      "count": 3
     }
   },
   "packages/front-end/components/Features/FeatureImplementationModal.tsx": {
@@ -1147,6 +1397,9 @@
     }
   },
   "packages/front-end/components/Features/FeatureValueField.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 1
     },
@@ -1241,6 +1494,11 @@
       "count": 9
     }
   },
+  "packages/front-end/components/Features/RuleModal/ProjectScopeField.tsx": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
   "packages/front-end/components/Features/RuleModal/RampScheduleSection.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 1
@@ -1271,6 +1529,9 @@
     }
   },
   "packages/front-end/components/Features/RuleModal/index.tsx": {
+    "eqeqeq": {
+      "count": 4
+    },
     "no-restricted-imports": {
       "count": 1
     },
@@ -1316,6 +1577,11 @@
   },
   "packages/front-end/components/Features/SortableFeatureVariationRow.tsx": {
     "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Features/TargetingConditionsCard.tsx": {
+    "eqeqeq": {
       "count": 1
     }
   },
@@ -1556,6 +1822,9 @@
     }
   },
   "packages/front-end/components/Ideas/ImpactModal.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-syntax": {
       "count": 5
     },
@@ -1669,6 +1938,9 @@
     }
   },
   "packages/front-end/components/Markdown/MarkdownInput.tsx": {
+    "eqeqeq": {
+      "count": 2
+    },
     "no-restricted-imports": {
       "count": 1
     },
@@ -1697,6 +1969,9 @@
     }
   },
   "packages/front-end/components/MetricAnalysis/MetricAnalysis.tsx": {
+    "eqeqeq": {
+      "count": 3
+    },
     "no-restricted-syntax": {
       "count": 2
     },
@@ -1747,6 +2022,9 @@
     }
   },
   "packages/front-end/components/MetricExperiments/MetricExperiments.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "react-hooks/set-state-in-effect": {
       "count": 2
     }
@@ -1777,6 +2055,9 @@
     }
   },
   "packages/front-end/components/Metrics/MetricForm/index.tsx": {
+    "eqeqeq": {
+      "count": 3
+    },
     "no-restricted-syntax": {
       "count": 19
     },
@@ -1857,6 +2138,9 @@
     }
   },
   "packages/front-end/components/PowerCalculation/PowerCalculationContent.tsx": {
+    "eqeqeq": {
+      "count": 2
+    },
     "react-hooks/set-state-in-render": {
       "count": 1
     }
@@ -1867,6 +2151,9 @@
     }
   },
   "packages/front-end/components/PowerCalculation/PowerCalculationSettingsModal/SelectStep.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 1
     },
@@ -1926,6 +2213,11 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Queries/ExpandableQuery.tsx": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/front-end/components/Queries/QueriesLastRun.tsx": {
     "no-restricted-imports": {
       "count": 1
@@ -1944,9 +2236,15 @@
   "packages/front-end/components/RampSchedule/RampMonitoringSignals.tsx": {
     "@typescript-eslint/switch-exhaustiveness-check": {
       "count": 2
+    },
+    "eqeqeq": {
+      "count": 2
     }
   },
   "packages/front-end/components/RampSchedule/RampTimeline.tsx": {
+    "eqeqeq": {
+      "count": 3
+    },
     "react-hooks/purity": {
       "count": 1
     }
@@ -2140,6 +2438,11 @@
       "count": 2
     }
   },
+  "packages/front-end/components/SavedGroups/SavedGroupDiffRenders.tsx": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
   "packages/front-end/components/SavedGroups/SavedGroupForm.tsx": {
     "no-restricted-imports": {
       "count": 2
@@ -2160,8 +2463,16 @@
     }
   },
   "packages/front-end/components/SavedQueries/SavedQueriesList.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/ScatterPlotGraph.tsx": {
+    "eqeqeq": {
+      "count": 2
     }
   },
   "packages/front-end/components/SchemaBrowser/DatasourceTableData.tsx": {
@@ -2315,6 +2626,11 @@
   "packages/front-end/components/Settings/DataSourceTypeSelector.tsx": {
     "no-restricted-imports": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/Settings/DisplayTestQueryResults.tsx": {
+    "eqeqeq": {
+      "count": 3
     }
   },
   "packages/front-end/components/Settings/EditDataSource/DataSourceExperimentProperties/DataSourceEditExperimentEventPropertiesModal.tsx": {
@@ -2556,6 +2872,9 @@
     }
   },
   "packages/front-end/components/Settings/UpgradeModal/index.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 2
     }
@@ -2651,6 +2970,11 @@
       "count": 1
     }
   },
+  "packages/front-end/components/Tags/Tag.tsx": {
+    "eqeqeq": {
+      "count": 8
+    }
+  },
   "packages/front-end/components/Tags/TagsInput.tsx": {
     "react-hooks/immutability": {
       "count": 2
@@ -2685,6 +3009,11 @@
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/WatchButton.tsx": {
+    "eqeqeq": {
+      "count": 2
     }
   },
   "packages/front-end/components/importing/ImportFromStatsig/ImportFromStatsig.tsx": {
@@ -2760,6 +3089,9 @@
     }
   },
   "packages/front-end/enterprise/components/ContextualBandit/ContextualBanditForm.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
@@ -2806,6 +3138,11 @@
   "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardEditorSidebar/MetricExplorerSettings.tsx": {
     "no-restricted-imports": {
       "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardEditorSidebar/ProductAnalyticsExplorerSettings.tsx": {
+    "eqeqeq": {
+      "count": 2
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardEditor/DashboardEditorSidebar/SqlExplorationExternalEditor.tsx": {
@@ -2880,6 +3217,9 @@
     }
   },
   "packages/front-end/enterprise/components/ExecReports/ExecExperimentImpact.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "no-restricted-imports": {
       "count": 2
     },
@@ -2925,6 +3265,9 @@
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/AIChat/ChatMessageList.tsx": {
+    "eqeqeq": {
+      "count": 2
+    },
     "react-hooks/refs": {
       "count": 1
     }
@@ -2945,11 +3288,17 @@
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/ExplorerContext.tsx": {
+    "eqeqeq": {
+      "count": 4
+    },
     "react-hooks/set-state-in-effect": {
       "count": 4
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/MainSection/ExplorerChart.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
@@ -2962,14 +3311,29 @@
       "count": 2
     }
   },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/FunnelStepsChart.tsx": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/front-end/enterprise/components/ProductAnalytics/MainSection/JourneySankey.tsx": {
     "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/SimpleExplorationTable.tsx": {
+    "eqeqeq": {
       "count": 1
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/MainSection/Toolbar/index.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/MainSection/useExplorationTableData.ts": {
+    "eqeqeq": {
+      "count": 7
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/MainSection/useSqlQueryPreview.ts": {
@@ -3032,6 +3396,9 @@
     }
   },
   "packages/front-end/enterprise/components/ProductAnalytics/SideBar/FunnelTabContent.tsx": {
+    "eqeqeq": {
+      "count": 1
+    },
     "react-hooks/set-state-in-effect": {
       "count": 3
     }
@@ -3062,6 +3429,11 @@
   "packages/front-end/enterprise/components/ProductAnalytics/useExploration.ts": {
     "react-hooks/set-state-in-effect": {
       "count": 1
+    }
+  },
+  "packages/front-end/enterprise/components/ProductAnalytics/util.ts": {
+    "eqeqeq": {
+      "count": 2
     }
   },
   "packages/front-end/enterprise/components/feature-promos/ExperimentTemplatePromoCard.tsx": {
@@ -3099,6 +3471,11 @@
       "count": 1
     }
   },
+  "packages/front-end/hooks/useDefaultDraft.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/front-end/hooks/useEntityRevision.ts": {
     "react-hooks/refs": {
       "count": 2
@@ -3130,7 +3507,20 @@
       "count": 2
     }
   },
+  "packages/front-end/hooks/usePrerequisiteStates.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/front-end/hooks/useRevisions.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
   "packages/front-end/hooks/useSavedGroupRevision.ts": {
+    "eqeqeq": {
+      "count": 6
+    },
     "react-hooks/refs": {
       "count": 2
     }
@@ -3334,6 +3724,11 @@
       "count": 2
     }
   },
+  "packages/front-end/pages/metric/[mid].tsx": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/front-end/pages/oauth/google.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -3445,13 +3840,33 @@
       "count": 1
     }
   },
+  "packages/front-end/services/experiments.ts": {
+    "eqeqeq": {
+      "count": 9
+    }
+  },
   "packages/front-end/services/features.ts": {
     "react-hooks/purity": {
       "count": 4
     }
   },
+  "packages/front-end/services/importing/launchdarkly/launchdarkly-importing.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/front-end/services/rampPresets.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/front-end/services/search.tsx": {
     "react-hooks/use-memo": {
+      "count": 1
+    }
+  },
+  "packages/front-end/services/sql.ts": {
+    "eqeqeq": {
       "count": 1
     }
   },
@@ -3465,6 +3880,11 @@
       "count": 1
     }
   },
+  "packages/front-end/ui/RadioGroup.tsx": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
   "packages/front-end/ui/RichTextEditor.tsx": {
     "react-hooks/immutability": {
       "count": 1
@@ -3475,14 +3895,104 @@
       "count": 1
     }
   },
+  "packages/front-end/ui/SplitButton.tsx": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
   "packages/front-end/ui/StringArrayField.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
+  "packages/sdk-js/src/auto-wrapper.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/sdk-js/src/mongrule.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
   "packages/sdk-react/src/GrowthBookReact.tsx": {
     "react-hooks/refs": {
       "count": 2
+    }
+  },
+  "packages/shared/src/ai.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/shared/src/enterprise/product-analytics/journey-sql.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/enterprise/product-analytics/sql.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/shared/src/enterprise/product-analytics/utils/result-presentation.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/journeys.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/permissions/permissions.utils.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/sdk-versioning/resolveConstants.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/util/features.ts": {
+    "eqeqeq": {
+      "count": 6
+    }
+  },
+  "packages/shared/src/util/index.ts": {
+    "eqeqeq": {
+      "count": 8
+    }
+  },
+  "packages/shared/src/util/managedWarehouse.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/shared/src/util/numbers.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/shared/src/util/scoped-overrides.ts": {
+    "eqeqeq": {
+      "count": 2
+    }
+  },
+  "packages/shared/src/validators/ramp-schedule.ts": {
+    "eqeqeq": {
+      "count": 3
+    }
+  },
+  "packages/shared/test/sql.journey.test.ts": {
+    "eqeqeq": {
+      "count": 1
+    }
+  },
+  "packages/shared/test/util/isFeatureStale.test.ts": {
+    "eqeqeq": {
+      "count": 1
     }
   },
   "packages/stats-ts/test/statistics.test.ts": {

@@ -184,6 +184,7 @@ export default defineConfig([
       ],
 
       "@typescript-eslint/prefer-ts-expect-error": "error",
+      eqeqeq: ["error", "always"],
     },
   },
   {
