@@ -532,8 +532,7 @@ export function getPlannedCopiedMetricSettings({
     if (!experimentMetricIds.has(definitionMetricId)) continue;
     const metric = getMetricById(definitionMetricId);
     const customPrior = computedSettings?.customPrior;
-    // Switching a pinned version to or from an experiment override requires a
-    // fresh result even if the Gaussian parameters stay numerically identical.
+    // An override can change which prior applies even when the Gaussian parameters match.
     const overrideChanged =
       customPrior &&
       ("prior" in customPrior || customPrior.version !== undefined) &&

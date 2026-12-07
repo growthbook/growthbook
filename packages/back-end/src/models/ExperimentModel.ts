@@ -545,8 +545,7 @@ function phaseKey(phase: PhaseTime, index: number): string {
   );
 }
 
-// REST replaces the array and does not round-trip internal keys. A corrected
-// start is a new selection; a phase moved to another index keeps its decision.
+// REST clients replace the phase list without sending its internal keys.
 function reconcilePriorPhaseKeys(
   existing: ExperimentPhase[],
   incoming: ExperimentPhase[],
@@ -565,8 +564,7 @@ function reconcilePriorPhaseKeys(
     if (before.length === 1 && after.length === 1) {
       match = before[0];
     } else {
-      // Simultaneous phases can still be identified by an unchanged definition
-      // or a distinct name. Ambiguous replacements get fresh keys.
+      // If two phases started together, only reuse a key when we can tell them apart.
       for (const matches of [
         (p: ExperimentPhase) => isEqual(p, phase),
         (p: ExperimentPhase) => p.name === phase.name,
