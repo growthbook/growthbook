@@ -7,7 +7,7 @@ import type {
   SavedGroupWarehouseImportSource,
 } from "shared/validators";
 import { getPopulationRuleViolations } from "shared/populations";
-import { getUserIdTypesForAttribute } from "shared/util";
+import { getDataSourceUserIdTypesForAttribute } from "shared/util";
 import { ReqContext } from "back-end/types/request";
 import { getDataSourceById } from "back-end/src/models/DataSourceModel";
 import { getFactTable } from "back-end/src/models/FactTableModel";
@@ -76,8 +76,8 @@ export async function startWarehouseImport(
   // hold the same values; the admin's link is the only way to know. Checked
   // after query permission so the error doesn't reveal the Data Source's links.
   if (
-    !getUserIdTypesForAttribute(
-      datasource.settings?.userIdTypes ?? [],
+    !getDataSourceUserIdTypesForAttribute(
+      datasource,
       group.attributeKey,
     ).includes(source.unit)
   ) {

@@ -7,6 +7,7 @@ import {
   buildManagedWarehouseAttributeAliasClause,
   buildManagedWarehouseEventsFactTableSql,
   buildManagedWarehouseExposureQueries,
+  getDataSourceUserIdTypesForAttribute,
   getManagedWarehouseAttributesJsonFields,
   getManagedWarehouseCustomIdentifiers,
   getManagedWarehouseEventsFactTableColumns,
@@ -671,6 +672,43 @@ describe("getManagedWarehouseIdentifierForAttribute", () => {
         attribute: "company_id",
       }),
     ).toBe("company_id");
+  });
+});
+
+describe("getDataSourceUserIdTypesForAttribute", () => {
+  it("links a managed warehouse's attributes by its fixed mapping", () => {
+    const schema: SDKAttributeSchema = [
+      { property: "company_id", datatype: "string", hashAttribute: true },
+    ];
+    // Managed warehouses never store userIdType.attributes
+    const datasource = {
+      type: "growthbook_clickhouse" as const,
+      settings: { userIdTypes: getManagedWarehouseUserIdTypeSettings(schema) },
+    };
+    expect(getDataSourceUserIdTypesForAttribute(datasource, "user_id")).toEqual(
+      ["user_id"],
+    );
+    expect(
+      getDataSourceUserIdTypesForAttribute(datasource, "company_id"),
+    ).toEqual(["company_id"]);
+  });
+
+  it("uses the stored links on other Data Sources", () => {
+    const datasource = {
+      type: "postgres" as const,
+      settings: {
+        userIdTypes: [
+          { userIdType: "user_id", attributes: [] },
+          { userIdType: "account", attributes: ["company_id"] },
+        ],
+      },
+    };
+    expect(getDataSourceUserIdTypesForAttribute(datasource, "user_id")).toEqual(
+      [],
+    );
+    expect(
+      getDataSourceUserIdTypesForAttribute(datasource, "company_id"),
+    ).toEqual(["account"]);
   });
 });
 

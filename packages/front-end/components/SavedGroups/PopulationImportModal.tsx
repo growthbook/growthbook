@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { getUserIdTypesForAttribute } from "shared/util";
+import { getDataSourceUserIdTypesForAttribute } from "shared/util";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ExplorationDateRange,
@@ -39,11 +39,17 @@ const DATE_RANGES = [
 ] as const satisfies readonly ExplorationDateRange["predefined"][];
 type DateRangeOption = (typeof DATE_RANGES)[number];
 
-function SubmitButton({ disabled }: { disabled: boolean }) {
+function SubmitButton({
+  disabled,
+  resume,
+}: {
+  disabled: boolean;
+  resume: boolean;
+}) {
   const { loading } = useModalForm();
   return (
     <Button type="submit" disabled={disabled} loading={loading}>
-      Import
+      {resume ? "Resume import" : "Import"}
     </Button>
   );
 }
@@ -101,8 +107,8 @@ export default function PopulationImportModal({
       excluded.permission = true;
       return [];
     }
-    const linked = getUserIdTypesForAttribute(
-      datasource.settings?.userIdTypes ?? [],
+    const linked = getDataSourceUserIdTypesForAttribute(
+      datasource,
       attributeKey,
     );
     const units = population.userIdTypes.filter((u) => linked.includes(u));
@@ -346,6 +352,13 @@ export default function PopulationImportModal({
                 Closing this doesn&apos;t stop the import.
               </Text>
             )}
+            {locked && !stage && (
+              <Text as="p" size="sm" color="text-low">
+                This import already started, so its settings can&apos;t change.
+                Resume it to keep checking, or close this to start a different
+                one.
+              </Text>
+            )}
           </Flex>
         </Modal.Body>
         <Modal.Footer justify="between">
@@ -355,7 +368,7 @@ export default function PopulationImportModal({
             </Button>
           </Modal.Close>
           {stage?.type !== "valid" ? (
-            <SubmitButton disabled={!selected} />
+            <SubmitButton disabled={!selected} resume={locked && !stage} />
           ) : (
             canUseVersion && (
               <Button
