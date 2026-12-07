@@ -258,7 +258,7 @@ function MetricDrilldownOverview({
             settings?.metricSettings.find((m) => m.id === metric.id)
               ?.computedSettings?.customPrior
           }
-          variationNames={variations.map((v) => v.name)}
+          variations={variations}
           statsEngine={statsEngine}
           lookbackOverride={lookbackOverride}
           row={row}

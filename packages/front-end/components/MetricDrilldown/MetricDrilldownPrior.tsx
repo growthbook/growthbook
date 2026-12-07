@@ -1,6 +1,8 @@
 import React from "react";
 import type { SnapshotPriorSelection } from "shared/validators";
 import type { SnapshotMetric } from "shared/types/experiment-snapshot";
+import type { ExperimentReportVariation } from "shared/types/report";
+import VariationLabel from "@/ui/VariationLabel";
 
 const skipped: Record<string, string> = {
   minUsersPerVariation: "A variation has too few users",
@@ -51,11 +53,11 @@ function ComponentTable({
 
 export function MetricDrilldownPrior({
   fittedPrior,
-  names,
+  variations,
   results,
 }: {
   fittedPrior?: Extract<SnapshotPriorSelection, { prior: unknown }>;
-  names: string[];
+  variations: Pick<ExperimentReportVariation, "index" | "name">[];
   results: SnapshotMetric[];
 }) {
   return (
@@ -67,13 +69,14 @@ export function MetricDrilldownPrior({
           components={fittedPrior.prior.components}
         />
       )}
-      {results.map((result, i) => {
+      {variations.map(({ index, name }) => {
+        const result = results[index];
         const { customPriorVersion, customPriorSkipped } =
-          result.realizedSettings ?? {};
+          result?.realizedSettings ?? {};
         if (!customPriorVersion && !customPriorSkipped) return null;
         return (
-          <div key={i}>
-            <strong>{names[i]}</strong>{" "}
+          <div key={index} role="group" aria-label={name}>
+            <VariationLabel number={index} name={name} />
             {customPriorSkipped
               ? (skipped[customPriorSkipped] ?? "Fitted prior skipped")
               : `Applied version ${customPriorVersion}`}

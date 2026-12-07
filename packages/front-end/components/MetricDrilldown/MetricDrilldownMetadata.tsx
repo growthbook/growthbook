@@ -13,6 +13,7 @@ import {
 import { LookbackOverride } from "shared/validators";
 import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import { StatsEngine } from "shared/types/stats";
+import type { ExperimentReportVariation } from "shared/types/report";
 import { date } from "shared/dates";
 import Metadata from "@/ui/Metadata";
 import FactMetricTypeDisplayName from "@/components/Metrics/FactMetricTypeDisplayName";
@@ -36,13 +37,13 @@ function formatPercentileCap(
 export function MetricDrilldownMetadata({
   fittedPrior,
   statsEngine,
-  variationNames,
+  variations,
   lookbackOverride,
   row,
 }: {
   fittedPrior?: SnapshotPriorSelection;
   statsEngine: StatsEngine;
-  variationNames: string[];
+  variations: ExperimentReportVariation[];
   lookbackOverride?: LookbackOverride;
   row: ExperimentTableRow;
 }) {
@@ -181,11 +182,10 @@ export function MetricDrilldownMetadata({
       ) : null}
 
       {statsEngine === "bayesian" &&
-      row.variations.some(
-        (v) =>
-          v.realizedSettings?.customPriorVersion ||
-          v.realizedSettings?.customPriorSkipped,
-      ) ? (
+      variations.some(({ index }) => {
+        const settings = row.variations[index]?.realizedSettings;
+        return settings?.customPriorVersion || settings?.customPriorSkipped;
+      }) ? (
         <Metadata
           label="Bayesian Prior"
           value={
@@ -193,7 +193,7 @@ export function MetricDrilldownMetadata({
               fittedPrior={
                 fittedPrior && "prior" in fittedPrior ? fittedPrior : undefined
               }
-              names={variationNames}
+              variations={variations}
               results={row.variations}
             />
           }
