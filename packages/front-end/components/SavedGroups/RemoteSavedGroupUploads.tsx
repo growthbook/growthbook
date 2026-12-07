@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useFeatureIsOn } from "@growthbook/growthbook-react";
 import { ago, datetime } from "shared/dates";
 import { checkRemoteGroupCsvSample } from "@growthbook/remote-saved-groups-csv-parser";
 import {
@@ -8,12 +9,12 @@ import {
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ApiSavedGroupUpload,
-  SavedGroupUploadDetails,
   SavedGroupUploadUrlResponse,
 } from "shared/validators";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   PiCheckCircleFill,
+  PiDatabase,
   PiDownloadSimple,
   PiTrash,
   PiUploadSimple,
@@ -32,6 +33,12 @@ import RemoteSavedGroupUploadDetailsModal, {
   UploadStatusBadge,
   useDownloadUpload,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadDetailsModal";
+import PopulationImportModal from "@/components/SavedGroups/PopulationImportModal";
+import {
+  UploadProgress,
+  UploadStage,
+  waitForUploadCheck,
+} from "@/components/SavedGroups/RemoteSavedGroupUploadProgress";
 import Modal, { useModalContext } from "@/ui/Modal";
 import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
 import Heading from "@/ui/Heading";
@@ -42,7 +49,6 @@ import Link from "@/ui/Link";
 import Callout from "@/ui/Callout";
 import ConfirmDialog from "@/ui/ConfirmDialog";
 import Tooltip from "@/ui/Tooltip";
-import { ProgressBar } from "@/ui/ProgressBar";
 import Pagination from "@/ui/Pagination";
 import Table, {
   TableBody,
@@ -108,61 +114,6 @@ function CsvFileInput({
   );
 }
 
-/** How often the upload modal checks whether a new upload is valid yet. */
-const CHECK_INTERVAL_MS = 2000;
-
-/** Where a submitted upload is, from sending the file to its check passing. */
-type UploadStage =
-  | { type: "uploading"; progress: number }
-  | { type: "saving" }
-  | { type: "validating" }
-  | { type: "valid"; version: number; idCount: number };
-
-/**
- * The upload's progress: the file transfer, then the check. It keeps the same
- * lines through every stage, so the modal doesn't change size as the upload
- * moves along.
- */
-function UploadProgress({ stage }: { stage: UploadStage }) {
-  const percent =
-    stage.type === "uploading" ? Math.round(stage.progress * 100) : 100;
-  const label =
-    stage.type === "uploading"
-      ? "Uploading..."
-      : stage.type === "saving"
-        ? "Saving the upload..."
-        : stage.type === "validating"
-          ? "Validating the file..."
-          : `File version ${stage.version} is ready, with ${stage.idCount.toLocaleString()} IDs`;
-  const color = stage.type === "valid" ? "green" : "violet";
-  return (
-    <Box mt="3">
-      {/* Announces each stage; the percentage is visual only, so it isn't
-          read on every tick */}
-      <Box role="status">
-        <Text as="p" color="text-mid">
-          {label}
-          {stage.type === "uploading" && (
-            <span aria-hidden="true"> {percent}%</span>
-          )}
-        </Text>
-      </Box>
-      {/* The check's part stays unfilled until the file is valid */}
-      <ProgressBar
-        segments={[
-          { id: "upload", weight: 80, completion: percent, color },
-          {
-            id: "check",
-            weight: 20,
-            completion: stage.type === "valid" ? 100 : 0,
-            color,
-          },
-        ]}
-      />
-    </Box>
-  );
-}
-
 function UploadModal({
   savedGroup,
   canUseVersion,
@@ -205,19 +156,6 @@ function UploadModal({
     closed.current = true;
     transfer.current?.abort();
     close();
-  };
-
-  // Waits for the background check of a new upload
-  const waitForCheck = async (version: number) => {
-    for (;;) {
-      await new Promise((resolve) => setTimeout(resolve, CHECK_INTERVAL_MS));
-      if (closed.current) return null;
-      const { upload } = await apiCall<SavedGroupUploadDetails>(
-        `/saved-groups/${savedGroup.id}/uploads/${version}`,
-      );
-      if (closed.current) return null;
-      if (upload.status.type !== "pending") return upload.status;
-    }
   };
 
   // Catches common mistakes, like extra columns, before a long upload. The
@@ -309,7 +247,12 @@ function UploadModal({
     setStage({ type: "validating" });
     const status =
       upload.status.type === "pending"
-        ? await waitForCheck(upload.version)
+        ? await waitForUploadCheck(
+            apiCall,
+            savedGroup.id,
+            upload.version,
+            () => closed.current,
+          )
         : upload.status;
     if (!status) return;
     recorded.current = null;
@@ -474,6 +417,8 @@ export default function RemoteSavedGroupUploads({
 }) {
   const { apiCall } = useAuth();
   const [uploadModal, setUploadModal] = useState(false);
+  const [importModal, setImportModal] = useState(false);
+  const populationsEnabled = useFeatureIsOn("populations");
   const [deleteVersion, setDeleteVersion] = useState<number | null>(null);
   const [detailsVersion, setDetailsVersion] = useState<number | null>(null);
   const { download, downloadingVersion, downloadError } = useDownloadUpload(
@@ -565,6 +510,15 @@ export default function RemoteSavedGroupUploads({
           onUseVersion={onUseVersion}
         />
       )}
+      {importModal && (
+        <PopulationImportModal
+          savedGroup={savedGroup}
+          canUseVersion={!useVersionDisabledReason}
+          close={() => setImportModal(false)}
+          onImported={refresh}
+          onUseVersion={onUseVersion}
+        />
+      )}
       {deleteVersion !== null && (
         <ConfirmDialog
           title={`Delete version ${deleteVersion}?`}
@@ -598,21 +552,40 @@ export default function RemoteSavedGroupUploads({
         <Heading size="md" as="h2" mb="0">
           Uploads
         </Heading>
-        <Tooltip
-          content={uploadDisabledReason ?? ""}
-          enabled={!!uploadDisabledReason}
-        >
-          <span>
-            <Button
-              variant="outline"
-              icon={<PiUploadSimple />}
-              disabled={!!uploadDisabledReason}
-              onClick={() => setUploadModal(true)}
+        <Flex gap="2">
+          {populationsEnabled && (
+            <Tooltip
+              content={uploadDisabledReason ?? ""}
+              enabled={!!uploadDisabledReason}
             >
-              Upload CSV
-            </Button>
-          </span>
-        </Tooltip>
+              <span>
+                <Button
+                  variant="outline"
+                  icon={<PiDatabase />}
+                  disabled={!!uploadDisabledReason}
+                  onClick={() => setImportModal(true)}
+                >
+                  Import from Population
+                </Button>
+              </span>
+            </Tooltip>
+          )}
+          <Tooltip
+            content={uploadDisabledReason ?? ""}
+            enabled={!!uploadDisabledReason}
+          >
+            <span>
+              <Button
+                variant="outline"
+                icon={<PiUploadSimple />}
+                disabled={!!uploadDisabledReason}
+                onClick={() => setUploadModal(true)}
+              >
+                Upload CSV
+              </Button>
+            </span>
+          </Tooltip>
+        </Flex>
       </Flex>
       {downloadError && (
         <Callout status="error" size="sm" mb="3">
@@ -638,8 +611,10 @@ export default function RemoteSavedGroupUploads({
         </Callout>
       ) : !data ? null : !data.total ? (
         <Callout status="info" size="sm">
-          No uploads yet. Upload a CSV of IDs, or manage membership in your own
-          storage. <DocLink docSection="remoteSavedGroups">View docs</DocLink>
+          No uploads yet. Upload a CSV of IDs
+          {populationsEnabled && ", import them from a Population,"} or manage
+          membership in your own storage.{" "}
+          <DocLink docSection="remoteSavedGroups">View docs</DocLink>
         </Callout>
       ) : (
         <Table variant="list">
@@ -648,6 +623,7 @@ export default function RemoteSavedGroupUploads({
               <TableColumnHeader style={{ width: 40 }} />
               <TableColumnHeader>Version</TableColumnHeader>
               <TableColumnHeader>File</TableColumnHeader>
+              <TableColumnHeader>Source</TableColumnHeader>
               <TableColumnHeader>Status</TableColumnHeader>
               <TableColumnHeader>Size</TableColumnHeader>
               <TableColumnHeader>Uploaded</TableColumnHeader>
@@ -709,6 +685,7 @@ export default function RemoteSavedGroupUploads({
                 <TableCell>
                   {upload.fileName ?? <Text color="text-low">Unnamed</Text>}
                 </TableCell>
+                <TableCell>{upload.source ? "Population" : "CSV"}</TableCell>
                 <TableCell>
                   <UploadStatusBadge status={upload.status} />
                 </TableCell>

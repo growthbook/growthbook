@@ -52,6 +52,16 @@ export function addAttributeToUserIdTypes(
   );
 }
 
+/** The identifier types an admin linked to the attribute on a Data Source. */
+export function getUserIdTypesForAttribute(
+  userIdTypes: UserIdType[],
+  attribute: string,
+): string[] {
+  return userIdTypes
+    .filter((type) => type.attributes?.includes(attribute))
+    .map((type) => type.userIdType);
+}
+
 export function renameAttributeInUserIdTypes(
   userIdTypes: UserIdType[],
   from: string,

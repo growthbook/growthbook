@@ -46,6 +46,7 @@ export {
   addAttributeToUserIdTypes,
   attributeToUserIdTypeName,
   findSimilarUserIdType,
+  getUserIdTypesForAttribute,
   isValidUserIdTypeName,
   renameAttributeInUserIdTypes,
 } from "./user-id-types";

@@ -4,11 +4,20 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
-import { getWarehouseImport } from "back-end/src/services/savedGroupWarehouseImports";
+import {
+  getWarehouseImport,
+  startWarehouseImport,
+} from "back-end/src/services/savedGroupWarehouseImports";
 import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
+}));
+// The plan and storage aren't what these tests are about
+jest.mock("back-end/src/services/savedGroups", () => ({
+  ...jest.requireActual("back-end/src/services/savedGroups"),
+  assertRemoteSavedGroupsLicensed: jest.fn(),
+  assertRemoteSavedGroupStorage: jest.fn(),
 }));
 
 let mongo: MongoMemoryServer;
@@ -21,6 +30,9 @@ const makeContext = () =>
       url: "",
       dateCreated: new Date(),
       members: [{ id: "u_1", role: "admin" }],
+      settings: {
+        attributeSchema: [{ property: "user_id", datatype: "string" }],
+      },
     },
     user: { id: "u_1", email: "admin@example.com" },
     auditUser: { id: "u_1", email: "admin@example.com", name: "Admin" },
@@ -57,7 +69,9 @@ beforeEach(async () => {
     owner: "u_1",
     datasource: "ds_1",
     userIdTypes: ["user_id"],
-    steps: [],
+    steps: [
+      { source: { type: "factTable", factTableId: "ft_1" }, rowFilters: [] },
+    ],
     dateCreated: now,
     dateUpdated: now,
   });
@@ -69,6 +83,7 @@ afterEach(async () => {
       "populations",
       "savedgroupwarehouseimports",
       "savedgroupuploads",
+      "datasources",
     ].map((name) => getCollection(name).deleteMany({})),
   );
 });
@@ -128,5 +143,37 @@ describe("getWarehouseImport", () => {
       expect.objectContaining({ importId: "sgwimp_1", uploadVersion: 3 }),
       "Warehouse import published a Saved Group version after it was no longer running",
     );
+  });
+});
+
+describe("startWarehouseImport", () => {
+  it("refuses a unit that isn't linked to the group's attribute", async () => {
+    const now = new Date();
+    // user_id is an identifier type here, but no attribute is linked to it
+    await getCollection("datasources").insertOne({
+      id: "ds_1",
+      organization: "org_1",
+      name: "Warehouse",
+      type: "postgres",
+      params: "",
+      projects: [],
+      settings: { userIdTypes: [{ userIdType: "user_id", attributes: [] }] },
+      dateCreated: now,
+      dateUpdated: now,
+    });
+
+    await expect(
+      startWarehouseImport(makeContext(), "grp_1", {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+      }),
+    ).rejects.toThrow(
+      'The identifier type "user_id" isn\'t linked to the "user_id" attribute on this Data Source.',
+    );
+    expect(
+      await getCollection("savedgroupwarehouseimports").countDocuments(),
+    ).toBe(0);
   });
 });
