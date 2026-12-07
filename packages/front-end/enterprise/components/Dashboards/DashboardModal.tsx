@@ -69,7 +69,7 @@ export default function DashboardModal({
   } = useUser();
 
   const { projects } = useDefinitions();
-  const isAdmin = permissionsUtil.canManageOrgSettings();
+  const isAdmin = permissionsUtil.canSuperDeleteReport();
   const isOwner = userId === initial?.userId;
   const canManageSharingAndEditLevels = isOwner || isAdmin;
 

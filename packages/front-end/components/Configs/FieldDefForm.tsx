@@ -11,6 +11,7 @@ import {
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import Link from "@/ui/Link";
+import SegmentedControl from "@/ui/SegmentedControl";
 import Callout from "@/ui/Callout";
 import Collapse from "@/ui/Collapse";
 import { inPlaceEditor } from "@/components/Features/EditableValueFrame";
@@ -46,7 +47,10 @@ import {
   presetKeyFromField,
   presetSchemaString,
 } from "@/components/Configs/fieldSchema";
+import EditorBelowMarker from "@/components/Configs/EditorBelowMarker";
+import useEditorBelow from "@/components/Configs/useEditorBelow";
 import styles from "./FieldDefForm.module.scss";
+import rowStyles from "./ConfigFieldRow.module.scss";
 
 // Inline editor for creating or editing a field (editing locks the key). The
 // simple surface and the raw JSON Schema surface both compile to a JSON Schema.
@@ -333,10 +337,17 @@ export default function FieldDefForm({
       />
     );
 
-  const modeToggle = (
-    <Link size="sm" onClick={() => setMode(rawMode ? "simple" : "schema")}>
-      {rawMode ? "Use simple editor" : "Edit as JSON Schema"}
-    </Link>
+  const modeSwitch = (
+    <SegmentedControl
+      aria-label="Field schema editor"
+      borderless
+      value={rawMode ? "schema" : "simple"}
+      setValue={setMode}
+      options={[
+        { value: "simple", label: "Simple" },
+        { value: "schema", label: "JSON Schema" },
+      ]}
+    />
   );
 
   // Description lives outside the schema, so it's edited in both modes.
@@ -358,7 +369,7 @@ export default function FieldDefForm({
   const canValidate = canEnum && !hasEnum;
 
   const body = rawMode ? (
-    <Box mt="2">
+    <Box>
       {descriptionField}
       <CodeTextArea
         language="json"
@@ -389,7 +400,7 @@ export default function FieldDefForm({
       </Text>
     </Box>
   ) : (
-    <Box mt="2">
+    <Box>
       {descriptionField}
       <Flex gap="4" align="center" wrap="wrap">
         <Checkbox
@@ -528,12 +539,16 @@ export default function FieldDefForm({
   }, [isNew]);
 
   const tint = "var(--violet-a2)";
+  const stacked = useEditorBelow(
+    valueCellRef,
+    withValue && valueIsJson && !valueIsNull,
+  );
   return (
     <>
       <TableRow
         {...(isNew ? {} : fieldRowTransitionProps(initial.key))}
         align="start"
-        className={styles.editRow}
+        className={stacked ? rowStyles.editorBelow : styles.editRow}
         style={{ background: tint }}
       >
         <TableCell>
@@ -553,8 +568,7 @@ export default function FieldDefForm({
         </TableCell>
         <TableCell
           ref={valueCellRef}
-          // Keeps the code editor's scrollbar under the pinned column.
-          style={valueIsJson ? { isolation: "isolate" } : undefined}
+          className={valueIsJson ? rowStyles.jsonCell : undefined}
         >
           {withValue && (
             <>
@@ -568,6 +582,8 @@ export default function FieldDefForm({
                     <Text color="text-low">
                       <code>null</code>
                     </Text>
+                  ) : stacked ? (
+                    <EditorBelowMarker />
                   ) : (
                     valueInput
                   )}
@@ -597,35 +613,39 @@ export default function FieldDefForm({
         <TableCell colSpan={2} />
         <TableCell style={{ background: pinnedCellBackground(tint) }} />
       </TableRow>
+      {stacked && (
+        <TableRow className={styles.editRow} style={{ background: tint }}>
+          <TableViewportCell colSpan={6} pt="2" pr="5">
+            <Box className={inPlaceEditor}>{valueInput}</Box>
+          </TableViewportCell>
+        </TableRow>
+      )}
       {/* The field's settings, in a drawer under the row. */}
-      <TableRow style={{ background: tint }}>
+      <TableRow className={rowStyles.joined} style={{ background: tint }}>
         {/* No height of its own: shut, the drawer is only its toggle. */}
         <TableViewportCell colSpan={6} style={{ padding: 0, height: 0 }}>
           <Box position="relative">
-            <Button
-              variant="soft"
-              color="gray"
-              size="sm"
-              className={styles.drawerToggle}
-              aria-expanded={configureOpen}
-              icon={
-                configureOpen ? (
-                  <PiCaretUpBold size={10} />
-                ) : (
-                  <PiCaretDownBold size={10} />
-                )
-              }
-              iconPosition="right"
-              onClick={() => setConfigureOpen((open) => !open)}
-            >
-              Field settings
-            </Button>
+            <Flex align="center" className={styles.drawerToggle}>
+              <Link
+                aria-expanded={configureOpen}
+                onClick={() => setConfigureOpen((open) => !open)}
+              >
+                <Flex align="center" gap="1">
+                  Field settings
+                  {configureOpen ? (
+                    <PiCaretUpBold size={12} />
+                  ) : (
+                    <PiCaretDownBold size={12} />
+                  )}
+                </Flex>
+              </Link>
+            </Flex>
             <Collapse open={configureOpen}>
               <Box className={styles.drawer}>
-                {body}
-                <Flex justify="end" mt="2">
-                  {modeToggle}
-                </Flex>
+                <Box className={styles.drawerBox}>
+                  <Box className={styles.drawerMode}>{modeSwitch}</Box>
+                  {body}
+                </Box>
               </Box>
             </Collapse>
             {err && (

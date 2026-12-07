@@ -21,7 +21,8 @@ import {
   ExperimentResultsQueryParams,
   startExperimentResultQueries,
 } from "./ExperimentResultsQueryRunner";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 
 export type SnapshotResult = {
   unknownVariations: string[];

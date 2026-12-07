@@ -23,7 +23,8 @@ import {
   getPastExperimentsById,
   updatePastExperiments,
 } from "back-end/src/models/PastExperimentsModel";
-import { QueryRunner, QueryMap } from "./QueryRunner";
+import { QueryRunner } from "./QueryRunner";
+import { QueryMap } from "./QueryExecutor";
 
 export type PastExperimentsAnalysis = Required<
   Pick<PastExperimentsInterface, "experiments" | "exposureQueryRuns">

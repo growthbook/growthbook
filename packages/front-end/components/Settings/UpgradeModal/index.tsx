@@ -527,7 +527,7 @@ export default function UpgradeModal({
             <Box
               className="mb-4"
               style={{
-                backgroundColor: "var(--violet-2)",
+                backgroundColor: "var(--color-background)",
                 padding: "20px 20px 24px 20px",
               }}
             >
@@ -646,7 +646,7 @@ export default function UpgradeModal({
           <div>
             <div
               className="p-3 mb-4"
-              style={{ backgroundColor: "var(--violet-2)" }}
+              style={{ backgroundColor: "var(--color-background)" }}
             >
               <Flex align="center" justify="between">
                 <span>

@@ -19,6 +19,7 @@ import { getScopedSettings, getUnsetAnalysisSettings } from "shared/settings";
 import {
   getClusterSubUnit,
   getLatestPhaseVariations,
+  isDimensionOfferedForProject,
 } from "shared/experiments";
 import { Box, Flex, Separator } from "@radix-ui/themes";
 import { useAuth } from "@/services/auth";
@@ -444,10 +445,22 @@ const AnalysisForm: FC<{
                 resolveAnalysisIdentifierType(
                   exposureQuery,
                   exposureQueryIdentifierType,
-                )),
+                )) &&
+            isDimensionOfferedForProject(
+              d,
+              experiment.project,
+              experiment.precomputedUnitDimensionIds ?? [],
+            ),
         )
         .map((d) => ({ label: d.name, value: d.id })),
-    [dimensions, datasourceField, exposureQuery, exposureQueryIdentifierType],
+    [
+      dimensions,
+      datasourceField,
+      exposureQuery,
+      exposureQueryIdentifierType,
+      experiment.project,
+      experiment.precomputedUnitDimensionIds,
+    ],
   );
   const datasourceHasWritableEphemeralPipelineEnabled = useMemo(
     () =>

@@ -4,13 +4,12 @@ import {
   buildManagedWarehouseExposureQueries,
   getManagedWarehouseEventsFactTableColumns,
   getManagedWarehouseTypedAttributeColumns,
+  getManagedWarehouseBuiltinIdentifiers,
   getManagedWarehouseUserIdTypes,
   getManagedWarehouseUserIdTypeSettings,
   isManagedWarehouseAwaitingProvisioning,
-  isManagedWarehouseMigrating,
   MANAGED_WAREHOUSE_ATTRIBUTES_COLUMN,
   MANAGED_WAREHOUSE_RESERVED_COLUMN_NAMES,
-  ManagedWarehouseIdAttributeIdentifier,
 } from "shared/util";
 import { DataSourceInterface } from "shared/types/datasource";
 import { SDKAttributeSchema } from "shared/types/organization";
@@ -32,7 +31,6 @@ import {
   dangerouslyGetGrowthbookDatasourceBypassPermission,
   updateDataSource,
 } from "back-end/src/models/DataSourceModel";
-import { getCollection } from "back-end/src/util/mongo.util";
 import { syncJsonErgonomicsInClickhouse } from "back-end/src/services/licenseServerManagedClickhouse";
 import { getSourceIntegrationObject } from "back-end/src/services/datasource";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
@@ -238,11 +236,7 @@ export async function syncManagedWarehouseIdentifiers(
   const datasource =
     providedDatasource ??
     (await dangerouslyGetGrowthbookDatasourceBypassPermission(context));
-  if (
-    !datasource ||
-    datasource.type !== "growthbook_clickhouse" ||
-    !datasource.settings.useJsonColumns
-  ) {
+  if (!datasource || datasource.type !== "growthbook_clickhouse") {
     return;
   }
 
@@ -252,14 +246,16 @@ export async function syncManagedWarehouseIdentifiers(
   // names (so bare references keep resolving).
   const extraIdentifiers = datasource.settings.migratedIdentifiers || [];
   const migratedColumns = datasource.settings.migratedColumns || [];
-  const idAttributeIdentifier =
-    datasource.settings.idAttributeIdentifier === "user_id"
-      ? "user_id"
-      : "device_id";
+
+  const builtinIdentifiers = getManagedWarehouseBuiltinIdentifiers(
+    datasource.settings,
+    attributeSchema,
+  );
 
   const newUserIdTypes = getManagedWarehouseUserIdTypes(
     attributeSchema,
     extraIdentifiers,
+    builtinIdentifiers,
   );
 
   // Desired typed `attributes.<property>` ALIAS columns. Persisted on the
@@ -285,6 +281,7 @@ export async function syncManagedWarehouseIdentifiers(
         userIdTypes: getManagedWarehouseUserIdTypeSettings(
           attributeSchema,
           extraIdentifiers,
+          builtinIdentifiers,
         ),
         typedAttributeColumns,
         queries: {
@@ -293,7 +290,7 @@ export async function syncManagedWarehouseIdentifiers(
             attributeSchema,
             extraIdentifiers,
             migratedColumns,
-            idAttributeIdentifier,
+            builtinIdentifiers,
           ),
         },
       },
@@ -312,6 +309,7 @@ export async function syncManagedWarehouseIdentifiers(
     attributeSchema,
     extraIdentifiers,
     migratedColumns,
+    builtinIdentifiers,
   );
   const desiredColumnNames = new Set(desiredColumns.map((c) => c.column));
 
@@ -392,7 +390,7 @@ export async function syncManagedWarehouseIdentifiers(
     attributeSchema,
     extraIdentifiers,
     migratedColumns,
-    idAttributeIdentifier,
+    builtinIdentifiers,
   );
 
   // Skip the write when nothing changed (e.g. a tag/description-only edit on an
@@ -419,8 +417,8 @@ export async function syncManagedWarehouseIdentifiers(
  * metadata-only, so safe to call on every attribute change. Skips warehouses
  * with no physical JSON tables to alter (unprovisioned, legacy, or
  * mid-recreate); those get the columns at provision/recreate time instead.
- * Throws on failure — callers decide whether that's fatal (the backfill job)
- * or logged (attribute changes). Returns whether the DDL was actually applied.
+ * Throws on failure; callers log it rather than fail the attribute change.
+ * Returns whether the DDL was actually applied.
  */
 export async function applyManagedWarehouseJsonErgonomics(
   context: ReqContext | ApiReqContext,
@@ -430,9 +428,7 @@ export async function applyManagedWarehouseJsonErgonomics(
   if (
     !datasource ||
     datasource.type !== "growthbook_clickhouse" ||
-    !datasource.settings.useJsonColumns ||
-    isManagedWarehouseAwaitingProvisioning(datasource) ||
-    isManagedWarehouseMigrating(datasource)
+    isManagedWarehouseAwaitingProvisioning(datasource)
   ) {
     return false;
   }
@@ -512,50 +508,4 @@ export async function removeManagedWarehouseLegacyIdentifier(
       "Failed to sync typed attribute columns after removing legacy identifier",
     ),
   );
-}
-
-// Change which built-in identifier the `id` attribute folds into in generated SQL
-// (see GrowthbookClickhouseSettings.idAttributeIdentifier), then regenerate the
-// exposure queries and fact-table SQL from the new mapping. Query-time only — no
-// ClickHouse DDL changes — so flipping it back fully reverts. Experiments assigned
-// on the `id` attribute read their exposures through the other identifier's
-// Experiment Assignment Query after a flip and need to be re-pointed.
-export async function setManagedWarehouseIdAttributeIdentifier(
-  context: ReqContext | ApiReqContext,
-  datasource: DataSourceInterface,
-  identifier: ManagedWarehouseIdAttributeIdentifier,
-): Promise<void> {
-  if (
-    datasource.type !== "growthbook_clickhouse" ||
-    !datasource.settings.useJsonColumns
-  ) {
-    throw new Error(
-      "The id attribute mapping can only be changed on a JSON-columns Managed Warehouse",
-    );
-  }
-
-  // Targeted single-key $set (the sweep job's pattern): a full settings write
-  // from a snapshot could revert a concurrent update (an attribute sync's
-  // derived metadata, a provisioning flag flip), while a dot-path write can't
-  // clobber anything. Filter-guarded so a same-value PUT leaves the doc alone.
-  await getCollection("datasources").updateOne(
-    {
-      organization: context.org.id,
-      id: datasource.id,
-      "settings.idAttributeIdentifier": { $ne: identifier },
-    },
-    {
-      $set: {
-        "settings.idAttributeIdentifier": identifier,
-        dateUpdated: new Date(),
-      },
-    },
-  );
-
-  // Always re-sync — even when the flag already matches — and let the sync
-  // re-fetch the doc it derives from. A retry after a failed regeneration then
-  // heals the persisted SQL instead of short-circuiting on the already-persisted
-  // flag, and the audit entry / definitions-version bump for the resulting
-  // generated-SQL change happen through the sync's own updateDataSource.
-  await syncManagedWarehouseIdentifiers(context);
 }

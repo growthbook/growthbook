@@ -1075,6 +1075,7 @@ export const PROJECT_SCOPED_PERMISSIONS = [
   "deleteProjects",
   "createAnalyses",
   "createSegments",
+  "createDimensions",
   "managePopulations",
   "createIdeas",
   "createMetrics",

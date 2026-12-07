@@ -49,6 +49,7 @@ export default function AIRichTextField({
         onChange={onChange}
         placeholder={placeholder}
         autoFocus={autoFocus}
+        autoFocusAtEnd
         height={height}
         autoGrow
         collapsibleToolbar={collapsibleToolbar}

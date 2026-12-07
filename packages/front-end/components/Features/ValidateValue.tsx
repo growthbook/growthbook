@@ -10,9 +10,12 @@ export default function ValidateValue({
   feature,
   className = "",
   showIfValid = false,
+  sparse = false,
 }: {
   value: string;
   feature: FeatureInterface;
+  // The value is a sparse patch on the default value.
+  sparse?: boolean;
   className?: string;
   showIfValid?: boolean;
 }) {
@@ -27,8 +30,13 @@ export default function ValidateValue({
       !hasJsonValidator
     )
       return { valid: true, enabled: false, errors: [] };
-    return validateJSONFeatureValue(value, feature);
-  }, [value, feature, hasJsonValidator]);
+    return validateJSONFeatureValue(
+      value,
+      feature,
+      undefined,
+      sparse ? feature.defaultValue : null,
+    );
+  }, [value, feature, hasJsonValidator, sparse]);
   if (!enabled) return null;
   if (valid) {
     if (!showIfValid) return null;

@@ -27,6 +27,7 @@ import {
 import { DataSourceInterface, ExposureQuery } from "shared/types/datasource";
 import { UpdateProps } from "shared/types/base-model";
 import { SegmentInterface } from "shared/types/segment";
+import { DimensionInterface } from "shared/types/dimension";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { IdeaInterface } from "shared/types/idea";
 import { ArchetypeInterface } from "shared/types/archetype";
@@ -121,18 +122,6 @@ export class Permissions {
 
   public canDeletePresentation = (): boolean => {
     return this.checkGlobalPermission("createPresentations");
-  };
-
-  public canCreateDimension = (): boolean => {
-    return this.checkGlobalPermission("createDimensions");
-  };
-
-  public canUpdateDimension = (): boolean => {
-    return this.checkGlobalPermission("createDimensions");
-  };
-
-  public canDeleteDimension = (): boolean => {
-    return this.checkGlobalPermission("createDimensions");
   };
 
   public canCreateAndUpdateTag = (): boolean => {
@@ -322,6 +311,29 @@ export class Permissions {
     segment: Pick<SegmentInterface, "projects">,
   ): boolean => {
     return this.checkProjectFilterPermission(segment, "createSegments");
+  };
+
+  public canCreateDimension = (
+    dimension: Pick<DimensionInterface, "projects">,
+  ): boolean => {
+    return this.checkProjectFilterPermission(dimension, "createDimensions");
+  };
+
+  public canUpdateDimension = (
+    existing: Pick<DimensionInterface, "projects">,
+    updates: Pick<DimensionInterface, "projects">,
+  ): boolean => {
+    return this.checkProjectFilterUpdatePermission(
+      existing,
+      updates,
+      "createDimensions",
+    );
+  };
+
+  public canDeleteDimension = (
+    dimension: Pick<DimensionInterface, "projects">,
+  ): boolean => {
+    return this.checkProjectFilterPermission(dimension, "createDimensions");
   };
 
   public canCreatePopulation = (

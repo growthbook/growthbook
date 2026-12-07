@@ -1,5 +1,4 @@
 import { ComponentProps, CSSProperties, ReactNode } from "react";
-import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
 import Heading from "@/ui/Heading";
@@ -13,7 +12,6 @@ import {
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
-import usePinnedHeader from "@/hooks/usePinnedHeader";
 import QuickEditButton, {
   revealsQuickEdit,
 } from "@/components/Experiment/TabbedPage/QuickEditButton";
@@ -53,9 +51,10 @@ export function DetailsPageTitleBar({
 }) {
   return (
     <PageBleed
+      // Its background, which the app header over it takes too (global.scss).
+      data-header-bg="panel"
       style={{
         position: "relative",
-        background: "var(--color-panel-solid)",
         // From the app header down: it holds the page's top padding itself.
         marginTop: "calc(-1 * var(--page-top-padding))",
         paddingTop: "var(--page-top-padding)",
@@ -241,54 +240,38 @@ export function DetailsPageTabs({
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
-  const [sentinelRef, pinned] = usePinnedHeader();
   return (
-    <>
-      <div
-        ref={sentinelRef}
-        aria-hidden
-        className="d-print-none"
-        style={{
-          height: 1,
-          width: "100%",
-          pointerEvents: "none",
-          background: "var(--color-panel-solid)",
-        }}
-      />
-      <PageBleed className={clsx("details-tabs d-print-none", { pinned })}>
-        <Box position="relative">
-          <Flex align="center" className="header-tabs">
-            {leftPanel ? (
-              <DetailsPanelToggle side="left" {...leftPanel} />
-            ) : null}
-            <Tabs
-              value={value}
-              onValueChange={onValueChange}
-              style={{ flex: 1, minWidth: 0 }}
+    <PageBleed className="details-tabs d-print-none">
+      <Box position="relative">
+        <Flex align="center" className="header-tabs">
+          {leftPanel ? <DetailsPanelToggle side="left" {...leftPanel} /> : null}
+          <Tabs
+            value={value}
+            onValueChange={onValueChange}
+            style={{ flex: 1, minWidth: 0 }}
+          >
+            <TabsList size="lg" style={{ width: "100%" }}>
+              {triggers}
+            </TabsList>
+          </Tabs>
+          {/* Beside the tab list, not in it: the list folds tabs that
+              don't fit into its More menu. Ends where the cards' content
+              does below: into the toggle's margin, then back by a border
+              as wide as a card's, which zoom rounds the same way. */}
+          {revisionPicker ? (
+            <Box
+              flexShrink="0"
+              ml="4"
+              mr="-3"
+              style={{ borderRight: "1px solid transparent" }}
             >
-              <TabsList size="lg" style={{ width: "100%" }}>
-                {triggers}
-              </TabsList>
-            </Tabs>
-            {/* Beside the tab list, not in it: the list folds tabs that
-                don't fit into its More menu. Ends where the cards' content
-                does below: into the toggle's margin, then back by a border
-                as wide as a card's, which zoom rounds the same way. */}
-            {revisionPicker ? (
-              <Box
-                flexShrink="0"
-                ml="4"
-                mr="-3"
-                style={{ borderRight: "1px solid transparent" }}
-              >
-                {revisionPicker}
-              </Box>
-            ) : null}
-            <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
-          </Flex>
-        </Box>
-        {statusBar}
-      </PageBleed>
-    </>
+              {revisionPicker}
+            </Box>
+          ) : null}
+          <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
+        </Flex>
+      </Box>
+      {statusBar}
+    </PageBleed>
   );
 }

@@ -5,7 +5,7 @@ import { Promise as BluebirdPromise } from "bluebird";
 import { SDKConnectionInterface } from "shared/types/sdk-connection";
 import { WebhookInterface, WebhookPayloadFormat } from "shared/types/webhook";
 import { getFeatureDefinitionsWithCache } from "back-end/src/controllers/features";
-import { WEBHOOKS } from "back-end/src/util/secrets";
+import { SecretsReplacer, WEBHOOKS } from "back-end/src/util/secrets";
 import { findSDKConnectionsByIds } from "back-end/src/models/SdkConnectionModel";
 import { logger } from "back-end/src/util/logger";
 import { filterRefreshableSDKConnections } from "back-end/src/util/features";
@@ -234,9 +234,10 @@ async function runWebhookFetch({
       .digest("base64");
 
   let res: CancellableFetchReturn | undefined = undefined;
+  let applySecrets: SecretsReplacer | undefined;
 
   try {
-    const applySecrets =
+    applySecrets =
       await context.models.webhookSecrets.getBackEndSecretsReplacer(url);
 
     let customHeaders: Record<string, string> | undefined;
@@ -292,7 +293,7 @@ async function runWebhookFetch({
       payload: { data: payload },
       result: {
         state: "success",
-        responseBody: res.stringBody,
+        responseBody: applySecrets.redact(res.stringBody),
         responseCode: res.responseWithoutBody.status,
       },
     });
@@ -300,7 +301,9 @@ async function runWebhookFetch({
       await context.models.sdkWebhooks.setLastSdkWebhookError(webhook, "");
     return res;
   } catch (e) {
-    const message = res?.stringBody || e.message;
+    // A failed request's message quotes the URL it sent
+    const redact = applySecrets?.redact ?? ((text: string) => text);
+    const message = redact(res?.stringBody || e.message);
     createSdkWebhookLog({
       webhookId,
       webhookRequestId: webhookID,
@@ -314,7 +317,7 @@ async function runWebhookFetch({
     });
     if (!global)
       await context.models.sdkWebhooks.setLastSdkWebhookError(webhook, message);
-    throw e;
+    throw new Error(redact(e.message));
   }
 }
 export async function fireSdkWebhook(

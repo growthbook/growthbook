@@ -11,7 +11,7 @@
   // Drag events reach the target beneath, so it doesn't flicker on mount.
   pointer-events: none;
   border: 2px dashed var(--violet-a9);
-  background-color: var(--violet-2);
+  background-color: var(--color-background);
   color: var(--violet-11);
 }
 

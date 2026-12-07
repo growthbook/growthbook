@@ -7,6 +7,8 @@ import {
 } from "shared/types/stats";
 import {
   AdjustmentEffectSize,
+  formatAdjustmentChange,
+  formatAdjustmentQualifiers,
   getAdjustmentImpactSummaries,
   SupplementalField,
 } from "shared/experiments";
@@ -18,7 +20,6 @@ import Text from "@/ui/Text";
 import { RadixColor } from "@/ui/HelperText";
 import Tooltip from "@/ui/Tooltip";
 import { ExperimentTableRow } from "@/services/experiments";
-import { formatAdjustmentChange, formatAdjustmentQualifiers } from "./helpers";
 
 interface MetricDrilldownAdjustmentSummaryProps {
   row: ExperimentTableRow;
