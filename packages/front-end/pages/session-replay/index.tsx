@@ -537,7 +537,7 @@ export default function SessionReplayPage() {
     if (sessionId) void navigator.clipboard.writeText(sessionId);
   };
 
-  if (!sessionReplayEnabled || !permissionsUtil.canViewSessionReplay({})) {
+  if (!sessionReplayEnabled || !permissionsUtil.canViewSomeSessionReplays()) {
     return <Custom404 />;
   }
 

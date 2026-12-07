@@ -1147,5 +1147,4 @@ export const READ_ONLY_PERMISSIONS = [
   "runQueries",
   "runSqlExplorerQueries",
   "addComments",
-  "viewSessionReplay",
 ];

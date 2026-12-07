@@ -1,7 +1,9 @@
+import { gzipSync } from "zlib";
 import request from "supertest";
 import mongoose from "mongoose";
 import type { QueryResponse } from "shared/types/integrations";
 import type { SDKConnectionInterface } from "shared/types/sdk-connection";
+import type { SessionReplayInterface } from "shared/validators";
 import { encryptParams } from "back-end/src/services/datasource";
 import { getAuthConnection } from "back-end/src/services/auth";
 import ClickHouse from "back-end/src/integrations/ClickHouse";
@@ -29,119 +31,67 @@ jest.mock("back-end/src/services/auth", () => {
     getAuthConnection: () => ({ middleware }),
   };
 });
-import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
-import { getSessionReplayEventsByStoragePrefix } from "back-end/src/services/session-replay";
+import { listSessionReplayChunks } from "back-end/src/services/files/sessionReplay";
 import type { SessionReplayRow } from "back-end/src/services/clickhouse";
+import { sdkConnectionFactory } from "../factories/SdkConnection.factory";
 import { setupApp } from "./api.setup";
 
-jest.mock("back-end/src/models/SdkConnectionModel", () => {
-  const actual = jest.requireActual<
-    typeof import("back-end/src/models/SdkConnectionModel")
-  >("back-end/src/models/SdkConnectionModel");
-  const findSDKConnectionsByOrganization = Object.assign(
-    jest.fn(
-      async (
-        context: Parameters<typeof actual.findSDKConnectionsByOrganization>[0],
-      ) => {
-        const found = await actual.findSDKConnectionsByOrganization(context);
-        const control = findSDKConnectionsByOrganization.mockControl;
-        control.calls += 1;
-        if (control.includeLate && control.calls >= 2 && found[0]) {
-          return [
-            ...found,
-            {
-              ...found[0],
-              id: "sdk_late",
-              key: LATE_CLIENT_KEY,
-              projects: [DENIED_PROJECT],
-            },
-          ];
-        }
-        return found;
-      },
-    ),
-    { mockControl: { includeLate: false, calls: 0 } },
-  );
-  return { ...actual, findSDKConnectionsByOrganization };
-});
-
-jest.mock("back-end/src/services/session-replay", () => {
-  const actual = jest.requireActual<
-    typeof import("back-end/src/services/session-replay")
-  >("back-end/src/services/session-replay");
-  return {
-    ...actual,
-    getSessionReplayEventsByStoragePrefix: jest.fn(async () => [
+// The `mock` prefix is what lets a jest.mock factory reference it despite
+// hoisting. The real service gunzips what storage returns, so hand it gzip.
+const mockReplayChunk = gzipSync(
+  Buffer.from(
+    JSON.stringify([
       {
         type: 4,
         timestamp: 1,
         data: { href: "https://shop.example/recorded" },
       },
     ]),
-  };
-});
+  ),
+);
+
+// S3 is the only external service this path touches. Stub it at the storage
+// boundary so the real session-replay service still runs.
+jest.mock("back-end/src/services/files/sessionReplay", () => ({
+  isSessionReplayStorageConfigured: () => true,
+  listSessionReplayChunks: jest.fn(async () => ["chunk/0.json.gz"]),
+  getSessionReplayObjectBuffer: jest.fn(async () => mockReplayChunk),
+}));
 
 const ORG_ID = "org_replay_authz";
-const DENIED_PROJECT = "proj_denied";
-const LATE_CLIENT_KEY = "sdk-late";
-const LATE_SESSION_ID = "sess_late";
 
 const READER = { id: "u_reader", email: "reader@example.com" };
 const SCOPED = { id: "u_scoped", email: "scoped@example.com" };
 const SPLIT = { id: "u_split", email: "split@example.com" };
 const VIEWER = { id: "u_viewer", email: "viewer@example.com" };
 
-type ListedSession = {
-  id: string;
-  userId: string;
-  attributes: Record<string, string>;
-  urlsVisited: string[];
-  urlFirst: string;
-  pageTitle: string;
-  userAgent: string;
-  country: string;
-};
+type ListedSession = Pick<
+  SessionReplayInterface,
+  | "id"
+  | "userId"
+  | "attributes"
+  | "urlsVisited"
+  | "urlFirst"
+  | "pageTitle"
+  | "userAgent"
+  | "country"
+>;
 
-type LookupControl = { includeLate: boolean; calls: number };
-
-function lookupControl(): LookupControl {
-  return (
-    findSDKConnectionsByOrganization as typeof findSDKConnectionsByOrganization & {
-      mockControl: LookupControl;
-    }
-  ).mockControl;
-}
-
-const eventsMock = jest.mocked(getSessionReplayEventsByStoragePrefix);
+const eventsMock = jest.mocked(listSessionReplayChunks);
 
 function connection(
   id: string,
   key: string,
   projects: string[],
 ): SDKConnectionInterface {
-  return {
+  return sdkConnectionFactory.build({
     id,
     name: id,
     organization: ORG_ID,
-    dateCreated: new Date("2026-04-01T00:00:00.000Z"),
-    dateUpdated: new Date("2026-04-01T00:00:00.000Z"),
-    languages: ["javascript"],
     environment: "production",
     projects,
-    encryptPayload: false,
-    encryptionKey: "",
     key,
-    connected: false,
-    proxy: {
-      enabled: false,
-      host: "",
-      signingKey: "",
-      connected: false,
-      version: "",
-      error: "",
-      lastError: null,
-    },
-  };
+  });
 }
 
 function row(input: {
@@ -221,15 +171,6 @@ const FIXTURES: SessionReplayRow[] = [
     title: "Account All",
     country: "JP",
     started: "2026-04-29 17:45:11.000",
-  }),
-  row({
-    id: LATE_SESSION_ID,
-    key: LATE_CLIENT_KEY,
-    userId: "end-user-late",
-    url: "https://shop.example/account/late",
-    title: "Account Late",
-    country: "CA",
-    started: "2026-04-29 17:46:11.000",
   }),
 ];
 
@@ -377,9 +318,6 @@ describe("GET /session-replay view permission", () => {
   beforeEach(async () => {
     await isReady;
     actorEmail = VIEWER.email;
-    const control = lookupControl();
-    control.includeLate = false;
-    control.calls = 0;
     eventsMock.mockClear();
 
     runQuerySpy?.mockRestore();
@@ -489,16 +427,9 @@ describe("GET /session-replay view permission", () => {
     runQuerySpy = undefined;
   });
 
-  async function getAs(
-    member: { email: string },
-    path: string,
-    { includeLate = false }: { includeLate?: boolean } = {},
-  ) {
+  async function getAs(member: { email: string }, path: string) {
     actorEmail = member.email;
     installSessionMiddleware();
-    const control = lookupControl();
-    control.includeLate = includeLate;
-    control.calls = 0;
     return request(app).get(path).set("x-organization", ORG_ID);
   }
 
@@ -535,13 +466,10 @@ describe("GET /session-replay view permission", () => {
       userAgent: "Mozilla/5.0 (end-user-a)",
       country: "US",
     });
-    expect(ids(response.body.sessions)).not.toContain(LATE_SESSION_ID);
   });
 
   it("hides recorded browsing metadata from a read-only member", async () => {
-    const response = await getAs(READER, "/session-replay", {
-      includeLate: true,
-    });
+    const response = await getAs(READER, "/session-replay");
 
     expect(response.status).toBe(200);
     expect(ids(response.body.sessions)).toEqual([]);
@@ -549,36 +477,40 @@ describe("GET /session-replay view permission", () => {
   });
 
   it("hides recorded browsing metadata from a member with only project read access", async () => {
-    const response = await getAs(SCOPED, "/session-replay", {
-      includeLate: true,
-    });
+    const response = await getAs(SCOPED, "/session-replay");
 
     expect(response.status).toBe(200);
     expect(ids(response.body.sessions)).toEqual([]);
     expect(leakedMarkers(response.body, [])).toEqual([]);
   });
 
-  // viewSessionReplay is a read-only permission, so a connection is viewable
-  // when ANY of its projects grants it. SPLIT is admin on proj_a only, so the
-  // proj_a connection, the proj_a+proj_b connection, and the all-projects
-  // connection are all admitted; the proj_b-only connection is not.
-  it("admits every SDK connection that touches a project granting view session replay", async () => {
-    const response = await getAs(SPLIT, "/session-replay", {
-      includeLate: true,
-    });
+  // Authority is strict per connection: every project on the connection must
+  // grant. SPLIT is admin on proj_a only, so the multi-project and all-projects
+  // connections are both refused.
+  it("returns a session only when every project on its SDK connection grants view session replay", async () => {
+    const response = await getAs(SPLIT, "/session-replay");
 
     expect(response.status).toBe(200);
-    expect(ids(response.body.sessions)).toEqual(
-      ["sess_a", "sess_all", "sess_both"].sort(),
+    expect(ids(response.body.sessions)).toEqual(["sess_a"]);
+    const allowed = FIXTURES.find(
+      (fixture) => fixture.session_replay_id === "sess_a",
     );
-    expect(ids(response.body.sessions)).not.toContain("sess_b");
-    const returned = (response.body.sessions as ListedSession[]) ?? [];
-    expect(returned.map((session) => session.userId)).not.toContain(
-      "end-user-b",
-    );
-    expect(returned.flatMap((session) => session.urlsVisited)).not.toContain(
-      "https://shop.example/account/b",
-    );
+    expect(
+      leakedMarkers(
+        response.body,
+        allowed
+          ? [
+              allowed.user_id,
+              allowed.url_first,
+              allowed.page_title,
+              allowed.user_agent,
+              allowed.country,
+              allowed.attributes.email,
+              ...allowed.urls_visited,
+            ]
+          : [],
+      ),
+    ).toEqual([]);
     const sessionA = (response.body.sessions as ListedSession[]).find(
       (session) => session.id === "sess_a",
     );
@@ -586,34 +518,16 @@ describe("GET /session-replay view permission", () => {
     expect(sessionA?.urlsVisited).toContain("https://shop.example/account/a");
   });
 
-  // The project query param narrows an already-authorized set; it is not itself
-  // a permission boundary. Filtering to proj_b — which SPLIT can read but holds
-  // no replay grant on — still cannot reach the proj_b-only connection. It does
-  // surface the connections spanning proj_a, which is the documented cost of
-  // scoping replay authority by SDK connection rather than by session.
-  it("cannot reach a project-scoped connection through the project filter", async () => {
-    const response = await getAs(SPLIT, "/session-replay?project=proj_b", {
-      includeLate: true,
-    });
+  it("does not list another project's recordings when the caller filters to a project they can read", async () => {
+    const response = await getAs(SPLIT, "/session-replay?project=proj_b");
 
     expect(response.status).toBe(200);
-    expect(ids(response.body.sessions)).not.toContain("sess_b");
-    expect(ids(response.body.sessions)).toEqual(
-      ["sess_all", "sess_both"].sort(),
-    );
-    const returned = (response.body.sessions as ListedSession[]) ?? [];
-    expect(returned.map((session) => session.userId)).not.toContain(
-      "end-user-b",
-    );
-    expect(returned.flatMap((session) => session.urlsVisited)).not.toContain(
-      "https://shop.example/account/b",
-    );
+    expect(ids(response.body.sessions)).toEqual([]);
+    expect(leakedMarkers(response.body, [])).toEqual([]);
   });
 
   it("keeps one recording behind view session replay for a member who can read the project", async () => {
-    const response = await getAs(SCOPED, "/session-replay/sess_b", {
-      includeLate: true,
-    });
+    const response = await getAs(SCOPED, "/session-replay/sess_b");
 
     expect(response.status).toBe(404);
     expect(response.body.message).toBe("Session not found");

@@ -432,6 +432,26 @@ describe("SessionReplayModel — list()", () => {
 // getBySessionId()
 // ---------------------------------------------------------------------------
 
+describe("SessionReplayModel — permitted key memoization", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("looks up SDK connections once across list() and getBySessionId()", async () => {
+    const { findSDKConnectionsByOrganization } = jest.requireMock<
+      typeof import("back-end/src/models/SdkConnectionModel")
+    >("back-end/src/models/SdkConnectionModel");
+    mockListSessionReplays.mockResolvedValue([]);
+    mockGetSessionReplayChunksBySessionId.mockResolvedValue([makeRow()]);
+
+    const model = new SessionReplayModel(makeContext());
+    await model.list();
+    await model.getBySessionId("sess_abc123");
+
+    expect(findSDKConnectionsByOrganization).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("SessionReplayModel — getBySessionId()", () => {
   beforeEach(() => {
     jest.clearAllMocks();

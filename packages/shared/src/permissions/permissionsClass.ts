@@ -190,6 +190,10 @@ export class Permissions {
     );
   };
 
+  public canViewSomeSessionReplays = (): boolean => {
+    return this.holdsSomewhere("viewSessionReplay");
+  };
+
   public canDeleteSessionReplay = (
     session?: { projects?: string[] } | null,
   ): boolean => {

@@ -46,13 +46,11 @@ const collaborator = permissionsFor({ ...noaccess, role: "collaborator" });
 
 describe("the page gate matches the sidebar nav", () => {
   it.each([
-    ["engineer in prj_a", engineerOfA, true],
-    ["engineer org-wide", globalEngineer, true],
-    ["collaborator", collaborator, false],
-  ])("%s", (_label, permissions, expected) => {
-    expect(permissions.canViewSessionReplay({})).toBe(expected);
-    expect(permissions.canViewSessionReplay({ projects: [] })).toBe(expected);
-    expect(permissions.canViewSessionReplay(null)).toBe(expected);
+    { label: "engineer in prj_a", permissions: engineerOfA, expected: true },
+    { label: "engineer org-wide", permissions: globalEngineer, expected: true },
+    { label: "collaborator", permissions: collaborator, expected: false },
+  ])("$label", ({ permissions, expected }) => {
+    expect(permissions.canViewSomeSessionReplays()).toBe(expected);
   });
 });
 
@@ -66,10 +64,10 @@ describe("authority scopes each SDK connection to its own projects", () => {
     );
   });
 
-  it("admits a multi-project connection on a single granted project", () => {
+  it("refuses a multi-project connection unless every project grants", () => {
     expect(
       engineerOfA.canViewSessionReplay({ projects: ["prj_a", "prj_b"] }),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("gives an org-wide grant every connection", () => {
@@ -94,28 +92,42 @@ describe("a readable connection implies a readable page", () => {
   ];
 
   it.each([
-    ["engineer in prj_a", engineerOfA, ["ck_a", "ck_all"]],
-    ["engineer org-wide", globalEngineer, ["ck_a", "ck_b", "ck_all"]],
-    ["collaborator", collaborator, []],
-  ])("%s", (_label, permissions, expectedKeys) => {
+    {
+      label: "engineer in prj_a",
+      permissions: engineerOfA,
+      expectedKeys: ["ck_a"],
+    },
+    {
+      label: "engineer org-wide",
+      permissions: globalEngineer,
+      expectedKeys: ["ck_a", "ck_b", "ck_all"],
+    },
+    { label: "collaborator", permissions: collaborator, expectedKeys: [] },
+  ])("$label", ({ permissions, expectedKeys }) => {
     const readable = connections
       .filter((c) => permissions.canViewSessionReplay({ projects: c.projects }))
       .map((c) => c.key);
 
     expect(readable).toEqual(expectedKeys);
-    expect(permissions.canViewSessionReplay({})).toBe(readable.length > 0);
+  });
+
+  it("opens the page for a project grantee who can still see no org-wide connection", () => {
+    expect(engineerOfA.canViewSomeSessionReplays()).toBe(true);
+    expect(engineerOfA.canViewSessionReplay({ projects: [] })).toBe(false);
   });
 });
 
-describe("delete does not inherit the read-only union", () => {
+describe("view and delete are scoped the same way", () => {
   const replayAdminOfA = permissionsFor({
     ...noaccess,
     projectRoles: [rule("prj_a", "sessionReplayFull")],
   });
 
-  it("opens the unscoped view check but not the unscoped delete check", () => {
-    expect(replayAdminOfA.canViewSessionReplay({})).toBe(true);
+  it("refuses both unscoped checks for a project-only grant", () => {
+    expect(replayAdminOfA.canViewSessionReplay({})).toBe(false);
     expect(replayAdminOfA.canDeleteSessionReplay({})).toBe(false);
+    // ...while the control-side gate still opens the page.
+    expect(replayAdminOfA.canViewSomeSessionReplays()).toBe(true);
   });
 
   it("scopes delete to the granted project only", () => {

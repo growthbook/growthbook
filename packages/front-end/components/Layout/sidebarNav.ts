@@ -200,7 +200,7 @@ export const navlinks: NavGroup[] = [
         beta: true,
         filter: ({ gb, permissionsUtils }) =>
           !!gb?.isOn("session-replays") &&
-          permissionsUtils.canViewSessionReplay({}),
+          permissionsUtils.canViewSomeSessionReplays(),
       },
     ],
   },
