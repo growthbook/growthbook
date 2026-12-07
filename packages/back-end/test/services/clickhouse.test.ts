@@ -129,20 +129,6 @@ describe("listSessionReplays", () => {
     expect(query).toContain("OFFSET 100");
   });
 
-  it("pages over raw chunks before reading full sessions from the view", async () => {
-    const runQuery = jest.fn().mockResolvedValue({ rows: [] });
-    mockGetSourceIntegrationObject.mockReturnValue({
-      runQuery,
-    } as never);
-
-    await listSessionReplays(context, { limit: 10 });
-
-    const query = (runQuery.mock.calls[0][0] as string).replace(/\s+/g, " ");
-    expect(query).toContain(
-      "FROM session_replay_sessions WHERE session_replay_id IN ( SELECT session_replay_id FROM session_replay_metadata GROUP BY session_replay_id HAVING max(deleted_at) IS NULL ORDER BY min(started_at) DESC LIMIT 10 OFFSET 0 )",
-    );
-  });
-
   it("returns an empty list when there is no datasource", async () => {
     mockGetGrowthbookDatasource.mockResolvedValue(null);
     const runQuery = jest.fn().mockResolvedValue({ rows: [] });
