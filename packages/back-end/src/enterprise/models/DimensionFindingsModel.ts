@@ -156,9 +156,10 @@ export class DimensionFindingsModel extends BaseClass {
   }
 
   protected canRead(doc: DimensionFindingsInterface) {
-    const { experiment } = this.getForeignRefs(doc);
+    const { experiment } = this.getForeignRefs(doc, false);
+    if (!experiment) return false;
     return this.context.permissions.canReadSingleProjectResource(
-      experiment?.project,
+      experiment.project,
     );
   }
   // Writes only ever come from server-side update code, never a request body.
