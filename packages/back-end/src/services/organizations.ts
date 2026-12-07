@@ -78,7 +78,11 @@ import { MetricInterface } from "shared/types/metric";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterface } from "shared/types/datasource";
 import { LegacyExperimentPhase } from "shared/types/experiment";
-import { PValueCorrection } from "shared/types/stats";
+import {
+  DifferenceType,
+  PValueCorrection,
+  StatsEngine,
+} from "shared/types/stats";
 import { getScopedSettings } from "shared/settings";
 import { TeamInterface } from "shared/types/team";
 import { isExpired } from "shared/api-key-expiration";
@@ -167,6 +171,7 @@ import { ProjectModel } from "back-end/src/models/ProjectModel";
 import { findVercelInstallationByInstallationId } from "back-end/src/models/VercelNativeIntegrationModel";
 import { findSDKConnectionsByOrganization } from "back-end/src/models/SdkConnectionModel";
 import { assertEventForwarderKeyStaysWithDestination } from "back-end/src/services/eventForwarder/config";
+import { assertDimensionWriteAllowed } from "back-end/src/services/dimensions";
 import {
   encryptParams,
   getSourceIntegrationObject,
@@ -371,6 +376,43 @@ export async function getSignificanceSettingsForProject(
     pValueThreshold:
       settings.pValueThreshold.value ?? DEFAULT_P_VALUE_THRESHOLD,
     pValueCorrection: settings.pValueCorrection.value ?? null,
+  };
+}
+
+/**
+ * The settings `getMetricResultStatus` needs to call a metric's result won,
+ * lost or not significant: the stats engine, the significance thresholds and
+ * the metric defaults. The p-value threshold is the one the analysis ran at
+ * when it stored one, so that the status only changes when the results do.
+ */
+export async function getMetricResultStatusSettings(
+  context: ReqContext,
+  projectId: string | undefined,
+  analysisSettings: {
+    statsEngine: StatsEngine;
+    pValueThreshold?: number;
+    differenceType?: DifferenceType;
+  },
+): Promise<{
+  statsEngine: StatsEngine;
+  differenceType: DifferenceType;
+  pValueThreshold: number;
+  ciUpper: number;
+  ciLower: number;
+  metricDefaults: MetricDefaults;
+}> {
+  const significance = await getSignificanceSettingsForProject(
+    context,
+    projectId,
+  );
+  return {
+    statsEngine: analysisSettings.statsEngine,
+    differenceType: analysisSettings.differenceType ?? "relative",
+    pValueThreshold:
+      analysisSettings.pValueThreshold ?? significance.pValueThreshold,
+    ciUpper: significance.ciUpper,
+    ciLower: significance.ciLower,
+    metricDefaults: getMetricDefaultsForOrg(context),
   };
 }
 
@@ -1646,11 +1688,21 @@ export async function importConfig(
           const existing = await findDimensionById(k, organization.id);
           if (
             existing
-              ? !context.permissions.canUpdateDimension()
-              : !context.permissions.canCreateDimension()
+              ? !context.permissions.canUpdateDimension(existing, d)
+              : !context.permissions.canCreateDimension(d)
           ) {
             context.permissions.throwPermissionError();
           }
+          const next = { ...existing, ...d };
+          const datasource = await getDataSourceById(context, next.datasource);
+          if (!datasource)
+            throw new Error(`Could not find Data Source ${next.datasource}`);
+          await assertDimensionWriteAllowed(
+            context,
+            datasource,
+            { ...next, id: k },
+            existing ?? undefined,
+          );
           if (existing) {
             const updates: Partial<DimensionInterface> = {
               ...d,

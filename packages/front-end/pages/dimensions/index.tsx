@@ -84,9 +84,7 @@ const DimensionsPage: FC = () => {
   const { getOwnerDisplay } = useUser();
 
   const permissionsUtil = usePermissionsUtil();
-  const hasCreateDimensionPermission = permissionsUtil.canCreateDimension();
-  const hasEditDimensionPermission = permissionsUtil.canUpdateDimension();
-  const hasDeleteDimensionPermissions = permissionsUtil.canDeleteDimension();
+  const hasCreateDimensionPermission = permissionsUtil.canCreateDimension({});
   const orgCanCreateDimensions = hasFileConfig()
     ? envAllowsCreatingDimensions()
     : true;
@@ -346,7 +344,7 @@ const DimensionsPage: FC = () => {
                     </TableCell>
                     {!s.managedBy ? (
                       <TableCell>
-                        {hasEditDimensionPermission ? (
+                        {permissionsUtil.canUpdateDimension(s, {}) ? (
                           <a
                             href="#"
                             className="tr-hover text-primary mr-3"
@@ -359,7 +357,7 @@ const DimensionsPage: FC = () => {
                             <FaPencilAlt />
                           </a>
                         ) : null}
-                        {hasDeleteDimensionPermissions ? (
+                        {permissionsUtil.canDeleteDimension(s) ? (
                           <DeleteButton
                             useRadix={false}
                             link={true}

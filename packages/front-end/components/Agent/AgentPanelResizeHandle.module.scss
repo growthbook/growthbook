@@ -1,53 +1,9 @@
-// 8px wide, centred on the panel's 1px left border. The line shows on hover
-// (after a moment, so passing over it doesn't flash), while dragging and on
-// keyboard focus; violet past the snap point.
-.handle {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -4px;
-  z-index: 2;
-  width: 8px;
-  cursor: col-resize;
-  touch-action: none;
-
-  &::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 3px;
-    width: 2px;
-    background: transparent;
-    transition: background-color 150ms ease-out;
-  }
-
-  &:hover::after {
-    background: var(--slate-a8);
-    transition-delay: 150ms;
-  }
-
-  &:focus {
-    outline: none;
-  }
-
-  &:focus-visible::after,
-  &.dragging::after {
-    background: var(--violet-9);
-    transition-delay: 0s;
-  }
-
-  &.snapping::after {
-    width: 4px;
-    left: 2px;
-    background: var(--violet-10);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    &::after {
-      transition: none;
-    }
-  }
+// Past the snap point the line thickens. Tripled to outrank the shared
+// handle's dragging line (RailResizeHandle.module.scss).
+.snapping.snapping.snapping::after {
+  width: 4px;
+  left: 4px;
+  background: var(--violet-10);
 }
 
 // Where the "Release to expand" tooltip points from: the edge's middle.

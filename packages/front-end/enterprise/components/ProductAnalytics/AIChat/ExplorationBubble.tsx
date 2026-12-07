@@ -114,7 +114,7 @@ export default function ExplorationBubble({
                 color="violet"
                 onClick={() => setShowSaveModal(true)}
               >
-                Save to Dashboard
+                Save to dashboard
               </Button>
             )}
           {explorerUrl && (
@@ -143,7 +143,6 @@ export default function ExplorationBubble({
             exploration={chartData.exploration}
             error={chartData.exploration?.error ?? null}
             submittedExploreState={chartData.config}
-            loading={false}
           />
         </Flex>
       ) : isTable ? (

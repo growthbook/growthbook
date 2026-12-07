@@ -16,10 +16,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Box, Tabs as RadixTabs } from "@radix-ui/themes";
+import { Tabs as RadixTabs } from "@radix-ui/themes";
 import { PiCaretDown } from "react-icons/pi";
 import useURLHash from "@/hooks/useURLHash";
-import { useTabsTop } from "@/components/Layout/pageTopOffset";
 import { radixSize, Size } from "@/ui/sizes";
 import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
 
@@ -380,50 +379,6 @@ export const TabsList = forwardRef<HTMLDivElement, TabsListProps>(
           ) : null}
         </RadixTabs.List>
       </TabsOverflowContext.Provider>
-    );
-  },
-);
-
-type StickyTabsListProps = { pinnedClass?: string } & TabsListProps;
-
-export const StickyTabsList = forwardRef<HTMLDivElement, StickyTabsListProps>(
-  function StickyTabsList({ pinnedClass = "pinned", ...props }, ref) {
-    const tabsRef = useRef<HTMLDivElement>(null);
-    const [headerPinned, setHeaderPinned] = useState(false);
-    const pinnedTopPx = useTabsTop();
-
-    useEffect(() => {
-      const observer = new IntersectionObserver(
-        ([entry]) => {
-          setHeaderPinned(entry.intersectionRatio < 1);
-        },
-        {
-          root: null, // Use the viewport as the root
-          rootMargin: `-${pinnedTopPx}px`,
-          threshold: 0.01, // Trigger when first pixel leaves
-        },
-      );
-      if (tabsRef.current) {
-        observer.observe(tabsRef.current);
-      }
-      return () => observer.disconnect();
-    }, [pinnedTopPx]);
-
-    return (
-      <Box
-        className={`${headerPinned ? pinnedClass || "" : ""} tabwrap sticky`}
-        style={{ top: "var(--tabs-top)" }}
-      >
-        {/* This is needed as for some reason the intersection observer doesn't work on the position:sticky element-even with the right margin offsets. */}
-        <Box
-          ref={tabsRef}
-          style={{
-            position: "absolute",
-            top: -1,
-          }}
-        ></Box>
-        <TabsList {...props} ref={ref} />
-      </Box>
     );
   },
 );

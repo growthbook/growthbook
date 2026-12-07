@@ -27,6 +27,8 @@ import { DraftConflict } from "shared/types/draft-conflict";
 import {
   paginationQueryFields,
   type ApiSavedGroupUpload,
+  type SavedGroupWarehouseImportResponse,
+  type SavedGroupWarehouseImportSource,
   type SavedGroupUploadDetails,
 } from "shared/validators";
 import { findAllReferencedSavedGroupIds } from "shared/sdk-versioning";
@@ -43,6 +45,11 @@ import { AuthRequest } from "back-end/src/types/AuthRequest";
 import { validatePagination } from "back-end/src/util/handler";
 import { ApiErrorResponse } from "back-end/types/api";
 import { getContextFromReq } from "back-end/src/services/organizations";
+import {
+  getWarehouseImport,
+  startWarehouseImport,
+} from "back-end/src/services/savedGroupWarehouseImports";
+import { toSavedGroupWarehouseImportResponse } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { parseIdsQuery } from "back-end/src/util/validation";
 import {
   assertUsableUploadVersion,
@@ -1321,6 +1328,44 @@ export const getSavedGroupsMetadata = async (
 // endregion GET /saved-groups/metadata
 
 // region remote saved group uploads
+
+export const postSavedGroupWarehouseImport = async (
+  req: AuthRequest<{ source: SavedGroupWarehouseImportSource }, { id: string }>,
+  res: Response<{
+    status: 200;
+    warehouseImport: SavedGroupWarehouseImportResponse;
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const started = await startWarehouseImport(
+    context,
+    req.params.id,
+    req.body.source,
+  );
+  return res.status(200).json({
+    status: 200,
+    warehouseImport: toSavedGroupWarehouseImportResponse(started),
+  });
+};
+
+export const getSavedGroupWarehouseImport = async (
+  req: AuthRequest<never, { id: string; importId: string }>,
+  res: Response<{
+    status: 200;
+    warehouseImport: SavedGroupWarehouseImportResponse;
+  }>,
+) => {
+  const context = getContextFromReq(req);
+  const found = await getWarehouseImport(
+    context,
+    req.params.id,
+    req.params.importId,
+  );
+  return res.status(200).json({
+    status: 200,
+    warehouseImport: toSavedGroupWarehouseImportResponse(found),
+  });
+};
 
 export const getSavedGroupUploads = async (
   req: AuthRequest<

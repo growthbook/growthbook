@@ -10,18 +10,18 @@ import {
   isScopedConfig,
   orderConfigsByLineage,
 } from "shared/util";
-import { Box, Flex } from "@radix-ui/themes";
-import { PiPlus } from "react-icons/pi";
+import { Box } from "@radix-ui/themes";
+import ConfigOptionLabel from "@/components/Configs/ConfigOptionLabel";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import { validatedSubmit } from "@/ui/Modal/validatedSubmit";
 import Field from "@/components/Forms/Field";
 import SelectField from "@/components/Forms/SelectField";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import SelectOwner from "@/components/Owner/SelectOwner";
-import MarkdownInput from "@/components/Markdown/MarkdownInput";
+import TagsDescriptionFields from "@/components/Features/FeatureModal/TagsDescriptionFields";
+import AnimatedHeight from "@/components/AnimatedHeight";
 import Callout from "@/ui/Callout";
 import Checkbox from "@/ui/Checkbox";
-import Link from "@/ui/Link";
 import Text from "@/ui/Text";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
@@ -93,11 +93,7 @@ export default function ConfigModal({
     ? getConfigParentKey(existing ?? {}) === null
     : !(parentKey ?? "");
 
-  // Description is opt-in behind a "+ Add a description" link, expanded by
-  // default when one already exists.
-  const [showDescription, setShowDescription] = useState(
-    !!existing?.description || focusDescription,
-  );
+  const [uploading, setUploading] = useState(false);
 
   const permissionsUtil = usePermissionsUtil();
 
@@ -168,7 +164,7 @@ export default function ConfigModal({
         : permissionsUtil.canCreateConfig({ project: p.id }),
     )
     .map((p) => ({ label: p.name, value: p.id }));
-  // "All projects" is the global scope, which is its own authority — offering it
+  // "All Projects" is the global scope, which is its own authority — offering it
   // to a project-limited creator produced a guaranteed rejection on submit.
   const canGlobalScope = editing
     ? permissionsUtil.canRevisionAction("config", "draft", { project: "" })
@@ -209,7 +205,8 @@ export default function ConfigModal({
               body: JSON.stringify({
                 name: values.name,
                 owner: values.owner,
-                description: values.description || undefined,
+                description:
+                  values.description || (existing.description ? "" : undefined),
                 // A setting never stored and still at its default would
                 // otherwise be staged as a change on every edit.
                 ...(existing.project !== undefined || values.project !== ""
@@ -260,145 +257,113 @@ export default function ConfigModal({
           await router.push(href);
         }
       })}
+      ctaEnabled={!uploading}
     >
-      {!editing && (
-        <Callout status="info" mb="3">
-          Configs are referenced from a Feature Flag — define the fields and
-          values here, then reference the Config from a Feature Flag to deliver
-          it to your SDKs.
-        </Callout>
-      )}
+      <AnimatedHeight>
+        {!editing && (
+          <Callout status="info" mb="3">
+            Configs are referenced from a Feature Flag — define the fields and
+            values here, then reference the Config from a Feature Flag to
+            deliver it to your SDKs.
+          </Callout>
+        )}
 
-      {editing && existing && revisionCtx && (
-        <ConstantDraftSelectorForChanges
-          constantId={existing.id}
-          openRevisions={revisionCtx.openRevisions}
-          allRevisions={revisionCtx.allRevisions}
-          mode={draft.draftMode}
-          setMode={draft.setDraftMode}
-          selectedDraftId={draft.draftSelectedId}
-          setSelectedDraftId={draft.setDraftSelectedId}
-          canAutoPublish={draft.canAutoPublish}
-          approvalRequired={draft.selectorApprovalRequired}
-          metadataOnly={draft.metadataOnly}
-        />
-      )}
-
-      <Field label="Name" required {...form.register("name")} />
-      <Field
-        label="Key"
-        required
-        disabled={editing}
-        {...form.register("key", {
-          onChange: () => {
-            keyTouched.current = true;
-          },
-        })}
-      />
-
-      {showDescription ? (
-        <Box mb="3">
-          <Box mb="1">
-            <Text as="label" weight="semibold">
-              Description
-            </Text>
-          </Box>
-          <MarkdownInput
-            value={form.watch("description")}
-            setValue={(v) => form.setValue("description", v)}
-            placeholder="Add notes about this Config (markdown supported)"
-            autofocus={focusDescription}
-            autofocusAtEnd
-            showButtons={false}
-            hidePreview={false}
+        {editing && existing && revisionCtx && (
+          <ConstantDraftSelectorForChanges
+            constantId={existing.id}
+            openRevisions={revisionCtx.openRevisions}
+            allRevisions={revisionCtx.allRevisions}
+            mode={draft.draftMode}
+            setMode={draft.setDraftMode}
+            selectedDraftId={draft.draftSelectedId}
+            setSelectedDraftId={draft.setDraftSelectedId}
+            canAutoPublish={draft.canAutoPublish}
+            approvalRequired={draft.selectorApprovalRequired}
+            metadataOnly={draft.metadataOnly}
           />
-        </Box>
-      ) : (
-        <Link
-          mb="3"
-          onClick={(e) => {
-            e.preventDefault();
-            setShowDescription(true);
-          }}
-        >
-          <Flex align="center" gap="1">
-            <PiPlus />
-            <Text weight="medium">Add a description</Text>
-          </Flex>
-        </Link>
-      )}
+        )}
 
-      {!editing && (
-        <SelectField
-          label="Parent Config (optional)"
-          value={form.watch("parent")}
-          onChange={(v) => form.setValue("parent", v)}
-          options={parentOptions}
-          initialOption="None (base Config)"
-          sort={false}
-          formatOptionLabel={(option, meta) => {
-            const { value, label } = option;
-            if (!value) return <span>{label}</span>;
-            const depth = (option as { depth?: number }).depth ?? 0;
-            return (
-              <Flex
-                as="span"
-                align="center"
-                gap="1"
-                width="100%"
-                style={
-                  meta.context === "menu" && depth
-                    ? { paddingLeft: depth * 16 }
-                    : undefined
-                }
-              >
-                <span>{label}</span>
-                <code style={{ marginLeft: "auto", color: "var(--slate-12)" }}>
-                  {value}
-                </code>
-              </Flex>
-            );
-          }}
-          helpText="A child inherits its parent's fields and overrides a subset."
+        <Field label="Name" required {...form.register("name")} />
+        <Field
+          label="Key"
+          required
+          disabled={editing}
+          {...form.register("key", {
+            onChange: () => {
+              keyTouched.current = true;
+            },
+          })}
         />
-      )}
 
-      {/* Composition (mixins) is added after creation, inline on the config
+        {!editing && (
+          <SelectField
+            label="Parent Config (optional)"
+            value={form.watch("parent")}
+            onChange={(v) => form.setValue("parent", v)}
+            options={parentOptions}
+            initialOption="None (base Config)"
+            sort={false}
+            formatOptionLabel={(option, meta) => {
+              const { value, label } = option;
+              if (!value) return <span>{label}</span>;
+              return (
+                <ConfigOptionLabel
+                  name={label}
+                  configKey={value}
+                  depth={(option as { depth?: number }).depth}
+                  inMenu={meta.context === "menu"}
+                />
+              );
+            }}
+            helpText="A child inherits its parent's fields and overrides a subset."
+          />
+        )}
+
+        {/* Composition (mixins) is added after creation, inline on the config
           page. The REST create API still accepts `extends` directly. */}
 
-      {projectOptions.length > 0 && (
-        <SelectField
-          label="Project"
-          value={form.watch("project")}
-          options={projectOptions}
-          initialOption={canGlobalScope ? "All projects" : undefined}
-          onChange={(v) => form.setValue("project", v)}
-        />
-      )}
-
-      {editing && (
-        <SelectOwner
-          placeholder="Optional"
-          value={form.watch("owner")}
-          onChange={(v) => form.setValue("owner", v)}
-        />
-      )}
-
-      {isBaseSelection && (
-        <Box mt="3">
-          <Checkbox
-            label="Allow extra fields"
-            description={
-              <Text weight="regular" color="text-high">
-                This Config, its child Configs and Feature Flag rules can set
-                keys beyond the schema.
-              </Text>
-            }
-            value={form.watch("extensible")}
-            setValue={(v) => form.setValue("extensible", v)}
+        {projectOptions.length > 0 && (
+          <SelectField
+            label="Project"
+            value={form.watch("project")}
+            options={projectOptions}
+            initialOption={canGlobalScope ? "All Projects" : undefined}
+            onChange={(v) => form.setValue("project", v)}
           />
-        </Box>
-      )}
+        )}
+
+        {editing && (
+          <SelectOwner
+            placeholder="Optional"
+            value={form.watch("owner")}
+            onChange={(v) => form.setValue("owner", v)}
+          />
+        )}
+
+        {isBaseSelection && (
+          <Box mt="3">
+            <Checkbox
+              label="Allow extra fields"
+              description={
+                <Text weight="regular" color="text-high">
+                  This Config, its child Configs and Feature Flag rules can set
+                  keys beyond the schema.
+                </Text>
+              }
+              value={form.watch("extensible")}
+              setValue={(v) => form.setValue("extensible", v)}
+            />
+          </Box>
+        )}
+        <TagsDescriptionFields
+          mt="4"
+          description={form.watch("description")}
+          setDescription={(v) => form.setValue("description", v)}
+          entityLabel="Config"
+          focusDescription={focusDescription}
+          onUploadingChange={setUploading}
+        />
+      </AnimatedHeight>
     </ModalStandard>
   );
 }

@@ -69,6 +69,10 @@ import {
   isRowFilterComplete,
 } from "@/components/FactTables/rowFilterUtils";
 import { renumberStepNames } from "@/components/FactTables/funnelStepUpdates";
+import {
+  formatExplorerValue,
+  type ExplorerValueFormat,
+} from "@/enterprise/components/ProductAnalytics/valueFormat";
 
 export const EXPLORER_TYPE_LABELS: Record<DatasetType, string> = {
   metric: "Metric",
@@ -194,6 +198,13 @@ export function explorationPollDelayMs(elapsedSec: number): number {
   if (elapsedSec < 300) return 10000;
   if (elapsedSec < 600) return 20000;
   return 0;
+}
+
+export function getQueryTimeoutErrorMessage(
+  datasetType: ExplorationConfig["dataset"]["type"],
+): string {
+  const fewerSteps = datasetType === "funnel" ? " or fewer steps" : "";
+  return `This query is taking longer than expected. Try a shorter date range${fewerSteps}, then run again.`;
 }
 
 export const VALUE_TYPE_OPTIONS: {
@@ -1569,7 +1580,14 @@ export function formatDateByGranularity(
  */
 export type ExplorationTableColumnFormat =
   | { type: "text" }
-  | { type: "number"; fractionDigits: number };
+  | { type: "number"; fractionDigits: number }
+  | {
+      type: "value";
+      format: Exclude<ExplorerValueFormat, "">;
+      currency: string;
+      /** The column's shared decimal count, for currency and percentages. */
+      fractionDigits: number;
+    };
 
 /**
  * The single place result-table cells become display strings. Rows hold
@@ -1581,6 +1599,16 @@ export function formatExplorationTableCell(
   format: ExplorationTableColumnFormat | undefined,
 ): string {
   if (value == null) return "";
+  if (
+    format?.type === "value" &&
+    typeof value === "number" &&
+    Number.isFinite(value)
+  ) {
+    return formatExplorerValue(value, format.format, {
+      currency: format.currency,
+      fractionDigits: format.fractionDigits,
+    });
+  }
   if (
     format?.type === "number" &&
     typeof value === "number" &&
@@ -1598,16 +1626,18 @@ export function formatExplorationTableCell(
  * Column formats for a result table. `textKeys` are label columns. Each group
  * in `numberKeyGroups` shares one decimal count (two when any of its values
  * has a fraction, otherwise none) so a column, or a current/previous pair,
- * reads consistently.
+ * reads consistently. `valueFormats.groupValueFormats` is index-aligned with
+ * `numberKeyGroups`: a group with a format shows it instead of plain numbers.
  */
 export function buildExplorationTableColumnFormats(
   rowData: Record<string, unknown>[],
   textKeys: string[],
   numberKeyGroups: string[][],
+  valueFormats?: { groupValueFormats: ExplorerValueFormat[]; currency: string },
 ): Record<string, ExplorationTableColumnFormat> {
   const formats: Record<string, ExplorationTableColumnFormat> = {};
   for (const key of textKeys) formats[key] = { type: "text" };
-  for (const group of numberKeyGroups) {
+  numberKeyGroups.forEach((group, groupIndex) => {
     const hasFraction = rowData.some((row) =>
       group.some((key) => {
         const v = row[key];
@@ -1616,10 +1646,20 @@ export function buildExplorationTableColumnFormats(
         );
       }),
     );
+    const fractionDigits = hasFraction ? 2 : 0;
+    const format = valueFormats?.groupValueFormats[groupIndex] ?? "";
     for (const key of group) {
-      formats[key] = { type: "number", fractionDigits: hasFraction ? 2 : 0 };
+      formats[key] =
+        valueFormats && format !== ""
+          ? {
+              type: "value",
+              format,
+              currency: valueFormats.currency,
+              fractionDigits,
+            }
+          : { type: "number", fractionDigits };
     }
-  }
+  });
   return formats;
 }
 
