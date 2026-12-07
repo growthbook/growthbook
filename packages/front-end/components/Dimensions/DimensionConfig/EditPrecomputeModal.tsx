@@ -12,6 +12,7 @@ import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
 import Checkbox from "@/ui/Checkbox";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import Tooltip from "@/ui/Tooltip";
 import Table, {
   TableBody,
@@ -189,12 +190,12 @@ export default function EditPrecomputeModal({
                       </Flex>
                     </TableCell>
                     <TableCell>
-                      <Text
+                      <TruncatedText
+                        text={row.name}
                         weight="medium"
                         color={reason ? "text-low" : undefined}
-                      >
-                        {row.name}
-                      </Text>
+                        maxWidth={280}
+                      />
                     </TableCell>
                     <TableCell>{row.sourceLabel}</TableCell>
                     <TableCell>

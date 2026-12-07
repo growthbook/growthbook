@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { Box, Flex } from "@radix-ui/themes";
 import { PiCheck, PiInfo } from "react-icons/pi";
@@ -8,7 +8,7 @@ import { DataSourceInterfaceWithParams } from "shared/types/datasource";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import { useAuth } from "@/services/auth";
 import { useUser } from "@/services/UserContext";
-import { hasFileConfig } from "@/services/env";
+import { envAllowsCreatingDimensions, hasFileConfig } from "@/services/env";
 import { useSearch } from "@/services/search";
 import {
   datasourceHasWritablePipeline,
@@ -30,6 +30,7 @@ import Heading from "@/ui/Heading";
 import Link from "@/ui/Link";
 import LinkButton from "@/ui/LinkButton";
 import Text from "@/ui/Text";
+import TruncatedText from "@/ui/TruncatedText";
 import TextField from "@/ui/TextField";
 import Tooltip from "@/ui/Tooltip";
 import {
@@ -163,7 +164,9 @@ export default function DimensionsList() {
   const canEditPipeline =
     !!datasource.properties?.supportsWritingTables &&
     hasCommercialFeature("pipeline-mode");
-  const addButton = hasFileConfig() ? null : (
+  const orgCanCreateDimensions =
+    !hasFileConfig() || envAllowsCreatingDimensions();
+  const addButton = !orgCanCreateDimensions ? null : (
     <Tooltip
       content="You don't have permission to add dimensions."
       enabled={!permissionsUtil.canCreateDimension({})}
@@ -316,14 +319,13 @@ export default function DimensionsList() {
             )}
             {!precomputeOffForOrg && overBudget.length > 0 && (
               <Callout status="warning">
-                {overBudget.length === 1 ? (
-                  <>
-                    <Text weight="semibold">{overBudget[0].name}</Text>
-                    {" doesn't"}
-                  </>
-                ) : (
-                  `${overBudget.length} post-stratified dimensions don't`
-                )}{" "}
+                {overBudget.map((r, i) => (
+                  <Fragment key={r.id}>
+                    {i > 0 && (i === overBudget.length - 1 ? " and " : ", ")}
+                    <Text weight="semibold">{r.name}</Text>
+                  </Fragment>
+                ))}
+                {overBudget.length === 1 ? " doesn't " : " don't "}
                 {`fit within the ${MAX_PRECOMPUTED_DIMENSION_CELLS.toLocaleString()}-cell post-stratification limit in every assignment query, so experiments on those queries skip ${overBudget.length === 1 ? "it" : "them"}. Experiments with more than 2 variations fit fewer dimensions.`}
               </Callout>
             )}
@@ -385,7 +387,11 @@ export default function DimensionsList() {
                   return (
                     <TableRow key={row.id}>
                       <TableCell>
-                        <Text weight="medium">{row.name}</Text>
+                        <TruncatedText
+                          text={row.name}
+                          weight="medium"
+                          maxWidth={320}
+                        />
                       </TableCell>
                       <TableCell>{row.sourceLabel}</TableCell>
                       <TableCell>
@@ -468,7 +474,7 @@ function RowActions({
   const permissionsUtil = usePermissionsUtil();
   const dimension = row.sqlDimension;
   const items = dimension
-    ? !dimension.managedBy && !hasFileConfig()
+    ? !dimension.managedBy
       ? [
           permissionsUtil.canUpdateDimension(dimension, {}) && (
             <DropdownMenuItem key="edit" onClick={() => onEdit(dimension)}>
