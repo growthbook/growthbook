@@ -14,6 +14,7 @@ import {
 import DisplayTestQueryResults from "@/components/Settings/DisplayTestQueryResults";
 import ScrollArea from "@/ui/ScrollArea";
 import Callout from "@/ui/Callout";
+import { useCanRefreshDashboard } from "@/enterprise/components/Dashboards/DashboardEditor/DashboardUpdateDisplay";
 import { BlockProps } from ".";
 
 export default function SqlExplorerBlock({
@@ -27,12 +28,20 @@ export default function SqlExplorerBlock({
     }
     return null;
   }, [block]);
+  const canRefresh = useCanRefreshDashboard();
 
   if (savedQuery.resultsExpiredAt) {
     return (
       <Callout status="info">
         Results are removed after {PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS}{" "}
-        days. Click <strong>Update</strong> to run the query again.
+        days.{" "}
+        {canRefresh ? (
+          <>
+            Click <strong>Update</strong> to run the query again.
+          </>
+        ) : (
+          "Ask someone who can run queries on this Data Source to update this block."
+        )}
       </Callout>
     );
   }

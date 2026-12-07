@@ -163,27 +163,37 @@ export default function SqlQueryDetail() {
           />
         )}
 
+        {/* Cleared results are no rows, not an empty answer, so charts and
+            the table would mislead */}
         {savedQuery.resultsExpiredAt ? (
           <Callout status="info">
             Results are removed after {PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS}{" "}
-            days. Click <strong>Refresh</strong> to run the query again.
+            days.{" "}
+            {canEdit ? (
+              <>
+                Click <strong>Refresh</strong> to run the query again.
+              </>
+            ) : (
+              "Ask someone who can edit this report to refresh it."
+            )}
           </Callout>
         ) : null}
 
-        {savedQuery.dataVizConfig?.map((config, index) => (
-          <Box
-            key={index}
-            className="appbox py-4 mb-0"
-            style={{ maxHeight: "500px", overflow: "auto" }}
-          >
-            <DataVisualizationDisplay
-              dataVizConfig={config}
-              rows={savedQuery.results?.results || []}
-            />
-          </Box>
-        ))}
+        {!savedQuery.resultsExpiredAt &&
+          savedQuery.dataVizConfig?.map((config, index) => (
+            <Box
+              key={index}
+              className="appbox py-4 mb-0"
+              style={{ maxHeight: "500px", overflow: "auto" }}
+            >
+              <DataVisualizationDisplay
+                dataVizConfig={config}
+                rows={savedQuery.results?.results || []}
+              />
+            </Box>
+          ))}
 
-        {savedQuery.results ? (
+        {savedQuery.results && !savedQuery.resultsExpiredAt ? (
           <Box
             style={{
               height: 500,

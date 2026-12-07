@@ -50,7 +50,8 @@ type TileState =
   | { status: "loading" }
   // Polling stopped before the first load finished; the server keeps running it
   | { status: "stillRunning" }
-  | { status: "miss" }
+  // expired: the block's stored result was removed for being past retention
+  | { status: "miss"; expired: boolean }
   | { status: "error"; error: string }
   | { status: "ready"; result: TileResult };
 
@@ -65,7 +66,11 @@ export type TileRequest = {
   readCache: boolean;
 };
 
-type Loaded = { primary: ExplorationPoll; comparison: ExplorationPoll | null };
+type Loaded = {
+  primary: ExplorationPoll;
+  comparison: ExplorationPoll | null;
+  expired?: boolean;
+};
 
 const noResult: ExplorationPoll = { data: null, query: null, error: null };
 
@@ -151,10 +156,11 @@ export function useTileResult(request: TileRequest) {
       const commit = (
         primary: ExplorationPoll,
         comparison: ComparisonOutcome,
+        expired = false,
       ) => {
         if (!primary.data) {
           if (primary.error) fail(primary.error);
-          else setState({ status: "miss" });
+          else setState({ status: "miss", expired });
           return;
         }
         const queryFailed = primary.data.status === "error";
@@ -218,7 +224,7 @@ export function useTileResult(request: TileRequest) {
           }
         }
       }
-      commit(loaded.primary, toComparison(loaded.comparison));
+      commit(loaded.primary, toComparison(loaded.comparison), loaded.expired);
     },
     [],
   );
@@ -249,6 +255,7 @@ export function useTileResult(request: TileRequest) {
         return {
           primary: primary.notFound ? noResult : primary,
           comparison: comparison?.notFound ? null : comparison,
+          expired: primary.notFound,
         };
       };
       if (!request.readCache || !config) return loadStored();
