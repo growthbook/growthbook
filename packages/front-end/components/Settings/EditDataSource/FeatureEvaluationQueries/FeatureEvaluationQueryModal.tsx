@@ -11,7 +11,6 @@ import {
   getFeatureUsageIdentifierColumn,
   getFeatureUsageIdentifierJsonField,
   getFeatureUsageJsonFieldError,
-  getFeatureUsageRevisionColumn,
   getFeatureUsageRuleIdColumn,
   getFeatureUsageSourceColumn,
   getFeatureUsageTimestampColumn,
@@ -61,6 +60,9 @@ import styles from "@/components/Settings/EditDataSource/QueryModal.module.scss"
 // Text columns with these names usually hold the SDK's attributes as JSON
 const ATTRIBUTE_COLUMN_NAMES = [
   "attributes",
+  "user_attributes",
+  "attr",
+  "attrs",
   "context",
   "context_json",
   "properties",
@@ -78,58 +80,71 @@ const NO_TEMPLATES: SourceTableTemplate[] = [];
 
 const DEFAULT_QUERY = `SELECT\n  timestamp,\n  feature_key,\n  environment,\n  value\nFROM feature_usage`;
 
-// Standard columns other than the timestamp and identifiers, with their
-// standard names, the names a column is matched on, and what each enables
+// Names a feature key column is matched on, best first
+const FEATURE_KEY_NAMES = [
+  "feature_key",
+  "feature",
+  "flag",
+  "flag_key",
+  "feature_id",
+  "feature_name",
+  "flag_name",
+];
+
+// Standard columns other than the timestamp, feature key and identifiers, with
+// the names a column is matched on (best first) and what each holds. Matching
+// ignores case and non-letters, so `ruleId` matches `rule_id`.
 const OPTIONAL_ROLES = [
   {
     key: "environment",
     label: "Environment",
     names: ["environment", "env"],
-    tooltip: "Lets you filter evaluations by environment",
+    tooltip: "In which environment the flag was evaluated.",
     getColumn: getFeatureUsageEnvironmentColumn,
   },
   {
     key: "value",
     label: "Value",
-    names: ["value"],
-    tooltip: "Lets you break down and filter evaluations by value",
+    names: ["value", "feature_value", "served_value", "val", "feature_val"],
+    tooltip: "The value that was served for the feature flag.",
     getColumn: getFeatureUsageValueColumn,
   },
   {
     key: "attributes",
     label: "Attributes",
-    names: ["attributes"],
-    tooltip: "The attributes the SDK sent with each evaluation, as JSON",
+    names: [
+      "attributes",
+      "context_json",
+      "context",
+      "user_attributes",
+      "attr",
+      "attrs",
+    ],
+    tooltip: "The user attributes used for this evaluation, as JSON.",
     getColumn: getFeatureUsageAttributesColumn,
   },
   {
     key: "rule_id",
     label: "Rule ID",
-    names: ["rule_id"],
-    tooltip: "Lets you see which rule served each evaluation",
+    names: ["rule_id", "rule"],
+    tooltip:
+      "The rule ID from the feature flag that ultimately provided the value.",
     getColumn: getFeatureUsageRuleIdColumn,
   },
   {
     key: "variation_id",
     label: "Variation ID",
-    names: ["variation_id"],
-    tooltip: "Lets you see which experiment variation was served",
+    names: ["variation_id", "variation", "var_id"],
+    tooltip: "The experiment variation ID that provided the value.",
     getColumn: getFeatureUsageVariationIdColumn,
   },
   {
     key: "source",
-    label: "Source",
+    label: "Value source",
     names: ["source"],
     tooltip:
-      "Lets you see why each value was served, like a rule or the default",
+      "The type of rule or configuration that provided the value, like rule, experiment, default, etc.",
     getColumn: getFeatureUsageSourceColumn,
-  },
-  {
-    key: "revision",
-    label: "Revision",
-    names: ["revision"],
-    tooltip: "Lets you see which revision of the Feature Flag was served",
-    getColumn: getFeatureUsageRevisionColumn,
   },
 ] as const;
 
@@ -145,7 +160,6 @@ const MAPPING_KEYS: Record<
   rule_id: "ruleIdColumn",
   variation_id: "variationIdColumn",
   source: "sourceColumn",
-  revision: "revisionColumn",
 };
 
 function getFeatureUsageColumnMappingError(
@@ -316,8 +330,9 @@ export const FeatureEvaluationQueryModal = ({
         prev,
         cols,
         () =>
-          findColumnByName(cols, "feature_key") ||
-          findColumnByName(cols, "feature"),
+          FEATURE_KEY_NAMES.map((n) => findColumnByName(cols, n)).find(
+            Boolean,
+          ) ?? "",
       ),
     );
     setOptionalColumns((prev) =>
@@ -737,7 +752,8 @@ export const FeatureEvaluationQueryModal = ({
               <ColumnMappingRow
                 label="Timestamp"
                 kind="timestamp"
-                tooltip="When the Feature Flag was evaluated"
+                tooltip="When the flag was evaluated."
+                markRequired
                 value={timestampColumn}
                 options={timestampOptions}
                 setValue={setTimestampColumn}
@@ -745,6 +761,8 @@ export const FeatureEvaluationQueryModal = ({
               <ColumnMappingRow
                 label="Feature key"
                 kind="feature"
+                tooltip="Which flag was evaluated."
+                markRequired
                 value={featureKeyColumn}
                 options={featureKeyOptions}
                 setValue={setFeatureKeyColumn}
@@ -768,7 +786,7 @@ export const FeatureEvaluationQueryModal = ({
                   key={idType}
                   label={idType}
                   kind="identifier"
-                  tooltip="Lets you filter evaluations by user and chart metrics for users who got the Feature Flag"
+                  tooltip="A user-specific or custom identifier."
                   value={userIdColumns[idType] || ""}
                   options={identifierOptions}
                   setValue={(v) =>

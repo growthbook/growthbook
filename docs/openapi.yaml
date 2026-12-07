@@ -79166,8 +79166,6 @@ components:
                     type: string
                   sourceColumn:
                     type: string
-                  revisionColumn:
-                    type: string
                   attributesColumn:
                     description: JSON column holding the attributes the SDK sent
                     type: string

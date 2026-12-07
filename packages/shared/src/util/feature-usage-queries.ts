@@ -124,12 +124,6 @@ export function getFeatureUsageSourceColumn(query: WithColumnMapping): string {
   return query.columnMapping?.sourceColumn || "source";
 }
 
-export function getFeatureUsageRevisionColumn(
-  query: WithColumnMapping,
-): string {
-  return query.columnMapping?.revisionColumn || "revision";
-}
-
 export function getFeatureUsageAttributesColumn(
   query: WithColumnMapping,
 ): string {
@@ -176,7 +170,6 @@ export function getFeatureUsageRequiredColumns(
         mapping.ruleIdColumn,
         mapping.variationIdColumn,
         mapping.sourceColumn,
-        mapping.revisionColumn,
         mapping.attributesColumn,
       ].filter((c): c is string => !!c),
       ...(query.userIdTypes ?? []).map(
@@ -202,7 +195,6 @@ export function findFeatureUsageColumnsNeedingQuotes(
       mapping.ruleIdColumn,
       mapping.variationIdColumn,
       mapping.sourceColumn,
-      mapping.revisionColumn,
       mapping.attributesColumn,
       // A JSON field's root is a column; the field itself is checked by
       // getFeatureUsageJsonFieldError

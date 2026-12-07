@@ -100,6 +100,7 @@ export default function ColumnMappingRow({
   append,
   customValue,
   error,
+  markRequired,
 }: {
   label: string;
   kind: keyof typeof KIND_ICONS;
@@ -115,6 +116,8 @@ export default function ColumnMappingRow({
   customValue?: { label: string; placeholder: string };
   /** Shown under the column, e.g. for a typed value that can't be used. */
   error?: string | null;
+  /** Visual required indicator on the label, like TextField's. */
+  markRequired?: boolean;
 }) {
   const [adding, setAdding] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -144,6 +147,13 @@ export default function ColumnMappingRow({
           <ColumnKindIcon kind={kind} tooltip={tooltip} />
           <Text size="sm" weight="medium">
             {label}
+            {markRequired ? (
+              <span
+                style={{ color: "var(--red-11)", marginLeft: "var(--space-1)" }}
+              >
+                *
+              </span>
+            ) : null}
           </Text>
         </Flex>
       </TableCell>

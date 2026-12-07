@@ -52,7 +52,6 @@ export const featureUsageQueryColumnMappingValidator = z.object({
   ruleIdColumn: z.string().optional(),
   variationIdColumn: z.string().optional(),
   sourceColumn: z.string().optional(),
-  revisionColumn: z.string().optional(),
   attributesColumn: z
     .string()
     .optional()
