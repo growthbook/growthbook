@@ -40,11 +40,10 @@ def normal_mixture_result(
     prior_sds = np.array([c.stddev for c in components]) * scale
     prior_weights = np.array([c.weight for c in components])
 
-    # Each component's marginal likelihood under the observed estimate.
     marginal_sds = np.hypot(prior_sds, standard_error)
     active = prior_weights > 0
     z = np.abs((estimate - prior_means[active]) / marginal_sds[active])
-    # Subtract the smallest squared residual before normalizing the log likelihoods.
+    # Use the closest component as a reference to avoid squaring large z scores.
     closest = z.min()
     with np.errstate(over="ignore"):
         log_likelihood = -(z - closest) * (0.5 * z + 0.5 * closest) - np.log(
@@ -65,7 +64,6 @@ def normal_mixture_result(
 
     z = means / stddevs
     chance = float(np.clip(weights @ ndtr(-z if inverse else z), 0, 1))
-    # Both expected losses share the same small tail term.
     with np.errstate(over="ignore"):
         density = np.exp(-0.5 * z**2) / np.sqrt(2 * np.pi)
     tail = np.maximum(0, stddevs * density - np.abs(means) * ndtr(-np.abs(z)))
