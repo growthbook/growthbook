@@ -2,6 +2,7 @@ import { hasSuperAdminPermission } from "shared/permissions";
 import { Response } from "express";
 import cloneDeep from "lodash/cloneDeep";
 import pick from "lodash/pick";
+import isEqual from "lodash/isEqual";
 import { z } from "zod";
 import { SQL_ROW_LIMIT } from "shared/sql";
 import {
@@ -13,6 +14,7 @@ import {
   getSavedQueriesSharingId,
   MANAGED_WAREHOUSE_RECREATABLE_TABLES,
 } from "shared/util";
+import { syncExposureDimensionSettingsWithSavedValues } from "shared/experiments";
 import {
   PIPELINE_MODE_SUPPORTED_DATA_SOURCE_TYPES,
   getPipelineValidationCreateTableQuery,
@@ -1390,10 +1392,33 @@ export async function updateExposureQuery(
   }
   // Only dimension metadata; the rest of the query is edited through the data
   // source save, which validates it.
-  copy.settings.queries.exposure[exposureQueryIndex] = {
+  const updatedExposureQuery = {
     ...exposureQuery,
     ...pick(updates, ["dimensions", "dimensionSlicesId", "dimensionMetadata"]),
   };
+  copy.settings.queries.exposure[exposureQueryIndex] = updatedExposureQuery;
+  // Unconfirmed settings follow saved values on their own
+  if (copy.settings.exposureDimensionSettingsConfirmed) {
+    const synced = syncExposureDimensionSettingsWithSavedValues({
+      settings: copy.settings,
+      previous: exposureQuery,
+      updated: updatedExposureQuery,
+    });
+    // The flags apply to every query on the data source, so changing them
+    // needs more than access to this query.
+    if (
+      !isEqual(
+        synced.exposureDimensionSettings,
+        copy.settings.exposureDimensionSettings ?? [],
+      ) &&
+      !context.permissions.canUpdateDataSourceSettings(dataSource)
+    ) {
+      context.permissions.throwPermissionError();
+    }
+    copy.settings.exposureDimensionSettings = synced.exposureDimensionSettings;
+    updatedExposureQuery.postStratificationDimensions =
+      synced.postStratificationDimensions;
+  }
 
   try {
     const updates: Partial<DataSourceInterface> = {

@@ -110,6 +110,26 @@ function validateFunnelSteps(funnelSettings: FunnelSettings | null): void {
   }
 }
 
+// Where a page's header holds MetricWorkspace's Cancel/Save (its
+// actionsContainer): centered on the row, and as tall as the buttons while
+// they show.
+export function MetricActionsSlot({
+  slotRef,
+  reserveSpace,
+}: {
+  slotRef: (el: HTMLDivElement | null) => void;
+  reserveSpace: boolean;
+}) {
+  return (
+    <Flex
+      ref={slotRef}
+      align="center"
+      minHeight={reserveSpace ? "var(--space-6)" : "0"}
+      minWidth="1px"
+    />
+  );
+}
+
 export default function MetricWorkspace({
   existing,
   duplicateFrom,

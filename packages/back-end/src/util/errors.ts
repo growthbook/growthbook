@@ -232,6 +232,14 @@ export class ConflictError extends Error {
   }
 }
 
+export class TooManyRequestsError extends Error {
+  status = 429;
+  constructor(message: string) {
+    super(message);
+    this.name = "TooManyRequestsError";
+  }
+}
+
 // The org's soft cap on drafts per feature; `overrideDraftLimit` gets past it.
 export class DraftLimitError extends ConflictError {
   constructor(message: string) {

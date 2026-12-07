@@ -26,7 +26,10 @@ import type { MetricGroupInterface } from "shared/types/metric-groups";
 import type { StatsEngine } from "shared/types/stats";
 import type { ReqContext } from "back-end/types/request";
 import type { ApiReqContext } from "back-end/types/api";
-import type { PlannedExperimentSnapshot } from "back-end/src/services/experiments";
+import type {
+  PlannedResultsUpdate,
+  PlannedSnapshot,
+} from "back-end/src/services/experiments";
 import {
   findLatestSuccessfulOverallSnapshot,
   getLatestSnapshotStatus,
@@ -69,7 +72,7 @@ export async function planNewMetricsUpdate({
   pValueThreshold,
   metricMap,
   factTableMap,
-  planSnapshotAt,
+  planResultsUpdateAt,
   generateResultQuerySql,
 }: {
   context: ReqContext | ApiReqContext;
@@ -84,9 +87,13 @@ export async function planNewMetricsUpdate({
   // Today's definitions, including the derived metrics planning expands.
   metricMap: Map<string, ExperimentMetricInterface>;
   factTableMap: FactTableMap;
-  planSnapshotAt: (cutoff: Date) => Promise<PlannedExperimentSnapshot>;
+  planResultsUpdateAt: (cutoff: Date) => Promise<PlannedResultsUpdate>;
   generateResultQuerySql: GenerateResultQuerySql;
-}): Promise<PlannedExperimentSnapshot> {
+}): Promise<{
+  update: PlannedResultsUpdate;
+  // Replaces the update's main snapshot
+  snapshot: PlannedSnapshot["snapshot"];
+}> {
   if (dimension) {
     throw new BadRequestError(
       "Updating newly added metrics can't be combined with a dimension.",
@@ -198,7 +205,7 @@ export async function planNewMetricsUpdate({
   }
   // Planned as of the parent's end. The pipeline's own validation refuses a
   // plan whose tables hold rows past it, such as rows a failed run appended.
-  const plan = await planSnapshotAt(parent.settings.endDate).catch(
+  const update = await planResultsUpdateAt(parent.settings.endDate).catch(
     (error: unknown) => {
       if (
         error instanceof ExperimentIncrementalPipelineRequiresFullRefreshError
@@ -208,6 +215,7 @@ export async function planNewMetricsUpdate({
       throw error;
     },
   );
+  const plan = update.main;
   const planRefusal = getNewMetricsUpdatePlanRefusal({
     parent,
     outdatedReasons,
@@ -288,14 +296,14 @@ export async function planNewMetricsUpdate({
     });
   }
 
-  return { ...plan, snapshot };
+  return { update, snapshot };
 }
 
 // What the back end says beyond the shared rules' reasons: why the planned run
 // is on another pipeline, and the cap on updates in a row.
 function getPlanRefusalError(
   refusal: Exclude<NewMetricsUpdateRefusal, "outside_window">,
-  plan: Pick<PlannedExperimentSnapshot, "incrementalFallbackReason">,
+  plan: Pick<PlannedSnapshot, "incrementalFallbackReason">,
 ): NewMetricsUpdateUnavailableError {
   if (refusal === "incremental_pipeline") {
     return new NewMetricsUpdateUnavailableError(
@@ -368,6 +376,13 @@ export const COPIED_RESULTS_SETTING_RULES: Record<
   dimensions: "refuses_off_results_pipeline",
   lookbackOverride: "refuses_off_results_pipeline",
   precomputedUnitDimensionIds: "refuses_off_results_pipeline",
+  // TODO(dimensions): on the Incremental Pipeline, `postStratification`
+  // changes metric results, so a change to it should refuse a copy. Switch to
+  // "refuses_off_results_pipeline" once no parent snapshot lacks this field.
+  exposureDimensions: {
+    ignoredBecause:
+      "snapshots created before this field existed lack it, so comparing would refuse every update on top of one; the results runner uses it only for the units and health queries, not metric results",
+  },
   attributionModel: { ignoredBecause: OUTDATED_REASON_REFUSES },
   exposureQueryIdentifierType: { ignoredBecause: OUTDATED_REASON_REFUSES },
   regressionAdjustmentEnabled: {
@@ -565,7 +580,7 @@ export async function assertIncrementalNewMetricsUpdateBase({
   newMetricsUpdate,
 }: {
   context: ReqContext | ApiReqContext;
-  snapshot: PlannedExperimentSnapshot["snapshot"];
+  snapshot: PlannedSnapshot["snapshot"];
   newMetricsUpdate: SnapshotNewMetricsUpdate;
 }): Promise<void> {
   assertIncrementalTablesMatchParent({

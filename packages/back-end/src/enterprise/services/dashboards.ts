@@ -38,7 +38,7 @@ import { getDataSourcesByIds } from "back-end/src/models/DataSourceModel";
 import { executeAndSaveQuery } from "back-end/src/routers/saved-queries/saved-queries.controller";
 import {
   getDefaultExperimentAnalysisSettings,
-  createSnapshot,
+  startResultsUpdate,
   getAdditionalExperimentAnalysisSettings,
   determineNextDate,
 } from "back-end/src/services/experiments";
@@ -200,7 +200,7 @@ export async function updateExperimentDashboards({
       metricGroups,
     });
 
-    const queryRunner = await createSnapshot({
+    const queryRunner = await startResultsUpdate({
       experiment,
       context,
       phaseIndex: experiment.phases.length - 1,
