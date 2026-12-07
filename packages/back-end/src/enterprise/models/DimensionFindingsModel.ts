@@ -1,9 +1,9 @@
 import {
   DimensionFindingsInterface,
-  ExperimentFindingsDimension,
+  DimensionFindingsEntry,
   MAX_FINDINGS_ERROR_LENGTH,
   dimensionFindingsValidator,
-  experimentFindingsDimension,
+  dimensionFindingsEntry,
   isSafeDimensionFindingsKey,
 } from "shared/enterprise";
 import { MakeModelClass } from "back-end/src/models/BaseModel";
@@ -15,13 +15,11 @@ export const COLLECTION_NAME = "dimensionfindings";
  * as null, which the schema rejects on the way back out. Drop those keys so a
  * stored entry always matches the validator.
  */
-function parseDimensionFindingsEntry(
-  entry: unknown,
-): ExperimentFindingsDimension {
-  const parsed = experimentFindingsDimension.parse(entry);
+function parseDimensionFindingsEntry(entry: unknown): DimensionFindingsEntry {
+  const parsed = dimensionFindingsEntry.parse(entry);
   return Object.fromEntries(
     Object.entries(parsed).filter(([, value]) => value !== undefined),
-  ) as ExperimentFindingsDimension;
+  ) as DimensionFindingsEntry;
 }
 
 /**
@@ -46,7 +44,7 @@ const BaseClass = MakeModelClass({
     { fields: { organization: 1, experiment: 1, phase: 1, dateCreated: -1 } },
   ],
   defaultValues: { completedAt: null },
-  // No audit log: these are machine-written and high-volume, like dags.
+  // No audit log: these are machine-written and high-volume.
 });
 
 export class DimensionFindingsModel extends BaseClass {
@@ -72,7 +70,7 @@ export class DimensionFindingsModel extends BaseClass {
   public async setDimensionFindingsEntry(
     snapshotId: string,
     dimensionId: string,
-    entry: ExperimentFindingsDimension,
+    entry: DimensionFindingsEntry,
   ): Promise<boolean> {
     assertSafeDimensionKey(dimensionId);
     const parsed = parseDimensionFindingsEntry(entry);

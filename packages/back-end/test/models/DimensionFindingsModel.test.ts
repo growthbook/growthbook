@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import {
-  ExperimentFindingsDimension,
-  experimentFindingsDimension,
+  DimensionFindingsEntry,
+  dimensionFindingsEntry,
   getPendingDimensionFindingsEntry,
 } from "shared/enterprise";
 import {
@@ -28,7 +28,7 @@ const context = {
   models: {},
 } as unknown as Context;
 
-const succeededEntry: ExperimentFindingsDimension = {
+const succeededEntry: DimensionFindingsEntry = {
   status: "succeeded",
   snapshotId: "snp_a",
   testsRun: 1,
@@ -58,7 +58,7 @@ describe("DimensionFindingsModel", () => {
     overrides: {
       organization?: string;
       snapshotId?: string;
-      dimensions?: Record<string, ExperimentFindingsDimension>;
+      dimensions?: Record<string, DimensionFindingsEntry>;
     } = {},
   ) =>
     collection().insertOne({
@@ -185,7 +185,7 @@ describe("DimensionFindingsModel", () => {
         model.setDimensionFindingsEntry("snp_main", "dim_country", {
           ...succeededEntry,
           testsRun: "two",
-        } as unknown as ExperimentFindingsDimension),
+        } as unknown as DimensionFindingsEntry),
       ).rejects.toThrow();
       expect(await readDimensions("dfnd_1")).toEqual({
         dim_country: getPendingDimensionFindingsEntry(),
@@ -237,7 +237,7 @@ describe("DimensionFindingsModel", () => {
 
       const entry = (await readDimensions("dfnd_1")).dim_country;
       expect("snapshotId" in entry).toBe(false);
-      expect(experimentFindingsDimension.safeParse(entry).success).toBe(true);
+      expect(dimensionFindingsEntry.safeParse(entry).success).toBe(true);
     });
 
     it("truncates a long error", async () => {
