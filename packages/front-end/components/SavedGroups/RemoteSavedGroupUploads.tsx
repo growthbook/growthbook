@@ -563,7 +563,12 @@ export default function RemoteSavedGroupUploads({
             >
               <span
                 tabIndex={uploadDisabledReason ? 0 : undefined}
-                aria-label={uploadDisabledReason ?? undefined}
+                role={uploadDisabledReason ? "group" : undefined}
+                aria-label={
+                  uploadDisabledReason
+                    ? `Import from Population unavailable: ${uploadDisabledReason}`
+                    : undefined
+                }
               >
                 <Button
                   variant="outline"
@@ -582,7 +587,12 @@ export default function RemoteSavedGroupUploads({
           >
             <span
               tabIndex={uploadDisabledReason ? 0 : undefined}
-              aria-label={uploadDisabledReason ?? undefined}
+              role={uploadDisabledReason ? "group" : undefined}
+              aria-label={
+                uploadDisabledReason
+                  ? `Upload CSV unavailable: ${uploadDisabledReason}`
+                  : undefined
+              }
             >
               <Button
                 variant="outline"
