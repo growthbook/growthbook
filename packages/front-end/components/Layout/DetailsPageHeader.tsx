@@ -1,6 +1,7 @@
-import { ComponentProps, CSSProperties, ReactNode } from "react";
+import { ComponentProps, ReactNode } from "react";
 import clsx from "clsx";
-import { Box, Flex } from "@radix-ui/themes";
+import { Box, Flex, IconButton } from "@radix-ui/themes";
+import { PiClockCounterClockwise } from "react-icons/pi";
 import { REVIEW_REQUESTED_STATUSES } from "shared/validators";
 import Heading from "@/ui/Heading";
 import Badge from "@/ui/Badge";
@@ -9,27 +10,28 @@ import { DropdownMenu, MoreMenuTrigger } from "@/ui/DropdownMenu";
 import { Tabs, TabsList } from "@/ui/Tabs";
 import { PageBleed } from "@/components/Layout/PageFrame";
 import {
+  DETAILS_TOGGLE_OVERHANG_PX,
   DetailsPanelToggle,
   PANEL_WIDTH_PX,
 } from "@/components/CollapsiblePanelLayout";
 import { draftStatusTooltip } from "@/components/Reviews/RevisionStatusBadge";
 import usePinnedHeader from "@/hooks/usePinnedHeader";
+import { useTabsRow } from "@/components/Layout/pageTopOffset";
 import QuickEditButton, {
   revealsQuickEdit,
 } from "@/components/Experiment/TabbedPage/QuickEditButton";
 
 // The header and tab row of a page built on the details panel.
 
-// From the details panel's default edge to where the cards' content ends: the
-// page padding at desktop widths, a card's padding and border (57px).
-export const REVISION_SELECTOR_WIDTH_PX = PANEL_WIDTH_PX - 57;
+// The details toggle's room at the row's end: its gap, and the part of its
+// 34px box short of the overhang.
+const DETAILS_TOGGLE_ROOM = `(var(--space-2) + ${34 - DETAILS_TOGGLE_OVERHANG_PX}px)`;
 
-// Beside the title, centred on its line.
-const titleInline: CSSProperties = {
-  verticalAlign: "top",
-  height: "var(--heading-line-height-7)",
-  lineHeight: 0,
-};
+// The revision picker starts at the details panel's default edge.
+function revisionPickerWidth(detailsToggle: boolean) {
+  const toggle = detailsToggle ? ` - ${DETAILS_TOGGLE_ROOM}` : "";
+  return `max(240px, calc(${PANEL_WIDTH_PX}px - var(--page-padding)${toggle}))`;
+}
 
 // White over the page's violet, which only the content column below shows,
 // from the side nav to the window, its content on the page's edges.
@@ -62,34 +64,40 @@ export function DetailsPageTitleBar({
         paddingBottom: "var(--space-2)",
       }}
     >
-      <Flex direction="row" align="start" justify="between" gap="5">
+      {/* Narrow, the buttons take a row of their own: the title sits nearer
+          the header, and further from them. */}
+      <Flex
+        direction="row"
+        align="start"
+        justify="between"
+        gapX="5"
+        gapY={{ initial: "3", sm: "2" }}
+        mt={{ initial: "-2", sm: "0" }}
+        className="details-title-row"
+      >
         {/* Raised so the name's x-height centres on the buttons' text. */}
-        <Flex
-          align="center"
-          gap="3"
+        <Box
           mt="-3px"
-          className={onRename ? revealsQuickEdit : undefined}
+          className={clsx(
+            "details-title",
+            onRename ? revealsQuickEdit : undefined,
+          )}
         >
           <Heading
             as="h1"
             size="2xl"
+            narrowSize="xl"
             color="text-high"
             overflowWrap="anywhere"
             weight="medium"
             mb="0"
           >
             {title}
-            {/* Inline and centred on the name's last line. The word joiner
-                keeps the pencil on that line. */}
+            {/* The word joiner keeps the pencil on the name's last line. */}
             {onRename ? (
               <>
                 {"\u2060"}
-                <Flex
-                  as="span"
-                  display="inline-flex"
-                  align="center"
-                  style={titleInline}
-                >
+                <Flex as="span" className="details-title-pencil">
                   <QuickEditButton
                     label="Edit name"
                     onClick={onRename}
@@ -99,8 +107,12 @@ export function DetailsPageTitleBar({
               </>
             ) : null}
           </Heading>
-          {badges}
-        </Flex>
+          {badges ? (
+            <Flex as="span" gap="2" ml="3" className="details-title-badges">
+              {badges}
+            </Flex>
+          ) : null}
+        </Box>
         {actions}
       </Flex>
       {children}
@@ -150,9 +162,10 @@ export function DetailsPageMenu({
           label="More actions"
           size="lg"
           disabled={disabled}
+          className="details-page-menu"
           // Above the details toggle, past the row's end. Inline, not
           // margin props: a ghost button adds its own offset to those.
-          style={{ marginLeft: 0, marginRight: -16 }}
+          style={{ marginLeft: 0, marginRight: -DETAILS_TOGGLE_OVERHANG_PX }}
         />
       }
       open={open && !disabled}
@@ -222,8 +235,10 @@ export function DetailsPageTabs({
   onValueChange,
   triggers,
   revisionPicker,
+  onCompareRevisions = null,
   detailsOpen,
   setDetailsOpen,
+  detailsToggle = true,
   leftPanel = null,
   statusBar,
 }: {
@@ -231,8 +246,11 @@ export function DetailsPageTabs({
   onValueChange: (value: string) => void;
   triggers: ReactNode;
   revisionPicker?: ReactNode;
+  onCompareRevisions?: (() => void) | null;
   detailsOpen: boolean;
   setDetailsOpen: (open: boolean) => void;
+  // Off where the page's details can't be shown, e.g. while it hosts a review.
+  detailsToggle?: boolean;
   // A left panel's name and toggle, before the tabs.
   leftPanel?: Pick<
     ComponentProps<typeof DetailsPanelToggle>,
@@ -242,6 +260,7 @@ export function DetailsPageTabs({
   statusBar?: ReactNode;
 }) {
   const [sentinelRef, pinned] = usePinnedHeader();
+  const tabsRowRef = useTabsRow<HTMLDivElement>();
   return (
     <>
       <div
@@ -257,9 +276,19 @@ export function DetailsPageTabs({
       />
       <PageBleed className={clsx("details-tabs d-print-none", { pinned })}>
         <Box position="relative">
-          <Flex align="center" className="header-tabs">
+          <Flex
+            align="center"
+            className={clsx("header-tabs", {
+              "no-details-toggle": !detailsToggle,
+            })}
+            ref={tabsRowRef}
+          >
             {leftPanel ? (
-              <DetailsPanelToggle side="left" {...leftPanel} />
+              <DetailsPanelToggle
+                side="left"
+                className="header-tabs-toggle-left"
+                {...leftPanel}
+              />
             ) : null}
             <Tabs
               value={value}
@@ -271,20 +300,45 @@ export function DetailsPageTabs({
               </TabsList>
             </Tabs>
             {/* Beside the tab list, not in it: the list folds tabs that
-                don't fit into its More menu. Ends where the cards' content
-                does below: into the toggle's margin, then back by a border
-                as wide as a card's, which zoom rounds the same way. */}
+                don't fit into its More menu. */}
+            {onCompareRevisions ? (
+              <Tooltip content="Compare revisions">
+                <IconButton
+                  type="button"
+                  size="1"
+                  variant="ghost"
+                  color="gray"
+                  aria-label="Compare revisions"
+                  className="header-tabs-compare"
+                  onClick={onCompareRevisions}
+                  style={{
+                    flexShrink: 0,
+                    margin: "0 0 0 var(--space-4)",
+                    width: "var(--space-5)",
+                    height: "var(--space-5)",
+                  }}
+                >
+                  <PiClockCounterClockwise size={18} />
+                </IconButton>
+              </Tooltip>
+            ) : null}
             {revisionPicker ? (
               <Box
                 flexShrink="0"
-                ml="4"
-                mr="-3"
-                style={{ borderRight: "1px solid transparent" }}
+                ml={onCompareRevisions ? "2" : "4"}
+                className="header-tabs-picker"
+                style={{ width: revisionPickerWidth(detailsToggle) }}
               >
                 {revisionPicker}
               </Box>
             ) : null}
-            <DetailsPanelToggle open={detailsOpen} setOpen={setDetailsOpen} />
+            {detailsToggle ? (
+              <DetailsPanelToggle
+                open={detailsOpen}
+                setOpen={setDetailsOpen}
+                className="header-tabs-toggle"
+              />
+            ) : null}
           </Flex>
         </Box>
         {statusBar}

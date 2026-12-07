@@ -36,31 +36,7 @@
     left: 0;
     .mobilemenu.mobilemenu {
       display: inline-flex;
-    }
-    // Two rows beside the drawer, so the breadcrumb gets the full width.
-    // --header-height grows to match (global.scss).
-    .withMenu {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr);
-      grid-template-rows: 44px 36px;
-      align-items: center;
-      align-self: stretch;
-      .mobilemenu {
-        grid-area: 1 / 1;
-      }
-      .actions {
-        grid-area: 1 / 2;
-        display: flex;
-        align-items: center;
-        justify-content: flex-end;
-        min-width: 0;
-        > :global(.nav-link) {
-          min-width: 0;
-        }
-      }
-      .pagetitle {
-        grid-area: 2 / 1 / 3 / -1;
-      }
+      margin-right: var(--space-3);
     }
   }
 }
@@ -136,8 +112,6 @@
   width: 100%;
 }
 
-// Part of the header's row, except below 1180px, where .withMenu gives it
-// its own.
 .actions {
   display: contents;
 

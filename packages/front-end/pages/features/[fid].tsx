@@ -14,7 +14,6 @@ import { FeatureUsageProvider } from "@/components/Features/FeatureUsageGraph";
 import FeatureTest from "@/components/Features/FeatureTest";
 import ReviewAndPublish from "@/components/Reviews/Feature/ReviewAndPublish";
 import FeatureReviewTab from "@/components/ReviewRequests/FeatureReviewTab";
-import { useReviewPanel } from "@/components/ReviewRequests/ReviewView";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import { useUser } from "@/services/UserContext";
 import FeatureDiagnostics from "@/components/Features/FeatureDiagnostics";
@@ -131,7 +130,6 @@ export default function FeaturePage() {
 
   // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
-  const reviewPanel = useReviewPanel();
   const hostsReview = reviewsEnabled && tab === "review";
 
   const setTabAndScroll = (tab: FeatureTab) => {
@@ -224,8 +222,9 @@ export default function FeaturePage() {
           holdout={holdout}
           isReadOnly={isReadOnly}
           onCompareRevisions={compareRevisions}
-          detailsOpen={hostsReview ? reviewPanel.open : details.open}
-          setDetailsOpen={hostsReview ? reviewPanel.setOpen : details.toggle}
+          detailsOpen={hostsReview || details.open}
+          setDetailsOpen={details.toggle}
+          detailsToggle={!hostsReview}
           statusBar={
             showsStatusBar ? (
               <div ref={setStatusBarEl}>
@@ -300,9 +299,7 @@ export default function FeaturePage() {
                 rampSchedules={rampSchedules ?? []}
                 mutate={refreshData}
                 setVersion={setVersion}
-                onCompareRevisions={compareRevisions}
                 stickyTop={stickyTop}
-                panel={reviewPanel}
               />
             )}
             {tab === "review" && !hostsReview && (

@@ -42,7 +42,6 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import FeatureArchiveModal from "./FeatureArchiveModal";
@@ -63,6 +62,7 @@ export default function FeaturesHeader({
   onCompareRevisions,
   detailsOpen,
   setDetailsOpen,
+  detailsToggle = true,
   statusBar,
 }: {
   feature: FeatureInterface;
@@ -81,6 +81,7 @@ export default function FeaturesHeader({
   onCompareRevisions?: () => void;
   detailsOpen: boolean;
   setDetailsOpen: (open: boolean) => void;
+  detailsToggle?: boolean;
   // The viewed revision's state, fixed under the tabs.
   statusBar?: ReactNode;
 }) {
@@ -202,9 +203,10 @@ export default function FeaturesHeader({
 
   const headerActions = (
     <DetailsPageActions
-      // A draft's way to review is on the status bar under the tabs.
+      // A draft's way to review is on the status bar under the tabs; other
+      // tabs aren't about a revision.
       newDraft={
-        !viewingDraft && canEditDrafts ? (
+        tab === "overview" && !viewingDraft && canEditDrafts ? (
           <NewDraftButton
             feature={baseFeature}
             revisionList={revisions}
@@ -432,6 +434,7 @@ export default function FeaturesHeader({
             )}
           </>
         }
+        onCompareRevisions={onCompareRevisions}
         revisionPicker={
           <RevisionDropdown
             feature={feature}
@@ -439,11 +442,11 @@ export default function FeaturesHeader({
             version={version ?? feature.version}
             setVersion={setVersion}
             context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
           />
         }
         detailsOpen={detailsOpen}
         setDetailsOpen={setDetailsOpen}
+        detailsToggle={detailsToggle}
         statusBar={statusBar}
       />
       {auditModal && (

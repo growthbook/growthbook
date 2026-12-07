@@ -213,6 +213,7 @@ export default function PublicExperimentPage(props: PublicExperimentPageProps) {
                 </Tabs>
                 {onOverview ? (
                   <DetailsPanelToggle
+                    className="header-tabs-toggle"
                     open={detailsShown}
                     setOpen={(open) => {
                       setDetailsWidth(PANEL_WIDTH_PX);

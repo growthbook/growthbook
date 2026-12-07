@@ -135,3 +135,28 @@ export default function GrowthBookLogo({
     </svg>
   );
 }
+
+// The mark alone, square, sized by the caller (1em by default).
+export function GrowthBookMark({ size = "1em" }: { size?: number | string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`${(MARK_WIDTH - HEIGHT) / 2} 0 ${HEIGHT} ${HEIGHT}`}
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {MARK.map(({ d, fill }) => (
+        <path
+          key={fill}
+          fillRule="evenodd"
+          clipRule="evenodd"
+          d={d}
+          fill={fill}
+        />
+      ))}
+    </svg>
+  );
+}

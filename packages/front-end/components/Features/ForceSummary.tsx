@@ -25,6 +25,7 @@ export default function ForceSummary({
   monochrome,
   fullWidth = false,
   extraActions,
+  bare = false,
 }: {
   value: string;
   feature: FeatureInterface;
@@ -46,6 +47,9 @@ export default function ForceSummary({
   fullWidth?: boolean;
   // More buttons beside the value's copy and fullscreen.
   extraActions?: ReactNode;
+  // The value alone, without a config header or buttons, where those already
+  // show beside it.
+  bare?: boolean;
 }) {
   // Short of the full width, the buttons follow the value.
   const valueOverlay: ActionsOverlay | undefined = fullWidth
@@ -74,6 +78,7 @@ export default function ForceSummary({
         label={label}
         lineHeight={lineHeight}
         actionsOverlay={valueOverlay}
+        bare={bare}
       />
     );
   }
@@ -83,7 +88,8 @@ export default function ForceSummary({
       <ValueDisplay
         value={value}
         type={feature.valueType}
-        showFullscreenButton={true}
+        showFullscreenButton={!bare}
+        showCopyButton={!bare}
         sparse={sparse}
         defaultValue={feature.defaultValue}
         lineHeight={lineHeight}

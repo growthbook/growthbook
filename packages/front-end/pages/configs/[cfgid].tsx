@@ -117,7 +117,6 @@ import {
 import RevisionDropdown from "@/components/Revision/RevisionDropdown";
 import ReviewAndPublishTab from "@/components/Revision/ReviewAndPublishTab";
 import GenericReviewTab from "@/components/ReviewRequests/GenericReviewTab";
-import { useReviewPanel } from "@/components/ReviewRequests/ReviewView";
 import { useNotificationCenter } from "@/components/Notifications/useNotificationCenter";
 import CompareRevisionsModal from "@/components/Revision/CompareRevisionsModal";
 import RevisionStatusBar, {
@@ -138,7 +137,6 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
 } from "@/components/Layout/DetailsPageHeader";
 import { useTabsBottom } from "@/components/Layout/pageTopOffset";
@@ -547,7 +545,6 @@ export default function ConfigDetailPage(): React.ReactElement {
 
   // Behind the notification center flag, the tab is the revision's review.
   const reviewsEnabled = useNotificationCenter();
-  const reviewPanel = useReviewPanel();
 
   const details = useDetailsPanel({
     openKey: `config-details-panel-open__${configKey}`,
@@ -2132,8 +2129,9 @@ export default function ConfigDetailPage(): React.ReactElement {
         }
         actions={
           <DetailsPageActions
-            // A draft's way to review is on the status bar under the tabs.
-            newDraft={isDraft ? null : newDraft}
+            // A draft's way to review is on the status bar under the tabs;
+            // other tabs aren't about a revision.
+            newDraft={tab === "overview" && !isDraft ? newDraft : null}
             menu={menu}
           />
         }
@@ -2160,6 +2158,9 @@ export default function ConfigDetailPage(): React.ReactElement {
             <TabsTrigger value="validation">Validation</TabsTrigger>
           </>
         }
+        onCompareRevisions={
+          allRevisions.length >= 2 ? () => setCompareOpen(true) : null
+        }
         revisionPicker={
           <RevisionDropdown
             entityId={config.id}
@@ -2168,12 +2169,12 @@ export default function ConfigDetailPage(): React.ReactElement {
             onSelectRevision={selectRevision}
             requiresApproval={approvalRequired}
             context="header"
-            width={REVISION_SELECTOR_WIDTH_PX}
             disabled={!!editsBlocked}
           />
         }
-        detailsOpen={hostsReview ? reviewPanel.open : details.open}
-        setDetailsOpen={hostsReview ? reviewPanel.setOpen : details.toggle}
+        detailsOpen={hostsReview || details.open}
+        setDetailsOpen={details.toggle}
+        detailsToggle={!hostsReview}
         leftPanel={{
           name: "lineage",
           open: lineagePanel.open,
@@ -2267,14 +2268,8 @@ export default function ConfigDetailPage(): React.ReactElement {
                 setRevisionToRevert(rev);
                 setConfirmRevert(true);
               }}
-              onCompareRevisions={
-                allRevisions.length >= 2
-                  ? () => setCompareOpen(true)
-                  : undefined
-              }
               onChange={() => Promise.all([mutateRevisions(), mutate()])}
               stickyTop={stickyTop}
-              panel={reviewPanel}
             />
           )}
           <Box className="contents container-fluid pagecontents">

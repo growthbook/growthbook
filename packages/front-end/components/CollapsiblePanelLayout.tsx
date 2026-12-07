@@ -21,6 +21,8 @@ import { AGENT_DOCK_MOTION_MS as SLIDE_MS } from "@/components/Agent/AgentPanelC
 import styles from "./CollapsiblePanelLayout.module.scss";
 
 export const PANEL_WIDTH_PX = 360;
+// How far the details toggle reaches past its row's end, as the page menu does.
+export const DETAILS_TOGGLE_OVERHANG_PX = 16;
 const MIN_PANEL_WIDTH_PX = 280;
 const MAX_PANEL_SHARE = 2 / 3;
 // The narrowest the content takes beside a docked panel without overlapping or
@@ -442,11 +444,13 @@ export function DetailsPanelToggle({
   setOpen,
   side = "right",
   name = "details",
+  className,
 }: {
   open: boolean;
   setOpen: (open: boolean) => void;
   side?: "left" | "right";
   name?: string;
+  className?: string;
 }) {
   const left = side === "left";
   const label = `${open ? "Hide" : "Show"} ${name}`;
@@ -455,26 +459,23 @@ export function DetailsPanelToggle({
     <Tooltip content={label}>
       <IconButton
         type="button"
-        size="1"
+        size="3"
         variant="ghost"
         color="gray"
+        className={className}
         style={{
-          // Ghost sizes itself from its padding; pin the box so the toggle
-          // does not shift as it flips. Nudged past the row's end, toward the
-          // page's edge; same footprint, so nothing beside it moves.
+          // Past the row's end by as much as the page menu above it, so the
+          // two share a centre.
           margin: 0,
-          marginLeft: left ? "calc(-1 * var(--space-1))" : "var(--space-5)",
-          marginRight: left ? "var(--space-1)" : "calc(-1 * var(--space-3))",
-          padding: 0,
-          width: "var(--space-5)",
-          height: "var(--space-5)",
+          marginLeft: left ? -DETAILS_TOGGLE_OVERHANG_PX : "var(--space-2)",
+          marginRight: left ? "var(--space-2)" : -DETAILS_TOGGLE_OVERHANG_PX,
         }}
         aria-label={label}
         onClick={() => setOpen(!open)}
       >
         {/* The small bar on the panel's side. */}
         <Icon
-          size={16}
+          size={18}
           style={left ? undefined : { transform: "scaleX(-1)" }}
         />
       </IconButton>

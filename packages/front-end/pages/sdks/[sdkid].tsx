@@ -79,7 +79,6 @@ import {
   DetailsPageMenu,
   DetailsPageTabs,
   DetailsPageTitleBar,
-  REVISION_SELECTOR_WIDTH_PX,
   ReviewTabCount,
   TabCount,
 } from "@/components/Layout/DetailsPageHeader";
@@ -625,8 +624,15 @@ export default function SDKConnectionPage() {
         actions={
           <DetailsPageActions
             // A draft's way to review is on the status bar under the tabs,
-            // and staged edits have their own way to a draft.
-            newDraft={viewingDraft || hasUnsavedEdits ? null : newDraft}
+            // and staged edits have their own way to a draft. Only the tabs
+            // that edit a revision offer one.
+            newDraft={
+              (tab === "overview" || tab === "webhooks") &&
+              !viewingDraft &&
+              !hasUnsavedEdits
+                ? newDraft
+                : null
+            }
             menu={menu}
           />
         }
@@ -680,6 +686,9 @@ export default function SDKConnectionPage() {
             </TabsTrigger>
           </>
         }
+        onCompareRevisions={
+          allRevisions.length >= 2 ? () => setShowCompareModal(true) : null
+        }
         revisionPicker={
           hasRevisions ? (
             // Held while edits are staged, which belong to the viewed revision.
@@ -692,7 +701,6 @@ export default function SDKConnectionPage() {
                   onSelectRevision={selectFlow}
                   requiresApproval={approvalRequired}
                   context="header"
-                  width={REVISION_SELECTOR_WIDTH_PX}
                   disabled={hasUnsavedEdits}
                 />
               </div>

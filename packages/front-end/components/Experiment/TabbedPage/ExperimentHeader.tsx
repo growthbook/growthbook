@@ -14,14 +14,7 @@ import {
   getExperimentLinkageBlocker,
   type LinkedChangesResolution,
 } from "shared/util";
-import {
-  CSSProperties,
-  Fragment,
-  ReactNode,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Fragment, ReactNode, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import Collapsible from "react-collapsible";
 import {
@@ -80,11 +73,15 @@ import TemplateForm from "@/components/Experiment/Templates/TemplateForm";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import usePinnedHeader from "@/hooks/usePinnedHeader";
 import { useIsOverflowingX } from "@/hooks/useIsOverflowing";
-import { DetailsPanelToggle } from "@/components/CollapsiblePanelLayout";
+import {
+  DETAILS_TOGGLE_OVERHANG_PX,
+  DetailsPanelToggle,
+} from "@/components/CollapsiblePanelLayout";
 import { PageBleed } from "@/components/Layout/PageFrame";
 import { hasHealthData } from "@/components/HealthTab/constants";
 import QaActiveChip from "@/components/Experiment/QaOverrides/QaActiveChip";
 import { QA_OVERRIDES_SECTION_ID } from "@/services/qaOverrides";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import ExperimentActionButtons from "./ExperimentActionButtons";
 import QuickEditButton, { revealsQuickEdit } from "./QuickEditButton";
 import EditExperimentInfoModal from "./EditExperimentInfoModal";
@@ -142,13 +139,6 @@ const HOLDOUT_SCHEDULED_UPDATE_TYPE_MAP = {
   start: "Holdout starts ",
   startAnalysisPeriod: "Analysis starts ",
   stop: "Analysis ends ",
-};
-
-// Beside the title, centred on its line.
-const titleInline: CSSProperties = {
-  verticalAlign: "top",
-  height: "var(--heading-line-height-7)",
-  lineHeight: 0,
 };
 
 const HEALTH_TAB_DISABLED_REASONS = {
@@ -571,12 +561,14 @@ export default function ExperimentHeader({
     );
     return runtime || dates.length ? dateList(dates, runtime) : null;
   };
+  // Narrow, the date item moves from the tab row to the buttons' row.
+  const narrow = useMediaQuery("(max-width: 767px)");
   const datesBox = useRef<HTMLDivElement>(null);
   // Off with the dashboard, so it measures the box anew once the tabs show it.
   const datesCut = useIsOverflowingX(
     datesBox,
     !hasMultiplePhases && !showDashboardView,
-    shownDates.map(({ value }) => value).join(),
+    `${shownDates.map(({ value }) => value).join()}${narrow}`,
   );
   // Breaks only between dates, never inside one, or keeps to one line. Its
   // tooltip adds what the line leaves out, or, cut short, has every date.
@@ -611,6 +603,33 @@ export default function ExperimentHeader({
       </Tooltip>
     );
   };
+  // One date item at a time: the phases, or the dates.
+  const dateItem = hasMultiplePhases ? (
+    <Text size="md">
+      <PhaseSelector
+        phase={phase}
+        phases={experiment.phases}
+        isBandit={experiment.type === "multi-armed-bandit"}
+        isHoldout={experiment.type === "holdout"}
+        holdout={holdout}
+        details={phaseDetails}
+      />
+    </Text>
+  ) : (
+    // Short of room, it ends in an ellipsis; its tooltip
+    // has every date.
+    <Box
+      ref={datesBox}
+      minWidth="0"
+      style={{
+        overflow: "hidden",
+        textOverflow: "ellipsis",
+        whiteSpace: "nowrap",
+      }}
+    >
+      {datesLine(true)}
+    </Box>
+  );
   const startGate = useStartGate({
     experiment,
     linkedFeatures,
@@ -1008,27 +1027,32 @@ export default function ExperimentHeader({
       ) : null}
 
       <PageBleed className="position-relative pb-2">
-        <Flex direction="row" align="start" justify="between" gap="5">
-          <Box className={revealsQuickEdit}>
+        {/* Narrow, the buttons take a row of their own: the title sits nearer
+            the header, and further from them. */}
+        <Flex
+          direction="row"
+          align="start"
+          justify="between"
+          gapX="5"
+          gapY={{ initial: "3", sm: "2" }}
+          mt={{ initial: "-2", sm: "0" }}
+          className="details-title-row"
+        >
+          <Box className={clsx("details-title", revealsQuickEdit)}>
             <Heading
               as="h1"
               size="2xl"
+              narrowSize="xl"
               color="text-high"
               overflowWrap="anywhere"
               weight="medium"
             >
               {experiment.name}
-              {/* Inline and centred on the name's last line. The word joiner
-                  keeps the pencil on that line; the status wraps on its own. */}
+              {/* The word joiner keeps the pencil on the name's last line. */}
               {canEditExperiment && !isHoldout ? (
                 <>
                   {"\u2060"}
-                  <Flex
-                    as="span"
-                    display="inline-flex"
-                    align="center"
-                    style={titleInline}
-                  >
+                  <Flex as="span" className="details-title-pencil">
                     <QuickEditButton
                       label="Edit name"
                       onClick={() => setEditingName(true)}
@@ -1037,34 +1061,20 @@ export default function ExperimentHeader({
                   </Flex>
                 </>
               ) : null}
-              <Flex
-                as="span"
-                display="inline-flex"
-                align="center"
-                style={titleInline}
-              >
-                {/* Lowered so its text shares the buttons' baseline. */}
-                <Box
-                  as="span"
-                  ml="2"
-                  position="relative"
-                  top="2px"
-                  style={{ userSelect: "none" }}
-                >
-                  <ExperimentStatusIndicator experimentData={experiment} />
-                </Box>
-                {!isHoldout ? (
-                  <Box as="span" ml="2" position="relative" top="2px">
-                    <QaActiveChip
-                      experiment={experiment}
-                      onClick={() =>
-                        setTab("overview", QA_OVERRIDES_SECTION_ID)
-                      }
-                    />
-                  </Box>
-                ) : null}
-              </Flex>
             </Heading>
+            <Flex as="span" gap="2" ml="3" className="details-title-badges">
+              {/* A flex box, so the badge in it sits on its text's baseline
+                  rather than by its own vertical-align. */}
+              <Flex as="span" style={{ userSelect: "none" }}>
+                <ExperimentStatusIndicator experimentData={experiment} />
+              </Flex>
+              {!isHoldout ? (
+                <QaActiveChip
+                  experiment={experiment}
+                  onClick={() => setTab("overview", QA_OVERRIDES_SECTION_ID)}
+                />
+              ) : null}
+            </Flex>
           </Box>
 
           {/* Takes what the title leaves; short of room, the dates wrap below
@@ -1195,8 +1205,15 @@ export default function ExperimentHeader({
                   </div>
                 )}
               </Flex>
-              {/* Without the tab row, the dates sit under the actions. */}
-              {showDashboardView ? datesLine(false) : null}
+              {/* Without the tab row, the dates sit under the actions;
+                  narrow, the date item sits before them. */}
+              {showDashboardView ? (
+                datesLine(false)
+              ) : narrow ? (
+                <Flex flexGrow="1" flexBasis="0" minWidth="0">
+                  {dateItem}
+                </Flex>
+              ) : null}
             </Flex>
             <Flex align="center" height="var(--space-6)">
               <DropdownMenu
@@ -1204,10 +1221,14 @@ export default function ExperimentHeader({
                   <MoreMenuTrigger
                     label="More actions"
                     size="lg"
+                    className="details-page-menu"
                     // Above the details toggle, past the row's end. Inline,
                     // not margin props: a ghost button adds its own offset to
                     // those.
-                    style={{ marginLeft: 8, marginRight: -17 }}
+                    style={{
+                      marginLeft: 8,
+                      marginRight: -DETAILS_TOGGLE_OVERHANG_PX,
+                    }}
                   />
                 }
                 open={dropdownOpen}
@@ -1518,17 +1539,12 @@ export default function ExperimentHeader({
           >
             <div className="position-relative">
               <div className="d-flex align-items-center header-tabs">
+                {/* Its dates end at the toggle's gap, under the actions above,
+                    as the feature page's revision picker does. */}
                 <Tabs
                   value={tab}
                   onValueChange={setTab}
-                  // Its dates end under the actions above: into the toggle's
-                  // margin, then back by a border as wide as a card's.
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    marginRight: -12,
-                    borderRight: "1px solid transparent",
-                  }}
+                  style={{ flex: 1, minWidth: 0 }}
                 >
                   <TabsList size="lg">
                     <Flex align="center" className="flex-1" minWidth="0">
@@ -1572,39 +1588,14 @@ export default function ExperimentHeader({
                         </TabsTrigger>
                       )}
                       <div className="flex-1" />
-                      {/* One date item at a time: the phases, or the dates. */}
-                      {hasMultiplePhases ? (
-                        <Text size="md">
-                          <PhaseSelector
-                            phase={phase}
-                            phases={experiment.phases}
-                            isBandit={experiment.type === "multi-armed-bandit"}
-                            isHoldout={experiment.type === "holdout"}
-                            holdout={holdout}
-                            details={phaseDetails}
-                          />
-                        </Text>
-                      ) : (
-                        // Short of room, it ends in an ellipsis; its tooltip
-                        // has every date.
-                        <Box
-                          ref={datesBox}
-                          minWidth="0"
-                          style={{
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                          }}
-                        >
-                          {datesLine(true)}
-                        </Box>
-                      )}
+                      {narrow ? null : dateItem}
                     </Flex>
                   </TabsList>
                 </Tabs>
                 <DetailsPanelToggle
                   open={detailsOpen}
                   setOpen={setDetailsOpen}
+                  className="header-tabs-toggle"
                 />
               </div>
             </div>

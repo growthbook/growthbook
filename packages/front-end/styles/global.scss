@@ -99,10 +99,6 @@ html.app-sidebar-collapsed {
   html.app-sidebar-collapsed {
     --sidebar-width: 240px;
   }
-  // Two rows on pages with the sidebar (TopNav.module.scss).
-  html.app-shell-new:has(#main-menu-toggle) {
-    --header-height: 80px;
-  }
 }
 // The narrow Settings layout: the nav is a jump menu at the page's top
 // (SettingsPageTop), in a row pinned under the header, so the page starts at
@@ -745,7 +741,7 @@ pre {
       // Tabs as tall as the row, so their labels centre with what's beside
       // them and the active underline lands on the row's.
       .rt-BaseTabList {
-        --tab-height: 45px;
+        --tab-height: var(--tabs-bar-height);
       }
       .date-dropdown {
         text-align: right;
@@ -811,6 +807,42 @@ pre {
     }
   }
 }
+// A details page's name runs inline, so what follows it (its pencil, its
+// badges) sits on its last line, wrapping to a line of its own only together.
+.details-title > h1 {
+  display: inline;
+}
+// Centred on the name's line, then down and right a touch, onto its x-height.
+.details-title-pencil {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: top;
+  height: var(--heading-line-height-7);
+  line-height: 0;
+  position: relative;
+  top: 2px;
+  left: 2px;
+
+  @media (max-width: 767px) {
+    height: var(--heading-line-height-6);
+  }
+}
+// Their bottoms 2px under the name's baseline. An empty first item puts the
+// row's baseline at its bottom edge rather than at the badges' text; its gap
+// is taken back.
+.details-title-badges {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: -2px;
+  white-space: nowrap;
+
+  &::before {
+    content: "";
+    align-self: flex-end;
+    margin-right: calc(-1 * var(--space-2));
+  }
+}
+
 // The tab row of a page built on the details panel, which a revision status bar
 // may follow.
 .details-tabs {
@@ -837,6 +869,72 @@ pre {
   &.pinned {
     position: sticky;
     z-index: 930;
+  }
+}
+// Narrow, the revision picker takes a row of its own under the tabs, so the
+// tabs keep the width their names need.
+@media (max-width: 767px) {
+  // A step shorter, with the tabs a step smaller.
+  :root {
+    --tabs-bar-height: 40px;
+  }
+  // Content pinned under the tabs clears the picker's row too.
+  :root:has(.details-tabs .header-tabs-picker) {
+    --tabs-bottom: calc(var(--tabs-top) + var(--tabs-bar-height) + 46px);
+  }
+  .details-tabs .header-tabs {
+    height: auto;
+    flex-wrap: wrap;
+  }
+  // A step smaller, as the title is: lg to md, and md to sm.
+  .header-tabs .rt-BaseTabList.rt-r-size-3 {
+    font-size: var(--font-size-2);
+    letter-spacing: var(--letter-spacing-2);
+    --tab-padding-x: var(--space-1);
+  }
+  .feature-rules-tabs.rt-BaseTabList {
+    font-size: var(--font-size-1);
+    line-height: var(--line-height-1);
+    letter-spacing: var(--letter-spacing-1);
+    --tab-height: var(--space-6);
+    --tab-padding-x: var(--space-1);
+    --tab-inner-padding-x: var(--space-1);
+    --tab-inner-padding-y: calc(var(--space-1) * 0.5);
+    --tab-inner-border-radius: var(--radius-1);
+  }
+  // The title's buttons take a row of their own, at its end, once the name
+  // and its badges don't fit beside them.
+  .details-title-row {
+    flex-wrap: wrap;
+    > .details-title {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    > :not(.details-title) {
+      margin-left: auto;
+    }
+  }
+  // The buttons at either end put their icons on the content's edges, as the
+  // menu button does, their boxes reaching past them.
+  .details-page-menu,
+  .header-tabs-toggle {
+    margin-right: calc(-1 * var(--space-2)) !important;
+  }
+  .header-tabs-toggle-left {
+    margin-left: calc(-1 * var(--space-2)) !important;
+  }
+  .no-details-toggle .header-tabs-compare {
+    margin-right: -7px !important;
+  }
+  // A hair wider than the row, so it never shares the tabs' line (they grow
+  // from zero, so they'd get none), then shrunk to fit its own.
+  .details-tabs .header-tabs-picker {
+    order: 1;
+    flex: 1 1 calc(100% + 1px);
+    margin: var(--space-2) 0 !important;
+    > * {
+      width: 100% !important;
+    }
   }
 }
 .analysis-settings-bar {
