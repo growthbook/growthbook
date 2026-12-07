@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { calculateProductAnalyticsDateRange } from "shared/enterprise";
-import { getDataSourceUserIdTypesForAttribute } from "shared/util";
 import { SavedGroupInterface } from "shared/types/saved-group";
 import {
   ExplorationDateRange,
@@ -18,6 +17,7 @@ import {
   UploadStage,
   waitForUploadCheck,
 } from "@/components/SavedGroups/RemoteSavedGroupUploadProgress";
+import { getPopulationImportUnits } from "@/components/SavedGroups/populationImportUnits";
 import Modal from "@/ui/Modal";
 import ModalForm, { useModalForm } from "@/ui/Modal/ModalForm";
 import { Select, SelectItem } from "@/ui/Select";
@@ -78,7 +78,7 @@ export default function PopulationImportModal({
   onUseVersion: (version: number) => void;
 }) {
   const { apiCall } = useAuth();
-  const { getDatasourceById } = useDefinitions();
+  const { getDatasourceById, getFactTableById } = useDefinitions();
   const permissionsUtil = usePermissionsUtil();
   const {
     populations,
@@ -88,9 +88,14 @@ export default function PopulationImportModal({
   const attributeKey = savedGroup.attributeKey ?? "";
 
   // Only Populations the server would accept: a SQL Data Source the user can
-  // query, counting members by an identifier type linked to the attribute.
+  // query, and an identifier type that fits (see getPopulationImportUnits).
   // Notes why others were left out, so an empty list names only what applies.
-  const excluded = { athena: false, permission: false, link: false };
+  const excluded = {
+    athena: false,
+    permission: false,
+    link: false,
+    broken: false,
+  };
   const options = populations.flatMap((population) => {
     const datasource = getDatasourceById(population.datasource);
     if (!datasource) return [];
@@ -107,13 +112,17 @@ export default function PopulationImportModal({
       excluded.permission = true;
       return [];
     }
-    const linked = getDataSourceUserIdTypesForAttribute(
+    const { units, excluded: reason } = getPopulationImportUnits({
+      population,
       datasource,
       attributeKey,
-    );
-    const units = population.userIdTypes.filter((u) => linked.includes(u));
-    if (!units.length) excluded.link = true;
-    return units.length ? [{ population, units }] : [];
+      getFactTableById,
+    });
+    if (reason) {
+      excluded[reason] = true;
+      return [];
+    }
+    return [{ population, units }];
   });
 
   const [populationId, setPopulationId] = useState<string | null>(null);
@@ -277,6 +286,8 @@ export default function PopulationImportModal({
                   "Some Populations are on Data Sources you don't have permission to query. "}
                 {excluded.athena &&
                   "Imports don't support Athena Data Sources yet. "}
+                {excluded.broken &&
+                  "Some Populations no longer work, for example because a Saved Filter or Fact Table they use was deleted. Edit them to fix their definitions. "}
                 <Link href="/populations">View Populations</Link>
               </Callout>
             ) : (
