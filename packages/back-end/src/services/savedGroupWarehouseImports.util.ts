@@ -3,7 +3,6 @@ import type {
   SavedGroupWarehouseImportResponse,
 } from "shared/validators";
 import type { QueryStatus } from "shared/types/query";
-import { TooManyRequestsError } from "back-end/src/util/errors";
 import type { Context } from "back-end/src/models/BaseModel";
 
 // Warehouses without streamQuery hold the whole result in memory, so their
@@ -20,56 +19,8 @@ export const MAX_STREAMED_IMPORT_BYTES = 500 * 1024 * 1024;
 // always fails this limit instead of being imported as the wrong id.
 export const MAX_WAREHOUSE_IMPORT_ID_LENGTH = 255;
 
-// shortcut: counted per process, so each back-end process allows this many.
-// Streaming removes the memory reason for it, but it still bounds open
-// warehouse queries.
-export const MAX_RUNNING_WAREHOUSE_IMPORTS = 10;
-// So one organization can't hold every slot and lock the others out.
+// Running or queued imports, so one organization can't fill the job queue.
 export const MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG = 3;
-let runningWarehouseImports = 0;
-const runningImportsByOrg = new Map<string, number>();
-
-/** Refuses a new import while this process runs the most it allows. */
-export function assertWarehouseImportSlotFree(organization: string): void {
-  if (runningWarehouseImports >= MAX_RUNNING_WAREHOUSE_IMPORTS) {
-    throw new TooManyRequestsError(
-      "Too many warehouse imports are running right now. Try again in a few minutes.",
-    );
-  }
-  if (
-    (runningImportsByOrg.get(organization) ?? 0) >=
-    MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
-  ) {
-    throw new TooManyRequestsError(
-      `Your organization already has ${MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG} warehouse imports running. Try again when one finishes.`,
-    );
-  }
-}
-
-/**
- * Runs one import's query, or fails it when this process already runs
- * MAX_RUNNING_WAREHOUSE_IMPORTS, so starting imports on many Saved Groups at
- * once can't exhaust memory or open unbounded warehouse queries.
- */
-export async function withWarehouseImportSlot<T>(
-  organization: string,
-  run: () => Promise<T>,
-): Promise<T> {
-  assertWarehouseImportSlotFree(organization);
-  runningWarehouseImports++;
-  runningImportsByOrg.set(
-    organization,
-    (runningImportsByOrg.get(organization) ?? 0) + 1,
-  );
-  try {
-    return await run();
-  } finally {
-    runningWarehouseImports--;
-    const left = (runningImportsByOrg.get(organization) ?? 1) - 1;
-    if (left) runningImportsByOrg.set(organization, left);
-    else runningImportsByOrg.delete(organization);
-  }
-}
 
 // Every line is quoted, so commas in an id or the attribute name stay one field.
 const csvLine = (value: unknown) => `"${String(value).replace(/"/g, '""')}"\n`;

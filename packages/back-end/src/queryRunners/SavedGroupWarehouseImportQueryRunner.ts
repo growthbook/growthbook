@@ -28,7 +28,6 @@ import {
   MAX_STREAMED_IMPORT_MEMBERS,
   MAX_WAREHOUSE_IMPORT_MEMBERS,
   streamMembersCsv,
-  withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import { QueryRunner } from "./QueryRunner";
 import { QueryMap } from "./QueryExecutor";
@@ -106,14 +105,12 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         query: sql,
         dependencies: [],
         run: (query, setExternalId, queryMetadata) =>
-          withWarehouseImportSlot(this.context.org.id, () =>
-            this.writeMembers(
-              integration,
-              params,
-              query,
-              setExternalId,
-              queryMetadata,
-            ),
+          this.writeMembers(
+            integration,
+            params,
+            query,
+            setExternalId,
+            queryMetadata,
           ),
         queryType: "populationImport",
       }),

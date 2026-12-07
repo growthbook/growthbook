@@ -1,13 +1,9 @@
 import { parseRemoteGroupCsv } from "@growthbook/remote-saved-groups-csv-parser";
 import {
   importStatusForQuery,
-  assertWarehouseImportSlotFree,
-  MAX_RUNNING_WAREHOUSE_IMPORTS,
-  MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG,
   streamMembersCsv,
   toMembersCsv,
   toSavedGroupWarehouseImportResponse,
-  withWarehouseImportSlot,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 
 async function parseIds(csv: string, attributeKey: string, numeric = false) {
@@ -142,56 +138,6 @@ describe("importStatusForQuery", () => {
     ["partially-succeeded", "error"],
   ] as const)("maps %s to %s", (queryStatus, importStatus) => {
     expect(importStatusForQuery(queryStatus)).toBe(importStatus);
-  });
-});
-
-describe("withWarehouseImportSlot", () => {
-  it("refuses an import past the limit and frees slots when imports end", async () => {
-    let finish = () => {};
-    const done = new Promise<void>((resolve) => (finish = resolve));
-    const running = Array.from(
-      { length: MAX_RUNNING_WAREHOUSE_IMPORTS },
-      (_, i) => withWarehouseImportSlot(`org_${i}`, () => done),
-    );
-
-    await expect(
-      withWarehouseImportSlot("org_new", async () => "extra"),
-    ).rejects.toThrow("Too many warehouse imports are running right now");
-    expect(() => assertWarehouseImportSlotFree("org_new")).toThrow(
-      expect.objectContaining({ status: 429 }),
-    );
-
-    finish();
-    await Promise.all(running);
-    await expect(
-      withWarehouseImportSlot("org_0", () =>
-        Promise.reject(new Error("query failed")),
-      ),
-    ).rejects.toThrow("query failed");
-    // A failed import gave its slot back too.
-    await expect(
-      withWarehouseImportSlot("org_0", async () => "next"),
-    ).resolves.toBe("next");
-  });
-
-  it("refuses an organization past its own limit while others still start", async () => {
-    let finish = () => {};
-    const done = new Promise<void>((resolve) => (finish = resolve));
-    const running = Array.from(
-      { length: MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG },
-      () => withWarehouseImportSlot("org_busy", () => done),
-    );
-
-    expect(() => assertWarehouseImportSlotFree("org_busy")).toThrow(
-      "Your organization already has",
-    );
-    await expect(
-      withWarehouseImportSlot("org_other", async () => "ok"),
-    ).resolves.toBe("ok");
-
-    finish();
-    await Promise.all(running);
-    expect(() => assertWarehouseImportSlotFree("org_busy")).not.toThrow();
   });
 });
 

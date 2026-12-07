@@ -13,6 +13,10 @@ import { MakeModelClass } from "./BaseModel";
 // allows a few missed renewals before the import counts as dead.
 export const WAREHOUSE_IMPORT_STALE_MS = 2 * 60 * 1000;
 
+// A queued import (no runStarted yet) has no heartbeat while it waits for a
+// job slot, so it's only given up on after this long in the queue.
+export const QUEUED_WAREHOUSE_IMPORT_STALE_MS = 60 * 60 * 1000;
+
 // At most one running import per group. Starting one is inserting into this.
 const RUNNING_IMPORT_INDEX = "organization_1_savedGroupId_1_running";
 
@@ -76,6 +80,14 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
     }
   }
 
+  /** The organization's running imports, queued ones included. */
+  public countRunning(): Promise<number> {
+    return this._dangerousGetCollection().countDocuments({
+      organization: this.context.org.id,
+      status: "running",
+    });
+  }
+
   public getRunning(savedGroupId: string) {
     return this._findOne({ savedGroupId, status: "running" });
   }
@@ -95,15 +107,23 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
    * null if it's alive or already over.
    */
   public expireIfStale(id: string) {
-    return this.updateWithCas(id, ["status", "heartbeat"], (existing) =>
-      existing.status === "running" &&
-      existing.heartbeat.getTime() < Date.now() - WAREHOUSE_IMPORT_STALE_MS
-        ? {
-            status: "error",
-            error:
-              "The warehouse import stopped before it finished. Start a new one.",
-          }
-        : null,
+    // runStarted too: a queued import that starts running gets the shorter limit.
+    return this.updateWithCas(
+      id,
+      ["status", "heartbeat", "runStarted"],
+      (existing) =>
+        existing.status === "running" &&
+        existing.heartbeat.getTime() <
+          Date.now() -
+            (existing.runStarted
+              ? WAREHOUSE_IMPORT_STALE_MS
+              : QUEUED_WAREHOUSE_IMPORT_STALE_MS)
+          ? {
+              status: "error",
+              error:
+                "The warehouse import stopped before it finished. Start a new one.",
+            }
+          : null,
     );
   }
 

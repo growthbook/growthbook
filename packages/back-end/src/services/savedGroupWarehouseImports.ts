@@ -20,39 +20,211 @@ import {
   newStagingKey,
 } from "back-end/src/services/remoteSavedGroups";
 import {
-  assertWarehouseImportSlotFree,
   logImportEnded,
   logUnrecordedImportVersion,
+  MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
+import {
+  getContextForAgendaJobByOrgId,
+  getContextForUserIdInOrg,
+} from "back-end/src/services/organizations";
+import { queueWarehouseImport } from "back-end/src/jobs/runSavedGroupWarehouseImport";
 import {
   BadRequestError,
   ConflictError,
   NotFoundError,
+  TooManyRequestsError,
 } from "back-end/src/util/errors";
 
 /**
- * Starts importing a Population's members into a remote Saved Group as its
- * next upload version, and returns the import while its query runs. Needs the
- * same access as a CSV upload, plus permission to query the Population's Data
- * Source.
+ * Queues importing a Population's members into a remote Saved Group as its
+ * next upload version, and returns the import. The query runs in an Agenda
+ * job, off the API servers. Needs the same access as a CSV upload, plus
+ * permission to query the Population's Data Source.
  */
 export async function startWarehouseImport(
   context: ReqContext,
   savedGroupId: string,
   source: SavedGroupWarehouseImportSource,
 ): Promise<SavedGroupWarehouseImportInterface> {
+  const { group, savedPopulation, datasource } = await loadImportInputs(
+    context,
+    savedGroupId,
+    source.populationId,
+    source.unit,
+  );
+  const imports = context.models.savedGroupWarehouseImports;
+
+  // So one organization can't fill the job queue and hold up the others.
+  // shortcut: counted before the insert, so two requests at once can both
+  // pass; fine for a fairness limit.
+  if ((await imports.countRunning()) >= MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG) {
+    context.logger.info(
+      {
+        event: "warehouse_import_ended",
+        outcome: "refused",
+        organization: context.org.id,
+        savedGroupId: group.id,
+        datasourceType: datasource.type,
+      },
+      "Warehouse import refused",
+    );
+    throw new TooManyRequestsError(
+      `Your organization already has ${MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG} warehouse imports running. Try again when one finishes.`,
+    );
+  }
+
+  // Fixed now, so the import keeps the dates it was requested for.
+  const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
+  const newImport = () =>
+    imports.createIfNoneRunning({
+      savedGroupId: group.id,
+      createdBy: context.actorId,
+      source: {
+        ...source,
+        dateStart: dateRange.startDate.toISOString(),
+        dateEnd: dateRange.endDate.toISOString(),
+        populationSnapshot: savedPopulation.steps,
+      },
+      stagingKey: newStagingKey(context, group.id),
+      fileName: `${savedPopulation.name}.csv`,
+      queries: [],
+      runStarted: null,
+      status: "running",
+      heartbeat: new Date(),
+      error: null,
+      memberCount: null,
+      uploadVersion: null,
+    });
+  // A running import blocks a new one until its heartbeat goes stale.
+  let record = await newImport();
+  if (!record && (await expireRunningImport(context, group.id))) {
+    record = await newImport();
+  }
+  if (!record) {
+    throw new ConflictError(
+      "This Saved Group already has a warehouse import running. Try again when it finishes.",
+    );
+  }
+
+  try {
+    await queueWarehouseImport(context.org.id, record.id);
+  } catch (e) {
+    // Don't leave the group blocked by an import that will never run.
+    await failImport(context, record, e.message, datasource.type);
+    throw e;
+  }
+  return record;
+}
+
+/**
+ * Runs a queued import, from its Agenda job. It acts as the user who started
+ * it, with their permissions now, and imports the Population as it was then.
+ */
+export async function runWarehouseImport(
+  organization: string,
+  importId: string,
+): Promise<void> {
+  const systemContext = await getContextForAgendaJobByOrgId(organization);
+  const record =
+    await systemContext.models.savedGroupWarehouseImports.getById(importId);
+  // runStarted is set once a run begins. A job that runs again after its
+  // process died leaves that run to expire from its stale heartbeat.
+  if (!record || record.status !== "running" || record.runStarted) return;
+
+  const context = await getContextForUserIdInOrg(
+    systemContext.org,
+    record.createdBy,
+  );
+  if (!context) {
+    await failImport(
+      systemContext,
+      record,
+      "The user who started this import is no longer in the organization.",
+    );
+    return;
+  }
+
+  let datasourceType: string | undefined;
+  try {
+    const { group, population, integration, factTable } =
+      await loadImportInputs(
+        context,
+        record.savedGroupId,
+        record.source.populationId,
+        record.source.unit,
+        record.source.populationSnapshot,
+      );
+    datasourceType = integration.datasource.type;
+    // The heartbeat is from when the import was queued, which may be stale
+    // by now. Renewed first so the run isn't expired as soon as it starts.
+    if (
+      !(await context.models.savedGroupWarehouseImports.touchHeartbeat(
+        record.id,
+      ))
+    ) {
+      return;
+    }
+    // No cache: a cached query's staged file was already handed off and deleted.
+    const runner = new SavedGroupWarehouseImportQueryRunner(
+      context,
+      record,
+      integration,
+      false,
+    );
+    await runner.startAnalysis({
+      population,
+      factTableMap: new Map([[factTable.id, factTable]]),
+      dateRange: {
+        startDate: new Date(record.source.dateStart),
+        endDate: new Date(record.source.dateEnd),
+      },
+      attributeKey: group.attributeKey,
+    });
+    await runner.waitForResults();
+  } catch (e) {
+    // Does nothing when the runner already failed the import.
+    await failImport(context, record, e.message, datasourceType);
+  }
+}
+
+async function failImport(
+  context: ReqContext,
+  record: SavedGroupWarehouseImportInterface,
+  error: string,
+  datasourceType?: string,
+): Promise<void> {
+  const failed =
+    await context.models.savedGroupWarehouseImports.updateIfRunning(record.id, {
+      status: "error",
+      error,
+    });
+  if (failed) logImportEnded(context, failed, "error", { datasourceType });
+  await deleteStagedFile(record.stagingKey);
+}
+
+/**
+ * What an import needs, checked as the given user: the group, the Population
+ * (with `steps` in place of its current ones, if given), and its Data Source.
+ */
+async function loadImportInputs(
+  context: ReqContext,
+  savedGroupId: string,
+  populationId: string,
+  unit: string,
+  steps?: SavedGroupWarehouseImportInterface["source"]["populationSnapshot"],
+) {
   const group = await getRemoteSavedGroupForUpload(context, savedGroupId);
   // The CSV header; an empty one would import ids under no attribute
-  if (!group.attributeKey) {
+  const attributeKey = group.attributeKey;
+  if (!attributeKey) {
     throw new BadRequestError("Remote Saved Groups must have an attributeKey");
   }
 
-  const savedPopulation = await getImportPopulation(
-    context,
-    source.populationId,
-  );
+  const loaded = await getImportPopulation(context, populationId);
+  const savedPopulation = steps ? { ...loaded, steps } : loaded;
   const resolved = resolveSavedPopulation({
-    population: { populationId: savedPopulation.id, unit: source.unit },
+    population: { populationId: savedPopulation.id, unit },
     savedPopulation,
     datasource: savedPopulation.datasource,
   });
@@ -98,85 +270,14 @@ export async function startWarehouseImport(
     throw new BadRequestError(ruleViolations.join(" "));
   }
 
-  // Fails fast here; the runner checks again when the query actually starts.
-  try {
-    assertWarehouseImportSlotFree(context.org.id);
-  } catch (e) {
-    context.logger.info(
-      {
-        event: "warehouse_import_ended",
-        outcome: "refused",
-        organization: context.org.id,
-        savedGroupId: group.id,
-        datasourceType: datasource.type,
-      },
-      "Warehouse import refused",
-    );
-    throw e;
-  }
-
-  // Fixed now, so the import keeps the dates it was requested for.
-  const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
-  const imports = context.models.savedGroupWarehouseImports;
-  const newImport = () =>
-    imports.createIfNoneRunning({
-      savedGroupId: group.id,
-      createdBy: context.actorId,
-      source: {
-        ...source,
-        dateStart: dateRange.startDate.toISOString(),
-        dateEnd: dateRange.endDate.toISOString(),
-        populationSnapshot: savedPopulation.steps,
-      },
-      stagingKey: newStagingKey(context, group.id),
-      fileName: `${savedPopulation.name}.csv`,
-      queries: [],
-      runStarted: null,
-      status: "running",
-      heartbeat: new Date(),
-      error: null,
-      memberCount: null,
-      uploadVersion: null,
-    });
-  // A running import blocks a new one until its heartbeat goes stale.
-  let record = await newImport();
-  if (!record && (await expireRunningImport(context, group.id))) {
-    record = await newImport();
-  }
-  if (!record) {
-    throw new ConflictError(
-      "This Saved Group already has a warehouse import running. Try again when it finishes.",
-    );
-  }
-
-  // No cache: a cached query's staged file was already handed off and deleted.
-  const runner = new SavedGroupWarehouseImportQueryRunner(
-    context,
-    record,
+  return {
+    group: { ...group, attributeKey },
+    savedPopulation,
+    population,
+    datasource,
     integration,
-    false,
-  );
-  try {
-    return await runner.startAnalysis({
-      population,
-      factTableMap: new Map([[factTable.id, factTable]]),
-      dateRange,
-      attributeKey: group.attributeKey,
-    });
-  } catch (e) {
-    // Don't leave the group blocked by an import that never started.
-    const failed = await imports.updateIfRunning(record.id, {
-      status: "error",
-      error: e.message,
-    });
-    if (failed) {
-      logImportEnded(context, failed, "error", {
-        datasourceType: datasource.type,
-      });
-    }
-    await deleteStagedFile(record.stagingKey);
-    throw e;
-  }
+    factTable,
+  };
 }
 
 /**
