@@ -126,6 +126,43 @@ class TestNorm(TestCase):
         self.assertIsNone(result.errorMessage)
         self.assertEqual(result, EffectBayesianABTest(stats, relative).compute_result())
 
+    def test_prior_units_follow_realized_strata_weights(self):
+        def arm(n, mean, variance=4):
+            return SampleMeanStatistic(
+                n=n, sum=n * mean, sum_squares=n * mean**2 + (n - 1) * variance
+            )
+
+        for treatment_variance, applied, baseline in [(4, True, 15), (0, False, 11)]:
+            stats = [
+                (arm(90, 10), arm(10, 12)),
+                (arm(10, 20), arm(90, 22, treatment_variance)),
+            ]
+            for view in ["relative", "absolute"]:
+
+                def run(units, mean, variance):
+                    test = EffectBayesianABTest(
+                        stats,
+                        EffectBayesianConfig(
+                            post_stratify=True,
+                            difference_type=view,
+                            prior_type=units,
+                            prior_effect=GaussianPrior(
+                                mean=mean, variance=variance, proper=True
+                            ),
+                        ),
+                    )
+                    self.assertEqual(
+                        test.realized_settings.postStratificationApplied, applied
+                    )
+                    result = test.compute_result()
+                    self.assertIsNone(result.errorMessage)
+                    return result
+
+                absolute = run("absolute", 1, 1)
+                relative = run("relative", 1 / baseline, 1 / baseline**2)
+                self.assertAlmostEqual(absolute.expected, relative.expected)
+                self.assertAlmostEqual(absolute.uplift.stddev, relative.uplift.stddev)
+
     def test_missing_data(self):
         result = EffectBayesianABTest(
             [(SampleMeanStatistic(0, 0, 0), SampleMeanStatistic(0, 0, 0))]

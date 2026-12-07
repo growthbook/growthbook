@@ -331,6 +331,18 @@ class TestPostStratification(TestCase):
         self.point_estimate_ratio_reg_rel = 0.13929489348144797
         self.point_estimate_ratio_reg_abs = 0.10399412678968833
 
+        self.control_mean_count = (
+            self.point_estimate_count_abs / self.point_estimate_count_rel
+        )
+        self.control_mean_count_reg = (
+            self.point_estimate_count_reg_abs / self.point_estimate_count_reg_rel
+        )
+        self.control_mean_ratio = (
+            self.point_estimate_ratio_abs / self.point_estimate_ratio_rel
+        )
+        self.control_mean_ratio_reg = (
+            self.point_estimate_ratio_reg_abs / self.point_estimate_ratio_reg_rel
+        )
         self.standard_error_count_rel = 0.012225394656480164
         self.standard_error_count_abs = 0.37634374823059685
         self.standard_error_count_reg_rel = 0.002206093195330933
@@ -1071,6 +1083,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_rel = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_count_rel,
+                control_mean=self.control_mean_count,
                 standard_error=self.standard_error_count_rel,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1080,6 +1093,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_abs = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_count_abs,
+                control_mean=self.control_mean_count,
                 standard_error=self.standard_error_count_abs,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1145,6 +1159,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_rel = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_count_rel,
+                control_mean=self.control_mean_count,
                 standard_error=self.standard_error_count_rel,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1154,6 +1169,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_abs = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_count_abs,
+                control_mean=self.control_mean_count,
                 standard_error=self.standard_error_count_abs,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1286,6 +1302,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_rel = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_count_reg_rel,
+                control_mean=self.control_mean_count_reg,
                 standard_error=self.standard_error_count_reg_rel,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1295,6 +1312,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_abs = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_count_reg_abs,
+                control_mean=self.control_mean_count_reg,
                 standard_error=self.standard_error_count_reg_abs,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1372,6 +1390,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_rel = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_ratio_rel,
+                control_mean=self.control_mean_ratio,
                 standard_error=self.standard_error_ratio_rel,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1381,6 +1400,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_abs = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_ratio_abs,
+                control_mean=self.control_mean_ratio,
                 standard_error=self.standard_error_ratio_abs,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1468,6 +1488,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_rel = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_ratio_rel,
+                control_mean=self.control_mean_ratio,
                 standard_error=self.standard_error_ratio_rel,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1477,6 +1498,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_abs = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_ratio_abs,
+                control_mean=self.control_mean_ratio,
                 standard_error=self.standard_error_ratio_abs,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1506,6 +1528,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_rel = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_ratio_reg_rel,
+                control_mean=self.control_mean_ratio_reg,
                 standard_error=self.standard_error_ratio_reg_rel,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1515,6 +1538,7 @@ class TestPostStratification(TestCase):
         expected_rounded_dict_abs = asdict(
             EffectMomentsResult(
                 point_estimate=self.point_estimate_ratio_reg_abs,
+                control_mean=self.control_mean_ratio_reg,
                 standard_error=self.standard_error_ratio_reg_abs,
                 pairwise_sample_size=1000,
                 error_message=None,
@@ -1808,6 +1832,10 @@ class TestPostStratification(TestCase):
             standard_error=test_result_eu_true.uplift.stddev,
             error_message=None,
             pairwise_sample_size=pairwise_sample_size_eu,
+            control_mean=sum(
+                (a.n + b.n) * a.unadjusted_mean for a, b in self.stats_count_revenue_eu
+            )
+            / pairwise_sample_size_eu,
             post_stratification_applied=True,
         )
         moments_result_from_test_us = EffectMomentsResult(
@@ -1815,6 +1843,10 @@ class TestPostStratification(TestCase):
             standard_error=test_result_us_true.uplift.stddev,
             error_message=None,
             pairwise_sample_size=pairwise_sample_size_us,
+            control_mean=sum(
+                (a.n + b.n) * a.unadjusted_mean for a, b in self.stats_count_revenue_us
+            )
+            / pairwise_sample_size_us,
             post_stratification_applied=True,
         )
         self.assertEqual(

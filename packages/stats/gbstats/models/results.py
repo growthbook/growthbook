@@ -12,6 +12,8 @@ class EffectMomentsResult:
     pairwise_sample_size: int
     error_message: Optional[str]
     post_stratification_applied: bool
+    # Baseline used to express this estimate in relative-lift units.
+    control_mean: float = 0.0
 
 
 @dataclass

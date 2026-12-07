@@ -141,18 +141,19 @@ class EffectBayesianABTest(BayesianABTest):
             return self._default_output(self.moments_result.error_message)
 
         scaled_prior_effect = self.config.prior_effect
+        control_mean = self.moments_result.control_mean
         if self.relative and self.config.prior_type == "absolute":
             scaled_prior_effect = GaussianPrior(
-                self.config.prior_effect.mean / abs(self.stat_a.unadjusted_mean),
-                self.config.prior_effect.variance / pow(self.stat_a.unadjusted_mean, 2),
+                self.config.prior_effect.mean / abs(control_mean),
+                self.config.prior_effect.variance / pow(control_mean, 2),
                 self.config.prior_effect.proper,
             )
         elif not self.relative and self.config.prior_type == "relative":
-            if self.config.prior_effect.proper and self.stat_a.unadjusted_mean == 0:
+            if self.config.prior_effect.proper and control_mean == 0:
                 return self._default_output(BASELINE_VARIATION_ZERO_MESSAGE)
             scaled_prior_effect = GaussianPrior(
-                self.config.prior_effect.mean * abs(self.stat_a.unadjusted_mean),
-                self.config.prior_effect.variance * pow(self.stat_a.unadjusted_mean, 2),
+                self.config.prior_effect.mean * abs(control_mean),
+                self.config.prior_effect.variance * pow(control_mean, 2),
                 self.config.prior_effect.proper,
             )
         if self.data_variance:
