@@ -552,7 +552,11 @@ FROM scored GROUP BY variation_id ORDER BY variation_id;
 node run-sql.mjs workspace-results.sql
 ```
 
-The summary must return `(0, 2, 1)` and `(1, 2, 1)` in `(variation_id, workspaces, converted_workspaces)` order. Replace the final `SELECT` with `SELECT * FROM scored ORDER BY workspace_id;` to inspect the four denominator rows.
+The summary must return `(0, 2, 1)` and `(1, 2, 1)` in `(variation_id, workspaces, converted_workspaces)` order. To inspect the four denominator rows, keep the `WITH` clauses in `workspace-results.sql`. Replace everything from the final `SELECT variation_id, COUNT(*)` through the end of the file with this query, then rerun `node run-sql.mjs workspace-results.sql`.
+
+```sql
+SELECT * FROM scored ORDER BY workspace_id;
+```
 
 | Workspace | Variation | Converted | Why                                                                                                                                |
 | --------- | --------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
@@ -561,9 +565,14 @@ The summary must return `(0, 2, 1)` and `(1, 2, 1)` in `(variation_id, workspace
 | `w-c`     | `1`       | true      | A different teammate makes the qualifying save in the same workspace.                                                              |
 | `w-e`     | `0`       | false     | A simultaneous save, a failed operation and an ineligible staff event leave this workspace in the denominator with zero successes. |
 
-Check three kinds of exclusions before reconciling real data.
+To inspect ambiguous assignments, replace the final `SELECT * FROM scored ORDER BY workspace_id;` with the query below and run the same command again. Expect `w-d` with two distinct variations and `w-g` with one invalid row and a null variation. Restore the original summary SELECT when you finish.
 
-- **Ambiguous assignments.** Inspect `groups` with `variations <> 1 OR invalid > 0`. It should flag `w-d` with two variations and `w-g` with a missing variation.
+```sql
+SELECT * FROM groups WHERE variations <> 1 OR invalid > 0 ORDER BY workspace_id;
+```
+
+Two other exclusions account for the remaining fixture rows.
+
 - **Immature exposure.** `w-f` remains outside the mature cohort until its window closes. Record the data cutoff when comparing two reports.
 - **Wrong population.** `w-h` is in another experiment, the next row lacks a workspace and `w-i` is a bot. The synthetic eligibility flag stands for filters known at event time. Preserve counts by exclusion reason.
 
@@ -592,7 +601,7 @@ Give Alice active access to north and south. Give Bob access only to north. Keep
 
 An account transfer or a later tab switch cannot redefine the owner of an earlier event. Compare the saved object's workspace with the captured outcome before the next navigation.
 
-In a disposable authorization fixture, revoke Bob's access to north and replay his formerly successful request. The application should return its standard denial and emit no delivery. Use the real membership dependency for the staging check. The local SDK test starts with trusted membership objects and covers the assignment behavior after authorization.
+The local route test covers Bob’s missing membership. To test revocation, use the real membership dependency in an authorized staging workspace. Confirm Bob’s initial access to north, revoke it and replay the formerly successful request. Expect the application’s standard denial and no delivery.
 
 ### Rehearse the off switch in staging
 

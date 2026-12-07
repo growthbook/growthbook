@@ -21,11 +21,13 @@ Start with a read-only preview. Two synthetic pilot workspaces should see the ne
 
 ## Guide map
 
-| Step               | Action                                                                            |
-| ------------------ | --------------------------------------------------------------------------------- |
-| Baseline           | Find the authorized workspace and record the original checkout.                   |
-| Pilot              | Add a default-off switch and compare two invited workspaces with an ordinary one. |
-| Rollback rehearsal | Disable the staging rule and sample each serving worker.                          |
+| Step                                                   | Action                                                                       |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Find one decision that belongs to the backend          | Record the original checkout and identify who can approve or stop the pilot. |
+| Decide what changes when the switch moves              | Check eligibility, failure behavior and orders already in progress.          |
+| Build the default-off preview                          | Add the decision after workspace authorization.                              |
+| Exercise both pilot accounts and the ordinary checkout | Test concurrent requests and rehearse the staging rule.                      |
+| Rehearse rollback before widening the audience         | Disable the staging rule and sample each serving worker.                     |
 
 ## Give this guide to your coding agent
 
@@ -62,7 +64,7 @@ rg -n 'GrowthBook|feature.flag|release.toggle' --glob '*.py'
 
 1. Record the status, totals, currency, rounding and side effects for a synthetic control cart. Stub tax, shipping and payment providers using the repository's fixtures. The reference response labels this path `classic`.
 2. Trace authorization from the session or cart to the verified workspace. Test a member of two workspaces and preserve the denial for a caller requesting another workspace's cart.
-3. Confirm which two workspace IDs are approved in staging. Check the type and scope of each ID, including any parent accounts. Use the server-verified workspace for targeting.
+3. Confirm who owns pilot eligibility, which two workspace IDs they approved for staging and who is authorized to stop checkout traffic if the pilot misbehaves. Check the type and scope of each ID, including any parent accounts. Use the server-verified workspace for targeting.
 4. Use this pilot for a release decision. If the goal is a causal conversion estimate, stop here and design a randomized experiment.
 
 ## Decide what changes when the switch moves
@@ -78,7 +80,7 @@ Use these expected responses to verify the switch.
 
 ### Identify the first irreversible action
 
-Locate the first irreversible action before moving beyond a preview. If an order already records its provider, retries and refunds must read that choice after the switch moves. Test an old session after rollback.
+Locate the first irreversible action before moving beyond a preview. If orders store their provider choice, make retries and refunds read that stored choice after the switch moves. Test an old session after rollback.
 
 For a laptop-only preview, inject the two IDs locally. Use an existing release system when it can change eligibility across workers without a deployment.
 
@@ -274,7 +276,7 @@ def test_failed_evaluation_preserves_control():
     assert asyncio.run(preview_version(None, "ws-02")) == "classic"
 ```
 
-With both files in the scratch directory, run the test. Expect **2 passed**, including the intentionally failing telemetry sink.
+With both files in the scratch directory, run the tests. The telemetry sink raises an exception on purpose. The app logs the exception and both tests pass. Expect **2 passed**.
 
 ```bash
 python -m pytest -q test_checkout_pilot.py
@@ -320,7 +322,7 @@ Save one redacted trace per request with its time, worker, build and response sh
 3. **Send new requests to each serving worker.** Route fresh read-only requests to each serving worker through an approved staging mechanism, or use service-side traces to establish which workers you sampled. Compare arrival times at different workers and account for a process that was idle during the rollback.
 4. **Check the next cold start.** Start a clean instance after the change and confirm its first successful requests serve control as well. Record the longest observed delay along with the number of instances verified.
 
-Record the publish time and first classic response per worker. If sticky sessions or the load balancer limit coverage, identify the instances sampled and any that still serve pilot.
+Record the publish time and first classic response per worker. A sticky session can send every probe to one healthy worker while another still serves the pilot. Use worker IDs to record which instances served classic, which still served pilot and which you could not sample.
 
 ### Rehearse a disconnected worker
 
@@ -340,7 +342,7 @@ Use the observed failure to choose the next action. Keep one ordinary control re
 
 Track preview failures per attempt and latency per version in the existing monitoring system. Test a failing exporter and a full buffer before adding telemetry to the request path. Store customer-level traces in the approved operational tool.
 
-For an authorized expansion, choose the unit that should move together before using a [ramp schedule](/features/ramp-schedules) or [monitored rollout](/features/safe-rollouts).
+For an authorized expansion, keep all members of a workspace in the same rollout group. Use the workspace as the unit when configuring a [ramp schedule](/features/ramp-schedules) or [monitored rollout](/features/safe-rollouts).
 
 1. **Choose the supported behavior.** When the release is complete, choose which branch the service should keep and ship an ordinary code change that preserves the approved behavior.
 2. **Check remaining readers.** Inventory API workers, background processes, mobile clients or sibling services that may read the same key. Keep the flag configuration available while old deployments can still depend on it, including those that might be restored during an application rollback.

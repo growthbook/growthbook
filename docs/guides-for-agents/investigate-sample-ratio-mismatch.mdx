@@ -40,7 +40,7 @@ Use a local fixture and authorized read-only, bounded queries. Preserve the
 original result. Never invent events, identities, infrastructure, phase history
 or permission. Do not edit weights, traffic, data, experiments, thresholds,
 dashboards or production without separate explicit authorization. Return files,
-commands, tests, expected/observed units by arm and checkpoint, deviations,
+commands, the check_srm.py runs, expected/observed units by arm and checkpoint, deviations,
 failure/rollback boundaries, remaining gaps and a supported trust decision.
 ```
 
@@ -98,13 +98,11 @@ Recover the published revision and its effective time for each cohort.
 
 GrowthBook documents a chi-squared goodness-of-fit check. The default warning threshold at the cited revision is a p-value below `0.001`. Record the actual threshold on the affected result because organizations may configure it. [Experiment balance health check](/app/experiment-results)
 
+Opening a saved result is read-only. Obtain separate authorization before enabling an extra health query or rerunning the analysis.
+
 A small p-value means a split at least this discrepant would be unusual under the specified probabilities and counting assumptions. It neither estimates the probability of a software defect nor estimates lift.
 
-### Calculate the expected counts
-
-1. **Start with the observed units.** For the checkpoint under review, multiply its distinct-unit total by each fixed arm probability. At 50/50 both expected counts equal half the total.
-2. **Compute the discrepancy.** For each arm take the squared observed-minus-expected difference divided by its expected count. Sum the terms. Two arms with prespecified probabilities give one degree of freedom.
-3. **Check the approximation.** Six versus four can occur readily in ten independent draws. A similar fractional gap in thousands is more unusual. With small expected cells, use an exact or otherwise appropriate small-sample method. [NIST goodness-of-fit test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm)
+For small expected counts use an exact or other small-sample method. The local `check_srm.py` below applies the chi-squared approximation for a fixed two-arm split. [NIST goodness-of-fit test](https://www.itl.nist.gov/div898/handbook/eda/section3/eda35f.htm)
 
 Use distinct randomized units. Repeated delivery can hide missing users. Dropping users whose behavior depends on treatment can bias the lift estimate even when a downstream metric is statistically significant.
 
@@ -308,9 +306,47 @@ Exact phase matches come from the synthetic data; real assignments fluctuate.
 
 In phase 1 both `p1-u1801` and `p1-u1001` were assigned treatment. Compare them to distinguish a lost person from a repeated delivery. A second copy of another person's event cannot recover the missing user's outcome.
 
-Copy `srm-counts.sql` to `srm-witnesses.sql`. Keep the common table expressions through `checkpoints` and replace the final `SELECT` with this query. It counts each checkpoint independently to avoid multiplying deliveries.
+Save this complete query as `srm-witnesses.sql` in the same directory. It reproduces the two weeks of synthetic assignments and counts each checkpoint independently.
 
 ```sql
+WITH phases(phase, starts_at, ends_at, control_weight) AS (
+  VALUES
+    (1, timestamptz '2026-11-01 00:00+00', timestamptz '2026-11-08 00:00+00', 0.50),
+    (2, timestamptz '2026-11-08 00:00+00', timestamptz '2026-11-15 00:00+00', 0.80)
+),
+visits AS (
+  SELECT 'checkout-layout-v2' AS experiment_id,
+         'p' || phase || '-u' || n AS user_id, n AS serial,
+         starts_at + (n - 1) * interval '1 second' AS seen_at,
+         n <= 2000 AS eligible
+  FROM phases CROSS JOIN generate_series(1, 2001) AS g(n)
+),
+route_records AS (
+  SELECT * FROM visits
+  UNION ALL
+  SELECT * FROM visits WHERE serial <= 10
+),
+eligible_units AS (
+  SELECT p.phase, r.user_id, r.serial, p.control_weight
+  FROM route_records r
+  JOIN phases p ON r.seen_at >= p.starts_at AND r.seen_at < p.ends_at
+  WHERE r.eligible AND r.experiment_id = 'checkout-layout-v2'
+  GROUP BY p.phase, r.user_id, r.serial, p.control_weight
+),
+assignment_log AS (
+  SELECT *, 'assigned-' || user_id AS event_id,
+         CASE WHEN serial <= 2000 * control_weight THEN '0' ELSE '1' END AS arm
+  FROM eligible_units
+),
+collector_acks AS (
+  SELECT * FROM assignment_log
+  WHERE NOT (phase = 1 AND arm = '1' AND serial > 1800)
+),
+warehouse_rows AS (
+  SELECT * FROM collector_acks
+  UNION ALL
+  SELECT * FROM collector_acks WHERE phase = 1 AND serial BETWEEN 1001 AND 1200
+)
 SELECT a.phase, a.user_id, a.arm, a.event_id,
        (SELECT count(*) FROM collector_acks k
         WHERE k.phase = a.phase AND k.event_id = a.event_id) AS ack_rows,
@@ -327,7 +363,7 @@ ORDER BY a.user_id
 node run-sql.mjs srm-witnesses.sql
 ```
 
-- **`p1-u1001`.** Expect one acknowledgment, two stored rows and one stored arm. Match event IDs on both rows to distinguish delivery retries from separate legitimate views.
+- **`p1-u1001`.** Expect one acknowledgment, two stored rows and one stored arm. The query counts `stored_rows` for this assignment’s `event_id`. A count of two means both stored rows share that ID, which identifies a repeated delivery in this fixture.
 - **`p1-u1801`.** Expect zero acknowledgments, stored rows and stored arms. The independent assignment still establishes that this unit entered treatment.
 - **A unit on two arms.** This is a crossover or identity question distinct from a duplicated event. Inspect its assignment history before collapsing the unit.
 
@@ -374,6 +410,8 @@ Collecting more users may dilute the numerical imbalance without recovering the 
 An SRM alert cannot identify a harmful variation. The release owner can keep serving traffic while the measurement is investigated, or roll back for an independently observed customer-impact incident. Record the known-good telemetry build, configuration revision, affected phase and interval.
 
 If a telemetry rollback is authorized, test both arms from eligible assignment through actual rendering, collector acceptance and stored identities after deployment. Report when collection recovered. Old exposures cannot be recreated by redeploying an earlier build.
+
+If the units reconcile across systems and you cannot reproduce a defect, record the investigation as unresolved. If the observed counts also agree with chance variation under the verified design, report that interpretation with the phase counts and p-value. Record which evidence would change the conclusion.
 
 ## Definition of done
 

@@ -62,7 +62,7 @@ rg -n 'GrowthBook|initSync|experiment_viewed|signup.form' .
 3. **Identify the staging source.** Identify who can read the staging BigQuery dataset and how the project pays for query jobs. Capture the property, web stream, export type, dataset location and the available table dates. Check whether staging and production feed different properties, different streams in one property or the same stream. This guide uses a dedicated staging web stream with separate experiment data.
 4. **Verify isolation.** If staging events are indistinguishable from production, stay with the local fixture until the analytics owner provides a reliable boundary. A staging host in the browser address bar tells you little about the tag's configured destination. [Connect GA4 to BigQuery and GrowthBook](/guide/GA4-google-analytics)
 
-Record the tag destination and exported stream separately. Define whether invited teammates, existing accounts and people who never reach the signup route are eligible.
+In the **Identity and success** handoff under **Definition of done**, record the tag destination, exported stream and eligibility decisions for invited teammates, existing accounts and people who never reach the signup route.
 
 ## Set the identity and measurement contract
 
@@ -85,16 +85,18 @@ For anonymous signups, verify that an exposure can join to success after login w
 
 ## Wire the exposure at the visible form
 
-Use a fresh scratch directory outside the signup repository for the local examples. Install the pinned SDK there. In the application branch, use its existing package manager and lockfile.
+Start outside the signup repository. Save `signup-experiment.mjs`, `verify-signup.mjs`, `signup-counts.sql` and `check-signup-counts.py` together in `signup-ga4-fixture`. Run the local commands there. In the application branch, use its existing package manager and lockfile.
 
 ```sh
+mkdir signup-ga4-fixture
+cd signup-ga4-fixture
 npm init -y
 npm install --save-exact @growthbook/growthbook@2.0.0
 ```
 
 An application that already initializes GrowthBook should adapt the activation boundary below to its existing client and tracking conventions. The script-tag SDK or an installed tracking plugin may already emit experiment views. Inspect one real evaluation and choose a single owner for the event before adding this adapter. [JavaScript SDK](/lib/js)
 
-Save the following as `signup-experiment.mjs` in a fixture. In an application it belongs with the code that chooses and mounts the active form. The caller passes the existing Google tag function and the destination measurement ID, the selected staging SDK connection, and two application functions. `canMeasure()` reads the existing consent state. `isCurrent()` checks the route activation is still current. The `renderForm` adapter returns true only after the requested form has been committed to that route. Resolve it at the actual component commit boundary in applications that schedule or interrupt rendering.
+Save the following as `signup-experiment.mjs` in `signup-ga4-fixture`. In an application it belongs with the code that chooses and mounts the active form. The caller passes the existing Google tag function and the destination measurement ID, the selected staging SDK connection, and two application functions. `canMeasure()` reads the existing consent state. `isCurrent()` checks the route activation is still current. The `renderForm` adapter returns true only after the requested form has been committed to that route. Resolve it at the actual component commit boundary in applications that schedule or interrupt rendering.
 
 ```js
 import { GrowthBook } from "@growthbook/growthbook";
@@ -161,7 +163,7 @@ Call the adapter once per eligible route activation. Emit only after the assigne
 
 ## Exercise the form locally
 
-Create `verify-signup.mjs` beside the module. It runs the actual SDK against a fixed payload and records synthetic tag calls in memory. The assertions check that an assigned form was committed before its matching exposure. They exercise both variations across 128 synthetic browsers.
+Create `verify-signup.mjs` beside the module in `signup-ga4-fixture`. It runs the actual SDK against a fixed payload and records synthetic tag calls in memory. The assertions check that an assigned form was committed before its matching exposure. They exercise both variations across 128 synthetic browsers.
 
 ```js
 import assert from "node:assert/strict";
@@ -301,6 +303,7 @@ For a local run without Google credentials, save `check-signup-counts.py` next t
 ```python
 from pathlib import Path
 import sqlite3
+import sys
 
 class CountIf:
     def __init__(self):
@@ -317,7 +320,13 @@ sql = Path(__file__).with_name("signup-counts.sql").read_text(encoding="utf-8")
 with sqlite3.connect(":memory:") as db:
     db.create_aggregate("COUNTIF", 1, CountIf)
     rows = db.execute(sql).fetchall()
-    assert rows == [("0", 1, 1), ("1", 3, 1)], rows
+    expected = {
+        "counts": [("0", 1, 1), ("1", 3, 1)],
+        "ambiguous": [("d", 1000000, "0", 2, 0), ("h", 1000000, None, 0, 1)],
+        "missing": [(1,)],
+    }
+    check = sys.argv[1] if len(sys.argv) > 1 else "counts"
+    assert rows == expected[check], rows
     print(rows)
 ```
 
@@ -325,9 +334,25 @@ Run `python3 check-signup-counts.py` from the same directory. Expect `[('0', 1, 
 
 ### Account for exclusions
 
-- **Outside the experiment.** F only signs up. G's exposure names a different tracking key. Neither belongs in the denominator.
-- **Ambiguous assignments.** D appears in both variations. H has an assignment event without a variation. Inspect them by replacing the final SELECT with `SELECT * FROM firsts WHERE distinct_variations != 1 OR invalid_rows > 0 ORDER BY unit_id`.
-- **Missing browser ID.** Count the null-ID exposure separately from `events`.
+F only signs up. G's exposure names a different tracking key. Neither belongs in the denominator.
+
+To inspect the exclusions, keep the `WITH` clauses in `signup-counts.sql`. Replace everything from the final `SELECT variation_id, COUNT(*)` through the end of the file with each query in turn.
+
+```sql
+SELECT * FROM firsts
+WHERE distinct_variations != 1 OR invalid_rows > 0
+ORDER BY unit_id;
+```
+
+Run `python3 check-signup-counts.py ambiguous`. Browser `d` has two distinct variations and zero invalid rows. Browser `h` has a null variation, zero distinct variations and one invalid row.
+
+```sql
+SELECT COUNT(*) FROM events
+WHERE event_name = 'experiment_viewed' AND experiment_id = 'shorter-signup'
+  AND (unit_id IS NULL OR unit_id = '');
+```
+
+Run `python3 check-signup-counts.py missing`. Expect one exposure with a missing browser ID. Restore the original final SELECT and rerun `python3 check-signup-counts.py` before adapting the query to your export.
 
 A qualifying signup must occur strictly after exposure and before the 24-hour limit. For timestamp ties, inspect available event ordering fields or report the ambiguity.
 
@@ -409,16 +434,18 @@ For repeated runs, compare a fixed cohort and a fixed observation cutoff. A new 
 - **Exposure counts differ.** If the exposure counts still differ with identical boundaries, inspect unassigned forms, unknown variation IDs, traffic filters, null units and exposure changes within the cohort.
 - **Only conversions differ.** If the exposure counts agree and conversions differ, focus on success-event spelling, a second stream, elapsed-time boundaries and filters on the fact table.
 
-Record which browsers consented and whether blocking affects the population you can observe.
+In the **Reconciliation** handoff under **Definition of done**, record which synthetic profiles consented and whether blocking affects the population you can observe.
 
 ## Inject failures and rehearse rollback
 
-### Inject one fault at a time
+### Inject one fault at a time in staging
+
+Use the staging signup client and tag debugger with the operator's approval. The local `verify-signup.mjs` covers the two ordinary assignments.
 
 | Injection                                                                             | Expected form and measurement                                                                                        |
 | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Tag never returns a browser ID, or consent is denied                                  | The original form remains usable. The timeout emits no exposure. Denied consent also prevents the client-ID request. |
-| SDK payload is unavailable or the feature, tracking key or variation mapping is wrong | The service renders control and emits no randomized control exposure.                                                |
+| SDK payload is unavailable or the feature, tracking key or variation mapping is wrong | The client renders control and emits no randomized control exposure.                                                 |
 | Route is cancelled or render hook returns false                                       | No committed form on that activation can release an exposure.                                                        |
 | Tag throws after commit                                                               | The user keeps the displayed form. The adapter reports tracking failure without initiating another signup.           |
 | Synthetic stream filter is wrong or the signup identifier is null                     | Predict which count disappears. Restore the original input, repeat the query and confirm that the record rejoins.    |
@@ -438,7 +465,7 @@ A tracking failure and a canceled render produce different missing observations.
 
 Redact browser IDs and use query or snapshot references for authorized reviewers.
 
-- [ ] **Identity and success.** The existing emitter, event name, approved web stream, browser ID mapping, success definition and window are recorded.
+- [ ] **Identity and success.** Record the existing emitter, event name, tag destination and exported stream, browser ID mapping, eligibility, success definition and window.
 - [ ] **Local proof.** The adapter test observes both assigned forms rendering before their exposures. The synthetic count query returns `0, 1, 1` and `1, 3, 1`, with duplicates, invalid assignments and late events explained.
 - [ ] **Staging trace.** A consenting synthetic browser shows its assigned form. The exposure and the existing signup can be traced in order into the same authorized export, or the first unavailable boundary is identified.
 - [ ] **Reconciliation.** The chosen phase, variation mapping, cutoff, inclusions and exclusions explain the counts from the independent query and the GrowthBook snapshot. Any residual difference has a specific open question.

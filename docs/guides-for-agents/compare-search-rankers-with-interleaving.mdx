@@ -34,8 +34,8 @@ on the same query and show me how you know which one contributed a clicked item.
 Read all of GUIDE_URL and the repository instructions before editing. Stop and
 request the full Markdown if the guide is unavailable or truncated. Follow my
 instructions and repository evidence first, then current official documentation.
-Recheck package versions and beta availability. Explain if an offline comparison
-or whole-page A/B test is a better fit.
+Recheck package versions. Without authorized project access, return beta availability
+as a remaining hosted check. Explain if an offline comparison or whole-page A/B test fits better.
 
 Start on a local branch with synthetic data. Find the final ordering step, user
 and item IDs, cache policy, and click handler. Use the actual SDK draft and a
@@ -109,7 +109,7 @@ npm init -y
 npm install --save-exact @growthbook/growthbook@2.0.0
 ```
 
-Save `search-interleaving.mjs`. The two rankers agree on the top item and disagree on later choices.
+Save `search-interleaving.mjs`. The `$interleave:` feature key below is for the local test payload only. In staging, [create the experiment in GrowthBook](#create-a-staging-experiment-and-rehearse-rollback) and let the SDK load its published configuration. The two rankers agree on the top item and disagree on later choices.
 
 ```js
 import { GrowthBookClient } from "@growthbook/growthbook";
@@ -264,6 +264,24 @@ node --test search-interleaving.test.mjs
 
 Expect **3 passing tests**. The injected candidate exception may print an SDK diagnostic while the control-path assertions pass.
 
+Here is one `onExposure` callback from the printed fixture. Each run has its own millisecond timestamp. The `hashAttribute` names the user ID field that the SQL projection expects.
+
+```json
+{
+  "timestamp": 1796683896915,
+  "experimentId": "catalog-search-relevance-r1",
+  "rankingId": "impression-1",
+  "hashAttribute": "id",
+  "hashValue": "reader-7",
+  "items": [
+    {"itemId": "shared", "variation": "original", "position": 0, "competitive": false},
+    {"itemId": "new-pick", "variation": "relevance", "position": 1, "competitive": true},
+    {"itemId": "old-pick", "variation": "original", "position": 2, "competitive": true},
+    {"itemId": "tail", "variation": "original", "position": 3, "competitive": false}
+  ]
+}
+```
+
 ## Adapt the draft to the real serving path
 
 ### Scope the client and each ranker call
@@ -303,7 +321,7 @@ The plugin callback is fire-and-forget. A served list alone cannot verify analyt
 | Both output the same order, or both return empty results                        | There are no competitive items. Keep valid no-results behavior. Verify the small count of eligible comparisons is explainable from the input lists.                                            |
 | Telemetry sink drops a message or delivers it twice                             | The shopper's list remains usable. Record missing exposure/click joins, quantify delivery failure and pause interpretation until you can reconcile copies.                                     |
 
-Read the emitted `competitive` field. A tie, leftover candidate or size-limit fill can have a source ranker and still provide no preference evidence.
+A competitive pick means the rankers’ next available choices differed at that draft step. Read the emitted `competitive` field. A tie, leftover candidate or size-limit fill can have a source ranker and still provide no preference evidence.
 
 ## Trace an actual draft into an empty PostgreSQL database
 
@@ -433,7 +451,9 @@ Expect six output rows, one per synthetic click.
 | `02-shared`     | `noncompetitive`         | `shared` appears in the actual list, but the tied top pick gives no ranker credit.                                              |
 | `03-other-list` | `no matching impression` | Even a valid item and viewer cannot borrow credit from a different ranking ID.                                                  |
 
-The other-user case also has no matching impression. The early click is flagged `before exposure`. The absent item is flagged `not in displayed list`. Each has a null credited ranker. Change one join predicate in a copy of `attribution.sql`, rerun and inspect which assertion fails. Restore the original file to recover the six expected rows.
+The other-user case also has no matching impression. The early click is flagged `before exposure`. The absent item is flagged `not in displayed list`. Each has a null credited ranker.
+
+Back up `attribution.sql` in the scratch directory. Delete the line `AND e.ranking_id = c.ranking_id` from the **active** `attribution.sql` and run `node trace-search.mjs`. Expect the assertion to fail because `03-other-list` now receives `relevance` credit from the wrong impression. Restore `attribution.sql` from the backup and rerun the command. All six original statuses should return.
 
 ### Map the rehearsal to a real data source
 
@@ -449,7 +469,7 @@ The other-user case also has no matching impression. The early click is flagged 
 3. **Start and prove one impression.** Once starting is authorized, request a fresh eligible list and click a competitive item. Retain the ranking ID, scrubbed identifiers, event IDs and UTC times. Check the actual response, stored exposure, stored click and warehouse attribution in that order. Then inspect the results refresh or record when its inputs will be available.
 4. **Stop and verify the next request.** Stop the staging experiment while both implementations still exist. Fetch a fresh SDK payload and request a new list. Confirm the control ranker alone serves that request, the interleaving callback stays quiet, and ordinary search clicks still work.
 
-A single matched click verifies the join. Rehearse the stop in three client states:
+Rehearse the stop in three client states.
 
 | State                                    | What to inspect                                                                                                                                                                        |
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -476,4 +496,4 @@ If the decision requires the effect on purchases or retention from serving the c
 
 ## Sources and version checks
 
-The SDK and GrowthBook setup were checked December 2, 2026 against Node 24.12.0, `@growthbook/growthbook` 2.0.0 and GrowthBook docs revision `212337263e262fbd1555a85890f8b9a4143b74ff`. The self-contained database rehearsal uses `@electric-sql/pglite` 0.6.1. Recheck payload fields, supported SDKs and warehouses, beta access, attribution options and control fallback when upgrading. [Interleaving overview](/experimentation-analysis/interleaving) · [SDK API and setup](/experimentation-analysis/interleaving/setup) · [Field study of interleaved search evaluation](https://www.cs.cornell.edu/~tj/publications/chapelle_etal_12a.pdf)
+The SDK and GrowthBook setup were checked December 2, 2026 against Node 24.12.0, `@growthbook/growthbook` 2.0.0 and GrowthBook docs revision `212337263e262fbd1555a85890f8b9a4143b74ff`. The self-contained database rehearsal uses `@electric-sql/pglite` 0.6.1. Recheck payload fields, supported SDKs and warehouses, attribution options and control fallback when upgrading. If you lack project access, list beta availability among the remaining hosted checks. [Interleaving overview](/experimentation-analysis/interleaving) · [SDK API and setup](/experimentation-analysis/interleaving/setup) · [Field study of interleaved search evaluation](https://www.cs.cornell.edu/~tj/publications/chapelle_etal_12a.pdf)

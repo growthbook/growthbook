@@ -131,9 +131,11 @@ Record the retry ID so repeated delivery can be distinguished from another genui
 
 ## Reproduce the incorrect event locally
 
-Create a new Node scratch directory outside the application repository. Install the pinned SDK there. The fixture uses synthetic records and needs no SDK key.
+Start in a directory outside the application checkout. Create a scratch directory and install the pinned SDK there. The fixture uses synthetic records and needs no SDK key.
 
 ```sh
+mkdir zero-users-fixture
+cd zero-users-fixture
 npm init -y
 npm install --save-exact --ignore-scripts @growthbook/growthbook@2.0.0
 ```
@@ -222,7 +224,7 @@ export function traceRequest(
 
 ### Save the tests as `zero-users-trace.test.mjs`
 
-The three tests isolate a serializer repair, a working checkout without an assignment and rejection by the consent-aware adapter.
+The first test repairs the serializer. The second exercises four checkout paths that do not enroll a user. The third follows the same SDK callback through three delivery outcomes and checks which one produces a queryable row.
 
 ```js
 import test from "node:test";
@@ -276,7 +278,7 @@ test("repair the broken field mapping and repeat with the same eligible unit", (
   assert.equal(countUsers(store), 1);
 });
 
-test("a forced preview can look identical and still have no experimental exposure", () => {
+test("forced preview, absent feature, missing ID and denied consent each skip enrollment", () => {
   for (const [options, rendered, source] of [
     [{ ruleMode: "force-first" }, "compact", "force"],
     [{ ruleMode: "absent" }, "classic", "unknownFeature"],
@@ -313,14 +315,7 @@ node --test zero-users-trace.test.mjs
 
 Expect **3 passing tests**.
 
-### Match the two SDK decisions to their persisted records
-
-| Receipt                                  | Before                                             | After the serializer repair             |
-| ---------------------------------------- | -------------------------------------------------- | --------------------------------------- |
-| Request, unit, layout                    | `evt-before`, `unit-stage-17`, `compact`           | `evt-after`, same unit and layout       |
-| Evaluation and callback                  | `experiment`, `checkout-summary-v1`, variation `1` | Identical experiment and variation keys |
-| Accepted and stored event                | `experiment_id=checkout-summary`                   | `experiment_id=checkout-summary-v1`     |
-| Distinct units matching the expected key | 0                                                  | 1                                       |
+The repair gives the fresh request (`evt-after`) the correct experiment key while the historical row (`evt-before`) still carries the feature key.
 
 ## Find the first warehouse filter that loses the exposure
 
@@ -332,12 +327,12 @@ Expect **3 passing tests**.
 
 For `checkout-summary-v1` the assignment query must return `user_id`, `timestamp`, `experiment_id` and `variation_id`. The worked query aliases `occurred_at` to `timestamp`. A workspace-randomized experiment would need its verified workspace column. Renaming an unrelated user or account field can populate a report while counting the wrong unit. [Experiment assignment queries](/app/datasources) · [Experiment tracking key](/app/experiment-configuration)
 
-### Replay the six filters in PostgreSQL
+### Replay six cases through five filters in PostgreSQL
 
 In the same external scratch directory install the embedded PostgreSQL runtime:
 
 ```sh
-npm install --save-exact @electric-sql/pglite@0.6.1
+npm install --save-exact --ignore-scripts @electric-sql/pglite@0.6.1
 ```
 
 Save `run-sql.mjs` in that directory. It creates a fresh in-memory database for each invocation and executes the named files in order.
@@ -457,6 +452,8 @@ If other events vanished at the same time, trace the shared queue or ingestion p
 
 Keep the staging observation in its own dataset. If a later boundary still drops the corrected row, continue the trace and record the second discrepancy.
 
+If zero users appeared only in production, keep the incident open after the staging repair. With separate authorization, trace an existing eligible production request through its SDK connection, consent policy and assignment source, then check the matching production snapshot. If production access is pending, name the owner and the first receipt they still need to verify.
+
 ### Account for the missing interval
 
 - **Independent enrollment records exist.** The analyst can propose a scoped, deduplicated reconstruction with a separate historical readback for review.
@@ -485,6 +482,6 @@ Verified December 2, 2026 against the public GrowthBook docs at revision `212337
 
 Recheck callback arguments, rule behavior and the application's exact exposure boundary when upgrading the SDK or moving evaluation between runtimes. [Node SDK reference](/lib/node) · [GrowthBook SDK release history](https://github.com/growthbook/growthbook/blob/212337263e262fbd1555a85890f8b9a4143b74ff/packages/sdk-js/CHANGELOG.md) · [Node.js test runner](https://nodejs.org/api/test.html)
 
-The PostgreSQL diagnostic ran in a read-only transaction against a local PGlite 0.6.1 instance reporting PostgreSQL 19.0. Its six cases verify the filters in the example. They do not exercise an organization's ingestion scheduler or any hosted GrowthBook snapshot.
+The local PGlite 0.6.1 instance reported PostgreSQL 19.0. The diagnostic ran six cases through five filters. The ingestion schedule and hosted GrowthBook snapshot require separate readback in the affected environment.
 
 Recheck source permissions, deduplication, identifier types, timestamps and report settings after changes to a collector, warehouse model, tracking key or experiment phase. Close an operational incident only with readback from its own environment or a documented reason the observed zero was expected. [Data source configuration](/app/datasources) · [PostgreSQL aggregate functions](https://www.postgresql.org/docs/current/functions-aggregate.html)

@@ -17,11 +17,11 @@ The local checkout fixture compares the served price, stored order and retry beh
 
 ## Guide map
 
-| Step       | Action                                                                         |
-| ---------- | ------------------------------------------------------------------------------ |
-| Baseline   | Trace the published values and missing-key behavior for each supported caller. |
-| Patch      | Compare the proposed checkout with its released baseline, including retries.   |
-| Retirement | Rehearse mixed releases and rollback before requesting archival.               |
+| Step                                                                 | Action                                                                         |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Establish which value is actually permanent                          | Trace the published values and missing-key behavior for each supported caller. |
+| Run the checkout comparison locally                                  | Compare the proposed checkout with its released baseline, including retries.   |
+| Rehearse the code deployment and rollback separately (operator only) | Rehearse mixed releases and rollback before requesting archival.               |
 
 ## Give this guide to your coding agent
 
@@ -32,7 +32,8 @@ In REPO_PATH, everyone seems to be on the new checkout. Can we remove FLAG_KEY
 without changing what an order costs, what gets stored or how a retry behaves?
 Read GUIDE_URL in full and the repo's instructions. Follow the operator's scope,
 serving code and current official docs. Check the SDK version and published
-rule revision. If the full page is missing or truncated, ask for the Markdown.
+rule revision. Without GrowthBook access, mark the revision PENDING and run the
+local comparison. If the full page is missing or truncated, ask for the Markdown.
 Reject the candidate if a supported caller needs classic or a missing, malformed
 or disabled feature changes the observable result.
 
@@ -51,6 +52,8 @@ Check the release decision and incident runbook. If on-call still uses this flag
 ## Establish which value is actually permanent
 
 ### Read the configuration the application receives
+
+Without GrowthBook access, record the published rule revision as `PENDING`, name the operator who can supply it, and continue with the local fixtures. Keep the release decision open.
 
 1. **Record the environment and snapshot.** Use an authorized readback of the published SDK configuration for each service, including staging if it deliberately exercises classic. Note the published revision or date, key presence, feature default and any loaded snapshot revision.
 2. **Trace the ordered rules.** Record targeting conditions, prerequisites, experiments, holdouts, rollout state and value for each material context. Include an ordinary synthetic buyer and one context per exception.
@@ -79,6 +82,8 @@ Compare an ordinary healthy payload, an explicit configured off result and the c
 
 Start with a literal search and an independently configured reference index. A literal search is useful because you control which revision it examined. GrowthBook code references can cover repositories and languages outside the current working copy when their scanners are configured.
 
+Read an existing scan only. If the index is missing or stale, record the gap and keep using local source searches. Running a scanner that uploads references requires separate authorization.
+
 Record the repository set, branch and scan time. Neither source covers an old binary still installed from an earlier release, and both can miss dynamic key construction. [Code references](/features/code-references)
 
 ```sh
@@ -102,6 +107,8 @@ Trace the selected branch through validation, shipping, stock, payment, fulfillm
 ## Propose a patch against a specific release
 
 Both versions charge 500 cents per unit. Classic adds 300 cents for shipping; v2 waives shipping for orders of at least two units. Use a two-unit order to distinguish the paths.
+
+This reference-only diff illustrates a proposed application change. The runnable fixture below uses `checkout.before.mjs` and `checkout.after.mjs`.
 
 The diff proposes unconditional v2 for a build whose SDK fallback is false. Hold it if that build can accept an order before a valid payload arrives.
 
@@ -344,7 +351,11 @@ node --test cleanup.test.mjs
 
 Expect **2 passing tests**. The first checks the retained checkout against independently specified orders, stock and confirmations. The second passes by detecting counterexamples: the absent key on the false-fallback build, explicit false, an ordered false exception and a string value. It also verifies that a deliberately wrong candidate fails the comparison. A passing counterexample blocks removal for the affected release.
 
-## Inject failures at the actual serving boundary
+### Prove the tests detect keeping classic
+
+In the scratch directory, edit **only** `checkout.after.mjs`. Replace `submitUsing(currentQuote, context, order)` with `submitUsing((units) => units * 500 + 300, context, order)`. Run `node --test cleanup.test.mjs` again. Expect two failures. The first sees `totalCents: 1300` where it expects `1000`. The second finds identical candidate and classic records where it expects them to differ. Save the failing assertion for the PR template. Restore the original `submitUsing(currentQuote, context, order)` call and rerun the same command. Both tests should pass again.
+
+## Inject failures at the actual serving boundary (operator only)
 
 ### Compare first request, warm cache and current payload
 
@@ -362,7 +373,7 @@ Run the repository's build, typecheck, lint and integration checks for each cons
 
 ## Give the reviewer the cleanup PR
 
-Replace the bracketed fields with evidence from the release under review.
+Replace the bracketed fields with evidence from the release under review. If an owner has not answered, write `PENDING: <owner>` and name the missing evidence.
 
 ```text
 Remove the completed checkout release branch
@@ -387,7 +398,7 @@ Archive can be considered after [observable retirement condition].
 
 ## Decide when each consumer can stop reading the flag
 
-List each deployed reader and rollback image, including builds outside the current checkout. Record its owner, release and fallback. Use [Code References](/features/code-references) and verify the oldest deployed version separately.
+Use the following evidence matrix in the handoff. Add a row for each deployed reader or rollback image, including ones outside the checkout. Record its owner, release and fallback in the evidence column. Use [Code References](/features/code-references) and verify the oldest deployed version separately.
 
 | Consumer or dependency                | Evidence to request                                                                                                                        | Decision while it still exists                                                                                                                               |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -399,7 +410,7 @@ List each deployed reader and rollback image, including builds outside the curre
 
 Check reverse dependencies as well as the flag's own prerequisites. If reverse coverage is unavailable, name the owner who can verify it.
 
-## Rehearse the code deployment and rollback separately
+## Rehearse the code deployment and rollback separately (operator only)
 
 ### Compare old, new and mixed versions in staging
 
@@ -419,7 +430,7 @@ A server cleanup can look healthy while a supported phone still depends on the k
 
 In isolated staging, test the exact supported build with its warm payload, after refresh, and on a cold start with the key absent. Record the actual value, visible screen and SDK environment. If the result is incompatible, retain the key or follow an approved retirement plan.
 
-## Archive only after the release owner can verify it
+## Archive after verifying retirement (operator only)
 
 Choose the release state that the evidence supports.
 
@@ -436,7 +447,7 @@ Choose the release state that the evidence supports.
 ## Definition of done
 
 - [ ] Attach the flag owner, type, published revision, SDK and affected build. Show the actual result for an ordinary request, an exception and a missing payload, with the caller's default.
-- [ ] Attach the focused diff, files and test commands. Show the two-unit quote, one stored order, stock of one and one matching confirmation after a retry. Include the rejected conflicting and out-of-stock requests.
+- [ ] Attach the focused diff, files and test commands. Show the two-unit quotes (1,000 cents in v2 and 1,300 in classic), one stored order, stock of one and one matching confirmation after a retry. Include the rejected conflicting and out-of-stock requests.
 - [ ] Mark any affected false-fallback release blocked. Attach its counterexample and identify any separately released true-fallback baseline.
 - [ ] Inventory old app builds, worker schedules, retry windows, dependent flags, experiment history, evaluation-based alerts and the emergency image. Give each unresolved reader an owner and check date.
 - [ ] Record the staging release and rollback image, approved configuration and results for an order and a retry spanning versions. Identify device or queue checks that still need an operator.

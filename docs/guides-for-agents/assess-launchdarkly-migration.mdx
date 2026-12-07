@@ -24,7 +24,7 @@ Return the dependencies that could change the renewal decision, the open questio
 
 ## Give this guide to your coding agent
 
-Replace `REPO_PATH` with the checkout you are authorized to inspect and `GUIDE_URL` with this full page or Markdown copy. Tell the agent which application directories are in scope and where it can save a private report. Use the local checkout's actual revision. Names and sample flags in this guide are synthetic.
+Replace `REPO_PATH` with the checkout you are authorized to inspect and `GUIDE_URL` with this full page or Markdown copy. Tell the agent which application directories are in scope. Replace `PRIVATE_DIR` with an existing, approved private directory outside the checkout where it can save the report. Use the local checkout's actual revision. Names and sample flags in this guide are synthetic.
 
 ```text
 Our LaunchDarkly renewal is approaching. In REPO_PATH, perform a read-only
@@ -35,6 +35,8 @@ by current official docs. Use a disposable tools directory for any scanner.
 Recheck versions and say when the question is out of scope for this checkout.
 Inventory runtimes, direct and wrapped evaluations, fallbacks, identities,
 dynamic inputs, experiment tracking, lifecycle dependencies and gaps.
+Save the raw inventory in PRIVATE_DIR. Ask me for missing owners or dates
+and list anything I cannot confirm as an open question.
 Return revision, relative paths and lines, commands, coverage, evidence
 confidence, operator questions and one conditional staging pilot with rollback.
 Keep credentials, raw user contexts, targeting lists and contracts out of
@@ -46,7 +48,7 @@ unknown rather than guessing at traffic, implementation effort or savings.
 
 ## Define what the renewal owner needs to know
 
-Write down the decision, notice date, approved paths and people who can confirm deployments or contract terms. If the deadline is unknown, flag it for the renewal owner.
+Record the decision and approved paths. Ask the operator for the notice date and the people who can confirm deployments or contract terms. List missing dates and owners as open questions.
 
 ### Capture the revision and the deployable scope
 
@@ -64,61 +66,13 @@ git -C REPO_PATH ls-files -- 'package.json' '*/package.json' '*lock*'
 2. Classify each reader as deployed, test-only, archived or unconfirmed. Capture the oldest supported release when available.
 3. List uncovered repositories and runtimes and identify who can confirm their use.
 
-## Inventory calls, then trace the ones that matter
-
-Use the scanner below as a candidate finder. A literal and a line number are reproducible observations. The deployed caller, resolved key and user-visible effect take more work.
-
-1. **Trace toward the SDK.** Read the import, wrapper, generated key table and evaluation method. A wrapper parameter can name a tenant-specific lookup. A typed property may become a provider key during code generation.
-2. **Trace back to the product.** Follow the returned value through validation and the application branch. Find the release or worker that actually uses it and mark unconfirmed paths as candidates.
-
-### Follow one call in each runtime
-
-- **Server.** A [server-side evaluation](https://launchdarkly.com/docs/sdk/server-side/node-js) can supply the full context and a call-specific default. Read the installed method signature and any wrapper.
-- **React.** A [React client](https://launchdarkly.com/docs/sdk/client-side/react/react-web) can carry context on the initialized provider. The application may read a flags object, custom hook or typed API. Trace property-to-key mapping through the installed version.
-- **Mobile or edge.** Record where the process gets configuration, how long it keeps it and what happens offline. A call that looks similar in source can have different delivery or cache behavior.
-
-For each returned value, follow the consuming branch and its validation. Record display versus durable side effects and any service-specific treatment of missing or malformed results.
-
-### Separate the failure fallback from configured values
-
-A literal `false` at a call site establishes the value supplied to that SDK method. The same flag can behave differently in targeting, in a wrapper and in a process with a warm cache.
-
-| Question                                                       | Evidence to attach                                                                                                                 |
-| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| What if evaluation fails?                                      | Call-site fallback, wrapper logic, input validation and an error-path test. Check retries, cached answers and local kill switches. |
-| What if targeting is off?                                      | Configured off variation for the correct project, environment and revision.                                                        |
-| What if targeting is on but no earlier target or rule matches? | The environment's fallthrough rule, including its variation or percentage behavior.                                                |
-| What if the context matches a target or rule?                  | Ordered rule, applicable prerequisite or segment, matching synthetic context and expected variation.                               |
-
-Record different defaults or value types for the same key as separate service dependencies. [LaunchDarkly flag variation evaluation](https://launchdarkly.com/docs/sdk/features/evaluating)
-
-### Examine contexts without collecting their values
-
-1. **Map the keys.** An evaluation may represent both person and organization. Record the context kinds, field names and the code that derives each key. Use aliases for examples and leave real values in the source system.
-2. **Switch workspaces.** Check where an interactive client calls identify and which context reaches the first evaluation after switching.
-3. **Trace the job path.** Find what a scheduled worker recreates from an authenticated request. A background job may have only the organization or a separate service identity. Use the job envelope, source and tests as evidence.
-
-Have the provider owner verify the kind, attribute, rollout unit and applicable segments for one sanitized multi-context case.
-
-### Trace side effects beyond the return value
-
-- **Initialization.** Does each deployment use the same project? Does readiness wait for the first configuration or start serving with a default? Capture the connection-selection path and startup behavior.
-- **Browser bootstrap.** Look for configuration passed from server HTML and the reconciliation after login. A different ordering can introduce a visible correction or a second evaluation.
-- **Shutdown and outages.** Check cached behavior, event flush, retry queues and the owner's process for disabling a failing rollout. Record the operational dependency even for a simple Boolean key.
-
-### Trace the event that reaches experiment analysis
-
-Trace one evaluation through the deployed analytics pipeline. Identify the owner of its exposure ID and metric. A comparison pilot must preserve existing assignments and avoid double-counting events.
-
 ## Run a scoped source inventory
 
 ### Prepare an isolated tools directory
 
-1. **Choose a bounded scope.** Put the scanner and its synthetic test in a separate tooling directory outside the audited application. Select the repository root and explicit application directories the owner approved.
+1. **Choose a bounded scope.** Put the scanner and its synthetic test in an empty tooling directory outside the audited application. Run the setup commands there. Select the repository root and explicit application directories the owner approved.
 2. **Know what gets read.** The scanner parses Git-tracked JavaScript and TypeScript from the working tree. It skips common build products, dependencies and declarations. It never loads application modules. Note relevant local edits and parse warnings.
 3. **Protect the report.** Keep raw JSON Lines in a private location outside the checkout. Review keys before sharing. Quote paths with spaces.
-
-Use an empty scratch directory outside the audited repository. Install the parser there and save both programs below.
 
 ```bash
 npm init -y
@@ -506,7 +460,11 @@ other.variation("unverified-method-argument", true);`,
     assert.equal(rows.at(-1).scanned, 3);
     console.log(
       rows
-        .map((r) => [r.type, r.flagKey || "", r.fallback || ""].join(" "))
+        .map((r) => {
+          if (r.type === "scope-summary") return `scope-summary scanned=${r.scanned}`;
+          const detail = r.wrapper || r.flagKey || (r.keyKind === "dynamic" ? "dynamic" : "");
+          return [`${r.file}:${r.line}`, r.type, detail, r.fallback].filter(Boolean).join(" ");
+        })
         .join("\n"),
     );
   } finally {
@@ -525,29 +483,48 @@ other.variation("unverified-method-argument", true);`,
 node --test audit-ld.test.mjs
 ```
 
-For the real read-only audit, substitute the authorized checkout and its actual approved subdirectories.
+Compare the test output with these 12 rows. The runner also prints its pass count.
 
-```bash
-node audit-ld.mjs "REPO_PATH" apps/web apps/worker
+```text
+apps/web/home.tsx:1 sdk-import
+apps/web/home.tsx:2 sdk-hook new-navigation false
+apps/worker/gates.ts:1 sdk-import
+apps/worker/gates.ts:3 sdk-call-candidate dynamic expression
+apps/worker/gates.ts:3 possible-wrapper enabled
+apps/worker/gates.ts:5 sdk-call-candidate retry-policy literal-string
+apps/worker/gates.ts:4 possible-wrapper named
+apps/worker/gates.ts:5 inline-multi-context
+apps/worker/job.ts:4 unclassified-call unverified
+apps/worker/job.ts:2 wrapper-caller-candidate new-job false
+apps/worker/job.ts:3 wrapper-caller-candidate dynamic expression
+scope-summary scanned=3
 ```
 
-Use the synthetic source shapes in the test to interpret the scanner's candidates.
+The hook reads `new-navigation`. In the worker, `enabled` passes its caller's key and fallback to the SDK. Follow its two callers in `job.ts` to distinguish the literal `new-job` from the runtime key. The `possible-wrapper named` row is a false positive for a general-purpose wrapper. The function evaluates a fixed `retry-policy` key. Its fallback value stays private. The unrelated object's `variation` method remains unclassified.
 
-- **`apps/web/home.tsx`, line 2.** The aliased Boolean hook reads `new-navigation` with a false fallback. Trace the render branch to establish what the caller can do with it.
-- **`apps/worker/gates.ts`, line 5.** The server SDK reads literal key `retry-policy` with an inline multi-context. Its fallback is classified as a string literal without printing the string.
-- **`apps/worker/job.ts`.** The first wrapper call supplies `new-job`. The next supplies a runtime key. Find a permitted key registry or leave its size unknown. An unrelated object's `variation` method remains unclassified.
+For the real scan, substitute the authorized checkout, its approved subdirectories and the private output directory.
+
+```bash
+node audit-ld.mjs "REPO_PATH" apps/web apps/worker > "PRIVATE_DIR/ld-inventory.jsonl"
+```
 
 ### Resolve matches the parser cannot classify
 
 1. **Check imports and signatures.** The scanner recognizes selected static ESM imports and direct client construction. Same-named wrappers can produce false matches and re-exports can hide real consumers.
-2. **Cross-check with a filename search.** In the same approved directories, look for CommonJS imports, key registries and alternate provider interfaces. The command below lists candidate files for review.
+2. **Cross-check with a filename search.** In the same approved directories, look for CommonJS imports, key registries, alternate provider interfaces and the wrapper names your scan reported. The examples include `enabled` and `named` from the fixture.
 3. **Record a disposition.** Mark each high-consequence result confirmed, dismissed or unresolved. Link the definition and caller or write the reason the evidence stops there.
 
 ```bash
-rg -l -i 'launchdarkly|useFlags|variationDetail|openfeature|flagProvider' "REPO_PATH/apps/web" "REPO_PATH/apps/worker"
+rg -l -i 'launchdarkly|useFlags|variationDetail|openfeature|flagProvider|enabled|named' "REPO_PATH/apps/web" "REPO_PATH/apps/worker"
 ```
 
-Ripgrep can find untracked files that the Git-based scanner omits. Check status and flag those separately. For each consequential candidate, attach its deployed reader, source location and downstream action. Link the generator for generated keys or the wrapper and caller for an indirect use.
+If ripgrep is unavailable, use the same pattern with grep.
+
+```bash
+grep -rliE 'launchdarkly|useFlags|variationDetail|openfeature|flagProvider|enabled|named' "REPO_PATH/apps/web" "REPO_PATH/apps/worker"
+```
+
+Both filename searches can find untracked files that the Git-based scanner omits. Check status and flag those separately. For each consequential candidate, attach its deployed reader, source location and downstream action. Link the generator for generated keys or the wrapper and caller for an indirect use.
 
 | Illustrative finding                                                       | What the evidence can establish                                                                                                                                                      | What changes the renewal decision                                                                                                                                                                               |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -557,6 +534,52 @@ Ripgrep can find untracked files that the Git-based scanner omits. Check status 
 | A synthetic fixture found the same key in a test and a deployable package. | Two locations contain the literal. The test may describe an intentionally forced value that never reaches a customer.                                                                | Link the fixture to the real call and separate test maintenance from application migration. An SDK call count must not conflate those costs.                                                                    |
 
 Record the consequence and the confidence separately. Update reachability when a maintainer supplies deployment evidence.
+
+## Inventory calls, then trace the ones that matter
+
+Use the private inventory to select calls for review. A literal and a line number are reproducible observations. The deployed caller, resolved key and user-visible effect take more work.
+
+1. **Trace toward the SDK.** Read the import, wrapper, generated key table and evaluation method. A wrapper parameter can name a tenant-specific lookup. A typed property may become a provider key during code generation.
+2. **Trace back to the product.** Follow the returned value through validation and the application branch. Find the release or worker that actually uses it and mark unconfirmed paths as candidates.
+
+### Follow one call in each runtime
+
+- **Server.** A [server-side evaluation](https://launchdarkly.com/docs/sdk/server-side/node-js) can supply the full context and a call-specific default. Read the installed method signature and any wrapper.
+- **React.** A [React client](https://launchdarkly.com/docs/sdk/client-side/react/react-web) can carry context on the initialized provider. The application may read a flags object, custom hook or typed API. Trace property-to-key mapping through the installed version.
+- **Mobile or edge.** Record where the process gets configuration, how long it keeps it and what happens offline. A call that looks similar in source can have different delivery or cache behavior.
+
+For each returned value, follow the consuming branch and its validation. Record display versus durable side effects and any service-specific treatment of missing or malformed results.
+
+### Separate the failure fallback from configured values
+
+A literal `false` at a call site establishes the value supplied to that SDK method. The same flag can behave differently in targeting, in a wrapper and in a process with a warm cache.
+
+| Question                                                       | Evidence to attach                                                                                                                 |
+| -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| What if evaluation fails?                                      | Call-site fallback, wrapper logic, input validation and an error-path test. Check retries, cached answers and local kill switches. |
+| What if targeting is off?                                      | Configured off variation for the correct project, environment and revision.                                                        |
+| What if targeting is on but no earlier target or rule matches? | The environment's fallthrough rule, including its variation or percentage behavior.                                                |
+| What if the context matches a target or rule?                  | Ordered rule, applicable prerequisite or segment, matching synthetic context and expected variation.                               |
+
+Record different defaults or value types for the same key as separate service dependencies. [LaunchDarkly flag variation evaluation](https://launchdarkly.com/docs/sdk/features/evaluating)
+
+### Examine contexts without collecting their values
+
+1. **Map the keys.** An evaluation may represent both person and organization. Record the context kinds, field names and the code that derives each key. Use aliases for examples and leave real values in the source system.
+2. **Switch workspaces.** Check where an interactive client calls identify and which context reaches the first evaluation after switching.
+3. **Trace the job path.** Find what a scheduled worker recreates from an authenticated request. A background job may have only the organization or a separate service identity. Use the job envelope, source and tests as evidence.
+
+Have the provider owner verify the kind, attribute, rollout unit and applicable segments for one sanitized multi-context case.
+
+### Trace side effects beyond the return value
+
+- **Initialization.** Does each deployment use the same project? Does readiness wait for the first configuration or start serving with a default? Capture the connection-selection path and startup behavior.
+- **Browser bootstrap.** Look for configuration passed from server HTML and the reconciliation after login. A different ordering can introduce a visible correction or a second evaluation.
+- **Shutdown and outages.** Check cached behavior, event flush, retry queues and the owner's process for disabling a failing rollout. Record the operational dependency even for a simple Boolean key.
+
+### Trace the event that reaches experiment analysis
+
+Trace one evaluation through the deployed analytics pipeline. Identify the owner of its exposure ID and metric. A comparison pilot must preserve existing assignments and avoid double-counting events.
 
 ### Ask for configuration evidence without turning the audit into an import
 
@@ -583,7 +606,7 @@ For an exported job, compare the browser that enqueues it and the worker that co
 
 ### Compare cold start, warm outage and configured off
 
-Trace the identity serialized in the job, the worker's configuration state and which rule it can evaluate after a restart. Ask the owner to confirm the controlling context when the two readers use different kinds.
+Trace the identity serialized in the job, the worker's configuration state and which rule it can evaluate after a restart. Ask the owner to confirm the controlling context when the two readers use different kinds. On a cold start without configuration, record the call-site fallback. During a warm outage, check whether the SDK still evaluates its last available rules and for how long. With configuration available and targeting off, record the environment's configured off variation or the fallback if no off variation is defined.
 
 1. **Enqueue on each side of the change.** Propose a test job enqueued under old behavior and processed after the configuration changes. Repeat in reverse, then retry the same job.
 2. **Compare application output.** For fixed synthetic inputs, identify the result or error the exporter should produce as well as the flag value. Capture the handling of cancellation and timeouts.
@@ -603,13 +626,13 @@ Choose a reversible, display-only candidate with observable outcomes. Keep Launc
 
 ### Check whether cohort membership needs to survive
 
-For gradual rollouts, compare synthetic memberships under the old and proposed hash inputs. Document any anonymous-to-signed-in or organization switch. Where the pilot depends on an importer, compare its documented coverage with the sanitized rule, missing attributes and unsupported cases. [GrowthBook importer](/guide/importing)
+For a gradual rollout, compare the old and proposed assignments for the same synthetic contexts. Record the rollout's context kind, the context key or other attribute value used for bucketing, and any flag-specific salt or seed. Ask the configuration owner about inputs the repository cannot show and mark unknowns. Equal percentages alone cannot establish that the same contexts stay in the cohort. Document any anonymous-to-signed-in or organization switch. Where the pilot depends on an importer, compare its documented coverage with the sanitized rule, missing attributes and unsupported cases. [GrowthBook importer](/guide/importing)
 
 ### Return the inputs for the renewal decision
 
-- Give the commercial owner the missing contract terms, billing unit, usage period and notice date to verify privately. Leave quotes, cost and savings calculations to that owner.
+- Ask the operator who can verify the contract terms, billing unit, usage period and notice date privately. Record any unconfirmed owner or date as an open question. Leave quotes, cost and savings calculations with the commercial team.
 - List the wrappers, tests, environments, supported readers and rollback responsibilities implicated by a move. Leave effort estimates to the accountable teams.
-- Recommend renewal, a scoped pilot or deferral. Name the unresolved fact that could change that recommendation and its owner.
+- Recommend renewal, a scoped pilot or deferral. Name the unresolved fact that could change that recommendation and record its owner if confirmed.
 
 ## Recover from an incomplete scan and plan a pilot rollback
 
@@ -625,7 +648,7 @@ For a later pilot, define rollback before authorization. Keep the existing provi
 - [ ] Give a wrapper definition and consumer, a literal or dynamic key, its fallback and the controlled behavior with relative path and line. For dynamic keys, link the registry or name the owner and unresolved range.
 - [ ] For one high-consequence flag, separate the source fallback from the off, unmatched and targeted results. Date the environment-specific evidence or record who still needs to supply it.
 - [ ] Follow an operational dependency through initialization, identity switching, event delivery or a queued retry. Record its deployed version or the oldest supported reader still to check.
-- [ ] Give the renewal owner one recommendation, the material unknown that could change it, and the date and person who can resolve it. Keep commercial inputs and customer data in their approved locations.
+- [ ] Give one recommendation, the material unknown that could change it, and the owner and follow-up date the operator confirmed. List any missing owner or date as an open question. Keep commercial inputs and customer data in their approved locations.
 - [ ] If the decision turns on a pilot, attach its synthetic cases, expected outcomes, stop condition and rollback owner. Otherwise state what evidence already supports renewal or deferral.
 
 ## Sources and freshness

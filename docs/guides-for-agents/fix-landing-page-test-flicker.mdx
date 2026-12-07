@@ -37,8 +37,8 @@ official SDK/runtime contracts. Show the initial HTML and final DOM for a
 known assignment. If a client overwrite, font or layout shift explains the
 flash, skip the Worker and fix the cause. Start in a branch and a local
 Worker runtime. Keep a control fallback; isolate assignments, identity,
-analytics and cache entries. Test both warm-up orders, repeat visits and
-failure cases. Return files, commands, observed receipts, deviations,
+analytics and cache entries. Test mixed requests, repeat visits and failure cases
+locally. Rehearse both cache warm-up orders in authorized staging. Return files, commands, observed receipts, deviations,
 rollback and unverified checks. Ask before any external write, analytics
 change, cache purge, route change, deployment or production traffic. Never
 invent credentials, consent, accounts, thresholds or measurements.
@@ -68,7 +68,7 @@ npm install --save-dev --save-exact @playwright/test@1.65.2
 npx playwright install chromium
 ```
 
-Save the next block as `offer.spec.mjs`. Set `OFFER_URL` to the authorized URL, `OFFER_STORAGE_STATE` to a private Playwright storage-state JSON for a synthetic visitor, and `OFFER_EXPECTED_HEADLINE` to that visitor's assigned text. Set `OFFER_READY_SELECTOR` to the marker your application sets after its last possible headline writer. The reference Worker below uses `html[data-offer-ready="true"]` after its deferred script finishes.
+Save the next block as `offer.spec.mjs`. Set `OFFER_URL` to the authorized URL, `OFFER_STORAGE_STATE` to a private Playwright storage-state JSON for a synthetic visitor, and `OFFER_EXPECTED_HEADLINE` to that visitor's assigned text. Set `OFFER_READY_SELECTOR` to the marker your application sets after its last possible headline writer. The reference Worker below uses `html[data-offer-ready="true"]` after its deferred script finishes. The [loopback browser example](#run-the-browser-spec-against-the-local-worker) shows the storage-state file structure. Use only cookies issued for the authorized staging host in a staging state file.
 
 ```js
 import { expect, test } from "@playwright/test";
@@ -448,7 +448,7 @@ test("one public template, independent first-response headlines, and fallback", 
 node --test worker.test.mjs
 ```
 
-Expect **1 passing test**. It runs concurrent requests and the failure cases inside the same Worker test.
+Expect **1 passing test**, with `firstCache: 'MISS'` in a fresh local cache and `mixedRequests: 12`. This test warms the template and then mixes both assignments. The two prescribed warm-up orders are separate staging checks.
 
 ### Run the browser spec against the local Worker
 
@@ -496,13 +496,13 @@ Expect two passing browser checks for each assigned headline (four browser check
 
 ### Confirm the payload contract before publishing
 
-Verify the SDK host, connection, project and environment. Use an unencrypted local-evaluation payload with an active randomized rule and check the experiment tracking key. The KV envelope needs its own numeric `expiresAt` in epoch milliseconds. If the existing publisher uses a different envelope or encryption mode, adapt the reader first.
+Verify the SDK host, connection, project and environment. Use an unencrypted local-evaluation payload with an active randomized rule and check the experiment tracking key. The fixture's `worker.mjs` evaluates `offer-headline` and accepts the experiment tracking key `hero-copy-r1` with values `original` and `short`. Its only assignment attribute is `id`, so the rule must hash on `id`. A different key or unknown value silently serves ordinary control. Match these fields to the published rule before testing a real payload. The KV envelope needs its own numeric `expiresAt` in epoch milliseconds. If the existing publisher uses a different envelope or encryption mode, adapt the reader first.
 
 ### Publish one verified revision
 
 1. **Fetch and validate.** Fetch the configured connection's SDK endpoint using the publisher's established authenticated or private network path where applicable. Require a successful response, parse JSON, and confirm it contains the expected plaintext `features` object. Read and validate the experiment definition before handing off a new active revision.
-2. **Give this revision a bounded lifetime.** Serialize `{ expiresAt: Date.now() + allowedAgeMs, payload: verifiedPayload }` only after that check. Choose the allowed age with the release owner. Reissuing an expired snapshot during an upstream outage defeats the fallback.
-3. **Replace the scoped value.** Replace `hero:payload` atomically in the KV namespace bound to the correct Workers environment and read back the value and expiration. Pick `allowedAgeMs` with the operator so the publisher normally refreshes well before it.
+2. **Give this revision a bounded lifetime.** Serialize `{ expiresAt: Date.now() + allowedAgeMs, payload: verifiedPayload }` only after that check. The release owner sets the allowed age. Reissuing an expired snapshot during an upstream outage defeats the fallback.
+3. **Replace the scoped value.** Replace `hero:payload` atomically in the KV namespace bound to the correct Workers environment and read back the value and expiration. Confirm the publisher normally refreshes well before the release owner’s chosen expiry.
 4. **Propagate a stop.** A disable revision may intentionally contain no active experiment. It should also replace an older active revision.
 
 Workers KV is eventually consistent between locations. A stale but still-valid entry can keep returning the earlier rule until a read obtains the new value or the envelope expires.
@@ -528,7 +528,7 @@ Count the exposure type defined in the experiment's analysis query.
 2. **Follow it to the destination.** In the approved staging tag or analytics adapter, map `hero_impression`, experiment key, variation key and the anonymous assignment unit to the data source's actual assignment event schema. Verify the received event and unit in your test destination, trigger the chosen downstream action with the same unit and inspect the matching rows.
 3. **Rehearse retries and repeat visits.** If the collector retries, keep the same event ID. On a full new navigation a fresh document can produce another genuine view. Ensure the experiment assignment query handles repeat views according to its configured policy.
 
-When consent is granted after rendering, wait for the next eligible navigation. A visitor who rejects a newly issued cookie can receive an ID the next visit cannot recover. If stable cross-visit measurement requires an established ID, serve ordinary copy until that ID returns.
+When consent is granted after rendering, wait for the next eligible navigation. A visitor who rejects a newly issued cookie can receive an ID the next visit cannot recover. Two tabs opened before the first response sets a cookie can each receive a different ID and variation. If the experiment requires one returning ID per browser, serve ordinary copy until a request brings the cookie back. Use that same eligibility rule for the analytics denominator.
 
 ## Test a warm cache and diagnose a swapped headline
 
@@ -553,7 +553,7 @@ For each request keep the raw H1, the order of requests and the observed templat
 | Both identities concurrently                   | Send overlapping requests through the same Worker and source cache. Inspect every returned H1 and check that neither visitor receives the other visitor’s identity cookie. |
 | No usable identity or no permission to measure | The known fallback renders. Its response cannot seed a shared personalized object or silently create a measurable exposure.                                                |
 
-Use the same URL for both visitors. Unique query strings can bypass the shared cache under test. Identify which data center handled each sample. Check client navigation separately when a service worker or SPA owns that path. Preserve the existing canonical URL, indexing policy and navigation.
+Use the same URL for both visitors. Unique query strings can bypass the shared cache under test. Identify which data center handled each sample. Check client navigation separately when a service worker or SPA owns that path. Apply the same assignment and fallback rules to crawlers and visitors. Preserve the existing canonical URL, indexing policy and navigation. Record a removal owner and end date for the temporary rewrite.
 
 ## Roll back and hand the route back to its owner
 
@@ -574,7 +574,7 @@ Use the same URL for both visitors. Unique query strings can bypass the shared c
 
 - [ ] **First document.** Known treatment and control identities received their respective H1s in the raw HTTP responses, including with JavaScript disabled.
 - [ ] **Settled page.** The same identities displayed the same copy after hydration. A performance recording or an identified outstanding check covers any reported transient swap.
-- [ ] **Shared cache.** Both request orders and concurrent visitors produced the expected H1s. The actual neutral template entry contains no visitor ID, experiment metadata, personalized body or identity cookie.
+- [ ] **Shared cache.** Record the local concurrent responses and both warm-up orders from authorized staging. Mark staging pending if it was unavailable. The actual neutral template entry contains no visitor ID, experiment metadata, personalized body or identity cookie.
 - [ ] **Failure and consent.** Missing or expired snapshots and denied consent returned ordinary copy without a measurable experiment marker. Record the actual fallback header policy.
 - [ ] **Measurement.** Distinguish a visible impression, a browser data-layer push, an event received by the collector, and a warehouse result. Name any boundary where access or consent prevents readback.
 - [ ] **Stop and ownership.** The operator can identify the SDK key scope, feature and tracking keys, Worker version, snapshot expiration and observed rollback interval. Record who owns the permanent source copy.

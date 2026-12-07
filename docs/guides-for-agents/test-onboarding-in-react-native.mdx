@@ -92,15 +92,12 @@ This example uses unencrypted local evaluation from one public mobile connection
 
 ## Add a storage adapter and an installation identity
 
-Use an existing disposable Expo application for the native adapters. For the stand-alone Node tests, create a fresh scratch directory **outside the application repository**. Save the five named fixture files there as you reach them. The native application modules are integration examples and the Node tests do not import them.
+Add the native adapters on a branch in `REPO_PATH`. If no checkout is available, use a disposable Expo app. For the standalone Node tests, create a fresh scratch directory **outside the application repository** and save the five named fixture files there as you reach them.
 
 - **One SDK cache.** If the application also uses the React provider, confirm both resolve to one compatible core version. Duplicate module copies maintain separate cache settings.
 - **Compatible native runtime.** A native dependency added to the project requires a compatible new build. Where the app accepts over-the-air JavaScript updates, assign this bundle only to a compatible native runtime. A static import can fail before any flag check if a downloaded bundle requires a native module absent from the installed binary.
 
-```sh
-npm install --save-exact @growthbook/growthbook@2.0.0
-npx expo install @react-native-async-storage/async-storage expo-application expo-crypto
-```
+Keep the app’s package manager and lockfile. Check its existing GrowthBook dependency before adding one. The example uses `@growthbook/growthbook@2.0.0`. For the native dependencies, run the local Expo CLI through the project’s usual launcher (`npx expo`, `pnpm exec expo` or `yarn expo`) with `install @react-native-async-storage/async-storage expo-application expo-crypto`. Expo selects versions compatible with the app’s pinned Expo SDK.
 
 Save the next module as `onboarding-storage.js`. Configure the SDK once at startup, before creating any GrowthBook instance. AsyncStorage v3 exposes `createAsyncStorage`. A repository already on the v2 default export can pass its existing AsyncStorage object to the same `getItem` and `setItem` adapter.
 
@@ -142,7 +139,6 @@ export function clearExperimentIdentity() {
 }
 ```
 
-- **Consent withdrawal.** Wire the identity reset into the app’s existing privacy action. On withdrawal, immediately set the actual permission state to denied, suppress pending measurement, and let the app's approved deletion policy remove the ID and any disallowed queued data.
 - **Concurrent first opens.** Serializing storage operations prevents overlapping first-run calls in this JavaScript runtime from generating different IDs. Native background processes need the identity service the app already uses across processes. Avoid a second writer for the same key.
 - **Backup and restore.** A restored app backup may restore an identifier depending on platform settings, so define the unit as the installation identity your app actually persists.
 
@@ -214,7 +210,7 @@ When both flows use one route, identify the rendered form. If one exits onboardi
 
 ### Bind the observation to content that has actually laid out
 
-Save `onboarding-presentation.mjs`. Its two allowed route/content pairs describe what appears in the worked flows. Use real, stable semantic identifiers for the rendered elements, independent of localization. The same keyed content may appear later in the other flow.
+Save `onboarding-presentation.mjs` in both the native app beside `OnboardingEntry.jsx` and the Node scratch directory beside `onboarding-session.test.mjs`. Its two allowed route/content pairs describe what appears in the worked flows. Use real, stable semantic identifiers for the rendered elements, independent of localization. The same keyed content may appear later in the other flow.
 
 ```js
 const firstDifference = {
@@ -349,7 +345,7 @@ export function beginOnboardingSession({
 }
 ```
 
-Create a session when an attempt starts or resumes. Wire it to the app's persistent attempt ID, checkpoint migration and queue health reporter. Retry a `ready` receipt on connectivity recovery, even if the route has completed. Send unsupported checkpoints to the app's recovery path.
+Save `open-attempt.js` beside the session and selector in the native app. Create a session when an attempt starts or resumes. Wire it to the app's persistent attempt ID, checkpoint migration and queue health reporter. Retry a `ready` receipt on connectivity recovery, even if the route has completed. Send unsupported checkpoints to the app's recovery path.
 
 ```js
 import * as Application from "expo-application";
@@ -366,13 +362,13 @@ export function openAttempt({ id, progress, recoverFlow, canRunShort, canMeasure
 }
 ```
 
-On consent withdrawal, immediately switch the live permission gate, then clear measurement receipts and any disallowed queued events with the app's established privacy action. Preserve ordinary flow progress. The queue must enforce consent when inserting and delivering and coordinate erasure with in-flight work, so a later grant cannot revive a withdrawn receipt.
+On consent withdrawal, immediately switch the live permission gate. Have the app's established privacy action call `clearExperimentIdentity()` and clear measurement receipts and any queued events its policy disallows. Preserve ordinary flow progress. The queue must enforce consent when inserting and delivering and coordinate erasure with in-flight work, so a later grant cannot revive a withdrawn receipt.
 
 Storage or queue failures retain the last durably observed state. If the OS stops the app before presentation is durably recorded, a later screen cannot establish which earlier screen was visible. Record that measurement limit. [React Native AppState](https://reactnative.dev/docs/appstate)
 
 ### Connect the existing navigation and screen components
 
-The router supplies the currently focused route and the attempt session. Wrap the real welcome, preference controls and account review at the point where that content is rendered. The example assumes existing screen bodies own navigation, validation and submission unchanged. If a component displays a loader first, mount its marker only when its actual content replaces that loader.
+Save `OnboardingRoute.jsx` beside `OnboardingEntry.jsx` in the native app. The router supplies the currently focused route and the attempt session. Wrap the real welcome, preference controls and account review at the point where that content is rendered. The example assumes existing screen bodies own navigation, validation and submission unchanged. If a component displays a loader first, mount its marker only when its actual content replaces that loader.
 
 ```jsx
 import React from "react";
@@ -530,7 +526,7 @@ test("resume before focus and retry a lost acknowledgement with the original eve
 });
 ```
 
-Run the session regression with Node in the fixture directory.
+Run the session regression with Node in the scratch directory.
 
 ```sh
 node --test onboarding-session.test.mjs
