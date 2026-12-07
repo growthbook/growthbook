@@ -1,5 +1,9 @@
+import { useState } from "react";
 import EChartsReact from "echarts-for-react";
+import escape from "lodash/escape";
+import stringify from "json-stringify-pretty-compact";
 import { PiCheck } from "react-icons/pi";
+import { FeatureValueType } from "shared/types/feature";
 import { Box, Flex } from "@radix-ui/themes";
 import {
   FeatureUsageRange,
@@ -116,6 +120,22 @@ function getTotal(result: NonNullable<FeatureUsageResponse["result"]>) {
     .reduce((sum, r) => sum + r.evaluations, 0);
 }
 
+/** Strings in quotes and JSON tidied, as the old usage graph showed values. */
+function formatValue(value: string, valueType: FeatureValueType) {
+  if (valueType === "string") return `"${value}"`;
+  if (valueType === "json") {
+    try {
+      return stringify(JSON.parse(value));
+    } catch (e) {
+      // Not valid JSON, so shown as sent
+    }
+  }
+  return value || '""';
+}
+
+const percent = (part: number, whole: number) =>
+  whole > 0 ? `${Math.round((part / whole) * 100)}%` : "0%";
+
 /**
  * One series per value, value source or rule, most evaluations first. Values
  * past the most common are grouped as Other; rules no longer on the flag are
@@ -126,6 +146,7 @@ function getSeries(
   bucket: "hour" | "day",
   breakdown: Breakdown,
   ruleLabels: Map<string, string>,
+  valueType: FeatureValueType,
 ) {
   const keyed = rows.flatMap((r) => {
     const key = getBreakdownKey(r, breakdown);
@@ -158,13 +179,17 @@ function getSeries(
         ? getSourceLabel(key)
         : breakdown === "rule"
           ? (ruleLabels.get(key) ?? key)
-          : key;
-  return [...shown, ...(counts.has(OTHER) ? [OTHER] : [])].map((key, i) => ({
-    value: key,
-    label: label(key),
-    color: seriesColor(key, i),
-    counts: counts.get(key) ?? new Map<string, number>(),
-  }));
+          : formatValue(key, valueType);
+  return [...shown, ...(counts.has(OTHER) ? [OTHER] : [])].map((key, i) => {
+    const byTime = counts.get(key) ?? new Map<string, number>();
+    return {
+      value: key,
+      label: label(key),
+      color: seriesColor(key, i),
+      total: [...byTime.values()].reduce((sum, n) => sum + n, 0),
+      counts: byTime,
+    };
+  });
 }
 
 type Series = ReturnType<typeof getSeries>;
@@ -210,6 +235,35 @@ function EvaluationsChart({
       compact: true,
       showYear: false,
     });
+  // Top of the stack first, as the bars read; each row's share of its bucket
+  const formatTooltip = (params: unknown) => {
+    const points = Array.isArray(params) ? params : [params];
+    const index = (points[0] as { dataIndex?: number } | undefined)?.dataIndex;
+    if (index === undefined) return "";
+    const key = keys[index];
+    const bucketTotal = series.reduce(
+      (sum, s) => sum + (s.counts.get(key) ?? 0),
+      0,
+    );
+    const rows = [...series]
+      .reverse()
+      .map((s) => {
+        const n = s.counts.get(key) ?? 0;
+        return `<div style="display:flex;align-items:center;gap:8px">
+          <span style="width:10px;height:10px;border-radius:2px;background:${s.color}"></span>
+          <span style="flex:1;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escape(s.label)}</span>
+          <strong style="margin-left:12px">${compactNumber.format(n)}</strong>
+          <span style="width:36px;text-align:right;opacity:0.7">${percent(n, bucketTotal)}</span>
+        </div>`;
+      })
+      .join("");
+    return `<div style="margin-bottom:6px">${escape(
+      formatDateByGranularity(new Date(buckets[index]), result.bucket, "utc", {
+        compact: false,
+        showYear: false,
+      }),
+    )} (UTC)</div>${rows}`;
+  };
 
   return (
     <EChartsReact
@@ -224,6 +278,7 @@ function EvaluationsChart({
           trigger: "axis",
           backgroundColor: tooltipBackgroundColor,
           textStyle: { color: textColor },
+          formatter: formatTooltip,
           axisPointer: { type: chartType === "bar" ? "shadow" : "line" },
         },
         xAxis: {
@@ -337,10 +392,16 @@ function SetupPrompt({ setupHref }: { setupHref: string }) {
 export default function EvaluationsGraph() {
   const settings = useOrgSettings();
   const graph = useFeatureUsageGraph();
+  // Series hidden from the legend, cleared when the breakdown changes
+  const [hidden, setHidden] = useState<{
+    breakdown: Breakdown | null;
+    keys: Set<string>;
+  }>({ breakdown: null, keys: new Set() });
   // Series colors read CSS variables, so a theme change has to re-render them
   useAppearanceUITheme();
   if (!graph) return null;
   const {
+    valueType,
     source,
     range,
     setRange,
@@ -384,8 +445,20 @@ export default function EvaluationsGraph() {
 
   const result = data?.result ?? null;
   const series = result
-    ? getSeries(result.rows, result.bucket, breakdown, ruleLabels)
+    ? getSeries(result.rows, result.bucket, breakdown, ruleLabels, valueType)
     : [];
+  const hiddenKeys =
+    hidden.breakdown === breakdown ? hidden.keys : new Set<string>();
+  const visibleSeries = series.filter((s) => !hiddenKeys.has(s.value));
+  const seriesTotal = series.reduce((sum, s) => sum + s.total, 0);
+  // Hides or shows a series, but never hides all of them
+  const toggleSeries = (key: string) => {
+    const keys = new Set(hiddenKeys);
+    if (keys.has(key)) keys.delete(key);
+    else if (visibleSeries.length > 1) keys.add(key);
+    else return;
+    setHidden({ breakdown, keys });
+  };
   const total = result ? getTotal(result) : null;
   const headline = [
     // The buckets and labels are in UTC, like Product Analytics
@@ -436,19 +509,38 @@ export default function EvaluationsGraph() {
         </Flex>
         <Flex align="center" gap="4" wrap="wrap">
           {/* Top of the stack first, as the bars read */}
-          {[...series].reverse().map((s) => (
-            <Flex key={s.value} align="center" gap="2">
-              <Box
-                width="10px"
-                height="10px"
-                className={styles.swatch}
-                style={{ background: s.color }}
-              />
-              <Text size="sm" color="text-mid">
-                {s.label}
-              </Text>
-            </Flex>
-          ))}
+          {[...series].reverse().map((s) => {
+            const off = hiddenKeys.has(s.value);
+            return (
+              <button
+                key={s.value}
+                type="button"
+                className={styles.legendItem}
+                aria-pressed={!off}
+                aria-label={`${off ? "Show" : "Hide"} ${s.label}`}
+                onClick={() => toggleSeries(s.value)}
+                style={{ opacity: off ? 0.4 : 1 }}
+              >
+                <Flex align="center" gap="2">
+                  <Box
+                    width="10px"
+                    height="10px"
+                    flexShrink="0"
+                    className={styles.swatch}
+                    style={{ background: off ? "var(--gray-6)" : s.color }}
+                  />
+                  <TruncatedText
+                    text={s.label}
+                    maxWidth={180}
+                    focusable={false}
+                  />
+                  <Text size="sm" color="text-low">
+                    {percent(s.total, seriesTotal)}
+                  </Text>
+                </Flex>
+              </button>
+            );
+          })}
           <DropdownMenu
             trigger={<MoreMenuTrigger size="sm" label="Chart options" />}
             menuPlacement="end"
@@ -535,7 +627,7 @@ export default function EvaluationsGraph() {
             <Box minWidth="0" overflow="hidden">
               <EvaluationsChart
                 result={data.result}
-                series={series}
+                series={visibleSeries}
                 chartType={chartType}
               />
             </Box>

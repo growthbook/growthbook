@@ -14,3 +14,16 @@
 .swatch {
   border-radius: 2px;
 }
+
+.legendItem {
+  all: unset;
+  cursor: pointer;
+  font-size: var(--font-size-2);
+  color: var(--color-text-mid);
+  border-radius: var(--radius-1);
+
+  &:focus-visible {
+    outline: 2px solid var(--focus-8);
+    outline-offset: 2px;
+  }
+}
