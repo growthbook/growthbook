@@ -178,21 +178,24 @@ export default function DimensionsList() {
   );
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
   // Pre-computed dimensions outside post-stratification run their own queries
-  // on each update unless incremental refresh covers new experiments.
-  const costlyCount = getIsExperimentIncludedInIncrementalRefresh(
-    datasource,
-    undefined,
-    "standard",
-  )
-    ? 0
-    : rows.filter(
-        (r) =>
-          r.precompute &&
-          (r.source === "sql" ||
-            r.exposureQueryIds.some(
-              (id) => !r.postStratificationExposureQueryIds.includes(id),
-            )),
-      ).length;
+  // on each update unless incremental refresh covers new experiments. Derived
+  // settings mirror how experiments run today, so only confirmed ones warn.
+  const costlyCount =
+    !datasource.settings?.exposureDimensionSettingsConfirmed ||
+    getIsExperimentIncludedInIncrementalRefresh(
+      datasource,
+      undefined,
+      "standard",
+    )
+      ? 0
+      : rows.filter(
+          (r) =>
+            r.precompute &&
+            (r.source === "sql" ||
+              r.exposureQueryIds.some(
+                (id) => !r.postStratificationExposureQueryIds.includes(id),
+              )),
+        ).length;
 
   const postStratificationCount = rows.filter(
     (r) => r.postStratificationExposureQueryIds.length,
