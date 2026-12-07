@@ -82,17 +82,23 @@ export default function PopulationImportModal({
   const attributeKey = savedGroup.attributeKey ?? "";
 
   // Only Populations the server would accept: a SQL Data Source the user can
-  // query, counting members by an identifier type linked to the attribute
+  // query, counting members by an identifier type linked to the attribute.
+  // Notes why others were left out, so an empty list names only what applies.
+  const excluded = { athena: false, permission: false, link: false };
   const options = populations.flatMap((population) => {
     const datasource = getDatasourceById(population.datasource);
+    if (!datasource) return [];
+    if (datasource.type === "athena") {
+      excluded.athena = true;
+      return [];
+    }
     if (
-      !datasource ||
-      datasource.type === "athena" ||
       !permissionsUtil.canRunProductAnalyticsExplorationQueries(
         datasource,
         "population",
       )
     ) {
+      excluded.permission = true;
       return [];
     }
     const linked = getUserIdTypesForAttribute(
@@ -100,6 +106,7 @@ export default function PopulationImportModal({
       attributeKey,
     );
     const units = population.userIdTypes.filter((u) => linked.includes(u));
+    if (!units.length) excluded.link = true;
     return units.length ? [{ population, units }] : [];
   });
 
@@ -237,99 +244,109 @@ export default function PopulationImportModal({
           <Modal.Title>Import from Population</Modal.Title>
         </Modal.Header>
         <Modal.Body>
-          <Text as="p" mb="3">
-            Queries the Population&apos;s members in the date range and adds
-            them as a new version of this group. Earlier versions stay until you
-            delete them.
-          </Text>
-          {populationsError ? (
-            <Callout status="error">
-              Could not load Populations: {populationsError.message}
-            </Callout>
-          ) : populationsLoading ? (
-            <Text color="text-low">Loading Populations...</Text>
-          ) : !selected ? (
-            <Callout status="info">
-              No Population can fill this group. A Population needs an
-              identifier type linked to the <Text mono>{attributeKey}</Text>{" "}
-              attribute on its Data Source, and you need permission to query
-              that Data Source.{" "}
-              <Link href="/populations">View Populations</Link>
-            </Callout>
-          ) : (
-            <Flex direction="column" gap="4">
-              <Select
-                label="Population"
-                value={selected.population.id}
-                setValue={setPopulationId}
-                disabled={formDisabled}
-              >
-                {options.map(({ population }) => (
-                  <SelectItem
-                    key={population.id}
-                    value={population.id}
-                    textValue={population.name}
-                  >
-                    <TruncatedText
-                      text={population.name}
-                      maxWidth={400}
-                      focusable={false}
-                    />
-                  </SelectItem>
-                ))}
-              </Select>
-              <Flex direction="column" gap="1">
-                {selected.units.length > 1 ? (
-                  <Select
-                    label="Unit"
-                    value={selectedUnit}
-                    setValue={setUnit}
-                    disabled={formDisabled}
-                  >
-                    {selected.units.map((u) => (
-                      <SelectItem key={u} value={u} textValue={u}>
-                        <Text mono>{u}</Text>
-                      </SelectItem>
-                    ))}
-                  </Select>
-                ) : (
+          <Flex direction="column" gap="3">
+            <Text as="p">
+              Queries the Population&apos;s members in the date range and adds
+              them as a new version of this group. Earlier versions stay until
+              you delete them.
+            </Text>
+            {populationsError ? (
+              <Callout status="error">
+                Could not load Populations: {populationsError.message}
+              </Callout>
+            ) : populationsLoading ? (
+              <Text color="text-low">Loading Populations...</Text>
+            ) : !selected ? (
+              <Callout status="info">
+                No Population can fill this group.{" "}
+                {!populations.length && "There are no Populations yet. "}
+                {excluded.link && (
                   <>
-                    <Text weight="semibold">Unit</Text>
-                    <Text mono>{selectedUnit}</Text>
+                    A Population needs an identifier type linked to the{" "}
+                    <Text mono>{attributeKey}</Text> attribute on its Data
+                    Source.{" "}
                   </>
                 )}
-                <Text size="sm" color="text-low">
-                  The identifier type linked to the group&apos;s{" "}
-                  <Text mono>{attributeKey}</Text> attribute on this Data
-                  Source.
-                </Text>
-              </Flex>
-              <Flex direction="column" gap="1">
+                {excluded.permission &&
+                  "Some Populations are on Data Sources you don't have permission to query. "}
+                {excluded.athena &&
+                  "Imports don't support Athena Data Sources yet. "}
+                <Link href="/populations">View Populations</Link>
+              </Callout>
+            ) : (
+              <Flex direction="column" gap="4">
                 <Select
-                  label="Date range"
-                  value={dateRange}
-                  setValue={(v) => setDateRange(v as DateRangeOption)}
+                  label="Population"
+                  value={selected.population.id}
+                  setValue={setPopulationId}
                   disabled={formDisabled}
                 >
-                  {DATE_RANGES.map((range) => (
-                    <SelectItem key={range} value={range}>
-                      {DATE_RANGE_PREDEFINED_LABELS[range]}
+                  {options.map(({ population }) => (
+                    <SelectItem
+                      key={population.id}
+                      value={population.id}
+                      textValue={population.name}
+                    >
+                      <TruncatedText
+                        text={population.name}
+                        maxWidth={400}
+                        focusable={false}
+                      />
                     </SelectItem>
                   ))}
                 </Select>
-                <Text size="sm" color="text-low">
-                  {formatUtcDate(resolvedDates.startDate)} –{" "}
-                  {formatUtcDate(resolvedDates.endDate)} (UTC)
-                </Text>
+                <Flex direction="column" gap="1">
+                  {selected.units.length > 1 ? (
+                    <Select
+                      label="Identifier type"
+                      value={selectedUnit}
+                      setValue={setUnit}
+                      disabled={formDisabled}
+                    >
+                      {selected.units.map((u) => (
+                        <SelectItem key={u} value={u} textValue={u}>
+                          <Text mono>{u}</Text>
+                        </SelectItem>
+                      ))}
+                    </Select>
+                  ) : (
+                    <>
+                      <Text weight="semibold">Identifier type</Text>
+                      <Text mono>{selectedUnit}</Text>
+                    </>
+                  )}
+                  <Text size="sm" color="text-low">
+                    Linked to the group&apos;s <Text mono>{attributeKey}</Text>{" "}
+                    attribute on this Data Source.
+                  </Text>
+                </Flex>
+                <Flex direction="column" gap="1">
+                  <Select
+                    label="Date range"
+                    value={dateRange}
+                    setValue={(v) => setDateRange(v as DateRangeOption)}
+                    disabled={formDisabled}
+                  >
+                    {DATE_RANGES.map((range) => (
+                      <SelectItem key={range} value={range}>
+                        {DATE_RANGE_PREDEFINED_LABELS[range]}
+                      </SelectItem>
+                    ))}
+                  </Select>
+                  <Text size="sm" color="text-low">
+                    {formatUtcDate(resolvedDates.startDate)} –{" "}
+                    {formatUtcDate(resolvedDates.endDate)} (UTC)
+                  </Text>
+                </Flex>
               </Flex>
-            </Flex>
-          )}
-          {stage && <UploadProgress stage={stage} />}
-          {stage && stage.type !== "valid" && (
-            <Text as="p" size="sm" color="text-low">
-              Closing this doesn&apos;t stop the import.
-            </Text>
-          )}
+            )}
+            {stage && <UploadProgress stage={stage} />}
+            {stage && stage.type !== "valid" && (
+              <Text as="p" size="sm" color="text-low">
+                Closing this doesn&apos;t stop the import.
+              </Text>
+            )}
+          </Flex>
         </Modal.Body>
         <Modal.Footer justify="between">
           <Modal.Close>
