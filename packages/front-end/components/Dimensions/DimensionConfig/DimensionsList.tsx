@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Box, Flex } from "@radix-ui/themes";
-import { PiCheck, PiInfo } from "react-icons/pi";
+import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import { PiCheck } from "react-icons/pi";
 import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
 import { DataSourceInterfaceWithParams } from "shared/types/datasource";
@@ -23,12 +23,13 @@ import DimensionForm from "@/components/Dimensions/DimensionForm";
 import SearchFilterRow from "@/components/Search/SearchFilterRow";
 import DimensionSearchFilters from "@/components/Search/DimensionSearchFilters";
 import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
-import Badge from "@/ui/Badge";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import LinkButton from "@/ui/LinkButton";
+import PremiumCallout from "@/ui/PremiumCallout";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
 import TextField from "@/ui/TextField";
@@ -54,6 +55,7 @@ import {
 } from "./dimensionConfigRows";
 import useSelectedDatasource from "./useSelectedDatasource";
 import EditPrecomputeModal, { PrecomputeRow } from "./EditPrecomputeModal";
+import IdentifierTypeBadges from "./IdentifierTypeBadges";
 
 const SOURCE_LABELS: Record<DimensionConfigRow["source"], string> = {
   exposureQuery: "Assignment Query",
@@ -65,7 +67,8 @@ type ListRow = PrecomputeRow & { id: string };
 export default function DimensionsList() {
   const router = useRouter();
   const { datasource, options, setDatasource } = useSelectedDatasource();
-  const { dimensions, mutateDefinitions, ready, error } = useDefinitions();
+  const { datasources, dimensions, mutateDefinitions, ready, error } =
+    useDefinitions();
   const { apiCall } = useAuth();
   const { hasCommercialFeature } = useUser();
   const orgSettings = useOrgSettings();
@@ -127,7 +130,8 @@ export default function DimensionsList() {
     return (
       <Box className="container-fluid pagecontents" p="3">
         <Callout status="error">
-          There was an error loading the list of dimensions.
+          There was an error loading the list of dimensions. Reload the page, or
+          contact your admin if it keeps happening.
         </Callout>
       </Box>
     );
@@ -139,7 +143,17 @@ export default function DimensionsList() {
           Dimensions
         </Heading>
         <Callout status="info" mt="3">
-          Dimensions are only available on a Data Source that supports them.
+          {datasources.length ? (
+            <>
+              None of your Data Sources support dimensions.{" "}
+              <DocLink docSection="dimensions">View docs</DocLink>
+            </>
+          ) : (
+            <>
+              <Link href="/datasources">Add a Data Source</Link> to create
+              dimensions.
+            </>
+          )}
         </Callout>
       </Box>
     );
@@ -148,9 +162,10 @@ export default function DimensionsList() {
   const exposureQueries = datasource.settings.queries?.exposure ?? [];
   const isManagedWarehouse = datasource.type === "growthbook_clickhouse";
 
+  const hasPrecomputeFeature = hasCommercialFeature("precomputed-dimensions");
   // A missing setting counts as off, to match the snapshot code
   const precomputeOffForOrg =
-    !hasCommercialFeature("precomputed-dimensions") ||
+    !hasPrecomputeFeature ||
     orgSettings?.disablePrecomputedDimensions !== false;
   const canEditPrecompute =
     !hasFileConfig() && !precomputeOffForOrg && rows.length > 0;
@@ -171,12 +186,17 @@ export default function DimensionsList() {
       content="You don't have permission to add dimensions."
       enabled={!permissionsUtil.canCreateDimension({})}
     >
-      <Button
-        disabled={!permissionsUtil.canCreateDimension({})}
-        onClick={() => setDimensionForm({ datasource: datasource.id })}
+      <Flex
+        display="inline-flex"
+        tabIndex={permissionsUtil.canCreateDimension({}) ? undefined : 0}
       >
-        Add dimension
-      </Button>
+        <Button
+          disabled={!permissionsUtil.canCreateDimension({})}
+          onClick={() => setDimensionForm({ datasource: datasource.id })}
+        >
+          Add dimension
+        </Button>
+      </Flex>
     </Tooltip>
   );
   const overBudget = rows.filter((r) => r.overBudgetExposureQueryIds.length);
@@ -203,7 +223,9 @@ export default function DimensionsList() {
   const postStratificationCount = rows.filter(
     (r) => r.postStratificationExposureQueryIds.length,
   ).length;
-  const precomputeCount = rows.filter((r) => r.precompute).length;
+  const precomputeCount = precomputeOffForOrg
+    ? 0
+    : rows.filter((r) => r.precompute).length;
   const queryList = (ids: string[]) =>
     ids
       .map((id) => exposureQueries.find((q) => q.id === id)?.name ?? id)
@@ -278,7 +300,13 @@ export default function DimensionsList() {
           )}
         </Flex>
 
-        {rows.length === 0 ? (
+        {rows.length === 0 && !orgCanCreateDimensions ? (
+          <Callout status="info">
+            Dimensions are managed by <code>config.yml</code>. Dimensions
+            defined there show up on this page.{" "}
+            <DocLink docSection="config_yml">View docs</DocLink>
+          </Callout>
+        ) : rows.length === 0 ? (
           <EmptyState
             title="Add your first dimension"
             description="Add a column to an assignment query, or write a SQL dimension that looks up a property by identifier."
@@ -287,7 +315,17 @@ export default function DimensionsList() {
           />
         ) : (
           <>
-            {precomputeOffForOrg && (
+            {!hasPrecomputeFeature && (
+              <PremiumCallout
+                commercialFeature="precomputed-dimensions"
+                id="dimensions-list-precompute"
+                docSection="dimensions"
+              >
+                Pre-compute dimensions so their results are ready on every
+                experiment update.
+              </PremiumCallout>
+            )}
+            {hasPrecomputeFeature && precomputeOffForOrg && (
               <Callout status="info">
                 Pre-computed dimensions are turned off for your organization, so
                 none of these are pre-computed.{" "}
@@ -359,17 +397,12 @@ export default function DimensionsList() {
                   <SortableTableColumnHeader
                     field="sourceLabel"
                     endAdornment={
-                      <Tooltip content="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit.">
-                        <Flex
-                          tabIndex={0}
-                          aria-label="More information about Source"
-                          display="inline-flex"
-                          ml="1"
-                          style={{ verticalAlign: "middle" }}
-                        >
-                          <PiInfo color="var(--color-text-low)" />
-                        </Flex>
-                      </Tooltip>
+                      <Box ml="1">
+                        <LabelWithHelp
+                          label={<VisuallyHidden>Source</VisuallyHidden>}
+                          help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit."
+                        />
+                      </Box>
                     }
                   >
                     Source
@@ -393,17 +426,7 @@ export default function DimensionsList() {
                       </TableCell>
                       <TableCell>{row.sourceLabel}</TableCell>
                       <TableCell>
-                        <Flex gap="1" wrap="wrap">
-                          {row.identifierTypes.map((t) => (
-                            <Badge
-                              key={t}
-                              label={t}
-                              color="gray"
-                              variant="soft"
-                              radius="small"
-                            />
-                          ))}
-                        </Flex>
+                        <IdentifierTypeBadges types={row.identifierTypes} />
                       </TableCell>
                       <TableCell justify="center">
                         {row.postStratificationExposureQueryIds.length ? (
@@ -416,7 +439,11 @@ export default function DimensionsList() {
                       </TableCell>
                       <TableCell justify="center">
                         {row.precompute && !precomputeOffForOrg && (
-                          <Flex aria-label="Pre-computed" display="inline-flex">
+                          <Flex
+                            role="img"
+                            aria-label="Pre-computed"
+                            display="inline-flex"
+                          >
                             <PiCheck />
                           </Flex>
                         )}
@@ -537,6 +564,7 @@ function PostStratificationStatus({
     <Tooltip content={description}>
       <Flex
         tabIndex={0}
+        role="img"
         aria-label={`Post-stratification: ${description}`}
         display="inline-flex"
       >

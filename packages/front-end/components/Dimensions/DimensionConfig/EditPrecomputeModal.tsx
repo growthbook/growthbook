@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
-import { PiInfo } from "react-icons/pi";
+import { Flex, VisuallyHidden } from "@radix-ui/themes";
 import { countPrecomputedSqlDimensions } from "shared/experiments";
 import { MAX_PRECOMPUTED_UNIT_DIMENSIONS } from "shared/constants";
 import { DimensionInterface } from "shared/types/dimension";
@@ -10,10 +9,11 @@ import { useDefinitions } from "@/services/DefinitionsContext";
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import ModalStandard from "@/ui/Modal/Patterns/ModalStandard";
 import Badge from "@/ui/Badge";
+import Frame from "@/ui/Frame";
 import Checkbox from "@/ui/Checkbox";
+import LabelWithHelp from "@/ui/LabelWithHelp";
 import Text from "@/ui/Text";
 import TruncatedText from "@/ui/TruncatedText";
-import Tooltip from "@/ui/Tooltip";
 import Table, {
   TableBody,
   TableCell,
@@ -21,6 +21,7 @@ import Table, {
   TableHeader,
   TableRow,
 } from "@/ui/Table";
+import IdentifierTypeBadges from "./IdentifierTypeBadges";
 import { DimensionConfigRow } from "./dimensionConfigRows";
 
 export type PrecomputeRow = DimensionConfigRow & {
@@ -86,7 +87,7 @@ export default function EditPrecomputeModal({
       (sqlCounts.get(dimension.userIdType) ?? 0) >=
       MAX_PRECOMPUTED_UNIT_DIMENSIONS
     ) {
-      return `Only ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions on ${dimension.userIdType} can be pre-computed.`;
+      return `Up to ${MAX_PRECOMPUTED_UNIT_DIMENSIONS} SQL dimensions on ${dimension.userIdType} can be pre-computed. Clear another one to pre-compute this one.`;
     }
     return null;
   };
@@ -119,26 +120,14 @@ export default function EditPrecomputeModal({
     >
       <Flex direction="column" gap="4">
         {postStratified.length > 0 && (
-          <Box
-            p="3"
-            style={{
-              border: "1px solid var(--gray-a5)",
-              borderRadius: "var(--radius-3)",
-            }}
-          >
+          <Frame px="3" py="3" mb="0">
             <Flex align="center" gap="2" wrap="wrap">
-              <Flex align="center" gap="1">
-                <Text weight="semibold">Always pre-computed</Text>
-                <Tooltip content="Used for post-stratification, which pre-computes them.">
-                  <Flex
-                    tabIndex={0}
-                    aria-label="More information about always pre-computed dimensions"
-                    display="inline-flex"
-                  >
-                    <PiInfo color="var(--color-text-low)" />
-                  </Flex>
-                </Tooltip>
-              </Flex>
+              <Text weight="semibold">
+                <LabelWithHelp
+                  label="Always pre-computed"
+                  help="Used for post-stratification, which pre-computes them."
+                />
+              </Text>
               {postStratified.map((r) => (
                 <Badge
                   key={r.dimension}
@@ -149,7 +138,7 @@ export default function EditPrecomputeModal({
                 />
               ))}
             </Flex>
-          </Box>
+          </Frame>
         )}
 
         {editable.length > 0 ? (
@@ -198,17 +187,7 @@ export default function EditPrecomputeModal({
                     </TableCell>
                     <TableCell>{row.sourceLabel}</TableCell>
                     <TableCell>
-                      <Flex gap="1" wrap="wrap">
-                        {row.identifierTypes.map((t) => (
-                          <Badge
-                            key={t}
-                            label={t}
-                            color="gray"
-                            variant="soft"
-                            radius="small"
-                          />
-                        ))}
-                      </Flex>
+                      <IdentifierTypeBadges types={row.identifierTypes} />
                     </TableCell>
                   </TableRow>
                 );

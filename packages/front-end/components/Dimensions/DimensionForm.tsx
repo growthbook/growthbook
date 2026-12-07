@@ -116,7 +116,7 @@ const DimensionForm: FC<{
       <ModalStandard
         open
         trackingEventModalType=""
-        header={current.id ? "Edit Dimension" : "New Dimension"}
+        header={current.id ? "Edit Dimension" : "Add Dimension"}
         size="md"
         close={close}
         submit={validatedSubmit(form, async (value) => {
