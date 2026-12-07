@@ -64,8 +64,17 @@ export async function startWarehouseImport(
     savedPopulation.datasource,
   );
   if (!datasource) throw new NotFoundError("Data Source not found.");
+  if (
+    !context.permissions.canRunProductAnalyticsExplorationQueries(
+      datasource,
+      "population",
+    )
+  ) {
+    context.permissions.throwPermissionError();
+  }
   // The unit's IDs are matched against the group's attribute, so they must
-  // hold the same values; the admin's link is the only way to know.
+  // hold the same values; the admin's link is the only way to know. Checked
+  // after query permission so the error doesn't reveal the Data Source's links.
   if (
     !getUserIdTypesForAttribute(
       datasource.settings?.userIdTypes ?? [],
@@ -75,14 +84,6 @@ export async function startWarehouseImport(
     throw new BadRequestError(
       `The identifier type "${source.unit}" isn't linked to the "${group.attributeKey}" attribute on this Data Source. Link them in the Data Source's identifier types.`,
     );
-  }
-  if (
-    !context.permissions.canRunProductAnalyticsExplorationQueries(
-      datasource,
-      "population",
-    )
-  ) {
-    context.permissions.throwPermissionError();
   }
   const integration = getSourceIntegrationObject(context, datasource, true);
   if (!(integration instanceof SqlIntegration)) {
