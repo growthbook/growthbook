@@ -13,11 +13,10 @@ import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/models/SavedGroupWarehou
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
 }));
-// The plan and storage aren't what these tests are about
-jest.mock("back-end/src/services/savedGroups", () => ({
-  ...jest.requireActual("back-end/src/services/savedGroups"),
-  assertRemoteSavedGroupsLicensed: jest.fn(),
-  assertRemoteSavedGroupStorage: jest.fn(),
+// Remote groups need S3 or Google Cloud Storage; tests otherwise run with local
+jest.mock("back-end/src/util/secrets", () => ({
+  ...jest.requireActual("back-end/src/util/secrets"),
+  UPLOAD_METHOD: "s3",
 }));
 
 let mongo: MongoMemoryServer;
@@ -29,6 +28,8 @@ const makeContext = () =>
       ownerEmail: "admin@example.com",
       url: "",
       dateCreated: new Date(),
+      // Remote groups need an Enterprise plan
+      enterprise: true,
       members: [{ id: "u_1", role: "admin" }],
       settings: {
         attributeSchema: [{ property: "user_id", datatype: "string" }],
@@ -39,11 +40,16 @@ const makeContext = () =>
   });
 const stagingKey = "org_1/remote-saved-groups/grp_1/staging/abc.csv";
 
+// An enterprise org gets the Enterprise plan on Cloud
+const isCloud = process.env.IS_CLOUD;
 beforeAll(async () => {
+  process.env.IS_CLOUD = "true";
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri());
 }, 30000);
 afterAll(async () => {
+  if (isCloud === undefined) delete process.env.IS_CLOUD;
+  else process.env.IS_CLOUD = isCloud;
   await waitForIndexes();
   await mongoose.disconnect();
   await mongo?.stop();
