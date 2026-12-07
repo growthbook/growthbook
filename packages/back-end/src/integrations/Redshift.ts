@@ -33,6 +33,9 @@ export default class Redshift extends SqlIntegration {
       getServerCertCheck(this.datasource),
     );
   }
+  informationSchemaTableUsesPath(): boolean {
+    return false;
+  }
   getInformationSchemaTable(): string {
     return "SVV_COLUMNS";
   }

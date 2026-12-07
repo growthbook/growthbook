@@ -33,6 +33,7 @@ import {
   ensureLimit,
   format,
   isMultiStatementSQL,
+  isPlainSqlIdentifier,
   SQL_ROW_LIMIT,
   getSqlStringRules,
 } from "shared/sql";
@@ -1393,6 +1394,34 @@ export default abstract class SqlIntegration
       : path;
   }
 
+  // generateTablePath splices names in unquoted, so a caller-supplied name it
+  // uses must be a single identifier.
+  assertPlainTablePathNames(
+    tableName: string | null,
+    schema?: string,
+    database?: string,
+    queryRequiresSchema?: boolean,
+  ): void {
+    const names = [
+      tableName,
+      this.requiresSchema || queryRequiresSchema ? schema : null,
+      this.requiresDatabase ? database : null,
+    ];
+    for (const name of names) {
+      if (name && !isPlainSqlIdentifier(name)) {
+        throw new Error(
+          "Table, schema, and database names must each be a single identifier.",
+        );
+      }
+    }
+  }
+
+  // Whether getInformationSchemaTable builds its path from the schema and
+  // database it is given.
+  informationSchemaTableUsesPath(): boolean {
+    return true;
+  }
+
   getInformationSchemaTable(schema?: string, database?: string): string {
     return this.generateTablePath(
       "information_schema.columns",
@@ -1444,6 +1473,10 @@ export default abstract class SqlIntegration
     tableSchema: string,
     tableName: string,
   ): Promise<{ tableData: null | unknown[] }> {
+    if (this.informationSchemaTableUsesPath()) {
+      this.assertPlainTablePathNames(null, tableSchema, databaseName);
+    }
+    const { escapeStringLiteral } = this.getSqlDialect();
     const partitionCondition = this.getPartitionColumnCondition();
     const sql = `
   SELECT
@@ -1456,9 +1489,9 @@ export default abstract class SqlIntegration
   FROM
     ${this.getInformationSchemaTable(tableSchema, databaseName)}
   WHERE
-    table_name = '${tableName}'
-    AND table_schema = '${tableSchema}'
-    AND table_catalog = '${databaseName}'`;
+    table_name = '${escapeStringLiteral(tableName)}'
+    AND table_schema = '${escapeStringLiteral(tableSchema)}'
+    AND table_catalog = '${escapeStringLiteral(databaseName)}'`;
 
     const results = await this.runQuery(
       format(sql, this.getSqlDialect().formatDialect),

@@ -352,6 +352,12 @@ export interface SourceIntegrationInterface<
     database?: string,
     requireSchema?: boolean,
   ): string;
+  assertPlainTablePathNames?(
+    tableName: string | null,
+    schema?: string,
+    database?: string,
+    requireSchema?: boolean,
+  ): void;
   cancelQuery?(
     externalId: string,
     metadata?: Record<string, string>,

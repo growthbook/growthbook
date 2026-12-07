@@ -219,16 +219,25 @@ export async function previewWarehouseColumnValues(
   },
 ): Promise<unknown> {
   const integration = getSourceIntegrationObject(ctx, datasource);
+  if (
+    !integration.generateTablePath ||
+    !integration.assertPlainTablePathNames
+  ) {
+    throw new Error("This Data Source does not support column previews.");
+  }
   const q = getIntegrationIdentifierQuote(integration);
   const colList = input.columns.map((c) => quoteIdentifier(c, q)).join(", ");
 
-  const tablePath = integration.generateTablePath
-    ? integration.generateTablePath(
-        input.tableName,
-        input.tableSchema,
-        input.databaseName,
-      )
-    : input.tableName;
+  integration.assertPlainTablePathNames(
+    input.tableName,
+    input.tableSchema,
+    input.databaseName,
+  );
+  const tablePath = integration.generateTablePath(
+    input.tableName,
+    input.tableSchema,
+    input.databaseName,
+  );
 
   const sql = `SELECT DISTINCT ${colList} FROM ${tablePath} LIMIT ${input.limit}`;
 

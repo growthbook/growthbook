@@ -121,6 +121,13 @@ export function quoteIdentifier(name: string, q: SqlIdentifierQuote): string {
   return `${q}${name.replace(new RegExp(q, "g"), q + q)}${q}`;
 }
 
+// Whether a name can be spliced into SQL unquoted as one identifier. Hyphens
+// are allowed singly between word characters for names like BigQuery project
+// IDs; a doubled hyphen would start a comment.
+export function isPlainSqlIdentifier(name: string): boolean {
+  return /^[A-Za-z0-9_]+(?:-[A-Za-z0-9_]+)*$/.test(name);
+}
+
 // Quotes a column the user named in their own SQL. Quoting is exact-match, so
 // the name must first be folded the way the warehouse folded their unquoted
 // alias: Snowflake's `AS user_id` becomes USER_ID, which `"user_id"` misses.
