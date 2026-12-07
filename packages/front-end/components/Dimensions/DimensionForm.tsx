@@ -66,8 +66,7 @@ const DimensionForm: FC<{
       name: current.name || "",
       sql: current.sql || "",
       description: current.description || "",
-      datasource:
-        (current.id ? current.datasource : validDatasources[0]?.id) || "",
+      datasource: current.datasource || validDatasources[0]?.id || "",
       userIdType: current.userIdType || "user_id",
       timing: getDimensionTiming(current),
       nullLabel: current.nullLabel || "",
