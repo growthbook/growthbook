@@ -65,6 +65,19 @@ Product-area names are a gray area. When a term like "Experiments" names the pro
 
 Add a term when it names a first-class resource a user manages, typically something with its own sidebar entry, model, or top-level page. Do not add common nouns or UI concepts. When in doubt, leave it lowercase. Keep the table above as the single source of truth and update it in the same change that introduces the term.
 
+## Phrasing
+
+Casing is half of the job. These rules cover what the words say.
+
+- Use one term for one thing on a surface. The button that opens a dialog and the title of that dialog use the same verb and noun.
+- A label says what the action does. Instructions name each control exactly as it is labeled on screen.
+- Keep copy true to behavior. When you change a behavior, update its help text, placeholders, and empty states in the same change.
+- An error message says what happened and what the user can do next. Do not suggest a retry that cannot work.
+- Handle zero, one, and many ("1 rule", "2 rules").
+- In the UI, never show a raw enum value, an internal id, or an API field name in place of its label.
+- Link text describes the destination. Do not link the word "here".
+- Do not use emoji.
+
 ## Examples
 
 ```

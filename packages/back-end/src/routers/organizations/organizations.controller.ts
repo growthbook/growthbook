@@ -141,6 +141,10 @@ import {
 } from "back-end/src/util/signup-attribution";
 import { usingOpenId } from "back-end/src/services/auth";
 import { getSdkPayloadSizeAlerts } from "back-end/src/services/sdkPayloadSize";
+import {
+  getBackendFeatureValue,
+  getTrustedOrgAttributes,
+} from "back-end/src/services/growthbook";
 import { getSSOConnectionSummary } from "back-end/src/models/SSOConnectionModel";
 import { getUserPermissions } from "back-end/src/util/organization.util";
 import {
@@ -992,6 +996,11 @@ export async function getOrganization(
     agreements: agreementsAgreed || [],
     aiKeyProviders,
     sttModel,
+    newAppShell: getBackendFeatureValue(
+      "new-app-shell",
+      false,
+      getTrustedOrgAttributes(org),
+    ),
     watching: {
       experiments: watch?.experiments || [],
       features: watch?.features || [],
@@ -1766,10 +1775,10 @@ export async function putOrganization(
     if (ownerEmail && ownerEmail !== org.ownerEmail) {
       // the owner email is being changed
       const newOwnerUser = await getUserByEmail(ownerEmail);
-      if (!newOwnerUser) {
-        throw Error("New owner does not have an account");
+      if (!newOwnerUser || !org.members.some((m) => m.id === newOwnerUser.id)) {
+        throw Error("The new owner must be a member of this organization");
       }
-      updates.ownerEmail = ownerEmail;
+      updates.ownerEmail = newOwnerUser.email;
       orig.ownerEmail = org.ownerEmail;
       // send email to original owner and new owner alerting them of the change:
       try {
@@ -1777,7 +1786,7 @@ export async function putOrganization(
           req.email,
           org.name,
           org.ownerEmail,
-          ownerEmail,
+          newOwnerUser.email,
         );
       } catch (e) {
         req.log.error(e, "Failed to send owner email change email");

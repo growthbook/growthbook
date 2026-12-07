@@ -1085,6 +1085,8 @@
                 "group": "Meta",
                 "pages": [
                   "api/meta/operation/getVersion",
+                  "api/meta/operation/searchDocs",
+                  "api/meta/operation/getDocsPage",
                   "api/meta/operation/listConfirmations",
                   "api/meta/operation/getConfirmation"
                 ]
@@ -1133,6 +1135,12 @@
                   "api/Dashboards/operation/listDashboards",
                   "api/Dashboards/operation/createDashboard",
                   "api/Dashboards/operation/createDashboardV2",
+                  "api/Dashboards/operation/getDashboardDraft",
+                  "api/Dashboards/operation/updateDashboardDraft",
+                  "api/Dashboards/operation/addDashboardDraftBlock",
+                  "api/Dashboards/operation/replaceDashboardDraftBlock",
+                  "api/Dashboards/operation/removeDashboardDraftBlock",
+                  "api/Dashboards/operation/publishDashboardDraft",
                   "api/Dashboards/operation/getDashboardsForExperiment"
                 ]
               },
@@ -1310,6 +1318,7 @@
             "group": "Models",
             "pages": [
               "api/AdobeExperiencePlatformQueryServiceConnection_model",
+              "api/Advisory_model",
               "api/AggregatedFactTable_model",
               "api/AnalyticsExploration_model",
               "api/Archetype_model",
@@ -1345,6 +1354,7 @@
               "api/CustomField_model",
               "api/CustomHook_model",
               "api/Dashboard_model",
+              "api/DashboardDraft_model",
               "api/DataSource_model",
               "api/DatabricksConnection_model",
               "api/Dimension_model",

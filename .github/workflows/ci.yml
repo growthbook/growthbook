@@ -91,9 +91,13 @@ jobs:
         run: |
           pip install pipx
           pipx install poetry
-          poetry config virtualenvs.in-project true
+          echo "$PIPX_BIN_DIR" >> "$GITHUB_PATH"
+          "$PIPX_BIN_DIR/poetry" config virtualenvs.in-project true
         env:
           CI: true
+          # pipx refuses the image's default, world-writable /opt/pipx
+          PIPX_HOME: ${{ runner.temp }}/pipx
+          PIPX_BIN_DIR: ${{ runner.temp }}/pipx/bin
 
       - name: Cache poetry dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

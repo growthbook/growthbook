@@ -204,6 +204,67 @@ describe("getSafeRolloutSnapshotSettings — metric joinability", () => {
   });
 });
 
+describe("getSafeRolloutSnapshotSettings — units and health query dimensions", () => {
+  it.each([
+    {
+      runHealthTrafficQuery: true,
+      health: [{ id: "country", slices: ["US"] }],
+    },
+    { runHealthTrafficQuery: false, health: null },
+    { runHealthTrafficQuery: undefined, health: null },
+  ])(
+    "stores the assignment query's dimensions that have slices, for the queries to run on: %o",
+    ({ runHealthTrafficQuery, health }) => {
+      const settings = getSafeRolloutSnapshotSettings({
+        safeRollout: makeSafeRollout(),
+        trackingKey: "feat_1",
+        settings: defaultAnalysisSettings,
+        orgPriorSettings: undefined,
+        runHealthTrafficQuery,
+        settingsForSnapshotMetrics: [],
+        metricMap: new Map(),
+        factTableMap: new Map(),
+        metricGroups: [],
+        datasource: {
+          id: "ds_1",
+          settings: {
+            queries: {
+              exposure: [
+                {
+                  id: "exposure_1",
+                  name: "Exposure",
+                  userIdType: "user_id",
+                  query: "",
+                  dimensions: ["country", "browser"],
+                  dimensionMetadata: [
+                    { dimension: "country", specifiedSlices: ["US"] },
+                    { dimension: "browser", specifiedSlices: [] },
+                  ],
+                },
+              ],
+            },
+          },
+        } as unknown as DataSourceInterface,
+      });
+
+      const planned = {
+        exposureDimensions: {
+          unitsQuery: [{ id: "country", slices: ["US"] }],
+          healthQuery: health,
+          postStratification: [],
+        },
+      };
+      expect(settings).toMatchObject(planned);
+      expect(
+        getSnapshotSettingsFromSafeRolloutArgs({
+          settings,
+          analyses: [{ settings: {} }],
+        } as unknown as SafeRolloutSnapshotInterface).snapshotSettings,
+      ).toMatchObject(planned);
+    },
+  );
+});
+
 describe("getSnapshotSettingsFromSafeRolloutArgs", () => {
   it("passes the stored identifier to the settings the queries run on", () => {
     const { snapshotSettings } = getSnapshotSettingsFromSafeRolloutArgs({

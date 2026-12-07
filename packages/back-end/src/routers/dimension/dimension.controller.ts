@@ -11,14 +11,18 @@ import {
   deleteDimensionById,
   findDimensionById,
   findDimensionsByOrganization,
-  hasDimensionDatasourceAccess,
+  canReadDimension,
+  hasDimensionReadAccess,
   updateDimension,
 } from "back-end/src/models/DimensionModel";
 import {
   getDataSourceById,
   getDataSourcesByOrganization,
 } from "back-end/src/models/DataSourceModel";
-import { validateDimensionBeforeSave } from "back-end/src/services/dimensions";
+import {
+  assertDimensionWriteAllowed,
+  validateDimensionBeforeSave,
+} from "back-end/src/services/dimensions";
 import { NotFoundError } from "back-end/src/util/errors";
 
 // region GET /dimensions
@@ -43,8 +47,6 @@ export const getDimensions = async (
   const context = getContextFromReq(req);
   const dimensions = await findDimensionsByOrganization(context.org.id);
 
-  // A dimension inherits project access from its datasource, so drop any whose
-  // datasource is inaccessible or no longer exists.
   const readableDatasourceIds = new Set(
     (await getDataSourcesByOrganization(context)).map((ds) => ds.id),
   );
@@ -52,7 +54,7 @@ export const getDimensions = async (
   res.status(200).json({
     status: 200,
     dimensions: dimensions.filter((dimension) =>
-      readableDatasourceIds.has(dimension.datasource),
+      canReadDimension(context, dimension, readableDatasourceIds),
     ),
   });
 };
@@ -88,7 +90,7 @@ export const postDimension = async (
 ) => {
   const context = getContextFromReq(req);
 
-  if (!context.permissions.canCreateDimension()) {
+  if (!context.permissions.canCreateDimension({})) {
     context.permissions.throwPermissionError();
   }
   const { org, userId } = context;
@@ -163,15 +165,15 @@ export const putDimension = async (
   res: Response<PutDimensionResponse>,
 ) => {
   const context = getContextFromReq(req);
-  if (!context.permissions.canUpdateDimension()) {
-    context.permissions.throwPermissionError();
-  }
   const { org } = context;
   const { id } = req.params;
   const dimension = await findDimensionById(id, org.id);
 
-  if (!dimension || !(await hasDimensionDatasourceAccess(context, dimension))) {
+  if (!dimension || !(await hasDimensionReadAccess(context, dimension))) {
     throw new NotFoundError("Could not find dimension");
+  }
+  if (!context.permissions.canUpdateDimension(dimension, {})) {
+    context.permissions.throwPermissionError();
   }
 
   const {
@@ -194,6 +196,12 @@ export const putDimension = async (
     context,
     datasourceDoc,
     { datasource, sql, userIdType, timing },
+    dimension,
+  );
+  await assertDimensionWriteAllowed(
+    context,
+    datasourceDoc,
+    { ...dimension, datasource, userIdType },
     dimension,
   );
 
@@ -237,14 +245,14 @@ export const deleteDimension = async (
 ) => {
   const { id } = req.params;
   const context = getContextFromReq(req);
-  if (!context.permissions.canDeleteDimension()) {
-    context.permissions.throwPermissionError();
-  }
   const { org } = context;
   const dimension = await findDimensionById(id, org.id);
 
-  if (!dimension || !(await hasDimensionDatasourceAccess(context, dimension))) {
+  if (!dimension || !(await hasDimensionReadAccess(context, dimension))) {
     throw new NotFoundError("Could not find dimension");
+  }
+  if (!context.permissions.canDeleteDimension(dimension)) {
+    context.permissions.throwPermissionError();
   }
   try {
     await deleteDimensionById(context, dimension);

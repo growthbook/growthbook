@@ -1,5 +1,6 @@
 import { listDimensionsValidator } from "shared/validators";
 import {
+  canReadDimension,
   findDimensionsByOrganization,
   toDimensionApiInterface,
 } from "back-end/src/models/DimensionModel";
@@ -15,8 +16,6 @@ export const listDimensions = createApiRequestHandler(listDimensionsValidator)(
   async (req) => {
     const dimensions = await findDimensionsByOrganization(req.organization.id);
 
-    // A dimension inherits project access from its datasource, so drop any whose
-    // datasource is inaccessible or no longer exists.
     const readableDatasourceIds = new Set(
       (await getDataSourcesByOrganization(req.context)).map((ds) => ds.id),
     );
@@ -24,7 +23,9 @@ export const listDimensions = createApiRequestHandler(listDimensionsValidator)(
     // TODO: Move sorting/limiting to the database query for better performance
     const { filtered, returnFields } = applyPagination(
       dimensions
-        .filter((dimension) => readableDatasourceIds.has(dimension.datasource))
+        .filter((dimension) =>
+          canReadDimension(req.context, dimension, readableDatasourceIds),
+        )
         .filter((dimension) =>
           applyFilter(req.query.datasourceId, dimension.datasource),
         )

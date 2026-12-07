@@ -24,6 +24,16 @@ export type ScheduledRevisionFields = {
   scheduledPublishBypassApproval?: boolean | null;
 };
 
+// Whether a draft is set to publish with no one attending: on approval, or at
+// a scheduled time.
+export type ArmableRevision = Pick<
+  ScheduledRevisionFields,
+  "autoPublishOnApproval" | "scheduledPublishAt"
+>;
+export function isArmedToPublish(revision: ArmableRevision): boolean {
+  return !!revision.autoPublishOnApproval || !!revision.scheduledPublishAt;
+}
+
 // A schedule is "pending" when the revision is armed, has a date, and is still
 // an active draft.
 export function isScheduledPublishPending(

@@ -195,6 +195,7 @@
   flex-direction: column;
   gap: 5px;
   min-height: 22px;
+  flex-shrink: 0;
 }
 
 .activityCaret {
@@ -236,6 +237,10 @@
     background: rgba(255, 255, 255, 0.35);
     color: #fff;
   }
+}
+
+.userBubbleSoft {
+  color: var(--slate-12);
 }
 
 .collapsedToggle {
