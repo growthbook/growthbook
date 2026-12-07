@@ -130,8 +130,7 @@ export default function DimensionsList() {
     return (
       <Box className="container-fluid pagecontents" p="3">
         <Callout status="error">
-          There was an error loading the list of dimensions. Reload the page, or
-          contact your admin if it keeps happening.
+          There was an error loading the list of dimensions.
         </Callout>
       </Box>
     );
