@@ -396,12 +396,12 @@ export default function DimensionsList() {
                   <SortableTableColumnHeader
                     field="sourceLabel"
                     endAdornment={
-                      <Box ml="1">
+                      <Flex display="inline-flex" ml="1">
                         <LabelWithHelp
                           label={<VisuallyHidden>Source</VisuallyHidden>}
                           help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit."
                         />
-                      </Box>
+                      </Flex>
                     }
                   >
                     Source
