@@ -7,6 +7,8 @@ import {
   ClickHouseError,
   ClickHouseLogLevel,
   createClient,
+  isException,
+  parseError,
   ResponseJSON,
 } from "@clickhouse/client";
 import {
@@ -279,8 +281,9 @@ export default class ClickHouse extends SqlIntegration {
         const rows = lines.map((line) => line.json());
         // An error raised after rows were sent arrives as a last
         // {"exception": ...} row in an otherwise normal response.
-        const failed = rows.find((row) => typeof row.exception === "string");
-        if (failed) throw new Error(String(failed.exception));
+        // Parsed as a ClickHouseError so toQueryError sees its code.
+        const failed = rows.find(isException);
+        if (failed) throw parseError(String(failed.exception));
         if (rows.length) yield rows;
       }
     } catch (e) {

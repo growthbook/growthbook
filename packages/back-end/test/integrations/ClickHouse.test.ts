@@ -11,10 +11,15 @@ import ClickHouse, {
 } from "back-end/src/integrations/ClickHouse";
 
 jest.mock("@clickhouse/client", () => {
-  const actual = jest.requireActual("@clickhouse/client");
+  // By path: the package name maps to a stub in jest.config.js.
+  const actual = jest.requireActual(
+    "back-end/node_modules/@clickhouse/client/dist/index.js",
+  );
   return {
     ClickHouseError: actual.ClickHouseError,
     ClickHouseLogLevel: actual.ClickHouseLogLevel,
+    isException: actual.isException,
+    parseError: actual.parseError,
     createClient: jest.fn(),
   };
 });
@@ -455,7 +460,12 @@ describe("ClickHouse streamQuery", () => {
             yield [{ json: () => ({ unit_id: "a" }) }];
             yield [
               { json: () => ({ unit_id: "b" }) },
-              { json: () => ({ exception: "Code: 159. Timeout exceeded" }) },
+              {
+                json: () => ({
+                  exception:
+                    "Code: 159. DB::Exception: Timeout exceeded. (TIMEOUT_EXCEEDED)",
+                }),
+              },
             ];
           })(),
       }),
@@ -471,7 +481,11 @@ describe("ClickHouse streamQuery", () => {
           rows.push(chunk);
         }
       })(),
-    ).rejects.toThrow("Timeout exceeded");
+    ).rejects.toMatchObject({
+      message: expect.stringContaining("Timeout exceeded"),
+      // Kept as a ClickHouseError, so toQueryError can map it by code.
+      code: "159",
+    });
     expect(rows).toEqual([[{ unit_id: "a" }]]);
     expect(close).toHaveBeenCalled();
   });
