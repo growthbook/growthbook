@@ -1,5 +1,6 @@
 import React from "react";
 import type { SnapshotMetric } from "shared/types/experiment-snapshot";
+import type { DifferenceType } from "shared/types/stats";
 import type { ExperimentReportVariation } from "shared/types/report";
 import VariationLabel from "@/ui/VariationLabel";
 
@@ -19,9 +20,11 @@ const skipped: Record<string, string> = {
 };
 
 export function MetricDrilldownPrior({
+  differenceType,
   variations,
   results,
 }: {
+  differenceType: DifferenceType;
   variations: Pick<ExperimentReportVariation, "index" | "name">[];
   results: SnapshotMetric[];
 }) {
@@ -41,7 +44,7 @@ export function MetricDrilldownPrior({
               : `Applied version ${customPriorVersion}`}
             {!!result.posteriorComponents?.length && (
               <table>
-                <caption>Posterior components</caption>
+                <caption>Posterior components, {differenceType} lift</caption>
                 <thead>
                   <tr>
                     <th scope="col">Weight</th>

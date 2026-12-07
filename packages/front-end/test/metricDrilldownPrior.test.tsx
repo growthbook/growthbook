@@ -4,51 +4,60 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
 import { MetricDrilldownPrior } from "@/components/MetricDrilldown/MetricDrilldownPrior";
 
-it("attributes an applied fit and a skipped fit to the correct variations", () => {
-  render(
-    <MetricDrilldownPrior
-      variations={[
-        { name: "Green", index: 2 },
-        { name: "Control", index: 0 },
-        { name: "Blue", index: 1 },
-      ]}
-      results={[
-        { users: 100, cr: 1, value: 100 },
-        {
-          users: 100,
-          cr: 1,
-          value: 100,
-          realizedSettings: {
-            postStratificationApplied: false,
-            customPriorVersion: "2026-11-02",
+it.each(["relative", "absolute"] as const)(
+  "attributes %s lift in its displayed units to the correct variations",
+  (differenceType) => {
+    render(
+      <MetricDrilldownPrior
+        differenceType={differenceType}
+        variations={[
+          { name: "Green", index: 2 },
+          { name: "Control", index: 0 },
+          { name: "Blue", index: 1 },
+        ]}
+        results={[
+          { users: 100, cr: 1, value: 100 },
+          {
+            users: 100,
+            cr: 1,
+            value: 100,
+            realizedSettings: {
+              postStratificationApplied: false,
+              customPriorVersion: "2026-11-02",
+            },
+            posteriorComponents: [{ weight: 1, mean: 0.002, stddev: 0.003 }],
           },
-          posteriorComponents: [{ weight: 1, mean: 0.002, stddev: 0.003 }],
-        },
-        {
-          users: 100,
-          cr: 1,
-          value: 100,
-          realizedSettings: {
-            postStratificationApplied: false,
-            customPriorSkipped: "maxStandardError",
+          {
+            users: 100,
+            cr: 1,
+            value: 100,
+            realizedSettings: {
+              postStratificationApplied: false,
+              customPriorSkipped: "maxStandardError",
+            },
           },
-        },
-      ]}
-    />,
-    { wrapper: TooltipProvider },
-  );
-  fireEvent.click(screen.getByText("Fitted prior details"));
+        ]}
+      />,
+      { wrapper: TooltipProvider },
+    );
+    fireEvent.click(screen.getByText("Fitted prior details"));
 
-  const blue = within(screen.getByRole("group", { name: "Blue" }));
-  expect(blue.getByText("Blue")).toBeVisible();
-  expect(blue.getByText("Applied version 2026-11-02")).toBeVisible();
-  expect(blue.getByRole("cell", { name: "0.003" })).toBeVisible();
+    const blue = within(screen.getByRole("group", { name: "Blue" }));
+    expect(blue.getByText("Blue")).toBeVisible();
+    expect(blue.getByText("Applied version 2026-11-02")).toBeVisible();
+    const posterior = blue.getByRole("table", {
+      name: `Posterior components, ${differenceType} lift`,
+    });
+    expect(
+      within(posterior).getByRole("cell", { name: "0.003" }),
+    ).toBeVisible();
 
-  const green = within(screen.getByRole("group", { name: "Green" }));
-  expect(green.getByText("Green")).toBeVisible();
-  expect(green.getByText("2")).toBeVisible();
-  expect(
-    green.getByText("The relative standard error exceeds the fitted limit"),
-  ).toBeVisible();
-  expect(screen.queryByText("Control")).not.toBeInTheDocument();
-});
+    const green = within(screen.getByRole("group", { name: "Green" }));
+    expect(green.getByText("Green")).toBeVisible();
+    expect(green.getByText("2")).toBeVisible();
+    expect(
+      green.getByText("The relative standard error exceeds the fitted limit"),
+    ).toBeVisible();
+    expect(screen.queryByText("Control")).not.toBeInTheDocument();
+  },
+);

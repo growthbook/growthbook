@@ -254,6 +254,7 @@ function MetricDrilldownOverview({
           Metric definition
         </Text>
         <MetricDrilldownMetadata
+          differenceType={localDifferenceType}
           variations={variations}
           statsEngine={statsEngine}
           lookbackOverride={lookbackOverride}

@@ -12,6 +12,7 @@ import {
 import { LookbackOverride } from "shared/validators";
 import { DEFAULT_PROPER_PRIOR_STDDEV } from "shared/constants";
 import { StatsEngine } from "shared/types/stats";
+import type { DifferenceType } from "shared/types/stats";
 import type { ExperimentReportVariation } from "shared/types/report";
 import { date } from "shared/dates";
 import Metadata from "@/ui/Metadata";
@@ -34,12 +35,14 @@ function formatPercentileCap(
 }
 
 export function MetricDrilldownMetadata({
+  differenceType,
   statsEngine,
   variations,
   lookbackOverride,
   row,
 }: {
   statsEngine: StatsEngine;
+  differenceType: DifferenceType;
   variations: ExperimentReportVariation[];
   lookbackOverride?: LookbackOverride;
   row: ExperimentTableRow;
@@ -187,6 +190,7 @@ export function MetricDrilldownMetadata({
           label="Bayesian Prior"
           value={
             <MetricDrilldownPrior
+              differenceType={differenceType}
               variations={variations}
               results={row.variations}
             />
