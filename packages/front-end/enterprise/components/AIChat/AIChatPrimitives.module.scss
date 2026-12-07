@@ -195,6 +195,9 @@
   flex-direction: column;
   gap: 5px;
   min-height: 22px;
+  // The explicit min-height replaces min-height: auto, so without this the
+  // steps shrink inside the chat scroller and later rows draw over them.
+  flex-shrink: 0;
 }
 
 .activityCaret {
