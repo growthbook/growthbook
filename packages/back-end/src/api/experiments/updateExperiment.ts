@@ -430,6 +430,7 @@ export const updateExperiment = createApiRequestHandler(
           payload.assignmentQueryId ?? experiment.exposureQueryId,
         exposureQueryIdentifierType,
         dimensionIds: effectivePrecomputedUnitDimensionIds,
+        previousDimensionIds: experiment.precomputedUnitDimensionIds,
       });
     }
   }

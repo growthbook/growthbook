@@ -9,17 +9,37 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Agent/AgentPanel.tsx": {
-    "react-hooks/refs": {
-      "count": 6
-    },
-    "react-hooks/set-state-in-effect": {
+  "packages/front-end/components/Agent/AgentConversation.tsx": {
+    "react-hooks/purity": {
       "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 2
     }
   },
   "packages/front-end/components/Agent/AgentPanelContext.tsx": {
     "react-hooks/refs": {
       "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/AgentPanelResizeHandle.tsx": {
+    "react-hooks/refs": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/AiAssistantLimitCallout.tsx": {
+    "react-hooks/purity": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/legacy/LegacyAgentPanel.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Agent/useAgentConversation.ts": {
+    "react-hooks/refs": {
+      "count": 3
     }
   },
   "packages/front-end/components/Archetype/ArchetypeAttributesModal.tsx": {
@@ -1076,9 +1096,6 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/EnvironmentSelect.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/refs": {
       "count": 1
     }
@@ -1107,12 +1124,6 @@
     }
   },
   "packages/front-end/components/Features/FeatureModal/index.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
-    "no-restricted-syntax": {
-      "count": 1
-    },
     "react-hooks/incompatible-library": {
       "count": 1
     }
@@ -1138,9 +1149,6 @@
   "packages/front-end/components/Features/FeatureValueField.tsx": {
     "no-restricted-imports": {
       "count": 1
-    },
-    "react-hooks/refs": {
-      "count": 19
     },
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -1580,8 +1588,18 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Layout/ProjectSelector.tsx": {
-    "no-restricted-syntax": {
+  "packages/front-end/components/Layout/EditProfileModal.tsx": {
+    "react-hooks/incompatible-library": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/NewNavigationIntroModal.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/OrgMenu.tsx": {
+    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -1598,12 +1616,43 @@
       "count": 1
     }
   },
-  "packages/front-end/components/Layout/SidebarLink.tsx": {
+  "packages/front-end/components/Layout/Sidebar.tsx": {
+    "react-hooks/immutability": {
+      "count": 1
+    },
+    "react-hooks/refs": {
+      "count": 7
+    },
+    "react-hooks/set-state-in-effect": {
+      "count": 7
+    }
+  },
+  "packages/front-end/components/Layout/SidebarProjectSelector.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
-  "packages/front-end/components/Layout/TopNav.tsx": {
+  "packages/front-end/components/Layout/SidebarTooltip.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/TopNavLite.tsx": {
+    "no-restricted-imports": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/legacy/ProjectSelector.tsx": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/legacy/SidebarLink.tsx": {
+    "react-hooks/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "packages/front-end/components/Layout/legacy/TopNav.tsx": {
     "no-restricted-imports": {
       "count": 2
     },
@@ -1611,11 +1660,6 @@
       "count": 1
     },
     "react-hooks/incompatible-library": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Layout/TopNavLite.tsx": {
-    "no-restricted-imports": {
       "count": 1
     }
   },
@@ -2668,7 +2712,7 @@
       "count": 3
     },
     "react-hooks/refs": {
-      "count": 1
+      "count": 3
     }
   },
   "packages/front-end/enterprise/components/AIChat/ConversationSidebar.tsx": {
@@ -2810,9 +2854,6 @@
     }
   },
   "packages/front-end/enterprise/components/Dashboards/DashboardWorkspace.tsx": {
-    "no-restricted-imports": {
-      "count": 1
-    },
     "react-hooks/immutability": {
       "count": 5
     },

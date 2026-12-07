@@ -73,7 +73,7 @@ jest.mock("back-end/src/services/datasource", () => ({
   decryptDataSourceParams: jest.fn(),
 }));
 jest.mock("back-end/src/services/experiments", () => ({
-  createSnapshot: jest.fn(),
+  startResultsUpdate: jest.fn(),
   getDefaultExperimentAnalysisSettings: jest.fn(),
 }));
 jest.mock("back-end/src/jobs/refreshFactTableColumns", () => ({
@@ -167,9 +167,10 @@ const mocked = {
     DatasourceService.decryptDataSourceParams as jest.MockedFunction<
       typeof DatasourceService.decryptDataSourceParams
     >,
-  createSnapshot: ExperimentsService.createSnapshot as jest.MockedFunction<
-    typeof ExperimentsService.createSnapshot
-  >,
+  startResultsUpdate:
+    ExperimentsService.startResultsUpdate as jest.MockedFunction<
+      typeof ExperimentsService.startResultsUpdate
+    >,
   getDefaultExperimentAnalysisSettings:
     ExperimentsService.getDefaultExperimentAnalysisSettings as jest.MockedFunction<
       typeof ExperimentsService.getDefaultExperimentAnalysisSettings
@@ -355,8 +356,8 @@ beforeEach(() => {
   mocked.getLatestSuccessfulSnapshot.mockResolvedValue(null);
   mocked.deleteAllSnapshotsForExperiment.mockResolvedValue(undefined);
   mocked.getMetricMap.mockResolvedValue(new Map());
-  mocked.createSnapshot.mockResolvedValue(
-    {} as Awaited<ReturnType<typeof ExperimentsService.createSnapshot>>,
+  mocked.startResultsUpdate.mockResolvedValue(
+    {} as Awaited<ReturnType<typeof ExperimentsService.startResultsUpdate>>,
   );
   mocked.getDefaultExperimentAnalysisSettings.mockReturnValue(
     {} as ReturnType<
@@ -403,7 +404,7 @@ describe("seedDemoResources", () => {
       [...ids.factMetricIds].sort(),
     );
     expect(features.has(getDemoDataSourceFeatureId())).toBe(true);
-    expect(mocked.createSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocked.startResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("is idempotent — a second run creates nothing new", async () => {
@@ -425,7 +426,7 @@ describe("seedDemoResources", () => {
     expect(mocked.createFactTable).toHaveBeenCalledTimes(2);
     expect(context.models.factMetrics.create).toHaveBeenCalledTimes(4);
     expect(context.models.projects.create).toHaveBeenCalledTimes(1);
-    expect(mocked.createSnapshot).toHaveBeenCalledTimes(1);
+    expect(mocked.startResultsUpdate).toHaveBeenCalledTimes(1);
   });
 
   it("heals a partial seed by creating only the missing resources", async () => {
@@ -447,7 +448,7 @@ describe("seedDemoResources", () => {
     expect(mocked.createDataSource).not.toHaveBeenCalled();
     expect(mocked.createExperiment).not.toHaveBeenCalled();
     expect(mocked.createFeature).not.toHaveBeenCalled();
-    expect(mocked.createSnapshot).not.toHaveBeenCalled();
+    expect(mocked.startResultsUpdate).not.toHaveBeenCalled();
     expect(mocked.createFactTable).toHaveBeenCalledTimes(1);
     expect(context.models.factMetrics.create).toHaveBeenCalledTimes(1);
     expect(factMetrics.has(ids.factMetricIds[0])).toBe(true);

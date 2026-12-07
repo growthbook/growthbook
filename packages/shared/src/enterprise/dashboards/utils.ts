@@ -1201,17 +1201,30 @@ const DASHBOARD_PAGE_RE = /^\/product-analytics\/dashboards\/([^/?#]+)/;
 // The agent dispatcher accepts `/dashboards`, `/v1/dashboards`, `/api/v1/dashboards`.
 const DASHBOARD_API_RE =
   /^(?:\/api)?(?:\/v[12])?\/dashboards(?:\/([^/?#]+))?\/?$/;
+const DASHBOARD_DRAFT_API_RE =
+  /^(?:\/api)?(?:\/v[12])?\/dashboards\/([^/?#]+)\/draft(\/blocks(?:\/[^/?#]+)?|\/publish)?\/?$/;
 
 /** The dashboard a page path is showing, or null. */
 export function dashboardIdFromPagePath(path: string): string | null {
   return path.match(DASHBOARD_PAGE_RE)?.[1] ?? null;
 }
 
-/** `null` when the path isn't a dashboards route; `id: null` for the collection itself. */
+/**
+ * `null` when the path isn't a dashboards route; `id: null` for the collection itself.
+ * `draft` is set on a draft route: "edit" for its content, "publish" for the call that makes it live.
+ */
 export function parseDashboardApiPath(
   path: string,
-): { id: string | null } | null {
-  const match = path.split("?")[0].match(DASHBOARD_API_RE);
+): { id: string | null; draft?: "edit" | "publish" } | null {
+  const bare = path.split("?")[0];
+  const draft = bare.match(DASHBOARD_DRAFT_API_RE);
+  if (draft) {
+    return {
+      id: draft[1],
+      draft: draft[2] === "/publish" ? "publish" : "edit",
+    };
+  }
+  const match = bare.match(DASHBOARD_API_RE);
   return match ? { id: match[1] ?? null } : null;
 }
 
@@ -1233,8 +1246,13 @@ export function offScreenDashboardWriteRejection({
   path: string;
   currentPage?: string | null;
 }): string | undefined {
-  if (!DASHBOARD_WRITE_METHODS.has(method.toUpperCase())) return undefined;
-  const target = parseDashboardApiPath(path)?.id;
+  const route = parseDashboardApiPath(path);
+  const verb = method.toUpperCase();
+  // Any write to a draft changes that dashboard, POSTs included.
+  const isWrite = route?.draft
+    ? verb !== "GET"
+    : DASHBOARD_WRITE_METHODS.has(verb);
+  const target = isWrite ? route?.id : null;
   if (!target) return undefined;
 
   const onScreen = currentPage ? dashboardIdFromPagePath(currentPage) : null;
