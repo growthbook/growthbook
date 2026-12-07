@@ -7,13 +7,7 @@ import { findDimensionsByDataSource } from "back-end/src/models/DimensionModel";
 import { saveDimensionConfig } from "back-end/src/services/dimensions";
 import { setupApp } from "../api/api.setup";
 
-// The warehouse connection and the license are outside this code.
-jest.mock("back-end/src/services/datasource", () => ({
-  ...jest.requireActual("back-end/src/services/datasource"),
-  getSourceIntegrationObject: () => ({
-    getSourceProperties: () => ({ supportsWritingTables: true }),
-  }),
-}));
+// The license is outside this code.
 jest.mock("back-end/src/enterprise", () => ({
   ...jest.requireActual("back-end/src/enterprise"),
   orgHasPremiumFeature: () => true,
@@ -54,7 +48,7 @@ async function seed({
     id: DS_ID,
     organization: ORG_ID,
     name: "Warehouse",
-    type: "bigquery",
+    type: "snowflake",
     params: "",
     projects: [],
     settings: {
