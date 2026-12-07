@@ -358,9 +358,7 @@ export default function DimensionsList() {
                 {overBudget.map((r, i) => (
                   <Fragment key={r.id}>
                     {i > 0 && (i === overBudget.length - 1 ? " and " : ", ")}
-                    <Text weight="semibold" mono>
-                      {r.name}
-                    </Text>
+                    <Text weight="semibold">{r.name}</Text>
                   </Fragment>
                 ))}
                 {overBudget.length === 1 ? " doesn't " : " don't "}
