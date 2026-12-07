@@ -27,6 +27,7 @@ import { getMetricMap } from "back-end/src/models/MetricModel";
 import { notifyAutoUpdate } from "back-end/src/services/experimentNotifications";
 import { EXPERIMENT_REFRESH_FREQUENCY } from "back-end/src/util/secrets";
 import { logger } from "back-end/src/util/logger";
+import { applyBanditSnapshot } from "back-end/src/services/experimentResults/applyBanditSnapshot";
 import { getFactTableMap } from "back-end/src/models/FactTableModel";
 
 // Time between experiment result updates (default 6 hours)
@@ -253,18 +254,14 @@ export const updateSingleExperiment = async (job: UpdateSingleExpJob) => {
     );
 
     if (experiment.type === "multi-armed-bandit") {
-      const changes = updateExperimentBanditSettings({
+      await applyBanditSnapshot({
+        context,
         experiment,
         snapshot: currentSnapshot,
         reweight:
           currentSnapshot?.banditResult?.reweight &&
           experiment.banditStage === "exploit",
         isScheduled: true,
-      });
-      await updateExperiment({
-        context,
-        experiment,
-        changes,
       });
     }
   } catch (e) {

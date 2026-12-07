@@ -79,10 +79,10 @@ import {
   resetExperimentBanditSettings,
   SnapshotAnalysisParams,
   startExperimentResultsUpdate,
-  updateExperimentBanditSettings,
   validateVariationIds,
   validateExperimentData,
 } from "back-end/src/services/experiments";
+import { applyBanditSnapshot } from "back-end/src/services/experimentResults/applyBanditSnapshot";
 import {
   assertUrlRedirectAllowed,
   assertVisualChangesAllowed,
@@ -2873,18 +2873,7 @@ export async function postBanditSnapshot(
       });
     }
 
-    const changes = updateExperimentBanditSettings({
-      experiment,
-      snapshot,
-      reweight,
-    });
-
-    await validateExperimentChange({ context, experiment, changes });
-    await updateExperiment({
-      context,
-      experiment,
-      changes,
-    });
+    await applyBanditSnapshot({ context, experiment, snapshot, reweight });
 
     await req.audit({
       event: "experiment.refresh",
