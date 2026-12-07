@@ -12,6 +12,7 @@ import BigQuery from "back-end/src/integrations/BigQuery";
 import { getExperimentFactMetricsQuery } from "back-end/src/integrations/sql/queries/experiment-fact-metrics-query";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 
 const testExposureQuery: ExposureQuery = {
   id: "user_id",
@@ -58,8 +59,7 @@ const factTableMap = new Map([
   [refundsFactTable.id, refundsFactTable],
 ]);
 
-// @ts-expect-error -- context is not needed to read `.datasource`
-const bqIntegration = new BigQuery("", {
+const bqIntegration = buildTestIntegration(BigQuery, {
   type: "bigquery",
   settings: { queries: { exposure: [testExposureQuery] } },
 });

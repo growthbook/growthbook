@@ -3,6 +3,7 @@ import { ExposureQuery } from "shared/types/datasource";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import { getIncrementalRefreshMetricSources } from "back-end/src/queryRunners/ExperimentIncrementalRefreshQueryRunner";
 import { getIncrementalMetricScanEnd } from "back-end/src/services/experiments";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 
@@ -100,8 +101,7 @@ describe("incremental refresh statistics query with skipPartialData", () => {
 
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(NOW);
-    // @ts-expect-error -- context not needed for this unit test
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [exposureQuery] } },
     });

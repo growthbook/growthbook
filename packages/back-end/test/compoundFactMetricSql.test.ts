@@ -10,6 +10,7 @@ import { getExperimentFactMetricsQuery } from "back-end/src/integrations/sql/que
 import { getInsertMetricSourceCovariateDataLegacyQuery } from "back-end/src/integrations/sql/queries/insert-metric-source-covariate-data-legacy-query";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 
 const testExposureQuery: ExposureQuery = {
   id: "user_id",
@@ -47,8 +48,7 @@ const factTableMap = new Map([
   [ordersFactTable.id, ordersFactTable],
 ]);
 
-// @ts-expect-error -- context is not needed to read `.datasource`
-const bqIntegration = new BigQuery("", {
+const bqIntegration = buildTestIntegration(BigQuery, {
   type: "bigquery",
   settings: { queries: { exposure: [testExposureQuery] } },
 });

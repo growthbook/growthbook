@@ -10,6 +10,7 @@ import { getAggregationMetadata } from "back-end/src/integrations/sql/fact-metri
 import { getQuantileSketchGridColumns } from "back-end/src/integrations/sql/columns/quantile-sketch-grid-columns";
 import { N_STAR_VALUES } from "back-end/src/services/experimentQueries/constants";
 import { getFactTableTypeFromBigQueryType } from "back-end/src/services/bigquery";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 
@@ -30,8 +31,7 @@ describe("BigQuery reservation job config", () => {
   let mockCreateQueryJob: jest.Mock;
 
   beforeEach(() => {
-    // @ts-expect-error -- context/datasource not needed for this unit test
-    integration = new BigQuery("", { type: "bigquery" });
+    integration = buildTestIntegration(BigQuery, { type: "bigquery" });
 
     mockJob = {
       id: "job_123",
@@ -90,8 +90,7 @@ describe("BigQuery getExternalQueryStatus (status-only)", () => {
   let mockClientJob: jest.Mock;
 
   beforeEach(() => {
-    // @ts-expect-error -- context/datasource not needed for this unit test
-    integration = new BigQuery("", { type: "bigquery" });
+    integration = buildTestIntegration(BigQuery, { type: "bigquery" });
 
     mockJob = { getMetadata: jest.fn() };
     mockClientJob = jest.fn().mockReturnValue(mockJob);
@@ -176,8 +175,7 @@ describe("BigQuery percentileCapSelectClause (UNPIVOT reshape)", () => {
   let integration: BigQuery;
 
   beforeEach(() => {
-    // @ts-expect-error -- context/datasource not needed for this unit test
-    integration = new BigQuery("", { type: "bigquery" });
+    integration = buildTestIntegration(BigQuery, { type: "bigquery" });
   });
 
   const norm = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -387,8 +385,7 @@ describe("BigQuery KLL quantile sketch methods", () => {
   let integration: BigQuery;
 
   beforeEach(() => {
-    // @ts-expect-error -- context/datasource not needed for this unit test
-    integration = new BigQuery("", { type: "bigquery" });
+    integration = buildTestIntegration(BigQuery, { type: "bigquery" });
   });
 
   it("reports quantile sketch support", () => {
@@ -536,8 +533,7 @@ describe("BigQuery pre-built sketch column aggregations (hll merge / kll merge)"
   let integration: BigQuery;
 
   beforeEach(() => {
-    // @ts-expect-error -- context/datasource not needed for this unit test
-    integration = new BigQuery("", { type: "bigquery" });
+    integration = buildTestIntegration(BigQuery, { type: "bigquery" });
   });
 
   it("merges pre-built HLL sketch columns (not INIT) for 'hll merge'", () => {
@@ -678,10 +674,8 @@ describe("BigQuery KLL incremental refresh SQL generation (E2E)", () => {
   };
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for this unit test; exposure list
-    // satisfies getExposureQuery(settings.exposureQueryId === "exposure") without
-    // jest.spyOn (non-configurable export under @swc/jest).
-    integration = new BigQuery("", {
+    // The exposure list satisfies getExposureQuery; @swc/jest exports can't be jest.spyOn'd.
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: {
         queries: {
@@ -2216,8 +2210,7 @@ describe("BigQuery incremental refresh statistics query with custom dimensions",
   };
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for this unit test
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: {
         queries: {
@@ -2363,8 +2356,7 @@ describe("BigQuery listGoogleAnalytics4Exports", () => {
     jest.mocked(createBigQueryClient).mockReturnValue({
       getDatasets,
     } as unknown as BigQueryClient);
-    // @ts-expect-error -- context/datasource not needed for this unit test
-    const integration = new BigQuery("", { type: "bigquery" });
+    const integration = buildTestIntegration(BigQuery, { type: "bigquery" });
     integration.params = { ...integration.params, ...params };
     return integration;
   }

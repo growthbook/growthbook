@@ -2,14 +2,14 @@ import Snowflake from "back-end/src/integrations/Snowflake";
 import { getAggregationMetadata } from "back-end/src/integrations/sql/fact-metrics/aggregation-metadata";
 import { N_STAR_VALUES } from "back-end/src/services/experimentQueries/constants";
 import { snowflakeStatusToExternalStatus } from "back-end/src/services/snowflake";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 
 describe("Snowflake quantile sketch methods", () => {
   let integration: Snowflake;
 
   beforeEach(() => {
-    // @ts-expect-error -- context/datasource not needed for dialect-only tests
-    integration = new Snowflake("", { type: "snowflake" });
+    integration = buildTestIntegration(Snowflake, { type: "snowflake" });
   });
 
   it("reports quantile sketch support", () => {

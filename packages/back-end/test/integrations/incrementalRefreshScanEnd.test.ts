@@ -3,6 +3,7 @@ import { ExposureQuery } from "shared/types/datasource";
 import { buildUnitsQuerySettingsFromSnapshot } from "shared/util";
 import BigQuery from "back-end/src/integrations/BigQuery";
 import { getIncrementalMetricScanEnd } from "back-end/src/services/experiments";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 
@@ -100,8 +101,7 @@ describe("incremental refresh metric source scan end", () => {
   let integration: BigQuery;
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for this unit test
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [exposureQuery] } },
     });
@@ -205,8 +205,7 @@ describe("regular experiment query scan end", () => {
 
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(runTime);
-    // @ts-expect-error -- context not needed for this unit test
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [exposureQuery] } },
     });

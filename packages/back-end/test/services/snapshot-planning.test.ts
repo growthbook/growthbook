@@ -75,6 +75,7 @@ import {
   FactTableMap,
   getFactTableMap,
 } from "back-end/src/models/FactTableModel";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 import { factTableFactory } from "../factories/FactTable.factory";
 
@@ -3063,8 +3064,7 @@ describe("planExperimentResultsUpdate", () => {
           );
         }
         context.logger = { warn: jest.fn() } as never;
-        // @ts-expect-error -- the integration only reads `.datasource` here
-        const integration = new BigQuery("", {
+        const integration = buildTestIntegration(BigQuery, {
           type: "bigquery",
           settings: datasource.settings,
         });

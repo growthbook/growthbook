@@ -17,6 +17,7 @@ import {
 } from "back-end/src/services/experimentResults/plan/newMetricsUpdateSqlIdentity";
 import { factMetricFactory } from "back-end/test/factories/FactMetric.factory";
 import { factTableFactory } from "back-end/test/factories/FactTable.factory";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 
 jest.mock("back-end/src/enterprise", () => ({
   ...jest.requireActual("back-end/src/enterprise"),
@@ -142,11 +143,9 @@ const comparedQueryNames = ["group_0", "group_1", "snp_base", "snp_refresh"];
 
 const integrations = {
   BigQuery: (datasource: object) =>
-    // @ts-expect-error -- the integration only reads `.datasource` here
-    new BigQuery("", { type: "bigquery", ...datasource }),
+    buildTestIntegration(BigQuery, { type: "bigquery", ...datasource }),
   Databricks: (datasource: object) =>
-    // @ts-expect-error -- the integration only reads `.datasource` here
-    new Databricks("", { type: "databricks", ...datasource }),
+    buildTestIntegration(Databricks, { type: "databricks", ...datasource }),
 };
 
 type Variant = {

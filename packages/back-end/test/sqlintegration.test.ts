@@ -41,6 +41,7 @@ import {
 } from "back-end/src/services/experimentQueries/constants";
 import { getFeatureEvalDiagnosticsQuery } from "back-end/src/integrations/sql/queries/feature-eval-diagnostics-query";
 import { getExperimentExposuresQuery } from "back-end/src/integrations/sql/queries/experiment-exposures-query";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factMetricFactory } from "./factories/FactMetric.factory";
 import { factTableFactory } from "./factories/FactTable.factory";
 
@@ -1105,8 +1106,7 @@ describe("full fact metric experiment query - bigquery", () => {
   };
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for test
-    bqIntegration = new BigQuery("", {
+    bqIntegration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: {
         queries: {
@@ -1693,8 +1693,7 @@ describe("quantile grid array packing is BigQuery-only", () => {
   // datasource object — the SQL is generated from the dialect we pass in, not
   // from the integration, so the same datasource feeds both branches and the
   // ONLY difference between the two SQL strings is the dialect.
-  // @ts-expect-error -- context not needed for test
-  const datasourceIntegration = new BigQuery("", {
+  const datasourceIntegration = buildTestIntegration(BigQuery, {
     type: "bigquery",
     settings: { queries: { exposure: [testExposureQuery] } },
   });
@@ -1789,13 +1788,11 @@ describe("quantile grid array packing is BigQuery-only", () => {
 
   describe("column budgeting (source properties)", () => {
     it("only BigQuery's source properties enable the efficient (array) grid", () => {
-      // @ts-expect-error -- context not needed for test
-      const bq = new BigQuery("", {
+      const bq = buildTestIntegration(BigQuery, {
         type: "bigquery",
         settings: { queries: { exposure: [testExposureQuery] } },
       });
-      // @ts-expect-error -- context not needed for test
-      const sf = new Snowflake("", {
+      const sf = buildTestIntegration(Snowflake, {
         type: "snowflake",
         settings: { queries: { exposure: [testExposureQuery] } },
       });
@@ -1902,7 +1899,7 @@ describe("getFeatureEvalDiagnosticsQuery", () => {
 
   it("replaces template variables in the feature usage query", () => {
     const datasource = {
-      type: "bigquery",
+      type: "bigquery" as const,
       settings: {
         queries: {
           featureUsage: [
@@ -1915,8 +1912,7 @@ describe("getFeatureEvalDiagnosticsQuery", () => {
       },
       params: "",
     };
-    // @ts-expect-error -- context not needed for test
-    const bqIntegration = new BigQuery("", datasource);
+    const bqIntegration = buildTestIntegration(BigQuery, datasource);
 
     const sql = getFeatureEvalDiagnosticsQuery(
       bigQueryDialect,
@@ -2346,8 +2342,7 @@ describe("custom dimensions (cutoff & combo) - bigquery", () => {
   });
   const factTableMap = new Map([[ordersFactTable.id, ordersFactTable]]);
 
-  // @ts-expect-error -- context not needed for test
-  const datasourceIntegration = new BigQuery("", {
+  const datasourceIntegration = buildTestIntegration(BigQuery, {
     type: "bigquery",
     settings: { queries: { exposure: [testExposureQuery] } },
   });
@@ -2611,8 +2606,7 @@ describe("cluster experiment ratio analysis - bigquery", () => {
     [regionSpendFactTable.id, regionSpendFactTable],
   ]);
 
-  // @ts-expect-error -- context not needed for test
-  const datasourceIntegration = new BigQuery("", {
+  const datasourceIntegration = buildTestIntegration(BigQuery, {
     type: "bigquery",
     settings: { queries: { exposure: [clusterExposureQuery] } },
   });
@@ -2941,8 +2935,7 @@ describe("cluster experiment ratio analysis - bigquery", () => {
       ...clusterExposureQuery,
       dimensions: ["browser"],
     };
-    // @ts-expect-error -- context not needed for test
-    const integration = new BigQuery("", {
+    const integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [clusterExposureQueryWithDim] } },
     });
@@ -3492,8 +3485,7 @@ describe("cluster experiment ratio analysis - bigquery", () => {
     });
     const localFactTableMap = new Map([[deviceFactTable.id, deviceFactTable]]);
 
-    // @ts-expect-error -- context not needed for test
-    const integration = new BigQuery("", {
+    const integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: {
         queries: {
@@ -3579,8 +3571,7 @@ describe("cluster experiment ratio analysis - bigquery", () => {
 });
 
 describe("event tracker date limits", () => {
-  // @ts-expect-error -- context not needed for test
-  const bq = new BigQuery("", { type: "bigquery", settings: {} });
+  const bq = buildTestIntegration(BigQuery, { type: "bigquery", settings: {} });
 
   it.each(["segment", "rudderstack", "amplitude"] as const)(
     "%s bounds only the start date",

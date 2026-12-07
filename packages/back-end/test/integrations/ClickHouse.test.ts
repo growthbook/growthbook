@@ -9,6 +9,7 @@ import ClickHouse, {
   getClickHouseTLSOptions,
   getClickHouseUrl,
 } from "back-end/src/integrations/ClickHouse";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 
 jest.mock("@clickhouse/client", () => {
   const actual = jest.requireActual("@clickhouse/client");
@@ -354,8 +355,9 @@ describe("ClickHouse password with TLS", () => {
       query: jest.fn().mockResolvedValue({ json: async () => ({ data: [] }) }),
       close: jest.fn().mockResolvedValue(undefined),
     } as unknown as ReturnType<typeof createClient>);
-    // @ts-expect-error -- only the datasource type is needed here
-    const integration = new ClickHouse("", { type: "clickhouse" });
+    const integration = buildTestIntegration(ClickHouse, {
+      type: "clickhouse",
+    });
     integration.params = { ...baseParams, ...params };
     await integration.runQuery("SELECT 1", undefined, {
       queryType: "connectionTest",

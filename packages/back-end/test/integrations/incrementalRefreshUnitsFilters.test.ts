@@ -2,6 +2,7 @@ import { ExperimentSnapshotSettings } from "shared/types/experiment-snapshot";
 import { ExposureQuery } from "shared/types/datasource";
 import { SegmentInterface } from "shared/types/segment";
 import BigQuery from "back-end/src/integrations/BigQuery";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 
 // Incremental units query must apply segment and queryFilter to new
 // exposures only, with the same JOIN / WHERE s.date <= timestamp shape as
@@ -75,8 +76,7 @@ describe("incremental refresh units query segment and query filter", () => {
   let integration: BigQuery;
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for this unit test
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [exposureQuery] } },
     });
@@ -174,8 +174,7 @@ describe("incremental refresh units query for cluster experiments", () => {
   let integration: BigQuery;
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for this unit test
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [clusterExposureQuery] } },
     });

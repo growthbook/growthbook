@@ -13,6 +13,7 @@ import {
 } from "back-end/src/integrations/sql/primitives/watermark";
 import { getAggregatedFactTableMaxTimestampQuery } from "back-end/src/integrations/sql/queries/aggregated-fact-table-max-timestamp-query";
 import { getInsertAggregatedFactTableDataQuery } from "back-end/src/integrations/sql/queries/insert-aggregated-fact-table-data-query";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factTableFactory } from "../factories/FactTable.factory";
 import { factMetricFactory } from "../factories/FactMetric.factory";
 
@@ -110,8 +111,10 @@ describe("formatTimestampExact", () => {
   });
 
   it("is selected alongside every watermark", () => {
-    // @ts-expect-error -- context not needed for this unit test
-    const bq = new BigQuery("", { type: "bigquery", settings: {} });
+    const bq = buildTestIntegration(BigQuery, {
+      type: "bigquery",
+      settings: {},
+    });
     const exact = 'format_timestamp("%F %H:%M:%E6S", MAX(max_timestamp))';
     for (const sql of [
       bq.getMaxTimestampIncrementalUnitsQuery({
@@ -202,8 +205,7 @@ describe("incremental refresh watermark filters", () => {
   let integration: BigQuery;
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for this unit test
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [exposureQuery] } },
     });

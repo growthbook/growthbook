@@ -10,6 +10,7 @@ import {
 } from "back-end/src/enterprise/services/data-pipeline";
 import { getColumnsForMetric } from "back-end/src/integrations/sql/fact-metrics/columns-for-metric";
 import { resolveCovariateInsertPath } from "back-end/src/integrations/sql/fact-metrics/resolve-covariate-insert-path";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 import { factTableFactory } from "./factories/FactTable.factory";
 import { factMetricFactory } from "./factories/FactMetric.factory";
 
@@ -330,9 +331,7 @@ describe("covariate insert SQL builders", () => {
   const factTableMap = new Map([[FT_ID, factTable]]);
 
   beforeEach(() => {
-    // @ts-expect-error -- context not needed for these unit tests; the exposure
-    // list satisfies getExposureQuery without a real datasource.
-    integration = new BigQuery("", {
+    integration = buildTestIntegration(BigQuery, {
       type: "bigquery",
       settings: { queries: { exposure: [exposureQuery] } },
     });

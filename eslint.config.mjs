@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "eslint/config";
@@ -27,6 +28,10 @@ const compat = new FlatCompat({
 // Strip invalid "name" property from Next.js flat config (ESLint 9 rejects it)
 const { name: _nextName, ...nextRecommendedConfig } =
   nextEslintPluginNext.configs.recommended;
+const integrationClassNames = fs
+  .readdirSync(path.join(__dirname, "packages/back-end/src/integrations"))
+  .filter((file) => file.endsWith(".ts") && file !== "SqlIntegration.ts")
+  .map((file) => file.slice(0, -".ts".length));
 
 export default defineConfig([
   includeIgnoreFile(path.join(__dirname, ".gitignore")),
@@ -476,6 +481,21 @@ export default defineConfig([
     },
     rules: {
       "localBackend/restricted-query-types": "error",
+    },
+  },
+  {
+    files: ["./packages/back-end/test/**/*.ts"],
+    ignores: ["./packages/back-end/test/factories/SqlIntegration.factory.ts"],
+
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: `NewExpression[callee.name=/^(${integrationClassNames.join("|")})$/]`,
+          message:
+            'Use buildTestIntegration(Integration, datasource) from "back-end/test/factories/SqlIntegration.factory" instead of constructing an integration with a fake context.',
+        },
+      ],
     },
   },
   {

@@ -2,6 +2,7 @@ import { DatabricksConnectionParams } from "shared/types/integrations/databricks
 import { buildDatabricksConnectionOptions } from "back-end/src/services/databricks";
 import { encryptParams } from "back-end/src/services/datasource";
 import Databricks from "back-end/src/integrations/Databricks";
+import { buildTestIntegration } from "back-end/test/factories/SqlIntegration.factory";
 
 const sharedParams = {
   host: "dbc-12345.cloud.databricks.com",
@@ -117,8 +118,7 @@ describe("Databricks.setParams legacy authType fallback", () => {
       // no authType — this is what a pre-OAuth row looks like
     } as unknown as Parameters<typeof encryptParams>[0]);
 
-    // @ts-expect-error -- only datasource.params is exercised by setParams
-    const integration = new Databricks("", { params: encrypted });
+    const integration = buildTestIntegration(Databricks, { params: encrypted });
 
     expect(integration.params.authType).toBe("pat");
     expect(integration.params.token).toBe("dapi-legacy-token");
@@ -132,8 +132,7 @@ describe("Databricks.setParams legacy authType fallback", () => {
       oauthClientSecret: "secret",
     } as unknown as Parameters<typeof encryptParams>[0]);
 
-    // @ts-expect-error -- only datasource.params is exercised by setParams
-    const integration = new Databricks("", { params: encrypted });
+    const integration = buildTestIntegration(Databricks, { params: encrypted });
 
     expect(integration.params.authType).toBe("oauth-m2m");
   });
