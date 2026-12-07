@@ -156,8 +156,14 @@ export default function AdminUserPage() {
       </Flex>
 
       <Flex gap="4" wrap="wrap" align="start">
-        <Flex direction="column" flexGrow="999" flexBasis="640px" minWidth="0">
-          <Box mb="4">
+        <Flex
+          direction="column"
+          gap="4"
+          flexGrow="999"
+          flexBasis="640px"
+          minWidth="0"
+        >
+          <Box>
             <Heading as="h2" size="md" mb="3">
               Organizations
             </Heading>
@@ -199,7 +205,7 @@ export default function AdminUserPage() {
             </Table>
           </Box>
 
-          <Box mb="4">
+          <Box>
             <Heading as="h2" size="md" mb="3">
               Recent Logins
             </Heading>
