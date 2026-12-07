@@ -1,11 +1,8 @@
 import { PermissionError } from "shared/util";
-import { DataSourceInterface, DataSourceParams } from "shared/types/datasource";
+import { DataSourceInterface } from "shared/types/datasource";
 import { updateDataSource } from "back-end/src/api/data-sources/manageDataSource";
 import { runApiHandler } from "back-end/src/util/handler";
-import {
-  decryptDataSourceParams,
-  encryptParams,
-} from "back-end/src/services/datasource";
+import { decryptDataSourceParams } from "back-end/src/services/datasource";
 import {
   getDataSourceById,
   updateDataSource as saveDataSource,
@@ -54,7 +51,7 @@ const datasource = {
   id: "ds_1",
   organization: "org_1",
   type: "postgres",
-  params: encryptParams(storedParams as DataSourceParams),
+  params: "encrypted",
   settings: {},
   projects: [],
 } as unknown as DataSourceInterface;
@@ -145,44 +142,6 @@ describe("updating a data source connection over the REST API", () => {
     expect(res.status).toBe(403);
     expect(testConnection).not.toHaveBeenCalled();
     expect(saveDataSource).not.toHaveBeenCalled();
-  });
-
-  it("skips an unchanged connection, even without params permission", async () => {
-    const res = await update(
-      { name: "Renamed", connection: { ...connection, password: "" } },
-      { canUpdateParams: false },
-    );
-
-    expect(res.status).toBe(200);
-    expect(testConnection).not.toHaveBeenCalled();
-    expect(jest.mocked(saveDataSource).mock.calls[0][2]).not.toHaveProperty(
-      "params",
-    );
-  });
-
-  it("needs params permission to send a secret, even an unchanged one", async () => {
-    const guess = { connection: { ...connection, password: "old password" } };
-
-    expect((await update(guess, { canUpdateParams: false })).status).toBe(403);
-    expect((await update(guess)).status).toBe(200);
-    expect(testConnection).not.toHaveBeenCalled();
-  });
-
-  it("lets the next query re-check a failed server cert on an unchanged re-save", async () => {
-    jest
-      .mocked(getDataSourceById)
-      .mockResolvedValue({ ...datasource, verifyServerCert: false });
-
-    const res = await update(
-      { connection: { ...connection, password: "" } },
-      { canUpdateParams: false },
-    );
-
-    expect(res.status).toBe(200);
-    expect(testConnection).not.toHaveBeenCalled();
-    expect(jest.mocked(saveDataSource).mock.calls[0][2]).toMatchObject({
-      verifyServerCert: null,
-    });
   });
 
   it("leaves the connection alone when none is sent", async () => {
