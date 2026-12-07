@@ -27,3 +27,9 @@ export function requireVerifiedEmail(
   }
   next();
 }
+
+// For routes where only some requests are worth guarding
+export function requireVerifiedEmailIf(when: (req: Request) => boolean) {
+  return (req: Request, res: Response, next: NextFunction) =>
+    when(req) ? requireVerifiedEmail(req, res, next) : next();
+}

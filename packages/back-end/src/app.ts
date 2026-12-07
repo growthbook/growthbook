@@ -1,6 +1,7 @@
 import path from "path";
 import crypto from "crypto";
 import { existsSync, readFileSync } from "fs";
+import rateLimit from "express-rate-limit";
 import bodyParser from "body-parser";
 import cookieParser from "cookie-parser";
 import express, {
@@ -33,7 +34,10 @@ import {
 } from "./util/secrets";
 import { getAuthConnection, processJWT, usingOpenId } from "./services/auth";
 import { rejectQueryOperators } from "./middleware/rejectQueryOperators";
-import { requireVerifiedEmail } from "./middleware/requireVerifiedEmail";
+import {
+  requireVerifiedEmail,
+  requireVerifiedEmailIf,
+} from "./middleware/requireVerifiedEmail";
 import { trackRequestCompletion } from "./services/growthbook";
 import { wrapController } from "./routers/wrapController";
 import apiRouter from "./api/api.router";
@@ -548,7 +552,23 @@ else {
 }
 
 //  Pre-auth requests that are always available
-app.post("/auth/refresh", authController.postRefresh);
+app.post(
+  "/auth/refresh",
+  // A forced refresh calls the identity provider. Past the limit, the request
+  // is handled as a normal refresh. Per replica: the MemoryStore isn't shared.
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 30,
+    standardHeaders: false,
+    legacyHeaders: false,
+    skip: (req) => !req.query.force,
+    handler: (req, _res, next) => {
+      delete req.query.force;
+      next();
+    },
+  }),
+  authController.postRefresh,
+);
 app.post("/auth/logout", authController.postLogout);
 app.get("/auth/hasorgs", authController.getHasOrganizations);
 
@@ -1115,6 +1135,7 @@ app.post(
 );
 app.post(
   "/datasources/test-connection",
+  requireVerifiedEmail,
   datasourcesController.postTestDataSourceConnection,
 );
 app.post(
@@ -1122,7 +1143,12 @@ app.post(
   datasourcesController.postTestEventForwarderAccessForCreate,
 );
 app.use(datasourcesRouter);
-app.put("/datasource/:id", datasourcesController.putDataSource);
+app.put(
+  "/datasource/:id",
+  // Other edits stay open so the sample Data Source can still be changed
+  requireVerifiedEmailIf((req) => !!req.body?.params),
+  datasourcesController.putDataSource,
+);
 app.delete("/datasource/:id", datasourcesController.deleteDataSource);
 app.put(
   "/datasource/:id/event-forwarder",
@@ -1181,6 +1207,7 @@ app.post(
 if (IS_CLOUD) {
   app.post(
     "/datasources/managed-warehouse",
+    requireVerifiedEmail,
     datasourcesController.postManagedWarehouse,
   );
 }

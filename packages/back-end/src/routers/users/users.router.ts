@@ -20,7 +20,7 @@ const npsResponseRateLimit = rateLimit({
   message: { message: "Too many NPS responses, please try again later" },
 });
 
-// Each one sends an email from our domain
+// Each one sends an email from our domain. Per replica, as above.
 const verificationEmailRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 3,
@@ -28,7 +28,7 @@ const verificationEmailRateLimit = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => (req as Request & AuthRequest).userId ?? req.ip ?? "",
   message: {
-    message: "Too many verification emails, please try again later",
+    message: "Too many verification emails. Try again later.",
   },
 });
 

@@ -106,8 +106,6 @@ const passthroughQueryParams = ["hypgen", "hypothesis"];
 let _currentRefreshOperation: null | Promise<
   UnauthenticatedResponse | IdTokenResponse | { error: Error }
 > = null;
-// The token predates the user verifying their email; retried once per page load
-let _retriedStaleToken = false;
 async function refreshToken(force = false) {
   if (!_currentRefreshOperation) {
     let url = getApiHost() + "/auth/refresh";
@@ -560,8 +558,8 @@ export const AuthProvider: React.FC<{
 
       // The API rejects an unverified token once the user has verified their
       // email (in another tab or on another device). A current one fixes it.
-      if (responseData.status === 406 && !_retriedStaleToken) {
-        _retriedStaleToken = true;
+      // Concurrent calls share one refresh; each retries once.
+      if (responseData.status === 406) {
         const resp = await refreshToken(true).catch(() => null);
         if (resp && "token" in resp && resp.token !== token) {
           setToken(resp.token);

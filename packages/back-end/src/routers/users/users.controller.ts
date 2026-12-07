@@ -165,7 +165,7 @@ export async function getUser(req: AuthRequest, res: Response) {
 
 export async function postVerificationEmail(req: AuthRequest, res: Response) {
   if (!isEmailVerificationRequired(req) || !req.authSubject) {
-    throw new Error("Your email address is already verified");
+    throw new Error("Your email address is already verified.");
   }
   await resendVerificationEmail(req.authSubject);
   res.status(200).json({ status: 200 });

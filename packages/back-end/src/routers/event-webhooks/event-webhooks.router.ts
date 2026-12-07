@@ -99,6 +99,7 @@ router.put(
 
 router.post(
   "/event-webhooks/test-params",
+  requireVerifiedEmail,
   validateRequestMiddleware({
     body: z
       .object({

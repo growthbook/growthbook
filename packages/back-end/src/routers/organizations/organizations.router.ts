@@ -33,6 +33,7 @@ router.get(
 );
 router.post(
   "/organization/config/import",
+  requireVerifiedEmail,
   organizationsController.postImportConfig,
 );
 router.post(
