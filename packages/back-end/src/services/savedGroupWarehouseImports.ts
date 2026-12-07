@@ -133,6 +133,15 @@ export async function runWarehouseImport(
   // runStarted is set once a run begins. A job that runs again after its
   // process died leaves that run to expire from its stale heartbeat.
   if (!record || record.status !== "running" || record.runStarted) return;
+  // Waited in the queue past its limit, e.g. while no job process ran.
+  const expired =
+    await systemContext.models.savedGroupWarehouseImports.expireIfStale(
+      record.id,
+    );
+  if (expired) {
+    await onImportExpired(systemContext, expired);
+    return;
+  }
 
   const context = await getContextForUserIdInOrg(
     systemContext.org,

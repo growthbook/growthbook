@@ -7,6 +7,7 @@ import { deleteFile } from "back-end/src/services/files";
 import {
   countLiveImports,
   getWarehouseImport,
+  runWarehouseImport,
 } from "back-end/src/services/savedGroupWarehouseImports";
 import {
   QUEUED_WAREHOUSE_IMPORT_STALE_MS,
@@ -75,6 +76,7 @@ afterEach(async () => {
       "populations",
       "savedgroupwarehouseimports",
       "savedgroupuploads",
+      "organizations",
     ].map((name) => getCollection(name).deleteMany({})),
   );
 });
@@ -137,42 +139,42 @@ describe("getWarehouseImport", () => {
   });
 });
 
-describe("countLiveImports", () => {
-  const insertImport = (
-    id: string,
-    savedGroupId: string,
-    runStarted: Date | null,
-    heartbeatAgeMs: number,
-  ) => {
-    const now = new Date();
-    return getCollection("savedgroupwarehouseimports").insertOne({
-      id,
-      organization: "org_1",
-      savedGroupId,
-      createdBy: "u_1",
-      source: {
-        type: "population",
-        populationId: "pop_1",
-        unit: "user_id",
-        dateRange: { predefined: "last30Days" },
-        dateStart: now.toISOString(),
-        dateEnd: now.toISOString(),
-        populationSnapshot: [],
-      },
-      stagingKey: `org_1/remote-saved-groups/${savedGroupId}/staging/${id}.csv`,
-      fileName: "Buyers.csv",
-      queries: [],
-      runStarted,
-      status: "running",
-      heartbeat: new Date(now.getTime() - heartbeatAgeMs),
-      error: null,
-      memberCount: null,
-      uploadVersion: null,
-      dateCreated: now,
-      dateUpdated: now,
-    });
-  };
+const insertImport = (
+  id: string,
+  savedGroupId: string,
+  runStarted: Date | null,
+  heartbeatAgeMs: number,
+) => {
+  const now = new Date();
+  return getCollection("savedgroupwarehouseimports").insertOne({
+    id,
+    organization: "org_1",
+    savedGroupId,
+    createdBy: "u_1",
+    source: {
+      type: "population",
+      populationId: "pop_1",
+      unit: "user_id",
+      dateRange: { predefined: "last30Days" },
+      dateStart: now.toISOString(),
+      dateEnd: now.toISOString(),
+      populationSnapshot: [],
+    },
+    stagingKey: `org_1/remote-saved-groups/${savedGroupId}/staging/${id}.csv`,
+    fileName: "Buyers.csv",
+    queries: [],
+    runStarted,
+    status: "running",
+    heartbeat: new Date(now.getTime() - heartbeatAgeMs),
+    error: null,
+    memberCount: null,
+    uploadVersion: null,
+    dateCreated: now,
+    dateUpdated: now,
+  });
+};
 
+describe("countLiveImports", () => {
   it("fails dead imports nobody polls, so they don't hold the organization's slots", async () => {
     const now = new Date();
     // Its process died mid-run
@@ -201,5 +203,39 @@ describe("countLiveImports", () => {
       .toArray();
     expect(statuses).toEqual(["error", "error", "running"]);
     expect(deleteFile).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("runWarehouseImport", () => {
+  it("expires an import that waited in the queue past its limit, instead of running it", async () => {
+    await getCollection("organizations").insertOne({
+      id: "org_1",
+      name: "Org",
+      ownerEmail: "admin@example.com",
+      url: "",
+      dateCreated: new Date(),
+      members: [{ id: "u_1", role: "admin" }],
+    });
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      null,
+      QUEUED_WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+
+    await runWarehouseImport("org_1", "sgwimp_1");
+
+    const record = await getCollection("savedgroupwarehouseimports").findOne({
+      id: "sgwimp_1",
+    });
+    expect(record).toMatchObject({
+      status: "error",
+      error:
+        "The warehouse import stopped before it finished. Start a new one.",
+      runStarted: null,
+    });
+    expect(deleteFile).toHaveBeenCalledWith(
+      "org_1/remote-saved-groups/grp_1/staging/sgwimp_1.csv",
+    );
   });
 });
