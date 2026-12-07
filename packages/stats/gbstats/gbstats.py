@@ -1,12 +1,14 @@
 from dataclasses import asdict, dataclass
 import dataclasses
 import re
+from math import isfinite
 import traceback
 import copy
 from typing import Any, Dict, List, Optional, Set, Tuple, TypeVar, Union
 
 import pandas as pd
 
+from gbstats.bayesian.mixture import normal_mixture_result
 from gbstats.bayesian.tests import (
     BayesianTestResult,
     EffectBayesianABTest,
@@ -37,6 +39,12 @@ from gbstats.frequentist.tests import (
 )
 
 from gbstats.models.results import (
+    AppliedCustomPriorSettings,
+    SkippedCustomPriorSettings,
+    NormalMixtureBayesianTestResult,
+    NormalMixtureVariationResponseIndividual,
+    NormalMixtureVariationResponse,
+    RealizedSettings,
     BaselineResponseWithSupplementalResults,
     DimensionResponseIndividual,
     DimensionResponse,
@@ -62,6 +70,7 @@ from gbstats.models.settings import (
     ExperimentDataForStatsEngine,
     ExperimentMetricQueryResponseRows,
     MetricSettingsForStatsEngine,
+    NormalMixturePrior,
     MetricType,
     QueryResultsForStatsEngine,
     VarIdMap,
@@ -441,7 +450,11 @@ def get_mid_experiment_power_inputs(
         sigmahat2Delta=(
             0 if res.errorMessage is not None else effect_moments.standard_error**2
         ),
-        priorProper=metric.prior_proper if is_bayesian else None,
+        priorProper=(
+            (metric.prior_proper and metric.custom_prior is None)
+            if is_bayesian
+            else None
+        ),
         priorLiftMean=metric.prior_mean if is_bayesian else None,
         priorLiftVariance=pow(metric.prior_stddev, 2) if is_bayesian else None,
         upperBoundAchieved=False,
@@ -561,6 +574,68 @@ def get_pre_exposure_statistics(
     return pre_stat_a, pre_stat_b
 
 
+def custom_prior_skip_reason(
+    analysis: AnalysisSettingsForStatsEngine,
+    prior: NormalMixturePrior,
+    users_per_variation: List[int],
+    dimension: str,
+) -> Optional[str]:
+    if analysis.stats_engine != "bayesian":
+        return "statsEngine"
+    if analysis.use_covariate_as_response:
+        return "covariateAsResponse"
+    if analysis.difference_type == "scaled":
+        return "differenceType"
+    if analysis.dimension or dimension not in ("", "All"):
+        return "dimension"
+    if min(users_per_variation) < prior.minUsersPerVariation:
+        return "minUsersPerVariation"
+    return None
+
+
+def compute_custom_prior_result(
+    test: StatisticalTests, prior: NormalMixturePrior, skip_reason: Optional[str]
+) -> Tuple[Union[BayesianTestResult, FrequentistTestResult], RealizedSettings]:
+    moments = test.moments_result
+    if skip_reason is None and isinstance(test, EffectBayesianABTest):
+        if test.stat_a.unadjusted_mean == 0:
+            skip_reason = "zeroControlMean"
+        elif (
+            moments.error_message
+            or not isfinite(moments.point_estimate)
+            or not isfinite(moments.standard_error)
+            or moments.standard_error <= 0
+        ):
+            skip_reason = "effectMoments"
+        elif prior.maxStandardError is not None:
+            relative = (
+                moments if test.relative else test.compute_moments_result("relative")
+            )
+            if relative.error_message or not isfinite(relative.standard_error):
+                skip_reason = "effectMoments"
+            elif relative.standard_error > prior.maxStandardError:
+                skip_reason = "maxStandardError"
+
+        if skip_reason is None:
+            result = normal_mixture_result(
+                estimate=moments.point_estimate,
+                standard_error=moments.standard_error,
+                components=prior.components,
+                scale=1 if test.relative else abs(moments.control_mean),
+                alpha=test.alpha,
+                inverse=test.inverse,
+                risk_type="relative" if test.relative else "absolute",
+            )
+            return result, AppliedCustomPriorSettings(
+                **asdict(test.realized_settings), customPriorVersion=prior.version
+            )
+
+    return test.compute_result(), SkippedCustomPriorSettings(
+        **asdict(test.realized_settings),
+        customPriorSkipped=skip_reason or "statsEngine",
+    )
+
+
 # Run A/B test analysis for each variation and dimension
 def analyze_metric_df(
     metric_data: List[DimensionMetricData],
@@ -575,6 +650,17 @@ def analyze_metric_df(
         d = dimensionData.data
         variation_data = []
         baseline_stat: Optional[TestStatistic] = None
+        users_per_variation = [d["baseline_users"].sum()] + [
+            d[f"v{i}_users"].sum() for i in range(1, num_variations)
+        ]
+        prior = metric.custom_prior
+        skip_reason = (
+            custom_prior_skip_reason(
+                analysis, prior, users_per_variation, dimensionData.dimension
+            )
+            if prior
+            else None
+        )
 
         # Loop through each non-baseline variation and run an analysis
         for i in range(1, num_variations):
@@ -607,8 +693,12 @@ def analyze_metric_df(
                 post_stratify=post_stratify,
                 total_sub_units=dimensionData.total_sub_units,
             )
-            res = test.compute_result()
-            realized_settings = test.realized_settings
+            if prior is None:
+                res, realized_settings = test.compute_result(), test.realized_settings
+            else:
+                res, realized_settings = compute_custom_prior_result(
+                    test, prior, skip_reason
+                )
             baseline_stat = test.stat_a  # Capture for baseline response
 
             power_response: Optional[PowerResponse] = None
@@ -629,7 +719,12 @@ def analyze_metric_df(
             )
             # Safely build specific response type from base response
             if isinstance(res, BayesianTestResult):
-                variation_response = BayesianVariationResponseIndividual(
+                response_type = (
+                    NormalMixtureVariationResponseIndividual
+                    if isinstance(res, NormalMixtureBayesianTestResult)
+                    else BayesianVariationResponseIndividual
+                )
+                variation_response = response_type(
                     **asdict(base_variation_response),
                     **asdict(res),
                     realizedSettings=realized_settings,
@@ -656,11 +751,7 @@ def analyze_metric_df(
                 raise ValueError(f"Unexpected test result type: {type(res)}")
 
         # TODO check front-end SRM matches this SRM
-        srm_p = check_srm(
-            [d["baseline_users"].sum()]
-            + [d[f"v{i}_users"].sum() for i in range(1, num_variations)],
-            analysis.weights,
-        )
+        srm_p = check_srm(users_per_variation, analysis.weights)
 
         # insert baseline data in the appropriate position, uses test from last variation
         # but should be the same for the baseline (stat_a is the control/baseline statistic)
@@ -940,7 +1031,17 @@ def create_core_and_supplemental_results(
 
     cuped_adjusted = metric.statistic_type in ["ratio_ra", "mean_ra"]
     compute_uncapped_metric = metric.compute_uncapped_metric
-    analysis_bayesian = analysis.stats_engine == "bayesian" and metric.prior_proper
+    analysis_bayesian = analysis.stats_engine == "bayesian" and (
+        metric.prior_proper
+        or (
+            metric.custom_prior is not None
+            and any(
+                isinstance(variation, NormalMixtureVariationResponseIndividual)
+                for dimension in core_result
+                for variation in dimension.variations
+            )
+        )
+    )
     post_stratify = test_post_strat_eligible(metric, analysis)
 
     if cuped_adjusted:
@@ -1001,7 +1102,9 @@ def create_core_and_supplemental_results(
     else:
         result_uncapped = None
     if analysis_bayesian:
-        metric_flat_prior = dataclasses.replace(metric, prior_proper=False)
+        metric_flat_prior = dataclasses.replace(
+            metric, prior_proper=False, custom_prior=None
+        )
         result_flat_prior = analyze_metric_df(
             metric_data=reduced_metric_data,
             num_variations=num_variations,
@@ -1054,13 +1157,18 @@ def combine_core_and_supplemental_results(
                 continue
             # Create the variation response object
             if is_bayesian:
-                variation_response = BayesianVariationResponse(
-                    **asdict(variation),
+                response_type = (
+                    NormalMixtureVariationResponse
+                    if isinstance(variation, NormalMixtureVariationResponseIndividual)
+                    else BayesianVariationResponse
+                )
+                variation_response = response_type(
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
             elif is_frequentist:
                 variation_response = FrequentistVariationResponse(
-                    **asdict(variation),
+                    **vars(variation),
                     supplementalResults=SupplementalResults(),
                 )
             else:
@@ -1384,6 +1492,7 @@ def process_experiment_results(
                 if len(rows):
                     if d.bandit_settings:
                         metric_settings_bandit = copy.deepcopy(this_metric)
+                        metric_settings_bandit.custom_prior = None
                         # when using multi-period data, binomial is no longer iid and variance is wrong
                         if metric_settings_bandit.main_metric_type == "binomial":
                             metric_settings_bandit.main_metric_type = "count"

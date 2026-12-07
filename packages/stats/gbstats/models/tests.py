@@ -259,9 +259,12 @@ class BaseABTest(ABC):
             postStratificationApplied=self.moments_result.post_stratification_applied,
         )
 
-    def compute_moments_result(self) -> EffectMomentsResult:
+    def compute_moments_result(
+        self, difference_type: Optional[Literal["relative", "absolute"]] = None
+    ) -> EffectMomentsResult:
         moments_config = EffectMomentsConfig(
-            difference_type="relative" if self.relative else "absolute"
+            difference_type=difference_type
+            or ("relative" if self.relative else "absolute")
         )
         if self.config.post_stratify:
             summable_stats: List[Tuple[SummableStatistic, SummableStatistic]] = []

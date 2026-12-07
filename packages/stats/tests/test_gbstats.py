@@ -19,6 +19,7 @@ from gbstats.gbstats import (
     variation_statistic_from_metric_row,
     process_analysis,
     process_single_metric,
+    process_experiment_results,
     get_bandit_result,
     create_bandit_statistics,
     preprocess_bandits,
@@ -1984,6 +1985,212 @@ class TestScaledImpactSubUnitClusterPipeline(TestCase):
         self.assertAlmostEqual(absolute_expected, 0.1)
         self.assertAlmostEqual(scaled_expected, absolute_expected * 1020)
         self.assertNotAlmostEqual(scaled_expected, absolute_expected * 200)
+
+
+class TestNormalMixtureAnalysis(TestCase):
+    # Relative-lift priors from the simulated example in issue #8000.
+    components = [
+        {"mean": 0, "stddev": sd, "weight": weight}
+        for sd, weight in [
+            (0.00000051, 0.344818),
+            (0.000318, 0.258319),
+            (0.000401, 0.035357),
+            (0.000505, 0.000409),
+            (0.004048, 0.297216),
+            (0.005101, 0.013292),
+            (0.012864, 0.006545),
+            (0.032440, 0.034044),
+            (0.040722, 0.010000),
+        ]
+    ]
+    prior = {
+        "type": "normalMixture",
+        "version": "v1",
+        "components": components,
+        "minUsersPerVariation": 100000,
+        "maxStandardError": 0.0102,
+    }
+
+    def analyze(
+        self,
+        prior=None,
+        arms=((500000, 20), (500000, 20.3)),
+        metric_settings=None,
+        strata=None,
+        bandit=False,
+        **analysis_settings,
+    ):
+        rows = [
+            {
+                "variation": str(i),
+                "dimension": "All",
+                "dim_exp_stratum": str(stratum),
+                "users": n,
+                "count": n,
+                "main_sum": n * mean,
+                "main_sum_squares": (n - 1) * 60**2 + n * mean**2,
+            }
+            for stratum, stratum_arms in enumerate(strata or [arms])
+            for i, (n, mean) in enumerate(stratum_arms)
+        ]
+        ids = list(dict.fromkeys(row["variation"] for row in rows))
+        metric = dict(
+            id="count",
+            name="Count",
+            statistic_type="mean",
+            main_metric_type="count",
+            business_metric_type=["goal"],
+            **({"custom_prior": prior} if prior is not None else {}),
+            **(metric_settings or {}),
+        )
+        analysis = dict(
+            var_ids=ids,
+            var_names=ids,
+            weights=[1 / len(ids)] * len(ids),
+            **analysis_settings,
+        )
+        data = {
+            "metrics": {"count": metric},
+            "analyses": [analysis],
+            "query_results": [{"rows": rows, "metrics": ["count"]}],
+        }
+        if bandit:
+            data["bandit_settings"] = {
+                "var_names": ids,
+                "var_ids": ids,
+                "current_weights": analysis["weights"],
+                "decision_metric": "count",
+                "bandit_weights_seed": 42,
+            }
+        results, _ = process_experiment_results(data)
+        analysis_result = dataclasses.asdict(results[0].analyses[0])
+        self.assertIsNone(analysis_result["error"], analysis_result["traceback"])
+        return analysis_result["dimensions"][0]["variations"][1:]
+
+    def test_simulated_prior_through_serialization(self):
+        (result,) = self.analyze(self.prior, metric_settings={"prior_proper": True})
+        (raw,) = self.analyze()
+        self.assertEqual(result["uplift"]["dist"], "normal_mixture")
+        self.assertEqual(result["realizedSettings"]["customPriorVersion"], "v1")
+        self.assertEqual(len(result["posteriorComponents"]), 9)
+        self.assertAlmostEqual(
+            result["posteriorComponents"][0]["weight"], 0.229, places=3
+        )
+        self.assertAlmostEqual(result["chanceToWin"], 0.760, places=3)
+        np.testing.assert_allclose(result["ci"], [-0.000804, 0.019071], atol=2e-6)
+        np.testing.assert_allclose(result["risk"], [0.003969, 0.0000806], atol=2e-6)
+        self.assertEqual(result["power"], raw["power"])
+        self.assertEqual(
+            result["supplementalResults"]["flatPrior"],
+            {k: v for k, v in raw.items() if k != "supplementalResults"},
+        )
+        self.assertEqual(raw["realizedSettings"], {"postStratificationApplied": False})
+        self.assertNotIn("posteriorComponents", raw)
+
+    def test_single_component_matches_gaussian(self):
+        component = {"weight": 1, "mean": 0.002, "stddev": 0.006}
+        for difference_type in ["relative", "absolute"]:
+            for inverse in [False, True]:
+                settings = {
+                    "inverse": inverse,
+                    "prior_proper": True,
+                    "prior_mean": component["mean"],
+                    "prior_stddev": component["stddev"],
+                }
+                kwargs = dict(metric_settings=settings, difference_type=difference_type)
+                (gaussian,) = self.analyze(**kwargs)
+                (mixture,) = self.analyze(
+                    dict(self.prior, components=[component]), **kwargs
+                )
+                self.assertEqual(mixture["uplift"]["dist"], "normal_mixture")
+                for key in ["expected", "ci", "risk", "chanceToWin"]:
+                    np.testing.assert_allclose(mixture[key], gaussian[key], rtol=1e-10)
+                self.assertAlmostEqual(
+                    mixture["uplift"]["stddev"], gaussian["uplift"]["stddev"]
+                )
+
+    def test_absolute_prior_matches_stratified_control_population(self):
+        component = {"weight": 1, "mean": 0.02, "stddev": 0.03}
+        prior = dict(
+            self.prior,
+            components=[component],
+            minUsersPerVariation=0,
+            maxStandardError=None,
+        )
+        settings = dict(
+            difference_type="absolute",
+            post_stratification_enabled=True,
+            strata=[[(90, 10), (10, 12)], [(10, 20), (90, 22)]],
+        )
+        (gaussian,) = self.analyze(
+            metric_settings={
+                "prior_proper": True,
+                "prior_mean": 0.02,
+                "prior_stddev": 0.03,
+            },
+            **settings,
+        )
+        (mixture,) = self.analyze(prior, **settings)
+        self.assertTrue(mixture["realizedSettings"]["postStratificationApplied"])
+        self.assertAlmostEqual(mixture["expected"], gaussian["expected"])
+        self.assertAlmostEqual(
+            mixture["uplift"]["stddev"], gaussian["uplift"]["stddev"]
+        )
+
+    def test_bandit_results_keep_the_standard_prior(self):
+        self.assertEqual(
+            self.analyze(self.prior, bandit=True), self.analyze(bandit=True)
+        )
+
+    def test_cutoff_and_zero_control_for_both_views(self):
+        for difference_type in ["absolute", "relative"]:
+            for cutoff, arms, reason in [
+                (0.00602, ((500000, 20), (500000, 20.3)), "maxStandardError"),
+                (0.0102, ((500000, 0), (500000, 0.3)), "zeroControlMean"),
+            ]:
+                kwargs = dict(
+                    arms=arms,
+                    difference_type=difference_type,
+                    metric_settings={"prior_proper": True},
+                )
+                (raw,) = self.analyze(**kwargs)
+                (skipped,) = self.analyze(
+                    dict(self.prior, maxStandardError=cutoff), **kwargs
+                )
+                self.assertEqual(
+                    skipped["realizedSettings"].pop("customPriorSkipped"), reason
+                )
+                # Power for a configured mixture metric uses a flat prior.
+                if skipped["power"]:
+                    self.assertFalse(skipped["power"]["priorProper"])
+                    skipped["power"] = raw["power"]
+                self.assertEqual(skipped, raw)
+            (applied,) = self.analyze(self.prior, difference_type=difference_type)
+            self.assertIn("posteriorComponents", applied)
+
+    def test_all_arms_must_meet_minimum(self):
+        results = self.analyze(
+            self.prior, arms=((500000, 20), (500000, 20.3), (99999, 20))
+        )
+        for result in results:
+            self.assertEqual(
+                result["realizedSettings"]["customPriorSkipped"], "minUsersPerVariation"
+            )
+            self.assertEqual(result["uplift"]["dist"], "normal")
+
+    def test_ineligible_analyses(self):
+        for settings, reason in [
+            ({"stats_engine": "frequentist"}, "statsEngine"),
+            ({"difference_type": "scaled"}, "differenceType"),
+            ({"dimension": "country"}, "dimension"),
+            ({"use_covariate_as_response": True}, "covariateAsResponse"),
+        ]:
+            (raw,) = self.analyze(**settings)
+            (skipped,) = self.analyze(self.prior, **settings)
+            self.assertEqual(
+                skipped["realizedSettings"].pop("customPriorSkipped"), reason
+            )
+            self.assertEqual(skipped, raw)
 
 
 if __name__ == "__main__":
