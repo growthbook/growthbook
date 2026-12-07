@@ -16,13 +16,10 @@ import type {
 } from "shared/types/integrations";
 import SqlIntegration from "back-end/src/integrations/SqlIntegration";
 import { writeFileStream } from "back-end/src/services/files";
+import { createRemoteSavedGroupUpload } from "back-end/src/services/remoteSavedGroups";
 import {
-  createRemoteSavedGroupUpload,
-  deleteStagedFile,
-} from "back-end/src/services/remoteSavedGroups";
-import {
+  endImport,
   importStatusForQuery,
-  logImportEnded,
   logUnrecordedImportVersion,
   MAX_STREAMED_IMPORT_BYTES,
   MAX_STREAMED_IMPORT_MEMBERS,
@@ -223,17 +220,23 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
       uploadVersion: result?.uploadVersion ?? null,
     };
     if (runStarted) updates.runStarted = runStarted;
-    // Also when the update is lost: a runner that outlived its import's
-    // expiry may have staged the file after the expiry deleted it.
-    if (importStatus === "error") {
-      await deleteStagedFile(this.model.stagingKey);
-    }
 
     const updated =
-      await this.context.models.savedGroupWarehouseImports.updateIfRunning(
-        this.model.id,
-        updates,
-      );
+      importStatus === "running"
+        ? await this.context.models.savedGroupWarehouseImports.updateIfRunning(
+            this.model.id,
+            updates,
+          )
+        : await endImport(
+            this.context,
+            this.model,
+            { ...updates, status: importStatus },
+            {
+              datasourceType: this.integration.datasource.type,
+              bytes: this.written.bytes,
+              members: this.written.members,
+            },
+          );
     // A lost update is expected once the import is stale. Logging is for the
     // case that already created a version, which the import then can't name.
     // A process that died before this runs is logged when the import expires.
@@ -243,13 +246,6 @@ export class SavedGroupWarehouseImportQueryRunner extends QueryRunner<
         logUnrecordedImportVersion(this.context, latest, result.uploadVersion);
       }
       return latest;
-    }
-    if (updated.status !== "running") {
-      logImportEnded(this.context, updated, updated.status, {
-        datasourceType: this.integration.datasource.type,
-        bytes: this.written.bytes,
-        members: this.written.members,
-      });
     }
     return updated;
   }

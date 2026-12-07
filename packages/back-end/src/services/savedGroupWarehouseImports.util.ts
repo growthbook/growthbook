@@ -3,7 +3,9 @@ import type {
   SavedGroupWarehouseImportResponse,
 } from "shared/validators";
 import type { QueryStatus } from "shared/types/query";
+import type { UpdateProps } from "shared/types/base-model";
 import type { Context } from "back-end/src/models/BaseModel";
+import { deleteStagedFile } from "back-end/src/services/remoteSavedGroups";
 
 // Warehouses without streamQuery hold the whole result in memory, so their
 // imports are capped low.
@@ -152,6 +154,54 @@ export function logUnrecordedImportVersion(
   );
 }
 
+type ImportEndDetails = {
+  datasourceType?: string;
+  bytes?: number;
+  members?: number;
+};
+
+/**
+ * Ends a running import with `updates`, and returns it, or null if it had
+ * already ended. A failed import's staged file is deleted even then: this
+ * process may have staged it after whatever ended the import deleted it.
+ */
+export async function endImport(
+  context: Context,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+  updates: UpdateProps<SavedGroupWarehouseImportInterface> & {
+    status: "success" | "error";
+  },
+  details: ImportEndDetails = {},
+): Promise<SavedGroupWarehouseImportInterface | null> {
+  const ended = await context.models.savedGroupWarehouseImports.updateIfRunning(
+    warehouseImport.id,
+    updates,
+  );
+  if (updates.status === "error") {
+    await deleteStagedFile(warehouseImport.stagingKey);
+  }
+  if (ended) logImportEnded(context, ended, updates.status, details);
+  return ended;
+}
+
+/** An import the per-organization limit stopped before it was created. */
+export function logImportRefused(
+  context: Context,
+  savedGroupId: string,
+  datasourceType: string,
+): void {
+  context.logger.info(
+    {
+      event: "warehouse_import_ended",
+      outcome: "refused",
+      organization: context.org.id,
+      savedGroupId,
+      datasourceType,
+    },
+    "Warehouse import refused",
+  );
+}
+
 /**
  * One line per import when it ends, so we can see how often imports are
  * refused, killed (expired) or slow, and how much they move.
@@ -160,7 +210,7 @@ export function logImportEnded(
   context: Context,
   warehouseImport: SavedGroupWarehouseImportInterface,
   outcome: "success" | "error" | "expired",
-  details: { datasourceType?: string; bytes?: number; members?: number } = {},
+  details: ImportEndDetails = {},
 ): void {
   context.logger.info(
     {

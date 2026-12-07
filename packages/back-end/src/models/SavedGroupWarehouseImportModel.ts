@@ -85,10 +85,6 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
     return this._find({ status: "running" });
   }
 
-  public getRunning(savedGroupId: string) {
-    return this._findOne({ savedGroupId, status: "running" });
-  }
-
   /** Applies the updates if the import is still running, else returns null. */
   public updateIfRunning(
     id: string,
