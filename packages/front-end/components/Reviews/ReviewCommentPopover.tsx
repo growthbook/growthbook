@@ -21,6 +21,12 @@ const NO_REVIEW_PERMISSION = "You don't have permission to review this draft.";
 
 // Wire-format decisions for the generic revision system
 // (POST /revision/:id/review).
+const SUBMIT_LABEL: Record<ReviewDecision, string> = {
+  Comment: "Comment",
+  "Requested Changes": "Request changes",
+  Approved: "Approve",
+};
+
 export type GenericReviewDecision = "comment" | "request-changes" | "approve";
 
 const GENERIC_DECISIONS: Record<ReviewDecision, GenericReviewDecision> = {
@@ -77,7 +83,7 @@ interface Props {
   // Whether the auto-publish checkbox is checked on the revision.
   autoPublishArmed?: boolean;
   // Armed publish is deferred to a date, so approving doesn't publish now — the
-  // CTA stays "Submit" instead of "Submit and Publish".
+  // CTA names the decision instead of "Submit and Publish".
   autoPublishScheduled?: boolean;
   // Whether the current reviewer can publish under their own authority. Gates
   // the non-armed "Submit and Publish" option, which publishes as the reviewer.
@@ -107,6 +113,8 @@ interface Props {
   onSuccess: (opts?: { publish?: boolean }) => void;
   side?: "top" | "right" | "bottom" | "left";
   align?: "start" | "center" | "end";
+  // Opening selects this verdict, for a trigger that names one.
+  decisionOnOpen?: "approve" | "request-changes";
 }
 
 export default function ReviewCommentPopover({
@@ -128,6 +136,7 @@ export default function ReviewCommentPopover({
   side = "bottom",
   align = "end",
   storageKey,
+  decisionOnOpen,
 }: Props) {
   const { apiCall } = useAuth();
   const refreshNotifications = useRefreshNotifications();
@@ -323,7 +332,7 @@ export default function ReviewCommentPopover({
           loading={loading}
           disabled={!canSubmit}
         >
-          {willPublish ? publishCtaLabel : "Submit"}
+          {willPublish ? publishCtaLabel : SUBMIT_LABEL[decision]}
         </Button>
       </Flex>
     </Box>
@@ -339,6 +348,11 @@ export default function ReviewCommentPopover({
         // Closing the popover keeps the in-progress draft (persisted in
         // sessionStorage); only clear the transient error.
         if (!o) setError(null);
+        if (o && decisionOnOpen) {
+          const preset =
+            decisionOnOpen === "approve" ? "Approved" : "Requested Changes";
+          if (allowed[preset]) setDecision(preset);
+        }
         setOpen(o);
       }}
       trigger={resolvedTrigger}
@@ -347,9 +361,12 @@ export default function ReviewCommentPopover({
       align={align}
       showArrow={false}
       // Into the text, not a formatting button (whose tooltip would open).
+      // Once placed: focused where it's first drawn, it scrolls the page.
       onOpenAutoFocus={(e) => {
         e.preventDefault();
-        editorRef.current?.focus();
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => editorRef.current?.focus()),
+        );
       }}
       contentStyle={{ padding: 16, width: 560, maxWidth: "calc(100vw - 32px)" }}
     />

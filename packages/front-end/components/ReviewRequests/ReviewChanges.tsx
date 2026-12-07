@@ -1,4 +1,4 @@
-import { ReactNode, useMemo, useState } from "react";
+import { ReactNode, useCallback, useMemo, useState } from "react";
 import clsx from "clsx";
 import { Box, Flex } from "@radix-ui/themes";
 import type {
@@ -19,6 +19,7 @@ import type {
 } from "shared/validators";
 import { filterEnvironmentsByFeature } from "shared/util";
 import useApi from "@/hooks/useApi";
+import useMediaQuery from "@/hooks/useMediaQuery";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import { buildRuleRampScheduleMap } from "@/services/rampScheduleHelpers";
 import { useEnvironments } from "@/services/features";
@@ -38,7 +39,7 @@ import cornerStyles from "@/components/Features/CornerActions.module.scss";
 import { useDefinitions } from "@/services/DefinitionsContext";
 import {
   CopyAsButton,
-  FormattedChanges,
+  ExpandableDiff,
 } from "@/components/Reviews/Feature/RevisionDiffUtils";
 import type { DiffItem } from "@/components/Revision/useRevisionDiff";
 import type {
@@ -71,19 +72,41 @@ import {
   envToggleField,
   humanizeField as humanize,
   keyedDiff,
-  keyPath,
   reviewVersions,
-  type KeyedRow,
   splitFeatureRef,
 } from "./utils";
 import { fieldTitle, metadataRows } from "./fieldChanges";
+import type { KeyedRow } from "./utils";
 import {
   FeatureMetadataRow,
   HoldoutValue,
   ValueFrame,
   ReadableValue,
 } from "./FieldValues";
+import {
+  BeforeAfter,
+  Bubble,
+  Card,
+  type CardContext,
+  ChangeSection,
+  DiffLineSpot,
+  KeyedChanges,
+  sideLabels,
+  Tag,
+} from "./ChangeCards";
+import {
+  anchorCovers,
+  type DiffSectionScope,
+  homeSpot,
+  jsonLinePaths,
+  lineAnchor,
+  lineSpots,
+  sectionTarget,
+  type Side,
+} from "./diffAnchors";
 import styles from "./ReviewChanges.module.scss";
+
+type KeyedStatus = NonNullable<KeyedRow["status"]>;
 
 type FieldAnchor = Extract<ReviewAnchor, { type: "field" | "path" }>;
 
@@ -91,20 +114,15 @@ function anchoredCount(
   comments: ReviewRequestView["comments"],
   anchor: Extract<ReviewAnchor, { type: "field" | "path" }>,
 ): number {
-  return comments.filter((c) =>
-    anchor.type === "field"
-      ? c.anchor?.type === "field" && c.anchor.field === anchor.field
-      : c.anchor?.type === "path" && c.anchor.path === anchor.path,
-  ).length;
+  return comments.filter((c) => !!c.anchor && anchorCovers(anchor, c.anchor))
+    .length;
 }
 
 function sameAnchor(
   a: ReviewAnchor | null,
   b: Extract<ReviewAnchor, { type: "field" | "path" }>,
 ): boolean {
-  return b.type === "field"
-    ? a?.type === "field" && a.field === b.field
-    : a?.type === "path" && a.path === b.path;
+  return !!a && anchorCovers(b, a);
 }
 
 function json(v: unknown): string {
@@ -118,26 +136,37 @@ const CHANGE_LABEL = {
   moved: "moved",
 } as const;
 
-export function changeSetDiffs(changes: ChangeSet): DiffItem[] {
+// Each change as JSON, with what a comment on one of its lines is about. A
+// rule in every environment is commented on in the first.
+export function changeSetDiffs(
+  changes: ChangeSet,
+  { firstEnv = "" }: { firstEnv?: string } = {},
+): (DiffItem & { scope: DiffSectionScope })[] {
   return [
     ...changes.fields.map((f) => ({
       label: humanize(f.field),
       a: json(f.before),
       b: json(f.after),
+      scope: { kind: "path", field: f.field } as const,
     })),
     ...changes.lists.map((l) => ({
       label: humanize(l.field),
       a: json(l.removed),
       b: json(l.added),
+      scope: { kind: "list", field: l.field } as const,
     })),
     ...changes.rules.map((r) => {
-      const envs = r.environments.includes("*")
-        ? "All Environments"
-        : r.environments.join(", ");
+      const all = r.environments.includes("*");
+      const envs = all ? "All Environments" : r.environments.join(", ");
       return {
         label: `Rule ${CHANGE_LABEL[r.change]}${envs ? ` · ${envs}` : ""}`,
         a: json(r.before),
         b: json(r.after),
+        scope: {
+          kind: "rule",
+          ruleId: r.ruleId,
+          env: (all ? firstEnv : r.environments[0]) || firstEnv,
+        } as const,
       };
     }),
   ];
@@ -744,93 +773,6 @@ function parseObject(v: unknown): Record<string, unknown> | null {
   }
 }
 
-function ConfigFields({
-  rows,
-  header,
-  render,
-  comment,
-}: {
-  rows: KeyedRow[];
-  header: string;
-  render: (row: KeyedRow) => ReactNode;
-  // A key's comment button, where its change is commented on.
-  comment?: (row: KeyedRow) => ReactNode;
-}) {
-  if (rows.every((row) => row.absent)) {
-    return <Text color="text-low">No fields</Text>;
-  }
-  return (
-    <Table variant="ghost">
-      <TableHeader>
-        {/* Set widths, so a column starts at the same place on both sides. */}
-        <TableRow>
-          <TableColumnHeader style={{ width: "34%" }}>Key</TableColumnHeader>
-          <TableColumnHeader>{header}</TableColumnHeader>
-          <TableColumnHeader style={{ width: 124 }} />
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {rows.map((row) => (
-          <TableRow
-            key={row.key}
-            align="start"
-            aria-hidden={row.absent || undefined}
-          >
-            <TableCell>
-              <Flex align="center" style={{ minHeight: 32 }}>
-                <Box style={{ minWidth: 0, overflowWrap: "anywhere" }}>
-                  {!row.absent && (
-                    <code style={{ color: "var(--slate-12)" }}>{row.key}</code>
-                  )}
-                </Box>
-              </Flex>
-            </TableCell>
-            <TableCell style={{ overflowWrap: "anywhere" }}>
-              {/* The other side's value, unseen, in the same place: the row
-                  takes the taller of the two, so later rows stay level. */}
-              <Box style={{ display: "grid" }}>
-                <Flex
-                  align="center"
-                  style={{ gridArea: "1 / 1", minHeight: 32, minWidth: 0 }}
-                >
-                  {!row.absent && (
-                    <Box style={{ width: "100%", minWidth: 0 }}>
-                      {render(row)}
-                    </Box>
-                  )}
-                </Flex>
-                {row.other && (
-                  <Box
-                    aria-hidden
-                    style={{
-                      gridArea: "1 / 1",
-                      visibility: "hidden",
-                      minWidth: 0,
-                    }}
-                  >
-                    {render({ ...row, value: row.other.value })}
-                  </Box>
-                )}
-              </Box>
-            </TableCell>
-            <TableCell>
-              <Flex
-                align="center"
-                justify="end"
-                gap="2"
-                style={{ minHeight: 32 }}
-              >
-                {row.status && <StatusPill status={row.status} />}
-                {!row.absent && comment?.(row)}
-              </Flex>
-            </TableCell>
-          </TableRow>
-        ))}
-      </TableBody>
-    </Table>
-  );
-}
-
 function schemaFields(v: unknown): Record<string, SchemaField> | null {
   if (!v || typeof v !== "object" || !("fields" in v)) return null;
   const fields = (v as { fields: unknown }).fields;
@@ -860,17 +802,8 @@ function ConditionIf({ condition }: { condition: string }) {
 
 function GenericChanges({
   view,
-  anchor,
   onComment,
-}: Omit<Props, "entityName" | "entityNoun">) {
-  const commentOn = (field: string, on: string) => {
-    const at = { type: "path", path: `/${field}` } as const;
-    return {
-      target: `path:${at.path}`,
-      anchored: sameAnchor(anchor, at),
-      aside: commentAside(view, at, on, onComment),
-    };
-  };
+}: Omit<Props, "entityName" | "entityNoun" | "anchor">) {
   const isSavedGroup = view.parent?.type === "saved-group";
   const { data } = useApi<{ savedGroup: SavedGroupInterface }>(
     `/saved-groups/${encodeURIComponent(view.parent?.key ?? "")}`,
@@ -878,7 +811,6 @@ function GenericChanges({
   );
   const group = data?.savedGroup;
   const { getProjectById } = useDefinitions();
-  const versions = reviewVersions(view);
   const merged = view.status === "merged" || view.status === "published";
   const isConstant = view.parent?.type === "constant";
   const isConfig = view.parent?.type === "config";
@@ -905,6 +837,7 @@ function GenericChanges({
   ]);
   const rest = view.changes.fields.filter((f) => !carded.has(f.field));
 
+  const sides = sideLabels(view);
   const card = (
     field: string,
     title: string,
@@ -912,29 +845,36 @@ function GenericChanges({
     right: ReactNode,
     // Named as the JSON diff it replaces named it.
     on = "this change",
+    summary = "Changed",
+    // In place of the two sides, when the change reads better line by line.
+    body?: ReactNode,
   ) => {
-    const comment = commentOn(field, on);
+    const at = { type: "path", path: `/${field}` } as const;
     return (
-      <Box
+      <ChangeSection
         key={field}
-        data-review-target={comment.target}
-        className={clsx(comment.anchored && styles.anchored)}
+        id={`path:${at.path}`}
+        label={title}
+        anchor={at}
       >
-        <SectionFrame
-          title={title}
-          actions={
-            <>
-              <StatusPill status="changed" />
-              {comment.aside}
-            </>
-          }
-        >
-          <Flex direction="column" gap="2">
-            <PairHead versions={versions} />
-            <Pair left={left} right={right} />
-          </Flex>
-        </SectionFrame>
-      </Box>
+        <div data-review-target={`path:${at.path}`}>
+          <Card
+            head={
+              <>
+                <b>{summary}</b>
+                <Tag tone="changed">Changed</Tag>
+                <span style={{ marginLeft: "auto" }}>
+                  <Bubble ctx={{ view, onComment }} anchor={at} on={on} />
+                </span>
+              </>
+            }
+          >
+            {body ?? (
+              <BeforeAfter versions={sides} before={left} after={right} />
+            )}
+          </Card>
+        </div>
+      </ChangeSection>
     );
   };
 
@@ -973,6 +913,13 @@ function GenericChanges({
           status="new"
           kept={shown(kept)}
         />,
+        undefined,
+        [
+          added.length && `${added.length} added`,
+          removed.length && `${removed.length} removed`,
+        ]
+          .filter(Boolean)
+          .join(", ") || "Changed",
       ),
     );
   });
@@ -1015,39 +962,39 @@ function GenericChanges({
       ),
     );
   }
-  // A key's comment button, on the side its change is read: after, or before
-  // for a removed key.
-  const keyComment = (field: string, side: "before" | "after") =>
-    function KeyComment(row: KeyedRow) {
-      if (!row.status || (row.status === "removed") !== (side === "before")) {
-        return null;
-      }
-      const at = { type: "path", path: keyPath(field, row.key) } as const;
-      return commentAside(view, at, row.key, onComment);
-    };
   const configValues =
     isConfig && value
       ? [parseObject(value.before), parseObject(value.after)]
       : null;
   if (value && configValues?.[0] && configValues[1]) {
     const rows = keyedDiff(configValues[0], configValues[1]);
+    const counts = (status: KeyedStatus, verb: string) => {
+      const n = rows.after.filter((r) => r.status === status).length;
+      return n ? `${n} ${verb}` : "";
+    };
+    const fieldSummary = [
+      counts("new", "added"),
+      counts("changed", "changed"),
+      counts("removed", "removed"),
+    ]
+      .filter(Boolean)
+      .join(", ");
     cards.push(
       card(
         "value",
         "Fields",
-        <ConfigFields
-          rows={rows.before}
-          header="Value"
-          render={(r) => <ValueFrame value={r.value} />}
-          comment={keyComment("value", "before")}
-        />,
-        <ConfigFields
-          rows={rows.after}
-          header="Value"
-          render={(r) => <ValueFrame value={r.value} />}
-          comment={keyComment("value", "after")}
-        />,
+        null,
+        null,
         humanize("value").toLowerCase(),
+        fieldSummary.charAt(0).toUpperCase() + fieldSummary.slice(1),
+        <KeyedChanges
+          before={configValues[0]}
+          after={configValues[1]}
+          field="value"
+          render={(v) => <ValueFrame value={v} />}
+          ctx={{ view, onComment }}
+          versions={sides}
+        />,
       ),
     );
   } else if (isConfig && value) {
@@ -1079,29 +1026,27 @@ function GenericChanges({
     schemas &&
     (schemaFields(schema.before) || schemaFields(schema.after))
   ) {
-    const rows = keyedDiff(schemas[0], schemas[1]);
-    const type = (r: KeyedRow) => (
+    const type = (v: unknown) => (
       <code style={{ color: "var(--slate-9)", fontSize: "0.8em" }}>
-        {fieldTypeLabel(r.value as SchemaField)}
+        {fieldTypeLabel(v as SchemaField)}
       </code>
     );
     cards.push(
       card(
         "schema",
         "Schema",
-        <ConfigFields
-          rows={rows.before}
-          header="Type"
-          render={type}
-          comment={keyComment("schema", "before")}
-        />,
-        <ConfigFields
-          rows={rows.after}
-          header="Type"
-          render={type}
-          comment={keyComment("schema", "after")}
-        />,
+        null,
+        null,
         humanize("schema").toLowerCase(),
+        "Changed",
+        <KeyedChanges
+          before={schemas[0]}
+          after={schemas[1]}
+          field="schema"
+          render={type}
+          ctx={{ view, onComment }}
+          versions={sides}
+        />,
       ),
     );
   }
@@ -1146,25 +1091,127 @@ export function ReviewChangesCopyAs({
   view,
   entityName,
   entityNoun,
-}: Pick<Props, "view" | "entityName" | "entityNoun">) {
+  size,
+  variant,
+}: Pick<Props, "view" | "entityName" | "entityNoun"> & {
+  size?: "sm" | "md";
+  variant?: "outline" | "ghost";
+}) {
   const diffs = changeSetDiffs(view.changes).filter((d) => d.a !== d.b);
   if (!diffs.length) return null;
   return (
     <CopyAsButton
+      size={size}
+      variant={variant}
       entityName={entityName}
       entityNoun={entityNoun}
       diffs={diffs.map((d) => ({ title: d.label, a: d.a, b: d.b }))}
-      formattedChanges={
-        <FormattedChanges
-          diffs={diffs.map((d) => ({
-            title: d.label,
-            a: d.a,
-            b: d.b,
-            customRender: null,
-          }))}
-        />
-      }
+      formats={["minimal-json", "full-json", "llm"]}
     />
+  );
+}
+
+// Each change as the code it changes, for reviewers who read diffs. Its
+// lines take comments as the cards do, on the same anchors.
+export function CodeChangeSections({
+  view,
+  onComment,
+}: {
+  view: ReviewRequestView;
+  onComment?: (anchor: ReviewAnchor) => void;
+}) {
+  const sides = sideLabels(view);
+  const environments = useEnvironments();
+  // Side by side leaves each half too narrow below the global breakpoint.
+  const narrow = useMediaQuery("(max-width: 767px)");
+  const diffs = changeSetDiffs(view.changes, {
+    firstEnv: environments[0]?.id ?? "",
+  }).filter((d) => d.a !== d.b);
+  return (
+    <>
+      {diffs.map((d, i) => (
+        <ChangeSection key={`${i}:${d.label}`} id={`code:${i}`} label={d.label}>
+          <CodeSection
+            diff={d}
+            ctx={{ view, onComment }}
+            narrow={narrow}
+            sides={sides}
+          />
+        </ChangeSection>
+      ))}
+    </>
+  );
+}
+
+function CodeSection({
+  diff,
+  ctx,
+  narrow,
+  sides,
+}: {
+  diff: DiffItem & { scope: DiffSectionScope };
+  ctx: CardContext;
+  narrow: boolean;
+  sides: { before: string; after: string };
+}) {
+  const { a, b, scope, label } = diff;
+  const lines = useMemo(() => {
+    const spots = lineSpots(scope, a, b);
+    return {
+      spots,
+      all: [...spots.L.values(), ...spots.R.values()],
+      paths: { L: jsonLinePaths(a), R: jsonLinePaths(b) },
+    };
+  }, [scope, a, b]);
+  const { view, onComment } = ctx;
+  const lineCell = useCallback(
+    (side: Side, line: number) => {
+      const path = lines.paths[side][line - 1];
+      if (path === undefined) return null;
+      return (
+        <DiffLineSpot
+          ctx={{ view, onComment }}
+          spot={lines.spots[side].get(line) ?? null}
+          spots={lines.all}
+          anchor={lineAnchor(scope, path)}
+          on={`line ${line} of ${label.toLowerCase()}`}
+        />
+      );
+    },
+    [lines, scope, label, view, onComment],
+  );
+  // Lines holding comments stay out of folded runs, so the comments show.
+  const commentedLines = useMemo(() => {
+    const homes = new Set(
+      view.comments.flatMap((c) =>
+        c.anchor ? [homeSpot(lines.all, c.anchor)] : [],
+      ),
+    );
+    return (["L", "R"] as const).flatMap((side) =>
+      [...lines.spots[side]]
+        .filter(([, spot]) => homes.has(spot))
+        .map(([line]) => `${side}-${line}`),
+    );
+  }, [view.comments, lines]);
+  const wrapper = sectionTarget(scope);
+  return (
+    <div
+      data-review-rule={wrapper.rule ?? undefined}
+      data-review-target={wrapper.target ?? undefined}
+    >
+      <ExpandableDiff
+        title={label}
+        a={a}
+        b={b}
+        defaultOpen
+        splitView={!narrow}
+        // One column holds both sides, so its title names both.
+        leftTitle={narrow ? `${sides.before} → ${sides.after}` : sides.before}
+        rightTitle={narrow ? undefined : sides.after}
+        lineCell={lineCell}
+        alwaysShowLines={commentedLines}
+      />
+    </div>
   );
 }
 

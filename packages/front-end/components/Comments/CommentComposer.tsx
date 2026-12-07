@@ -29,6 +29,8 @@ export interface CommentComposerProps {
   compact?: boolean;
   /** Saves an empty value too, as clearing a description does. */
   allowEmpty?: boolean;
+  /** Told of each edit, e.g. to know whether anything's been written. */
+  onChange?: (value: string) => void;
 }
 
 // Owns value/loading/error state; the caller only supplies the network call.
@@ -45,6 +47,7 @@ export default function CommentComposer({
   maxHeight,
   compact = false,
   allowEmpty = false,
+  onChange,
 }: CommentComposerProps) {
   const buttonSize = compact ? "sm" : "md";
   const [value, setValue] = useState(initialValue);
@@ -73,7 +76,10 @@ export default function CommentComposer({
       {loading && <LoadingOverlay />}
       <RichTextEditor
         value={value}
-        onChange={setValue}
+        onChange={(next) => {
+          setValue(next);
+          onChange?.(next);
+        }}
         placeholder={placeholder}
         size="sm"
         height={height}
@@ -86,12 +92,11 @@ export default function CommentComposer({
         onUploadingChange={setUploading}
         mentions={mentions}
       />
-      {/* Left aligned: the bottom-right corner belongs to the help launcher. */}
-      <Flex align="center" mt="3" gap="2">
-        {cta ? (
-          <Button type="submit" size={buttonSize} disabled={uploading || empty}>
-            {cta}
-          </Button>
+      <Flex align="center" justify="end" mt="3" gap="2">
+        {error ? (
+          <HelperText status="error" size="sm" mr="auto">
+            {error}
+          </HelperText>
         ) : null}
         {onCancel ? (
           <Button
@@ -103,10 +108,10 @@ export default function CommentComposer({
             Cancel
           </Button>
         ) : null}
-        {error ? (
-          <HelperText status="error" size="sm">
-            {error}
-          </HelperText>
+        {cta ? (
+          <Button type="submit" size={buttonSize} disabled={uploading || empty}>
+            {cta}
+          </Button>
         ) : null}
       </Flex>
     </form>

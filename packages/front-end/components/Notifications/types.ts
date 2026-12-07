@@ -122,6 +122,8 @@ export type ReviewComment = {
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
   anchorMissing: boolean;
+  // Deleted while it had replies: a placeholder with no text, author or anchor.
+  deleted: boolean;
 };
 
 export type ReviewRequestView = {

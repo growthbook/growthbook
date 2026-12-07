@@ -248,7 +248,7 @@ function Bell() {
           className={styles.trigger}
           aria-label={count ? `Notifications, ${count} open` : "Notifications"}
         >
-          <PiBell size={18} />
+          <PiBell size={16} />
           {count > 0 && (
             <span className={styles.count}>
               {data?.capped ? `${count}+` : count}

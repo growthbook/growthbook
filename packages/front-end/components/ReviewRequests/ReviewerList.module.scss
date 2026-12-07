@@ -14,3 +14,30 @@
     background: var(--amber-a4);
   }
 }
+
+// In a narrow column the row's own actions wait for hover.
+.compact {
+  padding-right: 4px;
+}
+
+// Out of the way until the row is hovered or focused, then beside its verdict.
+.hoverActions {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+
+  .compact:is(:hover, :focus-within) & {
+    position: static;
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+// As tall as its list, up to what fits below the search field, then it scrolls.
+.pickerScroll {
+  height: auto;
+  max-height: min(
+    480px,
+    calc(var(--radix-popover-content-available-height) - 64px)
+  );
+}

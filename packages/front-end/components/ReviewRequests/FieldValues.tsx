@@ -81,13 +81,32 @@ function Plain({ children }: { children: ReactNode }) {
   );
 }
 
-function ProjectNames({ ids }: { ids: string[] }) {
+const PROJECT_FIELDS = new Set(["project", "projects", "targetingProjects"]);
+const CUSTOM_FIELD_FIELDS = new Set(["allowedCustomFieldsInMetadata"]);
+
+export function isReferenceField(field: string): boolean {
+  return PROJECT_FIELDS.has(field) || CUSTOM_FIELD_FIELDS.has(field);
+}
+
+function CustomFieldName({ id }: { id: string }) {
+  const name = useCustomFields().find((f) => f.id === id)?.name;
+  return <>{name ?? id}</>;
+}
+
+// An id a field holds, as its name.
+export function ReferenceName({ field, id }: { field: string; id: string }) {
+  if (PROJECT_FIELDS.has(field)) return <ProjectName id={id} />;
+  if (CUSTOM_FIELD_FIELDS.has(field)) return <CustomFieldName id={id} />;
+  return <>{id}</>;
+}
+
+function ReferenceNames({ field, ids }: { field: string; ids: string[] }) {
   return (
     <>
       {ids.map((id, i) => (
         <span key={id}>
           {i > 0 ? ", " : ""}
-          <ProjectName id={id} />
+          <ReferenceName field={field} id={id} />
         </span>
       ))}
     </>
@@ -110,10 +129,10 @@ export function ReadableValue({
   if (typeof value === "string") {
     if (field === "owner") return <PersonValue id={value} />;
     if (field === "description") return <MarkdownValue markdown={value} />;
-    if (field === "project") {
+    if (isReferenceField(field)) {
       return (
         <Plain>
-          <ProjectName id={value} />
+          <ReferenceName field={field} id={value} />
         </Plain>
       );
     }
@@ -126,8 +145,8 @@ export function ReadableValue({
   if (Array.isArray(value) && isPrimitiveList(value)) {
     return (
       <Plain>
-        {field === "projects" ? (
-          <ProjectNames ids={value.map(String)} />
+        {isReferenceField(field) ? (
+          <ReferenceNames field={field} ids={value.map(String)} />
         ) : (
           value.join(", ")
         )}
@@ -260,7 +279,7 @@ export function FeatureMetadataRow({
               </Text>
             ) : ids.length ? (
               <Text size="sm" color="text-mid">
-                <ProjectNames ids={ids} />
+                <ReferenceNames field="targetingProjects" ids={ids} />
               </Text>
             ) : (
               <EmptyValue />

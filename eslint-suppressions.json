@@ -2020,11 +2020,6 @@
       "count": 1
     }
   },
-  "packages/front-end/components/ReviewRequests/ReviewView.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "packages/front-end/components/Reviews/Feature/CompareRevisionsModal.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
@@ -2040,7 +2035,7 @@
       "count": 2
     },
     "react-hooks/set-state-in-effect": {
-      "count": 6
+      "count": 5
     }
   },
   "packages/front-end/components/Reviews/Feature/RevisionDiffUtils.tsx": {
@@ -2077,11 +2072,6 @@
     }
   },
   "packages/front-end/components/Revision/RevertModal.tsx": {
-    "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "packages/front-end/components/Revision/ReviewAndPublishTab.tsx": {
     "react-hooks/set-state-in-effect": {
       "count": 1
     }

@@ -1,5 +1,6 @@
 import { Flex } from "@radix-ui/themes";
 import {
+  PiChatCircleFill,
   PiCheckCircleFill,
   PiDotsThreeCircleFill,
   PiWarningCircleFill,
@@ -14,6 +15,7 @@ const STATE_ICON: Record<ReviewerState, typeof PiCheckCircleFill> = {
   awaiting: PiDotsThreeCircleFill,
   stale: PiDotsThreeCircleFill,
   "not-reviewed": PiDotsThreeCircleFill,
+  commented: PiChatCircleFill,
 };
 
 export function ReviewStateBadge({

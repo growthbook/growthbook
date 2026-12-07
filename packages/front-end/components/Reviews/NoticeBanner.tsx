@@ -1,6 +1,7 @@
 import { Box, Flex } from "@radix-ui/themes";
 import { ReactNode } from "react";
 import Text from "@/ui/Text";
+import styles from "./NoticeBanner.module.scss";
 
 // Shared status banner for the publish flow (divergence/rebase/conflict notices
 // and the scheduled-publish card) so they all read identically.
@@ -12,6 +13,7 @@ export default function NoticeBanner({
   footer,
   action,
   todo = false,
+  met = iconColor === "green",
 }: {
   icon: ReactNode;
   // Radix color scale name (e.g. "red", "amber", "violet").
@@ -21,29 +23,37 @@ export default function NoticeBanner({
   // Rendered below the body, unwrapped, for self-styled content (e.g. HelperText).
   footer?: ReactNode;
   action?: ReactNode;
+  // A row of the publish checklist, with its own icon kept.
   todo?: boolean;
+  // Whether the row is something already done rather than still owed.
+  met?: boolean;
 }) {
   if (todo) {
     return (
-      <Flex gap="2" align="start" mb="3">
+      <Flex
+        gap="3"
+        align="start"
+        className={styles.todo}
+        data-publish-todo=""
+        data-met={met ? "1" : "0"}
+      >
         <Flex
           align="center"
           justify="center"
           flexShrink="0"
-          mt="1px"
           style={{
-            width: 18,
-            height: 18,
+            width: 28,
+            height: 28,
             borderRadius: "50%",
             background: `var(--${iconColor}-a3)`,
             color: `var(--${iconColor}-11)`,
-            fontSize: 12,
+            fontSize: 15,
           }}
         >
           {icon}
         </Flex>
         <Box flexGrow="1" minWidth="0">
-          <Text as="div" size="sm" weight="medium" color="text-high">
+          <Text as="div" size="md" weight="semibold" color="text-high">
             {title}
           </Text>
           {body && (

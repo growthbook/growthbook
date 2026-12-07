@@ -1,12 +1,15 @@
+// Clear of the AI Assistant button's label, which reaches into its margin.
 .trigger {
   display: inline-grid;
   place-items: center;
   position: relative;
-  width: 32px;
-  height: 32px;
+  width: 24px;
+  height: 24px;
+  margin-left: var(--space-3);
   margin-right: 4px;
+  padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-2);
   background: transparent;
   color: var(--gray-11);
   cursor: pointer;
@@ -21,12 +24,17 @@
     outline: 2px solid var(--violet-9);
     outline-offset: 2px;
   }
+
+  // The icon on the content's edge, as the menu button's is.
+  @media (max-width: 767px) {
+    margin-right: -4px;
+  }
 }
 
 .count {
   position: absolute;
-  top: 2px;
-  right: 1px;
+  top: -2px;
+  right: -3px;
   min-width: 16px;
   height: 16px;
   padding: 0 4px;

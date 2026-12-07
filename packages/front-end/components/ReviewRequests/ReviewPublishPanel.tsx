@@ -42,10 +42,14 @@ function FeaturePublish({
   view,
   refreshView,
   reviewTodo,
+  bypassAsked,
+  publishPlaceholder,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
+  bypassAsked: number;
+  publishPlaceholder: boolean;
 }) {
   const router = useRouter();
   const { featureId, version } = splitFeatureRef(view.ref);
@@ -63,6 +67,8 @@ function FeaturePublish({
     <ReviewAndPublish
       actionsOnly
       reviewTodo={reviewTodo}
+      bypassAsked={bypassAsked}
+      publishPlaceholder={publishPlaceholder}
       description={view.description}
       feature={data.feature}
       revisions={data.revisions}
@@ -104,12 +110,16 @@ function GenericPublish<T extends ProjectScoped>({
   refreshView,
   reviewTodo,
   publishBlockedReason,
+  bypassAsked,
+  publishPlaceholder,
 }: {
   view: ReviewRequestView;
   entity: EntitySource<T>;
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
+  bypassAsked: number;
+  publishPlaceholder: boolean;
 }) {
   const { apiCall } = useAuth();
   const permissionsUtil = usePermissionsUtil();
@@ -150,6 +160,8 @@ function GenericPublish<T extends ProjectScoped>({
     <ReviewAndPublishTab<T>
       actionsOnly
       reviewTodo={reviewTodo}
+      bypassAsked={bypassAsked}
+      publishPlaceholder={publishPlaceholder}
       revision={revision}
       allRevisions={list.revisions}
       currentState={currentState}
@@ -196,11 +208,17 @@ export default function ReviewPublishPanel({
   refreshView,
   reviewTodo,
   publishBlockedReason,
+  bypassAsked = 0,
+  publishPlaceholder = true,
 }: {
   view: ReviewRequestView;
   refreshView: () => Promise<void>;
   reviewTodo: ReviewTodoSummary;
   publishBlockedReason?: string;
+  bypassAsked?: number;
+  // Ends the list in a disabled Publish until it can publish; off where the
+  // viewer's own next step is a review instead.
+  publishPlaceholder?: boolean;
 }) {
   if (view.engine === "feature") {
     return (
@@ -208,6 +226,8 @@ export default function ReviewPublishPanel({
         view={view}
         refreshView={refreshView}
         reviewTodo={reviewTodo}
+        bypassAsked={bypassAsked}
+        publishPlaceholder={publishPlaceholder}
       />
     );
   }
@@ -220,6 +240,8 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
+          bypassAsked={bypassAsked}
+          publishPlaceholder={publishPlaceholder}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/saved-groups/${key}`,
@@ -235,6 +257,8 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
+          bypassAsked={bypassAsked}
+          publishPlaceholder={publishPlaceholder}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/constants/${key}`,
@@ -250,6 +274,8 @@ export default function ReviewPublishPanel({
           view={view}
           refreshView={refreshView}
           reviewTodo={reviewTodo}
+          bypassAsked={bypassAsked}
+          publishPlaceholder={publishPlaceholder}
           publishBlockedReason={publishBlockedReason}
           entity={{
             path: `/configs/${key}/resolved`,

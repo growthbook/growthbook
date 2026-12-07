@@ -12,7 +12,8 @@ import remarkGfm from "remark-gfm";
 import AuthorizedImage from "@/components/AuthorizedImage";
 import MarkdownCodeBlock from "@/components/SyntaxHighlighting/MarkdownCodeBlock";
 import styles from "./Markdown.module.scss";
-import { isMentionHref } from "./mentions";
+import { isMentionHref, parseMentionHref } from "./mentions";
+import InlineMention from "./InlineMention";
 
 const imageCache = {};
 
@@ -74,8 +75,9 @@ const Markdown: FC<MarkdownProps> = ({
     () => ({
       a: ({ ...props }) => {
         const href = props.href ?? "";
-        if (isMentionHref(href)) {
-          return <span className={styles.mention}>{props.children}</span>;
+        const mention = parseMentionHref(href);
+        if (mention) {
+          return <InlineMention {...mention}>{props.children}</InlineMention>;
         }
         const internalHref = resolveInternalHref?.(href) ?? null;
         if (internalHref !== null) {

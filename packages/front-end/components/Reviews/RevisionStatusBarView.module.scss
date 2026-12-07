@@ -14,8 +14,12 @@
   row-gap: var(--space-1);
 }
 
+// Short of room, the review badge wraps under the label, clear of the actions.
 .status {
   grid-area: status;
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+  min-width: 0;
 }
 
 .message {

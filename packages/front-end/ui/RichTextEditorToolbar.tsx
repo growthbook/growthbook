@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Flex, IconButton, Separator } from "@radix-ui/themes";
 import clsx from "clsx";
 import {
+  PiAtBold,
   PiCodeBold,
   PiImageBold,
   PiLinkBold,
@@ -119,9 +120,12 @@ export default function RichTextEditorToolbar({
   onPickImage,
   simple = false,
   inset = false,
+  mentions = false,
 }: {
   /** Omit to leave the image button out. */
   onPickImage?: () => void;
+  /** An @ button that opens the mention picker. */
+  mentions?: boolean;
   /** The short ribbon: no headings or strikethrough. */
   simple?: boolean;
   /** Leave room at the end of the row for the editor's own corner button. */
@@ -303,6 +307,23 @@ export default function RichTextEditorToolbar({
     };
   }, [editor, fromElement]);
 
+  // Types "@" at the caret, which opens the picker as typing it would. The
+  // picker wants it to start a word.
+  const startMention = () => {
+    editor.update(() => {
+      if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
+      const selection = $getSelection();
+      if (!$isRangeSelection(selection)) return;
+      const { anchor } = selection;
+      const before =
+        anchor.type === "text"
+          ? anchor.getNode().getTextContent().slice(0, anchor.offset)
+          : "";
+      selection.insertText(before && !/\s$/.test(before) ? " @" : "@");
+    });
+    editor.focus();
+  };
+
   const button = (
     key: string,
     label: string,
@@ -451,6 +472,19 @@ export default function RichTextEditorToolbar({
           }
         />
       )}
+
+      {mentions ? (
+        <>
+          <Separator orientation="vertical" size="1" />
+          {button(
+            "mention",
+            "Mention a member or team",
+            false,
+            startMention,
+            PiAtBold,
+          )}
+        </>
+      ) : null}
 
       {linkTarget ? (
         <RichTextEditorLinkEditor

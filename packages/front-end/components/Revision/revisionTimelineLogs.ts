@@ -85,7 +85,9 @@ export function revisionTimelineLogs(
 
   const logs: RevisionLog[] = [];
 
-  for (const r of revision.reviews) {
+  // This timeline doesn't thread replies, so a deleted comment's placeholder
+  // has nothing to hold together.
+  for (const r of revision.reviews.filter((r) => !r.deleted)) {
     const action =
       r.decision === "approve"
         ? "Approved"

@@ -245,9 +245,14 @@ export interface ReviewAndPublishTabProps<T> {
   // With actionsOnly: the review and conflict notices as to-do rows, the
   // review row worded from this summary.
   reviewTodo?: ReviewTodoSummary | null;
+  // With reviewTodo: ends the list in a disabled Publish until it can
+  // publish.
+  publishPlaceholder?: boolean;
   // The server's answers for this revision, when the host has them. They
   // replace the predictions made from the live entity, which a revision whose
   // snapshot predates a move does not answer to.
+  // With actionsOnly: counts the host's requests to publish past review.
+  bypassAsked?: number;
   serverRights?: {
     canRequestReview: boolean;
     canRecall: boolean;
@@ -314,6 +319,8 @@ function ReviewAndPublishRevision<T>({
   mutate: mutateRevision,
   actionsOnly = false,
   reviewTodo = null,
+  publishPlaceholder = true,
+  bypassAsked = 0,
   serverRights,
 }: ReviewAndPublishTabProps<T> & { revision: Revision }) {
   const { apiCall } = useAuth();
@@ -378,6 +385,13 @@ function ReviewAndPublishRevision<T>({
     if (!refusedBySchema) setSkipSchemaValidation(false);
   };
   const [adminPublish, setAdminPublish] = useState(false);
+  // A host's request to publish past review: each new count checks the bypass,
+  // as does one already raised when this mounts.
+  const [bypassSeen, setBypassSeen] = useState(0);
+  if (bypassAsked !== bypassSeen) {
+    setBypassSeen(bypassAsked);
+    setAdminPublish(true);
+  }
   const [showFixConflicts, setShowFixConflicts] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [confirmReopen, setConfirmReopen] = useState(false);
@@ -387,7 +401,11 @@ function ReviewAndPublishRevision<T>({
   // transient dialog/dropdown toggles so a stale one from the previously viewed
   // revision can't carry over (the tab isn't remounted on switch). `submitting`
   // is intentionally left alone — it's owned by the in-flight async handlers.
+  // Only on a change, not on mount, where a bypass asked for must stand.
+  const choicesFor = useRef(revision.id);
   useEffect(() => {
+    if (choicesFor.current === revision.id) return;
+    choicesFor.current = revision.id;
     setSubmitError(null);
     setSchemaBlocked(false);
     setSkipSchemaValidation(false);
@@ -1746,6 +1764,7 @@ function ReviewAndPublishRevision<T>({
                 {/* As a to-do list, the list ends in Publish even before
                   anything allows it. */}
                 {reviewTodo &&
+                  publishPlaceholder &&
                   !publishBlockedReason &&
                   state.submitAction !== "publish" &&
                   state.submitAction !== "request-review" &&
@@ -1775,7 +1794,11 @@ function ReviewAndPublishRevision<T>({
                       icon={state.ctaLocked ? <PiLockSimple /> : undefined}
                       style={{ width: "100%" }}
                     >
-                      {state.ctaLabel}
+                      {/* Until the bypass is checked this is the publish to
+                        come, not a second Request Review. */}
+                      {state.submitAction === "publish"
+                        ? state.ctaLabel
+                        : "Publish"}
                     </Button>
                   )}
 

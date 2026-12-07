@@ -2,6 +2,7 @@ import {
   reviewerRef,
   type ReviewerState,
   type RevisionTargetType,
+  isReaction,
 } from "shared/enterprise";
 import { formatShortAgo } from "shared/dates";
 import {
@@ -11,6 +12,7 @@ import {
 } from "shared/validators";
 import type { RevisionLog } from "shared/types/feature-revision";
 import type { RadixColor } from "@/ui/HelperText";
+import { pathSegments } from "@/components/ReviewRequests/diffAnchors";
 import type { ReviewTodoSummary } from "@/components/Reviews/ApprovalStatusBand";
 import type {
   ReviewComment,
@@ -289,6 +291,7 @@ export const REVIEWER_STATE: Record<
     hint: "Reviewed an earlier version of this draft",
   },
   "not-reviewed": { label: "Not reviewed", color: "gray" },
+  commented: { label: "Commented", color: "gray" },
 };
 
 export function firstName(name: string | undefined): string {
@@ -314,7 +317,10 @@ export function anchorFieldLabel(
       ? `${anchor.field.slice(ENV_TOGGLE.length)} environment`
       : humanizeField(anchor.field);
   }
-  const last = anchor.path.split("/").filter(Boolean).pop();
+  // Its last key, past any list positions.
+  const last = pathSegments(anchor.path)
+    .filter((k) => k && !/^\d+$/.test(k))
+    .pop();
   return last ? humanizeField(last) : "Changes";
 }
 
@@ -525,6 +531,7 @@ export function reviewHistory(
             anchor: null,
             decision,
             anchorMissing: false,
+            deleted: false,
           },
         ];
       }
@@ -540,6 +547,8 @@ export type ThreadItem =
       date: string;
       comment: ReviewComment;
       replies: ReviewComment[];
+      // Each comment's reactions, by its id, oldest first.
+      reactions: Record<string, ReviewComment[]>;
       withdrawn: boolean;
     }
   | { kind: "event"; date: string; event: ReviewEvent };
@@ -568,6 +577,7 @@ function verdictLines(
         anchor: null,
         decision,
         anchorMissing: false,
+        deleted: false,
       },
     ];
   });
@@ -586,11 +596,20 @@ export function commentThreads({
 }): ThreadItem[] {
   const withdrawn = new Set(history.withdrawn.map((c) => c.id));
   const shown = new Set(view.comments.map((c) => c.id));
-  const all = [
+  const said = [
     ...view.comments,
     ...verdictLines(view),
     ...history.withdrawn.filter((c) => !shown.has(c.id)),
   ];
+  const all = said.filter((c) => !isReaction(c.anchor));
+  const reactions: Record<string, ReviewComment[]> = {};
+  said
+    .filter((c) => isReaction(c.anchor) && !c.deleted)
+    .sort((a, b) => time(a.dateCreated) - time(b.dateCreated))
+    .forEach((c) => {
+      if (c.anchor?.type !== "comment") return;
+      (reactions[c.anchor.id] ??= []).push(c);
+    });
   const byId = new Map(all.map((c) => [c.id, c]));
   // Replies to replies thread under the first comment.
   const rootOf = (c: ReviewComment): ReviewComment => {
@@ -621,6 +640,7 @@ export function commentThreads({
         replies: (replies.get(c.id) ?? []).sort(
           (a, b) => time(a.dateCreated) - time(b.dateCreated),
         ),
+        reactions,
         withdrawn: withdrawn.has(c.id),
       })),
     ...(!matches

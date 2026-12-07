@@ -226,15 +226,17 @@ type ActivityTimelineItem =
 
 function buildActivityTimeline(revision: Revision): ActivityTimelineItem[] {
   const items: ActivityTimelineItem[] = [
-    ...revision.reviews.map((r) => ({
-      type: "review" as const,
-      id: r.id,
-      userId: r.userId,
-      user: r.user,
-      createdAt: new Date(r.dateCreated),
-      decision: r.decision,
-      comment: r.comment ?? null,
-    })),
+    ...revision.reviews
+      .filter((r) => !r.deleted)
+      .map((r) => ({
+        type: "review" as const,
+        id: r.id,
+        userId: r.userId,
+        user: r.user,
+        createdAt: new Date(r.dateCreated),
+        decision: r.decision,
+        comment: r.comment ?? null,
+      })),
     ...revision.activityLog
       .filter(
         (a) =>

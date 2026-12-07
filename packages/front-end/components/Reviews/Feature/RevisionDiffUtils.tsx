@@ -38,8 +38,12 @@ import {
   RevisionRampDetachAction,
 } from "shared/validators";
 import LazyDiffViewer from "@/components/AuditHistoryExplorer/LazyDiffViewer";
+import ScrollArea from "@/ui/ScrollArea";
 import { DiffLineRef } from "@/components/AuditHistoryExplorer/VirtualizedDiff";
-import { RenderInFullContext } from "@/components/SyntaxHighlighting/VirtualizedCode";
+import {
+  isLongCode,
+  RenderInFullContext,
+} from "@/components/SyntaxHighlighting/VirtualizedCode";
 import Text from "@/ui/Text";
 import Button from "@/ui/Button";
 import SplitButton from "@/ui/SplitButton";
@@ -377,6 +381,9 @@ export function CopyAsButton({
   diffs,
   raw,
   formattedChanges,
+  size = "md",
+  variant = "outline",
+  formats = null,
 }: {
   entityName: string;
   // Noun for the copy wording ("Changes to <noun> …") + the copy formats'
@@ -390,6 +397,10 @@ export function CopyAsButton({
   // opened and copied as its `innerText`, so the clipboard matches the
   // on-screen detail; without it the copy falls back to a badge summary.
   formattedChanges?: React.ReactNode;
+  size?: "sm" | "md";
+  variant?: "outline" | "ghost";
+  // Offer only these, in this order; all of them when null.
+  formats?: CopyDiffFormat[] | null;
 }) {
   const { performCopy, copySuccess, copySupported } = useCopyToClipboard({
     timeout: 2000,
@@ -451,7 +462,7 @@ export function CopyAsButton({
         variant="soft"
         color="violet"
         trigger={
-          <Button variant="outline" size="md">
+          <Button variant={variant} size={size}>
             <Flex align="center" gap="1">
               {copySuccess ? <PiCheckBold /> : <PiCopy />}
               {/* Fixed width so swapping "Copy as" ↔ "Copied!" doesn't shift the
@@ -466,7 +477,9 @@ export function CopyAsButton({
           </Button>
         }
       >
-        {COPY_DIFF_FORMATS.map((f) => (
+        {COPY_DIFF_FORMATS.filter(
+          (f) => !formats || formats.includes(f.value),
+        ).map((f) => (
           <DropdownMenuItem
             key={f.value}
             style={{ padding: 0, height: "auto" }}
@@ -656,6 +669,7 @@ export function CompactInlineDiff({
   rightTitle?: string;
 }) {
   if (a === b) return null;
+
   return (
     <LazyDiffViewer
       oldValue={a}
@@ -665,6 +679,42 @@ export function CompactInlineDiff({
       styles={COMPACT_DIFF_STYLES}
     />
   );
+}
+
+type GutterLine = {
+  lineNumber?: number;
+  prefix: string;
+  additionalLineNumber?: number;
+  additionalPrefix?: string;
+};
+
+// The line a gutter cell is beside. One column puts an unchanged line's
+// after-side number second, and an added line's there alone.
+function gutterLine(
+  data: GutterLine,
+): { side: "L" | "R"; line: number } | null {
+  if (data.additionalPrefix === "R" && data.additionalLineNumber) {
+    return { side: "R", line: data.additionalLineNumber };
+  }
+  const line = data.lineNumber || data.additionalLineNumber;
+  if (!line) return null;
+  return { side: data.prefix === "L" ? "L" : "R", line };
+}
+
+// A click anywhere on a line, gutter included, acts on the line's own cell
+// (the side clicked, in two columns). Selecting text isn't a click.
+function onLineRowClick(e: React.MouseEvent) {
+  const target = e.target as HTMLElement;
+  if (target.closest("button, a") || window.getSelection()?.toString()) return;
+  const row = target.closest<HTMLElement>("tr, [data-diff-row]");
+  if (!row) return;
+  const cells = Array.from(row.children);
+  const spots = cells.filter((c) =>
+    c.matches(".gb-diff-line-cell, .gb-diff-comment-cell"),
+  );
+  const at = cells.findIndex((c) => c.contains(target));
+  const spot = spots.length > 1 && at >= cells.length / 2 ? spots[1] : spots[0];
+  spot?.querySelector("button")?.click();
 }
 
 export function ExpandableDiff({
@@ -678,11 +728,16 @@ export function ExpandableDiff({
   anchorKey,
   comments,
   headerAction,
+  splitView = true,
+  lineCell,
+  alwaysShowLines,
 }: {
   title: string;
   a: string;
   b: string;
   defaultOpen?: boolean;
+  // Off: before and after in one column, for a narrow window.
+  splitView?: boolean;
   styles?: object;
   leftTitle?: string | React.ReactElement;
   rightTitle?: string | React.ReactElement;
@@ -692,6 +747,12 @@ export function ExpandableDiff({
   comments?: DiffCommentsProps;
   // Beside the title; clicking it does not fold the section.
   headerAction?: React.ReactNode;
+  // Content for each line, laid out by the caller over the diff's box (which
+  // is its positioned parent). Not with anchorKey and comments. Must be
+  // stable across renders: the diff re-renders when it changes.
+  lineCell?: (side: "L" | "R", line: number) => React.ReactNode;
+  // Lines kept out of folded runs, as "L-3" / "R-12".
+  alwaysShowLines?: string[];
 }) {
   const [open, setOpen] = useState(defaultOpen);
   // refId of the spot whose comment popover is open. Lifted here so both the
@@ -814,43 +875,54 @@ export function ExpandableDiff({
   );
   const renderGutter = useMemo(
     () =>
-      commentCell
-        ? (data: { lineNumber: number; prefix: string }) => {
-            const { refId, legacyId, content } = commentCell(
-              data.prefix === "L" ? "L" : "R",
-              data.lineNumber,
-            );
+      lineCell && !commentCell
+        ? (data: GutterLine) => {
+            const at = gutterLine(data);
             return (
-              <td
-                className="gb-diff-comment-cell"
-                data-diff-ref={refId ?? undefined}
-              >
-                {legacyId ? <span data-diff-ref={legacyId} /> : null}
-                {content}
+              <td className="gb-diff-line-cell">
+                {at ? lineCell(at.side, at.line) : null}
               </td>
             );
           }
-        : undefined,
-    [commentCell],
+        : commentCell
+          ? (data: { lineNumber: number; prefix: string }) => {
+              const { refId, legacyId, content } = commentCell(
+                data.prefix === "L" ? "L" : "R",
+                data.lineNumber,
+              );
+              return (
+                <td
+                  className="gb-diff-comment-cell"
+                  data-diff-ref={refId ?? undefined}
+                >
+                  {legacyId ? <span data-diff-ref={legacyId} /> : null}
+                  {content}
+                </td>
+              );
+            }
+          : undefined,
+    [commentCell, lineCell],
   );
   // The same cell for long sections, which render only the rows in view
   const renderLineCell = useMemo(
     () =>
-      commentCell
-        ? (side: "L" | "R", line: number) => {
-            const { refId, legacyId, content } = commentCell(side, line);
-            return (
-              <div
-                data-diff-ref={refId ?? undefined}
-                style={{ position: "absolute", inset: 0 }}
-              >
-                {legacyId ? <span data-diff-ref={legacyId} /> : null}
-                {content}
-              </div>
-            );
-          }
-        : undefined,
-    [commentCell],
+      lineCell && !commentCell
+        ? lineCell
+        : commentCell
+          ? (side: "L" | "R", line: number) => {
+              const { refId, legacyId, content } = commentCell(side, line);
+              return (
+                <div
+                  data-diff-ref={refId ?? undefined}
+                  style={{ position: "absolute", inset: 0 }}
+                >
+                  {legacyId ? <span data-diff-ref={legacyId} /> : null}
+                  {content}
+                </div>
+              );
+            }
+          : undefined,
+    [commentCell, lineCell],
   );
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -887,6 +959,37 @@ export function ExpandableDiff({
 
   if (a === b) return null;
 
+  // Long values render only the rows in view, so they scroll in their box.
+  // Shorter ones show in full.
+  const long = isLongCode(a) || isLongCode(b);
+  const body = (
+    <Box
+      p="3"
+      className={
+        lineCell
+          ? `gb-diff-line-cells${splitView ? " gb-diff-split" : ""}`
+          : undefined
+      }
+      onClick={lineCell && !commentCell ? onLineRowClick : undefined}
+    >
+      <LazyDiffViewer
+        oldValue={a}
+        newValue={b}
+        alwaysShow={expandedFor?.[0] === a && expandedFor?.[1] === b}
+        styles={diffStyles}
+        splitView={splitView}
+        alwaysShowLines={alwaysShowLines}
+        leftTitle={leftTitle}
+        rightTitle={rightTitle}
+        renderGutter={renderGutter}
+        onLineClick={onLineNumberClick}
+        scrollRef={long ? scrollRef : undefined}
+        renderLineCell={renderLineCell}
+        revealLine={revealLine}
+      />
+    </Box>
+  );
+
   return (
     <Box
       className={`diff-wrapper appbox bg-light${
@@ -906,43 +1009,27 @@ export function ExpandableDiff({
           setOpen(!open);
         }}
       >
+        {/* On the left, clear of anything placed at the card's right edge,
+            such as comment markers. */}
+        <Flex align="center" mr="2">
+          {open ? <FaAngleDown /> : <FaAngleRight />}
+        </Flex>
         <Text mr="2">Changed:</Text>
         <Text weight="semibold">{title}</Text>
         {headerAction && (
-          <Flex
-            align="center"
-            ml="auto"
-            mr="2"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <Flex align="center" ml="auto" onClick={(e) => e.stopPropagation()}>
             {headerAction}
           </Flex>
         )}
-        <Box style={{ marginLeft: headerAction ? undefined : "auto" }}>
-          {open ? <FaAngleDown /> : <FaAngleRight />}
-        </Box>
       </Flex>
-      {open && (
-        <Box
-          ref={scrollRef}
-          p="3"
-          style={{ maxHeight: "70vh", overflowY: "auto" }}
-        >
-          <LazyDiffViewer
-            oldValue={a}
-            newValue={b}
-            alwaysShow={expandedFor?.[0] === a && expandedFor?.[1] === b}
-            styles={diffStyles}
-            leftTitle={leftTitle}
-            rightTitle={rightTitle}
-            renderGutter={renderGutter}
-            onLineClick={onLineNumberClick}
-            scrollRef={scrollRef}
-            renderLineCell={renderLineCell}
-            revealLine={revealLine}
-          />
-        </Box>
-      )}
+      {open &&
+        (long ? (
+          <ScrollArea ref={scrollRef} style={{ maxHeight: "70vh" }}>
+            {body}
+          </ScrollArea>
+        ) : (
+          body
+        ))}
     </Box>
   );
 }

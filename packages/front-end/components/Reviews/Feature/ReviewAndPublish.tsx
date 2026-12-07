@@ -214,11 +214,16 @@ export interface Props {
   // With actionsOnly: the review and conflict notices as to-do rows, the
   // review row worded from this summary.
   reviewTodo?: ReviewTodoSummary | null;
+  // With reviewTodo: ends the list in a disabled Publish until it can
+  // publish.
+  publishPlaceholder?: boolean;
   // With actionsOnly: the host's current description, sent with a request or
   // a publish in place of this section's own copy of the draft.
   description?: string;
   // The server's answers for this revision, when the host has them. They
   // replace this section's own predictions.
+  // With actionsOnly: counts the host's requests to publish past review.
+  bypassAsked?: number;
   serverRights?: {
     canRequestReview: boolean;
     canRecall: boolean;
@@ -249,7 +254,9 @@ export default function ReviewAndPublish({
   rampSchedules,
   actionsOnly = false,
   reviewTodo = null,
+  publishPlaceholder = true,
   description,
+  bypassAsked = 0,
   serverRights,
 }: Props) {
   const allEnvironments = useEnvironments();
@@ -537,6 +544,13 @@ export default function ReviewAndPublish({
   // persists directly to the API and mutates the revision.
   const comment = (description ?? revision?.comment) || "";
   const [adminPublish, setAdminPublish] = useState(false);
+  // A host's request to publish past review: each new count checks the bypass,
+  // as does one already raised when this mounts.
+  const [bypassSeen, setBypassSeen] = useState(0);
+  if (bypassAsked !== bypassSeen) {
+    setBypassSeen(bypassAsked);
+    setAdminPublish(true);
+  }
   const [checklistAcknowledged, setChecklistAcknowledged] = useState(false);
   // ── Unified auto-publish arming ──
   // A revision is "armed" (autoPublishOnApproval) in one of two mutually
@@ -651,8 +665,13 @@ export default function ReviewAndPublish({
   // Revision-local choices (admin bypass, conflict strategies, open dialogs,
   // errors) must not follow the viewer to a different revision. Keyed by
   // feature id AND version — version alone reads as "same revision" across
-  // two different features.
+  // two different features. Only on a change, not on mount, where there's
+  // nothing to reset and a bypass asked for on mount must stand.
+  const choicesFor = useRef(`${feature.id}:${revision?.version}`);
   useEffect(() => {
+    const key = `${feature.id}:${revision?.version}`;
+    if (choicesFor.current === key) return;
+    choicesFor.current = key;
     setAdminPublish(false);
     setStrategies({});
     setConflictStep(0);
@@ -3300,11 +3319,14 @@ export default function ReviewAndPublish({
 
                   {/* As a to-do list, the list ends in Publish even before
                   anything allows it. */}
-                  {reviewTodo && !showPublishSection && !isStepAction && (
-                    <Button disabled style={{ width: "100%" }}>
-                      Publish
-                    </Button>
-                  )}
+                  {reviewTodo &&
+                    publishPlaceholder &&
+                    !showPublishSection &&
+                    !isStepAction && (
+                      <Button disabled style={{ width: "100%" }}>
+                        Publish
+                      </Button>
+                    )}
 
                   {/* Publish section: divider, optional admin bypass, the
                   primary publish button. Hidden for not-yet-approved drafts

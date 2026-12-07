@@ -1,0 +1,1971 @@
+import {
+  ReactNode,
+  RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import clsx from "clsx";
+import { Box, Flex, IconButton, Separator } from "@radix-ui/themes";
+import {
+  PiCaretDown,
+  PiCaretLeft,
+  PiCaretRight,
+  PiChatCircle,
+  PiChatsCircle,
+  PiTrash,
+} from "react-icons/pi";
+import { reviewAnchorSchema, type ReviewAnchor } from "shared/validators";
+import { useAuth } from "@/services/auth";
+import { useUser } from "@/services/UserContext";
+import CommentComposer from "@/components/Comments/CommentComposer";
+import UserAvatar from "@/components/Avatar/UserAvatar";
+import { revisionStatusIcon } from "@/components/Reviews/RevisionStatusBadge";
+import type {
+  ReviewComment,
+  ReviewRequestView,
+} from "@/components/Notifications/types";
+import Avatar from "@/ui/Avatar";
+import ScrollArea from "@/ui/ScrollArea";
+import Button from "@/ui/Button";
+import SegmentedControl from "@/ui/SegmentedControl";
+import { radixSize } from "@/ui/sizes";
+import Heading from "@/ui/Heading";
+import Link from "@/ui/Link";
+import Text from "@/ui/Text";
+import Tooltip from "@/ui/Tooltip";
+import { Popover } from "@/ui/Popover";
+import { DropdownMenu, DropdownMenuItem } from "@/ui/DropdownMenu";
+import useMediaQuery from "@/hooks/useMediaQuery";
+import ReviewerList from "./ReviewerList";
+import ReviewPublishPanel from "./ReviewPublishPanel";
+import { ReviewStateBadge } from "./ReviewStateBadge";
+import { anchorLabel, CommentThread, type OwnComments } from "./ReviewRail";
+import type { Reacting } from "./Reactions";
+import { anchorCovers } from "./diffAnchors";
+import { changeElement, flashComment } from "./highlight";
+import type { ReviewEndpoints } from "./useReviewTarget";
+import {
+  anchorFieldLabel,
+  commentThreads,
+  reviewTodoSummary,
+  threadHas,
+  type ReviewHistory,
+  type ThreadItem,
+} from "./utils";
+import {
+  CommentCount,
+  CommentBubble,
+  DockSlot,
+  ReviewSectionState,
+  sameSpot,
+  type SectionState,
+} from "./ChangeCards";
+import styles from "./ReviewScroll.module.scss";
+
+const SUMMARY = "summary";
+const INTERACTIVE =
+  'a, button, input, textarea, select, label, [role="button"], [role="menuitem"], [contenteditable="true"]';
+
+const ACTIVE = ["draft", "pending-review", "approved", "changes-requested"];
+
+type Section = {
+  key: string;
+  label: string;
+  anchor: ReviewAnchor | null;
+  el: HTMLElement;
+};
+type CommentItem = Extract<ThreadItem, { kind: "comment" }>;
+type Placed = { item: CommentItem; section: string; el: HTMLElement };
+type Draft = {
+  anchor: ReviewAnchor | null;
+  section: string;
+  requestChanges: boolean;
+};
+type Mode = "full" | "mid" | "phone";
+export type RibbonTools = {
+  // Goes to the Summary's publish controls, the bypass checked when asked.
+  startPublish: (bypass: boolean) => void;
+  // The same controls in a popover on the trigger.
+  publishPopover: (trigger: ReactNode, bypass: boolean) => ReactNode;
+};
+export type ReviewPopover = (
+  trigger: ReactNode,
+  opts?: {
+    decisionOnOpen?: "approve" | "request-changes";
+    side?: "top" | "bottom";
+  },
+) => ReactNode;
+
+function sectionLabel(key: string): string {
+  if (key.startsWith("env:")) return key.slice(4);
+  if (key.startsWith("field:")) {
+    return anchorFieldLabel({ type: "field", field: key.slice(6) });
+  }
+  if (key.startsWith("path:")) {
+    return anchorFieldLabel({ type: "path", path: key.slice(5) });
+  }
+  return key;
+}
+
+function sectionAnchor(key: string): ReviewAnchor | null {
+  if (key.startsWith("field:")) return { type: "field", field: key.slice(6) };
+  if (key.startsWith("path:")) return { type: "path", path: key.slice(5) };
+  return null;
+}
+
+function parseAnchor(raw: string | undefined): ReviewAnchor | null {
+  if (!raw) return null;
+  try {
+    const parsed = reviewAnchorSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function prefersReducedMotion(): boolean {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let at = el.parentElement; at; at = at.parentElement) {
+    const { overflowY } = getComputedStyle(at);
+    if (
+      (overflowY === "auto" || overflowY === "scroll") &&
+      at.scrollHeight > at.clientHeight
+    ) {
+      return at;
+    }
+  }
+  return null;
+}
+
+// The changes as the page draws them, in page order: the sections the cards
+// mark, else each top-level block a reviewer reads as one change. Unchanged
+// environments opened for context aren't changes.
+function useReviewSections(root: RefObject<HTMLElement | null>): Section[] {
+  const [sections, setSections] = useState<Section[]>([]);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const marked = [
+        ...el.querySelectorAll<HTMLElement>("[data-review-section]"),
+      ];
+      const found = marked.length
+        ? marked
+        : [...el.querySelectorAll<HTMLElement>("[data-review-target]")].filter(
+            (t) => {
+              const outer = t.parentElement?.closest("[data-review-target]");
+              return (
+                (!outer || !el.contains(outer)) &&
+                !t.closest("[data-review-unchanged]") &&
+                t.getClientRects().length > 0
+              );
+            },
+          );
+      const next = found.map((t): Section => {
+        const key = t.dataset.reviewSection ?? t.dataset.reviewTarget ?? "";
+        return {
+          key,
+          label: t.dataset.reviewLabel ?? sectionLabel(key),
+          anchor: parseAnchor(t.dataset.reviewAnchor) ?? sectionAnchor(key),
+          el: t,
+        };
+      });
+      setSections((prev) =>
+        prev.length === next.length &&
+        prev.every((s, i) => s.el === next[i].el && s.label === next[i].label)
+          ? prev
+          : next,
+      );
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    read();
+    const observer = new MutationObserver(schedule);
+    observer.observe(el, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["data-review-label"],
+    });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [root]);
+  return sections;
+}
+
+// The phone's layout goes by the window, as the app's own does, so a panel
+// docking or floating beside the review never takes its comments away. Wider,
+// the outline goes first, when the review's own width can't hold it.
+function useMode(root: RefObject<HTMLElement | null>): Mode {
+  const phone = useMediaQuery("(max-width: 767px)");
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setWide(entry.contentRect.width >= 1060);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [root]);
+  return phone ? "phone" : wide ? "full" : "mid";
+}
+
+// "Rule 2", as the outline numbers it, for a thread on a rule.
+function ruleNo(
+  sections: Section[],
+  key: string,
+  anchor: ReviewAnchor | null,
+): string | null {
+  if (anchor?.type !== "rule") return null;
+  const label = sections.find((s) => s.key === key)?.label;
+  return label?.match(/^Rule \d+/)?.[0] ?? null;
+}
+
+function placeOf(
+  c: ReviewComment,
+  sections: Section[],
+): { section: string; el: HTMLElement } | null {
+  const anchor = c.anchor;
+  if (!anchor || anchor.type === "comment" || c.anchorMissing) return null;
+  const el =
+    changeElement(anchor) ??
+    (anchor.type === "rule"
+      ? document.querySelector<HTMLElement>(
+          `[data-review-target="${CSS.escape(`env:${anchor.env}`)}"]`,
+        )
+      : null);
+  if (!el) return null;
+  const section = sections.find((s) => s.el === el || s.el.contains(el));
+  return section ? { section: section.key, el } : null;
+}
+
+// A change in the outline: changes requested on it, else comments on it,
+// else a dot.
+function SectionGlyph({
+  commented,
+  flagged,
+  current,
+}: {
+  commented: boolean;
+  flagged: boolean;
+  current: boolean;
+}) {
+  if (flagged) {
+    return (
+      <span
+        className={clsx(styles.glyph, styles.glyphChanges)}
+        aria-label="Changes requested"
+      >
+        {revisionStatusIcon("changes-requested")}
+      </span>
+    );
+  }
+  if (commented) {
+    return (
+      <span
+        className={clsx(styles.glyph, current && styles.glyphCurrent)}
+        aria-label="Has comments"
+      >
+        <PiChatCircle size={14} />
+      </span>
+    );
+  }
+  return (
+    <span className={styles.glyph}>
+      <span className={clsx(styles.dot, current && styles.dotCurrent)} />
+    </span>
+  );
+}
+
+// What a thread is about, e.g. "Rule 2: Experiment".
+function threadLabel(
+  c: ReviewComment,
+  changes: ReviewRequestView["changes"],
+  rule: string | null,
+): string | null {
+  const about = anchorLabel(c, changes);
+  return about && rule ? `${rule}: ${about}` : about;
+}
+
+// A thread in one line: who, what about, how it starts, how many.
+function ThreadLine({
+  placed: { item },
+  label,
+  open = false,
+  byline = false,
+}: {
+  placed: Placed;
+  label: string | null;
+  open?: boolean;
+  byline?: boolean;
+}) {
+  const c = item.comment;
+  return (
+    <>
+      {!open &&
+        (c.deleted ? (
+          <Avatar size="sm" variant="soft" color="gray">
+            <PiTrash />
+          </Avatar>
+        ) : (
+          <UserAvatar name={c.author?.name ?? ""} size="sm" variant="soft" />
+        ))}
+      {label && <span className={styles.threadAnchor}>{label}</span>}
+      <span
+        className={clsx(
+          styles.threadSnippet,
+          open && styles.threadSnippetHidden,
+        )}
+      >
+        {byline && label && <span className={styles.threadSep}>–</span>}
+        {c.deleted ? "Comment deleted" : c.text}
+      </span>
+      {c.decision === "request-changes" && (
+        <span className={clsx(styles.glyph, styles.glyphChanges)}>
+          {revisionStatusIcon("changes-requested")}
+        </span>
+      )}
+      {!open && (
+        <span className={styles.threadCount}>
+          <CommentCount count={1 + item.replies.length} />
+        </span>
+      )}
+    </>
+  );
+}
+
+// One comment thread beside the line it's about: one line until it's opened
+// or its change is the one under review.
+function RailThread({
+  placed,
+  view,
+  own,
+  open,
+  active = false,
+  dim,
+  rule,
+  onOpen,
+  onReply,
+  canReply,
+  reacting,
+}: {
+  placed: Placed;
+  view: ReviewRequestView;
+  own: OwnComments;
+  open: boolean;
+  active?: boolean;
+  dim: boolean;
+  rule: string | null;
+  reacting: Reacting | null;
+  onOpen: () => void;
+  onReply: (parentId: string, text: string) => Promise<void>;
+  canReply: boolean;
+}) {
+  const { item } = placed;
+  const c = item.comment;
+  const label = threadLabel(c, view.changes, rule);
+  // Open, the header is only there to name what the thread is about.
+  const headless = open && !label && c.decision !== "request-changes";
+  return (
+    <div
+      className={clsx(
+        styles.thread,
+        open && styles.threadOpen,
+        active && styles.threadActive,
+        headless && styles.threadHeadless,
+      )}
+      data-dim={dim ? "1" : undefined}
+      data-thread
+    >
+      {/* Opens on its own while you're on its change; a click opens it now. */}
+      {!headless && (
+        <button
+          type="button"
+          className={clsx(styles.threadHead, open && styles.threadHeadOpen)}
+          aria-expanded={open}
+          onClick={open ? undefined : onOpen}
+        >
+          <ThreadLine placed={placed} label={label} open={open} />
+        </button>
+      )}
+      <div className={clsx(styles.reveal, open && styles.revealOpen)}>
+        <div>
+          <div className={styles.threadBody}>
+            <CommentThread
+              item={item}
+              view={view}
+              canReply={canReply}
+              onReply={onReply}
+              own={own}
+              reacting={reacting}
+              beside
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DraftCard({
+  draft,
+  view,
+  placed,
+  rule,
+  bare = false,
+  canRequestChanges,
+  onMode,
+  onCancel,
+  onPost,
+}: {
+  draft: Draft;
+  canRequestChanges: boolean;
+  onMode: (requestChanges: boolean) => void;
+  view: ReviewRequestView;
+  rule: string | null;
+  // Inside the sheet, which is its frame already.
+  bare?: boolean;
+  // Focus waits until the card sits beside its line, so focusing it doesn't
+  // scroll the page to where it was first drawn.
+  placed: boolean;
+  onCancel: () => void;
+  onPost: (text: string) => Promise<void>;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  // Left untouched, it closes when you click elsewhere.
+  const written = useRef(false);
+  useEffect(() => {
+    if (bare) return;
+    const onDown = (e: PointerEvent) => {
+      const el = box.current;
+      if (!el || written.current || !(e.target instanceof Element)) return;
+      if (el.contains(e.target)) return;
+      // Its own menus open outside it.
+      if (e.target.closest("[data-radix-popper-content-wrapper]")) return;
+      onCancel();
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [bare, onCancel]);
+  useEffect(() => {
+    if (!placed) return;
+    box.current
+      ?.querySelector<HTMLElement>("[contenteditable='true'], textarea")
+      ?.focus({ preventScroll: true });
+  }, [placed]);
+  const about = anchorLabel(
+    {
+      id: "draft",
+      author: null,
+      text: "",
+      dateCreated: "",
+      anchor: draft.anchor,
+      decision: "comment",
+      anchorMissing: false,
+      deleted: false,
+    },
+    view.changes,
+  );
+  const label = about && rule ? `${rule}: ${about}` : about;
+  return (
+    <div
+      ref={box}
+      className={
+        bare
+          ? undefined
+          : clsx(
+              styles.thread,
+              styles.threadOpen,
+              styles.threadActive,
+              styles.railItemNew,
+              styles.draft,
+            )
+      }
+    >
+      {label && <div className={styles.draftLabel}>{label}</div>}
+      {canRequestChanges && (
+        <div
+          className={styles.draftMode}
+          data-mode={draft.requestChanges ? "changes" : "comment"}
+        >
+          <SegmentedControl
+            size="normal"
+            aria-label="Kind of comment"
+            value={draft.requestChanges ? "changes" : "comment"}
+            setValue={(v) => onMode(v === "changes")}
+            options={[
+              {
+                value: "changes",
+                label: (
+                  <>
+                    {revisionStatusIcon("changes-requested")}
+                    Request changes
+                  </>
+                ),
+              },
+              {
+                value: "comment",
+                label: (
+                  <>
+                    <PiChatCircle />
+                    Comment
+                  </>
+                ),
+              },
+            ]}
+          />
+        </div>
+      )}
+      <CommentComposer
+        mentions
+        compact
+        cta={draft.requestChanges ? "Request changes" : "Comment"}
+        placeholder={
+          draft.requestChanges ? "What needs to change…" : "Leave a comment…"
+        }
+        onCancel={onCancel}
+        onSubmit={onPost}
+        onChange={(text) => {
+          written.current = text.trim().length > 0;
+        }}
+      />
+    </div>
+  );
+}
+
+// Lays the rail's cards beside what they're about. The one in focus sits
+// level with its line; the rest give way above and below it.
+function useRailLayout({
+  rail,
+  ids,
+  anchors,
+  focusId,
+}: {
+  rail: RefObject<HTMLDivElement | null>;
+  ids: string[];
+  anchors: Map<string, HTMLElement>;
+  focusId: string | null;
+}) {
+  const cards = useRef(new Map<string, HTMLDivElement>());
+  const [layout, setLayout] = useState<{
+    tops: Record<string, number>;
+    height: number;
+    ready: boolean;
+  }>({ tops: {}, height: 0, ready: false });
+  const state = useRef({ ids, anchors, focusId });
+
+  const relayout = useCallback(() => {
+    const el = rail.current;
+    if (!el) return;
+    const { ids, anchors, focusId } = state.current;
+    const base = el.getBoundingClientRect().top;
+    const GAP = 8;
+    const rows = ids
+      .map((id) => {
+        const anchor = anchors.get(id);
+        return {
+          id,
+          want: anchor ? anchor.getBoundingClientRect().top - base : 0,
+          h: cards.current.get(id)?.offsetHeight ?? 0,
+        };
+      })
+      .sort((a, b) => a.want - b.want);
+    const tops: number[] = rows.map((r) => r.want);
+    const pivot = Math.max(
+      0,
+      rows.findIndex((r) => r.id === focusId),
+    );
+    for (let i = pivot + 1; i < rows.length; i++) {
+      tops[i] = Math.max(rows[i].want, tops[i - 1] + rows[i - 1].h + GAP);
+    }
+    for (let i = pivot - 1; i >= 0; i--) {
+      tops[i] = Math.min(rows[i].want, tops[i + 1] - rows[i].h - GAP);
+    }
+    // Nothing above the rail's top: push everything down if it would be.
+    const shift = Math.max(0, -(tops[0] ?? 0));
+    const next = {
+      tops: Object.fromEntries(
+        rows.map((r, i) => [r.id, Math.round(tops[i] + shift)]),
+      ),
+      height: rows.length
+        ? Math.round(tops[rows.length - 1] + shift + rows[rows.length - 1].h)
+        : 0,
+      ready: true,
+    };
+    setLayout((prev) =>
+      prev.ready &&
+      prev.height === next.height &&
+      rows.every((r) => prev.tops[r.id] === next.tops[r.id]) &&
+      Object.keys(prev.tops).length === rows.length
+        ? prev
+        : next,
+    );
+  }, [rail]);
+
+  const observer = useRef<ResizeObserver | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          relayout();
+        });
+      }
+    };
+    observer.current = new ResizeObserver(schedule);
+    const grid = rail.current?.parentElement;
+    if (grid) observer.current.observe(grid);
+    cards.current.forEach((c) => observer.current?.observe(c));
+    window.addEventListener("resize", schedule);
+    return () => {
+      observer.current?.disconnect();
+      observer.current = null;
+      window.removeEventListener("resize", schedule);
+      cancelAnimationFrame(frame);
+    };
+  }, [rail, relayout]);
+
+  const idKey = ids.join("|");
+  useLayoutEffect(() => {
+    state.current = { ids, anchors, focusId };
+    // The rail comes and goes with its comments; watch its grid while it's here.
+    const grid = rail.current?.parentElement;
+    if (grid) observer.current?.observe(grid);
+    relayout();
+    // ids is new each render; its key says when it changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [relayout, idKey, focusId, anchors]);
+
+  const cardRef = useCallback(
+    (id: string) => (node: HTMLDivElement | null) => {
+      const prev = cards.current.get(id);
+      if (prev && prev !== node) observer.current?.unobserve(prev);
+      if (node) {
+        cards.current.set(id, node);
+        observer.current?.observe(node);
+      } else {
+        cards.current.delete(id);
+      }
+    },
+    [],
+  );
+  return { layout, cardRef };
+}
+
+// The publish panel's to-do rows as a checklist: how many are met, with the
+// met ones folded away while something is still owed.
+function PublishChecklist({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [counts, setCounts] = useState({ met: 0, total: 0 });
+  const [showMet, setShowMet] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let frame = 0;
+    const read = () => {
+      frame = 0;
+      const rows = [...el.querySelectorAll<HTMLElement>("[data-publish-todo]")];
+      const met = rows.filter((r) => r.dataset.met === "1").length;
+      setCounts((prev) =>
+        prev.met === met && prev.total === rows.length
+          ? prev
+          : { met, total: rows.length },
+      );
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(read);
+    };
+    schedule();
+    const observer = new MutationObserver(schedule);
+    observer.observe(el, {
+      childList: true,
+      subtree: true,
+      attributeFilter: ["data-met"],
+    });
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
+  const owed = counts.total - counts.met;
+  const foldMet = !showMet && counts.met > 0 && owed > 0;
+  return (
+    <div ref={ref} className={clsx(styles.card, foldMet && styles.foldMet)}>
+      <Flex align="baseline" gap="2" mb="2" wrap="wrap">
+        <Heading as="h4" size="sm" mb="0">
+          {!counts.total
+            ? "Publish"
+            : owed
+              ? "Before this can publish"
+              : "Ready to publish"}
+        </Heading>
+        {counts.total > 0 && (
+          <Text size="sm" color="text-low">
+            {counts.met} of {counts.total} met
+          </Text>
+        )}
+        {counts.met > 0 && owed > 0 && (
+          <Link size="sm" onClick={() => setShowMet(!showMet)}>
+            {showMet ? "Hide met" : "Show met"}
+          </Link>
+        )}
+      </Flex>
+      {children}
+    </div>
+  );
+}
+
+// Request changes and Approve, each replaced by your verdict once you've
+// given it.
+function ReviewDecisions({
+  myVerdict,
+  reviewPopover,
+  short,
+  side,
+}: {
+  myVerdict: string | null;
+  reviewPopover: ReviewPopover;
+  short?: boolean;
+  side?: "top" | "bottom";
+}) {
+  return (
+    <>
+      {myVerdict === "changes-requested" ? (
+        <ReviewStateBadge state="changes" />
+      ) : (
+        reviewPopover(
+          <Button
+            size="md"
+            variant="outline"
+            color="red"
+            icon={revisionStatusIcon("changes-requested")}
+          >
+            {short ? "Request" : "Request changes"}
+          </Button>,
+          { decisionOnOpen: "request-changes", side },
+        )
+      )}
+      {myVerdict === "approved" ? (
+        <ReviewStateBadge state="approved" />
+      ) : (
+        reviewPopover(
+          <Button size="md" icon={revisionStatusIcon("approved")}>
+            Approve
+          </Button>,
+          { decisionOnOpen: "approve", side },
+        )
+      )}
+    </>
+  );
+}
+
+// Hands a host's render prop a callback that touches refs only when called.
+function Slot<A>({
+  render,
+  with: arg,
+}: {
+  render: (arg: A) => ReactNode;
+  with: A;
+}) {
+  return <>{render(arg)}</>;
+}
+
+export default function ReviewScroll({
+  view,
+  endpoints,
+  refresh,
+  history,
+  stickyTop,
+  heading,
+  ribbonActions,
+  copyAs,
+  notices,
+  details,
+  changes,
+  reviewPopover,
+  canReview,
+  publishBlockedReason,
+  linkedComment,
+  about,
+}: {
+  view: ReviewRequestView;
+  endpoints: ReviewEndpoints;
+  refresh: () => Promise<void>;
+  history: ReviewHistory;
+  stickyTop?: number;
+  heading: ReactNode;
+  ribbonActions: (tools: RibbonTools) => ReactNode;
+  // Copies the changes; beside the heading, not on the ribbon.
+  copyAs?: ReactNode;
+  notices: ReactNode;
+  // Given whether to name who wrote it, which the outline does when shown.
+  details: (people: boolean) => ReactNode;
+  // The changes, given what a card's comment button should open.
+  changes: (onComment: (anchor: ReviewAnchor) => void) => ReactNode;
+  reviewPopover: ReviewPopover;
+  canReview: boolean;
+  publishBlockedReason?: string;
+  linkedComment: string | null;
+  // The revision in brief, atop the outline.
+  about?: ReactNode;
+}) {
+  const { apiCall } = useAuth();
+  const { userId } = useUser();
+  const layoutRef = useRef<HTMLDivElement>(null);
+  const ribbonRef = useRef<HTMLDivElement>(null);
+  const changesRef = useRef<HTMLDivElement>(null);
+  const summaryRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const navRef = useRef<HTMLElement>(null);
+  const [headingEl, setHeadingEl] = useState<HTMLDivElement | null>(null);
+  // Where the pinned header and the action bar end.
+  const pinProbe = useRef<HTMLDivElement>(null);
+  const sections = useReviewSections(changesRef);
+  const mode = useMode(layoutRef);
+  const inline = mode === "phone";
+  // Open for review. A closed revision only shows its changes: no actions or
+  // bar to page through them, and no page marked as the one under review.
+  const active = ACTIVE.includes(view.status);
+
+  const [current, setCurrent] = useState<string>(SUMMARY);
+  // A jump's own smooth scroll doesn't move the current change on the way.
+  const lock = useRef(false);
+  const lockTimer = useRef(0);
+  const [ribbonH, setRibbonH] = useState(0);
+  // The bar's actions end where the revision's content does.
+  const [actionsEnd, setActionsEnd] = useState<number | null>(null);
+  // The comment column's header sits in the bar, right above the column.
+  const railColRef = useRef<HTMLDivElement>(null);
+  const [railBox, setRailBox] = useState<{ end: number; width: number } | null>(
+    null,
+  );
+  useEffect(() => {
+    const el = ribbonRef.current;
+    const col = railColRef.current;
+    if (!el || !headingEl || !col) return;
+    const observer = new ResizeObserver(() => {
+      const bar = el.getBoundingClientRect();
+      const rail = col.getBoundingClientRect();
+      setRibbonH(el.offsetHeight);
+      setActionsEnd(bar.right - headingEl.getBoundingClientRect().right);
+      setRailBox({ end: bar.right - rail.right, width: rail.width });
+    });
+    observer.observe(el);
+    observer.observe(headingEl);
+    observer.observe(col);
+    return () => observer.disconnect();
+  }, [headingEl]);
+
+  // The change under review: the last one whose top has passed a line a
+  // third of the way down the visible page.
+  useEffect(() => {
+    const update = () => {
+      const pin = pinProbe.current?.getBoundingClientRect().top ?? 0;
+      // The outline runs to the window's bottom from wherever it starts.
+      const nav = navRef.current;
+      if (nav) {
+        const top = Math.max(nav.getBoundingClientRect().top, pin);
+        nav.style.height = `${window.innerHeight - top}px`;
+      }
+      if (lock.current) return;
+      const line = pin + (window.innerHeight - pin) * 0.3;
+      const scroller = changesRef.current
+        ? scrollParent(changesRef.current)
+        : null;
+      const atBottom = scroller
+        ? scroller.scrollTop + scroller.clientHeight >=
+          scroller.scrollHeight - 4
+        : window.innerHeight + window.scrollY >=
+          document.documentElement.scrollHeight - 4;
+      let next = sections[0]?.key ?? SUMMARY;
+      sections.forEach((s) => {
+        if (s.el.getBoundingClientRect().top <= line) next = s.key;
+      });
+      // The Summary is never the page under review: past the changes, or at
+      // the bottom, the last one is.
+      const last = sections[sections.length - 1];
+      if (last && atBottom && window.scrollY > 0) next = last.key;
+      setCurrent(next);
+    };
+    update();
+    window.addEventListener("scroll", update, { capture: true, passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, { capture: true });
+      window.removeEventListener("resize", update);
+    };
+  }, [sections]);
+
+  // Pointing at another page stands it in for the current one, its actions
+  // and all, until the pointer leaves; using it makes it current. Picking a
+  // page holds this off until the pointer itself moves, so the page a scroll
+  // ends under doesn't take over. On a phone, the bar carries the comment
+  // sheet, so it stays put.
+  const [sheetOpen, setSheetOpen] = useState(!!linkedComment);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const pointer = useRef({ x: 0, y: 0 });
+  const previewHeldAt = useRef<{ x: number; y: number } | null>(null);
+  const holdPreview = () => {
+    previewHeldAt.current = { ...pointer.current };
+    setPreview(null);
+  };
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el || mode === "phone" || !active) {
+      setPreview(null);
+      return;
+    }
+    const pageOf = (t: EventTarget | null) => {
+      if (!(t instanceof Node) || !el.contains(t)) return null;
+      return sections.find((s) => s.el.contains(t))?.key ?? null;
+    };
+    const over = (e: PointerEvent) => {
+      if (e.pointerType !== "mouse" || previewHeldAt.current) return;
+      setPreview(pageOf(e.target));
+    };
+    const move = (e: PointerEvent) => {
+      pointer.current = { x: e.clientX, y: e.clientY };
+      const held = previewHeldAt.current;
+      if (!held || e.pointerType !== "mouse") return;
+      if (Math.hypot(e.clientX - held.x, e.clientY - held.y) < 4) return;
+      previewHeldAt.current = null;
+      setPreview(pageOf(e.target));
+    };
+    const leave = () => {
+      previewHeldAt.current = null;
+      setPreview(null);
+    };
+    el.addEventListener("pointerover", over);
+    el.addEventListener("pointerleave", leave);
+    window.addEventListener("pointermove", move, { passive: true });
+    return () => {
+      el.removeEventListener("pointerover", over);
+      el.removeEventListener("pointerleave", leave);
+      window.removeEventListener("pointermove", move);
+    };
+  }, [sections, mode, active]);
+  const shown = preview ?? current;
+  // At the summary its own conversation takes comments.
+  const sheetShown = inline && sheetOpen && current !== SUMMARY;
+  const commitShown = () => {
+    if (shown === current) return;
+    lockScroll();
+    setCurrent(shown);
+  };
+
+  // A page's actions sit below it. The phone's bar (null) is pinned to the
+  // window instead.
+  const [dockSlot, setDockSlot] = useState<HTMLElement | null | undefined>();
+  useLayoutEffect(() => {
+    const page =
+      mode === "phone"
+        ? null
+        : shown === SUMMARY
+          ? summaryRef.current
+          : sections.find((s) => s.key === shown)?.el;
+    setDockSlot(
+      page?.querySelector<HTMLElement>(":scope > [data-review-dock-slot]") ??
+        null,
+    );
+  }, [sections, shown, mode]);
+
+  const order = [...sections.map((s) => s.key), SUMMARY];
+  const index = order.indexOf(shown);
+
+  const lockScroll = () => {
+    holdPreview();
+    lock.current = true;
+    window.clearTimeout(lockTimer.current);
+    lockTimer.current = window.setTimeout(() => {
+      lock.current = false;
+    }, 900);
+  };
+  // Each request counts up, so asking again re-arms a bypass undone since.
+  const [bypassAsked, setBypassAsked] = useState(0);
+  const startPublish = (bypass: boolean) => {
+    if (bypass) setBypassAsked((n) => n + 1);
+    go(SUMMARY);
+  };
+  // The Summary's publish controls, from the action bar.
+  const [publishOpen, setPublishOpen] = useState(false);
+  const publishPopover = (trigger: ReactNode, bypass: boolean) => (
+    <Popover
+      open={publishOpen}
+      onOpenChange={setPublishOpen}
+      side="bottom"
+      align="end"
+      showArrow={false}
+      maxHeight="70vh"
+      contentClassName={styles.publishPopover}
+      trigger={trigger}
+      content={
+        <PublishChecklist>
+          <ReviewPublishPanel
+            view={view}
+            refreshView={refresh}
+            reviewTodo={reviewTodoSummary(view)}
+            publishBlockedReason={publishBlockedReason}
+            bypassAsked={bypass ? 1 : 0}
+          />
+        </PublishChecklist>
+      }
+    />
+  );
+
+  const go = (key: string) => {
+    const el =
+      key === SUMMARY
+        ? summaryRef.current
+        : sections.find((s) => s.key === key)?.el;
+    if (!el) return;
+    lockScroll();
+    setCurrent(
+      key === SUMMARY ? (sections[sections.length - 1]?.key ?? SUMMARY) : key,
+    );
+    scrollToEl(el);
+  };
+  const scrollToEl = (el: HTMLElement, buffer = 16) => {
+    const pin = pinProbe.current?.getBoundingClientRect().top ?? 0;
+    const delta = el.getBoundingClientRect().top - pin - buffer;
+    if (Math.abs(delta) < 2) return;
+    const scroller = scrollParent(el);
+    const behavior = prefersReducedMotion() ? "auto" : "smooth";
+    if (scroller) scroller.scrollBy({ top: delta, behavior });
+    else window.scrollBy({ top: delta, behavior });
+  };
+
+  // Comments: beside their change if it's on the page, otherwise with the
+  // conversation in the summary.
+  const threads = useMemo(
+    () => commentThreads({ view, history }),
+    [view, history],
+  );
+  // General comments, and any whose line isn't on the page, sit level with
+  // the revision's heading. A verdict with nothing said shows with reviewers.
+  const placed = useMemo(() => {
+    const top = headingEl;
+    const first = sections[0]?.key ?? SUMMARY;
+    return threads.flatMap((item): Placed[] => {
+      if (item.kind !== "comment") return [];
+      const at = placeOf(item.comment, sections);
+      if (at) return [{ item, ...at }];
+      const said = !!item.comment.text || item.comment.deleted;
+      return said && top ? [{ item, section: first, el: top }] : [];
+    });
+  }, [threads, sections, headingEl]);
+
+  // Yours, while it stands: the dock shows it instead of offering it again.
+  const myVerdict =
+    view.verdicts.find((v) => v.userId === userId && !v.stale)?.decision ??
+    null;
+  const requesters = new Set(
+    view.verdicts
+      .filter((v) => !v.stale && v.decision === "changes-requested")
+      .map((v) => v.userId),
+  );
+  const flagged = new Set(
+    placed
+      .filter(
+        (p) =>
+          p.item.comment.decision === "request-changes" &&
+          requesters.has(p.item.comment.author?.id ?? ""),
+      )
+      .map((p) => p.section),
+  );
+  // General threads sit at the heading; they aren't about any one change.
+  const commented = new Set(
+    placed.filter((p) => p.el !== headingEl).map((p) => p.section),
+  );
+
+  // Threads open on their change. One you click stays open until you move
+  // on to another change.
+  const [openOverride, setOpenOverride] = useState<Record<string, true>>({});
+  const [openedAt, setOpenedAt] = useState(current);
+  if (openedAt !== current) {
+    setOpenedAt(current);
+    setOpenOverride({});
+  }
+  const isOpen = (p: Placed) =>
+    !!openOverride[p.item.comment.id] ||
+    p.section === current ||
+    (!!linkedComment && threadHas(p.item, linkedComment));
+  const openThread = (id: string) =>
+    setOpenOverride((o) => ({ ...o, [id]: true }));
+  // The thread you're working in, while it's open; clicking elsewhere ends it.
+  const [activeThread, setActiveThread] = useState<string | null>(null);
+  useEffect(() => {
+    if (!activeThread) return;
+    const onDown = (e: PointerEvent) => {
+      if (e.target instanceof Element && e.target.closest("[data-rail-card]")) {
+        return;
+      }
+      setActiveThread(null);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [activeThread]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [allOpen, setAllOpen] = useState(false);
+  const commentCount = placed.reduce(
+    (n, p) => n + 1 + p.item.replies.length,
+    0,
+  );
+
+  const canRequestChanges = canReview && view.permissions.canRequestChanges;
+  const post = async (
+    text: string,
+    anchor: ReviewAnchor | null,
+    requestChanges = false,
+  ) => {
+    await apiCall(endpoints.commentUrl, {
+      method: "POST",
+      body: endpoints.commentBody(
+        text,
+        anchor,
+        requestChanges && canRequestChanges,
+      ),
+    });
+    await refresh();
+  };
+  const mine = (c: ReviewComment) =>
+    view.permissions.canComment && !!c.text && c.author?.id === userId;
+  const own: OwnComments = {
+    canEdit: mine,
+    canDelete: (c) => mine(c) && c.decision === "comment",
+    onEdit: async (id, text) => {
+      await apiCall(endpoints.ownCommentUrl(id), {
+        method: "PUT",
+        body: JSON.stringify({ comment: text }),
+      });
+      await refresh();
+    },
+    onDelete: async (id) => {
+      await apiCall(endpoints.ownCommentUrl(id), { method: "DELETE" });
+      await refresh();
+    },
+  };
+  const reply = (parentId: string, text: string) =>
+    post(text, { type: "comment", id: parentId });
+  const reacting: Reacting | null = view.permissions.canComment
+    ? {
+        userId: userId ?? null,
+        onAdd: (id, char) =>
+          post(char, { type: "comment", id, reaction: true }),
+        onRemove: own.onDelete,
+      }
+    : null;
+
+  // A deep link opens its thread, wherever it is, and brings it into view.
+  const placedCount = placed.length;
+  useEffect(() => {
+    if (!linkedComment) return;
+    const timer = window.setTimeout(() => flashComment(linkedComment), 450);
+    return () => window.clearTimeout(timer);
+  }, [linkedComment, placedCount]);
+
+  const draftEl = draft
+    ? ((draft.anchor ? changeElement(draft.anchor) : null) ??
+      (draft.anchor ? null : headingEl) ??
+      sections.find((s) => s.key === draft.section)?.el ??
+      null)
+    : null;
+  // Narrow, a thread whose line has its own comment icon needs no marker.
+  const [bubbled, setBubbled] = useState<Set<string>>(new Set());
+  useLayoutEffect(() => {
+    const icons = inline
+      ? [
+          ...(contentRef.current?.querySelectorAll<HTMLElement>(
+            "[data-comment-on]",
+          ) ?? []),
+        ]
+      : [];
+    const spots = icons.map(
+      (el) => JSON.parse(el.dataset.commentOn ?? "") as ReviewAnchor,
+    );
+    // Icons that name the threads they show, as the raw diff's lines do.
+    const shown = new Set(
+      icons.flatMap((el) => el.dataset.commentIds?.split(" ") ?? []),
+    );
+    const ids = placed
+      .filter((p) => {
+        const at = p.item.comment.anchor;
+        return (
+          shown.has(p.item.comment.id) ||
+          (!!at && spots.some((spot) => anchorCovers(spot, at)))
+        );
+      })
+      .map((p) => p.item.comment.id);
+    setBubbled((prev) =>
+      ids.length === prev.size && ids.every((id) => prev.has(id))
+        ? prev
+        : new Set(ids),
+    );
+  }, [placed, sections, inline]);
+  const unbubbled = inline
+    ? placed.filter((p) => !bubbled.has(p.item.comment.id))
+    : placed;
+  // Narrow, threads on the same spot share one marker, with their count.
+  const marked = inline
+    ? unbubbled.filter(
+        (p, i) => unbubbled.findIndex((q) => q.el === p.el) === i,
+      )
+    : unbubbled;
+  const markerCount = (p: Placed) =>
+    unbubbled.filter((q) => q.el === p.el && !q.item.comment.deleted).length;
+  const railIds = [
+    ...marked.map((p) => p.item.comment.id),
+    // Narrow, a draft is written in the sheet.
+    ...(draft && draftEl && !inline ? ["draft"] : []),
+  ];
+  const railAnchors = useMemo(() => {
+    const m = new Map(placed.map((p) => [p.item.comment.id, p.el]));
+    if (draftEl) m.set("draft", draftEl);
+    return m;
+  }, [placed, draftEl]);
+  const focusId =
+    draft && draftEl
+      ? "draft"
+      : (placed.find((p) => openOverride[p.item.comment.id])?.item.comment.id ??
+        placed.find((p) => p.section === current)?.item.comment.id ??
+        null);
+  const { layout, cardRef } = useRailLayout({
+    rail: railRef,
+    ids: railIds,
+    anchors: railAnchors,
+    focusId,
+  });
+  // A card takes its place before it may glide, so it appears at its line
+  // rather than sliding down from the rail's top.
+  const [settled, setSettled] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    const ids = Object.keys(layout.tops);
+    if (ids.length === settled.size && ids.every((id) => settled.has(id)))
+      return;
+    const frame = requestAnimationFrame(() => setSettled(new Set(ids)));
+    return () => cancelAnimationFrame(frame);
+  }, [layout.tops, settled]);
+  const railItemClass = (id: string) =>
+    clsx(
+      styles.railItem,
+      layout.tops[id] === undefined && styles.railItemUnplaced,
+      !settled.has(id) && styles.railItemFresh,
+    );
+
+  const here = placed.filter((p) => p.section === shown);
+
+  // Which change is under review. On a phone, the page you're on. Wider,
+  // only while you're at it: pointing at it, or in its comments.
+  const engaged =
+    mode === "phone"
+      ? shown
+      : (preview ??
+        draft?.section ??
+        placed.find((p) => p.item.comment.id === activeThread)?.section ??
+        null);
+  useEffect(() => {
+    if (sections.length < 1) return;
+    // The Summary isn't a page you select.
+    sections.forEach((s) =>
+      s.el.setAttribute("data-review-dim", s.key === engaged ? "0" : "1"),
+    );
+  }, [sections, engaged]);
+  // Working in a thread makes its change the current one; a general thread,
+  // at the heading, isn't about any one change.
+  const focusThread = (p: Placed) => {
+    setActiveThread(p.item.comment.id);
+    if (p.el === headingEl || p.section === current) return;
+    lockScroll();
+    setCurrent(p.section);
+  };
+  // Brings the line a thread is about to the top, with room above it.
+  const revealThread = (p: Placed) => {
+    lockScroll();
+    scrollToEl(p.el, 56);
+  };
+  const jumpToThread = (p: Placed) => {
+    openThread(p.item.comment.id);
+    focusThread(p);
+    revealThread(p);
+    if (inline) setSheetOpen(true);
+  };
+  // As they sit down the page: the revision's own first, then by change.
+  const pageOrder = [...placed].sort((a, b) =>
+    a.el === b.el
+      ? 0
+      : a.el.compareDocumentPosition(b.el) & Node.DOCUMENT_POSITION_FOLLOWING
+        ? -1
+        : 1,
+  );
+  const startComment = (requestChanges = false) => {
+    if (inline) setSheetOpen(true);
+    if (!view.permissions.canComment) return;
+    // From the summary, a comment on the revision as a whole, at its top.
+    if (current === SUMMARY) {
+      const first = sections[0]?.key ?? SUMMARY;
+      setDraft({ anchor: null, section: first, requestChanges });
+      window.scrollTo({
+        top: 0,
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
+      return;
+    }
+    const key = current;
+    setDraft({
+      anchor: sections.find((s) => s.key === key)?.anchor ?? null,
+      section: key,
+      requestChanges,
+    });
+  };
+
+  const commentOn = (anchor: ReviewAnchor) => {
+    const at = changeElement(anchor);
+    const section = sections.find(
+      (s) => !!at && (s.el === at || s.el.contains(at)),
+    );
+    // Narrow, the icon on a line with comments opens them.
+    // Its own thread first, else one inside it.
+    const thread = (test: (at: ReviewAnchor) => boolean) =>
+      pageOrder.find(
+        (p) => !!p.item.comment.anchor && test(p.item.comment.anchor),
+      );
+    const existing = inline
+      ? (thread((at) => sameSpot(at, anchor)) ??
+        thread((at) => anchorCovers(anchor, at)))
+      : undefined;
+    if (existing) {
+      jumpToThread(existing);
+      return;
+    }
+    setDraft({
+      anchor,
+      section: section?.key ?? current,
+      requestChanges: false,
+    });
+    if (section) {
+      lockScroll();
+      setCurrent(section.key);
+    }
+    if (at) scrollToEl(at, 56);
+    if (inline) setSheetOpen(true);
+  };
+
+  // A click on a page you're not on makes it current and goes to it. One on
+  // a control, or the end of a text selection, makes it current where it is.
+  const selectPage = (e: React.MouseEvent) => {
+    if (!active) return;
+    const t = e.target as HTMLElement;
+    const key = sections.find((s) => s.el.contains(t))?.key;
+    if (!key || key === current) return;
+    // Off the phone, a page isn't somewhere to go: it's already in view.
+    if (
+      mode !== "phone" ||
+      t.closest(INTERACTIVE) ||
+      window.getSelection()?.toString()
+    ) {
+      lockScroll();
+      setCurrent(key);
+    } else {
+      go(key);
+    }
+  };
+  const setDraftMode = (requestChanges: boolean) =>
+    setDraft((d) => d && { ...d, requestChanges });
+  const toggleComments = () => {
+    if (sheetShown) {
+      setSheetOpen(false);
+      setDraft(null);
+    } else {
+      startComment();
+    }
+  };
+  const placeDock = (dock: ReactNode) =>
+    dockSlot ? createPortal(dock, dockSlot) : dock;
+
+  const sectionState: SectionState = {
+    index: (key) => sections.findIndex((s) => s.key === key),
+    total: sections.length,
+    flagged: (key) => flagged.has(key),
+    pending: draft?.anchor ?? null,
+    active:
+      placed.find((p) => p.item.comment.id === activeThread)?.item.comment
+        .anchor ?? null,
+  };
+
+  const changeCount = sections.length;
+
+  const outlineItem = (s: Section, i: number) => (
+    <button
+      key={`${s.key}:${i}`}
+      type="button"
+      className={clsx(
+        styles.outlineItem,
+        current === s.key && styles.outlineItemCurrent,
+      )}
+      onClick={() => go(s.key)}
+    >
+      <SectionGlyph
+        commented={commented.has(s.key)}
+        flagged={flagged.has(s.key)}
+        current={current === s.key}
+      />
+      <span className={styles.outlineLabel}>{s.label}</span>
+    </button>
+  );
+
+  const pagerLabel =
+    shown === SUMMARY || changeCount === 0 ? (
+      <>Summary</>
+    ) : (
+      <>
+        <span className={styles.pagerWord}>Change </span>
+        <b>{index + 1}</b> of {changeCount}
+      </>
+    );
+
+  const sectionThreads = (list: Placed[]) =>
+    list.map((p) => (
+      <RailThread
+        key={p.item.comment.id}
+        placed={p}
+        view={view}
+        own={own}
+        open={isOpen(p)}
+        dim={false}
+        rule={ruleNo(sections, p.section, p.item.comment.anchor)}
+        canReply={view.permissions.canComment}
+        onReply={reply}
+        onOpen={() => openThread(p.item.comment.id)}
+        reacting={reacting}
+      />
+    ));
+
+  // On a phone, comments open in a sheet above the bar.
+  const commentSheet = inline && (
+    <div className={clsx(styles.reveal, sheetShown && styles.revealOpen)}>
+      <div>
+        <div className={styles.sheet}>
+          <Flex align="center" mb="2">
+            <Text weight="semibold">
+              {shown === SUMMARY
+                ? "Comments"
+                : `Comments on ${
+                    sections.find((s) => s.key === shown)?.label ??
+                    "this change"
+                  }`}
+            </Text>
+            <Box ml="auto">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setSheetOpen(false);
+                  setDraft(null);
+                }}
+              >
+                Close
+              </Button>
+            </Box>
+          </Flex>
+          <Flex direction="column" gap="2">
+            {shown === SUMMARY ? null : (
+              <>
+                {sectionThreads(here)}
+                {here.length === 0 && !draft && (
+                  <Text size="sm" color="text-low">
+                    No comments on this change yet.
+                  </Text>
+                )}
+              </>
+            )}
+            {draft && draft.section === shown && (
+              <DraftCard
+                bare
+                draft={draft}
+                view={view}
+                rule={ruleNo(sections, draft.section, draft.anchor)}
+                placed={sheetShown}
+                canRequestChanges={canRequestChanges}
+                onMode={setDraftMode}
+                onCancel={() => setDraft(null)}
+                onPost={async (text) => {
+                  await post(text, draft.anchor, draft.requestChanges);
+                  setDraft(null);
+                }}
+              />
+            )}
+            {!draft && shown !== SUMMARY && view.permissions.canComment && (
+              <Box>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => startComment()}
+                >
+                  Add comment
+                </Button>
+              </Box>
+            )}
+          </Flex>
+        </div>
+      </div>
+    </div>
+  );
+  return (
+    <div
+      ref={layoutRef}
+      className={clsx(
+        styles.layout,
+        mode === "phone" && styles.phone,
+        mode === "mid" && styles.noOutline,
+      )}
+      style={
+        {
+          "--review-sticky-top":
+            stickyTop === undefined ? "var(--tabs-bottom)" : `${stickyTop}px`,
+          ...(actionsEnd !== null && {
+            "--review-actions-end": `${actionsEnd}px`,
+          }),
+          "--review-ribbon-h": `${ribbonH}px`,
+        } as React.CSSProperties
+      }
+    >
+      <div ref={pinProbe} className={styles.pinProbe} aria-hidden />
+      <div ref={ribbonRef} className={styles.ribbon}>
+        <div className={styles.ribbonActions}>
+          <Slot
+            render={ribbonActions}
+            with={{ startPublish, publishPopover }}
+          />
+        </div>
+        {/* Wide, over the comment column; narrow, after the actions. */}
+        {(inline || railBox) && (
+          <div
+            className={clsx(
+              styles.ribbonComments,
+              inline && styles.ribbonCommentsInline,
+            )}
+            style={
+              !inline && railBox
+                ? { right: railBox.end, width: railBox.width }
+                : undefined
+            }
+          >
+            {!inline && <span>Comments · {commentCount}</span>}
+            <Popover
+              open={allOpen}
+              onOpenChange={setAllOpen}
+              side="bottom"
+              align="end"
+              showArrow={false}
+              maxHeight={420}
+              contentClassName={styles.allComments}
+              trigger={
+                <span className={styles.allCommentsTrigger}>
+                  <Tooltip content="All comments">
+                    <IconButton
+                      type="button"
+                      size="2"
+                      variant="ghost"
+                      color="gray"
+                      aria-label="All comments"
+                      style={{ margin: 0 }}
+                    >
+                      <PiChatsCircle size={18} />
+                    </IconButton>
+                  </Tooltip>
+                </span>
+              }
+              content={
+                pageOrder.length ? (
+                  pageOrder.map((p) => (
+                    <button
+                      key={p.item.comment.id}
+                      type="button"
+                      className={styles.threadHead}
+                      onClick={() => {
+                        setAllOpen(false);
+                        jumpToThread(p);
+                      }}
+                    >
+                      <ThreadLine
+                        placed={p}
+                        label={p.item.comment.author?.name || null}
+                        byline
+                      />
+                    </button>
+                  ))
+                ) : (
+                  <Text as="div" size="sm" color="text-low">
+                    No comments yet
+                  </Text>
+                )
+              }
+            />
+          </div>
+        )}
+      </div>
+
+      {mode === "full" && (
+        <nav ref={navRef} className={styles.outline} aria-label="Changes">
+          <ScrollArea className={styles.about}>
+            <div className={styles.aboutBody}>
+              {about}
+              <ReviewerList view={view} mutate={refresh} compact />
+            </div>
+          </ScrollArea>
+          <div className={styles.outlineHead}>Changes</div>
+          <ScrollArea className={styles.outlineScroll}>
+            <div className={styles.outlineList}>
+              {sections.map(outlineItem)}
+              <Separator size="4" my="2" />
+              <button
+                type="button"
+                className={clsx(
+                  styles.outlineItem,
+                  current === SUMMARY && styles.outlineItemCurrent,
+                )}
+                onClick={() => go(SUMMARY)}
+              >
+                <SectionGlyph
+                  commented={false}
+                  flagged={false}
+                  current={current === SUMMARY}
+                />
+                <span className={styles.outlineLabel}>Summary</span>
+              </button>
+            </div>
+          </ScrollArea>
+        </nav>
+      )}
+
+      <div className={clsx(styles.main, inline && styles.mainRibbon)}>
+        <div
+          ref={contentRef}
+          className={clsx(
+            styles.content,
+            !active && styles.noDock,
+            active && mode !== "phone" && styles.pageActionRoom,
+          )}
+        >
+          <div ref={setHeadingEl} className={styles.heading}>
+            <div className={styles.headingMain}>{heading}</div>
+            {copyAs && <div className={styles.headingActions}>{copyAs}</div>}
+          </div>
+          <div className={styles.details}>{details(mode !== "full")}</div>
+          {notices}
+          <div ref={changesRef} className={styles.changes} onClick={selectPage}>
+            <ReviewSectionState.Provider value={sectionState}>
+              <Slot render={changes} with={commentOn} />
+            </ReviewSectionState.Provider>
+          </div>
+
+          <div ref={summaryRef} className={styles.summary}>
+            <div className={styles.sectionHead}>
+              <Heading as="h3" size="md" mb="0">
+                Summary
+              </Heading>
+            </div>
+            <Flex direction="column" gap="4">
+              {canReview && (
+                <div className={styles.card}>
+                  <Heading as="h4" size="sm" mb="1">
+                    Your review
+                  </Heading>
+                  <Text as="div" color="text-low" mb="3">
+                    {myVerdict === "approved"
+                      ? "You approved this draft"
+                      : myVerdict === "changes-requested"
+                        ? "You requested changes to this draft"
+                        : "Approve this draft, or request changes before it publishes"}
+                  </Text>
+                  <Flex justify="end">
+                    <div className={styles.decisions}>
+                      <ReviewDecisions
+                        myVerdict={myVerdict}
+                        reviewPopover={reviewPopover}
+                      />
+                    </div>
+                  </Flex>
+                </div>
+              )}
+              {active && (
+                <PublishChecklist>
+                  <ReviewPublishPanel
+                    view={view}
+                    refreshView={refresh}
+                    reviewTodo={reviewTodoSummary(view)}
+                    publishBlockedReason={publishBlockedReason}
+                    bypassAsked={bypassAsked}
+                    publishPlaceholder={!canReview}
+                  />
+                </PublishChecklist>
+              )}
+              {mode !== "full" && (
+                <div className={styles.card}>
+                  <ReviewerList view={view} mutate={refresh} />
+                </div>
+              )}
+            </Flex>
+            <DockSlot />
+          </div>
+
+          {active &&
+            mode !== "phone" &&
+            dockSlot &&
+            shown !== SUMMARY &&
+            placeDock(
+              // Just the page's own actions, shown while it's hovered.
+              <div
+                className={styles.pageActions}
+                onPointerDown={commitShown}
+                onFocus={commitShown}
+              >
+                {canRequestChanges && (
+                  <Button
+                    variant="outline"
+                    color="red"
+                    size="md"
+                    icon={revisionStatusIcon("changes-requested")}
+                    onClick={() => startComment(true)}
+                  >
+                    Request changes
+                  </Button>
+                )}
+                {view.permissions.canComment && (
+                  <Button
+                    variant="outline"
+                    size="md"
+                    icon={<PiChatCircle />}
+                    onClick={() => startComment()}
+                  >
+                    Comment…
+                  </Button>
+                )}
+              </div>,
+            )}
+          {active &&
+            mode === "phone" &&
+            dockSlot !== undefined &&
+            placeDock(
+              <div
+                className={styles.dockWrap}
+                onPointerDown={commitShown}
+                onFocus={commitShown}
+              >
+                {commentSheet}
+                <div className={styles.dock}>
+                  <Button
+                    variant="outline"
+                    size="md"
+                    icon={<PiCaretLeft />}
+                    disabled={index <= 0}
+                    onClick={() => go(order[Math.max(0, index - 1)])}
+                  >
+                    Previous
+                  </Button>
+                  <DropdownMenu
+                    menuSide="top"
+                    menuPlacement="start"
+                    trigger={
+                      <button type="button" className={styles.pagerMenu}>
+                        <span key={shown} className={styles.pagerLabelChange}>
+                          {pagerLabel}
+                        </span>
+                        <PiCaretDown aria-hidden />
+                      </button>
+                    }
+                  >
+                    {sections.map((s, i) => (
+                      <DropdownMenuItem
+                        key={`${s.key}:${i}`}
+                        onClick={() => go(s.key)}
+                      >
+                        <Flex align="center" gap="2">
+                          <SectionGlyph
+                            commented={commented.has(s.key)}
+                            flagged={flagged.has(s.key)}
+                            current={shown === s.key}
+                          />
+                          {s.label}
+                        </Flex>
+                      </DropdownMenuItem>
+                    ))}
+                    <DropdownMenuItem onClick={() => go(SUMMARY)}>
+                      <Flex align="center" gap="2">
+                        <SectionGlyph
+                          commented={false}
+                          flagged={false}
+                          current={shown === SUMMARY}
+                        />
+                        Summary
+                      </Flex>
+                    </DropdownMenuItem>
+                  </DropdownMenu>
+                  <span className={styles.dockSpacer} />
+                  {canRequestChanges && shown !== SUMMARY && (
+                    <IconButton
+                      type="button"
+                      size={radixSize("md")}
+                      variant="ghost"
+                      color="red"
+                      aria-label="Request changes"
+                      className={styles.dockIcon}
+                      onClick={() => startComment(true)}
+                    >
+                      {revisionStatusIcon("changes-requested")}
+                    </IconButton>
+                  )}
+                  {(view.permissions.canComment || here.length > 0) && (
+                    <IconButton
+                      type="button"
+                      size={radixSize("md")}
+                      variant="ghost"
+                      aria-label={
+                        here.length ? `${here.length} comments` : "Comment"
+                      }
+                      className={styles.dockIcon}
+                      onClick={toggleComments}
+                    >
+                      <CommentCount count={here.length} />
+                    </IconButton>
+                  )}
+                  {shown !== SUMMARY ? (
+                    <Button
+                      size="md"
+                      icon={<PiCaretRight />}
+                      iconPosition="right"
+                      onClick={() =>
+                        go(order[Math.min(order.length - 1, index + 1)])
+                      }
+                    >
+                      Next
+                    </Button>
+                  ) : canReview ? (
+                    <ReviewDecisions
+                      myVerdict={myVerdict}
+                      reviewPopover={reviewPopover}
+                      short
+                      side="top"
+                    />
+                  ) : null}
+                </div>
+              </div>,
+            )}
+        </div>
+
+        {/* Narrow, over the content's edge: a marker per thread whose line
+            has no comment icon of its own. */}
+        <div ref={railColRef} className={styles.railColumn}>
+          <div
+            ref={railRef}
+            className={styles.rail}
+            data-ready={layout.ready ? "" : undefined}
+            style={{ height: layout.height }}
+          >
+            {marked.map((p) => {
+              const id = p.item.comment.id;
+              if (inline) {
+                return (
+                  <div
+                    key={id}
+                    ref={cardRef(id)}
+                    className={clsx(railItemClass(id), styles.railMarker)}
+                    style={{
+                      transform: `translateY(${layout.tops[id] ?? 0}px)`,
+                    }}
+                  >
+                    <CommentBubble
+                      shown
+                      count={markerCount(p) > 1 ? markerCount(p) : 0}
+                      aria-label={
+                        markerCount(p) > 1
+                          ? `Open ${markerCount(p)} comments`
+                          : "Open comment"
+                      }
+                      onClick={() => jumpToThread(p)}
+                    />
+                  </div>
+                );
+              }
+              return (
+                <div
+                  key={id}
+                  ref={cardRef(id)}
+                  className={railItemClass(id)}
+                  data-rail-card
+                  style={{
+                    transform: `translateY(${layout.tops[id] ?? 0}px)`,
+                  }}
+                  onPointerDown={() => focusThread(p)}
+                  onFocus={() => focusThread(p)}
+                  onClick={(e) => {
+                    // Not while writing in it or selecting its text.
+                    if (
+                      e.target instanceof Element &&
+                      e.target.closest("[contenteditable='true'], textarea")
+                    ) {
+                      return;
+                    }
+                    if (window.getSelection()?.isCollapsed === false) return;
+                    revealThread(p);
+                  }}
+                >
+                  <RailThread
+                    placed={p}
+                    view={view}
+                    own={own}
+                    open={isOpen(p)}
+                    active={activeThread === id && isOpen(p)}
+                    dim={false}
+                    rule={ruleNo(sections, p.section, p.item.comment.anchor)}
+                    canReply={view.permissions.canComment}
+                    onReply={reply}
+                    onOpen={() => openThread(id)}
+                    reacting={reacting}
+                  />
+                </div>
+              );
+            })}
+            {draft && draftEl && !inline && (
+              <div
+                ref={cardRef("draft")}
+                className={railItemClass("draft")}
+                style={{
+                  transform: `translateY(${layout.tops.draft ?? 0}px)`,
+                }}
+              >
+                <DraftCard
+                  draft={draft}
+                  view={view}
+                  rule={ruleNo(sections, draft.section, draft.anchor)}
+                  placed={layout.tops.draft !== undefined}
+                  canRequestChanges={canRequestChanges}
+                  onMode={setDraftMode}
+                  onCancel={() => setDraft(null)}
+                  onPost={async (text) => {
+                    await post(text, draft.anchor, draft.requestChanges);
+                    setDraft(null);
+                  }}
+                />
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

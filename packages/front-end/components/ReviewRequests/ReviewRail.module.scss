@@ -1,0 +1,204 @@
+// A comment's actions show while it's hovered or focused, or a menu of its
+// is open.
+.actions {
+  opacity: 0;
+  transition: opacity 0.1s ease-in;
+}
+
+.comment:hover .actions,
+.comment:focus-within .actions,
+.actions:has([data-state="open"]) {
+  opacity: 1;
+}
+
+// Touch screens have no hover, so the actions would never show.
+@media (hover: none) {
+  .actions {
+    opacity: 1;
+  }
+}
+
+// A thread's reply shows while you point at or work in its thread or card.
+.threadReply {
+  opacity: 0;
+  transition: opacity 0.1s ease-in;
+}
+
+:global([data-thread]):hover .threadReply,
+:global([data-thread]):focus-within .threadReply {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .threadReply {
+    opacity: 1;
+  }
+}
+
+// While a reply is being written, its thread shows no other actions.
+.replying .actions {
+  display: none;
+}
+
+// The tag a comment points at doubles as its "Show in Changes" button.
+.anchorTag {
+  all: unset;
+  cursor: pointer;
+  display: inline-flex;
+  border-radius: var(--radius-1);
+
+  &:hover :global(.rt-Badge),
+  &:focus-visible :global(.rt-Badge) {
+    background: var(--violet-a3);
+    color: var(--violet-11);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+    outline-offset: 2px;
+  }
+}
+
+.jumpIcon {
+  display: none;
+  margin-left: 2px;
+
+  .anchorTag:hover &,
+  .anchorTag:focus-visible & {
+    display: inline;
+  }
+}
+
+.reactButton {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-2);
+  color: var(--gray-10);
+  cursor: pointer;
+
+  svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  &:hover,
+  &[data-state="open"] {
+    background: var(--gray-a3);
+    color: var(--gray-12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+}
+
+.reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.reaction {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--gray-a5);
+  background: var(--gray-a2);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--violet-7);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+}
+
+.reactionMine {
+  background: var(--violet-a3);
+  border-color: var(--violet-a7);
+  color: var(--violet-11);
+}
+
+// Icons sit at the emoji's size, on its baseline.
+.reactionIcon {
+  display: inline-flex;
+  width: 1.15em;
+  height: 1.15em;
+
+  svg {
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.reactionCode {
+  font-family: var(--code-font-family);
+  font-size: 11px;
+  color: var(--gray-11);
+}
+
+.reactionCount {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.picker {
+  width: 284px;
+}
+
+// Always three rows, so searching doesn't resize it.
+.pickerGrid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(3, 32px);
+  gap: 2px;
+}
+
+.pickerEmoji {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  border-radius: var(--radius-2);
+  font-size: 18px;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+}
+
+.pickerNone {
+  grid-column: 1 / -1;
+  padding: var(--space-2);
+  font-size: var(--font-size-1);
+  color: var(--gray-10);
+}

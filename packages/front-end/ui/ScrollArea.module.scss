@@ -42,6 +42,12 @@
   isolation: isolate;
 }
 
+// The viewport is out of the tab order, so it only takes focus from a click
+// on blank space; a ring around the whole area then is noise.
+.root > :global(.rt-ScrollAreaViewportFocusRing) {
+  display: none;
+}
+
 .shadowed {
   position: relative;
 }

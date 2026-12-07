@@ -1,0 +1,23 @@
+// A checklist row: what publishing still needs, or what it already has.
+.todo {
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--gray-a4);
+  animation: todoIn 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.todo[data-met="1"] {
+  color: var(--gray-11);
+}
+
+@keyframes todoIn {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .todo {
+    animation: none;
+  }
+}

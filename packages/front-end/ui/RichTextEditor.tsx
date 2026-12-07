@@ -495,6 +495,7 @@ export default forwardRef<RichTextEditorHandle, Props>(function RichTextEditor(
       onPickImage={allowImages ? openFilePicker : undefined}
       simple={simpleToolbar}
       inset={collapsibleToolbar}
+      mentions={mentions}
     />
   );
 

@@ -251,6 +251,7 @@ const comment = (
   anchor: null,
   decision,
   anchorMissing: false,
+  deleted: false,
   ...over,
 });
 
@@ -298,6 +299,46 @@ describe("commentThreads", () => {
       ["verdict:u_Carol:2026-11-05T07:00:00Z", []],
       ["req"],
     ]);
+  });
+
+  it("keeps reactions off the thread, on the comment they react to", () => {
+    const react = (id: string, on: string, at: string, text = "👍") =>
+      comment(id, "Carol", "comment", at, {
+        text,
+        anchor: { type: "comment", id: on, reaction: true },
+      });
+    const first = react("x1", "r1", "2026-11-05T09:50:00Z");
+    const second = react("x2", "r1", "2026-11-05T09:45:00Z", "🎉");
+    const items = commentThreads({
+      view: { comments: [changes, reply, first, second], verdicts: [] },
+      history: NO_HISTORY,
+    });
+    const thread = items.find(
+      (i) => i.kind === "comment" && i.comment.id === "v1",
+    );
+    expect(thread).toMatchObject({
+      replies: [reply],
+      reactions: { r1: [second, first] },
+    });
+    expect(items).toHaveLength(1);
+  });
+
+  it("keeps replies under a deleted comment's placeholder", () => {
+    const placeholder = comment("d1", "", "comment", "2026-11-05T10:00:00Z", {
+      author: null,
+      text: "",
+      deleted: true,
+    });
+    const orphan = comment("r3", "Alice", "comment", "2026-11-05T10:10:00Z", {
+      anchor: { type: "comment", id: "d1" },
+    });
+    const items = commentThreads({
+      view: { comments: [placeholder, orphan], verdicts: [] },
+      history: NO_HISTORY,
+    });
+    expect(
+      items.map((i) => i.kind === "comment" && [i.comment.id, i.replies]),
+    ).toEqual([["d1", [orphan]]]);
   });
 
   it("shows a verdict without a comment once, as its own line", () => {
@@ -380,6 +421,9 @@ describe("anchor labels", () => {
       "Max items",
     );
     expect(anchorFieldLabel({ type: "path", path: "" })).toBe("Changes");
+    expect(anchorFieldLabel({ type: "path", path: "/value/large/1" })).toBe(
+      "Large",
+    );
   });
 });
 

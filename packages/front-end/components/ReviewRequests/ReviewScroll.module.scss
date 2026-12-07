@@ -1,0 +1,832 @@
+// One long page of changes: outline on the left, comments beside the lines
+// they're about, and a dock that pages through the changes.
+
+$ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+.layout {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  --review-ribbon-h: 0px;
+  --review-pin-top: calc(var(--review-sticky-top) + var(--review-ribbon-h));
+  // To the window's bottom, over the page's bottom margin, so the outline
+  // stays pinned to the end. The content keeps its own room below.
+  margin-bottom: calc(-1 * var(--page-bottom-padding));
+}
+
+// Too narrow for the outline as well as the comments: the comments stay.
+.noOutline {
+  grid-template-columns: minmax(0, 1fr);
+
+  .main {
+    --review-rail-w: 280px;
+  }
+}
+
+.pinProbe {
+  position: fixed;
+  top: var(--review-pin-top);
+  height: 0;
+  width: 0;
+  visibility: hidden;
+}
+
+// The review's own actions, pinned under the tabs from the start.
+.ribbon {
+  grid-column: 1 / -1;
+  position: sticky;
+  top: var(--review-sticky-top);
+  z-index: 6;
+  // Edge to edge, as the tab row above it is.
+  margin: 0 calc(-1 * var(--page-padding));
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  min-height: 52px;
+  padding: var(--space-2) var(--review-actions-end, var(--page-padding-step))
+    var(--space-2) var(--page-padding-step);
+  // Frosted: violet-2 at 88% (#faf8ffe0 in light), barely showing what's under.
+  background: color-mix(in srgb, var(--violet-2) 88%, transparent);
+  backdrop-filter: blur(5px);
+  border-bottom: 1px solid var(--gray-a4);
+}
+
+// The revision's own heading, its actions beside it.
+.heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.headingMain {
+  flex: 1;
+  min-width: 0;
+}
+
+.headingActions {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-top: 6px;
+}
+
+.ribbonActions {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  transition: opacity 0.2s ease;
+}
+
+// The outline holds its place while the page scrolls; the revision and its
+// reviewers head it however long the list of changes runs.
+.outline {
+  position: sticky;
+  top: var(--review-pin-top);
+  transition: top 0.25s $ease;
+  height: calc(100vh - var(--review-pin-top));
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--gray-a5);
+  // Its items' boxes start where the bar's controls do.
+  padding: var(--space-4) var(--space-5) 0 0;
+}
+
+.outlineScroll {
+  flex: 1;
+  min-height: 0;
+}
+
+.outlineList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--space-3);
+}
+
+.outlineHead {
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gray-11);
+  padding: 0 var(--space-2) var(--space-2);
+}
+
+.outlineItem {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 5px var(--space-2);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-2);
+  line-height: 1.3;
+  color: var(--gray-12);
+  cursor: pointer;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease;
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+}
+
+.outlineItemCurrent {
+  background: var(--violet-a3);
+  color: var(--violet-11);
+  font-weight: 500;
+
+  &:hover {
+    background: var(--violet-a2);
+  }
+}
+
+.glyph {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gray-8);
+}
+
+.dotCurrent {
+  background: var(--violet-9);
+}
+
+.glyphCurrent {
+  color: var(--violet-11);
+}
+
+.glyphChanges {
+  color: var(--red-11);
+  animation: pop 0.32s $ease;
+}
+
+// As tall as its content, up to its share of the column, then it scrolls.
+.about {
+  flex: none;
+  height: auto;
+  max-height: 45%;
+  border-bottom: 1px solid var(--gray-a5);
+  margin-bottom: var(--space-3);
+}
+
+.aboutBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) var(--space-3);
+}
+
+.main {
+  --review-rail-w: 320px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--review-rail-w);
+  column-gap: var(--space-5);
+  padding: var(--space-5) max(var(--column-end), var(--space-5)) 0
+    var(--space-5);
+}
+
+.content {
+  // Below each page: room for its actions, 32px tall.
+  --review-dock-room: calc(32px + var(--space-3) + var(--space-5));
+  container: review / inline-size;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pageActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  pointer-events: auto;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.15s ease-out,
+    transform 0.15s ease-out;
+}
+
+.content [data-review-dim]:hover > [data-review-dock-slot] > .pageActions,
+.pageActions:focus-within {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pageActions {
+    transition: none;
+  }
+}
+
+// A closed revision has no page actions, so its pages need only their gap.
+.content.noDock,
+.phone .content.noDock {
+  --review-dock-room: var(--space-5);
+  padding-bottom: 0;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-6) 0 var(--space-3);
+}
+
+.foldMet [data-publish-todo][data-met="1"] {
+  display: none;
+}
+
+.card {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  padding: var(--space-4);
+}
+
+// Who and what the revision is, under its title, as far from the first
+// change as the changes are from each other.
+.details {
+  margin-bottom: var(--review-dock-room);
+}
+
+// The phone's bar, pinned across the window's foot while the changes
+// scroll, its comment sheet opening above it.
+.dockWrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dock {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--review-phone-x)
+    calc(var(--space-2) + env(safe-area-inset-bottom));
+  background: var(--color-panel-solid);
+
+  // Content fades into it rather than meeting an edge.
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 100%;
+    height: var(--space-5);
+    background: linear-gradient(to top, var(--black-a3), transparent);
+    pointer-events: none;
+  }
+}
+
+// A new comment's kind, in the color of what it does.
+.draftMode {
+  margin-bottom: var(--space-2);
+
+  :global(.rt-SegmentedControlRoot) {
+    width: 100%;
+  }
+
+  // Two halves of the card, not two padded pills that outgrow it.
+  :global(.rt-SegmentedControlRoot.gb-segmented-control)
+    :global(.rt-SegmentedControlItemLabel) {
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
+  }
+
+  &[data-mode="changes"] :global(.rt-SegmentedControlRoot) {
+    --segmented-control-indicator-background-color: var(--red-3);
+
+    :global(.rt-SegmentedControlItem[data-state="on"]) {
+      color: var(--red-11);
+    }
+  }
+
+  &[data-mode="comment"] :global(.rt-SegmentedControlRoot) {
+    --segmented-control-indicator-background-color: var(--violet-3);
+
+    :global(.rt-SegmentedControlItem[data-state="on"]) {
+      color: var(--violet-11);
+    }
+  }
+}
+
+// Ghost icon buttons in the phone's bar, as tall as its other buttons.
+.dock .dockIcon {
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+
+  svg {
+    width: 24px;
+    height: 24px;
+  }
+}
+
+.dockSpacer {
+  margin-left: auto;
+}
+
+// Too narrow to spell out beside the bar's buttons.
+@container review (max-width: 460px) {
+  .pagerWord {
+    display: none;
+  }
+}
+
+.pagerLabelChange {
+  animation: fadeUp 0.25s $ease;
+}
+
+// Comments, each beside the line it's about. Positions animate, so a thread
+// opening pushes the ones below it down rather than jumping.
+// Comments' own column, always shown when there's room for it.
+.railColumn {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ribbonComments {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--gray-11);
+}
+
+.ribbonCommentsInline {
+  position: static;
+  flex: none;
+  // Clear of the actions menu, whose ghost button reaches into the gap.
+  margin-left: var(--space-2);
+}
+
+.allCommentsTrigger {
+  margin-left: auto;
+  display: inline-flex;
+}
+
+// Every thread, one line each, in page order; picking one goes to it.
+// The publish controls, opened from the action bar.
+.publishPopover {
+  width: min(480px, calc(100vw - var(--space-6)));
+}
+
+.allComments {
+  width: min(460px, calc(100vw - var(--space-6)));
+
+  .threadHead {
+    border-radius: var(--radius-3);
+  }
+
+  .threadAnchor {
+    font-weight: var(--font-weight-bold);
+    color: var(--gray-12);
+  }
+}
+
+.rail {
+  position: relative;
+  flex: 1;
+  width: var(--review-rail-w);
+}
+
+.railItem {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  transition:
+    transform 0.38s $ease,
+    opacity 0.3s ease;
+  will-change: transform;
+}
+
+.railItemFresh {
+  transition: none;
+}
+
+.railItemUnplaced {
+  visibility: hidden;
+}
+
+.railItemNew {
+  animation: railIn 0.3s $ease;
+}
+
+// Comments sit over the page's margin, so they float as the dock does.
+.thread {
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  box-shadow: var(--shadow-3);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.threadOpen {
+  box-shadow: var(--shadow-4);
+
+  // Its snippet is hidden while open, so the label has the line.
+  .threadAnchor {
+    max-width: none;
+  }
+}
+
+.thread:hover {
+  border-color: var(--violet-7);
+}
+
+.threadActive,
+.threadActive:hover {
+  border-color: var(--violet-9);
+}
+
+.threadHead {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 7px var(--space-3);
+  font-size: var(--font-size-1);
+  cursor: pointer;
+  border-radius: var(--radius-4);
+
+  &:hover {
+    background: var(--gray-a2);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--violet-8);
+  }
+}
+
+.threadHeadOpen {
+  cursor: default;
+
+  &:hover {
+    background: none;
+  }
+}
+
+.threadAnchor {
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  color: var(--gray-11);
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.threadSnippet {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--gray-12);
+  transition: opacity 0.2s ease;
+}
+
+.threadSep {
+  margin-right: var(--space-2);
+  color: var(--gray-9);
+}
+
+.threadCount {
+  flex: none;
+  display: inline-flex;
+  color: var(--violet-11);
+}
+
+.threadSnippetHidden {
+  opacity: 0;
+}
+
+// Height animates from nothing to the thread's own, both ways.
+.reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.32s $ease;
+
+  > div {
+    overflow: hidden;
+    min-height: 0;
+  }
+}
+
+.revealOpen {
+  grid-template-rows: 1fr;
+}
+
+.threadBody {
+  padding: 0 var(--space-3) 6px;
+}
+
+.threadHeadless .threadBody {
+  padding-top: var(--space-3);
+}
+
+.draft {
+  padding: var(--space-3);
+}
+
+.draftLabel {
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-1);
+  font-weight: 500;
+  color: var(--gray-11);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  70% {
+    transform: scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes railIn {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .railItem,
+  .reveal,
+  .outlineItem {
+    transition: none;
+  }
+
+  .glyphChanges,
+  .railItemNew,
+  .pagerLabelChange {
+    animation: none;
+  }
+}
+
+.phone {
+  // The content's margin either side.
+  --review-phone-x: 20px;
+  grid-template-columns: minmax(0, 1fr);
+
+  // The bottom bar stays pinned across the window's foot, so pages need no
+  // room for it, only a gap between them and enough at the end to scroll
+  // clear of it.
+  .content {
+    --review-dock-room: var(--space-5);
+    padding-bottom: 72px;
+  }
+
+  // The bar runs down the window's own edge.
+  .content [data-review-dim]:has(> [data-review-dock-slot])::after {
+    left: calc(-1 * var(--review-phone-x));
+    bottom: calc(-1 * var(--space-3));
+  }
+
+  // Starts where the content does.
+  .ribbon {
+    padding-left: var(--review-phone-x);
+  }
+
+  // Edge to edge, as the ribbon is, so the content sits centred with the
+  // same margin either side (the layout already bleeds into the right one).
+  .main {
+    margin-left: calc(-1 * var(--page-padding));
+    padding: var(--space-4) var(--review-phone-x) 0;
+  }
+}
+
+// Narrow: comments open in the sheet. Their markers sit over the content's
+// edge, in line with the cards' own comment icons (inside a card's border, and
+// partway into its padding).
+.mainRibbon {
+  --review-rail-w: 28px;
+  grid-template-columns: minmax(0, 1fr);
+
+  > * {
+    grid-area: 1 / 1;
+  }
+
+  > .railColumn {
+    justify-self: end;
+    margin-right: calc(1px + var(--space-1));
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  // Clear of the markers beside the heading.
+  .headingActions {
+    margin-right: calc(var(--review-rail-w) + var(--space-1));
+  }
+}
+
+.railMarker {
+  display: flex;
+  justify-content: center;
+  pointer-events: auto;
+
+  // Already placed; a card's offset doesn't apply.
+  > button {
+    margin-right: 0;
+  }
+}
+
+.outlineLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.changes {
+  display: flex;
+  flex-direction: column;
+}
+
+.summary {
+  position: relative;
+  margin-top: var(--space-4);
+  padding-bottom: var(--review-dock-room);
+}
+
+// A page you're not on: a click goes to it.
+.content [data-review-dim="1"] {
+  cursor: pointer;
+}
+
+// The page under review: a bar down its left side, from its heading to the
+// foot of its actions (the slot's own padding below it), against the
+// outline's divider (across the main column's padding).
+.content [data-review-dim]:has(> [data-review-dock-slot])::after {
+  content: "";
+  position: absolute;
+  left: calc(-1 * var(--space-5));
+  // Overshoots both ends a little, so it doesn't line up with the cards'.
+  top: calc(var(--review-page-top, 0px) - var(--space-3));
+  bottom: calc(var(--space-5) - var(--space-3));
+  // The 3px bar, then a fade from it over 15px.
+  width: 18px;
+  background: linear-gradient(
+    to right,
+    var(--violet-9) 3px,
+    color-mix(in srgb, var(--violet-9) 15%, transparent) 3px,
+    transparent
+  );
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+}
+
+.content [data-review-dim="0"]:has(> [data-review-dock-slot])::after {
+  opacity: 0.75;
+}
+
+// Off the phone, no page is somewhere to go, and none is marked: its
+// actions show while you're at it.
+.content.pageActionRoom [data-review-dim="1"] {
+  cursor: auto;
+}
+
+.content.pageActionRoom
+  [data-review-dim]:has(> [data-review-dock-slot])::after {
+  content: none;
+}
+
+// A closed revision isn't reviewed page by page.
+.content.noDock [data-review-dim="1"] {
+  cursor: auto;
+}
+
+.content.noDock [data-review-dim]:has(> [data-review-dock-slot])::after {
+  content: none;
+}
+
+.sheet {
+  max-height: 52vh;
+  overflow-y: auto;
+  padding: var(--space-3);
+  background: var(--color-panel-solid);
+  border: 1px solid var(--gray-a5);
+  border-radius: var(--radius-4);
+  box-shadow: var(--shadow-4);
+}
+
+.pagerMenu {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-2);
+  font-size: var(--font-size-3);
+  color: var(--gray-11);
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+
+  b {
+    color: var(--gray-12);
+    font-weight: 600;
+  }
+
+  &:hover {
+    background: var(--gray-a3);
+  }
+}
+
+.rail:not([data-ready]) .railItem {
+  transition: none;
+  opacity: 0;
+}
+
+// While the revision picker has its own row (the same width the global
+// styles break it out at), the bar starts and ends where the picker does,
+// its last icon on that edge as the header's are. The layout already bleeds
+// to the right edge, so the bar doesn't.
+@media (max-width: 767px) {
+  .ribbon,
+  .phone .ribbon {
+    margin-right: 0;
+    padding-left: var(--page-padding);
+    padding-right: var(--page-padding);
+  }
+
+  .allCommentsTrigger {
+    margin-right: -6px;
+  }
+}
+
+// The two verdicts as wide as each other; one already given keeps its own size.
+.decisions {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: var(--space-2);
+  align-items: center;
+
+  > :not(button) {
+    justify-self: center;
+  }
+}

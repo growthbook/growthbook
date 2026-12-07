@@ -543,7 +543,7 @@ export function CollapsedEnvs({
         </Text>
         <Link onClick={() => setOpen(!open)}>{open ? "Hide" : "Show"}</Link>
       </Flex>
-      {open && children}
+      {open && <div data-review-unchanged="">{children}</div>}
     </>
   );
 }

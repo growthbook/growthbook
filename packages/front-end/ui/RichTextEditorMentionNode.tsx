@@ -9,8 +9,6 @@ import {
 } from "lexical";
 import { ReactNode } from "react";
 import type { TextMatchTransformer } from "@lexical/markdown";
-import { PiUsersBold } from "react-icons/pi";
-import UserAvatar from "@/components/Avatar/UserAvatar";
 import {
   mentionFromMatch,
   mentionLabel,
@@ -20,7 +18,7 @@ import {
   type Mention,
   type MentionType,
 } from "@/components/Markdown/mentions";
-import styles from "./RichTextEditorMentions.module.scss";
+import InlineMention from "@/components/Markdown/InlineMention";
 
 export type SerializedMentionNode = Spread<
   { mentionType: MentionType; mentionId: string; name: string },
@@ -128,16 +126,9 @@ export class MentionNode extends DecoratorNode<ReactNode> {
 
   decorate(): ReactNode {
     return (
-      <span className={styles.chip}>
-        {this.__mentionType === "team" ? (
-          <span className={styles.chipTeam}>
-            <PiUsersBold size={10} />
-          </span>
-        ) : (
-          <UserAvatar name={this.__name} size="xs" variant="solid" />
-        )}
-        {this.__name}
-      </span>
+      <InlineMention type={this.__mentionType} id={this.__mentionId}>
+        @{this.__name}
+      </InlineMention>
     );
   }
 }

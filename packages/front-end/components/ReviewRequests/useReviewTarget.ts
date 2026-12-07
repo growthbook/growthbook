@@ -11,7 +11,11 @@ export type ReviewEndpoints = {
     method: "PUT" | "PATCH";
     body: (d: string) => string;
   };
-  commentBody: (comment: string, anchor?: ReviewAnchor | null) => string;
+  commentBody: (
+    comment: string,
+    anchor: ReviewAnchor | null,
+    requestChanges: boolean,
+  ) => string;
   commentUrl: string;
   // Edit (PUT { comment }) or delete one of your own comments.
   ownCommentUrl: (id: string) => string;
@@ -41,10 +45,10 @@ export function reviewEndpoints(
         body: (comment) => JSON.stringify({ comment }),
       },
       commentUrl: `${base}/submit-review`,
-      commentBody: (comment, anchor) =>
+      commentBody: (comment, anchor, requestChanges) =>
         JSON.stringify({
           comment,
-          review: "Comment",
+          review: requestChanges ? "Requested Changes" : "Comment",
           ...(anchor ? { anchor } : {}),
         }),
       ownCommentUrl: (id) => `${base}/log/${encodeURIComponent(id)}`,
@@ -70,9 +74,9 @@ export function reviewEndpoints(
       body: (description) => JSON.stringify({ description }),
     },
     commentUrl: `${base}/review`,
-    commentBody: (comment, anchor) =>
+    commentBody: (comment, anchor, requestChanges) =>
       JSON.stringify({
-        decision: "comment",
+        decision: requestChanges ? "request-changes" : "comment",
         comment,
         ...(anchor ? { anchor } : {}),
       }),

@@ -9,10 +9,7 @@ import type {
 import usePermissionsUtil from "@/hooks/usePermissionsUtils";
 import { useFeatureRevisions } from "@/hooks/useFeatureRevisions";
 import RevertModal from "@/components/Reviews/Feature/RevertModal";
-import ReviewView, {
-  type ReviewMenuAction,
-  type ReviewPanel,
-} from "./ReviewView";
+import ReviewView, { type ReviewMenuAction } from "./ReviewView";
 import { previousPublishedFeatureVersion, revertChoice } from "./utils";
 
 export default function FeatureReviewTab({
@@ -22,9 +19,7 @@ export default function FeatureReviewTab({
   rampSchedules,
   mutate,
   setVersion,
-  onCompareRevisions,
   stickyTop,
-  panel,
 }: {
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
@@ -32,9 +27,7 @@ export default function FeatureReviewTab({
   rampSchedules: RampScheduleInterface[];
   mutate: () => void;
   setVersion: (version: number) => void;
-  onCompareRevisions?: () => void;
   stickyTop?: number;
-  panel?: ReviewPanel;
 }) {
   const permissionsUtil = usePermissionsUtil();
   const [revertOpen, setRevertOpen] = useState(false);
@@ -57,9 +50,6 @@ export default function FeatureReviewTab({
     permissionsUtil.canRevertFeature(feature, NO_ENVIRONMENT_BINDING);
 
   const menuActions: ReviewMenuAction[] = [
-    ...(onCompareRevisions
-      ? [{ label: "Compare revisions", onSelect: onCompareRevisions }]
-      : []),
     ...(revert && canRevert
       ? [
           {
@@ -77,7 +67,6 @@ export default function FeatureReviewTab({
         engine="feature"
         refKey={`${feature.id}:${revision.version}`}
         stickyTop={stickyTop}
-        panel={panel}
         menuActions={menuActions}
         onChange={mutate}
       />

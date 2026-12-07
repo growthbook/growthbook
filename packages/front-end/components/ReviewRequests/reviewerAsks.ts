@@ -29,6 +29,19 @@ export function canSendOptionalReview(view: ReviewRequestView): boolean {
   );
 }
 
+// One click from anywhere in the review: required review from a draft, or the
+// optional request beside the asks. An armed schedule leaves it to the panel,
+// which says what requesting stands down.
+export function canRequestReviewNow(view: ReviewRequestView): boolean {
+  if (!view.publish.requiresReview) return canSendOptionalReview(view);
+  return (
+    REQUESTABLE[view.engine].includes(view.status) &&
+    view.permissions.canRequestReview &&
+    !view.schedule.autoPublishOnApproval &&
+    view.schedule.scheduledPublishAt === null
+  );
+}
+
 const nonApproverRefusal = z.object({ nonApproverIds: z.array(z.string()) });
 
 export function nonApproverIds(response: unknown): string[] {
