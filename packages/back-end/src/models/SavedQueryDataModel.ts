@@ -2,6 +2,7 @@ import { UpdateProps } from "shared/types/base-model";
 import { SavedQuery, savedQueryValidator } from "shared/validators";
 import { chartTypeSupportsAnchorYAxisToZero } from "shared/enterprise";
 import { getCollection } from "back-end/src/util/mongo.util";
+import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import { savedQueryAuditDetails } from "back-end/src/models/AuditModel";
 import { MakeModelClass } from "./BaseModel";
 
@@ -64,6 +65,16 @@ export class SavedQueryDataModel extends BaseClass {
 
   protected migrate(legacyDoc: unknown): SavedQuery {
     const doc = legacyDoc as SavedQuery;
+
+    // Past retention reads as removed, even before the job clears it
+    if (
+      doc.results?.results?.length &&
+      doc.dateLastRan &&
+      doc.dateLastRan < getProductAnalyticsRetentionCutoff()
+    ) {
+      doc.results = { ...doc.results, results: [] };
+      doc.resultsExpiredAt = doc.resultsExpiredAt ?? new Date();
+    }
 
     // Migrate anchorYAxisToZero for line and scatter charts
     if (doc.dataVizConfig && Array.isArray(doc.dataVizConfig)) {

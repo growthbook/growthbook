@@ -87,6 +87,12 @@ describe("AnalyticsExplorationModel.findLatestByConfig", () => {
     ).toBeNull();
   });
 
+  it("hides a result past the retention window from reads by id", async () => {
+    const id = await seedExploration(new Date(Date.now() - 31 * DAY_MS));
+
+    expect(await context.models.analyticsExplorations.getById(id)).toBeNull();
+  });
+
   it("serves a result within the retention window", async () => {
     const id = await seedExploration(new Date(Date.now() - 29 * DAY_MS));
 

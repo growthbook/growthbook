@@ -1,6 +1,6 @@
-import Agenda from "agenda";
+import Agenda, { Job } from "agenda";
+import mongoose from "mongoose";
 import { groupBy } from "lodash";
-import { PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS } from "shared/constants";
 import {
   dangerousCountExpiredProductAnalyticsQueriesFromAllOrgs,
   dangerousDeleteQueriesByIds,
@@ -16,6 +16,7 @@ import {
   trackSystemEvent,
 } from "back-end/src/services/growthbook";
 import { IS_CLOUD } from "back-end/src/util/secrets";
+import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import { logger } from "back-end/src/util/logger";
 import { metrics } from "back-end/src/util/metrics";
 
@@ -43,11 +44,13 @@ function getMaxBatches(): number {
   return Number.isInteger(value) && value >= 0 ? value : MAX_BATCHES_PER_RUN;
 }
 
-export function getRetentionCutoff(now: Date = new Date()): Date {
-  return new Date(
-    now.getTime() - PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS * DAY_MS,
-  );
-}
+// Kept on the Agenda job between runs. The audit sweep is a one-off backfill:
+// entries written since this change never hold rows, so once it reaches the
+// end of the collection it is done for good.
+export type RetentionJobData = {
+  auditCursor?: string | null;
+  auditDone?: boolean;
+};
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -190,12 +193,8 @@ function recordMetrics(result: StepResult) {
   }
 }
 
-function getSteps(cutoff: Date): BatchStep[] {
-  let auditAfterId: Parameters<
-    typeof dangerousScrubStoredSavedQueryAuditResults
-  >[1] = null;
-
-  return [
+function getSteps(cutoff: Date, data: RetentionJobData): BatchStep[] {
+  const steps: BatchStep[] = [
     {
       name: "explorations",
       deletedKey: "explorations",
@@ -253,30 +252,42 @@ function getSteps(cutoff: Date): BatchStep[] {
         return { seen: cleared, counts: { savedQueries: cleared } };
       },
     },
-    {
+  ];
+
+  if (!data.auditDone) {
+    steps.push({
       name: "savedQueryAudits",
       deletedKey: "auditsScrubbed",
       runBatch: async () => {
         const res = await dangerousScrubStoredSavedQueryAuditResults(
           BATCH_SIZE,
-          auditAfterId,
+          data.auditCursor
+            ? new mongoose.Types.ObjectId(data.auditCursor)
+            : null,
         );
-        auditAfterId = res.lastId;
+        data.auditCursor = res.lastId ? res.lastId.toHexString() : null;
+        if (res.scanned < BATCH_SIZE) data.auditDone = true;
         return {
           seen: res.scanned,
           counts: { auditsScanned: res.scanned, auditsScrubbed: res.scrubbed },
         };
       },
-    },
-  ];
+    });
+  }
+  return steps;
 }
 
-export async function run(): Promise<StepResult[]> {
-  const cutoff = getRetentionCutoff();
+export async function run(job?: Job<RetentionJobData>): Promise<StepResult[]> {
+  const cutoff = getProductAnalyticsRetentionCutoff();
   const maxBatches = getMaxBatches();
+  const data: RetentionJobData = job?.attrs.data ?? {};
   const results: StepResult[] = [];
-  for (const step of getSteps(cutoff)) {
+  for (const step of getSteps(cutoff, data)) {
     results.push(await runStep(step, maxBatches));
+  }
+  if (job) {
+    job.attrs.data = data;
+    await job.save();
   }
   return results;
 }
@@ -285,7 +296,9 @@ export default async function (agenda: Agenda) {
   agenda.define(JOB_NAME, run);
 
   const job = agenda.create(JOB_NAME, {});
-  job.unique({});
+  // Insert only: re-saving on every startup would reset nextRunAt to now (an
+  // extra run per deploy) and wipe the audit sweep's cursor in the job data.
+  job.unique({}, { insertOnly: true });
   job.repeatEvery("1 day");
   await job.save();
 }

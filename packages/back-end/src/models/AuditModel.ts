@@ -150,7 +150,8 @@ const toInterface: ToInterface<AuditInterface> = (doc) => {
 };
 
 // Rewrites saved query entries stored before their results were left out.
-// Pages by _id so entries that stay unchanged can't stall the sweep.
+// Pages by _id over the whole collection with no other filter, so each batch
+// examines at most `limit` entries; the caller keeps the cursor between runs.
 export async function dangerousScrubStoredSavedQueryAuditResults(
   limit: number,
   afterId: mongoose.Types.ObjectId | null,
@@ -160,17 +161,21 @@ export async function dangerousScrubStoredSavedQueryAuditResults(
   lastId: mongoose.Types.ObjectId | null;
 }> {
   const docs = await AuditModel.collection
-    .find(
-      {
-        "entity.object": "savedQuery",
-        // A top-level key, not an escaped string inside a name or SQL
-        details: { $regex: '[{,]"results":' },
-        ...(afterId ? { _id: { $gt: afterId } } : {}),
-      },
-      { projection: { _id: 1, details: 1 }, sort: { _id: 1 }, limit },
-    )
+    .find(afterId ? { _id: { $gt: afterId } } : {}, {
+      projection: { _id: 1, "entity.object": 1, details: 1 },
+      sort: { _id: 1 },
+      limit,
+    })
     .toArray();
   const updates = docs.flatMap((doc) => {
+    if (
+      doc.entity?.object !== "savedQuery" ||
+      typeof doc.details !== "string" ||
+      // A top-level key, not an escaped string inside a name or SQL
+      !/[{,]"results":/.test(doc.details)
+    ) {
+      return [];
+    }
     const details = scrubAuditDetails("savedQuery", doc.details);
     return details === doc.details
       ? []

@@ -70,6 +70,7 @@ export interface SqlExplorerModalInitial {
   results?: QueryExecutionResult;
   dateLastRan?: Date | string;
   dataVizConfig?: DataVizConfig[];
+  resultsExpiredAt?: Date | string | null;
 }
 
 export interface Props {

@@ -12,7 +12,6 @@ import {
   withRequestedDisplayConfig,
 } from "shared/enterprise";
 import { getValidDate } from "shared/dates";
-import { PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS } from "shared/constants";
 import {
   JOURNEY_CACHE_CANDIDATE_LIMIT,
   journeyCacheCandidateVerdict,
@@ -48,6 +47,7 @@ import {
 } from "back-end/src/services/product-analytics-tools";
 import { resolveOwnerEmails } from "back-end/src/services/owner";
 import { getCollection } from "back-end/src/util/mongo.util";
+import { getProductAnalyticsRetentionCutoff } from "back-end/src/util/productAnalyticsRetention";
 import { MakeModelClass } from "./BaseModel";
 
 function toApiInterface(
@@ -108,8 +108,6 @@ function makeExplorationHandler<
 }
 
 const COLLECTION_NAME = "analyticsexploration";
-const RETENTION_SECONDS =
-  PRODUCT_ANALYTICS_RESULT_RETENTION_DAYS * 24 * 60 * 60;
 const BaseClass = MakeModelClass({
   schema: productAnalyticsExplorationValidator,
   collectionName: COLLECTION_NAME,
@@ -273,6 +271,8 @@ export class AnalyticsExplorationModel extends BaseClass {
   }
 
   protected canRead(doc: ProductAnalyticsExploration): boolean {
+    // Past retention reads as gone on every path, even before the job deletes it
+    if (doc.dateCreated < getProductAnalyticsRetentionCutoff()) return false;
     const { datasource } = this.getForeignRefs(doc);
     return this.context.permissions.canReadMultiProjectResource(
       datasource?.projects || [],
@@ -318,9 +318,7 @@ export class AnalyticsExplorationModel extends BaseClass {
       configHash: configHashes.generalSettingsHash,
       valueHashes: { $eq: configHashes.valueHashes },
       // The retention job can lag or be off, so never serve an expired doc
-      dateCreated: {
-        $gte: new Date(Date.now() - RETENTION_SECONDS * 1000),
-      },
+      dateCreated: { $gte: getProductAnalyticsRetentionCutoff() },
     };
     const requestedJourney =
       config.dataset.type === "journey" ? config.dataset : null;

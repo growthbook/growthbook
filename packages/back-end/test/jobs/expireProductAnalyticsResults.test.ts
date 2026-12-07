@@ -2,12 +2,17 @@ import mongoose from "mongoose";
 import { OrganizationInterface } from "shared/types/organization";
 import { DataSourceInterface } from "shared/types/datasource";
 import { QueryType } from "shared/types/query";
+import type { Job } from "agenda";
 import { ReqContextClass } from "back-end/src/services/context";
-import { createNewQuery } from "back-end/src/models/QueryModel";
+import {
+  createNewQuery,
+  getQueriesByIds,
+} from "back-end/src/models/QueryModel";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { findAuditByEntity } from "back-end/src/models/AuditModel";
 import {
   BATCH_SIZE,
+  RetentionJobData,
   run,
 } from "back-end/src/jobs/expireProductAnalyticsResults";
 import { getBackendFeatureValue } from "back-end/src/services/growthbook";
@@ -60,7 +65,10 @@ async function seedQuery(
     running: false,
     queryType,
   });
-  await collection("queries").updateOne({ id }, { $set: { createdAt } });
+  await collection("queries").updateOne(
+    { id },
+    { $set: { createdAt, hasChunkedResults: withChunks } },
+  );
   if (withChunks) {
     await context.models.sqlResultChunks.createFromResults(id, [
       { email: "person@example.com" },
@@ -286,6 +294,59 @@ describe("expireProductAnalyticsResults", () => {
       .toArray();
     expect(updates).toHaveLength(1);
     expect(updates[0].details).not.toContain("other@example.com");
+  });
+
+  it("hides expired rows on read before the job has run", async () => {
+    const oldQuery = await seedQuery("productAnalyticsExploration", OLD());
+    const recentQuery = await seedQuery(
+      "productAnalyticsExploration",
+      RECENT(),
+    );
+    const oldExperiment = await seedQuery("experimentMetric", OLD());
+    const savedQuery = await seedSavedQuery(OLD());
+
+    const byId = Object.fromEntries(
+      (
+        await getQueriesByIds(context, [oldQuery, recentQuery, oldExperiment])
+      ).map((q) => [q.id, q]),
+    );
+    expect(byId[oldQuery].rawResult).toBeUndefined();
+    expect(byId[recentQuery].rawResult).toHaveLength(1);
+    expect(byId[oldExperiment].rawResult).toHaveLength(1);
+
+    const read = await context.models.savedQueries.getById(savedQuery.id);
+    expect(read?.results.results).toEqual([]);
+    expect(read?.resultsExpiredAt).toBeInstanceOf(Date);
+  });
+
+  it("sweeps stored audit entries once, keeping its place between runs", async () => {
+    await collection("audits").insertOne({
+      id: "aud_legacy_once",
+      organization: org.id,
+      event: "savedQuery.update",
+      entity: { object: "savedQuery", id: "sq_once" },
+      details: JSON.stringify({
+        post: { results: { results: [{ email: "person@example.com" }] } },
+      }),
+      dateCreated: OLD(),
+    });
+    const job = {
+      attrs: { data: {} as RetentionJobData },
+      save: jest.fn(),
+    } as unknown as Job<RetentionJobData>;
+
+    await run(job);
+
+    expect(job.attrs.data.auditDone).toBe(true);
+    expect(job.attrs.data.auditCursor).toEqual(expect.any(String));
+    expect(job.save).toHaveBeenCalled();
+    const stored = await collection("audits").findOne({
+      id: "aud_legacy_once",
+    });
+    expect(stored?.details).not.toContain("person@example.com");
+
+    const second = await run(job);
+    expect(second.map((r) => r.name)).not.toContain("savedQueryAudits");
   });
 
   it("removes result rows from saved query audit entries stored before the change", async () => {
