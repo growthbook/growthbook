@@ -3,6 +3,8 @@ import {
   importStatusForQuery,
   assertWarehouseImportSlotFree,
   MAX_RUNNING_WAREHOUSE_IMPORTS,
+  MAX_STREAMED_IMPORT_MEMBERS,
+  streamMembersCsv,
   toMembersCsv,
   toSavedGroupWarehouseImportResponse,
   withWarehouseImportSlot,
@@ -46,6 +48,64 @@ describe("toMembersCsv", () => {
       true,
     );
     expect(result).toEqual({ type: "valid", idCount: 3 });
+  });
+});
+
+async function* chunks(...rowChunks: Record<string, unknown>[][]) {
+  yield* rowChunks;
+}
+
+async function readCsv(source: AsyncIterable<Uint8Array>) {
+  const parts: Uint8Array[] = [];
+  for await (const part of source) parts.push(part);
+  return Buffer.concat(parts).toString();
+}
+
+describe("streamMembersCsv", () => {
+  it("writes the same CSV as toMembersCsv across chunks, and counts what it wrote", async () => {
+    const written = { members: 0, bytes: 0 };
+    const csv = await readCsv(
+      streamMembersCsv(
+        chunks(
+          [{ unit_id: "a" }, { unit_id: "with,comma" }],
+          [],
+          [{ unit_id: 3 }],
+        ),
+        "user_id",
+        written,
+      ),
+    );
+    expect(csv).toBe(toMembersCsv(["a", "with,comma", 3], "user_id"));
+    expect(written).toEqual({ members: 3, bytes: Buffer.byteLength(csv) });
+    const { result } = await parseIds(csv, "user_id");
+    expect(result).toEqual({ type: "valid", idCount: 3 });
+  });
+
+  it("fails when there are no members", async () => {
+    await expect(
+      readCsv(streamMembersCsv(chunks([]), "id", { members: 0, bytes: 0 })),
+    ).rejects.toThrow("no members");
+  });
+
+  it("fails on an id longer than the limit", async () => {
+    await expect(
+      readCsv(
+        streamMembersCsv(chunks([{ unit_id: "x".repeat(256) }]), "id", {
+          members: 0,
+          bytes: 0,
+        }),
+      ),
+    ).rejects.toThrow("longer than 255");
+  });
+
+  it("fails past the member limit, before writing those rows", async () => {
+    // Sparse, so the test doesn't build millions of rows.
+    const tooMany = new Array(MAX_STREAMED_IMPORT_MEMBERS + 1);
+    const written = { members: 0, bytes: 0 };
+    await expect(
+      readCsv(streamMembersCsv(chunks(tooMany), "id", written)),
+    ).rejects.toThrow("more than 10,000,000 members");
+    expect(written.bytes).toBe(Buffer.byteLength('"id"\n'));
   });
 });
 

@@ -44,6 +44,7 @@ import {
 } from "back-end/src/services/savedGroups";
 import { BadRequestError, NotFoundError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
+import { MAX_STREAMED_IMPORT_BYTES } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
   gateOr5xx,
   makeBlockingGate,
@@ -221,6 +222,7 @@ async function checkUploadedCsv(
   context: Context,
   group: SavedGroupInterface,
   fileKey: string,
+  maxBytes: number,
 ): Promise<number> {
   const size = await getFileSize(fileKey);
   if (size === null) {
@@ -228,7 +230,7 @@ async function checkUploadedCsv(
   }
   if (size === 0)
     throw new InvalidRemoteSavedGroupUploadError("The file is empty");
-  if (size > MAX_UPLOAD_BYTES) {
+  if (size > maxBytes) {
     throw new InvalidRemoteSavedGroupUploadError("The file is too large");
   }
 
@@ -317,7 +319,15 @@ export async function createRemoteSavedGroupUpload(
 
   let size: number;
   try {
-    size = await checkUploadedCsv(context, group, fileKey);
+    size = await checkUploadedCsv(
+      context,
+      group,
+      fileKey,
+      // Warehouse imports have their own, larger limit than CSV uploads.
+      source?.type === "warehouseImport"
+        ? MAX_STREAMED_IMPORT_BYTES
+        : MAX_UPLOAD_BYTES,
+    );
   } catch (e) {
     // No record owns the copy yet. Keep the staged file on storage failures
     // so the client can retry without uploading it again.

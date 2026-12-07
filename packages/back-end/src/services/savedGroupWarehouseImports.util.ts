@@ -6,10 +6,14 @@ import type { QueryStatus } from "shared/types/query";
 import { TooManyRequestsError } from "back-end/src/util/errors";
 import type { Context } from "back-end/src/models/BaseModel";
 
-// shortcut: the whole query result is held in memory, so exports are capped by
-// member count. To go higher, stream rows to storage (see the RFC's Warehouse
-// streaming tab).
+// Warehouses without streamQuery hold the whole result in memory, so their
+// imports are capped low.
 export const MAX_WAREHOUSE_IMPORT_MEMBERS = 10_000;
+
+// Imports streamed to storage stop at whichever limit comes first. The byte
+// limit is the export's own: CSV uploads keep REMOTE_SAVED_GROUP_MAX_UPLOAD_MB.
+export const MAX_STREAMED_IMPORT_MEMBERS = 10_000_000;
+export const MAX_STREAMED_IMPORT_BYTES = 500 * 1024 * 1024;
 
 // Ids are cast to text in SQL, and SQL Server's cast (varchar(256)) silently
 // cuts longer ones to 256 characters. Allowing at most 255 means a cut id
@@ -48,15 +52,67 @@ export async function withWarehouseImportSlot<T>(
   }
 }
 
+// Every line is quoted, so commas in an id or the attribute name stay one field.
+const csvLine = (value: unknown) => `"${String(value).replace(/"/g, '""')}"\n`;
+
 /**
  * A remote Saved Group CSV of the given ids. The first line is the attribute
  * name, which the parser reads as a header, so an id equal to it isn't
- * dropped. Every line is quoted, so commas in an id or the attribute name
- * stay one field.
+ * dropped.
  */
 export function toMembersCsv(ids: unknown[], attributeKey: string): string {
-  const quote = (value: unknown) => `"${String(value).replace(/"/g, '""')}"`;
-  return [attributeKey, ...ids].map(quote).join("\n") + "\n";
+  return [attributeKey, ...ids].map(csvLine).join("");
+}
+
+export function tooManyMembersError(max: number): Error {
+  return new Error(
+    `This Population has more than ${max.toLocaleString("en-US")} members in the selected date range, the most that can be imported. Choose a shorter date range.`,
+  );
+}
+
+export const NO_MEMBERS_MESSAGE =
+  "This Population has no members in the selected date range.";
+
+/** Checked before ids go into the CSV, which unbounded ids could make huge. */
+export function assertMemberIdsFit(ids: unknown[]): void {
+  if (ids.some((id) => String(id).length > MAX_WAREHOUSE_IMPORT_ID_LENGTH)) {
+    throw new Error(
+      `This Population has member ids longer than ${MAX_WAREHOUSE_IMPORT_ID_LENGTH} characters, the most that can be imported.`,
+    );
+  }
+}
+
+/**
+ * The CSV of streamed rows, chunk by chunk, counting into `written` as it goes.
+ * Throws on no members, a too-long id, or past either streaming limit, which
+ * stops the write so no file is stored.
+ */
+export async function* streamMembersCsv(
+  rowChunks: AsyncIterable<Record<string, unknown>[]>,
+  attributeKey: string,
+  written: { members: number; bytes: number },
+): AsyncGenerator<Uint8Array> {
+  const write = (text: string) => {
+    const chunk = Buffer.from(text);
+    written.bytes += chunk.length;
+    if (written.bytes > MAX_STREAMED_IMPORT_BYTES) {
+      throw new Error(
+        `This Population's member list is larger than ${MAX_STREAMED_IMPORT_BYTES / 1024 / 1024} MB, the most that can be imported. Choose a shorter date range.`,
+      );
+    }
+    return chunk;
+  };
+  yield write(csvLine(attributeKey));
+  for await (const rows of rowChunks) {
+    written.members += rows.length;
+    if (written.members > MAX_STREAMED_IMPORT_MEMBERS) {
+      throw tooManyMembersError(MAX_STREAMED_IMPORT_MEMBERS);
+    }
+    const ids = rows.map((row) => row.unit_id);
+    assertMemberIdsFit(ids);
+    yield write(ids.map(csvLine).join(""));
+  }
+  if (!written.members) throw new Error(NO_MEMBERS_MESSAGE);
 }
 
 /** An import as clients see it: its staging path and queries stay internal. */
@@ -118,5 +174,32 @@ export function logUnrecordedImportVersion(
       status: warehouseImport.status,
     },
     "Warehouse import published a Saved Group version after it was no longer running",
+  );
+}
+
+/**
+ * One line per import when it ends, so we can see how often imports are
+ * refused, killed (expired) or slow, and how much they move.
+ */
+export function logImportEnded(
+  context: Context,
+  warehouseImport: SavedGroupWarehouseImportInterface,
+  outcome: "success" | "error" | "expired",
+  details: { datasourceType?: string; bytes?: number } = {},
+): void {
+  context.logger.info(
+    {
+      event: "warehouse_import_ended",
+      outcome,
+      organization: warehouseImport.organization,
+      importId: warehouseImport.id,
+      savedGroupId: warehouseImport.savedGroupId,
+      datasourceType: details.datasourceType ?? null,
+      durationMs: Date.now() - warehouseImport.dateCreated.getTime(),
+      members: warehouseImport.memberCount,
+      bytes: details.bytes ?? null,
+      error: warehouseImport.error,
+    },
+    "Warehouse import ended",
   );
 }

@@ -21,6 +21,7 @@ import {
 } from "back-end/src/services/remoteSavedGroups";
 import {
   assertWarehouseImportSlotFree,
+  logImportEnded,
   logUnrecordedImportVersion,
 } from "back-end/src/services/savedGroupWarehouseImports.util";
 import {
@@ -98,7 +99,21 @@ export async function startWarehouseImport(
   }
 
   // Fails fast here; the runner checks again when the query actually starts.
-  assertWarehouseImportSlotFree();
+  try {
+    assertWarehouseImportSlotFree();
+  } catch (e) {
+    context.logger.info(
+      {
+        event: "warehouse_import_ended",
+        outcome: "refused",
+        organization: context.org.id,
+        savedGroupId: group.id,
+        datasourceType: datasource.type,
+      },
+      "Warehouse import refused",
+    );
+    throw e;
+  }
 
   // Fixed now, so the import keeps the dates it was requested for.
   const dateRange = calculateProductAnalyticsDateRange(source.dateRange);
@@ -150,10 +165,15 @@ export async function startWarehouseImport(
     });
   } catch (e) {
     // Don't leave the group blocked by an import that never started.
-    await imports.updateIfRunning(record.id, {
+    const failed = await imports.updateIfRunning(record.id, {
       status: "error",
       error: e.message,
     });
+    if (failed) {
+      logImportEnded(context, failed, "error", {
+        datasourceType: datasource.type,
+      });
+    }
     await deleteStagedFile(record.stagingKey);
     throw e;
   }
@@ -215,6 +235,7 @@ async function onImportExpired(
   context: ReqContext,
   expired: SavedGroupWarehouseImportInterface,
 ): Promise<void> {
+  logImportEnded(context, expired, "expired");
   await deleteStagedFile(expired.stagingKey);
   await logIfVersionPublishedUnrecorded(context, expired);
 }

@@ -1,3 +1,4 @@
+import { Readable } from "stream";
 import {
   S3Client,
   PutObjectCommand,
@@ -8,6 +9,7 @@ import {
   HeadObjectCommand,
   type S3ClientConfig,
 } from "@aws-sdk/client-s3";
+import { Upload } from "@aws-sdk/lib-storage";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 import { fromTemporaryCredentials } from "@aws-sdk/credential-providers";
@@ -154,6 +156,20 @@ export const s3FileStorage: FileStorage = {
     );
     if (!response.Body) throw new Error("Empty S3 response body");
     yield* response.Body as AsyncIterable<Uint8Array>;
+  },
+
+  // Multipart upload, which S3 aborts if the body throws.
+  async writeStream(key, contentType, body, cfg) {
+    await new Upload({
+      client: getS3Client(cfg.s3Region),
+      params: {
+        Bucket: cfg.s3Bucket,
+        Key: key,
+        Body: Readable.from(body),
+        ContentType: contentType,
+        ...(cfg.cacheControl ? { CacheControl: cfg.cacheControl } : {}),
+      },
+    }).done();
   },
 
   readRange(key, start, end, cfg) {

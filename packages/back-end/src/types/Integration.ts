@@ -352,6 +352,16 @@ export interface SourceIntegrationInterface<
     database?: string,
     requireSchema?: boolean,
   ): string;
+  /**
+   * Runs a query and yields its rows in chunks as they arrive, so a large
+   * result is never held in memory. Stopping early ends the query; for a
+   * cancel from elsewhere, use cancelQuery with the external id.
+   */
+  streamQuery?(
+    sql: string,
+    setExternalId: ExternalIdCallback,
+    queryMetadata: RunQueryMetadata,
+  ): AsyncIterable<Record<string, unknown>[]>;
   cancelQuery?(
     externalId: string,
     metadata?: Record<string, string>,
