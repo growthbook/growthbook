@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import { Box, Flex, VisuallyHidden } from "@radix-ui/themes";
+import { Box, Flex } from "@radix-ui/themes";
 import { PiCheck } from "react-icons/pi";
 import { MAX_PRECOMPUTED_DIMENSION_CELLS } from "shared/experiments";
 import { DimensionInterface } from "shared/types/dimension";
@@ -26,7 +26,6 @@ import { EAQ_ANCHOR_ID } from "@/pages/datasources/[did]";
 import Button from "@/ui/Button";
 import Callout from "@/ui/Callout";
 import Heading from "@/ui/Heading";
-import LabelWithHelp from "@/ui/LabelWithHelp";
 import Link from "@/ui/Link";
 import LinkButton from "@/ui/LinkButton";
 import PremiumCallout from "@/ui/PremiumCallout";
@@ -395,14 +394,7 @@ export default function DimensionsList() {
                   </SortableTableColumnHeader>
                   <SortableTableColumnHeader
                     field="sourceLabel"
-                    endAdornment={
-                      <Flex display="inline-flex" ml="1">
-                        <LabelWithHelp
-                          label={<VisuallyHidden>Source</VisuallyHidden>}
-                          help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit."
-                        />
-                      </Flex>
-                    }
+                    help="Assignment Query dimensions are columns in your experiment assignment query, captured at exposure. Only these can be used for post-stratification. SQL dimensions are separate queries joined by unit."
                   >
                     Source
                   </SortableTableColumnHeader>
