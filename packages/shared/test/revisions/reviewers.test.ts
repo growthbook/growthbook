@@ -228,6 +228,29 @@ describe("reviewerEntries", () => {
     expect(stranger.kind === "user" && stranger.viaTeamId).toBeNull();
   });
 
+  it("lists unasked commenters last, once, unless something else lists them", () => {
+    const out = reviewerEntries({
+      asks: [user("u_guy"), team("team_rev")],
+      verdicts: verdictsFromRevisionReviews([
+        { userId: "u_carol", decision: "approve" },
+      ]),
+      membersOf,
+      participants: ["u_dee", "u_carol", "u_guy", "u_bob", "u_dee"],
+    });
+    expect(
+      out.map((e) => [
+        e.kind,
+        e.kind === "user" ? `user:${e.userId}` : reviewerKey(e.ask),
+        e.state,
+      ]),
+    ).toEqual([
+      ["user", "user:u_carol", "approved"],
+      ["ask", "user:u_guy", "awaiting"],
+      ["user", "user:u_dee", "commented"],
+      ["user", "user:u_bob", "commented"],
+    ]);
+  });
+
   it("keeps a user with only a stale verdict in one row and reopens their team's ask", () => {
     const out = reviewerEntries({
       asks: [user("u_bob"), team("team_rev")],

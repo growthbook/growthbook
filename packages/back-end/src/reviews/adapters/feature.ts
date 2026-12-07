@@ -28,6 +28,7 @@ import {
   reviewSchedule,
   type EngineReview,
   type RawComment,
+  deletedComment,
 } from "back-end/src/reviews/view";
 
 const COMMENT_ACTIONS: Record<string, RawComment["decision"]> = {
@@ -43,7 +44,9 @@ export function featureLogComment(entry: {
   user: FeatureRevisionInterface["createdBy"];
   dateCreated: Date;
   anchor?: unknown;
+  deleted?: boolean;
 }): RawComment | null {
+  if (entry.deleted) return deletedComment(entry);
   const decision = COMMENT_ACTIONS[entry.action];
   if (!decision) return null;
   let text = "";
@@ -68,6 +71,7 @@ export function featureLogComment(entry: {
     dateCreated: entry.dateCreated,
     anchor: anchor.success ? anchor.data : null,
     decision,
+    deleted: false,
   };
 }
 
@@ -76,10 +80,17 @@ export async function featureEngineReview(
   feature: FeatureInterface,
   revision: FeatureRevisionInterface,
 ): Promise<EngineReview> {
+  const open =
+    revision.status !== "published" && revision.status !== "discarded";
   const [{ live, base }, logs] = await Promise.all([
     // The first revision has nothing before it: it is its own base.
     revision.baseVersion > 0
-      ? getLiveAndBaseRevisionsForFeature({ context, feature, revision })
+      ? getLiveAndBaseRevisionsForFeature({
+          context,
+          feature,
+          revision,
+          missingBaseIsSelf: !open,
+        })
       : getLiveRevisionForFeature(context, feature).then((live) => ({
           live,
           base: revision,
@@ -109,8 +120,6 @@ export async function featureEngineReview(
     revision,
     environmentIds,
   );
-  const open =
-    revision.status !== "published" && revision.status !== "discarded";
   const environments = featureDraftEnvironments(
     feature,
     open ? sides.after : revision,

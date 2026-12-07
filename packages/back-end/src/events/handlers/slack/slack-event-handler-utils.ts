@@ -208,21 +208,6 @@ export const getSlackMessageForNotificationEvent = async (
     case "webhook.test":
       return buildSlackMessageForWebhookTestEvent(event.data.object.webhookId);
 
-    // Notification-only: never sent to Slack.
-    case "feature.revision.reviewersChanged":
-    case "feature.revision.commentEdited":
-    case "feature.revision.commentDeleted":
-    case "savedGroup.revision.reviewersChanged":
-    case "savedGroup.revision.commentEdited":
-    case "savedGroup.revision.commentDeleted":
-    case "constant.revision.reviewersChanged":
-    case "constant.revision.commentEdited":
-    case "constant.revision.commentDeleted":
-    case "config.revision.reviewersChanged":
-    case "config.revision.commentEdited":
-    case "config.revision.commentDeleted":
-      return null;
-
     case "feature.rampSchedule.created":
     case "feature.rampSchedule.deleted":
     case "feature.rampSchedule.actions.started":
@@ -255,6 +240,9 @@ export const getSlackMessageForNotificationEvent = async (
     case "feature.revision.reopened":
     case "feature.revision.recalled":
     case "feature.revision.reviewRetracted":
+    case "feature.revision.reviewersChanged":
+    case "feature.revision.commentEdited":
+    case "feature.revision.commentDeleted":
     case "feature.revision.publishScheduleChanged":
     case "feature.revision.rebased":
     case "feature.revision.published":
@@ -297,6 +285,9 @@ export const getSlackMessageForNotificationEvent = async (
     case "savedGroup.revision.reopened":
     case "savedGroup.revision.recalled":
     case "savedGroup.revision.reviewRetracted":
+    case "savedGroup.revision.reviewersChanged":
+    case "savedGroup.revision.commentEdited":
+    case "savedGroup.revision.commentDeleted":
     case "savedGroup.revision.publishScheduleChanged":
     case "savedGroup.revision.publishFailed":
       return buildSlackMessageForSavedGroupRevisionEvent(
@@ -336,6 +327,9 @@ export const getSlackMessageForNotificationEvent = async (
     case "constant.revision.reopened":
     case "constant.revision.recalled":
     case "constant.revision.reviewRetracted":
+    case "constant.revision.reviewersChanged":
+    case "constant.revision.commentEdited":
+    case "constant.revision.commentDeleted":
     case "constant.revision.publishScheduleChanged":
     case "constant.revision.publishFailed":
       return buildSlackMessageForConstantRevisionEvent(
@@ -366,6 +360,9 @@ export const getSlackMessageForNotificationEvent = async (
     case "config.revision.reopened":
     case "config.revision.recalled":
     case "config.revision.reviewRetracted":
+    case "config.revision.reviewersChanged":
+    case "config.revision.commentEdited":
+    case "config.revision.commentDeleted":
     case "config.revision.publishScheduleChanged":
     case "config.revision.publishFailed":
       return buildSlackMessageForConfigRevisionEvent(
@@ -870,6 +867,15 @@ const buildSlackMessageForRevisionEvent = (
     case "feature.revision.reviewRetracted":
       text = `A review verdict on revision ${version} of Feature Flag ${feature} was retracted`;
       break;
+    case "feature.revision.reviewersChanged":
+      text = `Reviewers of revision ${version} of Feature Flag ${feature} changed by ${reviewerName}`;
+      break;
+    case "feature.revision.commentEdited":
+      text = `Comment on revision ${version} of Feature Flag ${feature} edited by ${reviewerName}${commentSuffix}`;
+      break;
+    case "feature.revision.commentDeleted":
+      text = `Comment on revision ${version} of Feature Flag ${feature} deleted by ${reviewerName}`;
+      break;
     case "feature.revision.publishScheduleChanged":
       text = `The scheduled publish for revision ${version} of Feature Flag ${feature} changed`;
       break;
@@ -1077,6 +1083,15 @@ const buildSlackMessageForSavedGroupRevisionEvent = (
     case "savedGroup.revision.reviewRetracted":
       text = `A review verdict on revision ${version} of Saved Group ${group} was retracted`;
       break;
+    case "savedGroup.revision.reviewersChanged":
+      text = `Reviewers of revision ${version} of Saved Group ${group} changed by ${reviewerName}`;
+      break;
+    case "savedGroup.revision.commentEdited":
+      text = `Comment on revision ${version} of Saved Group ${group} edited by ${reviewerName}${commentSuffix}`;
+      break;
+    case "savedGroup.revision.commentDeleted":
+      text = `Comment on revision ${version} of Saved Group ${group} deleted by ${reviewerName}`;
+      break;
     case "savedGroup.revision.publishScheduleChanged":
       text = `The scheduled publish for revision ${version} of Saved Group ${group} changed`;
       break;
@@ -1274,6 +1289,15 @@ const buildSlackMessageForConstantRevisionEvent = (
       break;
     case "constant.revision.reviewRetracted":
       text = `A review verdict on revision ${version} of Constant ${name} was retracted`;
+      break;
+    case "constant.revision.reviewersChanged":
+      text = `Reviewers of revision ${version} of Constant ${name} changed by ${reviewerName}`;
+      break;
+    case "constant.revision.commentEdited":
+      text = `Comment on revision ${version} of Constant ${name} edited by ${reviewerName}${commentSuffix}`;
+      break;
+    case "constant.revision.commentDeleted":
+      text = `Comment on revision ${version} of Constant ${name} deleted by ${reviewerName}`;
       break;
     case "constant.revision.publishScheduleChanged":
       text = `The scheduled publish for revision ${version} of Constant ${name} changed`;
@@ -1506,6 +1530,15 @@ const buildSlackMessageForConfigRevisionEvent = (
       break;
     case "config.revision.reviewRetracted":
       text = `A review verdict on revision ${version} of Config ${name} was retracted`;
+      break;
+    case "config.revision.reviewersChanged":
+      text = `Reviewers of revision ${version} of Config ${name} changed by ${reviewerName}`;
+      break;
+    case "config.revision.commentEdited":
+      text = `Comment on revision ${version} of Config ${name} edited by ${reviewerName}${commentSuffix}`;
+      break;
+    case "config.revision.commentDeleted":
+      text = `Comment on revision ${version} of Config ${name} deleted by ${reviewerName}`;
       break;
     case "config.revision.publishScheduleChanged":
       text = `The scheduled publish for revision ${version} of Config ${name} changed`;

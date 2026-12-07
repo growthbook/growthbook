@@ -12,6 +12,7 @@ import {
   type NotificationEntity,
   type ReviewAnchor,
   type ReviewerRef,
+  reviewAnchorSchema,
 } from "shared/validators";
 import type { Context } from "back-end/src/models/BaseModel";
 import { hydrateRefs } from "back-end/src/notifications/hydrate";
@@ -33,7 +34,27 @@ export type RawComment = {
   dateCreated: Date;
   anchor: ReviewAnchor | null;
   decision: "comment" | "approve" | "request-changes";
+  // Deleted while it had replies: a placeholder with no text or author. It
+  // keeps its anchor, so its thread still says what it's about.
+  deleted: boolean;
 };
+
+export function deletedComment(entry: {
+  id: string;
+  dateCreated: Date;
+  anchor?: unknown;
+}): RawComment {
+  const anchor = reviewAnchorSchema.safeParse(entry.anchor);
+  return {
+    id: entry.id,
+    authorId: null,
+    text: "",
+    dateCreated: entry.dateCreated,
+    anchor: anchor.success ? anchor.data : null,
+    decision: "comment",
+    deleted: true,
+  };
+}
 
 export type ReviewComment = Omit<RawComment, "authorId"> & {
   author: Person | null;
@@ -248,6 +269,16 @@ export async function buildReviewView(
       verdicts: engine.verdicts,
       membersOf,
       closed,
+      participants: [...engine.comments]
+        .sort((a, b) => a.dateCreated.getTime() - b.dateCreated.getTime())
+        .flatMap((c) =>
+          !c.deleted &&
+          c.authorId &&
+          c.authorId !== target.authorId &&
+          !engine.contributors.includes(c.authorId)
+            ? [c.authorId]
+            : [],
+        ),
     }).map((e): ReviewViewReviewer => {
       const ref: ReviewerRef =
         e.kind === "user"

@@ -5,13 +5,15 @@ import type {
 } from "../validators/review-requests";
 
 // `not-reviewed` = still awaiting when the revision was published, merged or
-// discarded; there is nothing left to review.
+// discarded; there is nothing left to review. `commented` = unasked, joined in
+// with a comment or reaction but no verdict.
 export type ReviewerState =
   | "awaiting"
   | "approved"
   | "changes"
   | "stale"
-  | "not-reviewed";
+  | "not-reviewed"
+  | "commented";
 
 // `stale` = superseded by a later cycle.
 export type ReviewerVerdict = {
@@ -181,7 +183,7 @@ export type ReviewerEntry =
       // Someone who reviewed, under their own name, asked or not.
       kind: "user";
       userId: string;
-      state: "approved" | "changes" | "stale";
+      state: "approved" | "changes" | "stale" | "commented";
       // The team ask their verdict fulfilled, when they weren't asked directly.
       viaTeamId: string | null;
       ask: RequestedReviewer | null;
@@ -200,11 +202,14 @@ export function reviewerEntries({
   verdicts,
   membersOf,
   closed = false,
+  participants = [],
 }: {
   asks: RequestedReviewer[] | undefined | null;
   verdicts: ReviewerVerdict[];
   membersOf: TeamLookup;
   closed?: boolean;
+  // Who commented or reacted, in order; listed when nothing else lists them.
+  participants?: string[];
 }): ReviewerEntry[] {
   const live = liveReviewers(asks);
   const open = (a: RequestedReviewer) => !askFulfilled(a, verdicts, membersOf);
@@ -255,7 +260,21 @@ export function reviewerEntries({
         previousState: previousVerdict(a, verdicts, membersOf),
       }),
     );
-  return [...users, ...pending];
+  const asked = new Set(
+    live.flatMap((a) => (a.type === "user" ? [a.userId] : [])),
+  );
+  const commenters = [...new Set(participants)]
+    .filter((userId) => !listed.has(userId) && !asked.has(userId))
+    .map(
+      (userId): ReviewerEntry => ({
+        kind: "user",
+        userId,
+        state: "commented",
+        viaTeamId: null,
+        ask: null,
+      }),
+    );
+  return [...users, ...pending, ...commenters];
 }
 
 type AskOptions = { requestedByUserId: string | null; now: Date };

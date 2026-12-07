@@ -2,6 +2,7 @@ import {
   encodeAnchor,
   isAnchorAllowedFor,
   parseAnchor,
+  reactionError,
 } from "shared/enterprise";
 import { reviewAnchorSchema, type ReviewAnchor } from "shared/validators";
 
@@ -20,9 +21,9 @@ describe("isAnchorAllowedFor", () => {
     expect(isAnchorAllowedFor(anchors[2], "config")).toBe(false);
   });
 
-  it("allows paths only on generic targets", () => {
+  it("allows paths on any target", () => {
     expect(isAnchorAllowedFor(anchors[3], "constant")).toBe(true);
-    expect(isAnchorAllowedFor(anchors[3], "feature")).toBe(false);
+    expect(isAnchorAllowedFor(anchors[3], "feature")).toBe(true);
   });
 
   it("allows a comment anchor on any target", () => {
@@ -42,6 +43,18 @@ describe("encodeAnchor / parseAnchor", () => {
   it("uses the readable URL forms", () => {
     expect(encodeAnchor(anchors[1])).toBe("rule:production:fr_abc");
     expect(encodeAnchor(anchors[0])).toBe("comment:frl_123");
+  });
+
+  it("round-trips a comment on one of a rule's settings", () => {
+    const anchor: ReviewAnchor = {
+      type: "rule",
+      env: "production",
+      ruleId: "fr_abc",
+      field: "coverage",
+    };
+    expect(encodeAnchor(anchor)).toBe("rule:production:fr_abc:coverage");
+    expect(parseAnchor(encodeAnchor(anchor))).toEqual(anchor);
+    expect(parseAnchor("rule:production:fr_abc:")).toBeNull();
   });
 
   it("escapes separators inside parts", () => {
@@ -76,5 +89,38 @@ describe("reviewAnchorSchema", () => {
     expect(
       reviewAnchorSchema.safeParse({ type: "rule", ruleId: "r1" }).success,
     ).toBe(false);
+  });
+});
+
+describe("reactionError", () => {
+  const on = { type: "comment" as const, id: "c1", reaction: true as const };
+
+  it("passes single emoji, joined sequences, skin tones and flags", () => {
+    ["👍", "❤️", "👍🏽", "👩‍💻", "🇺🇸", "1️⃣"].forEach((emoji) =>
+      expect(reactionError(on, true, emoji)).toBeNull(),
+    );
+  });
+
+  it("passes an icon name", () => {
+    expect(reactionError(on, true, ":gb:")).toBeNull();
+    expect(reactionError(on, true, ":ship_it-2:")).toBeNull();
+  });
+
+  it("refuses text, digits and verdicts", () => {
+    expect(reactionError(on, true, ":gb")).not.toBeNull();
+    expect(reactionError(on, true, ":two words:")).not.toBeNull();
+    expect(reactionError(on, false, ":gb:")).not.toBeNull();
+    expect(reactionError(on, true, "lgtm")).not.toBeNull();
+    expect(reactionError(on, true, "👍 nice")).not.toBeNull();
+    expect(reactionError(on, true, "1")).not.toBeNull();
+    expect(reactionError(on, true, "")).not.toBeNull();
+    expect(reactionError(on, false, "👍")).not.toBeNull();
+  });
+
+  it("ignores comments that aren't reactions", () => {
+    expect(
+      reactionError({ type: "comment", id: "c1" }, true, "lgtm"),
+    ).toBeNull();
+    expect(reactionError(null, false, "")).toBeNull();
   });
 });

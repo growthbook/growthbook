@@ -78237,6 +78237,9 @@ components:
                 id:
                   type: string
                   minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
               required:
                 - type
                 - id
@@ -78250,6 +78253,9 @@ components:
                   type: string
                   minLength: 1
                 ruleId:
+                  type: string
+                  minLength: 1
+                field:
                   type: string
                   minLength: 1
               required:
@@ -78280,6 +78286,12 @@ components:
                 - type
                 - path
               additionalProperties: false
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
+          type: boolean
         dateCreated:
           type: string
           format: date-time
@@ -79751,6 +79763,9 @@ components:
                 id:
                   type: string
                   minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
               required:
                 - type
                 - id
@@ -79764,6 +79779,9 @@ components:
                   type: string
                   minLength: 1
                 ruleId:
+                  type: string
+                  minLength: 1
+                field:
                   type: string
                   minLength: 1
               required:
@@ -79794,6 +79812,12 @@ components:
                 - type
                 - path
               additionalProperties: false
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
+          type: boolean
         dateCreated:
           type: string
           format: date-time
@@ -80498,6 +80522,9 @@ components:
                 id:
                   type: string
                   minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
               required:
                 - type
                 - id
@@ -80511,6 +80538,9 @@ components:
                   type: string
                   minLength: 1
                 ruleId:
+                  type: string
+                  minLength: 1
+                field:
                   type: string
                   minLength: 1
               required:
@@ -80541,6 +80571,12 @@ components:
                 - type
                 - path
               additionalProperties: false
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
+          type: boolean
         dateCreated:
           type: string
           format: date-time
@@ -81313,6 +81349,9 @@ components:
                 id:
                   type: string
                   minLength: 1
+                reaction:
+                  type: boolean
+                  const: true
               required:
                 - type
                 - id
@@ -81326,6 +81365,9 @@ components:
                   type: string
                   minLength: 1
                 ruleId:
+                  type: string
+                  minLength: 1
+                field:
                   type: string
                   minLength: 1
               required:
@@ -81356,6 +81398,12 @@ components:
                 - type
                 - path
               additionalProperties: false
+        deleted:
+          description: >-
+            True for a comment deleted while it had replies. Its text and author
+            are removed; it stays, with its anchor, so the replies keep their
+            thread.
+          type: boolean
         dateCreated:
           type: string
           format: date-time
@@ -95523,6 +95571,11 @@ components:
             - title: Event User
               $ref: '#/components/schemas/EventUser'
             - type: 'null'
+        deleted:
+          description: >-
+            True for a `Comment` deleted while it had replies. Its text and
+            author are removed; it stays so the replies keep their thread.
+          type: boolean
       required:
         - action
         - subject

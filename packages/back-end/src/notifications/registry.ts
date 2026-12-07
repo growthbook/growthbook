@@ -78,3 +78,10 @@ export function typesOfKind(kind: NotificationKind): string[] {
     .filter((d) => d.kind === kind)
     .map((d) => d.type);
 }
+
+// Reading a row of these types settles it for its recipient.
+export function typesClosedByRead(): string[] {
+  return getDefinitions()
+    .filter((d) => d.kind === "info" || d.closesOnRead)
+    .map((d) => d.type);
+}

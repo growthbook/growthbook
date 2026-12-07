@@ -8,7 +8,10 @@ import {
 } from "back-end/src/reviews/changeSet";
 import { placeComments, RawComment } from "back-end/src/reviews/view";
 import { featureLogComment } from "back-end/src/reviews/adapters/feature";
-import { genericReviewChangeSet } from "back-end/src/reviews/adapters/generic";
+import {
+  genericReviewChangeSet,
+  revisionComments,
+} from "back-end/src/reviews/adapters/generic";
 import { savedGroupAdapter } from "back-end/src/revisions/adapters/saved-group.adapter";
 
 const ENVS = ["dev", "production"];
@@ -345,6 +348,7 @@ describe("comment anchors", () => {
       ? { type: "rule" as const, env: "production", ruleId }
       : null,
     decision: "comment",
+    deleted: false,
   });
 
   it("counts comments per rule and falls back when the rule is gone", () => {
@@ -400,6 +404,7 @@ describe("comment anchors", () => {
       dateCreated: new Date("2026-10-19T00:00:00Z"),
       anchor: { type: "rule", ruleId: "r1", env: "production" },
       decision: "comment",
+      deleted: false,
     });
     expect(
       featureLogComment({
@@ -410,5 +415,79 @@ describe("comment anchors", () => {
         dateCreated: new Date(),
       }),
     ).toBeNull();
+  });
+});
+
+describe("deleted comment placeholders", () => {
+  const scrubbed = {
+    id: "c1",
+    authorId: null,
+    text: "",
+    dateCreated: new Date("2026-10-19T00:00:00Z"),
+    anchor: null,
+    decision: "comment",
+    deleted: true,
+  };
+
+  it("keeps a feature placeholder, scrubbed", () => {
+    expect(
+      featureLogComment({
+        id: "c1",
+        action: "Comment",
+        value: "{}",
+        user: null,
+        dateCreated: new Date("2026-10-19T00:00:00Z"),
+        deleted: true,
+      }),
+    ).toEqual(scrubbed);
+  });
+
+  it("keeps a placeholder's anchor", () => {
+    const anchor = { type: "rule", ruleId: "r1", env: "production" };
+    expect(
+      featureLogComment({
+        id: "c1",
+        action: "Comment",
+        value: "{}",
+        user: null,
+        dateCreated: new Date("2026-10-19T00:00:00Z"),
+        anchor,
+        deleted: true,
+      }),
+    ).toEqual({ ...scrubbed, anchor });
+    const revision = {
+      reviews: [
+        {
+          id: "c1",
+          userId: "",
+          decision: "comment",
+          dateCreated: new Date("2026-10-19T00:00:00Z"),
+          anchor,
+          deleted: true,
+        },
+      ],
+    } as unknown as Revision;
+    expect(revisionComments(revision)).toEqual([{ ...scrubbed, anchor }]);
+  });
+
+  it("keeps a generic placeholder, scrubbed", () => {
+    const revision = {
+      reviews: [
+        {
+          id: "c1",
+          userId: "",
+          decision: "comment",
+          dateCreated: new Date("2026-10-19T00:00:00Z"),
+          deleted: true,
+        },
+        {
+          id: "v1",
+          userId: "u_guy",
+          decision: "approve",
+          dateCreated: new Date("2026-10-19T00:00:00Z"),
+        },
+      ],
+    } as unknown as Revision;
+    expect(revisionComments(revision)).toEqual([scrubbed]);
   });
 });

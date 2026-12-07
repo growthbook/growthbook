@@ -19,7 +19,6 @@ import {
   EventApprover,
   EventRelatedEntity,
 } from "shared/validators";
-import { notificationOnlyEventNames } from "shared/events";
 import { EventInterface, BaseEventInterface } from "shared/types/events/event";
 import { DiffResult } from "shared/types/events/diff";
 import { errorStringFromZodResult } from "back-end/src/util/validation";
@@ -389,15 +388,9 @@ const applyFiltersToQuery = (
     organizationId: string;
     event?: unknown;
     dateCreated?: unknown;
-  } = {
-    organizationId,
-    event: { $nin: notificationOnlyEventNames },
-  };
+  } = { organizationId };
   if (filters.eventTypes && filters.eventTypes.length > 0) {
-    query["event"] = {
-      $in: filters.eventTypes,
-      $nin: notificationOnlyEventNames,
-    };
+    query["event"] = { $in: filters.eventTypes };
   }
   if (filters.from && filters.to) {
     query["dateCreated"] = {
@@ -417,10 +410,7 @@ const applyFiltersToQuery = (
  * Stream all events for an organization, newest first, as plain objects
  */
 export const getEventsCursorForOrganization = (organizationId: string) =>
-  EventModel.find(
-    { organizationId, event: { $nin: notificationOnlyEventNames } },
-    { _id: 0, __v: 0 },
-  )
+  EventModel.find({ organizationId }, { _id: 0, __v: 0 })
     .sort([["dateCreated", -1]])
     .lean<EventInterface>()
     .cursor();

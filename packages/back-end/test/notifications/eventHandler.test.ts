@@ -24,6 +24,7 @@ import {
 import { route } from "back-end/src/notifications/pipeline";
 import {
   getDefinition,
+  typesClosedByRead,
   typesOfKind,
 } from "back-end/src/notifications/registry";
 import { refKey } from "back-end/src/notifications/entities";
@@ -380,6 +381,34 @@ test("comments: a mention asks, an edit tells new names, a delete removes rows",
     ),
   );
   expect(await rows()).toEqual([]);
+});
+
+test("reading a mention settles it; reading a review ask does not", async () => {
+  await emit(
+    storedEvent(
+      "commented",
+      featurePayload({
+        reviewer: reviewer("u_guy"),
+        reviewComment: "Look [@Priya](mention:user/u_priya)",
+        commentId: "c1",
+        mentionedUserIds: ["u_priya"],
+      }),
+      { actor: "u_guy" },
+    ),
+  );
+  expect(await find("u_priya", "mentions.created")).toMatchObject({
+    open: true,
+  });
+  expect(typesClosedByRead()).not.toContain("reviews.requested");
+
+  await context.models.notifications.markAllRead(
+    new Date(),
+    typesClosedByRead(),
+  );
+  expect(await find("u_priya", "mentions.created")).toMatchObject({
+    open: false,
+    readBy: ["u_priya"],
+  });
 });
 
 test("an edited comment shows the old text until the edit event is handled", async () => {

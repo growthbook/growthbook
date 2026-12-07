@@ -9,12 +9,16 @@ import {
 import { eventUserIdentity } from "shared/validators";
 import { FeatureInterface } from "shared/types/feature";
 import type { ReviewAnchor } from "shared/validators";
-import { assertAnchorFor } from "back-end/src/notifications/anchors";
+import {
+  assertAnchorFor,
+  assertReaction,
+} from "back-end/src/notifications/anchors";
 import {
   FeatureRevisionLogInterface,
   featureRevisionLogValidator,
 } from "back-end/src/validators/feature-revision-log";
 import { NotFoundError } from "back-end/src/util/errors";
+import { planCommentRemoval } from "back-end/src/reviews/commentRemoval";
 import { MakeModelClass } from "./BaseModel";
 
 export const COLLECTION_NAME = "featurerevisionlog";
@@ -143,6 +147,7 @@ export class FeatureRevisionLogModel extends BaseClass {
     return await this._find({
       $or: pairs.map((p) => ({ featureId: p.featureId, version: p.version })),
       action: { $in: ["Comment", "Approved", "Requested Changes"] },
+      deleted: { $ne: true },
     } as Parameters<typeof this._find>[0]);
   }
 
@@ -177,6 +182,11 @@ export class FeatureRevisionLogModel extends BaseClass {
       throw new NotFoundError("Could not find revision log entry");
     }
     this.assertEntryInScope(existing, scope);
+    assertReaction(
+      anchor === undefined ? existing.anchor : anchor,
+      true,
+      newComment,
+    );
     let payload: Record<string, unknown> = {};
     try {
       const parsed = JSON.parse(existing.value);
@@ -202,7 +212,24 @@ export class FeatureRevisionLogModel extends BaseClass {
     const existing = await this.getById(id);
     if (!existing) return undefined;
     this.assertEntryInScope(existing, scope);
-    await this.delete(existing);
+    const thread = await this.getAllByFeatureIdAndVersion(scope);
+    const plan = planCommentRemoval(thread, id);
+    if (plan.placeholder) {
+      await this._updateOne(existing, {
+        user: null,
+        value: "{}",
+        deleted: true,
+      });
+    } else {
+      await this.delete(existing);
+    }
+    // Emptied placeholders and others' reactions go with it; neither has an
+    // author who could pass `canDelete`.
+    for (const entry of thread) {
+      if (entry.id !== id && plan.remove.includes(entry.id)) {
+        await this._deleteOne(entry, undefined, true);
+      }
+    }
     return existing;
   }
 

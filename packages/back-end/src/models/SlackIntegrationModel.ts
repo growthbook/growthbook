@@ -4,7 +4,6 @@ import omit from "lodash/omit";
 import pick from "lodash/pick";
 import intersection from "lodash/intersection";
 import { z } from "zod";
-import { isNotificationOnlyEvent } from "shared/events";
 import { SlackIntegrationInterface } from "shared/types/slack-integration";
 import { EventName } from "shared/types/events/base-types";
 import {
@@ -237,8 +236,6 @@ export const getSlackIntegrationsForFilters = async ({
   tags,
   projects,
 }: GetForEventOptions): Promise<SlackIntegrationInterface[] | null> => {
-  // Even an integration with no event filter, which otherwise gets everything.
-  if (isNotificationOnlyEvent(eventName)) return [];
   const wildcardPatterns = getWildcardPatternsForEvent(eventName);
   const includesEvent = (slackIntegration: SlackIntegrationDocument) =>
     slackIntegration.events.length === 0 ||

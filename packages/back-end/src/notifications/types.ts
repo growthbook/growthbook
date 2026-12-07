@@ -147,6 +147,8 @@ export interface NotificationDefinition {
   perComment?: boolean;
   // Settle this definition's open rows.
   closesOn?: EventRule[];
+  // An ask its recipient answers by reading it.
+  closesOnRead?: boolean;
   // Reopen the reviewer's latest settled row, when the entity still wants it.
   reopensOn?: EventRule<"reviewer">[];
   // Show this edit on the comment's rows, in place of the text they show.

@@ -49,7 +49,10 @@ import {
   ReviewAnchor,
   eventUserIdentity,
 } from "shared/validators";
-import { assertAnchorFor } from "back-end/src/notifications/anchors";
+import {
+  assertAnchorFor,
+  assertReaction,
+} from "back-end/src/notifications/anchors";
 import { assertFeatureSavedGroupScope } from "back-end/src/services/savedGroupProjectScope";
 import { editDisarmsFeatureDraft } from "back-end/src/services/confirmations";
 import {
@@ -2969,6 +2972,7 @@ export async function submitReviewAndComments(
   anchor?: ReviewAnchor | null,
 ): Promise<{ applied: boolean; logId?: string }> {
   assertAnchorFor(anchor, "feature");
+  assertReaction(anchor, reviewSubmittedType === "Comment", comment ?? "");
   const action = reviewSubmittedType;
 
   const filter = {

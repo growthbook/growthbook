@@ -890,6 +890,12 @@ const apiRevisionLogEntry = z
     value: z.string().describe("JSON-encoded payload for the entry"),
     timestamp: z.string().meta({ format: "date-time" }),
     user: apiEventUser.nullable(),
+    deleted: z
+      .boolean()
+      .optional()
+      .describe(
+        "True for a `Comment` deleted while it had replies. Its text and author are removed; it stays so the replies keep their thread.",
+      ),
   })
   .strict();
 

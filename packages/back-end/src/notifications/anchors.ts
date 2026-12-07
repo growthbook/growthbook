@@ -1,4 +1,8 @@
-import { encodeAnchor, isAnchorAllowedFor } from "shared/enterprise";
+import {
+  encodeAnchor,
+  isAnchorAllowedFor,
+  reactionError,
+} from "shared/enterprise";
 import type { ReviewAnchor } from "shared/validators";
 import type { RevisionEvent } from "back-end/src/notifications/types";
 
@@ -48,4 +52,13 @@ export function assertAnchorFor(
       `A ${anchor.type} anchor does not apply to a ${targetType}`,
     );
   }
+}
+
+export function assertReaction(
+  anchor: ReviewAnchor | null | undefined,
+  isComment: boolean,
+  text: string,
+): void {
+  const problem = reactionError(anchor, isComment, text);
+  if (problem) throw new Error(problem);
 }

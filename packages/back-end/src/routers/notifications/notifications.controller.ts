@@ -40,6 +40,7 @@ import {
   getChannels,
   getDefinitions,
   kindOf,
+  typesClosedByRead,
   typesOfKind,
 } from "back-end/src/notifications/registry";
 import type { RevisionEvent } from "back-end/src/notifications/types";
@@ -172,7 +173,7 @@ export async function postRead(
   const context = getContextFromReq(req);
   const row = await context.models.notifications.getById(req.params.id);
   if (!row) throw new NotFoundError("Could not find notification");
-  await context.models.notifications.markRead(row.id, typesOfKind("info"));
+  await context.models.notifications.markRead(row.id, typesClosedByRead());
   invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200 });
 }
@@ -181,7 +182,7 @@ export async function postReadAll(req: AuthRequest, res: Response) {
   const context = getContextFromReq(req);
   await context.models.notifications.markAllRead(
     new Date(),
-    typesOfKind("info"),
+    typesClosedByRead(),
   );
   invalidateBadge(context.org.id, context.userId);
   res.status(200).json({ status: 200 });

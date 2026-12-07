@@ -6075,14 +6075,18 @@ export async function getRevisionLog(
     });
 
   // revisionLogs use dateCreated as the timestamp, so we need to convert it to a RevisionLog as that is what the front end expects
-  const revisionLogsFormatted: RevisionLog[] = revisionLogs.map((log) => ({
-    id: log.id,
-    timestamp: log.dateCreated,
-    user: log.user,
-    action: log.action,
-    subject: log.subject,
-    value: log.value,
-  }));
+  // This timeline doesn't thread replies, so a deleted comment's placeholder
+  // has nothing to hold together.
+  const revisionLogsFormatted: RevisionLog[] = revisionLogs
+    .filter((log) => !log.deleted)
+    .map((log) => ({
+      id: log.id,
+      timestamp: log.dateCreated,
+      user: log.user,
+      action: log.action,
+      subject: log.subject,
+      value: log.value,
+    }));
 
   // We merge old logs on revisions with revisionLogs. The front end will sort them as needed
   const log = [...(revision.log || []), ...revisionLogsFormatted];

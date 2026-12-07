@@ -5086,10 +5086,14 @@ export async function getLiveAndBaseRevisionsForFeature({
   context,
   feature,
   revision,
+  missingBaseIsSelf = false,
 }: {
   context: ReqContext | ApiReqContext;
   feature: FeatureInterface;
   revision: FeatureRevisionInterface;
+  // For showing a closed revision whose base was never stored (old flags):
+  // it stands as its own base instead of failing.
+  missingBaseIsSelf?: boolean;
 }): Promise<{
   live: FeatureRevisionInterface;
   base: FeatureRevisionInterface;
@@ -5107,6 +5111,7 @@ export async function getLiveAndBaseRevisionsForFeature({
           version: revision.baseVersion,
         });
   if (!base) {
+    if (missingBaseIsSelf) return { live, base: revision };
     throw new Error("Could not lookup feature history");
   }
 

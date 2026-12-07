@@ -41,6 +41,10 @@ export const reviewValidator = z.object({
       "True if a later review cycle (re-submit, approval reset, recall, or reopen) superseded this verdict. Stale verdicts are kept for attribution but no longer count as an active approval or change-request.",
   }),
   anchor: reviewAnchorSchema.optional(),
+  deleted: z.boolean().optional().meta({
+    description:
+      "True for a comment deleted while it had replies. Its text and author are removed; it stays, with its anchor, so the replies keep their thread.",
+  }),
 });
 export type Review = z.infer<typeof reviewValidator>;
 

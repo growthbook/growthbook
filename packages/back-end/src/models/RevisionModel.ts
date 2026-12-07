@@ -42,7 +42,10 @@ import { isRevisionAuthor } from "back-end/src/revisions/revisionAuthority";
 import type { MergePin } from "back-end/src/revisions/mergePin";
 import { withoutRecoveryLeases } from "back-end/src/revisions/recoveryLease";
 import { migrateRevision } from "back-end/src/revisions/migrateRevision";
-import { assertAnchorFor } from "back-end/src/notifications/anchors";
+import {
+  assertAnchorFor,
+  assertReaction,
+} from "back-end/src/notifications/anchors";
 import { Context, MakeModelClass } from "back-end/src/models/BaseModel";
 import {
   ArmAcknowledgments,
@@ -52,6 +55,7 @@ import { getAdapter } from "back-end/src/revisions/index";
 import { ConflictError } from "back-end/src/util/errors";
 import { logger } from "back-end/src/util/logger";
 import { revisionAuditDetails } from "back-end/src/models/AuditModel";
+import { planCommentRemoval } from "back-end/src/reviews/commentRemoval";
 import {
   canCommentOnRevision,
   canTouchRevision,
@@ -1260,6 +1264,7 @@ export class RevisionModel extends BaseClass {
       ],
       async (existing) => {
         assertAnchorFor(anchor, existing.target.type);
+        assertReaction(anchor, isComment, comment);
         if (isComment) this.assertCanWriteCommentOn(existing);
         else await assertCasAuthority(authority, existing);
         // Pin verdicts to the caller's cycle; comments are cycle-independent.
@@ -1614,6 +1619,7 @@ export class RevisionModel extends BaseClass {
         // undefined keeps the anchor, null clears it.
         const { anchor: prior, ...rest } = entry;
         const nextAnchor = anchor === undefined ? prior : (anchor ?? undefined);
+        assertReaction(nextAnchor, true, comment);
         newReviews[idx] = {
           ...rest,
           comment,
@@ -1648,8 +1654,22 @@ export class RevisionModel extends BaseClass {
         if (entry.userId !== userId) {
           throw new Error("You can only delete your own comment");
         }
+        const plan = planCommentRemoval(existing.reviews, reviewId);
         return {
-          reviews: existing.reviews.filter((r) => r.id !== reviewId),
+          reviews: existing.reviews
+            .filter((r) => !plan.remove.includes(r.id))
+            .map((r) =>
+              r.id === reviewId && plan.placeholder
+                ? {
+                    id: r.id,
+                    userId: "",
+                    decision: "comment",
+                    dateCreated: r.dateCreated,
+                    ...(r.anchor ? { anchor: r.anchor } : {}),
+                    deleted: true,
+                  }
+                : r,
+            ),
         } as UpdateProps<Revision>;
       },
       { dangerouslyBypassCanUpdate: true },

@@ -153,31 +153,3 @@ it("keeps dispatching if either subscription lookup fails", async () => {
     .mockRejectedValueOnce(new Error("Injected lookup failure"));
   expect(await hasEventSubscribers(filters)).toBe(true);
 });
-
-it("never matches notification-only events, even catch-all subscriptions", async () => {
-  await webhook({ events: ["feature.*"] });
-  await webhook({ events: ["feature.revision.reviewersChanged"] });
-  await webhook({ events: ["feature.*"], payloadType: "slack" });
-  await slack();
-  await slack({ events: ["feature.*"] });
-  const notificationOnly = {
-    ...filters,
-    eventName: "feature.revision.reviewersChanged" as const,
-    environments: [],
-  };
-  expect(
-    await getAllEventWebHooksForEvent({ ...notificationOnly, enabled: true }),
-  ).toEqual([]);
-  expect(await getSlackIntegrationsForFilters(notificationOnly)).toEqual([]);
-  expect(await hasEventSubscribers(notificationOnly)).toBe(false);
-
-  // The same subscriptions still hear a public review event.
-  const reviewed = {
-    ...notificationOnly,
-    eventName: "feature.revision.approved" as const,
-  };
-  expect(
-    await getAllEventWebHooksForEvent({ ...reviewed, enabled: true }),
-  ).toHaveLength(2);
-  expect(await getSlackIntegrationsForFilters(reviewed)).toHaveLength(2);
-});

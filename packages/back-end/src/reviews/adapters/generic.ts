@@ -28,6 +28,7 @@ import {
   reviewSchedule,
   type EngineReview,
   type RawComment,
+  deletedComment,
 } from "back-end/src/reviews/view";
 
 function stringField(entity: Record<string, unknown> | null, field: string) {
@@ -37,15 +38,20 @@ function stringField(entity: Record<string, unknown> | null, field: string) {
 
 export function revisionComments(revision: Revision): RawComment[] {
   return (revision.reviews ?? [])
-    .filter((r) => !!r.comment)
-    .map((r) => ({
-      id: r.id,
-      authorId: r.userId || null,
-      text: r.comment ?? "",
-      dateCreated: r.dateCreated,
-      anchor: r.anchor ?? null,
-      decision: r.decision,
-    }));
+    .filter((r) => !!r.comment || r.deleted)
+    .map((r) =>
+      r.deleted
+        ? deletedComment(r)
+        : {
+            id: r.id,
+            authorId: r.userId || null,
+            text: r.comment ?? "",
+            dateCreated: r.dateCreated,
+            anchor: r.anchor ?? null,
+            decision: r.decision,
+            deleted: false,
+          },
+    );
 }
 
 // An open revision reads against live now, as publishing lands it; a merged
