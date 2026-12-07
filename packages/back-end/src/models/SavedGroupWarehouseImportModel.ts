@@ -81,11 +81,8 @@ export class SavedGroupWarehouseImportModel extends BaseClass {
   }
 
   /** The organization's running imports, queued ones included. */
-  public countRunning(): Promise<number> {
-    return this._dangerousGetCollection().countDocuments({
-      organization: this.context.org.id,
-      status: "running",
-    });
+  public getAllRunning() {
+    return this._find({ status: "running" });
   }
 
   public getRunning(savedGroupId: string) {

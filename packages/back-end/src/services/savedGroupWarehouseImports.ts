@@ -58,7 +58,9 @@ export async function startWarehouseImport(
   // So one organization can't fill the job queue and hold up the others.
   // shortcut: counted before the insert, so two requests at once can both
   // pass; fine for a fairness limit.
-  if ((await imports.countRunning()) >= MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG) {
+  if (
+    (await countLiveImports(context)) >= MAX_RUNNING_WAREHOUSE_IMPORTS_PER_ORG
+  ) {
     context.logger.info(
       {
         event: "warehouse_import_ended",
@@ -278,6 +280,22 @@ async function loadImportInputs(
     integration,
     factTable,
   };
+}
+
+/**
+ * The organization's running imports, after failing those whose process
+ * died. Nothing else expires an import nobody polls, so without this dead
+ * imports would hold the org's slots for good.
+ */
+export async function countLiveImports(context: ReqContext): Promise<number> {
+  const imports = context.models.savedGroupWarehouseImports;
+  let live = 0;
+  for (const running of await imports.getAllRunning()) {
+    const expired = await imports.expireIfStale(running.id);
+    if (expired) await onImportExpired(context, expired);
+    else live++;
+  }
+  return live;
 }
 
 /**

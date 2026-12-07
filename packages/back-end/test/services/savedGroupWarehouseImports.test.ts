@@ -4,8 +4,14 @@ import { ReqContextClass } from "back-end/src/services/context";
 import { waitForIndexes } from "back-end/src/models/BaseModel";
 import { getCollection } from "back-end/src/util/mongo.util";
 import { deleteFile } from "back-end/src/services/files";
-import { getWarehouseImport } from "back-end/src/services/savedGroupWarehouseImports";
-import { WAREHOUSE_IMPORT_STALE_MS } from "back-end/src/models/SavedGroupWarehouseImportModel";
+import {
+  countLiveImports,
+  getWarehouseImport,
+} from "back-end/src/services/savedGroupWarehouseImports";
+import {
+  QUEUED_WAREHOUSE_IMPORT_STALE_MS,
+  WAREHOUSE_IMPORT_STALE_MS,
+} from "back-end/src/models/SavedGroupWarehouseImportModel";
 
 jest.mock("back-end/src/services/files", () => ({
   deleteFile: jest.fn(async () => undefined),
@@ -128,5 +134,72 @@ describe("getWarehouseImport", () => {
       expect.objectContaining({ importId: "sgwimp_1", uploadVersion: 3 }),
       "Warehouse import published a Saved Group version after it was no longer running",
     );
+  });
+});
+
+describe("countLiveImports", () => {
+  const insertImport = (
+    id: string,
+    savedGroupId: string,
+    runStarted: Date | null,
+    heartbeatAgeMs: number,
+  ) => {
+    const now = new Date();
+    return getCollection("savedgroupwarehouseimports").insertOne({
+      id,
+      organization: "org_1",
+      savedGroupId,
+      createdBy: "u_1",
+      source: {
+        type: "population",
+        populationId: "pop_1",
+        unit: "user_id",
+        dateRange: { predefined: "last30Days" },
+        dateStart: now.toISOString(),
+        dateEnd: now.toISOString(),
+        populationSnapshot: [],
+      },
+      stagingKey: `org_1/remote-saved-groups/${savedGroupId}/staging/${id}.csv`,
+      fileName: "Buyers.csv",
+      queries: [],
+      runStarted,
+      status: "running",
+      heartbeat: new Date(now.getTime() - heartbeatAgeMs),
+      error: null,
+      memberCount: null,
+      uploadVersion: null,
+      dateCreated: now,
+      dateUpdated: now,
+    });
+  };
+
+  it("fails dead imports nobody polls, so they don't hold the organization's slots", async () => {
+    const now = new Date();
+    // Its process died mid-run
+    await insertImport(
+      "sgwimp_1",
+      "grp_1",
+      now,
+      WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+    // No job ever picked it up
+    await insertImport(
+      "sgwimp_2",
+      "grp_2",
+      null,
+      QUEUED_WAREHOUSE_IMPORT_STALE_MS + 1000,
+    );
+    // Still running
+    await insertImport("sgwimp_3", "grp_3", now, 0);
+    const context = makeContext();
+
+    expect(await countLiveImports(context)).toBe(1);
+
+    const statuses = await getCollection("savedgroupwarehouseimports")
+      .find({}, { sort: { id: 1 } })
+      .map((doc) => doc.status)
+      .toArray();
+    expect(statuses).toEqual(["error", "error", "running"]);
+    expect(deleteFile).toHaveBeenCalledTimes(2);
   });
 });
