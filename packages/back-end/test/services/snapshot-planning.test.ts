@@ -677,7 +677,11 @@ describe("snapshot planning", () => {
         .every((m) => !m.computedSettings?.customPrior),
     ).toBe(true);
     metricMap.set(id, original);
-    const reportSelection = (segment: string) =>
+    const reportSelection = (
+      overrides: Partial<
+        ExperimentSnapshotReportInterface["experimentAnalysisSettings"]
+      > = {},
+    ) =>
       getReportSnapshotSettings({
         ...args,
         sourceSettings,
@@ -690,7 +694,8 @@ describe("snapshot planning", () => {
             secondaryMetrics: [],
             guardrailMetrics: [],
             metricOverrides: [],
-            segment,
+            trackingKey: sourceSettings.experimentId,
+            ...overrides,
           },
           experimentMetadata: {
             phases: experiment.phases,
@@ -698,8 +703,20 @@ describe("snapshot planning", () => {
           },
         } as unknown as ExperimentSnapshotReportInterface,
       }).metricSettings.find((m) => m.id === id)?.computedSettings?.customPrior;
-    expect(reportSelection("")).toEqual(selected);
-    expect(reportSelection("new_segment")).toEqual({ skipped: "population" });
+    expect(reportSelection()).toEqual(selected);
+    for (const changes of [
+      { segment: "new_segment" },
+      { trackingKey: "other_experiment" },
+      { activationMetric: "activation" },
+    ]) {
+      expect(reportSelection(changes)).toEqual({ skipped: "population" });
+    }
+    expect(
+      reportSelection({ dateStarted: new Date("2024-11-30T23:59:59Z") }),
+    ).toEqual({ skipped: "noVersion" });
+    expect(
+      reportSelection({ dateStarted: new Date("2024-12-01T00:00:00Z") }),
+    ).toEqual(selected);
   });
 
   it("sizes a holdout's analysis window from a lagged end date", () => {

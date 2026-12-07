@@ -25,7 +25,6 @@ import {
   getExperimentById,
   getPhasePriorDecisions,
   pinSnapshotPriors,
-  shiftPriorDecisionsOnPhaseDelete,
 } from "back-end/src/models/ExperimentModel";
 import { ExperimentSnapshotAnalysisChunkModel } from "back-end/src/models/ExperimentSnapshotAnalysisChunkModel";
 import { updateExperimentAnalysisSummary } from "back-end/src/services/experiments";
@@ -46,12 +45,6 @@ jest.mock("back-end/src/models/ExperimentModel", () => ({
     jest
       .requireActual("back-end/src/models/ExperimentModel")
       .pinSnapshotPriors(...args),
-  shiftPriorDecisionsOnPhaseDelete: (
-    ...args: Parameters<typeof shiftPriorDecisionsOnPhaseDelete>
-  ) =>
-    jest
-      .requireActual("back-end/src/models/ExperimentModel")
-      .shiftPriorDecisionsOnPhaseDelete(...args),
   getExperimentById: jest.fn(),
 }));
 
@@ -318,7 +311,7 @@ describe("ExperimentSnapshotModel", () => {
       },
     };
 
-    it("persists the snapshot's choice across a phase date correction and subsequent refresh", async () => {
+    it("reselects after a start correction and preserves the saved snapshot", async () => {
       const snapshot = makeSnapshotWithMetric("snp_fitted");
       snapshot.type = "standard";
       snapshot.settings.startDate = start;
@@ -361,18 +354,29 @@ describe("ExperimentSnapshotModel", () => {
       await experiments.updateOne(filter, {
         $set: { "phases.0.dateStarted": corrected },
       });
-      const pinned = await getPhasePriorDecisions(
-        "org_1",
-        snapshot.experiment,
-        0,
-        ["met_1"],
-      );
-      expect(pinned.get("met_1")).toMatchObject({
+      const read = (dateStarted: Date) =>
+        getPhasePriorDecisions("org_1", snapshot.experiment, 0, ["met_1"], {
+          dateStarted,
+        });
+      expect((await read(start)).get("met_1")).toMatchObject({
         version: selected.prior.version,
       });
+      expect((await read(corrected)).has("met_1")).toBe(false);
       await pinSnapshotPriors("org_1", snapshot.experiment, 0, corrected, [
-        { metric: "met_1", selection: selected },
+        { metric: "met_1", selection: { skipped: "noVersion" } },
       ]);
+      expect((await read(corrected)).get("met_1")).toMatchObject({
+        skipped: "noVersion",
+      });
+      await expect(
+        pinSnapshotPriors("org_1", snapshot.experiment, 0, start, [
+          { metric: "met_1", selection: selected },
+        ]),
+      ).rejects.toThrow(/refresh/i);
+      expect(
+        (await findSnapshotById(getSnapshotUpdateContext(), snapshot.id))
+          ?.settings.metricSettings[0].computedSettings?.customPrior,
+      ).toEqual(selected);
     });
 
     it("preserves absence for a metric previously analyzed by an overall snapshot", async () => {
@@ -388,20 +392,19 @@ describe("ExperimentSnapshotModel", () => {
         snapshot.experiment,
         0,
         ["met_1", "new"],
+        { dateStarted: snapshot.settings.startDate },
       );
       expect(pinned.get("met_1")).toEqual({ skipped: "previouslyUnadjusted" });
       expect(pinned.has("new")).toBe(false);
     });
 
-    it("allows only one concurrent decision and carries it with the phase on deletion", async () => {
+    it("allows one concurrent decision without sharing it with a simultaneous phase", async () => {
       const id = "exp_concurrent_priors";
-      await mongoose.connection
-        .db!.collection("experiments")
-        .insertOne({
-          organization: "org_1",
-          id,
-          phases: [{ dateStarted: start }, { dateStarted: start }],
-        });
+      await mongoose.connection.db!.collection("experiments").insertOne({
+        organization: "org_1",
+        id,
+        phases: [{ dateStarted: start }, { dateStarted: start }],
+      });
       const outcomes = await Promise.allSettled([
         pinSnapshotPriors("org_1", id, 1, start, [
           { metric: "met_1", selection: selected },
@@ -413,17 +416,21 @@ describe("ExperimentSnapshotModel", () => {
       expect(
         outcomes.filter((result) => result.status === "fulfilled"),
       ).toHaveLength(1);
-      const winner = (
-        await getPhasePriorDecisions("org_1", id, 1, ["met_1"])
-      ).get("met_1");
-      expect(winner).toBeDefined();
-      await shiftPriorDecisionsOnPhaseDelete("org_1", id, 0);
+      const decisions = await getPhasePriorDecisions(
+        "org_1",
+        id,
+        1,
+        ["met_1"],
+        { dateStarted: start },
+      );
+      expect(decisions.has("met_1")).toBe(true);
       expect(
-        (await getPhasePriorDecisions("org_1", id, 0, ["met_1"])).get("met_1"),
-      ).toMatchObject({ ...winner, phase: 0 });
-      expect(
-        (await getPhasePriorDecisions("org_1", id, 1, ["met_1"])).size,
-      ).toBe(0);
+        (
+          await getPhasePriorDecisions("org_1", id, 0, ["met_1"], {
+            dateStarted: start,
+          })
+        ).has("met_1"),
+      ).toBe(false);
     });
   });
 

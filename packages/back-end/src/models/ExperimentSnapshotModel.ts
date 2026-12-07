@@ -48,11 +48,7 @@ import { ReqContext } from "back-end/types/request";
 import { ApiReqContext } from "back-end/types/api";
 import { queriesSchema } from "./QueryModel";
 import { Context } from "./BaseModel";
-import {
-  getExperimentById,
-  pinSnapshotPriors,
-  shiftPriorDecisionsOnPhaseDelete,
-} from "./ExperimentModel";
+import { getExperimentById, pinSnapshotPriors } from "./ExperimentModel";
 
 const experimentSnapshotTrafficObject = {
   _id: false,
@@ -497,8 +493,6 @@ export async function updateSnapshotsOnPhaseDelete(
     experiment,
     phase,
   });
-
-  await shiftPriorDecisionsOnPhaseDelete(organization, experiment, phase);
 
   // Decrement the phase index for all later phases
   await ExperimentSnapshotModel.updateMany(
@@ -1836,6 +1830,7 @@ export async function createExperimentSnapshotModel({
         data.phase,
         data.settings.startDate,
         selections,
+        data.settings.priorPhaseKey,
       );
     }
   }

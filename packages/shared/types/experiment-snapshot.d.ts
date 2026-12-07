@@ -203,6 +203,7 @@ export interface SnapshotBanditSettings {
 }
 
 export interface ExperimentSnapshotSettings {
+  priorPhaseKey?: string;
   // Contains the dimensions to compute results for. For an "overall result"
   // this should just contain the post-stratification dimensions from the
   // exposure query; for exploratory snapshots, it will contain the desired

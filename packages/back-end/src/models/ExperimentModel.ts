@@ -32,6 +32,7 @@ import {
 import {
   Changeset,
   ExperimentInterface,
+  ExperimentPhase,
   ExperimentType,
   ExperimentNotification,
   LegacyExperimentInterface,
@@ -326,9 +327,14 @@ const experimentSchema = new mongoose.Schema({
       ],
     },
   ],
+  metricPriorDecisions: {
+    type: [mongoose.Schema.Types.Mixed],
+    default: undefined,
+  },
   phases: [
     {
       _id: false,
+      priorPhaseKey: String,
       dateStarted: Date,
       dateEnded: Date,
       phase: String,
@@ -517,7 +523,8 @@ const toInterface: ToInterface<ExperimentInterface> = (doc) => {
   );
 };
 
-type StoredPriorDecision = PriorDecision & { phase: number; metric: string };
+type PhaseTime = Pick<ExperimentPhase, "dateStarted" | "priorPhaseKey">;
+type StoredPriorDecision = PriorDecision & { phaseKey: string; metric: string };
 
 type ExperimentPriorDocument = {
   id: string;
@@ -525,29 +532,101 @@ type ExperimentPriorDocument = {
   metricPriorDecisions?: StoredPriorDecision[];
 };
 
+function phaseKey(phase: PhaseTime, index: number): string {
+  return (
+    phase.priorPhaseKey ?? `legacy:${index}:${phase.dateStarted?.getTime()}`
+  );
+}
+
+// REST replaces the array and does not round-trip internal keys. A corrected
+// start is a new selection; a phase moved to another index keeps its decision.
+function reconcilePriorPhaseKeys(
+  existing: ExperimentPhase[],
+  incoming: ExperimentPhase[],
+): ExperimentPhase[] {
+  const sanitized = incoming.map((p) => omit(p, "priorPhaseKey"));
+  const original = existing.map((p) => omit(p, "priorPhaseKey"));
+  if (isEqual(original, sanitized)) return existing;
+  const matching = (phases: typeof original, p: ExperimentPhase) =>
+    phases.filter(
+      (other) => other.dateStarted?.getTime() === p.dateStarted?.getTime(),
+    );
+  return sanitized.map((phase, i) => {
+    const before = matching(original, phase);
+    const after = matching(sanitized, phase);
+    let match;
+    if (before.length === 1 && after.length === 1) {
+      match = before[0];
+    } else {
+      // Simultaneous phases can still be identified by an unchanged definition
+      // or a distinct name. Ambiguous replacements get fresh keys.
+      for (const matches of [
+        (p: ExperimentPhase) => isEqual(p, phase),
+        (p: ExperimentPhase) => p.name === phase.name,
+      ]) {
+        const candidates = before.filter(matches);
+        if (candidates.length === 1 && after.filter(matches).length === 1) {
+          match = candidates[0];
+          break;
+        }
+      }
+    }
+    const previousIndex = match ? original.indexOf(match) : -1;
+    if (previousIndex < 0) return { ...phase, priorPhaseKey: uuidv4() };
+    const previous = existing[previousIndex];
+    return previousIndex === i && !previous.priorPhaseKey
+      ? phase
+      : { ...phase, priorPhaseKey: phaseKey(previous, previousIndex) };
+  });
+}
+
 export async function getPhasePriorDecisions(
   organization: string,
   experiment: string,
-  phase: number,
+  index: number,
   metricIds: string[],
+  phase: PhaseTime,
 ) {
+  const key = phaseKey(phase, index);
   const doc = await getCollection<ExperimentPriorDocument>(COLLECTION).findOne(
     { organization, id: experiment },
     { projection: { metricPriorDecisions: 1 } },
   );
   const decisions = new Map<string, PriorDecision>(
     (doc?.metricPriorDecisions ?? [])
-      .filter((p) => p.phase === phase)
-      .map((p) => [p.metric, p]),
+      .filter((p) => p.phaseKey === key)
+      .map((p) => [
+        p.metric,
+        "version" in p ? { version: p.version } : { skipped: p.skipped },
+      ]),
   );
   const unpinned = metricIds.filter((id) => !decisions.has(id));
   if (unpinned.length) {
+    const legacy = /^legacy:(\d+):/.exec(key);
+    const identity = [
+      { "settings.priorPhaseKey": key },
+      ...(legacy
+        ? [
+            {
+              "settings.priorPhaseKey": { $exists: false },
+              $or: [
+                { "settings.phase.index": legacy[1] },
+                {
+                  "settings.phase.index": { $exists: false },
+                  phase: Number(legacy[1]),
+                },
+              ],
+            },
+          ]
+        : []),
+    ];
     const analyzed = await getCollection(
       "experimentsnapshots",
     ).distinct<string>("settings.metricSettings.id", {
       organization,
       experiment,
-      phase,
+      "settings.startDate": phase.dateStarted,
+      $or: identity,
       dimension: null,
       type: { $in: ["standard", null] },
       "settings.metricSettings.id": { $in: unpinned },
@@ -563,18 +642,21 @@ export async function getPhasePriorDecisions(
 export async function pinSnapshotPriors(
   organization: string,
   experiment: string,
-  phase: number,
+  index: number,
   start: Date,
   selections: { metric: string; selection: SnapshotPriorSelection }[],
+  priorPhaseKey?: string,
 ) {
   if (!selections.length) return;
+  const key = phaseKey({ dateStarted: start, priorPhaseKey }, index);
+  const path = `phases.${index}.priorPhaseKey`;
   const decisions = selections.map(
     ({ metric, selection }): StoredPriorDecision => {
       if ("prior" in selection)
-        return { phase, metric, version: selection.prior.version };
+        return { phaseKey: key, metric, version: selection.prior.version };
       if (selection.version)
-        return { phase, metric, version: selection.version };
-      return { phase, metric, skipped: selection.skipped };
+        return { phaseKey: key, metric, version: selection.version };
+      return { phaseKey: key, metric, skipped: selection.skipped };
     },
   );
   const result = await getCollection<ExperimentPriorDocument>(
@@ -583,11 +665,12 @@ export async function pinSnapshotPriors(
     {
       organization,
       id: experiment,
-      [`phases.${phase}.dateStarted`]: start,
+      [`phases.${index}.dateStarted`]: start,
+      [path]: priorPhaseKey ? key : { $in: [null, key] },
       $nor: decisions.map((p) => ({
         metricPriorDecisions: {
           $elemMatch: {
-            phase,
+            phaseKey: key,
             metric: p.metric,
             ...("version" in p
               ? { version: { $ne: p.version } }
@@ -602,50 +685,6 @@ export async function pinSnapshotPriors(
     throw new Error(
       "The phase or its fitted prior changed while planning this snapshot. Refresh again.",
     );
-}
-
-export async function shiftPriorDecisionsOnPhaseDelete(
-  organization: string,
-  experiment: string,
-  phase: number,
-) {
-  await getCollection<ExperimentPriorDocument>(COLLECTION).updateOne(
-    {
-      organization,
-      id: experiment,
-      "metricPriorDecisions.phase": { $gte: phase },
-    },
-    [
-      {
-        $set: {
-          metricPriorDecisions: {
-            $map: {
-              input: {
-                $filter: {
-                  input: "$metricPriorDecisions",
-                  as: "p",
-                  cond: { $ne: ["$$p.phase", phase] },
-                },
-              },
-              as: "p",
-              in: {
-                $cond: [
-                  { $gt: ["$$p.phase", phase] },
-                  {
-                    $mergeObjects: [
-                      "$$p",
-                      { phase: { $subtract: ["$$p.phase", 1] } },
-                    ],
-                  },
-                  "$$p",
-                ],
-              },
-            },
-          },
-        },
-      },
-    ],
-  );
 }
 
 async function findExperiments(
@@ -1157,7 +1196,7 @@ export async function createExperiment({
     phases: data.phases
       ? data.phases.map(({ ...phase }) => {
           return {
-            ...phase,
+            ...omit(phase, "priorPhaseKey"),
             seed: phase.seed || uuidv4(),
           };
         })
@@ -1279,6 +1318,12 @@ export async function updateExperiment({
   // no longer there.
   guard?: Record<string, unknown>;
 }): Promise<ExperimentInterface> {
+  if (changes.phases) {
+    changes = {
+      ...changes,
+      phases: reconcilePriorPhaseKeys(experiment.phases, changes.phases),
+    };
+  }
   // If no actual changes, return the experiment as-is
   if (!hasActualChanges(experiment, changes)) {
     return experiment;
@@ -1340,10 +1385,27 @@ export async function updateExperiment({
   const unsetIdentifierType =
     "exposureQueryIdentifierType" in allChanges &&
     allChanges.exposureQueryIdentifierType === undefined;
+  const nextPhaseKeys = allChanges.phases?.map(phaseKey);
+  const removesPriorPhase =
+    nextPhaseKeys &&
+    experiment.phases.some(
+      (phase, i) => !nextPhaseKeys.includes(phaseKey(phase, i)),
+    );
+  const pull = {
+    ...(remindersToReset.length && allChanges.pastNotifications === undefined
+      ? { pastNotifications: { $in: remindersToReset } }
+      : {}),
+    ...(removesPriorPhase
+      ? { metricPriorDecisions: { phaseKey: { $nin: nextPhaseKeys } } }
+      : {}),
+  };
   const writeResult = await ExperimentModel.updateOne(
     {
       id: experiment.id,
       organization: context.org.id,
+      ...(allChanges.phases
+        ? { dateUpdated: experiment.dateUpdated ?? null }
+        : {}),
       ...(guard ?? {}),
     },
     {
@@ -1353,12 +1415,10 @@ export async function updateExperiment({
       ...(unsetIdentifierType
         ? { $unset: { exposureQueryIdentifierType: "" } }
         : {}),
-      ...(remindersToReset.length && allChanges.pastNotifications === undefined
-        ? { $pull: { pastNotifications: { $in: remindersToReset } } }
-        : {}),
+      ...(Object.keys(pull).length ? { $pull: pull } : {}),
     },
   );
-  if (guard && writeResult.matchedCount === 0) {
+  if ((guard || allChanges.phases) && writeResult.matchedCount === 0) {
     throw new CasConflictError();
   }
 

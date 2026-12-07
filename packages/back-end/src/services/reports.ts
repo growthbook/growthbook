@@ -698,6 +698,11 @@ export function getReportSnapshotSettings({
     metricGroups,
   ).filter(isEligible);
 
+  const phase = report.experimentMetadata.phases?.[phaseIndex];
+  const startDate =
+    report.experimentAnalysisSettings.dateStarted ||
+    phase?.dateStarted ||
+    report.dateCreated;
   const endDate = report.experimentAnalysisSettings.dateEnded || new Date();
   const lookbackOverride = getEffectiveLookbackOverride(
     report.experimentAnalysisSettings.attributionModel,
@@ -745,6 +750,10 @@ export function getReportSnapshotSettings({
           )?.computedSettings?.customPrior;
           if (!source || !sourceSettings) return undefined;
           if (
+            sourceSettings.experimentId !==
+              report.experimentAnalysisSettings.trackingKey ||
+            (sourceSettings.activationMetric || null) !==
+              (report.experimentAnalysisSettings.activationMetric || null) ||
             sourceSettings.datasourceId !==
               (report.experimentAnalysisSettings.datasource || "") ||
             sourceSettings.exposureQueryId !==
@@ -757,6 +766,12 @@ export function getReportSnapshotSettings({
               (report.experimentAnalysisSettings.queryFilter || "")
           )
             return { skipped: "population" };
+          if (
+            "prior" in source &&
+            new Date(startDate).getTime() < Date.parse(source.prior.version)
+          ) {
+            return { skipped: "noVersion" };
+          }
           if (
             report.experimentAnalysisSettings.metricOverrides?.find(
               (o) => o.id === metric.id,
@@ -788,7 +803,6 @@ export function getReportSnapshotSettings({
         .filter((id) => getMetricEligibility(id).clusterLevel === "cluster")
     : [];
 
-  const phase = report.experimentMetadata.phases?.[phaseIndex];
   return {
     activationMetric:
       report.experimentAnalysisSettings.activationMetric || null,
@@ -800,10 +814,7 @@ export function getReportSnapshotSettings({
     queryFilter: report.experimentAnalysisSettings.queryFilter || "",
     datasourceId: report.experimentAnalysisSettings.datasource || "",
     dimensions: analysisSettings.dimensions.map((id) => ({ id })),
-    startDate:
-      report.experimentAnalysisSettings.dateStarted ||
-      phase?.dateStarted ||
-      report?.dateCreated,
+    startDate,
     endDate: report.experimentAnalysisSettings.dateEnded || new Date(),
     experimentId: report.experimentAnalysisSettings.trackingKey,
     phase: {

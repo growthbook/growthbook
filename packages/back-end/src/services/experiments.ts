@@ -1033,6 +1033,7 @@ export function getSnapshotSettings({
     queryFilter: experiment.queryFilter || "",
     datasourceId: experiment.datasource || "",
     dimensions: dimension ? [{ id: dimension }] : [],
+    ...(phase.priorPhaseKey ? { priorPhaseKey: phase.priorPhaseKey } : {}),
     startDate: phase.dateStarted,
     endDate: analysisEndDate,
     experimentId: experiment.trackingKey || experiment.id,
@@ -2027,6 +2028,7 @@ async function getSnapshotSettingsArgs({
             experiment.id,
             phaseIndex,
             fittedMetricIds,
+            phase,
           ),
         }
       : {}),

@@ -375,7 +375,7 @@ For example, publish the following field on a fact metric. Component means and s
 }
 ```
 
-For an overall Bayesian analysis, GrowthBook selects the newest version effective when the experiment phase started and retains that decision across refreshes. If the phase already had a result for the metric before its first fitted prior was published, it keeps using the existing analysis. Both lift views use relative standard error for the precision check. The results table labels adjusted estimates, and the drilldown shows the observed lift alongside them. An experiment-level prior override takes precedence.
+For an overall Bayesian analysis, GrowthBook selects the newest version effective when the experiment phase started and retains that decision across refreshes and phase reordering. Correcting the phase start selects again using the corrected date. Previously saved snapshots keep their original results. If the phase already had a result for the metric before its first fitted prior was published, it keeps using the existing analysis. Both lift views use relative standard error for the precision check. The results table labels adjusted estimates, and the drilldown shows the observed lift alongside them. An experiment-level prior override takes precedence.
 
 You can read more about Bayesian priors on [our statistical details page](/statistics/details).
 
