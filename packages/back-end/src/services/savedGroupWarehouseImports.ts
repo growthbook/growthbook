@@ -41,8 +41,8 @@ import {
 
 /**
  * Queues importing a Population's members into a remote Saved Group as its
- * next upload version, and returns the import. The query runs in an Agenda
- * job, off the API servers. Needs the same access as a CSV upload, plus
+ * next upload version, and returns the import. The query runs later, in an
+ * Agenda job. Needs the same access as a CSV upload, plus
  * permission to query the Population's Data Source.
  */
 export async function startWarehouseImport(

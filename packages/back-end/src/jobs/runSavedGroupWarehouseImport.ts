@@ -17,7 +17,9 @@ let agenda: Agenda;
 
 /**
  * Registers the job that runs a warehouse import's query and hands its file
- * to the remote Saved Group, off the API servers. Queued for each import by
+ * to the remote Saved Group, outside the request that started it. It runs on
+ * whichever processes run Agenda jobs, which is every back-end process unless
+ * the API servers set CRON_DISABLED. Queued for each import by
  * `queueWarehouseImport`.
  */
 export default function (ag: Agenda) {
