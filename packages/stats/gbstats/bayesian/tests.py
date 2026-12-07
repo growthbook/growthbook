@@ -141,7 +141,7 @@ class EffectBayesianABTest(BayesianABTest):
             return self._default_output(self.moments_result.error_message)
 
         scaled_prior_effect = self.config.prior_effect
-        if self.relative and self.config == "absolute":
+        if self.relative and self.config.prior_type == "absolute":
             scaled_prior_effect = GaussianPrior(
                 self.config.prior_effect.mean / abs(self.stat_a.unadjusted_mean),
                 self.config.prior_effect.variance / pow(self.stat_a.unadjusted_mean, 2),

@@ -112,6 +112,20 @@ class TestNorm(TestCase):
         result_rounded_dict = round_results_dict(asdict(result))
         self.assertDictEqual(result_rounded_dict, expected_rounded_dict)
 
+    def test_absolute_prior_on_relative_lift(self):
+        stats = [(self.stat_a, self.stat_b)]  # control mean is 10
+        absolute = EffectBayesianConfig(
+            prior_type="absolute",
+            prior_effect=GaussianPrior(mean=1, variance=1, proper=True),
+        )
+        relative = EffectBayesianConfig(
+            prior_type="relative",
+            prior_effect=GaussianPrior(mean=0.1, variance=0.01, proper=True),
+        )
+        result = EffectBayesianABTest(stats, absolute).compute_result()
+        self.assertIsNone(result.errorMessage)
+        self.assertEqual(result, EffectBayesianABTest(stats, relative).compute_result())
+
     def test_missing_data(self):
         result = EffectBayesianABTest(
             [(SampleMeanStatistic(0, 0, 0), SampleMeanStatistic(0, 0, 0))]
