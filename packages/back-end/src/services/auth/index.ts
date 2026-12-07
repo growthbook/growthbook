@@ -145,6 +145,7 @@ export async function processJWT(
   const requestSource = getRequestSource(req);
 
   req.authSubject = parsedJWT.sub || "";
+  req.tokenIssuedAt = parsedJWT.issuedAt;
   req.email = email || "";
   req.name = name || "";
   req.verified = verified || false;

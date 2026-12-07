@@ -35,13 +35,13 @@ import {
   createUser,
   getUserByEmail,
   updateUser,
-  clearVerifyEmailRecheck,
 } from "back-end/src/models/UserModel";
 import { getFeature } from "back-end/src/models/FeatureModel";
 import { getExperimentById } from "back-end/src/models/ExperimentModel";
 import { findRecentAuditByUserIdAndOrganization } from "back-end/src/models/AuditModel";
 import { NotFoundError } from "back-end/src/util/errors";
 import { isEmailVerificationRequired } from "back-end/src/middleware/requireVerifiedEmail";
+import { isTokenOlderThan } from "back-end/src/services/auth/authChecks";
 import { resendVerificationEmail } from "back-end/src/services/auth/auth0Management";
 
 function isValidWatchEntityType(type: string): boolean {
@@ -138,13 +138,11 @@ export async function getUser(req: AuthRequest, res: Response) {
   }
 
   const emailVerificationRequired = isEmailVerificationRequired(req);
-  // The verification link was opened somewhere without this session. Have the
-  // app fetch a new token, once.
+  // The verification link was opened somewhere without this session, so have
+  // the app fetch a new token
   const emailVerificationRecheck =
-    emailVerificationRequired && !!req.currentUser?.verifyEmailRecheck;
-  if (emailVerificationRecheck) {
-    await clearVerifyEmailRecheck(userId);
-  }
+    emailVerificationRequired &&
+    isTokenOlderThan(req.tokenIssuedAt, req.currentUser?.verifyEmailRecheckAt);
 
   return res.status(200).json({
     status: 200,

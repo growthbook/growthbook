@@ -61,6 +61,8 @@ oauthAsAuthedRouter.get(
   "/oauth/authorize/info",
   controller.getAuthorizeInfoHandler,
 );
+// Deliberately not behind requireVerifiedEmail: OAuth tokens are how the MCP
+// server and CLI connect during onboarding, before most users have verified
 oauthAsAuthedRouter.post("/oauth/authorize", controller.postAuthorize);
 oauthAsAuthedRouter.get(
   "/oauth/connected-apps",

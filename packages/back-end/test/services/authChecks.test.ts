@@ -5,6 +5,7 @@ import {
   getAuthSubjectAction,
   getSignInMethodName,
   isNonceExpired,
+  isTokenOlderThan,
   loginMethodOwnsOrg,
   needsEmailVerification,
   nonceFromState,
@@ -219,5 +220,22 @@ describe("needsEmailVerification", () => {
         needsEmailVerification({ ...unverifiedPassword, ...override }),
       ).toBe(false);
     });
+  });
+});
+
+describe("isTokenOlderThan", () => {
+  const date = new Date("2026-12-07T12:00:00.500Z");
+  const seconds = Math.floor(date.getTime() / 1000);
+
+  it("is true only for a token issued in an earlier second", () => {
+    expect(isTokenOlderThan(seconds - 1, date)).toBe(true);
+    // A token fetched right after the date was set must end the recheck
+    expect(isTokenOlderThan(seconds, date)).toBe(false);
+    expect(isTokenOlderThan(seconds + 60, date)).toBe(false);
+  });
+
+  it("is false when either side is missing", () => {
+    expect(isTokenOlderThan(undefined, date)).toBe(false);
+    expect(isTokenOlderThan(seconds - 1, undefined)).toBe(false);
   });
 });

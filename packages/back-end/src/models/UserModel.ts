@@ -28,7 +28,7 @@ const userSchema = new mongoose.Schema({
   // `true` or an array of SuperAdminPermission
   superAdmin: mongoose.Schema.Types.Mixed,
   verified: Boolean,
-  verifyEmailRecheck: Boolean,
+  verifyEmailRecheckAt: Date,
   authSubject: String,
   agreedToTerms: Boolean,
   npsSurveyStatus: String,
@@ -53,7 +53,7 @@ export async function markUserAsVerified(id: string) {
       $set: {
         verified: true,
       },
-      $unset: { verifyEmailRecheck: "" },
+      $unset: { verifyEmailRecheckAt: "" },
     },
   );
 }
@@ -63,12 +63,8 @@ export async function markUserAsVerified(id: string) {
 export async function requestVerifyEmailRecheck(email: string) {
   await UserModel.updateOne(
     { email: { $eq: String(email).toLowerCase() }, verified: { $ne: true } },
-    { $set: { verifyEmailRecheck: true } },
+    { $set: { verifyEmailRecheckAt: new Date() } },
   );
-}
-
-export async function clearVerifyEmailRecheck(id: string) {
-  await UserModel.updateOne({ id }, { $unset: { verifyEmailRecheck: "" } });
 }
 
 export async function setAuthSubject(id: string, authSubject: string) {

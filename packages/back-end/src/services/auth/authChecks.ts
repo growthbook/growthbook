@@ -119,3 +119,13 @@ export function needsEmailVerification({
     getProvider(authSubject || "") === "auth0"
   );
 }
+
+// A token with no issue time is never stale, so a missing claim can't make the
+// app refresh forever
+export function isTokenOlderThan(
+  issuedAtSeconds: number | undefined,
+  date: Date | undefined,
+): boolean {
+  if (!issuedAtSeconds || !date) return false;
+  return issuedAtSeconds < Math.floor(date.getTime() / 1000);
+}
