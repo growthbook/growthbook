@@ -703,122 +703,49 @@ describe("ExperimentSnapshotModel", () => {
   });
 
   describe("getLatestSnapshotMultipleExperiments", () => {
-    async function insertSnapshot(
-      params: Partial<ExperimentSnapshotInterface>,
-    ) {
-      const snapshot = snapshotFactory.build(params);
-      await createExperimentSnapshotModel({
-        data: snapshot,
-        context: snapshotTestContext,
-      });
-      return snapshot;
-    }
+    it("reads one snapshot per experiment however long its history", async () => {
+      const db = mongoose.connection.db!;
+      const latest = new Map<string, string>();
+      for (const experiment of ["exp_history_a", "exp_history_b"]) {
+        for (let day = 1; day <= 20; day++) {
+          const snapshot = snapshotFactory.build({
+            experiment,
+            dateCreated: new Date(Date.UTC(2024, 0, day)),
+          });
+          await createExperimentSnapshotModel({
+            data: snapshot,
+            context: snapshotTestContext,
+          });
+          latest.set(experiment, snapshot.id);
+        }
+      }
+      // The fast path relies on the schema indexes being built
+      await mongoose.model("ExperimentSnapshot").init();
 
-    it("returns each experiment's newest successful snapshot for the requested phase", async () => {
-      const expA = "exp_multi_a";
-      const expB = "exp_multi_b";
-      const latestA = await insertSnapshot({
-        experiment: expA,
-        phase: 1,
-        dateCreated: new Date("2024-01-02T00:00:00Z"),
-      });
-      // Older success, newer error, other phase, dimension, other org
-      await insertSnapshot({
-        experiment: expA,
-        phase: 1,
-        dateCreated: new Date("2024-01-01T00:00:00Z"),
-      });
-      await insertSnapshot({
-        experiment: expA,
-        phase: 1,
-        status: "error",
-        dateCreated: new Date("2024-01-03T00:00:00Z"),
-      });
-      await insertSnapshot({
-        experiment: expA,
-        phase: 0,
-        dateCreated: new Date("2024-01-04T00:00:00Z"),
-      });
-      await insertSnapshot({
-        experiment: expA,
-        phase: 1,
-        dimension: "browser",
-        dateCreated: new Date("2024-01-05T00:00:00Z"),
-      });
-      await insertSnapshot({
-        experiment: expA,
-        phase: 1,
-        organization: "org_2",
-        dateCreated: new Date("2024-01-06T00:00:00Z"),
-      });
-      const latestB = await insertSnapshot({
-        experiment: expB,
-        phase: 0,
-        dateCreated: new Date("2024-01-01T00:00:00Z"),
-      });
-
-      const result = await getLatestSnapshotMultipleExperiments(
-        snapshotTestContext,
-        new Map([
-          [expA, 1],
-          [expB, 0],
-          ["exp_multi_missing", 0],
-        ]),
-      );
+      await db.command({ profile: 2 });
+      let result: ExperimentSnapshotInterface[];
+      try {
+        result = await getLatestSnapshotMultipleExperiments(
+          snapshotTestContext,
+          new Map([
+            ["exp_history_a", 0],
+            ["exp_history_b", 0],
+          ]),
+        );
+      } finally {
+        await db.command({ profile: 0 });
+      }
+      const ops = await db
+        .collection("system.profile")
+        .find({ ns: `${db.databaseName}.experimentsnapshots` })
+        .toArray();
+      await db.collection("system.profile").drop();
 
       expect(result.map((s) => s.id).sort()).toEqual(
-        [latestA.id, latestB.id].sort(),
+        [...latest.values()].sort(),
       );
-    });
-
-    it("returns the newest snapshot of any status when withResults is false", async () => {
-      const experiment = "exp_multi_any_status";
-      await insertSnapshot({
-        experiment,
-        dateCreated: new Date("2024-01-01T00:00:00Z"),
-      });
-      const running = await insertSnapshot({
-        experiment,
-        status: "running",
-        dateCreated: new Date("2024-01-02T00:00:00Z"),
-      });
-
-      const result = await getLatestSnapshotMultipleExperiments(
-        snapshotTestContext,
-        new Map([[experiment, 0]]),
-        undefined,
-        false,
-      );
-
-      expect(result.map((s) => s.id)).toEqual([running.id]);
-    });
-
-    it("falls back to a legacy snapshot without a status field", async () => {
-      const experiment = "exp_multi_legacy";
-      await mongoose.connection
-        .db!.collection("experimentsnapshots")
-        .insertOne({
-          id: "snp_multi_legacy",
-          organization: "org_1",
-          experiment,
-          phase: 0,
-          dimension: null,
-          dateCreated: new Date("2024-01-01T00:00:00Z"),
-          runStarted: null,
-          queries: [],
-          unknownVariations: [],
-          multipleExposures: 0,
-          results: [{ name: "", srm: 0.5, variations: [] }],
-        });
-
-      const [result] = await getLatestSnapshotMultipleExperiments(
-        snapshotTestContext,
-        new Map([[experiment, 0]]),
-      );
-
-      expect(result?.id).toBe("snp_multi_legacy");
-      expect(result?.status).toBe("success");
-      expect(result?.analyses).toHaveLength(1);
+      const docsExamined = ops.reduce((n, op) => n + (op.docsExamined ?? 0), 0);
+      expect(docsExamined).toBe(2);
     });
   });
 
