@@ -2024,7 +2024,7 @@ async function getSnapshotSettingsArgs({
     ...(fittedMetricIds.length
       ? {
           priorDecisions: await getPhasePriorDecisions(
-            organization.id,
+            context,
             experiment.id,
             phaseIndex,
             fittedMetricIds,

@@ -355,9 +355,15 @@ describe("ExperimentSnapshotModel", () => {
         $set: { "phases.0.dateStarted": corrected },
       });
       const read = (dateStarted: Date) =>
-        getPhasePriorDecisions("org_1", snapshot.experiment, 0, ["met_1"], {
-          dateStarted,
-        });
+        getPhasePriorDecisions(
+          getSnapshotUpdateContext(),
+          snapshot.experiment,
+          0,
+          ["met_1"],
+          {
+            dateStarted,
+          },
+        );
       expect((await read(start)).get("met_1")).toMatchObject({
         version: selected.prior.version,
       });
@@ -379,24 +385,51 @@ describe("ExperimentSnapshotModel", () => {
       ).toEqual(selected);
     });
 
-    it("preserves absence for a metric previously analyzed by an overall snapshot", async () => {
-      const snapshot = makeSnapshotWithMetric("snp_before_publish");
-      snapshot.type = "standard";
-      snapshot.settings.metricSettings = [{ id: "met_1" }];
-      await createExperimentSnapshotModel({
-        context: getSnapshotUpdateContext(),
-        data: snapshot,
-      });
-      const pinned = await getPhasePriorDecisions(
-        "org_1",
-        snapshot.experiment,
-        0,
-        ["met_1", "new"],
-        { dateStarted: snapshot.settings.startDate },
-      );
-      expect(pinned.get("met_1")).toEqual({ skipped: "previouslyUnadjusted" });
-      expect(pinned.has("new")).toBe(false);
-    });
+    it.each(["inline", "chunked"])(
+      "preserves only completed metric results from %s snapshots",
+      async (storage) => {
+        const context = getSnapshotUpdateContext();
+        const snapshot = makeSnapshotWithMetric("snp_before_publish");
+        snapshot.type = "standard";
+        snapshot.status = "success";
+        const ids = ["met_1", "failed_metric", "baseline_only", "planned_only"];
+        snapshot.settings.metricSettings = ids.map((id) => ({ id }));
+        const analysis = makeAnalysis({
+          settings: makeAnalysisSettings(),
+          value: 10,
+        });
+        const baseline = analysis.results[0].variations[0];
+        baseline.metrics.baseline_only = baseline.metrics.met_1;
+        for (const variation of analysis.results[0].variations) {
+          variation.metrics.failed_metric = {
+            value: 0,
+            cr: 0,
+            users: 0,
+            computeFailed: true,
+            errorMessage: "Stats failed",
+          };
+        }
+        snapshot.analyses = [analysis];
+        if (storage === "chunked") {
+          await createExperimentSnapshotModel({ context, data: snapshot });
+        } else {
+          await mongoose.connection
+            .db!.collection("experimentsnapshots")
+            .insertOne(snapshot);
+        }
+        const read = () =>
+          getPhasePriorDecisions(context, snapshot.experiment, 0, ids, {
+            dateStarted: snapshot.settings.startDate,
+          });
+        expect(await read()).toEqual(
+          new Map([["met_1", { skipped: "previouslyUnadjusted" }]]),
+        );
+        await mongoose.connection
+          .db!.collection("experimentsnapshots")
+          .updateOne({ id: snapshot.id }, { $set: { status: "error" } });
+        expect((await read()).size).toBe(0);
+      },
+    );
 
     it("allows one concurrent decision without sharing it with a simultaneous phase", async () => {
       const id = "exp_concurrent_priors";
@@ -417,7 +450,7 @@ describe("ExperimentSnapshotModel", () => {
         outcomes.filter((result) => result.status === "fulfilled"),
       ).toHaveLength(1);
       const decisions = await getPhasePriorDecisions(
-        "org_1",
+        getSnapshotUpdateContext(),
         id,
         1,
         ["met_1"],
@@ -426,9 +459,15 @@ describe("ExperimentSnapshotModel", () => {
       expect(decisions.has("met_1")).toBe(true);
       expect(
         (
-          await getPhasePriorDecisions("org_1", id, 0, ["met_1"], {
-            dateStarted: start,
-          })
+          await getPhasePriorDecisions(
+            getSnapshotUpdateContext(),
+            id,
+            0,
+            ["met_1"],
+            {
+              dateStarted: start,
+            },
+          )
         ).has("met_1"),
       ).toBe(false);
     });

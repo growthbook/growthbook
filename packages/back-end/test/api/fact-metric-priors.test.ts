@@ -158,7 +158,7 @@ it("keeps phase decisions across REST insertion and deletion and reselects on st
     if (!exp) throw new Error("Missing experiment");
     const phase = exp.phases[i];
     const bindings = await getPhasePriorDecisions(
-      org.id,
+      context,
       EXP_ID,
       i,
       [id, oldMetric],
@@ -200,6 +200,17 @@ it("keeps phase decisions across REST insertion and deletion and reselects on st
   };
   await mongoose.connection.db!.collection("experimentsnapshots").insertOne({
     id: "pre_feature",
+    status: "success",
+    results: [
+      {
+        name: "",
+        srm: 1,
+        variations: [0, 1].map(() => ({
+          users: 100,
+          metrics: { [oldMetric]: { users: 100, cr: 0.2, value: 20 } },
+        })),
+      },
+    ],
     experiment: EXP_ID,
     organization: org.id,
     phase: 0,

@@ -46,6 +46,10 @@ import {
   isAnalysisSettingUnset,
   SETTLED_ANALYSIS_SETTINGS,
 } from "shared/settings";
+import type {
+  LegacyExperimentSnapshotInterface,
+  ExperimentSnapshotAnalysis,
+} from "shared/types/experiment-snapshot";
 import { getExperimentReminderResets } from "back-end/src/services/experimentReminderState";
 import { ReqContext } from "back-end/types/request";
 import {
@@ -61,7 +65,10 @@ import {
   orgHasAutoExperimentFeature,
 } from "back-end/src/services/autoExperiments";
 import { logger } from "back-end/src/util/logger";
-import { upgradeExperimentDoc } from "back-end/src/util/migrations";
+import {
+  migrateSnapshot,
+  upgradeExperimentDoc,
+} from "back-end/src/util/migrations";
 import { assertNoLegacyInjectedJs } from "back-end/src/util/visualChanges";
 import {
   experimentAllocatesTrafficInNamespace,
@@ -580,13 +587,33 @@ function reconcilePriorPhaseKeys(
   });
 }
 
+function hasSuccessfulMetricComparison(
+  analysis: ExperimentSnapshotAnalysis,
+  metricId: string,
+): boolean {
+  if (analysis.status !== "success" || analysis.settings.dimensions?.length)
+    return false;
+  return analysis.results.some(({ variations }) =>
+    variations.some(({ metrics }, index) => {
+      const result = metrics[metricId];
+      return (
+        index !== (analysis.settings.baselineVariationIndex ?? 0) &&
+        !!result &&
+        !result.computeFailed &&
+        !result.errorMessage
+      );
+    }),
+  );
+}
+
 export async function getPhasePriorDecisions(
-  organization: string,
+  context: ReqContext | ApiReqContext,
   experiment: string,
   index: number,
   metricIds: string[],
   phase: PhaseTime,
 ) {
+  const organization = context.org.id;
   const key = phaseKey(phase, index);
   const doc = await getCollection<ExperimentPriorDocument>(COLLECTION).findOne(
     { organization, id: experiment },
@@ -620,20 +647,43 @@ export async function getPhasePriorDecisions(
           ]
         : []),
     ];
-    const analyzed = await getCollection(
-      "experimentsnapshots",
-    ).distinct<string>("settings.metricSettings.id", {
-      organization,
-      experiment,
-      "settings.startDate": phase.dateStarted,
-      $or: identity,
-      dimension: null,
-      type: { $in: ["standard", null] },
-      "settings.metricSettings.id": { $in: unpinned },
-    });
-    for (const id of unpinned) {
-      if (analyzed.includes(id))
-        decisions.set(id, { skipped: "previouslyUnadjusted" });
+    const candidates = getCollection("experimentsnapshots")
+      .find<LegacyExperimentSnapshotInterface>({
+        organization,
+        experiment,
+        "settings.startDate": phase.dateStarted,
+        $or: identity,
+        dimension: null,
+        type: { $in: ["standard", null] },
+        status: { $in: ["success", null] },
+        "settings.metricSettings.id": { $in: unpinned },
+      })
+      .sort({ dateCreated: -1 });
+    const remaining = new Set(unpinned);
+    for await (const candidate of candidates) {
+      const snapshot = migrateSnapshot(candidate);
+      if (snapshot.status !== "success") continue;
+      const requested = snapshot.settings.metricSettings
+        .map(({ id }) => id)
+        .filter((id) => remaining.has(id));
+      if (!requested.length) continue;
+      if (snapshot.hasChunkedAnalyses) {
+        await context.models.experimentSnapshotAnalysisChunks.populateChunkedAnalyses(
+          [snapshot],
+          requested,
+        );
+      }
+      for (const id of requested) {
+        if (
+          snapshot.analyses.some((analysis) =>
+            hasSuccessfulMetricComparison(analysis, id),
+          )
+        ) {
+          decisions.set(id, { skipped: "previouslyUnadjusted" });
+          remaining.delete(id);
+        }
+      }
+      if (!remaining.size) break;
     }
   }
   return decisions;
