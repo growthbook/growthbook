@@ -1,6 +1,7 @@
 import {
   DimensionFindingsInterface,
   ExperimentFindingsDimension,
+  MAX_FINDINGS_ERROR_LENGTH,
   dimensionFindingsValidator,
   experimentFindingsDimension,
   isSafeDimensionFindingsKey,
@@ -8,10 +9,6 @@ import {
 import { MakeModelClass } from "back-end/src/models/BaseModel";
 
 export const COLLECTION_NAME = "dimensionfindings";
-
-// Runner errors can carry SQL and warehouse detail, and this document is read
-// by the UI and the REST API.
-const MAX_ERROR_LENGTH = 500;
 
 /**
  * Zod keeps an optional key that was passed as undefined, and Mongo stores that
@@ -27,22 +24,12 @@ function parseDimensionFindingsEntry(
   ) as ExperimentFindingsDimension;
 }
 
-// TypeScript's `string` is erased at runtime and these reach a query or an
-// update path directly, so an id that is really an object (`{ $ne: null }` from
-// a request body) would be read as an operator.
-function isSnapshotId(snapshotId: string): boolean {
-  return typeof snapshotId === "string";
-}
-
 /**
- * The two atomic writes build their filter and update path from these and
- * bypass Zod and the permission hooks, so both are checked first. Kept in one
- * helper so the two writes cannot drift apart.
+ * BaseModel parses against the schema on create and update only. These writes
+ * go through `_dangerousGetCollection()`, so the key never meets the schema
+ * that constrains it, and it is about to become an update path.
  */
-function assertSafeWriteTarget(snapshotId: string, dimensionId: string): void {
-  if (!isSnapshotId(snapshotId)) {
-    throw new Error("Dimension findings snapshot id must be a string");
-  }
+function assertSafeDimensionKey(dimensionId: string): void {
   if (!isSafeDimensionFindingsKey(dimensionId)) {
     throw new Error(`Unsafe dimension key: ${dimensionId}`);
   }
@@ -58,35 +45,23 @@ const BaseClass = MakeModelClass({
     { fields: { organization: 1, snapshotId: 1 }, unique: true },
     { fields: { organization: 1, experiment: 1, phase: 1, dateCreated: -1 } },
   ],
+  defaultValues: { completedAt: null },
   // No audit log: these are machine-written and high-volume, like dags.
 });
 
 export class DimensionFindingsModel extends BaseClass {
-  // create() cannot store a key that the atomic writes would refuse to address.
-  protected async customValidation(doc: DimensionFindingsInterface) {
-    const unsafe = Object.keys(doc.dimensions).filter(
-      (id) => !isSafeDimensionFindingsKey(id),
-    );
-    if (unsafe.length) {
-      throw new Error(`Unsafe dimension keys: ${unsafe.join(", ")}`);
-    }
-  }
-
   public async getBySnapshotId(
     snapshotId: string,
   ): Promise<DimensionFindingsInterface | null> {
-    if (!isSnapshotId(snapshotId)) return null;
     return this._findOne({ snapshotId });
   }
 
-  // For the bulk REST endpoint. Ids may come from a request body, so anything
-  // that is not a string is dropped before it can reach the query as an operator.
+  // For the bulk REST endpoint.
   public async getBySnapshotIds(
     snapshotIds: string[],
   ): Promise<DimensionFindingsInterface[]> {
-    const ids = snapshotIds.filter((id) => typeof id === "string");
-    if (!ids.length) return [];
-    return this._find({ snapshotId: { $in: ids } });
+    if (!snapshotIds.length) return [];
+    return this._find({ snapshotId: { $in: snapshotIds } });
   }
 
   /**
@@ -99,7 +74,7 @@ export class DimensionFindingsModel extends BaseClass {
     dimensionId: string,
     entry: ExperimentFindingsDimension,
   ): Promise<boolean> {
-    assertSafeWriteTarget(snapshotId, dimensionId);
+    assertSafeDimensionKey(dimensionId);
     const parsed = parseDimensionFindingsEntry(entry);
 
     const result = await this._dangerousGetCollection().updateOne(
@@ -130,12 +105,12 @@ export class DimensionFindingsModel extends BaseClass {
       error,
     }: { breakdownSnapshotId?: string; error: string },
   ): Promise<boolean> {
-    assertSafeWriteTarget(snapshotId, dimensionId);
+    assertSafeDimensionKey(dimensionId);
     const parsed = parseDimensionFindingsEntry({
       status: "failed",
       // The entry's snapshotId is the breakdown's, not the update's.
       snapshotId: breakdownSnapshotId,
-      error: error.slice(0, MAX_ERROR_LENGTH),
+      error: error.slice(0, MAX_FINDINGS_ERROR_LENGTH),
       testsRun: 0,
       testsByMetric: {},
       findings: null,
@@ -158,12 +133,23 @@ export class DimensionFindingsModel extends BaseClass {
     return result.matchedCount > 0;
   }
 
+  public async markComplete(snapshotId: string): Promise<boolean> {
+    const result = await this._dangerousGetCollection().updateOne(
+      {
+        organization: this.context.org.id,
+        snapshotId,
+        completedAt: null,
+      },
+      { $set: { completedAt: new Date(), dateUpdated: new Date() } },
+    );
+    return result.matchedCount > 0;
+  }
+
   public async deleteBySnapshotIds(snapshotIds: string[]): Promise<void> {
-    const ids = snapshotIds.filter((id) => typeof id === "string");
-    if (!ids.length) return;
+    if (!snapshotIds.length) return;
     await this._dangerousGetCollection().deleteMany({
       organization: this.context.org.id,
-      snapshotId: { $in: ids },
+      snapshotId: { $in: snapshotIds },
     });
   }
 

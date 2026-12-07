@@ -1,4 +1,5 @@
 import {
+  MAX_FINDINGS_ERROR_LENGTH,
   dimensionFindingsValidator,
   experimentFindingsDimension,
   getPendingDimensionFindingsEntry,
@@ -13,7 +14,7 @@ const baseDoc = {
   experiment: "exp_1",
   phase: 0,
   snapshotId: "snp_main",
-  dagId: "dag_1",
+  completedAt: null,
   settings: { fdrHigh: 0.01, fdrSome: 0.05 },
   dimensions: {
     dim_pending: getPendingDimensionFindingsEntry(),
@@ -40,7 +41,16 @@ const baseDoc = {
 };
 
 describe("isSafeDimensionFindingsKey", () => {
-  it.each(["dim_abc123", "country", "my-dim_1"])("accepts %p", (id) => {
+  it.each([
+    "dim_abc123",
+    "country",
+    "my-dim_1",
+    // The prefixed forms built by dimension-ids.ts.
+    "exp:country",
+    "precomputed:plan",
+    "combo:exp:a::exp:b",
+    "pre:date",
+  ])("accepts %p", (id) => {
     expect(isSafeDimensionFindingsKey(id)).toBe(true);
   });
 
@@ -52,6 +62,8 @@ describe("isSafeDimensionFindingsKey", () => {
     "constructor",
     "prototype",
     "dim\0null",
+    // ISO timestamps carry dots, so a cutoff id cannot be a key.
+    "cutoff:2026-01-15T00:12:00.000Z",
   ])("rejects %p", (id) => {
     expect(isSafeDimensionFindingsKey(id)).toBe(false);
   });
@@ -78,12 +90,47 @@ describe("dimensionFindingsValidator", () => {
     });
   });
 
-  it("accepts a document without a dagId", () => {
-    const { dagId, ...withoutDagId } = baseDoc;
-    expect(dagId).toBe("dag_1");
-    expect(dimensionFindingsValidator.safeParse(withoutDagId).success).toBe(
-      true,
-    );
+  it("accepts a completed document", () => {
+    expect(
+      dimensionFindingsValidator.safeParse({
+        ...baseDoc,
+        completedAt: new Date(),
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a document with no completedAt", () => {
+    const { completedAt, ...withoutCompletedAt } = baseDoc;
+    expect(completedAt).toBeNull();
+    expect(
+      dimensionFindingsValidator.safeParse(withoutCompletedAt).success,
+    ).toBe(false);
+  });
+
+  it("rejects an unsafe dimension key", () => {
+    expect(
+      dimensionFindingsValidator.safeParse({
+        ...baseDoc,
+        dimensions: { "a.b": getPendingDimensionFindingsEntry() },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects an error longer than the stored cap", () => {
+    expect(
+      dimensionFindingsValidator.safeParse({
+        ...baseDoc,
+        dimensions: {
+          dim_failed: {
+            status: "failed",
+            error: "x".repeat(MAX_FINDINGS_ERROR_LENGTH + 1),
+            testsRun: 0,
+            testsByMetric: {},
+            findings: null,
+          },
+        },
+      }).success,
+    ).toBe(false);
   });
 
   it("rejects an unknown top-level field", () => {

@@ -32,12 +32,14 @@ export const experimentFindingRow = z
   .strict();
 export type ExperimentFindingRow = z.infer<typeof experimentFindingRow>;
 
+export const MAX_FINDINGS_ERROR_LENGTH = 500;
+
 // What one dimension's query stores for an update.
 export const experimentFindingsDimension = z
   .object({
     status: z.enum(["pending", "succeeded", "failed"]),
     snapshotId: z.string().optional(),
-    error: z.string().optional(),
+    error: z.string().max(MAX_FINDINGS_ERROR_LENGTH).optional(),
     testsRun: z.number(),
     // Corrected tests run per metric; a metric outside the family has no key.
     testsByMetric: z.record(z.string(), z.number()),

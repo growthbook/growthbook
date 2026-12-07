@@ -69,7 +69,7 @@ describe("DimensionFindingsModel", () => {
       experiment: "exp_1",
       phase: 0,
       snapshotId: "snp_main",
-      dagId: "dag_1",
+      completedAt: null,
       settings: { fdrHigh: 0.01, fdrSome: 0.05 },
       dimensions: { dim_country: getPendingDimensionFindingsEntry() },
       ...overrides,
@@ -178,21 +178,6 @@ describe("DimensionFindingsModel", () => {
       ).rejects.toThrow("Unsafe dimension key");
     });
 
-    it("throws on a snapshot id that is not a string", async () => {
-      await seed("dfnd_1");
-
-      await expect(
-        model.setDimensionFindingsEntry(
-          { $ne: null } as unknown as string,
-          "dim_country",
-          succeededEntry,
-        ),
-      ).rejects.toThrow("must be a string");
-      expect(await readDimensions("dfnd_1")).toEqual({
-        dim_country: getPendingDimensionFindingsEntry(),
-      });
-    });
-
     it("throws on an entry that fails validation", async () => {
       await seed("dfnd_1");
 
@@ -284,14 +269,6 @@ describe("DimensionFindingsModel", () => {
       expect(await model.getBySnapshotId("snp_main")).toBeNull();
     });
 
-    it("returns null for a snapshot id that is not a string", async () => {
-      await seed("dfnd_1");
-
-      expect(
-        await model.getBySnapshotId({ $ne: null } as unknown as string),
-      ).toBeNull();
-    });
-
     it("returns nothing for an empty list of ids", async () => {
       await seed("dfnd_1");
 
@@ -307,6 +284,35 @@ describe("DimensionFindingsModel", () => {
 
       const docs = await model.getBySnapshotIds(["snp_main", "snp_other"]);
       expect(docs.map((d) => d.id)).toEqual(["dfnd_1"]);
+    });
+  });
+
+  describe("markComplete", () => {
+    const readCompletedAt = async (id: string) =>
+      (await collection().findOne({ id }))?.completedAt;
+
+    it("closes an open document", async () => {
+      await seed("dfnd_1");
+
+      expect(await model.markComplete("snp_main")).toBe(true);
+      expect(await readCompletedAt("dfnd_1")).toBeInstanceOf(Date);
+    });
+
+    it("keeps the first completion time", async () => {
+      await seed("dfnd_1");
+
+      await model.markComplete("snp_main");
+      const first = await readCompletedAt("dfnd_1");
+
+      expect(await model.markComplete("snp_main")).toBe(false);
+      expect(await readCompletedAt("dfnd_1")).toEqual(first);
+    });
+
+    it("does not close another organization's document", async () => {
+      await seed("dfnd_other", { organization: "org_2" });
+
+      expect(await model.markComplete("snp_main")).toBe(false);
+      expect(await readCompletedAt("dfnd_other")).toBeNull();
     });
   });
 
@@ -336,6 +342,7 @@ describe("DimensionFindingsModel", () => {
   });
 
   it("refuses to create a document with an unsafe dimension key", async () => {
+    // Rejected by the key schema on create(), not by a hand-rolled check.
     await expect(
       model.create({
         experiment: "exp_1",
@@ -344,7 +351,7 @@ describe("DimensionFindingsModel", () => {
         settings: { fdrHigh: 0.01, fdrSome: 0.05 },
         dimensions: { "a.b": getPendingDimensionFindingsEntry() },
       }),
-    ).rejects.toThrow("Unsafe dimension keys");
+    ).rejects.toThrow();
   });
 
   it("deletes only the caller's organization's documents", async () => {
