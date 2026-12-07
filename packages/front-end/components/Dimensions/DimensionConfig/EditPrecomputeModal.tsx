@@ -192,7 +192,6 @@ export default function EditPrecomputeModal({
                     <TableCell>
                       <TruncatedText
                         text={row.name}
-                        weight="medium"
                         color={reason ? "text-low" : undefined}
                         maxWidth={280}
                       />

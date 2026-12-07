@@ -389,11 +389,7 @@ export default function DimensionsList() {
                   return (
                     <TableRow key={row.id}>
                       <TableCell>
-                        <TruncatedText
-                          text={row.name}
-                          weight="medium"
-                          maxWidth={320}
-                        />
+                        <TruncatedText text={row.name} maxWidth={320} />
                       </TableCell>
                       <TableCell>{row.sourceLabel}</TableCell>
                       <TableCell>
